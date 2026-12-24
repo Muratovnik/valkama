@@ -192,16 +192,17 @@ function accountLine({ label, windows }, words) {
 
 /**
  * The icon's hint: a line for each account from the tightest on, as many whole lines as
- * fit, then how many are left for the panel; before them, why the figures may be old.
+ * fit, then how many are left for the panel; before them, why the figures may be old, and
+ * first of all `lead`, a line of the host's own.
  */
-function iconHint(glance, locale, { failed = false } = {}) {
+function iconHint(glance, locale, { failed = false, lead = '' } = {}) {
   const words = WORDS[locale]
   const accounts = (glance?.accounts ?? []).filter(({ windows }) =>
     windows.some(({ kind }) => kind !== 'week_model'),
   )
-  const lines = []
+  const lines = lead ? [lead] : []
   if (failed) lines.push(words.failed)
-  else if (!accounts.length) return words.none
+  else if (!accounts.length) lines.push(words.none)
   else if (glance.tightest.state !== 'fresh') lines.push(words.older)
   for (const [index, account] of accounts.entries()) {
     const left = accounts.length - index - 1

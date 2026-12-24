@@ -22,11 +22,13 @@ import { useI18n } from 'vue-i18n'
 import { usePageFilter } from '@/pages/analytics/composables/usePageFilter.ts'
 
 import type { QuotaAccount } from '@/shared/api/analyticsApi.ts'
-import { accountNamesFailure } from '@/shared/api/quotaApi.ts'
+import { serviceRefusal } from '@/shared/api/serviceRefusal.ts'
 import { aliasOf, cleanAlias, MAX_ACCOUNT_ALIAS_LENGTH } from '@/shared/lib/accountAliases.ts'
 import { ownAccountName } from '@/shared/lib/accountLabel.ts'
 import { useCopyNote } from '@/shared/lib/copyNote.ts'
 import { enterCommits } from '@/shared/lib/enterCommits.ts'
+import { failureSentence } from '@/shared/lib/failureWords.ts'
+import { callFailure } from '@/shared/lib/refusalWords.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { overLimit } from '@/shared/lib/textLimit.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
@@ -70,7 +72,7 @@ export function useAccountActions(options: {
     const active = namesStore.attempt(key())
     if (active?.kind === 'failed' && draft.value === active.text)
       return t('analytics.quota.actions.renameFailed', {
-        reason: accountNamesFailure(active.error, t),
+        reason: failureSentence(callFailure(active.error, serviceRefusal(active.error), t)),
       })
     return ''
   })

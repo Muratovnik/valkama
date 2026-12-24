@@ -139,7 +139,9 @@ test('a refused write stands beside its row and the old value comes back', async
   await openAlerts(page)
 
   await boxes(page).nth(1).click()
-  await expect(page.getByRole('alert')).toHaveText('Not saved: the store is full')
+  await expect(page.getByRole('alert')).toHaveText('Not saved: The service refused this action')
+  await page.getByRole('button', { name: 'The service’s answer' }).click()
+  await expect(page.getByText('the store is full')).toBeVisible()
   await expect(boxes(page).nth(1)).toBeChecked()
   await expectNoSilentClipping(page, 'A refused write at 390px')
 })

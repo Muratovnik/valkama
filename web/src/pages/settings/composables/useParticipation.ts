@@ -22,7 +22,9 @@ import type {
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
-import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
+import { saidWithin } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
+import { callFailure } from '@/shared/lib/refusalWords.ts'
 
 const PANEL_PAYLOAD = true as const
 
@@ -35,17 +37,15 @@ type ScopeRecord = ReturnType<typeof useStoredRecord<Participation, Participatio
 
 const useRecords = windowRecords<ScopeRecord>()
 
-/** Why a write did not hold: the server's words for a refusal, otherwise the product's. */
+/** Why a write did not hold. */
 export function useSettingFailureText() {
   const { t } = useI18n()
-  return (error: unknown, uncertain: boolean): string => {
-    if (uncertain) return t('settings.participation.unconfirmed')
-    const reason = participationRefusal(error) ?? translated(error)
-    return t('settings.participation.saveFailed', { reason })
-  }
-  function translated(error: unknown): string {
-    const message = failureMessage(typedFailure(error))
-    return t(message.key, message.params ?? {})
+  return (error: unknown, uncertain: boolean): FailureWords => {
+    return uncertain
+      ? t('settings.participation.unconfirmed')
+      : saidWithin(callFailure(error, participationRefusal(error), t), (reason) =>
+          t('settings.participation.saveFailed', { reason }),
+        )
   }
 }
 

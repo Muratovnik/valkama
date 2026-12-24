@@ -720,6 +720,18 @@ test('the icon opens the limits, by a press or as the first entry its menu offer
   assert.equal(run.windows.length, 1)
 })
 
+test('the questions waiting open their section in the window, there or not', async () => {
+  const run = await desktop({ kept: { tray: true } })
+  run.visits[0].loaded()
+  await turn()
+  run.windows[0].close()
+  // This listener gives no number, which the menu says and still leads there.
+  choose(run.icons[0], 'Waiting for your answer: ?')
+  await turn()
+  assert.equal(run.windows.length, 2)
+  assert.equal(run.visits[1].url, 'http://127.0.0.1:9102/modules/planning/global?panel=questions')
+})
+
 test('a link of the limits opens in the window, there or not', async () => {
   const run = await desktop({ kept: { tray: true } })
   run.visits[0].loaded()

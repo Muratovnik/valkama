@@ -113,4 +113,6 @@ function saysItListens(event, { appUrl, mainContents }) {
   return typeof url === 'string' && url.startsWith(appUrl)
 }
 
-module.exports = { howToOpen, isAddress, openPathFromArgv, openPathUrl, refusesLaunch, saysItListens }
+module.exports = {
+  QUESTIONS_ROUTE, howToOpen, isAddress, openPathFromArgv, openPathUrl, refusesLaunch, saysItListens,
+}

@@ -1,6 +1,8 @@
 import type { App } from 'vue'
 import { computed, getCurrentInstance, ref, shallowRef } from 'vue'
 
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
+
 /** Keep an in-flight queue and its answer across page changes in this window only. */
 export function windowRecords<T>() {
   const windows = new WeakMap<App, Map<string, T>>()
@@ -20,7 +22,7 @@ interface RecordStore<R, C, Row extends string> {
    * the whole record.
    */
   apply?: (record: R, change: C) => R
-  failureText: (error: unknown, uncertain: boolean) => string
+  failureText: (error: unknown, uncertain: boolean) => FailureWords
   /** Opt into a read after a failed write to check whether the intended value landed. */
   isApplied?: (record: R, change: C) => boolean
   read: () => Promise<R>
@@ -155,7 +157,7 @@ export function useStoredRecord<R, Row extends string, C = R>(store: RecordStore
   }
 
   /** Why the last change of `row` did not hold, or nothing. */
-  function failureOf(row: Row): string {
+  function failureOf(row: Row): FailureWords {
     const failure = failures.value.get(row)
     return failure ? store.failureText(failure.error, failure.uncertain) : ''
   }

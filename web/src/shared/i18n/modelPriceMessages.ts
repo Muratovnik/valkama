@@ -18,8 +18,7 @@ export const modelPriceMessages = {
       none: 'No price has changed.',
       added: 'Added: {models}.',
       changed: 'Changed: {models}.',
-      failed:
-        'The LiteLLM list could not be read ({moment}): {reason}. The prices stay as they were.',
+      failed: 'The LiteLLM list could not be read ({moment}). The prices stay as they were.',
       unanswered: 'Not updated: {reason}',
     },
     table: {
@@ -139,7 +138,7 @@ export const modelPriceMessages = {
       none: 'Цены не изменились.',
       added: 'Добавлены: {models}.',
       changed: 'Изменились: {models}.',
-      failed: 'Не удалось прочитать список LiteLLM ({moment}): {reason}. Цены остались прежними.',
+      failed: 'Не удалось прочитать список LiteLLM ({moment}). Цены остались прежними.',
       unanswered: 'Не обновлено: {reason}',
     },
     table: {

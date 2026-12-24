@@ -18,6 +18,7 @@ import { answerInputRequest } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { i18n, messages } from '@/shared/i18n/index.ts'
 
+import { answerIn } from '../support/failureAnswer.ts'
 import { firstAnswer, requestEntry } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 
@@ -165,18 +166,17 @@ describe('an answer that carried nothing out', () => {
     expect(warning(wrapper).text()).toBe(SHOWN.en)
   })
 
-  it('distinguishes a superseded review and preserves unknown server details as text', async () => {
+  it('distinguishes a superseded review and keeps an unknown server detail closed, as text', async () => {
     const other = '<em>Unexpected warning</em>'
     vi.mocked(answerInputRequest).mockResolvedValueOnce(
       answered({ warnings: [OLD_QUESTION, other] }),
     )
     const wrapper = card('ru')
     await send(wrapper)
-    expect(warning(wrapper).text()).toContain(
-      `У задачи есть более новый вопрос о проверке. ${other}`,
-    )
+    expect(warning(wrapper).text()).toMatch(/У задачи есть более новый вопрос о проверке\.$/u)
+    expect(answerIn(wrapper)).toBe(other)
     expect(warning(wrapper).text()).not.toContain(OLD_QUESTION)
-    expect(warning(wrapper).find('em').exists()).toBe(false)
+    expect(wrapper.find('em').exists()).toBe(false)
   })
 
   it('never attributes an earlier warning to a new answer version', async () => {

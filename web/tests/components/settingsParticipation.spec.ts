@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { answerIn } from '../support/failureAnswer.ts'
 import { POINTS } from '../support/participationDouble.ts'
 import {
   apply,
@@ -161,7 +162,10 @@ describe('the Participation tab', () => {
     held[1].release(REFUSED('Busy'))
     await flushPromises()
     expect(checked(wrapper, 'set')).toEqual(['Minimal'])
-    expect(row(wrapper, 'set').get('[role="alert"]').text()).toBe('Not saved: Busy')
+    expect(row(wrapper, 'set').get('[role="alert"]').text()).toBe(
+      'Not saved: The service refused this action',
+    )
+    expect(answerIn(row(wrapper, 'set'))).toBe('Busy')
     expect(writes).toEqual([
       { space: null, set: 'minimal' },
       { space: null, set: 'manual' },
@@ -312,8 +316,9 @@ describe('the Participation tab', () => {
 
     expect(checked(wrapper, 'decision')).toEqual(['Person'])
     expect(row(wrapper, 'decision').get('[role="alert"]').text()).toBe(
-      'Not saved: the listener is busy',
+      'Not saved: The service refused this action',
     )
+    expect(answerIn(row(wrapper, 'decision'))).toBe('the listener is busy')
     expect(checked(wrapper, 'condition')).toEqual(['Agent'])
     expect(row(wrapper, 'condition').find('[role="alert"]').exists()).toBe(false)
     expect(writes.map((write) => write.key)).toEqual(['decision', 'condition'])

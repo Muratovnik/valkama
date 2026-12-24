@@ -8,6 +8,7 @@ import VMenu from '@/shared/ui/VMenu.vue'
 import { serveUsage } from '../fixtures/analytics.ts'
 import { stubAccountNames } from '../support/accountNames.ts'
 import { analyticsI18n, stubAnalyticsReads } from '../support/analyticsReads.ts'
+import { answerIn } from '../support/failureAnswer.ts'
 import { A, B, FORMER, quota, STRETCHES, TODAY } from '../support/seenAccounts.ts'
 import { accountField, clearName, mountAccounts, retryOf, valueOf } from './settingsAccountsHost.ts'
 
@@ -72,12 +73,13 @@ describe('account name recovery in Settings', () => {
     await field.setValue('  Night   shift ')
     await field.trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect(card.text()).toContain('Name refused')
+    expect(card.text()).toContain('Name not saved: The service refused this action')
+    expect(card.text()).not.toContain('Name refused')
     card.unmount()
 
     const settings = await mountAccounts()
     expect(valueOf(accountField(settings, B))).toBe('  Night   shift ')
-    expect(settings.get('[role="alert"]').text()).toContain('Name refused')
+    expect(answerIn(settings)).toBe('Name refused')
     expect(names.stored).toEqual({})
     await retryOf(settings).trigger('click')
     await flushPromises()
@@ -105,7 +107,7 @@ describe('account name recovery in Settings', () => {
       names.release()
       await flushPromises()
       expect(valueOf(accountField(wrapper, A))).toBe('Desk')
-      expect(wrapper.get('[role="alert"]').text()).toContain('Name refused')
+      expect(answerIn(wrapper)).toBe('Name refused')
       await retryOf(wrapper).trigger('click')
       await flushPromises()
       expect(names.stored).toEqual(
@@ -197,7 +199,7 @@ describe('account name recovery in Settings', () => {
     names.release()
     await flushPromises()
     expect(valueOf(input)).toBe('Desk')
-    expect(wrapper.get('[role="alert"]').text()).toContain('refused')
+    expect(answerIn(wrapper)).toBe('refused')
     await retryOf(wrapper).trigger('click')
     await flushPromises()
     expect(names.stored).toEqual({ [A]: 'Desk' })

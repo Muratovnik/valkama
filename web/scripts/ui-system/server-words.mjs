@@ -20,20 +20,8 @@ const BOUNDARY = 'shared/api/'
 export const SERVER_WORDS = new Map([
   ['app/composables/useModuleRouteAuthority.ts', 'read for whether there is one, never drawn'],
   ['entities/work-item/utils/writeFailure.ts', 'the one place that words them'],
-  [
-    'features/input-requests/composables/useRequestWrites.ts',
-    'still drawn as it came, after the sentence of a refused answer: to be worded',
-  ],
   ['features/space-window/useSpaceWindowForm.ts', 'the answer kept beside a general sentence'],
   ['features/work-item-closing/openedUnder.ts', 'the references in it, never its sentence'],
-  [
-    'pages/settings/composables/useParticipation.ts',
-    'still drawn as it came, under a refused setting: to be worded',
-  ],
-  [
-    'pages/settings/composables/useSeenAccounts.ts',
-    'still drawn as it came, beside the source that failed: to be worded',
-  ],
   [
     'widgets/work-item-inspector/utils/useInspectorWrites.ts',
     'worded by InspectorRefusal, and sent back as the refusal an override answers',

@@ -2128,7 +2128,7 @@ spaces count by. It is `null` on every other page and read.
 
 | Field of `waiting` | What it holds |
 | --- | --- |
-| `count` | `answer` and `accept` together, the number the side panel shows |
+| `count` | `answer` and `accept` together, the number the side panel, the window's title and the desktop app's icon by the clock show |
 | `answer` | the questions to the owner but those of purpose `review`, and the sessions |
 | `accept` | the questions of purpose `review`: results to accept or return |
 | `sessions` | the agent sessions stopped in the middle of a turn until a person answers them in their client, the longest wait first; `null` when they could not be read, and the numbers are then of the questions alone |

@@ -1,7 +1,8 @@
+import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
 import { refusalGuardMessages } from '@/shared/i18n/refusalGuardMessages.ts'
 import type { FailureWords } from '@/shared/lib/failureWords.ts'
 
-type Translate = (key: string) => string
+type Translate = (key: string, values?: Record<string, unknown>) => string
 
 /** One reason of a refusal: the guard that gave it and the server's own words for it. */
 const REASON = /\[([a-z][a-z0-9_-]{0,31})\]\s*(.*?)(?=;\s*\[[a-z][a-z0-9_-]{0,31}\]|$)/gsu
@@ -72,4 +73,14 @@ export function refusalSaid(message: string, t: Translate): FailureWords {
   const { complete, words } = refusalWords(message, t)
   const text = words.map((word) => word.text).join(' ')
   return complete ? text : { answer: message, text: text || t('workItem.refusal.generic') }
+}
+
+/**
+ * Why a call did not go through, in the reader's language: the refusal's words where the service
+ * gave an `answer`, else the catalogue's for a failure any request can end in.
+ */
+export function callFailure(error: unknown, answer: string | null, t: Translate): FailureWords {
+  if (answer !== null) return refusalSaid(answer, t)
+  const message = failureMessage(typedFailure(error))
+  return t(message.key, message.params ?? {})
 }

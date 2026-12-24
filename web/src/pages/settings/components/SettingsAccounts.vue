@@ -28,13 +28,17 @@ import { seenAccountRows } from '@/pages/settings/utils/seenAccountRows.ts'
 import type { AccountRow } from '@/pages/settings/utils/seenAccountRows.ts'
 
 import { weeklyId } from '@/shared/api/accountIds.ts'
-import { accountNamesFailure } from '@/shared/api/quotaApi.ts'
-import { failureMessage } from '@/shared/api/typedFailure.ts'
+import { serviceRefusal } from '@/shared/api/serviceRefusal.ts'
+import { failureMessageKey } from '@/shared/api/typedFailure.ts'
 import { aliasOf, cleanAlias, MAX_ACCOUNT_ALIAS_LENGTH } from '@/shared/lib/accountAliases.ts'
 import { accountLabel, idStart, ownAccountName, resetWords } from '@/shared/lib/accountLabel.ts'
 import { enterCommits } from '@/shared/lib/enterCommits.ts'
+import { failureSentence, saidWithin } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
+import { callFailure } from '@/shared/lib/refusalWords.ts'
 import { overLimit } from '@/shared/lib/textLimit.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -134,7 +138,9 @@ const rows = computed(() =>
     const text = draft ?? alias ?? ''
     const failure =
       attempt?.kind === 'failed' && attempt.text === text
-        ? row.said('saveFailed', accountNamesFailure(attempt.error, t))
+        ? saidWithin(callFailure(attempt.error, serviceRefusal(attempt.error), t), (reason) =>
+            row.said('saveFailed', reason),
+          )
         : ''
     return {
       ...row,
@@ -186,16 +192,25 @@ function retry() {
 
 const reading = computed(() => !retryable.value && (state.value === 'loading' || !known.value))
 const { held: waitHeld, shown: waitShown } = useLoadingPresence(() => reading.value)
-const status = computed(() => {
+/** What the service itself answered to the reads that failed, with the status of each. */
+const readAnswers = computed(() =>
+  readFailures.value
+    .map(({ answer, failure: { status } }) =>
+      [status === null ? '' : `HTTP ${status}`, answer].filter(Boolean).join(': '),
+    )
+    .filter(Boolean)
+    .join(' · '),
+)
+const status = computed((): FailureWords => {
   if (state.value === 'failed') {
-    const details = readFailures.value.map(({ source, failure, detail }) => {
-      const message = failureMessage(failure)
-      const reason = detail ?? t(message.key, message.params ?? {})
-      const diagnosis = failure.status === null ? reason : `HTTP ${failure.status}: ${reason}`
-      return t(`settings.accountAliases.sources.${source}`, { reason: diagnosis })
-    })
+    const details = readFailures.value.map(({ source, failure }) =>
+      t(`settings.accountAliases.sources.${source}`, { reason: t(failureMessageKey(failure)) }),
+    )
     if (namesState.value === 'failed') details.push(t('settings.accountAliases.namesFailed'))
-    return [t('settings.accountAliases.failed'), ...details].join(' ')
+    return {
+      text: [t('settings.accountAliases.failed'), ...details].join(' '),
+      answer: readAnswers.value,
+    }
   }
   if (namesState.value === 'failed') return t('settings.accountAliases.namesFailed')
   if (reading.value) return ''
@@ -267,7 +282,7 @@ onMounted(() => void namesStore.read())
       v-if="status"
       class="accounts-status"
     >
-      <span role="status">{{ status }}</span>
+      <span role="status">{{ failureSentence(status) }}</span>
       <VButton
         v-if="retryable"
         size="compact"
@@ -275,6 +290,10 @@ onMounted(() => void namesStore.read())
       >
         {{ t('platform.actions.retry') }}
       </VButton>
+      <FailureAnswer
+        class="accounts-answer"
+        :failure="status"
+      />
     </div>
   </SettingsGroup>
 </template>
@@ -288,6 +307,11 @@ onMounted(() => void namesStore.read())
   display: block;
   font-family: var(--font-family-mono);
   overflow-wrap: anywhere;
+}
+
+.accounts-answer {
+  flex: 1 1 100%;
+  min-width: 0;
 }
 
 .accounts-status {

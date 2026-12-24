@@ -6,7 +6,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test context_menu.test.js icon_sign.test.js limits_place.test.js limits_windows.test.js live_sessions.test.js main.test.js open_path.test.js open_plan_request.test.js opener_catalog.test.js preferences.test.js preload.test.js quota_icon.test.js runtime_contract.test.js server_startup.test.js session_opener.test.js shell_hardening.test.js startup_log.test.js startup_page.test.js tray_icon.test.js window_policy.test.js",
+    "test": "node --test \"*.test.js\"",
     "dist": "electron-builder"
   },
   "devDependencies": {
@@ -41,6 +41,7 @@
       "startup_log.js",
       "startup_page.js",
       "tray_icon.js",
+      "waiting_questions.js",
       "package.json"
     ],
     "directories": { "output": "release" },

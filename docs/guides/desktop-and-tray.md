@@ -76,6 +76,12 @@ black and white: an inverted tile stands for red, and a line under the number fo
 Point at the icon for a line per account. When they do not all fit, the last line says how
 many are left out.
 
+While questions wait for you, the first line says how many, as **Waiting for your answer** and
+the number. The same words in the icon's menu open the questions in the window. It is the
+number the side panel shows, a plus after it means there may be more, and a question mark that
+it could not be read. With nothing waiting, neither is there. Pointing at the icon reads it
+again.
+
 Click the icon for the limits of every account: each window's share, its forecast and
 when it resets. The panel opens at the icon, whichever side the taskbar is on, and
 closes on <kbd>Esc</kbd>, on a second click or once you go elsewhere. **Analytics** in
@@ -91,7 +97,8 @@ Windows first puts a new icon among the hidden ones. Drag it onto the taskbar to
 in sight; the app says so once, when its window closes for the first time.
 
 From the keyboard: <kbd>Win</kbd>+<kbd>B</kbd> goes to the notification area, the arrows
-choose the icon and <kbd>Enter</kbd> opens its menu, where **Limits** comes first.
+choose the icon and <kbd>Enter</kbd> opens its menu, where **Limits** comes first and the
+waiting questions second.
 
 One icon stands at a time. While the app's own is up, the session icon above steps aside
 within two seconds and comes back when the app's is gone, unless you hid it.

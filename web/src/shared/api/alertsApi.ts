@@ -169,7 +169,7 @@ export async function reportAlertPresence(presence: AlertPresence): Promise<void
   })
 }
 
-/** The server's words for a refusal, or null where the failure is ours to word. */
-export function alertRefusalDetail(error: unknown): string | null {
+/** The server's words for a refusal, or null for any other failure. */
+export function alertRefusal(error: unknown): string | null {
   return error instanceof AlertsRequestError ? error.detail : null
 }

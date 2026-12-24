@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { answerIn } from '../support/failureAnswer.ts'
 import {
   mountAlerts,
   serve,
@@ -138,15 +139,17 @@ describe('SettingsAlerts test notification', () => {
     await testButton(wrapper).trigger('click')
     await flushPromises()
     expect(wrapper.get('.settings-alerts-failure').text()).toBe(
-      'The check failed: csc.exe was not found',
+      'The check failed: Windows could not be asked about notifications.',
     )
+    expect(answerIn(wrapper)).toBe('csc.exe was not found')
     // A mark beside the words, so the failure is not told from a detail by its colour alone.
     expect(wrapper.get('[role="alert"].settings-alerts-failure').find('svg').exists()).toBe(true)
 
     await testButton(wrapper).trigger('click')
     await flushPromises()
     expect(wrapper.get('.settings-alerts-failure').text()).toBe(
-      'The check failed: no desktop session',
+      'The check failed: The service refused this action',
     )
+    expect(answerIn(wrapper)).toBe('no desktop session')
   })
 })

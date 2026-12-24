@@ -86,6 +86,7 @@ export const alertMessages = {
         'failed': {
           label: 'The check failed',
           detail: 'Windows gave no reason.',
+          answered: 'Windows could not be asked about notifications.',
         },
       },
       testLabel: 'Test',
@@ -180,6 +181,7 @@ export const alertMessages = {
         'failed': {
           label: 'Проверка не удалась',
           detail: 'Windows не сообщила причину.',
+          answered: 'Не удалось узнать у Windows об оповещениях.',
         },
       },
       testLabel: 'Проверка',

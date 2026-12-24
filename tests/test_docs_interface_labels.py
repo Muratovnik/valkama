@@ -66,6 +66,7 @@ ELSEWHERE: dict[str, dict[str, str]] = {
         "Remove the icon": "desktop/tray_icon.js",
         "Quit Valkama": "desktop/tray_icon.js",
         "Limits over other windows": "desktop/tray_icon.js",
+        "Waiting for your answer": "desktop/waiting_questions.js",
     },
 }
 

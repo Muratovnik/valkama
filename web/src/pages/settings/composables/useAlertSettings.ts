@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useStoredRecord, windowRecords } from '@/pages/settings/composables/useStoredRecord.ts'
 
 import {
-  alertRefusalDetail,
+  alertRefusal,
   fetchAlertSettings,
   isAlertEvent,
   saveAlertSettings,
@@ -12,19 +12,16 @@ import {
 import type { AlertChange, AlertSettings } from '@/shared/api/alertsApi.ts'
 import { uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
-import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
+import { saidWithin } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
+import { callFailure } from '@/shared/lib/refusalWords.ts'
 
 const PANEL_PAYLOAD = true as const
 
-/** The server's words for a refusal, otherwise the product's for the failure. */
+/** Why a call to the alert service failed. */
 export function useAlertFailureText() {
   const { t } = useI18n()
-  return (error: unknown): string => {
-    const detail = alertRefusalDetail(error)
-    if (detail !== null) return detail
-    const message = failureMessage(typedFailure(error))
-    return t(message.key, message.params ?? {})
-  }
+  return (error: unknown): FailureWords => callFailure(error, alertRefusal(error), t)
 }
 
 const useRecords =
@@ -49,8 +46,12 @@ export function useAlertSettings(locale: () => string) {
           : { ...record, [key]: value },
       isApplied: (record, { key, value }) =>
         (isAlertEvent(key) ? record.events[key] : record[key]) === value,
+      // A refusal is an answer: nothing was written, so there is nothing to read again.
+      refused: (error) => alertRefusal(error) !== null,
       failureText: (error, uncertain) =>
-        t(uncertain ? 'alerts.unconfirmed' : 'alerts.saveFailed', { reason: reasonOf(error) }),
+        saidWithin(reasonOf(error), (reason) =>
+          t(uncertain ? 'alerts.unconfirmed' : 'alerts.saveFailed', { reason }),
+        ),
     })
   records.set('alerts', stored)
   const settings = stored.record

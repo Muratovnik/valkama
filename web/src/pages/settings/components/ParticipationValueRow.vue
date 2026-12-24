@@ -28,6 +28,7 @@ import type {
   ParticipationValue,
 } from '@/shared/api/participationApi.ts'
 import { enterCommits } from '@/shared/lib/enterCommits.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -35,7 +36,7 @@ import VTextInput from '@/shared/ui/VTextInput.vue'
 type Value = string | number
 
 const props = defineProps<{
-  failure: string
+  failure: FailureWords
   row: ParticipationValue
   scope: 'global' | 'space'
   /** What the nearest set, by its name, gives a row that differs from it. */
@@ -131,7 +132,7 @@ const unit = computed(() => {
 })
 const described = (hint: string | undefined) => (hint ? `${unitId} ${hint}` : unitId)
 const invalidNumber = ref(false)
-const numberFailure = computed(() => {
+const numberFailure = computed((): FailureWords => {
   if (!invalidNumber.value || bounds.value === null) return props.failure
   const { least, most } = bounds.value
   return t('settings.participation.invalidNumber', { least, most })

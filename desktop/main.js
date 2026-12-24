@@ -28,6 +28,7 @@ const {
 } = require('./runtime_contract')
 const { contextMenuTemplate, pageLocale } = require('./context_menu')
 const {
+  QUESTIONS_ROUTE,
   howToOpen,
   isAddress,
   openPathFromArgv,
@@ -57,6 +58,7 @@ const { openSessionRequest } = require('./session_opener')
 const { createStartupLog } = require('./startup_log')
 const { resolveLocale, startupAction, startupPageUrl, startupView } = require('./startup_page')
 const { showTrayIcon } = require('./tray_icon')
+const { WAITING_PATH, waitingOf } = require('./waiting_questions')
 const { guardWindow } = require('./window_policy')
 
 const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, shell } = electron
@@ -326,6 +328,12 @@ async function readQuotaGlance() {
   return parseJsonObject(body)?.quota_glance ?? null
 }
 
+/** How many questions wait for the owner, or null when the listener gives no number. */
+async function readWaiting() {
+  const { status, body } = await readListener({ host: HOST, port: PORT, path: WAITING_PATH }, 15000)
+  return status === 200 ? waitingOf(parseJsonObject(body)) : null
+}
+
 const switches = () => iconSwitches(readPreferences(preferencesFile()))
 
 /** The limits' own windows: the panel at the icon, and the small one over the others. */
@@ -374,6 +382,7 @@ async function settleTrayIcon() {
     electron,
     locale: startupLocale,
     readGlance: readQuotaGlance,
+    readWaiting,
     sign: raiseSign({ path: signPath(process.env), log }),
     isMini: () => switches().mini,
     actions: {
@@ -381,6 +390,7 @@ async function settleTrayIcon() {
       openLimits: limits.openPanel,
       mini: () => void changeIconSwitches({ mini: !switches().mini }),
       open: () => showWindow?.(),
+      questions: () => openHere(QUESTIONS_ROUTE),
       remove: () => void changeIconSwitches({ tray: false }),
       quit: () => void quitWithIcon(),
     },

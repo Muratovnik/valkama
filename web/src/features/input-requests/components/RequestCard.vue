@@ -77,6 +77,7 @@ import { answeredFields } from '@/features/input-requests/utils/spokenFields.ts'
 import { withStartOnWord } from '@/features/input-requests/utils/startOnWord.ts'
 import { hasDraft, stillRefused } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
+import { writeRefusal } from '@/features/input-requests/utils/writeRefusal.ts'
 
 import { provideDocumentLinks } from '@/entities/project-document/documentLinks.ts'
 import NoticeDelivery from '@/entities/work-item/components/NoticeDelivery.vue'
@@ -181,12 +182,12 @@ const {
   resolve,
   sendDisabled,
   sendSeen,
+  serviceAnswer,
   stepBack,
   supported,
   unchanged,
   warned,
   warnings,
-  detail,
   writable,
 } = useRequestWrites({
   draft: () => props.draft,
@@ -314,10 +315,9 @@ const unconfirmed = computed(() =>
   props.standalone || props.itemClosed ? [] : unconfirmedAsker(request.value),
 )
 /** The error says the draft is kept only when there is one to keep. */
-const errorText = computed(() => {
-  const kept = hasDraft(props.draft) ? '' : 'Bare'
-  return error.value ? t(`requests.${error.value}${kept}`) : ''
-})
+const errorText = computed(() =>
+  writeRefusal(error.value, { answer: serviceAnswer.value, kept: hasDraft(props.draft) }, t),
+)
 /** What the form still held when the question closed some other way: words, and what was chosen. */
 const unsent = computed(() => (inForm.value ? '' : unsentWords(request.value, props.draft)))
 const unsentChosen = computed(() =>
@@ -389,12 +389,11 @@ const visibleRequest = computed(() => (waiting.value ? request.value.request_id 
 const holdsAnswer = computed(() => uploading.value || answerBlocked.value || busy.value)
 const asksList = computed(() => listed.value !== null)
 /** Why the last write did not go, for a place that names this question among others. */
-const refusal = computed(() => {
-  if (asksList.value) return t('requests.record.cancelsMore')
-  return error.value
-    ? [t(`requests.${error.value}Bare`), detail.value].filter(Boolean).join(' ')
-    : ''
-})
+const refusal = computed(() =>
+  asksList.value
+    ? t('requests.record.cancelsMore')
+    : writeRefusal(error.value, { answer: serviceAnswer.value, kept: false }, t),
+)
 defineExpose({
   asksList,
   takeFocus: focus,
