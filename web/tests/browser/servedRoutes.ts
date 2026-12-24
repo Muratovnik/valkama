@@ -65,6 +65,7 @@ export function backendReads(options: BackendOptions = {}): Read[] {
     { method: 'POST', url: '/api/alerts/test', body: {} },
     '/api/prices',
     { method: 'PUT', url: '/api/prices/settings', body: { auto: true } },
+    { method: 'PUT', url: '/api/prices/own', body: { price: null, replaces: null } },
     { method: 'POST', url: '/api/prices/refresh', body: {} },
     '/api/quota/settings',
     '/api/quota/account-names',

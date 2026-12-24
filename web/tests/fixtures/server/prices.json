@@ -2,5 +2,47 @@
   "auto": false,
   "checked_at": null,
   "failure": null,
-  "models": []
+  "models": [],
+  "unnamed": false,
+  "own": [
+    {
+      "model": "claude-opus-4",
+      "prices": {
+        "input": 2,
+        "cached_read": 0.5,
+        "cache_write_5m": 3,
+        "cache_write_1h": null,
+        "output": 9
+      },
+      "long": {
+        "above": 1000,
+        "prices": {
+          "input": 2,
+          "cached_read": 0.5,
+          "cache_write_5m": 3,
+          "cache_write_1h": null,
+          "output": 9
+        }
+      },
+      "since": "2026-01-02T03:04:05Z",
+      "until": null,
+      "state": "in_force",
+      "instead": {
+        "source": "release",
+        "prices": {
+          "input": 15,
+          "cached_read": 1.5,
+          "cache_write_5m": 18.75,
+          "cache_write_1h": 30,
+          "output": 75
+        }
+      },
+      "recounting": true,
+      "kept": 0
+    }
+  ],
+  "own_readable": true,
+  "known": [
+    "claude-opus-4"
+  ]
 }

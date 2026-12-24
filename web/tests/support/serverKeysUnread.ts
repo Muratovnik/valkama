@@ -221,7 +221,6 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
   },
   'pricesApi.ts': {
     modelPricesSchema: ['*'],
-    pricesSchema: ['*'],
   },
   'quotaApi.ts': {
     namesSchema: ['profiles'],

@@ -900,7 +900,12 @@ def _unpriced_usage_check(path: str) -> dict:
             presentation_code="usage-prices-unreadable",
         )
     price_updates.load(path)
-    found = [row for row in found if not (row[0] and usage_prices.priced(row[0]))]
+    # At the first of its unpriced requests: a price set by hand may start after them.
+    found = [
+        row
+        for row in found
+        if not (row[0] and usage_prices.priced(row[0], utc.parse(row[3]).timestamp()))
+    ]
     if not found:
         return _check(
             "usage-prices",
@@ -937,7 +942,7 @@ def _unpriced_usage_check(path: str) -> dict:
         "Open Settings, Model prices, and press Update, or switch on automatic updates there."
         " A model LiteLLM's public list names gets its price, and the background reader reads"
         " the runs holding such rows again once, which prices them too. A model it does not"
-        " name waits for a Valkama release.",
+        " name can be given a price of your own there.",
         presentation_code="usage-prices-missing",
         parameters={"models": listed, "count": len(missing)},
     )
@@ -946,7 +951,7 @@ def _unpriced_usage_check(path: str) -> dict:
 def _spent_by_model(rows: Sequence[Sequence[object]]) -> str:
     return "; ".join(
         f"{model or 'no model recorded'}: {segments} segment(s), {tokens} token(s)"
-        for model, segments, tokens in rows
+        for model, segments, tokens, _first in rows
     )
 
 

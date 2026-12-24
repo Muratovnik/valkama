@@ -14,7 +14,7 @@ export const doctorUsageMessages = {
       title: 'Model prices — Incomplete',
       detail:
         'Cost estimates run low for periods that include work from the {count} models without a price. The token totals still include that work.',
-      fix: 'Update the model prices in Settings. Until these models have one, compare usage by the token totals.',
+      fix: 'Update the model prices in Settings. A model the list does not name can be given a price of your own there. Until these models have one, compare usage by the token totals.',
     },
     'usage-prices-unreadable': {
       title: 'Model prices — Check failed',
@@ -89,7 +89,7 @@ export const doctorUsageMessages = {
       title: 'Тарифы моделей — Не хватает данных',
       detail:
         'Оценка стоимости занижена за периоды, в которых работали модели без цены. Таких моделей: {count}. Их работа учтена в числе токенов.',
-      fix: 'Обновите цены моделей в настройках. Пока цены нет, сравнивайте расход по числу токенов.',
+      fix: 'Обновите цены моделей в настройках. Модели, которой нет в списке, можно указать там свою цену. Пока цены нет, сравнивайте расход по числу токенов.',
     },
     'usage-prices-unreadable': {
       title: 'Тарифы моделей — Проверка не удалась',

@@ -1,7 +1,9 @@
 /** What the server keeps for Settings between a page's requests: account names and prices. */
 import type { Request } from '@playwright/test'
 
-import { modelPrices, updatedPrices } from '../support/modelPrices.ts'
+import type { OwnPriceWrite } from '@/shared/api/pricesApi.ts'
+
+import { modelPrices, ownPrice, updatedPrices } from '../support/modelPrices.ts'
 
 type NamesWrite = { names: Record<string, string>; replace?: boolean }
 type Fulfill = (body: unknown) => Promise<void>
@@ -35,6 +37,18 @@ export function modelPricesDouble() {
     '/api/prices': () => fulfill(prices),
     '/api/prices/settings': () => {
       prices = { ...prices, ...(request.postDataJSON() as { auto: boolean }) }
+      return fulfill(prices)
+    },
+    '/api/prices/own': () => {
+      const { price } = request.postDataJSON() as { price: OwnPriceWrite | null }
+      const own = price ? [ownPrice({ ...price, instead: null })] : []
+      prices = {
+        ...prices,
+        own,
+        models: prices.models.map((one) =>
+          one.model === price?.model ? { ...one, prices: price.prices, source: 'own' } : one,
+        ),
+      }
       return fulfill(prices)
     },
     '/api/prices/refresh': () => {

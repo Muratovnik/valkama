@@ -21,6 +21,9 @@ as soon as one after a backlog does.
   none.
 - At its first pass a reader makes stale, once per price table, every run holding tokens
   without a cost of a model this table prices (`mark_priced`).
+- A price a person set, changed or took away (`own_prices`) makes stale the runs with
+  requests of the time it is for, and only those whose transcript is still there: the others
+  keep the cost they have, and how many they are is kept with the price (`Reader._recount`).
 - At its first pass a reader also makes stale the runs whose timeline calls a question to
   the person a permission, as a reader before `usage_timeline` told them apart wrote it
   (`mark_questions`), and the Codex runs that may count the requests of the thread theirs
@@ -59,7 +62,7 @@ from .. import store, transcript_roots
 from ..hooks.asked import QUESTION_TOOL
 from ..hooks.light import UnwritableError, open_light
 from ..sqlite_snapshot import write_transaction
-from . import liveness, price_updates, rollouts, usage_prices, usage_rebuild
+from . import liveness, own_prices, price_updates, rollouts, usage_prices, usage_rebuild
 from .usage_collect import PASS_SECONDS, Collector, Rereading
 from .usage_states import CALL, HUMAN_PERMISSION
 from .usage_steps import COPY, COPY_SECONDS
@@ -108,7 +111,7 @@ def mark_priced(conn: sqlite3.Connection) -> int:
         {
             int(run_id)
             for run_id, model in conn.execute(UNPRICED_RUNS)
-            if model and usage_prices.priced(str(model))
+            if model and usage_prices.listed_at(str(model)) is not None
         }
     )
     if not runs:
@@ -177,17 +180,23 @@ def mark_copies(conn: sqlite3.Connection) -> int:
 def _mark(conn: sqlite3.Connection, query: str) -> int:
     """Make stale the runs a query finds by `READING`, but those that cannot be read again."""
 
-    runs = [
-        (int(run_id),)
-        for run_id, path, offset in conn.execute(query, (READING,))
-        if transcript_roots.readable(str(path)) and rollouts.holds(str(path), int(offset))
-    ]
+    return _make_stale(
+        conn,
+        [
+            int(run_id)
+            for run_id, path, offset in conn.execute(query, (READING,))
+            if transcript_roots.readable(str(path)) and rollouts.holds(str(path), int(offset))
+        ],
+    )
+
+
+def _make_stale(conn: sqlite3.Connection, runs: list[int]) -> int:
     if runs:
         with write_transaction(conn):
             conn.executemany(
                 "UPDATE usage_runs SET reading = 0, reread_refused = NULL,"
                 " refused_reading = NULL WHERE id = ?",
-                runs,
+                [(run_id,) for run_id in runs],
             )
     return len(runs)
 
@@ -282,14 +291,59 @@ class Reader:
         if self._priced != usage_prices.book():
             mark_priced(self.conn)
             self._priced = usage_prices.book()
+            # A run read in part so far was priced by the former prices up to there.
+            self._unfinished = None
         if not self._corrected and os.path.isfile(liveness.path_for(self.store_path)):
             mark_questions(self.conn)
             mark_copies(self.conn)
             self._corrected = True
+        self._recount()
         if self.collector.run_pass(report, seconds):
             self._prepared = None
             return True
         return self._reread(report, time.monotonic() + seconds)
+
+    def _recount(self) -> None:
+        """Make stale the runs whose requests a change of the person's own prices reaches."""
+
+        state = own_prices.read(self.store_path)
+        if not state.pending or not os.path.isfile(liveness.path_for(self.store_path)):
+            return
+        reached = {
+            span: set(price_updates.runs_priced_by(self.conn, span.model, span.since, span.until))
+            for span in state.pending
+        }
+        found = [
+            run
+            for run_id in sorted(set().union(*reached.values()))
+            if (
+                run := self.conn.execute(
+                    "SELECT * FROM usage_runs WHERE id = ?", (run_id,)
+                ).fetchone()
+            )
+        ]
+        wanted = {(str(run["session_id"]), str(run["agent_id"])) for run in found}
+        targets = {
+            (target.session, target.agent): target
+            for target in self._history.finder.targets(set(), wanted=wanted)
+        }
+        again = {
+            int(run["id"])
+            for run in found
+            if usage_rebuild.readable(run, targets.get((run["session_id"], run["agent_id"])))
+        }
+        _make_stale(self.conn, sorted(again))
+        kept: dict[str, int] = {}
+        for own in state.prices:
+            left: set[int] = set()
+            within = set(price_updates.runs_priced_by(self.conn, own.model, own.since, own.until))
+            for span, runs in reached.items():
+                if span.model == own.model:
+                    left |= (runs & within) - again
+            kept[own_prices.key(own.model, own.since)] = len(left)
+        own_prices.settle(self.store_path, state.pending, kept)
+        self._unfinished = self._prepared = None
+        self._queue = {}
 
     def _waiting(self) -> dict[int, tuple[str, str]]:
         """The queue, looked up anew once it is empty or `WAITING_SECONDS` old."""

@@ -344,6 +344,16 @@ def _readable(run: sqlite3.Row, target: Target | None) -> tuple[Target, str, int
     return target, path, end
 
 
+def readable(run: sqlite3.Row, target: Target | None) -> bool:
+    """Whether a run can be read again now, from its own transcript or the archive's copy."""
+
+    try:
+        _readable(run, target)
+    except _RefusedError, OSError:
+        return False
+    return True
+
+
 def _strands(collector: Collector, yielders: Sequence[sqlite3.Row]) -> bool:
     """Whether a run that left the holder a request it gives up could not be read again now.
 
@@ -369,9 +379,7 @@ def _strands(collector: Collector, yielders: Sequence[sqlite3.Row]) -> bool:
     for run in yielders:
         if run["reread_refused"] == "changed" and (run["refused_reading"] or 0) >= READING:
             return True
-        try:
-            _readable(run, targets.get((str(run["session_id"]), str(run["agent_id"]))))
-        except _RefusedError, OSError:
+        if not readable(run, targets.get((str(run["session_id"]), str(run["agent_id"])))):
             return True
     return False
 
