@@ -1,6 +1,6 @@
 """Run the gates, or a server, inside a throwaway profile.
 
-    python tests/isolated.py gates --out DIR [--only NAME ...] [--owner] [--allow-dirty] [--keep-going]
+    python tests/isolated.py gates --out DIR [--only NAME ...] [--owner] [--allow-dirty | --snapshot] [--keep-going]
     python tests/isolated.py serve --out DIR [--seed | --store-copy [SOURCE] | --no-registry]
         [--build] [--dist DIR_OR_REVISION] [-- COMMAND ...]
     python tests/isolated.py browser-at --out DIR --revision REV --specs FILE
@@ -87,7 +87,8 @@ Each rule here is a way a hand-written wrapper went wrong:
 - A tree with uncommitted changes, untracked files among them, is refused before
   the first step, naming the files: its record holds only while those same
   changes stand, and a run of many minutes ended in a record the committed tree
-  refused. `--allow-dirty` runs there all the same.
+  refused. `--allow-dirty` runs there all the same. `--snapshot` runs the steps in a
+  disposable worktree of HEAD (`tests/snapshot.py`), so this one is free meanwhile.
 - The tree is compared with that first reading after each step, and a changed one ends
   the run: another session merged into the checkout twice while its gates ran, and
   the steps left read, for up to an hour, a tree the record does not name.
@@ -491,11 +492,69 @@ def _run_step(run: Run, log: Path, environment: Mapping[str, str]) -> int:
             return 127
 
 
+#: The file a `Sys_error` of semgrep's core names when the system refused it access.
+_REFUSED_FILE = re.compile(r'Sys_error\("([^"]+): Permission denied"\)')
+
+
+def _starved_scan(report: Path) -> list[str] | None:
+    """The errors of a scan that only the busy machine stopped, or None for any other scan.
+
+    Such a scan found nothing, and each of its errors is a rule that ran out of its time
+    or a file of semgrep's own, in the directory made for this scan, that another process
+    held at that moment.
+    """
+
+    try:
+        said = json.loads(report.read_bytes())
+        errors, results = said["errors"], said["results"]
+    except OSError, ValueError, KeyError, TypeError:
+        return None
+    if results != [] or not isinstance(errors, list) or not errors:
+        return None
+    own = f"{report.parent.as_posix().casefold()}/"
+    found = []
+    for error in errors:
+        if not isinstance(error, dict):
+            return None
+        message = str(error.get("message", ""))
+        refused = _REFUSED_FILE.findall(message)
+        if error.get("type") != "Timeout" and not (
+            refused
+            # semgrep's core doubles the backslashes of a path it quotes.
+            and all(re.sub(r"[\\/]+", "/", name).casefold().startswith(own) for name in refused)
+            and message.count("Sys_error") == len(refused)
+        ):
+            return None
+        found.append(" ".join(f"{error.get('type')}: {message}".split()))
+    return found
+
+
+def run_scan(run: Run, log: Path, environment: Mapping[str, str]) -> int:
+    """Run the semgrep step `run`, whose last word names its report, once more if starved.
+
+    The second scan is the whole one, and its outcome stands whatever it is. The log
+    keeps both, and the errors of the first between them.
+    """
+
+    code = _run_step(run, log, environment)
+    starved = _starved_scan(Path(run.argv[-1])) if code else None
+    if starved is None:
+        return code
+    # A second scan that dies before its report must not be judged by the first one's.
+    Path(run.argv[-1]).unlink()
+    first = log.read_bytes()
+    code = _run_step(run, log, environment)
+    note = "".join(f"  {line}\n" for line in starved)
+    said = f"\nsemgrep found nothing and the machine stopped it, so it ran again:\n{note}\n"
+    log.write_bytes(first + said.encode("utf-8") + log.read_bytes())
+    return code
+
+
 def _scan(run: Run, log: Path, environment: Mapping[str, str]) -> int:
     from tests import CALLER_LOCAL_APP_DATA
 
     def execute(name: str, argv: tuple[str, ...], cwd: Path, env: dict[str, str]) -> int:
-        return _run_step(Run(name, list(argv), cwd), log, env)
+        return run_scan(Run(name, list(argv), cwd), log, env)
 
     temporary = {"LOCALAPPDATA": CALLER_LOCAL_APP_DATA} if CALLER_LOCAL_APP_DATA else environment
     return release.scan_with_report(tuple(run.argv), dict(environment), execute, run.cwd, temporary)
@@ -647,10 +706,11 @@ def run_gates(
             steps.append(step)
             changed = _tree_change(record)
             if changed is not None:
+                step[run_record.TREE_CHANGED] = [changed]
                 report(
                     f"{TREE_CHANGED}, by the end of {run.name}: {changed}. Its result may"
-                    " belong to either tree. Run the gates in a worktree nobody else"
-                    " writes in (python tests/worktree.py add)."
+                    " belong to either tree; the steps before it count. Run the gates with"
+                    " --snapshot to go on working here meanwhile."
                 )
         if not runs:
             report("no gate step ran")
@@ -745,6 +805,18 @@ def gates(
         _say(f"refused before the first step: {'; '.join(found)}")
         _say("no gate step ran")
         return 1
+    if any(step.needs_history for step in steps):
+        from tests import commit_subjects
+
+        # Before the hours a run takes: a head `main` cannot be moved onto is built anew.
+        if (off := commit_subjects.off_main_line(ROOT)) is not None:
+            _say(f"refused before the first step: {off}")
+            _say("no gate step ran")
+            return 1
+        for hidden in commit_subjects.hidden_from_changelog(ROOT):
+            _say(
+                f"note: no line in the changelog, if a user sees it name the merge for it: {hidden}"
+            )
     interpreter = release.running_interpreter()
     requirements = (ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
     try:
@@ -1766,7 +1838,13 @@ def _parser() -> argparse.ArgumentParser:
     gates_command.add_argument(
         "--owner", action="store_true", help="have the release audit enforce the owner policy"
     )
-    gates_command.add_argument(
+    where = gates_command.add_mutually_exclusive_group()
+    where.add_argument(
+        "--snapshot",
+        action="store_true",
+        help="run in a disposable worktree of HEAD, so edits and commits here cannot spoil the run",
+    )
+    where.add_argument(
         "--allow-dirty",
         action="store_true",
         help="run in a tree with uncommitted changes, whose record holds only for those changes",
@@ -1889,6 +1967,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         assert source is not None
         return profile(out, source, options.copy, registry_files())
     out.mkdir(parents=True, exist_ok=True)
+    if options.command == "gates" and options.snapshot:
+        environment = dict(os.environ)  # before the `tests` package moves it
+        from tests import snapshot
+
+        given = ["gates", *(["--owner"] if options.owner else [])]
+        given += ["--keep-going"] if options.keep_going else []
+        given += ["--only", *options.only] if options.only else []
+        return snapshot.run(ROOT, "tests/isolated.py", given, out, environment)
     if options.command == "gates":
         return gates(
             select_steps(options.only, owner=options.owner),

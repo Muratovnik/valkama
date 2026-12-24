@@ -217,6 +217,14 @@ Measured with semgrep 1.187.0: a `subprocess.call(cmd, shell=True)` probe under
 `server/` was reported while untracked, and one under `server/__pycache__/` was
 not.
 
+A scan that found nothing and ended in errors of a busy machine alone, a rule's
+`Timeout` or `Permission denied` on semgrep's own temporary file, runs once more by
+itself in `gates` and in a recorded release check, and the second outcome stands.
+Any other error fails the step at once. Exit code 3 with `Syntax error …
+was unexpected` at a `type X = …` line can come from another line: semgrep 1.190.0
+falls back to a parser without `type` when a `with` in the same file holds
+`A if C else B as name`. Put that expression into a variable before the `with`.
+
 `python tests/worktree.py add` and `link` share the main checkout's `.venv` and
 `.venv-semgrep` independently when their respective requirements files match
 byte for byte. They leave existing environments alone. Never install through
@@ -257,7 +265,13 @@ semgrep installs in `.venv` without downgrading other tools, its pin can move in
 Integrate the branches that are ready together as one batch, so that the long
 steps run once for all of them.
 
-1. Merge the branches one after another. After each merge run
+1. Merge the branches one after another into a branch made from `main`
+   (`git switch -c <integration> main`), each with `--no-ff` and, where a user sees the
+   change, its changelog line as the subject. `gates` refuses a head that took `main` in
+   by a merge, since `main` moved onto it would lose its own changelog lines, and names
+   each change of the product a `chore: merge …` hides. When `main` moves meanwhile,
+   make the branch anew from it: the records of the first head count where the two
+   trees agree. After each merge run
    `python tests/isolated.py gates --out DIR --only quick`.
 2. Prepare the bundle and run the remaining steps once, on the final head.
 3. When a test fails, find the merge that broke it in a worktree of its own:
@@ -296,9 +310,15 @@ passed. `--keep-going` runs the long steps all the same; it is worth its time wh
 you expect a second, unrelated failure in the suite. `--only quick` is the quick
 steps alone, for a merged head before the web bundle is prepared.
 Do not start the browser suite on a head whose gates failed.
-Run the whole list in a worktree nobody else writes in, not in a checkout whose
-branch another session may move. `gates` compares the tree after each step and stops
-the run when it changed, by a merge or by an edit.
+Give a long run `--snapshot`, `gates` and `run_record.py run` alike: it goes in a
+disposable worktree of HEAD (`tests/snapshot.py`), and you go on editing and committing
+in yours, or move the branch, while it runs. The record in `DIR` speaks for that commit
+here and in every other clean worktree. Making and removing the snapshot took some eight
+seconds and 53 MB on a busy machine. The caches of mypy, TypeScript and the browser
+bundle start cold there, so a check of seconds does not need it. Without `--snapshot`
+write nothing to the tree meanwhile: `gates` compares it after each step and stops when
+it changed, by a merge or by an edit, and `run` says so at the end. The steps that ended
+before the change count; the one it fell into does not.
 Its steps and the stages of `windows/release.py check` are one list, `STAGES` in
 `windows/release.py`, each stage marked with the runners that run it: change a
 gate there, and the `AGENTS.md` list with it, never in one runner alone.
@@ -316,8 +336,8 @@ changed, so each commit's checks go into a directory of their own. `run` and
 before the first step, since that record holds only while those changes stand;
 `--allow-dirty` runs either there all the same. A run its runner refused
 before any test started, the browser runner's exit 2 or the heavy-process gate's
-75 for no room, is not recorded, so its
-corrected run joins the record without the other steps running again; a run
+75 for no room, or that Windows ended before its program ran, is not recorded, so
+its corrected run joins the record without the other steps running again; a run
 whose tests ran and failed stays, beside any rerun, and `check` takes a later
 pass of the same command by the same program in its place, naming the failure.
 Use `gates` instead of a wrapper of your own, and
@@ -328,11 +348,15 @@ with `PermissionError`.
 
 Given several records, `check` takes them as a chain, which
 `tests/record_chain.py` states in full. One record is made at the tree as it is
-now; the others at commits HEAD descends from, in any worktree of the
-repository, since what a step ran on is its commit and the uncommitted paths
-its record names. A step of an earlier record counts only when no path that
+now or in another clean worktree at its commit; the others at any commit the
+repository holds, in any worktree of it, one HEAD does not descend from included,
+since what a step ran on is its commit and the uncommitted paths its record names. A
+step of an earlier record counts only when no path that
 differs between its state and the tree touches what it reads: `typos`, the
-subjects and the release audit count only from the newest; a unittest run reads,
+subjects and the release audit count only from the very commit judged, made in this
+tree or in another clean worktree of the repository, removed since or not
+(`tests/commit_steps.py`; the audit only of the whole history and only under the same
+policy of the owner); a unittest run reads,
 module by module, what `tests/affected.py` reaches, so a whole suite is carried
 by a rerun of the modules a change reaches. A test that reads a file of `desktop/`,
 `windows/` or `.github/`, or `pyproject.toml`, or starts this checkout's `valkama.py`,
