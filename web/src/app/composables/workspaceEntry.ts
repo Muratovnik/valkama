@@ -1,6 +1,6 @@
 import { linkLabel } from '@/app/composables/useTranscriptLinks.ts'
 import type { TranscriptLink } from '@/app/composables/useTranscriptLinks.ts'
-import { requestsSection } from '@/app/moduleViews.ts'
+import { hidesScopes, requestsSection } from '@/app/moduleViews.ts'
 
 import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import { resolvePlanningRouteSelection } from '@/shared/api/platformPlanningRefs.ts'
@@ -8,10 +8,17 @@ import { sameScope } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { conversationLabels } from '@/shared/lib/actor.ts'
-import { spaceKeyLabel } from '@/shared/lib/spaceNames.ts'
+import { projectName, spaceKeyLabel } from '@/shared/lib/spaceNames.ts'
 import type { SpaceName } from '@/shared/lib/spaceNames.ts'
 
-type Space = Pick<SpaceName, 'space_key' | 'data_scope_id'>
+type Space = Partial<SpaceName> & Pick<SpaceName, 'space_key' | 'data_scope_id'>
+
+/** The project a scope is narrowed to, by its name in the list of spaces, or nothing. */
+function narrowedTo(spaces: readonly Space[], { scope }: PlatformRoute) {
+  return scope.kind === 'space' && scope.project_ref
+    ? projectName(spaces, scope.space_ref, scope.project_ref.project_id)
+    : undefined
+}
 
 export type Content =
   | { kind: 'module'; manifest: ModuleManifest }
@@ -105,7 +112,7 @@ function workspaceLabel(
     const { scope } = row.route
     const number =
       scope.kind === 'space'
-        ? [spaceKeyLabel(spaces, scope.space_ref, row.reference), scope.project_ref?.project_id]
+        ? [spaceKeyLabel(spaces, scope.space_ref, row.reference), narrowedTo(spaces, row.route)]
         : [row.reference]
     return [...number, row.title].filter(Boolean).join(' · ')
   }
@@ -127,11 +134,12 @@ function workspaceLabel(
       ? spaceKeyLabel(spaces, row.link.item.space_ref, row.link.item.reference)
       : linkLabel(row.link)
   const { scope } = row.route
-  if (scope.kind === 'global') return translate(row.manifest)
+  // Settings names a space only where the values it shows are that space's.
+  if (scope.kind === 'global' || hidesScopes(row.route)) return translate(row.manifest)
   return [
     row.route.module_id === 'planning' ? null : translate(row.manifest),
     spaceKeyLabel(spaces, scope.space_ref),
-    scope.project_ref?.project_id,
+    narrowedTo(spaces, row.route),
   ]
     .filter(Boolean)
     .join(' · ')

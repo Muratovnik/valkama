@@ -9,8 +9,8 @@ import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
 import { fetchPlatformPlanning } from '@/shared/api/platformPlanningApi.ts'
 import {
   parsePlatformRoute,
-  recoverWorkRoute,
   serializePlatformRoute,
+  settledRoute,
 } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 
@@ -32,14 +32,22 @@ test('retired deep routes recover into Work in the same operating scope', () => 
     const old = parsePlatformRoute(
       serializePlatformRoute({ module_id, scope, state: { query: 'old' } }),
     )
-    expect(recoverWorkRoute(old)).toEqual({ module_id: 'planning', scope })
+    expect(settledRoute(old)).toEqual({ module_id: 'planning', scope })
   }
   const unknown: PlatformRoute = { module_id: 'future', scope }
-  expect(recoverWorkRoute(unknown)).toBe(unknown)
+  expect(settledRoute(unknown)).toBe(unknown)
   // Usage analytics is a module again: its address stays where it points.
   const analytics: PlatformRoute = { module_id: 'analytics', scope }
-  expect(recoverWorkRoute(analytics)).toBe(analytics)
+  expect(settledRoute(analytics)).toBe(analytics)
   expect(() => parsePlatformRoute('/modules/skills/global?unknown=x')).toThrow()
+})
+test('Settings is opened for a space and never for a project of it', () => {
+  const space = { kind: 'space' as const, space_ref: spaceRef }
+  const state = { section: 'participation' }
+  const narrowed = { ...space, project_ref: { project_id: 'sample' } }
+  const settled: PlatformRoute = { module_id: 'settings', scope: space, state }
+  expect(settledRoute({ ...settled, scope: narrowed })).toEqual(settled)
+  expect(settledRoute(settled)).toBe(settled)
 })
 test('the filter reads readiness, the claim and the workflow category as separate facts', () => {
   const item = validateReadModel(

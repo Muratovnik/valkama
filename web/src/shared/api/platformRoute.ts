@@ -483,8 +483,15 @@ export function roundTripPlatformRoute(value: unknown): PlatformRoute {
   return parsePlatformRoute(serializePlatformRoute(value))
 }
 
-export function recoverWorkRoute(route: PlatformRoute): PlatformRoute {
-  return ['improvements', 'memory', 'sessions', 'skills'].includes(route.module_id)
-    ? { module_id: 'planning', scope: route.scope }
-    : route
+/**
+ * Where a route really leads: a retired section's to its space's work, and a Settings one that
+ * names a project to its space, whose values Settings holds and a project's it does not. Any
+ * other route is returned as it is, the same object.
+ */
+export function settledRoute(route: PlatformRoute): PlatformRoute {
+  const { module_id, scope } = route
+  if (['improvements', 'memory', 'sessions', 'skills'].includes(module_id))
+    return { module_id: 'planning', scope }
+  if (module_id !== 'settings' || scope.kind !== 'space' || !scope.project_ref) return route
+  return { ...route, scope: { kind: 'space', space_ref: scope.space_ref } }
 }
