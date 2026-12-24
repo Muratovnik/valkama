@@ -139,6 +139,7 @@ provideCardSteps({
   item: () => props.item,
   refresh: () => emit('refresh'),
   reveal: () => void revealChecklist(),
+  revealStep: (id) => void revealStep(id),
 })
 // A picture pasted into any text of this card — its description, a comment, a reply, an
 // answer — is kept for this item, and goes when the item does.

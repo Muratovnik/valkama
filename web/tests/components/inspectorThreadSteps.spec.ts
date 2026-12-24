@@ -67,7 +67,12 @@ const Host = defineComponent({
     reread: { type: Function as PropType<() => Promise<unknown>>, default: reread },
   },
   setup(props) {
-    provideCardSteps({ item: () => props.item, refresh: refreshed, reveal: revealed })
+    provideCardSteps({
+      item: () => props.item,
+      refresh: refreshed,
+      reveal: revealed,
+      revealStep: revealed,
+    })
     return () =>
       h(InspectorDiscussion, { item: props.item, reread: props.reread, writable: props.writable })
   },

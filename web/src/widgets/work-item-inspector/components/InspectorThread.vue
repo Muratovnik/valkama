@@ -37,6 +37,7 @@ import InspectorCommentThread from '@/widgets/work-item-inspector/components/Ins
 import InspectorMentionLine from '@/widgets/work-item-inspector/components/InspectorMentionLine.vue'
 import InspectorQuestionThread from '@/widgets/work-item-inspector/components/InspectorQuestionThread.vue'
 import InspectorThreadReplies from '@/widgets/work-item-inspector/components/InspectorThreadReplies.vue'
+import ReviewUnfinished from '@/widgets/work-item-inspector/components/ReviewUnfinished.vue'
 import { mentionLines, olderMentions } from '@/widgets/work-item-inspector/utils/mentionLines.ts'
 import {
   amongThreads,
@@ -129,6 +130,15 @@ const leadRow = computed(() =>
       row.kind === 'question' && row.entry.request.request_id === props.lead?.id,
   ),
 )
+/** The questions that wait beside the one at the head: its answers name them (`ReviewUnfinished`). */
+const openBesideLead = computed(() =>
+  props.questions.filter(
+    (entry) =>
+      entry.request.status === 'pending' &&
+      entry.request.request_id !== props.lead?.id &&
+      !isCommentList(entry),
+  ),
+)
 const listed = computed(() => rows.value.filter((row) => row !== leadRow.value))
 const mentions = computed(() => mentionLines(props.item.mentions ?? []))
 const shown = computed(() => amongThreads(listed.value, mentions.value, kept.value, places.value))
@@ -207,7 +217,15 @@ defineExpose({ quoteReply, revealQuestion })
       @refresh="emit('refresh')"
       @reply="show(leadRow.key, 'reply', $event)"
       @update:draft="keepDraft(leadRow.entry, $event)"
-    />
+    >
+      <template #before-answers>
+        <ReviewUnfinished
+          :item="item"
+          :questions="openBesideLead"
+          @question="revealQuestion"
+        />
+      </template>
+    </InspectorQuestionThread>
   </Teleport>
   <ol
     v-if="shown.length"

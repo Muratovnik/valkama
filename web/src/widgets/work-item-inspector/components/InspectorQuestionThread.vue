@@ -3,6 +3,9 @@
  * One question of a card with what answers it: the widget that answers it (`RequestCard`), and
  * under it, only while there is something to hold, its replies and the form of a new one.
  *
+ * What the host puts in `before-answers` stands right over the answers of a kind other than a
+ * choice, while they wait.
+ *
  * The thread that holds it owns its draft, its replies and its place: among the comments, or, for
  * the question of a review, at the head of the card.
  */
@@ -82,6 +85,7 @@ defineExpose({ reveal: () => card.value?.reveal(), uploading })
           @wait="wait"
           @update:draft="emit('update:draft', $event)"
         />
+        <slot name="before-answers" />
       </template>
       <template
         v-if="writable"
