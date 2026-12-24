@@ -15,7 +15,8 @@ listed with the module, the closing lines are unittest's own (`Ran N tests in`,
 then `OK` or `FAILED (...)`), and the exit code is 1 when any module failed or
 errored. A process that ends without its report, killed or crashed, counts as an
 error of its module, and so does one whose exit code disagrees with its report;
-nothing is lost because a module took its process down. A module named twice
+nothing is lost because a module took its process down. One Windows ended before
+Python ran is said not to have started, with the code. A module named twice
 runs once.
 
 The whole suite is refused before anything starts, and before the heavy-process
@@ -62,7 +63,13 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from pathlib import Path
-from typing import TextIO
+from typing import TYPE_CHECKING, TextIO
+
+if TYPE_CHECKING or __package__:
+    from tests import launch_codes
+else:
+    # Run as a script, for the reason above; its directory is first on the path then.
+    import launch_codes
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -231,6 +238,11 @@ def outcome(module: str, code: int, seconds: float, report: Path, output: str) -
     try:
         record = json.loads(report.read_text(encoding="utf-8"))
     except OSError, ValueError:
+        why = launch_codes.not_started(code)
+        if why is not None:
+            said = f"the process did not start, so none of its tests ran: {why}"
+            found.errors.append((f"{module} (its process)", said))
+            return found
         found.errors.append(
             (
                 f"{module} (its process)",

@@ -175,6 +175,20 @@ class VerdictTests(unittest.TestCase):
         self.assertRegex(said, r"(?m)^Ran 6 tests in [0-9.]+s \(5 modules, 3 at a time\)$")
         self.assertRegex(said, r"(?m)^FAILED \(failures=1, errors=2, skipped=1\)$")
 
+    def test_a_worker_windows_never_started_is_named_so_and_not_as_a_crash(self) -> None:
+        for code in (0xC0000142, 0xC0000142 - 2**32):
+            with self.subTest(code=code):
+                found = parallel.outcome("tests.test_x", code, 0.1, self.root / "none.json", "")
+
+                [(_where, said)] = found.errors
+                self.assertIn("did not start", said)
+                self.assertIn("0xC0000142", said)
+        # The control: a crash of a program that ran keeps its own words.
+        [(_where, said)] = parallel.outcome(
+            "tests.test_x", 0xC0000005, 0.1, self.root / "none.json", ""
+        ).errors
+        self.assertIn("before it reported its tests", said)
+
     def test_background_workers_never_request_a_visible_console(self) -> None:
         # Check before starting each real process, even if the caller already has a console.
         start = subprocess.Popen

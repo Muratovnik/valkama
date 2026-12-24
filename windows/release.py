@@ -488,14 +488,24 @@ def _console_script(directory: Path, name: str) -> Path | None:
     return None
 
 
+#: What an agent's client sets for its own shells and a stage must not inherit: colour
+#: switches, which one client sets in PowerShell and not in Bash, and the variable that
+#: makes Electron start as Node. A stage writes to a log, so with none of them every
+#: tool prints plain text, as it does on the hosted runner.
+CLIENT_VARIABLES = frozenset(
+    {"NO_COLOR", "FORCE_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "ELECTRON_RUN_AS_NODE"}
+)
+
+
 def tool_environment(interpreter: Interpreter, base: Mapping[str, str]) -> dict[str, str]:
-    """`base` with the interpreter's scripts directory first on PATH.
+    """`base` for the stages: the interpreter's scripts first on PATH, no `CLIENT_VARIABLES`.
 
     semgrep's launcher starts `pysemgrep` through PATH and only appends its own
     directory, so a shared install earlier on PATH would otherwise run instead.
     """
 
-    return _scripts_first(interpreter.scripts, base)
+    kept = {name: value for name, value in base.items() if name.upper() not in CLIENT_VARIABLES}
+    return _scripts_first(interpreter.scripts, kept)
 
 
 def program_environment(command: Sequence[str], base: Mapping[str, str]) -> dict[str, str]:

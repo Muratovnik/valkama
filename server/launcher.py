@@ -458,15 +458,40 @@ def _file_problem(path: Path, expected: object, targets: tuple[bytes, ...]) -> s
     return None
 
 
+def _is_present(path: Path) -> bool:
+    """Whether `path` is a file; raises `OSError` when this process may not see.
+
+    `Path.is_file` answers False there too, and a launcher a sandbox hid read as none.
+    """
+
+    try:
+        return stat.S_ISREG(path.stat().st_mode)
+    except FileNotFoundError, NotADirectoryError:
+        return False
+
+
+def _where_looked(root: Path, named: object, platform: str) -> str:
+    if named:
+        return f"no launcher is in {root}"
+    variable = "LOCALAPPDATA" if platform == "nt" else "XDG_BIN_HOME or the home directory"
+    return (
+        f"no launcher is in {root}, where this process's {variable} leads; a process with"
+        " another profile, such as one in a client's sandbox, looks in another place, and"
+        " --directory names one"
+    )
+
+
 def status(
     directory: str | os.PathLike[str] | None = None,
     *,
     platform_name: str | None = None,
 ) -> dict[str, object]:
+    """What the launcher in `directory` is, read only: `installed` with its pin, `missing`,
+    `unmanaged`, `drifted`, or `unreadable` where this process may not see its files."""
+
     platform = platform_name or os.name
     root = Path(directory).expanduser().resolve() if directory else default_directory(platform)
     paths = _paths(root, platform)
-    present = {name: path.is_file() for name, path in paths.items()}
     base = {
         "schema_version": SCHEMA_VERSION,
         "directory": str(root),
@@ -475,8 +500,12 @@ def status(
         "manifest": str(paths["manifest"]),
         "args": ["mcp"],
     }
-    if not any(present.values()):
-        return {**base, "state": "missing"}
+    try:
+        present = [_is_present(path) for path in paths.values()]
+    except OSError as denied:
+        return {**base, "state": "unreadable", "detail": f"no access to the launcher: {denied}"}
+    if not any(present):
+        return {**base, "state": "missing", "detail": _where_looked(root, directory, platform)}
 
     manifest, error = _read_manifest(paths["manifest"])
     if manifest is None:
@@ -1268,6 +1297,8 @@ def _snapshot(path: Path) -> _LauncherFile | None:
         info = path.lstat()
     except FileNotFoundError:
         return None
+    except PermissionError as error:
+        raise LauncherError(f"no access to the launcher: {error}") from error
     if not stat.S_ISREG(info.st_mode):
         raise LauncherError(f"not a regular launcher file: {path}")
     mode = stat.S_IMODE(info.st_mode)
@@ -1353,7 +1384,7 @@ def install(
         paths = _paths(root, platform)
         before = {path: _snapshot(path) for path in paths.values()}
         current = status(root, platform_name=platform)
-        if current["state"] in {"unmanaged", "drifted"} and not force:
+        if current["state"] in {"unmanaged", "drifted", "unreadable"} and not force:
             raise LauncherError(
                 f"refusing to replace {current['state']} launcher at {root}: {current.get('detail')}"
             )
@@ -1540,7 +1571,7 @@ def check_uninstall(
     """The launcher's status when `uninstall` may remove it; raises `LauncherError` on its refusal."""
 
     current = status(directory, platform_name=platform_name)
-    if current["state"] in {"unmanaged", "drifted"} and not force:
+    if current["state"] in {"unmanaged", "drifted", "unreadable"} and not force:
         raise LauncherError(
             f"refusing to remove {current['state']} launcher at {current['directory']}:"
             f" {current.get('detail')}"

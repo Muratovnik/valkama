@@ -446,6 +446,26 @@ class GateTests(Workspace):
         self.assertIn("exit=127", said)
         self.assertIn("could not start", said)
 
+    @unittest.skipUnless(sys.platform == "win32", "the codes are Windows' own")
+    def test_a_step_windows_never_started_is_not_reported_as_a_failed_one(self) -> None:
+        # What a parent passes on from a child whose libraries did not load. The long
+        # step after it shows that nothing was found wrong with the code.
+        unstarted = self.run_python("lint", "import os; os._exit(0xC0000142 - 2**32)")
+        broken = self.run_python("broken", "import sys; sys.exit(3)")
+        long = self.run_python("suite", "print('ran')")._replace(long=True)
+
+        code, said = quietly(isolated.run_gates, [unstarted, long], self.out, os.environ)
+        self.assertEqual(1, code)
+        self.assertRegex(said, r"(?m)^lint +did not start .*0xC0000142")
+        self.assertRegex(said, r"(?m)^did not start, .*: lint;")
+        self.assertRegex(said, r"(?m)^suite +exit=0  ran")
+        self.assertNotIn("failed:", said)
+
+        code, said = quietly(isolated.run_gates, [unstarted, broken, long], self.out, os.environ)
+        self.assertEqual(1, code)
+        self.assertRegex(said, r"(?m)^failed: broken$")
+        self.assertRegex(said, r"(?m)^did not start, .*: lint;")
+
     def test_all_steps_passing_is_success(self) -> None:
         code, said = quietly(
             isolated.run_gates, [self.run_python("only", "print('one')")], self.out, os.environ

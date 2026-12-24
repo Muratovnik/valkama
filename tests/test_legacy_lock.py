@@ -253,6 +253,19 @@ class LockPathTests(unittest.TestCase):
         self.assertFalse(path.is_relative_to(Path.home() / ".valkama"))
         self.assertEqual(reference, path)
 
+    @unittest.skipUnless(sys.platform == "win32", "elsewhere the account's own record names it")
+    def test_a_shell_without_a_user_name_comes_to_the_lock_of_every_other(self) -> None:
+        names = ("LOGNAME", "USER", "LNAME", "USERNAME")
+        kept = {name: value for name, value in os.environ.items() if name.upper() not in names}
+        with mock.patch.dict(os.environ, {**kept, "USERNAME": os.getlogin()}, clear=True):
+            usual = legacy_lock.lock_path()
+        for given in ({}, {"USERNAME": ""}):
+            with (
+                self.subTest(given=given),
+                mock.patch.dict(os.environ, {**kept, **given}, clear=True),
+            ):
+                self.assertEqual(usual, legacy_lock.lock_path())
+
     @unittest.skipUnless(sys.platform == "win32", "only on Windows is the lock under LOCALAPPDATA")
     def test_with_no_logon_value_the_lock_stays_with_what_the_caller_gave(self) -> None:
         # Importing the `tests` package moved LOCALAPPDATA into the suite's directory, and

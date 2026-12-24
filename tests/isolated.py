@@ -45,6 +45,10 @@ Each rule here is a way a hand-written wrapper went wrong:
   in a way that read as a defect in the code: `Cannot find module`, or a tool that
   is not a command. Nothing here installs; the step is refused, the refusal says
   where `npm ci` is needed, and a comparison that could not be made is a refusal.
+- A step whose process Windows ended before its program ran, or that passed on such
+  a code of a process it started, is said not to have started, with the code, apart
+  from the failed ones: `0xC0000142` once read as a failed test. The run still fails,
+  since the step checked nothing, and like a refused step it stops nothing.
 - The result directory has no default, so a script cannot keep writing into the
   directory of the task it was first written for.
 - `serve` says when the committed `web/dist` it serves is behind `web/src`. A
@@ -515,7 +519,14 @@ def run_gates(
     """
 
     # Imported here, not at the top, for the reason `_refusal` gives.
-    from tests import heavy_gate, legacy_lock, parallel, run_record, unit_environment
+    from tests import (
+        heavy_gate,
+        launch_codes,
+        legacy_lock,
+        parallel,
+        run_record,
+        unit_environment,
+    )
 
     # A hold of the run that started this one covers the steps too, though their
     # environment was built without the caller's `VALKAMA_*`.
@@ -527,6 +538,7 @@ def run_gates(
     logs = out / LOGS
     logs.mkdir(parents=True, exist_ok=True)
     failed: list[str] = []
+    unstarted: list[str] = []
     refused: dict[str, list[str]] = {}
     stopped = False
     steps: list[dict[str, object]] = []
@@ -572,10 +584,18 @@ def run_gates(
                 run_step = _scan if run.name == "semgrep" else _run_step
                 code = run_step(executed, log, environment)
             finished = run_record.now("microseconds")
-            if code != 0:
-                failed.append(run.name)
-                stopped = stopped or not (run.long or keep_going)
-            report(f"{run.name:<14} exit={code}  {_tail(log)}")
+            why = launch_codes.not_started(code)
+            if why is not None:
+                unstarted.append(run.name)
+                report(
+                    f"{run.name:<14} did not start  Windows ended its process, or one it"
+                    f" started, before the program ran: {why}  {_tail(log)}"
+                )
+            else:
+                if code != 0:
+                    failed.append(run.name)
+                    stopped = stopped or not (run.long or keep_going)
+                report(f"{run.name:<14} exit={code}  {_tail(log)}")
             step = run_record.step(run.name, run.argv, run.cwd, log, code)
             step.update(evidence, started=started, finished=finished)
             steps.append(step)
@@ -583,9 +603,14 @@ def run_gates(
             report("no gate step ran")
         if failed:
             report(f"failed: {', '.join(failed)}")
+        if unstarted:
+            report(
+                f"did not start, which says nothing of the code: {', '.join(unstarted)};"
+                " run each again"
+            )
         for cause, names in refused.items():
             report(f"not run, because {cause}: {', '.join(names)}")
-        result = 1 if failed or refused or not runs else 0
+        result = 1 if failed or unstarted or refused or not runs else 0
         if result == 0:
             report(f"all {len(runs)} steps passed")
         if record is not None:
