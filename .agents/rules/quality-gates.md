@@ -330,8 +330,8 @@ changed, so each commit's checks go into a directory of their own. `run` and
 before the first step, since that record holds only while those changes stand;
 `--allow-dirty` runs either there all the same. A run its runner refused
 before any test started, the browser runner's exit 2 or the heavy-process gate's
-75 for no room, is not recorded, so its
-corrected run joins the record without the other steps running again; a run
+75 for no room, or that Windows ended before its program ran, is not recorded, so
+its corrected run joins the record without the other steps running again; a run
 whose tests ran and failed stays, beside any rerun, and `check` takes a later
 pass of the same command by the same program in its place, naming the failure.
 Use `gates` instead of a wrapper of your own, and
@@ -342,9 +342,10 @@ with `PermissionError`.
 
 Given several records, `check` takes them as a chain, which
 `tests/record_chain.py` states in full. One record is made at the tree as it is
-now or in another clean worktree at its commit; the others at any commit the repository holds, in any worktree of it, one HEAD
-does not descend from included, since what a step ran on is its commit and the uncommitted paths
-its record names. A step of an earlier record counts only when no path that
+now or in another clean worktree at its commit; the others at any commit the
+repository holds, in any worktree of it, one HEAD does not descend from included,
+since what a step ran on is its commit and the uncommitted paths its record names. A
+step of an earlier record counts only when no path that
 differs between its state and the tree touches what it reads: `typos`, the
 subjects and the release audit count only from the very commit judged, made in this
 tree or in another clean worktree of the repository, removed since or not

@@ -596,6 +596,32 @@ class PlacementTests(ChainCase):
         self.assertIn("ran tests.test_app", said)
         self.assertIn("step mypy reads server/app.py", said)
 
+    def test_a_run_that_saw_the_tree_change_keeps_the_steps_before_the_change(self) -> None:
+        path = self.record("cut", [LINT, MYPY, TYPECHECK])
+        record = json.loads(path.read_bytes())
+        record["changed_by_run"] = ["it was made at another commit"]
+        path.write_text(json.dumps(record), encoding="utf-8")
+        self.write("docs/guides/use.md", "how to use it\n")
+        self.commit("docs: say how to use it")
+        small = self.record("small", [TYPOS, SUBJECTS])
+        with self.subTest("a record that does not say by which step"):
+            code, said = self.judged(small, path)
+            self.assertEqual(run_record.REFUSED, code, said)
+            self.assertIn("the run it records changed the tree itself", said)
+
+        record["steps"][1][run_record.TREE_CHANGED] = record["changed_by_run"]
+        record["steps"][2]["exit"] = None
+        path.write_text(json.dumps(record), encoding="utf-8")
+        code, said = self.judged(small, path)
+        self.assertEqual(run_record.FAILED, code, said)
+        self.assertIn("npm-run-lint exit=0", said)
+        self.assertRegex(said, r"(?m)^failed: mypy, npm-run-typecheck$")
+
+        again = self.record("again", [TYPOS, SUBJECTS, MYPY, TYPECHECK])
+        code, said = self.judged(again, path)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("npm-run-lint exit=0", said)
+
     def test_a_record_at_a_commit_the_repository_does_not_hold_is_refused(self) -> None:
         small = self.record("small", [TYPOS, SUBJECTS])
         foreign = self.record("foreign", [LINT])

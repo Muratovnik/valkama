@@ -115,7 +115,8 @@ wherever the path itself leads by now.
 An earlier record made on uncommitted changes counts with the paths
 it names with their content: a path differs since when its content now is not
 the one the run read. One that names none, as a record made before this check
-does, or whose run changed the tree itself, cannot be placed and is refused. The order the records are given in does not
+does, cannot be placed and is refused, and so is one whose run changed the tree without the
+record saying by which step. Where it says, the steps before that one count and it does not. The order the records are given in does not
 matter. A failure needs a later successful attempt. Appending a different step
 to a record does not make its earlier attempt a retry.
 
@@ -1321,8 +1322,10 @@ def _links(
         if record is None:
             refusals.append(why)
             continue
+        steps = record["steps"]
+        if isinstance(steps, list) and all(isinstance(entry, dict) for entry in steps):
+            steps = record["steps"] = run_record.settled(steps)
         if handoff:
-            steps = record["steps"]
             if (
                 not isinstance(record["tree"], dict)
                 or not isinstance(steps, list)
@@ -1333,7 +1336,7 @@ def _links(
                     for entry in steps
                 )
                 or (record["result"] == 0) != all(entry["exit"] == 0 for entry in steps)
-                or record.get("changed_by_run")
+                or run_record.unsettled(record)
             ):
                 refusals.append(f"{path}: invalid handoff evidence or tree changed during run")
                 continue
@@ -1353,7 +1356,7 @@ def _place_earlier(link: Link, current: Mapping[str, object]) -> str | None:
     # on a commit HEAD does not descend from.
     if not link.head or not _known(top, link.head):
         return f"{made}, which is not a commit this repository holds"
-    if link.record.get("changed_by_run"):
+    if run_record.unsettled(link.record):
         return f"{made}, and the run it records changed the tree itself"
     listed = tree.get("paths")
     ran_on = (
@@ -2828,6 +2831,7 @@ def _verdict(
         return (
             f"{entry['name']} exit={entry['exit']}"
             + (f" tests={entry['tests']}" if "tests" in entry else "")
+            + (" (the tree changed while it ran)" if run_record.TREE_CHANGED in entry else "")
             + (f" ({repeat})" if repeat else "")
             + (" (each spec that did not pass ran since)" if id(entry) in excused else "")
             + (f" ({mended[id(entry)]})" if id(entry) in mended else "")

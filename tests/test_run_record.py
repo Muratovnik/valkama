@@ -547,6 +547,70 @@ class RunTests(TreeCase):
         self.assertIn("there is no program ../none/python.exe from", said)
         self.assertFalse((self.out / run_record.NAME).exists())
 
+        # A name found nowhere on PATH, alone or inside a wrapper of the gate.
+        for command in (("no-such-tool",), ("heavy-gate", "quiet", "--", "no-such-tool", "-v")):
+            with self.subTest(command=command):
+                code, said = self.ran(*command)
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertRegex(said, r"there is no program (?:heavy-gate|no-such-tool) on PATH")
+                self.assertFalse((self.out / run_record.NAME).exists())
+
+    @unittest.skipUnless(sys.platform == "win32", "the codes are Windows' own")
+    def test_a_process_windows_ended_before_its_program_ran_is_not_recorded(self) -> None:
+        unstarted = "import os; os._exit(0xC0000142 - 2**32)"
+        code, said = self.ran("python", "-c", unstarted, name="unit")
+        self.assertEqual(0xC0000142, code & 0xFFFFFFFF)
+        self.assertRegex(said, "not recorded: .*before the program ran: 0xC0000142")
+        self.assertFalse((self.out / run_record.NAME).exists())
+        # A crash of the program itself is a result, and stays one.
+        self.ran("python", "-c", "import os; os._exit(0xC0000005 - 2**32)", name="unit")
+        self.assertEqual(["unit"], [entry["name"] for entry in self.recorded()["steps"]])
+        self.assertEqual(run_record.FAILED, self.checked(self.out, self.repo)[0])
+
+    def test_a_step_gets_none_of_the_clients_colour_switches(self) -> None:
+        out = self.repo / "tmp" / "colour"
+        said = "import os; print([os.environ.get(n) for n in ('NO_COLOR', 'FORCE_COLOR', 'KEPT')])"
+        given = {"NO_COLOR": "1", "FORCE_COLOR": "3", "KEPT": "yes"}
+        with (
+            mock.patch.dict(os.environ, given),
+            mock.patch.object(run_record, "run", side_effect=run_record.run) as ran,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            real = ran.side_effect
+            ran.side_effect = lambda *a, **k: real(*a, **{**k, "root": self.repo})
+            code = run_record.main(
+                [
+                    *("run", "--out", str(out), "--name", "colour", "--cwd", str(self.repo)),
+                    *("--", "python", "-c", said),
+                ]
+            )
+        self.assertEqual(0, code)
+        self.assertEqual(
+            "[None, None, 'yes']", (out / "logs" / "colour.log").read_text(encoding="utf-8").strip()
+        )
+
+    def test_a_change_during_one_step_leaves_the_steps_before_it_standing(self) -> None:
+        self.assertEqual(0, self.ran("python", "-m", "mypy", "--version", name="before")[0])
+        edit = "open('server/app.py', 'a').write('# more\\n')"
+        code, said = self.ran("python", "-c", edit, name="during")
+        self.assertEqual(0, code, said)
+        self.assertIn("the tree changed while during ran", said)
+        self.git("checkout", "--", "server/app.py")
+
+        # The tree is as it was, and the step that saw another one still counts for nothing.
+        for later in (None, "after"):
+            if later:
+                self.assertEqual(0, self.ran("python", "-c", "pass", name=later)[0])
+            code, said = self.checked(self.out, self.repo)
+            self.assertEqual(run_record.FAILED, code, said)
+            self.assertIn("before exit=0", said)
+            self.assertIn("during exit=None (the tree changed while it ran)", said)
+            self.assertRegex(said, r"(?m)^failed: during$")
+        self.assertEqual(
+            [False, True, False],
+            [run_record.TREE_CHANGED in entry for entry in self.recorded()["steps"]],
+        )
+
     def test_a_new_record_starts_when_its_command_did_and_finishes_when_it_ended(self) -> None:
         # The record's clock stands still but for the command, which takes an hour of it.
         start = datetime(2030, 1, 1, 9, 0, tzinfo=UTC)

@@ -705,10 +705,11 @@ def run_gates(
             steps.append(step)
             changed = _tree_change(record)
             if changed is not None:
+                step[run_record.TREE_CHANGED] = [changed]
                 report(
                     f"{TREE_CHANGED}, by the end of {run.name}: {changed}. Its result may"
-                    " belong to either tree. Run the gates in a worktree nobody else"
-                    " writes in (python tests/worktree.py add)."
+                    " belong to either tree; the steps before it count. Run the gates with"
+                    " --snapshot to go on working here meanwhile."
                 )
         if not runs:
             report("no gate step ran")

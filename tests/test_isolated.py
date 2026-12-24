@@ -1076,6 +1076,7 @@ class GateTests(Workspace):
                 self.assertEqual(clean, record["tree"])
                 self.assertEqual([0, None], [step["exit"] for step in record["steps"]])
                 self.assertEqual(1, record["result"])
+                self.assertIn(run_record.TREE_CHANGED, record["steps"][0])
 
     def test_gates_run_on_a_clean_tree_with_no_flag(self) -> None:
         clean = self.tree()

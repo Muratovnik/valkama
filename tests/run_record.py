@@ -174,6 +174,11 @@ def refused_before_start(code: int, log: bytes) -> str | None:
     None for every other step, a run whose tests ran and failed among them.
     """
 
+    # Imported here: `main` keeps the environment as it was before the `tests` package moved it.
+    from tests import launch_codes
+
+    if (why := launch_codes.not_started(code)) is not None:
+        return f"Windows ended its process, or one it started, before the program ran: {why}"
     if code in _INTERRUPTED:
         return _cancelled_wait(log)
     if code == 75 and (busy := _earlier_lock_busy(log)):
@@ -477,10 +482,36 @@ def write(
     tree = record.get("tree")
     if isinstance(tree, Mapping) and tree.get("head"):
         # A step that rewrites tracked files, as `web-build` does `web/dist`, leaves a tree
-        # no check accepts this record for, and this is what then says why.
+        # no check accepts this record for, and this is what then says why. The steps
+        # before it, which `TREE_CHANGED` marks none of, ran on the tree the record names.
         finished["changed_by_run"] = differences(tree, tree_state(Path(str(tree["worktree"]))))
     path.write_text(json.dumps(finished, indent=2) + "\n", encoding="utf-8", newline="\n")
     return path
+
+
+#: The key of a step by whose end the tree was no longer the one its record names, with how
+#: it differed. What the step read may be of either, so neither its pass nor its failure is
+#: evidence: `check` takes it as one that never ran, which a later run of it has to answer.
+TREE_CHANGED = "tree_changed"
+
+
+def unsettled(record: Mapping[str, object]) -> bool:
+    """Whether a run changed the tree and its record does not say by which step.
+
+    So does a record made before that was kept, and nothing in it can be told apart.
+    """
+
+    steps = record.get("steps")
+    return bool(record.get("changed_by_run")) and not any(
+        isinstance(entry, Mapping) and entry.get(TREE_CHANGED)
+        for entry in (steps if isinstance(steps, list) else ())
+    )
+
+
+def settled(steps: Sequence[Mapping[str, object]]) -> list[Mapping[str, object]]:
+    """The steps as evidence: one that ran while the tree changed has no exit code."""
+
+    return [{**entry, "exit": None} if entry.get(TREE_CHANGED) else entry for entry in steps]
 
 
 def differences(recorded: Mapping[str, object], current: Mapping[str, object]) -> list[str]:
@@ -645,7 +676,9 @@ def check_records(
         current = tree_state(tree)
         # Of another copy of this commit, only the chain says which steps speak for it.
         single = record is None or not (
-            differences(record["tree"], current) and same_commit(record["tree"], current)
+            same_commit(record["tree"], current)
+            if differences(record["tree"], current)
+            else any(entry.get(TREE_CHANGED) for entry in record["steps"])
         )
     if single and specs_out is None:
         return check(paths[0], tree, required)
@@ -772,6 +805,10 @@ def _at(program: str, cwd: Path) -> str:
     return program
 
 
+def _found(program: str, search: str | None) -> bool:
+    return bool(shutil.which(program, path=search) or shutil.which(program))
+
+
 def _resolved(command: Sequence[str], cwd: Path) -> list[str]:
     """`command` with its program found, as `gates` finds it: `python` is this interpreter."""
 
@@ -853,6 +890,7 @@ def _verify_copy(root: Path, package: Path, *, installs: bool) -> None:
 
 def _recorded_check(
     root: Path,
+    tree: Mapping[str, object],
     environment: Mapping[str, str],
     running: Path,
     pending: list[dict[str, object]],
@@ -881,6 +919,8 @@ def _recorded_check(
         inputs = argv[:-2] if name == "semgrep" and argv[-2] == "--json-output" else argv
         entry = step(name, inputs, logical, log, code)
         entry.update(evidence, started=started, finished=now("microseconds"), release_stage=name)
+        if changed := differences(tree, tree_state(root)):
+            entry[TREE_CHANGED] = changed
         if logical != cwd:
             entry["executed_cwd"] = str(cwd)
             entry["npm_runtime"] = runtime
@@ -981,6 +1021,13 @@ def run(
             f"note: {unread}, so its result will count only for this exact tree, and for no"
             " test module or check --handoff asks for"
         )
+    # A step that never starts tells nothing of the tree, and a record would keep it failed.
+    search = next((value for key, value in environment.items() if key.upper() == "PATH"), None)
+    if (
+        missing := next((p for p in (argv[0], started_as) if not _found(p, search)), None)
+    ) is not None:
+        _say(f"refused before the first step: there is no program {missing} on PATH")
+        return REFUSED
     started = now("microseconds")
     given = {**environment, RECORD_VARIABLE: str(out)}
     pending: list[dict[str, object]] = []
@@ -993,7 +1040,7 @@ def run(
         and argv[2] == "check"
         and (cwd / argv[1]).resolve() == root / "windows/release.py"
     ):
-        code = _recorded_check(root, given, running, pending, status)
+        code = _recorded_check(root, tree, given, running, pending, status)
     else:
         with unit_environment.observe(argv, cwd, given) as evidence:
             code = isolated._run_step(isolated.Run(words, argv, cwd), running, given)
@@ -1131,6 +1178,9 @@ def _add_steps(
     path = out / NAME
     record, why = _describing(path, root, tree)
     steps: list[Mapping[str, object]] = []
+    if (changed := differences(tree, tree_state(root))) and pending:
+        # A stage before the last had its own look at the tree as it ended.
+        pending[-1].setdefault(TREE_CHANGED, changed)
     if record is None:
         if path.is_file():
             _say(f"a new record replaces {why}")
@@ -1147,7 +1197,13 @@ def _add_steps(
         if "tests" not in entry and (counted := tests_said(log)) is not None:
             entry["tests"] = counted
         steps.append(entry)
-    result = 0 if all(entry["exit"] == 0 for entry in steps) else 1
+    if TREE_CHANGED in pending[-1]:
+        _say(
+            f"the tree changed while {label} ran, so its result may belong to either and counts"
+            f" for neither: {'; '.join(changed) or 'it is as it was again'}. Run it again, with"
+            " --snapshot to go on working here meanwhile"
+        )
+    result = 0 if all(entry["exit"] == 0 for entry in settled(steps)) else 1
     return label, write(out, record, steps, result)
 
 
@@ -1198,7 +1254,12 @@ def _waited(value: str) -> int:
 
 def main(argv: Sequence[str] | None = None) -> int:
     # Read before anything imports the `tests` package, which changes it for the suite.
-    environment = dict(os.environ)
+    # A step writes to a log, so the client's own colour switches are not for it.
+    environment = {
+        name: value
+        for name, value in os.environ.items()
+        if name.upper() not in release.CLIENT_VARIABLES
+    }
     parser = argparse.ArgumentParser(
         description="Run a check under a record, or check a record against a tree."
     )
