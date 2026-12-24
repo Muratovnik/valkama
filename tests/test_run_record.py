@@ -18,6 +18,7 @@ import unittest
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import cast
 from unittest import mock
 
 from server import git_worktrees, processes, store_lock
@@ -30,21 +31,56 @@ SPEC = chr(0x2139)
 
 
 class ProgramPathTests(unittest.TestCase):
-    def test_relative_program_uses_the_launchers_directory_only_on_windows(self) -> None:
-        tool = os.path.join("env", "python.exe")
-        command = [tool, "-m", "unittest"]
-        with mock.patch.object(run_record.shutil, "which", return_value=tool):
-            with mock.patch.object(run_record.os, "name", "nt"):
-                self.assertEqual(
-                    run_record._resolved(command), [os.path.abspath(tool), *command[1:]]
-                )
-            with mock.patch.object(run_record.os, "name", "posix"):
-                self.assertEqual(run_record._resolved(command), command)
+    def setUp(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name).resolve()
+        here = mock.patch.object(run_record.Path, "cwd", return_value=self.root)
+        here.start()
+        self.addCleanup(here.stop)
+        self.name = os.path.join("env", "tool.exe")
 
-    def test_a_bare_missing_name_is_not_made_into_a_launcher_path(self) -> None:
+    def program(self, directory: str) -> str:
+        path = self.root / directory / self.name
+        path.parent.mkdir(parents=True)
+        path.write_bytes(b"")
+        path.chmod(0o755)
+        return str(path)
+
+    def test_a_relative_program_is_the_one_the_working_directory_has(self) -> None:
+        web = self.root / "web"
+        above = os.path.join("..", self.name)
+        at_root = self.program(".")
+        self.assertEqual([at_root, "-m", "x"], run_record._resolved([above, "-m", "x"], web))
+        # Named from where `run` was started, as the records made so far name it.
+        self.assertEqual([at_root], run_record._resolved([self.name], web))
+        own = self.program("web")
+        self.assertEqual([own], run_record._resolved([self.name], web))
+        wrapped = ["heavy-gate", "quiet", "--", above]
+        self.assertEqual(at_root, run_record._resolved(wrapped, web)[-1])
+
+    def test_a_name_found_nowhere_is_not_made_into_a_path(self) -> None:
         with mock.patch.object(run_record.shutil, "which", return_value=None):
-            with mock.patch.object(run_record.os, "name", "nt"):
-                self.assertEqual(run_record._resolved(["missing"]), ["missing"])
+            for program in ("missing", self.name):
+                self.assertEqual([program], run_record._resolved([program], self.root))
+
+
+class StepNameTests(unittest.TestCase):
+    def test_commands_that_differ_past_the_cut_have_names_of_their_own_that_stay_as_given(
+        self,
+    ) -> None:
+        related = "npx vitest related --run --maxWorkers=2 src/features/input-requests/"
+        one, two = (run_record._step_name(related + name, ()) for name in ("One.vue", "Two.vue"))
+        self.assertNotEqual(one, two)
+        for name in (one, two):
+            self.assertLessEqual(len(name), run_record.STEP_NAME_LENGTH)
+            self.assertEqual(name, run_record._step_name(name, ()))
+        # Whatever stands at the cut, a name given back as `--name` is the same step's name.
+        for length in range(45, 75):
+            name = run_record._step_name("a" * length + " -- " + "b" * 40, ())
+            self.assertEqual(name, run_record._step_name(name, ()))
+        self.assertEqual("typos", run_record._step_name("typos", ()))
+        self.assertEqual(f"{one}-2", run_record._step_name(related + "One.vue", {one}))
 
 
 class TreeCase(unittest.TestCase):
@@ -422,12 +458,13 @@ class RunTests(TreeCase):
         name: str | None = None,
         environment: dict[str, str] | None = None,
         allow_dirty: bool = False,
+        cwd: Path | None = None,
     ) -> tuple[int, str]:
         with contextlib.redirect_stdout(io.StringIO()) as said:
             code = run_record.run(
                 self.out,
                 command,
-                cwd=self.repo,
+                cwd=(cwd or self.repo).resolve(),
                 name=name,
                 environment=os.environ if environment is None else environment,
                 root=self.repo,
@@ -460,6 +497,50 @@ class RunTests(TreeCase):
         code, said = self.checked(self.out / run_record.NAME, self.repo)
         self.assertEqual(run_record.FAILED, code, said)
         self.assertIn("; failed: unit, unit-2; ran: ", said)
+
+    def test_a_wrapper_of_the_gate_changes_neither_the_name_nor_the_program_a_record_keeps(
+        self,
+    ) -> None:
+        # The gate's own part here is a script of its name that starts the command after `--`.
+        gate = self.repo / "tmp" / "heavy_gate.py"
+        gate.parent.mkdir(parents=True)
+        gate.write_text(
+            "import subprocess, sys\n"
+            "raise SystemExit(subprocess.call(sys.argv[sys.argv.index('--') + 1 :]))\n",
+            encoding="utf-8",
+        )
+        wrapper = ("python", str(gate), "quiet", "--")
+        self.assertEqual(0, self.ran(*wrapper, "python", "-m", "platform")[0])
+        entry = self.recorded()["steps"][0]
+        self.assertEqual("python--m-platform", entry["name"])
+        self.assertEqual(
+            [sys.executable, str(gate), "quiet", "--", sys.executable, "-m", "platform"],
+            entry["argv"],
+        )
+
+    def test_a_command_the_chain_cannot_read_is_told_before_it_starts(self) -> None:
+        real = isolated._run_step
+        said_first: list[str] = []
+
+        def step(run: isolated.Run, log: Path, environment: Mapping[str, str]) -> int:
+            said_first.append(cast("io.StringIO", sys.stdout).getvalue())
+            return real(run, log, environment)
+
+        with mock.patch.object(isolated, "_run_step", side_effect=step):
+            self.ran("python", "tests/heavy_gate.py", "run", "--new-flag", "--", "typos")
+            self.ran("python", "-c", "pass")
+            self.ran("python", "tests/affected.py", "HEAD~1..HEAD")
+            self.ran("python", "tests/commit_subjects.py")
+        self.assertIn("is not a form of the heavy-process gate the chain reads", said_first[0])
+        self.assertIn("no rule of the chain says what this command reads", said_first[1])
+        self.assertEqual(["", ""], said_first[2:])
+
+    def test_a_program_no_directory_has_is_refused_before_the_step_and_not_recorded(self) -> None:
+        (self.repo / "tmp" / "sub").mkdir(parents=True)
+        code, said = self.ran("../none/python.exe", "-m", "platform", cwd=self.repo / "tmp/sub")
+        self.assertEqual(run_record.REFUSED, code)
+        self.assertIn("there is no program ../none/python.exe from", said)
+        self.assertFalse((self.out / run_record.NAME).exists())
 
     def test_a_new_record_starts_when_its_command_did_and_finishes_when_it_ended(self) -> None:
         # The record's clock stands still but for the command, which takes an hour of it.
@@ -667,6 +748,53 @@ class RunTests(TreeCase):
             said,
         )
         self.assertIn(": server/app.py, web/tests/browser/probe.spec.ts; commit or remove", said)
+
+    def test_a_build_that_would_change_the_tracked_bundle_is_refused_and_the_record_stays(
+        self,
+    ) -> None:
+        self.write("web/package.json", '{"scripts": {"build": "node build.mjs"}}\n')
+        self.write("web/dist/index.html", "old\n")
+        # What the build writes, and the question before it: 3 when that is not `web/dist`.
+        self.write(
+            "web/build.mjs",
+            "import { copyFileSync } from 'node:fs'\n"
+            "copyFileSync('page.html', 'dist/index.html')\n",
+        )
+        self.write(
+            f"web/{run_record.TRACKED_BUNDLE}",
+            "import { readFileSync } from 'node:fs'\n"
+            "const same = readFileSync('page.html', 'utf8') === "
+            "readFileSync('dist/index.html', 'utf8')\n"
+            "if (!same) { console.log('1 files of web/dist differ: index.html') }\n"
+            "process.exitCode = same ? 0 : 3\n",
+        )
+        self.write("web/page.html", "new\n")
+        self.commit("feat: a page nobody built")
+        self.ran("python", "-c", "pass", name="long")
+        before = (self.out / run_record.NAME).read_bytes()
+        builds = (
+            (("npm", "run", "build"), "web"),
+            (("npm", "--prefix", "web", "run", "build"), "."),
+        )
+
+        gated = (("heavy-gate", "quiet", "--", "npm", "run", "build"), "web")
+        for command, cwd in (*builds, gated):
+            with self.subTest(command=command):
+                code, said = self.ran(*command, cwd=self.repo / cwd)
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn("refused before the first step: this build would change", said)
+                self.assertIn("1 files of web/dist differ: index.html", said)
+                self.assertEqual("", self.git("status", "--porcelain"))
+                self.assertEqual(before, (self.out / run_record.NAME).read_bytes())
+
+        self.write("web/dist/index.html", "new\n")
+        self.commit("build(web): bundle the page")
+        for command, cwd in builds:
+            with self.subTest(cwd=cwd, built=True):
+                code, said = self.ran(*command, cwd=self.repo / cwd)
+                self.assertEqual(0, code, said)
+        self.assertEqual([0, 0], [step["exit"] for step in self.recorded()["steps"]])
+        self.assertEqual([], self.recorded()["changed_by_run"])
 
     def test_a_dirty_run_allowed_is_recorded_and_held_to_those_changes_alone(self) -> None:
         self.write("web/tests/browser/probe.spec.ts", "a probe\n")

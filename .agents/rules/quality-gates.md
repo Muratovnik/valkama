@@ -27,8 +27,12 @@ go into `web/test-results/<port>/results`. Playwright empties `results` when the
 next run on its port starts and
 writes an attachment given as a body nowhere, so the suite's `test` copies what
 each test wrote into its output directory and every body attachment into
-`web/test-results/<port>/shots/<run>/`, named `<spec>__<name>`; the ten newest
-runs of a port keep theirs, and a run's end says where its files are. A shot taken
+`web/test-results/<port>/shots/<run>/`, named `<spec>__<name>`. As a run ends, the
+trace, the shot and the `error-context.md` of each failed test go there too, up to
+100 MB a run, named by the test's directory in `results`: open one with
+`npx playwright show-trace <file>`. The ten newest
+runs of a port keep theirs, the next run removes older ones, and a run's end says
+where its files are. A killed run leaves its failures in `results` alone. A shot taken
 only when `VALKAMA_SHOT_DIR` names a folder goes there by `requestedShot`, under
 the same `<spec>__` prefix. The `server-` specs, run with `VALKAMA_BROWSER_STORE`,
 take the same kept bundle: `tests/bundle_server.py` starts the Python server over it.
@@ -45,9 +49,9 @@ Each command below runs in `web/`:
   called from, so Vitest finds no `vitest.config.ts` there.
 - One spec, under a lease at the heavy-process gate (below):
   `python ../tests/heavy_gate.py run --kind browser-targeted --want 4 -- npx playwright test <file> '--workers={k}'`.
-  A name is a prefix, so give the whole file name when it begins another. Every test of the suite that bounds
-  a time (`web/tests/browser/timedChecks.ts`) runs after it, alone: Playwright runs
-  that project whole, and only the runner's list narrows it.
+  A name is a prefix, so give the whole file name when it begins another. The tests of the named specs that
+  bound a time (`web/tests/browser/timedChecks.ts`) run after the rest, alone. A run
+  that names no spec, one with only `--grep` included, takes every such test of the suite.
 - A probe spec kept outside the suite, such as in a worktree's ignored
   `tmp/<name>/`: `VALKAMA_BROWSER_PROBES=<its directory> python ../tests/heavy_gate.py run --kind browser-targeted --want 4 --
   npx playwright test --config tests/browser/probe.config.ts '--workers={k}'`. Name the file
@@ -74,7 +78,8 @@ Each command below runs in `web/`:
   its configuration selects, and the list of the whole suite does not fit a
   Windows command line; the
   runner writes the list to a file Playwright reads, refuses an empty list or a
-  missing list file before Playwright starts, and ends with each project's count
+  missing list file before Playwright starts, and an option npm kept to itself
+  because the `--` before it was lost, and ends with each project's count
   and the total, to compare with what the run was meant to select. `--list`
   shows the selection without running it; `--specs=<file>` runs the specs a file
   names, one a line, each by its file name, that name without `.spec.ts` or its
@@ -265,9 +270,11 @@ browser runs. This step belongs to the integrator after merging the sources.
    and follow the staged audit, inspection and commit procedure in `AGENTS.md`
    in one step. Use a `build(web)` subject. Skip the commit if nothing changed.
 3. Confirm a clean tree and start a fresh record directory for the resulting
-   head. Run the required checks, including the listed web build. If the build
-   changes the tree again, stop and investigate why it differs. A record that
-   changed its own tree cannot certify it. Keep the original logs.
+   head. Run the required checks, including the listed web build. `run_record.py
+   run` first builds into the browser runs' ignored cache and refuses the step with
+   exit code 3, the tree and the record untouched, when the build would change
+   `web/dist`: a record that changed its own tree cannot certify it. A build of
+   another checkout may name its files otherwise, so build in this one.
 
 `python tests/isolated.py gates --out DIR` runs the `AGENTS.md` list from that
 venv in one call: only the child sees the redirected `HOME`, `USERPROFILE`,
@@ -288,7 +295,11 @@ A report cites its `DIR/record.json`, which `python tests/run_record.py check`
 refuses for another tree or state, and, given `--require NAME`, for having no
 step of that name; a step that `run` records takes the name of its command's
 words, so `run --out DIR -- typos` is the step `typos` the integrator requires
-of a worker's record. `run` replaces the record in DIR once the tree has
+of a worker's record. A command inside `heavy-gate quiet --`, `heavy-gate run ... --` or
+`tests/heavy_gate.py run ... --`, in any nesting, is recorded and judged as that
+command, its name included. `run` says before it starts when the chain has no rule for
+what a command reads: such a step counts for this exact tree alone.
+`run` replaces the record in DIR once the tree has
 changed, so each commit's checks go into a directory of their own. `run` and
 `gates` refuse a tree with uncommitted changes, untracked files among them,
 before the first step, since that record holds only while those changes stand;
@@ -340,7 +351,12 @@ step a change touched through one stays refused until a record runs that module.
 A passed `npm test` in `web/` counts for the web steps its `test`
 script runs, including those the scripts it runs reach, so a touched one of them
 needs no run of its own. Passes of every script `test` names, as `gates` runs them,
-count for `npm test` the same way. The same step is the same words in the same directory, for
+count for `npm test` the same way. A pass of the whole `npm run test:unit`, alone or in
+`npm test`, counts for a touched `vitest related` or `test:unit:files` selection, and a
+`vitest related` run for one of fewer of its sources, unless a word may narrow it, as
+`--project` does. `mypy`, ruff and vulture count for `python -m` of the same `.venv` and
+version, and `audit --history --owner` for the audit without `--owner`. Otherwise the
+same step is the same words in the same directory, for
 the browser runner but its list file, whose specs `run` keeps. The chain's Python reach is this
 checkout's import graph, so a worktree's chain is checked with that worktree's
 own `tests/run_record.py`. Reuse a passing step on the integrated head when its
@@ -348,6 +364,14 @@ command and effective inputs still match. For `.gitattributes`, compare the
 effective attributes of files each step reads. For `.heavy-gate.toml`, compare
 the execution settings of the kinds used by the step. Tests that read either
 configuration file still count it as an input.
+A browser run under a record keeps each test it selected, with how it ended, and
+the SHA-256 of each file of the bundle it verified in
+`logs/browser-cases-<run>.json` there, for as long as the record is kept.
+`python tests/run_record.py cases OLD NEW` names what two such runs differ in:
+tests gone, new or ended otherwise, a run that did not finish, another bundle.
+A file passes with a test missing, so `check` compares each browser run of a chain with
+the last earlier run of any of its specs and names the differences beside its verdict,
+which they leave as it is: read them before you take a spec's result from the newer run.
 `check --specs-out FILE` writes what of the browser
 suite the chain needs run again, as `check --help` says; the `server-` specs
 of a list run apart, with `--project=server` and `VALKAMA_BROWSER_STORE`
@@ -365,6 +389,19 @@ After a change, keep the original record and give `check` both records.
   pass every current spec for that run, with the same options apart from the
   list. Keep the default selection and omit filters. A missing spec still
   requires a rerun.
+
+Two failures need no new record at `handoff`, and `check` goes on naming both:
+
+- A step that fails on the base too:
+  `python tests/run_record.py on-base DIR STEP --base BASE` runs what failed on BASE in a
+  worktree of its own, and `check --handoff BASE` passes the step when all that fails in it
+  fails there with the same words. It takes unittest runs and the tools that report every
+  finding at once, `mypy`, ruff, vulture, `typos`, lint-imports, `check:ui-system` and
+  `lint:dead`. A new test, other words or a script that stops at its first failing part,
+  such as `npm run lint`, leaves the step failed.
+- A mistyped command:
+  `python tests/run_record.py withdraw DIR STEP --reason TEXT` sets it aside when its log
+  shows that nothing was checked, such as a module, script or option that is not there.
 
 After an interrupted wait, check the record before retrying. A cancelled wait
 with only gate progress and an optional runner preamble in the log leaves no

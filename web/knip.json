@@ -6,6 +6,7 @@
     "tests/browser/harness.ts",
     "tests/browser/probe.config.ts",
     "tests/browser/runSummary.ts",
+    "tests/browser/trackedBundle.ts",
     "tests/browser/vite.config.ts",
     "tests/sweep/analyticsSweep.ts",
     "scripts/*.mjs"

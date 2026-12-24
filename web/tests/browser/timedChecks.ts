@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
 
+import { namedFiles } from './allowedOptions.ts'
+
 /**
  * A browser test that bounds a time carries `timedTag`, and runs in the project `timedProject`
  * alone: after every other project of the run has ended, failed or not, in one worker.
@@ -13,8 +15,9 @@ import { readFileSync } from 'node:fs'
  * project runs.
  *
  * Playwright runs a teardown project whole: neither a spec named on its command line nor `--grep`
- * reaches it. So a run of the allowed set names its list to the configuration (`timedList`), and
- * the timed project takes the listed specs alone; a bare Playwright run takes every timed test.
+ * reaches it. So the configuration narrows it (`timedSpecs`): to the list a run of the allowed set
+ * names (`timedList`), or to the specs a Playwright run names on its command line. A Playwright run
+ * that names neither takes every timed test, under `--grep` too.
  */
 
 /**
@@ -38,16 +41,17 @@ export const timedList = 'VALKAMA_BROWSER_LIST'
 
 /**
  * The specs the timed project takes: those of `specs`, a project's pattern, that the list
- * `timedList` names, or every one of them without a list. One RegExp ending as the suite's
- * patterns do, `\.spec\.ts$`, which the probe configuration relies on.
+ * `timedList` names; without a list, those the process's command line `argv` names to Playwright,
+ * or every one of them when it names none. One RegExp ending as the suite's patterns do,
+ * `\.spec\.ts$`, which the probe configuration relies on.
  */
 export function timedSpecs(
   specs: RegExp,
-  env: Readonly<Record<string, string | undefined>>,
+  { argv, env }: { argv: readonly string[]; env: Readonly<Record<string, string | undefined>> },
   read: (file: string) => string = (file) => readFileSync(file, 'utf8'),
 ): RegExp {
   const list = env[timedList]
-  if (!list) return specs
+  if (!list) return specsNamed(specs, namedFiles(argv))
   const names = read(list)
     .split(/\r?\n/)
     .map((line) => line.trim())
@@ -56,6 +60,19 @@ export function timedSpecs(
   // A list with none of them matches no file.
   const any = names.length > 0 ? names.join('|') : '(?!)'
   return new RegExp(`(?:^|[\\\\/])(?:${any})\\.spec\\.ts$`)
+}
+
+/**
+ * The files of `specs` whose path one of the `named` patterns matches, read as Playwright reads
+ * them: without the line, as a RegExp over the whole path in any case.
+ */
+function specsNamed(specs: RegExp, named: readonly string[]): RegExp {
+  if (named.length === 0) return specs
+  const patterns = named.map((name) => {
+    const file = name.replace(/:\d+(?::\d+)?$/, '')
+    return `(?:${/^\/(.*)\/[gi]*$/.exec(file)?.[1] ?? file})`
+  })
+  return new RegExp(`^(?=.*?(?:${patterns.join('|')})).*${specs.source}`, 'i')
 }
 
 /** Text as a RegExp that matches it and nothing else. */

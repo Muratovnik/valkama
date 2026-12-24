@@ -218,7 +218,7 @@ function timeline(runs: readonly TestRun[]): TestRow[] {
  * Writes `data` as `logs/<name>` in the run record the variable names. A failure does not fail
  * the run: it is returned as the one line that says so.
  */
-function writeRecord(name: string, data: unknown): string | undefined {
+export function writeRecord(name: string, data: unknown): string | undefined {
   const record = process.env[recordVariable]
   if (!record) return undefined
   try {

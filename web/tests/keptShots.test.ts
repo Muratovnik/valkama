@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest'
 import {
   attachmentFile,
   isPlaywrightArtifact,
+  keepFailures,
   keepTestOutput,
   keptName,
   removeStaleRuns,
@@ -156,6 +157,75 @@ describe('keeping one test', () => {
       for (const name of [...names, 'notes']) mkdirSync(join(root, name))
       removeStaleRuns(root, 2)
       expect(readdirSync(root).toSorted()).toEqual([...names.slice(1), 'notes'])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+/** Results as Playwright leaves them: two failed tests, and one that passed and wrote a file. */
+function failedResults() {
+  const root = mkdtempSync(join(tmpdir(), 'valkama-kept-'))
+  const at = join(root, 'results')
+  for (const [path, body] of Object.entries({
+    '.last-run.json': '{}',
+    'list-a-production/trace.zip': 'trace of a',
+    'list-a-production/error-context.md': 'context of a',
+    'list-a-production/test-failed-1.png': 'shot of a',
+    'list-a-production/own/trace.zip': 'the test wrote this',
+    'list-b-production/trace.zip': 'trace of b',
+    'list-b-production/error-context.md': 'context of b',
+    'list-passed-production/measured.json': '{}',
+  })) {
+    mkdirSync(join(at, path, '..'), { recursive: true })
+    writeFileSync(join(at, path), body)
+  }
+  return { at, root, run: join(root, 'shots', 'run') }
+}
+
+describe('keeping what is left of the failed tests', () => {
+  it('outlives the results, and takes nothing of a test that passed', () => {
+    const { at, root, run } = failedResults()
+    try {
+      expect(keepFailures(at, run)).toEqual({ kept: 5, left: 0 })
+      rmSync(at, { recursive: true })
+      expect(readdirSync(run).toSorted()).toEqual([
+        'list-a-production__error-context.md',
+        'list-a-production__test-failed-1.png',
+        'list-a-production__trace.zip',
+        'list-b-production__error-context.md',
+        'list-b-production__trace.zip',
+      ])
+      expect(readFileSync(join(run, 'list-b-production__trace.zip'), 'utf8')).toBe('trace of b')
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('keeps no more than the limit, every context before any trace, and counts the rest', () => {
+    const { at, root, run } = failedResults()
+    try {
+      // The two contexts and the shot take 33 bytes, and a trace 10 more.
+      expect(keepFailures(at, run, 45)).toEqual({ kept: 4, left: 1 })
+      expect(readdirSync(run).toSorted()).toEqual([
+        'list-a-production__error-context.md',
+        'list-a-production__test-failed-1.png',
+        'list-a-production__trace.zip',
+        'list-b-production__error-context.md',
+      ])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('makes no directory for a run whose tests passed', () => {
+    const { at, root, run } = failedResults()
+    try {
+      for (const failed of ['a', 'b'])
+        rmSync(join(at, `list-${failed}-production`), { recursive: true })
+      expect(keepFailures(at, run)).toEqual({ kept: 0, left: 0 })
+      expect(keepFailures(join(root, 'none'), run)).toEqual({ kept: 0, left: 0 })
+      expect(readdirSync(root)).toEqual(['results'])
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

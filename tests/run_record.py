@@ -2,6 +2,9 @@
 
     python tests/run_record.py run --out DIR [--name NAME] [--cwd DIR] [--allow-dirty] -- COMMAND ...
     python tests/run_record.py check RECORD [RECORD ...] [--tree DIR] [--require NAME ...] [--handoff BASE] [--specs-out FILE]
+    python tests/run_record.py cases OLD NEW
+    python tests/run_record.py on-base DIR STEP --base BASE
+    python tests/run_record.py withdraw DIR STEP --reason TEXT
 
 A report that says which checks passed is a claim; a record is what the runner
 wrote while it ran them. Each `gates` run writes `record.json` into its result
@@ -511,7 +514,8 @@ npm run lint:dup in web, without repeating Vitest.
 A tree with uncommitted changes, untracked files among them, is refused before
 the command starts, naming the files, with exit code {REFUSED}: its record would
 hold only while the tree has those same changes. --allow-dirty runs it all the
-same. A worktree that breaks a rule of parallel work, a copy of npm modules where
+same. A web build that would change the tracked web/dist is refused with that
+code too, --allow-dirty or not. A worktree that breaks a rule of parallel work, a copy of npm modules where
 a link to the main checkout's was due or a commit that carries web/dist under a
 subject not starting build(web), is refused before the command starts with exit
 code {DEFECT_EXIT}, each defect named with its fix, --allow-dirty or not.
@@ -594,6 +598,9 @@ def check_records(
 ) -> tuple[int, str]:
     """`check` of one record, or of a chain of several, which `tests/record_chain.py` judges.
 
+    A build that would change the tracked `web/dist` is refused with `REFUSED` before it
+    starts, as `stale_bundle` says, so the steps already in the record keep counting.
+
     A worktree `tests/worktree.py`'s `defects` names is refused whatever its records
     say, naming each defect: a record of it attests a tree its integrator cannot take.
     With `specs_out`, what of the browser suite the records need run again is written
@@ -657,7 +664,8 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
     it as the record answered Windows' «Permission denied» instead of reading the record there.
     A record with no step of a name in `required` is refused: it attests nothing about that
     check. A step is matched by its exact name, which the first run of a command takes.
-    A browser failure with a confirmed repeat is listed as unstable and keeps its exit code.
+    A mistyped command its worker withdrew is named and answers for nothing. A browser failure
+    with a confirmed repeat is listed as unstable and keeps its exit code.
     Any other failed step is judged as a chain of this one record: a later pass of the same
     step on the same program answers for it, and the verdict still names the failure.
     """
@@ -677,13 +685,22 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
         from tests import record_chain
 
         repeats = record_chain.single_record_browser_repeats(path, record)
+    # Imported here for the same reason as the chain below: only a marked step needs its log.
+    from tests import failed_step
+
+    aside = {
+        id(entry): because
+        for entry in steps
+        if "withdrawn" in entry and (because := failed_step.withdrawn(entry, path.parent / "logs"))
+    }
     ran = ", ".join(
         f"{entry['name']} exit={entry['exit']}"
         + (f" tests={entry['tests']}" if "tests" in entry else "")
         + (f" ({repeats[id(entry)]})" if id(entry) in repeats else "")
+        + (f" (withdrawn: {aside[id(entry)]})" if id(entry) in aside else "")
         for entry in steps
     )
-    names = {entry["name"] for entry in steps}
+    names = {entry["name"] for entry in steps if id(entry) not in aside}
     missing = [name for name in dict.fromkeys(required) if name not in names]
     if missing:
         return REFUSED, (
@@ -694,7 +711,7 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
     failed = [
         entry["name"] + (" (required)" if entry["name"] in required else "")
         for entry in steps
-        if entry["exit"] != 0 and id(entry) not in repeats
+        if entry["exit"] != 0 and id(entry) not in repeats and id(entry) not in aside
     ]
     if failed and len(steps) > 1:
         from tests import record_chain
@@ -702,31 +719,65 @@ def check(path: Path, tree: Path, required: Collection[str] = ()) -> tuple[int, 
         code, judged, _rerun = record_chain.check([path], tree, list(required))
         if code == PASSED:
             return code, judged
-    if record["result"] == 0 or (repeats and not failed):
+    if record["result"] == 0 or (names and not failed):
         return PASSED, f"{said}; passed: {ran}"
     failed = failed or ["no step ran"]
     return FAILED, f"{said}; failed: {', '.join(failed)}; ran: {ran}"
 
 
-def _resolved(command: Sequence[str]) -> list[str]:
+def _at(program: str, cwd: Path) -> str:
+    """The file a relative path of a program means: from `cwd`, or else from where `run` started.
+
+    The system would choose by itself, Windows the launcher's directory and POSIX the child's, so
+    the child and its record get the whole path. `program` comes back as it is when neither has it.
+    """
+
+    if not os.path.dirname(program) or os.path.isabs(program):
+        return program
+    for start in (cwd, Path.cwd()):
+        if found := shutil.which(start / program):
+            return os.path.abspath(found)
+    return program
+
+
+def _resolved(command: Sequence[str], cwd: Path) -> list[str]:
     """`command` with its program found, as `gates` finds it: `python` is this interpreter."""
 
+    from tests import step_command
+
+    inside = step_command.unwrapped(command)
+    if inside.skipped and not inside.unread:
+        # The gate would look `python` up on its own PATH, and a record could not say what it found.
+        wrapper = command[: inside.skipped]
+        program, *arguments = inside.argv
+        if program == "python":
+            program = sys.executable
+        return [*_resolved(wrapper, cwd), _at(program, cwd), *arguments]
     program, *arguments = command
     if program == "python":
         return [sys.executable, *arguments]
     # On Windows `npm` is `npm.cmd`, which a process can start only by its whole name.
-    found = shutil.which(program) or program
-    # Windows resolves a relative executable from the launching process, even
-    # with --cwd. Give the child and its record the same unambiguous path.
-    if os.name == "nt" and os.path.dirname(found) and not os.path.isabs(found):
-        found = os.path.abspath(found)
-    return [found, *arguments]
+    located = _at(program, cwd)
+    return [shutil.which(located) or located, *arguments]
+
+
+#: How long a step's name may be: it names the step's log, inside a path Windows limits.
+STEP_NAME_LENGTH = 60
 
 
 def _step_name(words: str, taken: Collection[str]) -> str:
-    """A name for a step and its log, from `words`, that no step of the record has yet."""
+    """A name for a step and its log, from `words`, that no step of the record has yet.
 
-    name = re.sub(r"[^A-Za-z0-9._-]+", "-", words).strip("-.")[:60] or "command"
+    Words too long for a name end in a digest of them all. A name this gave comes back as it
+    is, so it can be given as `--name` again.
+    """
+
+    whole = re.sub(r"[^A-Za-z0-9._-]+", "-", words).strip("-.") or "command"
+    name = whole
+    if len(whole) > STEP_NAME_LENGTH:
+        # Two commands may differ only past the cut, as two `vitest related` over other files do.
+        digest = hashlib.sha256(words.encode("utf-8", "surrogateescape")).hexdigest()[:8]
+        name = f"{whole[: STEP_NAME_LENGTH - len(digest) - 1].rstrip('-.')}-{digest}"
     count = 1
     found = name
     while found in taken:
@@ -857,7 +908,7 @@ def run(
     """
 
     # Imported here, not at the top, for the reason `tests/isolated.py` gives `_refusal`.
-    from tests import heavy_gate, isolated, unit_environment, worktree
+    from tests import heavy_gate, isolated, record_chain, step_command, unit_environment, worktree
 
     warning = placement_warning(root, out)
     if warning is not None:
@@ -870,7 +921,12 @@ def run(
     if not allow_dirty and (found := unrecordable(tree)):
         _say(f"refused before the first step: {'; '.join(found)}")
         return REFUSED
-    words = name or " ".join([Path(command[0]).stem, *command[1:]])
+    inner = step_command.unwrapped(command).argv
+    if (stale := stale_bundle(root, inner, cwd)) is not None:
+        _say(f"refused before the first step: {stale}")
+        return REFUSED
+    # A wrapper of the gate is no part of the name: `heavy-gate quiet -- typos` is the step `typos`.
+    words = name or " ".join([Path(inner[0]).stem, *inner[1:]])
     logs = out / isolated.LOGS
     logs.mkdir(parents=True, exist_ok=True)
     lists = named_lists(command, cwd)  # as the step reads them, before it can change them
@@ -879,8 +935,21 @@ def run(
     if status is not None:
         status.log = running
         status.write()
-    argv = _resolved(command)
+    argv = _resolved(command, cwd)
+    started_as = step_command.unwrapped(argv).argv[0]
+    if os.path.dirname(started_as) and not os.path.isabs(started_as):
+        _say(
+            f"refused before the first step: there is no program {started_as} from {cwd},"
+            f" where the command runs, or from {Path.cwd()}"
+        )
+        return REFUSED
+    if (unread := record_chain.unread({"argv": argv, "cwd": str(cwd)}, str(root))) is not None:
+        _say(
+            f"note: {unread}, so its result will count only for this exact tree, and for no"
+            " test module or check --handoff asks for"
+        )
     started = now("microseconds")
+    home = unit_environment.environment_home(started_as)
     given = {**environment, RECORD_VARIABLE: str(out)}
     pending: list[dict[str, object]] = []
     evidence: dict[str, object] = {}
@@ -900,6 +969,8 @@ def run(
         running.unlink()
     else:
         entry = step(words, argv, cwd, running, code)
+        if home is not None:
+            entry["environment_home"] = home
         entry.update(evidence, started=started, finished=now("microseconds"))
         if lists:
             entry["lists"] = dict(lists)
@@ -935,6 +1006,38 @@ def run(
         _say(note)
     _say(f"record: {written}")
     return code
+
+
+#: The script of `web/` that says whether a build would change the tracked `web/dist`, and
+#: the code it says so with.
+TRACKED_BUNDLE = "tests/browser/trackedBundle.ts"
+_BUNDLE_DIFFERS = 3
+_WEB_BUILDS = {"web": ("run", "build"), ".": ("--prefix", "web", "run", "build")}
+
+
+def stale_bundle(root: Path, command: Sequence[str], cwd: Path) -> str | None:
+    """Why the build `command` would void its record, None for a build that would not and any other command.
+
+    `npm run build` writes the tracked `web/dist`. Where that is not the build of the sources
+    as they are, in this checkout, the step changes the tree its record describes, and with it
+    every step already in the record counts for nothing. A tree whose sources do not build is
+    let through: the step fails without writing the bundle, and that belongs in the record.
+    """
+
+    builds = any(
+        cwd == (root / directory).resolve() and tuple(command[1:]) == words
+        for directory, words in _WEB_BUILDS.items()
+    )
+    if not builds or Path(command[0]).stem.lower() != "npm":
+        return None
+    asked = processes.run_text(["node", TRACKED_BUNDLE], cwd=str(root / "web"))
+    if asked.returncode != _BUNDLE_DIFFERS:
+        return None
+    return (
+        f"this build would change the tracked bundle, {asked.stdout.strip().splitlines()[-1]},"
+        " and a record whose run changed the tree counts for nothing: build outside the record,"
+        " commit web/dist under a build(web) subject, then record the checks of that commit"
+    )
 
 
 def unrecordable(tree: Mapping[str, object]) -> list[str]:
@@ -1080,7 +1183,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     running.add_argument("--name", help="the step's name in the record; by default its words")
     running.add_argument("--watch", type=_watch_key, metavar="KEY", help="enable wait for this run")
     running.add_argument(
-        "--cwd", type=Path, default=Path.cwd(), help="where COMMAND runs; by default here"
+        "--cwd",
+        type=Path,
+        default=Path.cwd(),
+        help="where COMMAND runs and a relative path of its program starts; by default here",
     )
     running.add_argument(
         "--allow-dirty",
@@ -1104,6 +1210,33 @@ def main(argv: Sequence[str] | None = None) -> int:
     retrying.add_argument(
         "--out", type=Path, help="write the list to a UTF-8 file instead of stdout"
     )
+    basing = commands.add_parser(
+        "on-base",
+        help="run what failed in a step on the base commit and keep both outcomes",
+        epilog=(
+            "Exit 0: it fails there with the same words, so check --handoff BASE names the step "
+            "and passes; 1: it does not, and the step stands; 3: refused, the record unchanged. "
+            "The worktree it makes under tmp/worktrees/ is removed at the end."
+        ),
+    )
+    basing.add_argument("record", type=Path, help=f"{NAME} or its result directory")
+    basing.add_argument("step", help="the exact recorded step name")
+    basing.add_argument("--base", required=True, help="the commit the task started from")
+    withdrawing = commands.add_parser(
+        "withdraw",
+        help="set a mistyped command of a record aside, with the reason",
+        epilog=(
+            "Only a step whose log shows that nothing was checked: a program, script, module, "
+            "option or range that is not there. The step stays in the record and in what check says."
+        ),
+    )
+    withdrawing.add_argument("record", type=Path, help=f"{NAME} or its result directory")
+    withdrawing.add_argument("step", help="the exact recorded step name")
+    withdrawing.add_argument("--reason", required=True, help="what was meant, kept in the record")
+    for marking in (basing, withdrawing):
+        marking.add_argument(
+            "--tree", type=Path, default=ROOT, help="the worktree the record describes"
+        )
     waiting = commands.add_parser(
         "wait",
         help="wait for a run started with --watch and find its record",
@@ -1116,6 +1249,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     waiting.add_argument("--out", type=Path, required=True)
     waiting.add_argument("key", type=_watch_key)
     waiting.add_argument("--waited", type=_waited, default=0, metavar="SECONDS")
+    comparing = commands.add_parser(
+        "cases",
+        help="say how the tests and the bundle of two recorded browser runs differ",
+        epilog="Exit 0: no difference; 1: each is named; 3: a run whose cases cannot be read.",
+    )
+    for which in ("old", "new"):
+        comparing.add_argument(
+            which,
+            type=Path,
+            help="logs/browser-cases-<run>.json, or the result directory when it holds one",
+        )
     checking = commands.add_parser(
         "check",
         help="accept a record made in this tree as it is now",
@@ -1152,6 +1296,17 @@ def main(argv: Sequence[str] | None = None) -> int:
     options = parser.parse_args(argv)
     if options.command == "failed-specs":
         return failed_specs(options.record, options.step, options.tree, options.out)
+    if options.command in ("on-base", "withdraw"):
+        from tests import failed_step
+
+        path = options.record / NAME if options.record.is_dir() else options.record
+        path, tree = path.resolve(), options.tree.resolve()
+        if options.command == "withdraw":
+            code, said = failed_step.withdraw(path, options.step, options.reason, tree)
+        else:
+            code, said = failed_step.on_base(path, options.step, options.base, tree, environment)
+        _say(said)
+        return code
     if options.command == "run":
         command = options.argv[1:] if options.argv[:1] == ["--"] else options.argv
         if not command:
@@ -1182,6 +1337,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         from tests import run_record_wait
 
         return run_record_wait.wait(options.out.resolve(), options.key, options.waited, _say)
+    if options.command == "cases":
+        from tests import browser_cases
+
+        return browser_cases.compare(options.old, options.new, _say)
     code, said = check_records(
         options.record, options.tree, options.require, options.specs_out, options.handoff
     )

@@ -17,6 +17,9 @@ export const appPort = harnessPort + 1
 /** The app server names the bundle it verified for this run here. */
 export const bundleReceipt = `test-results/${harnessPort}/app.txt`
 
+/** The variable naming the bundle directory this run verified, set once the check passed. */
+export const bundleVariable = 'VALKAMA_BROWSER_BUNDLE'
+
 /**
  * The traces, screenshots and attachments of this run. Playwright empties this directory
  * when a run starts; a shared one let a run delete the traces of another still going.
@@ -24,8 +27,8 @@ export const bundleReceipt = `test-results/${harnessPort}/app.txt`
 export const runResults = `test-results/${harnessPort}/results`
 
 /**
- * What the tests of the newest runs wrote and attached, one directory per run, kept past
- * the next run as `results` is not (`keptShots.ts`).
+ * What the tests of the newest runs wrote and attached and what is left of the failed ones, one
+ * directory per run, kept past the next run as `results` is not (`keptShots.ts`).
  */
 export const runShots = `test-results/${harnessPort}/shots`
 

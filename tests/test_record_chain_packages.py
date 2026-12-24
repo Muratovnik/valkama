@@ -315,6 +315,80 @@ class VitestFileTests(ChainCase):
                 self.assertEqual(run_record.REFUSED, code, said)
                 self.assertIn("step narrow", said)
 
+    def related(self, name: str, *words: str) -> Step:
+        return (name, ["npx", "vitest", "related", "--run", *words], "web", 0, "")
+
+    def test_a_pass_of_every_unit_test_carries_each_selection_of_them(self) -> None:
+        def package(unit: str) -> None:
+            scripts = {"test": "npm run lint && npm run test:unit", "test:unit": unit}
+            self.write("web/package.json", json.dumps({"scripts": scripts}))
+            self.commit("build(web): the unit tests")
+
+        whole = "node scripts/check-install.mjs && node tests/unitRun.ts"
+        package(whole)
+        old = self.record(
+            "old",
+            [
+                self.related("related", "--maxWorkers=2", "src/App.vue"),
+                self.files("files", self.first),
+                self.files("failed", self.second, code=1),
+            ],
+        )
+        named = self.record("named", [self.related("project", "--project=components", "src/a.ts")])
+        self.change("web/src/App.vue")
+
+        def unit(*words: str, code: int = 0) -> list[Step]:
+            return [("unit", ["npm", "run", "test:unit", *words], "web", code, "")]
+
+        for steps in (unit(), [("test", ["npm", "test"], "web", 0, "")]):
+            with self.subTest(steps=steps):
+                code, said = self.judged(self.record("whole", steps), old)
+                self.assertEqual(run_record.PASSED, code, said)
+        # A selection of one project says so by a word this does not weigh.
+        self.assertEqual(run_record.REFUSED, self.judged(self.record("whole", unit()), named)[0])
+        for steps in (
+            unit("--", "tests/first.test.ts"),
+            unit("--", "-t", "one"),
+            unit(code=1),
+            [("unit", ["npm", "run", "test:unit"], "desktop", 0, "")],
+        ):
+            with self.subTest(steps=steps):
+                code, said = self.judged(self.record("part", steps), old)
+                self.assertEqual(run_record.REFUSED, code, said)
+                self.assertIn("step related reads", said)
+        package(f"{whole} -t fast")
+        code, said = self.judged(self.record("narrowed", unit()), old)
+        self.assertEqual(run_record.REFUSED, code, said)
+
+    def test_a_related_run_is_carried_by_one_of_all_its_sources(self) -> None:
+        old = self.record("old", [self.related("related", "--maxWorkers=2", "src/App.vue")])
+        self.change("web/src/App.vue")
+        for words, expected in (
+            (("--maxWorkers=4", "src/New.vue", "src/App.vue"), run_record.PASSED),
+            (("src/New.vue",), run_record.REFUSED),
+            (("src/New.vue", "src/App.vue", "--project=contracts"), run_record.REFUSED),
+        ):
+            with self.subTest(words=words):
+                newer = self.record("newer", [self.related("wider", *words)])
+                code, said = self.judged(newer, old)
+                self.assertEqual(expected, code, said)
+
+    def test_a_refusal_tells_apart_two_commands_that_one_name_was_cut_to(self) -> None:
+        name = "related-cut"
+        old = self.record("old", [self.related(name, "src/App.vue", "src/Other.vue"), LINT])
+        self.write("web/src/App.vue", "<template>two</template>\n")
+        self.commit("fix(web): say two")
+        new = self.record("new", [TYPOS, LINT, self.related(name, "src/App.vue")])
+
+        code, said = self.judged(new, old)
+
+        self.assertEqual(run_record.REFUSED, code, said)
+        self.assertIn(
+            f"no record has it untouched ({new} has a step of that name with another command:"
+            " it lacks src/Other.vue and adds nothing)",
+            said,
+        )
+
     def test_a_wider_run_does_not_hide_a_failure_with_unchanged_inputs(self) -> None:
         failed = self.record("failed", [self.files("narrow", self.first, code=1)])
         wide = self.record("wide", [self.files("wide", self.first, self.second)])

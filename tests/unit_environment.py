@@ -18,6 +18,8 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
+from server import git_worktrees
+from tests.step_command import unwrapped
 from windows import release
 
 
@@ -135,6 +137,20 @@ def _snapshot(program: Path) -> dict[str, str]:
         return {}
 
 
+def environment_home(program: str) -> str | None:
+    """The development environment a program stands in, by its real path, None outside one.
+
+    A worktree links its `.venv` to the main checkout's, and the link goes with the worktree,
+    so a record keeps where it led while the step ran.
+    """
+
+    path = Path(program)
+    prefix = path.parent.parent
+    if not path.is_absolute() or prefix.name != ".venv" or not (prefix / "pyvenv.cfg").is_file():
+        return None
+    return git_worktrees.canonical(prefix)
+
+
 def mode(environment: Mapping[str, str]) -> str:
     """Keep only a fingerprint of inherited assertion and warning settings."""
     return _digest([environment.get(key, "") for key in ("PYTHONOPTIMIZE", "PYTHONWARNINGS")])
@@ -147,10 +163,7 @@ def observe(
     """Bind the evidence to this step, even when it joins a much older record."""
 
     evidence: dict[str, object] = {}
-    if "--" in argv and any(
-        Path(word).name == "heavy_gate.py" for word in argv[: argv.index("--")]
-    ):
-        argv = argv[argv.index("--") + 1 :]
+    argv = unwrapped(argv).argv
     if not argv or not any(
         Path(word).name in {"unittest", "parallel.py", "affected.py"} for word in argv[1:]
     ):

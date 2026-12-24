@@ -10,7 +10,7 @@ import {
   renameSync,
   writeFileSync,
 } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 
 export const bundleCache = 'test-results/browser-bundles'
 const bundleName = /^bundle-[a-zA-Z0-9]+$/
@@ -37,6 +37,25 @@ export function treeDigest(paths: string[], context: unknown = null): string | n
       .every((entry) => add(join(path, entry), `${name}/${entry}`))
   }
   return paths.every((path) => add(path, path)) ? hash.digest('hex') : null
+}
+
+/** What a bundle holds, whatever directory it stands in: each file's SHA-256, and one of them all. */
+export interface BundleContent {
+  digest: string
+  files: Record<string, string>
+}
+
+export function bundleContent(directory: string): BundleContent {
+  const files = readdirSync(directory, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry): [string, string] => {
+      const path = join(entry.parentPath, entry.name)
+      const digest = createHash('sha256').update(readFileSync(path)).digest('hex')
+      return [relative(directory, path).replaceAll('\\', '/'), digest]
+    })
+    .toSorted(([left], [right]) => Number(left > right) - Number(left < right))
+  const digest = createHash('sha256').update(JSON.stringify(files)).digest('hex')
+  return { digest, files: Object.fromEntries(files) }
 }
 
 export function bundleDirectory(cache: string, name: string): string {

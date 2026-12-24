@@ -53,16 +53,47 @@ describe('the timed browser tests', () => {
     const production = /(?:^|[\\/])production-(?!locale\.)[a-z0-9-]+\.spec\.ts$/
     const list =
       'production-a.spec.ts\r\nui-b.spec.ts\nproduction-locale.spec.ts\nproduction-c.d.spec.ts\n'
-    const taken = timedSpecs(production, { [timedList]: 'list.txt' }, () => list)
+    const taken = timedSpecs(production, { argv: [], env: { [timedList]: 'list.txt' } }, () => list)
     const at = (name: string) => taken.test(`C:\\web\\tests\\browser\\${name}`)
     expect(at('production-a.spec.ts')).toBe(true)
     expect(at('production-ab.spec.ts')).toBe(false)
     expect(at('ui-b.spec.ts')).toBe(false)
     expect(at('production-locale.spec.ts')).toBe(false)
     expect(String(taken).endsWith(String.raw`\.spec\.ts$/`)).toBe(true)
-    expect(timedSpecs(production, {}, () => list)).toBe(production)
-    const none = timedSpecs(production, { [timedList]: 'list.txt' }, () => 'ui-b.spec.ts\n')
+    expect(timedSpecs(production, { argv: [], env: {} }, () => list)).toBe(production)
+    const none = timedSpecs(
+      production,
+      { argv: [], env: { [timedList]: 'list.txt' } },
+      () => 'ui-b.spec.ts\n',
+    )
     expect(none.test('production-a.spec.ts')).toBe(false)
+  })
+
+  it('take only the specs a Playwright command line names, and all of them when it names none', () => {
+    const production = /(?:^|[\\/])production-(?!locale\.)[a-z0-9-]+\.spec\.ts$/
+    const cli = String.raw`C:\web\node_modules\@playwright\test\cli.js`
+    const taken = (...words: string[]) => {
+      const specs = timedSpecs(production, { argv: ['node', cli, 'test', ...words], env: {} })
+      expect(specs.source.endsWith(String.raw`\.spec\.ts$`)).toBe(true)
+      return ['production-a', 'production-ab', 'production-c', 'production-locale', 'ui-a'].filter(
+        (name) => specs.test(`C:\\web\\tests\\browser\\${name}.spec.ts`),
+      )
+    }
+    const all = ['production-a', 'production-ab', 'production-c']
+    expect(taken()).toEqual(all)
+    expect(taken('--project=production', '-g', 'production-a', '--workers', '4')).toEqual(all)
+    expect(taken('production-a.spec.ts')).toEqual(['production-a'])
+    expect(taken('--reporter', 'line', 'production-A', '--project', 'production')).toEqual([
+      'production-a',
+      'production-ab',
+    ])
+    expect(taken('--workers=4', 'ui-a.spec.ts', 'production-c.spec.ts:12:3')).toEqual([
+      'production-c',
+    ])
+    expect(taken('ui-a.spec.ts')).toEqual([])
+    // The runner's own process loads the configuration too, under words of its own.
+    const runner = ['node', String.raw`C:\web\tests\browser\allowedRun.ts`, 'test', 'x']
+    expect(timedSpecs(production, { argv: runner, env: {} })).toBe(production)
   })
 
   it('are told by the tag as a word among the tags', () => {

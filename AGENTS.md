@@ -365,7 +365,9 @@ explicitly authorizes that hook mutation and its rollback:
   covered modules with the cumulative diff, including `mypy` for code and the
   related Vitest files printed by `affected.py`. Keep its log even for an
   empty selection. A touched step needs untouched coverage in the chain.
-  Exit 1 names failed steps. Exit 3 means the evidence is insufficient.
+  Exit 1 names failed steps; `.agents/rules/quality-gates.md` says how `on-base` and
+  `withdraw` settle one that fails on BASE too or a mistyped command. Exit 3 means
+  the evidence is insufficient.
   After a merge, the branch's records count on the merged
   head the same way, beside a record made there. On the integrated head the
   integrator runs, under `tests/run_record.py run`, each step that
