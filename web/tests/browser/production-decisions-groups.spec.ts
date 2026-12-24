@@ -104,7 +104,8 @@ for (const [lang, width] of [
       await expect(list).toBeInViewport({ ratio: 1 })
       const bar = page.locator('.decisions-bar')
       const tall = await bar.evaluate((node) => node.getBoundingClientRect().height)
-      expect(tall).toBe(width <= 480 ? 80 : 36)
+      // One row of controls, or a phone's two and the gap between them, with 16px over and under.
+      expect(tall).toBe(width <= 480 ? 112 : 68)
       // What the group counts is said once: no count stands between the bar and the table.
       await expect(page.locator('.decisions-table-count')).toHaveClass(/visually-hidden/u)
 

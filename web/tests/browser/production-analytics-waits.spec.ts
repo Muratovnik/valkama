@@ -11,6 +11,7 @@ import { choosePeriodListed, pressPeriod } from './periodList.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import {
   ACTOR,
+  MANY_WAITS,
   MOMENT,
   serveGoalTimeline,
   serveProjectWaits,
@@ -210,23 +211,27 @@ for (const locale of ['en', 'ru'] as const) {
   }
 }
 
-for (const width of [1440, 390] as const) {
+// The headings stay cell by cell, and over the blocks of a phone the whole row with their order.
+for (const [width, held] of [
+  [1440, 'thead th'],
+  [390, 'thead'],
+] as const) {
   test(`at ${width}px the page scrolls the waits' rows under their headings, clear of a link the keyboard reaches`, async ({
     page,
   }, info) => {
     await serve(page, [...WORLD])
-    await serveWaits(page)
+    await serveWaits(page, MANY_WAITS)
     await page.setViewportSize({ width, height: 640 })
     await openPanel(page, pageAt({ by: 'waits', period: 'today', open: 'section' }))
     const table = page.getByRole('table', {
       name: 'Which sessions waited longest for your answer',
     })
     const works = table.locator('[data-part="work-wait"]')
-    await expect(works).toHaveCount(WORK_WAITS.length)
+    await expect(works).toHaveCount(MANY_WAITS.length)
     await works.last().evaluate((row) => row.scrollIntoView({ block: 'start' }))
     // The rows have left the window, and what orders them has not.
     await expect(works.first()).not.toBeInViewport()
-    const order = table.locator('thead')
+    const order = table.locator(held).first()
     await expect(order).toBeInViewport({ ratio: 0.99 })
     await page.screenshot({ path: info.outputPath(`waits-head-${width}.png`) })
     const link = works.nth(1).getByRole('link').first()
