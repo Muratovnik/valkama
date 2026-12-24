@@ -323,10 +323,10 @@ its record names. A step of an earlier record counts only when no path that
 differs between its state and the tree touches what it reads: `typos`, the
 subjects and the release audit count only from the newest; a unittest run reads,
 module by module, what `tests/affected.py` reaches, so a whole suite is carried
-by a rerun of the modules a change reaches, and a change in `desktop/`,
-`windows/`, `.github/` but its Release Kit, or `pyproject.toml`, which a test
-may read by its path,
-reaches every module; ruff and vulture read the Python files under the paths they
+by a rerun of the modules a change reaches. A test that reads a file of `desktop/`,
+`windows/` or `.github/`, or `pyproject.toml`, or starts this checkout's `valkama.py`,
+without the declaration that lets the selection find it fails, and says what to
+declare (`tests/placed_reads.py`); ruff and vulture read the Python files under the paths they
 name, and mypy and lint-imports every Python file, each with `pyproject.toml`;
 a command in `web/` reads `web/` but
 `web/dist` and every file a source there names in code, as `DESIGN.md` is by the

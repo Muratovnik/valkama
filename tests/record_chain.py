@@ -30,14 +30,14 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   whose report accounts for each of its failures is judged module by module as well: newer
   passes of every module that failed, and of every one of its modules a change reached, clear
   it, on the same program. The verdict names a module that passed with nothing it reads
-  changed. A test
-  may read a file of `desktop/`, `windows/` or `.github/`, or `pyproject.toml`,
-  by its path in a way `tests/affected.py` does not read as naming it, so a
-  change of one reaches every test module (`EVERY_TEST`);
+  changed. A change in `desktop/`, `windows/` or `.github/`, or of `pyproject.toml`,
+  reaches the modules `tests/affected.py` takes for its readers and no other: a test that
+  reads a file there without declaring it fails (`tests/placed_reads.py`);
 - `coverage report`, and `windows/release.py coverage-margin`, which compares
   the same data with the floor, read every Python file, the Python tools'
   configuration and whatever reaches a test module, but the TypeScript, Vue and CSS of
-  `web/` (`WEB_SOURCES`): a Python test checks one as text and runs none of it;
+  `web/` (`WEB_SOURCES`): a Python test checks one as text and runs none of it. A module
+  of `WHOLE_TREE`, which looks through every file as text, touches neither of them;
 - ruff and vulture read the Python files under the paths they name, all of them
   when they name none, and their configuration, `pyproject.toml` among it; mypy
   and lint-imports follow imports, so they read every Python file and their
@@ -74,7 +74,7 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   is, so an update of it needs again the audit, those modules and `coverage
   report`, which reads them, and leaves the other steps as true as they were.
   The rest of `.github/`, the workflows the audit reads among it, touches the
-  audit, every test module and `coverage report`;
+  audit, the test modules that read it and, when there are any, `coverage report`;
 - an npm, npx or node command run in `desktop/` reads everything under `desktop/`,
   and the files outside it that its tests and its package name, `DESKTOP_READS`:
   three of the tests read their fixtures by a path that climbs out of it, and its
@@ -192,11 +192,6 @@ EVERY_STEP = (
     "requirements-dev.txt",
     "requirements-semgrep.txt",
 )
-#: Placed paths outside the import graph that a test module may read by its path
-#: without naming it as `tests/affected.py` reads a name, so a change in one reaches
-#: every test module. The vendored Release Kit is reached by its name instead.
-EVERY_TEST = ("desktop/", "windows/", ".github/", "pyproject.toml")
-RELEASE_KIT_FILES = frozenset({".github/relkit", ".github/relkit.pin", ".github/relkit.ps1"})
 _UNIT_KINDS = frozenset(
     {"unittest-parallel-whole", "unittest-parallel", "unittest-suite-whole", "unittest-suite"}
 )
@@ -343,13 +338,6 @@ def placed(path: str) -> bool:
         or PurePosixPath(path).name == ATTRIBUTES
         or (top and path.endswith(".md"))
     )
-
-
-def reaches_every_test(path: str) -> bool:
-    """Whether a change of placed `path` reaches every test module, read by its path."""
-
-    directories = tuple(name for name in EVERY_TEST if name.endswith("/"))
-    return path not in RELEASE_KIT_FILES and (path.startswith(directories) or path in EVERY_TEST)
 
 
 @dataclass(frozen=True)
@@ -960,23 +948,16 @@ def identity(entry: Mapping[str, object], worktree: str) -> tuple[object, ...]:
 
 
 class Reach:
-    """Which test modules changed paths reach, as `tests/affected.py` selects them,
-    and every one for a path any of them may read by its path (`EVERY_TEST`)."""
+    """Which test modules changed paths reach, as `tests/affected.py` selects them."""
 
-    def __init__(self, select: Callable[[list[str]], Mapping[str, str]], modules: set[str]):
+    def __init__(self, select: Callable[[list[str]], Mapping[str, str]]):
         self.select = select
-        self.modules = modules
 
     def reached(self, paths: Iterable[str]) -> dict[str, str]:
         """Each test module the paths reach, with what reaches it."""
 
         chosen = sorted(set(paths))
-        found = dict(self.select(chosen)) if chosen else {}
-        every = next((path for path in chosen if reaches_every_test(path)), None)
-        if every is not None:
-            for module in sorted(self.modules):
-                found.setdefault(module, f"may read {every} by its path")
-        return found
+        return dict(self.select(chosen)) if chosen else {}
 
 
 class ReachRefusedError(Exception):
@@ -997,8 +978,7 @@ def reach_for(top: str) -> Reach:
         )
     graph = affected.build_graph()
     sources = affected.test_sources()
-    modules = {module for module in graph.modules if affected.is_test_module(module)}
-    return Reach(lambda paths: affected.select(paths, graph, sources), modules)
+    return Reach(lambda paths: affected.select(paths, graph, sources))
 
 
 def _git(top: str, *arguments: str) -> list[str]:
@@ -2107,7 +2087,12 @@ def _touched(
         )
         if python is not None:
             return f"reads {python}, which changed {since}"
-        module, why = next(iter(reached(link, _web_source).items()), (None, ""))
+        readers = {
+            module: why
+            for module, why in reached(link, _web_source).items()
+            if module not in affected.WHOLE_TREE
+        }
+        module, why = next(iter(readers.items()), (None, ""))
         return None if module is None else f"reads {module}, which {why} {since}"
     path = next(
         (path for path in link.changed if reads(kind, path, web_names, placement.scope)), None

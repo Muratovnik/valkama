@@ -401,17 +401,35 @@ class PlacementTests(ChainCase):
     ) -> None:
         full, said = self.changed_after_full("desktop/main.js", "app.start()\n")
 
-        self.assertIn("step unit ran tests.test_app, which may read desktop/main.js by", said)
-        self.assertIn("step unit ran tests.test_docs, which may read desktop/main.js by", said)
-        self.assertIn("step report reads tests.test_app, which may read desktop/main.js", said)
+        self.assertIn("step unit ran tests.test_docs, which names desktop/main.js", said)
+        self.assertIn("step report reads tests.test_docs, which names desktop/main.js", said)
+        self.assertNotIn("tests.test_app", said)
         self.assert_touches(
             said,
             ["audit", "unit", "report"],
             ["npm-run-lint", "browser-specs", "ruff", "mypy", "vulture", "semgrep"],
         )
-        # The control: the tests and the report run again complete the chain.
-        again = self.record("again", [TYPOS, SUBJECTS, AUDIT, UNIT, REPORT])
+        # The control: the module that reads the file and the report, run again, complete the
+        # chain, and the module that does not read it alone leaves it refused.
+        docs: Step = ("docs", [sys.executable, "-m", "unittest", "tests.test_docs"], "", 0, "")
+        app: Step = ("app", [sys.executable, "-m", "unittest", "tests.test_app"], "", 0, "")
+        wrong = self.record("wrong", [TYPOS, SUBJECTS, AUDIT, app, REPORT])
+        self.assertEqual(run_record.REFUSED, self.judged(wrong, full)[0])
+        again = self.record("again", [TYPOS, SUBJECTS, AUDIT, docs, REPORT])
         self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
+
+    def test_a_file_only_a_whole_tree_reader_opens_leaves_the_report_as_it_was(self) -> None:
+        whole = {"tests.test_app": "reads every file but Python"}
+        reach = record_chain.Reach(lambda _paths: whole)
+        with mock.patch.object(record_chain, "reach_for", return_value=reach):
+            _, said = self.changed_after_full("desktop/main.js", "app.start()\n")
+            self.assertIn("step report reads tests.test_app", said)
+            with mock.patch.object(record_chain.affected, "WHOLE_TREE", whole):
+                self.write("desktop/main.js", "app.stop()\n")
+                self.commit("fix(desktop): stop the app")
+                _, said = self.changed_after_full("desktop/main.js", "app.start(1)\n")
+        self.assertIn("step unit ran tests.test_app", said)
+        self.assertNotIn("step report reads", said)
 
     def test_pyproject_touches_the_python_tools_the_tests_and_the_report_and_not_the_web(
         self,
@@ -434,7 +452,7 @@ class PlacementTests(ChainCase):
         full, said = self.changed_after_full("windows/release.py", "print('release')\n")
 
         self.assertIn("step ruff reads windows/release.py, which changed since", said)
-        self.assertIn("step unit ran tests.test_app, which may read windows/release.py", said)
+        self.assertIn("step unit ran tests.test_docs, which names windows/release.py", said)
         self.assert_touches(
             said,
             ["audit", "unit", "report", "ruff", "mypy"],
@@ -443,7 +461,7 @@ class PlacementTests(ChainCase):
         again = self.record("again", [TYPOS, SUBJECTS, AUDIT, UNIT, REPORT, RUFF, MYPY])
         self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
 
-    def test_the_tray_script_the_server_starts_touches_the_tests_and_not_ruff_or_the_mocked_app(
+    def test_the_tray_script_no_test_reads_touches_the_audit_alone(
         self,
     ) -> None:
         # The browser run of a full record runs no spec on the real server (`ServerSpecTests`).
@@ -451,18 +469,36 @@ class PlacementTests(ChainCase):
 
         self.assert_touches(
             said,
-            ["audit", "unit", "report"],
-            ["ruff", "mypy", "vulture", "npm-run-lint", "browser-specs", "semgrep"],
+            ["audit"],
+            [
+                "unit",
+                "report",
+                "ruff",
+                "mypy",
+                "vulture",
+                "npm-run-lint",
+                "browser-specs",
+                "semgrep",
+            ],
         )
 
-    def test_a_workflow_touches_the_audit_the_tests_and_the_report_alone(self) -> None:
+    def test_a_workflow_no_test_reads_touches_the_audit_alone(self) -> None:
         full, said = self.changed_after_full(".github/workflows/ci.yml", "on: push\n")
 
         self.assertIn("step audit reads every file or commit", said)
         self.assert_touches(
             said,
-            ["audit", "unit", "report"],
-            ["ruff", "mypy", "vulture", "npm-run-lint", "browser-specs", "semgrep"],
+            ["audit"],
+            [
+                "unit",
+                "report",
+                "ruff",
+                "mypy",
+                "vulture",
+                "npm-run-lint",
+                "browser-specs",
+                "semgrep",
+            ],
         )
         again = self.record("again", [TYPOS, SUBJECTS, AUDIT, UNIT, REPORT])
         self.assertEqual(run_record.PASSED, self.judged(again, full)[0])

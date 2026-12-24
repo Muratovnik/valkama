@@ -37,6 +37,8 @@ import warnings
 from collections.abc import Callable
 from typing import Any
 
+from tests import placed_reads
+
 #: The start of the text each guarded warning has, as a pattern the filters match:
 #: `sqlite3`'s, `subprocess.Popen`'s, the `io` module's and `tempfile`'s.
 MESSAGES = (
@@ -109,8 +111,10 @@ def _guarding() -> bool:
 
 
 def install() -> None:
-    """Make every test of this process fail on a resource collected while open."""
+    """Make every test of this process fail on a resource collected while open, and on a read it
+    did not declare (`tests/placed_reads.py`)."""
 
+    placed_reads.install()
     sys.unraisablehook = _keeping(sys.unraisablehook)
     run = unittest.TestCase.run
     stop_test_run = unittest.TestResult.stopTestRun

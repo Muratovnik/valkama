@@ -10,11 +10,13 @@ import unittest
 from pathlib import Path
 
 from server import processes
-from tests import record_chain, web_mentions
+from tests import affected, record_chain, web_mentions
 
 ROOT = Path(__file__).resolve().parents[1]
-#: It reads the browser suite's files to see what they import.
-READS_DIRECTORIES = ("web/tests/browser",)
+DESKTOP = ROOT / "desktop"
+#: It reads the browser suite's files to see what they import, and the desktop app's to see what
+#: they climb out of their package to.
+READS_DIRECTORIES = ("desktop", "web/tests/browser")
 
 
 class ThisCheckoutTests(unittest.TestCase):
@@ -27,7 +29,11 @@ class ThisCheckoutTests(unittest.TestCase):
             {"tests.test_docs_lifecycle", "tests.test_docs_retired_words"},
             set(reach.reached(["docs/guides/new-thing.md"])),
         )
-        self.assertIn("tests.test_record_chain", reach.modules)
+        # No test reads a source of the desktop app but the one that looks what each climbs to,
+        # so one not named anywhere needs none of the others again.
+        self.assertEqual(
+            {__name__, *affected.WHOLE_TREE}, set(reach.reached(["desktop/new-thing.js"]))
+        )
         with self.assertRaisesRegex(record_chain.ReachRefusedError, "that tree's own"):
             record_chain.reach_for(str(ROOT / "tmp"))
 
@@ -74,7 +80,6 @@ class ThisCheckoutTests(unittest.TestCase):
         # A module or test there reads outside its package as `path.join(__dirname, '..', ...)`,
         # and the package's build names a file outside it as a `../` path; other `../` text in
         # a test is a request it makes up, not a read.
-        desktop = ROOT / "desktop"
         joined = re.compile(r"path\.join\(\s*__dirname,\s*'\.\.'((?:,\s*'[^']+')+)\s*\)")
         tracked = record_chain._git(str(ROOT), "ls-files", "-z", "--", "desktop")
         names = record_chain.Names(str(ROOT))
@@ -88,7 +93,7 @@ class ThisCheckoutTests(unittest.TestCase):
             if source == "desktop/package.json":
                 climbs += re.findall(r"(?:\.\./)+[\w.][\w./-]*", text)
             for climb in climbs:
-                path = (desktop / climb).resolve().relative_to(ROOT).as_posix()
+                path = (DESKTOP / climb).resolve().relative_to(ROOT).as_posix()
                 found.setdefault(path, set()).add(source)
         self.assertLessEqual(
             {

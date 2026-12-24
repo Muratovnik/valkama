@@ -103,6 +103,9 @@ REACHES = {
     "tests/test_app.py": {"tests.test_app": "changed: tests/test_app.py"},
     "docs/rules.md": {"tests.test_docs": "names docs/rules.md"},
     ".github/relkit.pin": {"tests.test_docs": "names .github/relkit.pin"},
+    "desktop/main.js": {"tests.test_docs": "names desktop/main.js"},
+    "pyproject.toml": {"tests.test_docs": "names pyproject.toml"},
+    "windows/release.py": {"tests.test_docs": "names windows/release.py"},
 }
 
 
@@ -113,7 +116,7 @@ def stand_in(_top: str) -> record_chain.Reach:
             found.update(REACHES.get(path, {}))
         return found
 
-    return record_chain.Reach(select, {"tests.test_app", "tests.test_docs"})
+    return record_chain.Reach(select)
 
 
 class ChainCase(test_run_record.TreeCase):

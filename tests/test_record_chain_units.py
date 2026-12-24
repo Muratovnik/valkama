@@ -452,10 +452,7 @@ class UnitTests(ChainCase):
         for module in ("tests.test_app", "tests.test_docs"):
             graph.add_module(module)
         sources = {"tests/test_docs.py": 'DOCS = ROOT / "docs"\nREADS_DIRECTORIES = ("docs",)\n'}
-        reach = record_chain.Reach(
-            lambda paths: affected.select(paths, graph, sources),
-            {"tests.test_app", "tests.test_docs"},
-        )
+        reach = record_chain.Reach(lambda paths: affected.select(paths, graph, sources))
         full = self.record("full", [TYPOS, SUBJECTS, UNIT])
         self.write("docs/guides/new-thing.md", "a new guide\n")
         self.commit("docs: a new guide")

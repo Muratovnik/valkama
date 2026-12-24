@@ -47,7 +47,17 @@ A test module is reached when:
   repository, lists that path in `NAMES_ONLY`, written the same way: its text then
   names nothing at or under it. The same test holds each such path to be opened
   nowhere in the module by a path built from `__file__`;
-- it is one of `SURFACES`, which run on every change under `server/`.
+- it imports a module of a package whose own file imports a changed module: Python runs
+  the package's file first;
+- its text, or that of a helper under `tests/` it imports, spells a changed module
+  out, as `server.app_shell` or as `from server import app_shell`, in a string for a
+  process it starts or a patch it makes: that counts as an import of it;
+- it is one of `STARTS_PROGRAM`, which start `valkama.py`, and that program imports
+  a changed module, directly or through others;
+- it imports the module that reads a changed data file as it is imported
+  (`READ_ON_IMPORT`);
+- it is one of `SURFACES`, which run on every change under `server/`, or of
+  `WHOLE_TREE`, which run on every change of a file that is not Python.
 
 A change under `web/`, other than `web/dist`, is printed as the command that covers it,
 `npx vitest related`, which follows the web's own module graph; this script does
@@ -66,6 +76,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import functools
 import io
 import json
 import re
@@ -117,6 +128,40 @@ SURFACES: Mapping[str, str] = {
         "holds every history action the server writes to the list the web's card reads"
     ),
 }
+
+#: Modules that read every tracked file but Python, so any other change reaches them.
+WHOLE_TREE: Mapping[str, str] = {
+    "tests.test_removed_tool_names": "looks for a removed tool's name in every file but Python",
+}
+#: Data files outside `server/` that a module of it reads as it is imported, with that module:
+#: whatever imports the module has read the file. `tests/placed_reads.py` holds the tests to it.
+READ_ON_IMPORT: Mapping[str, str] = {
+    "desktop/listener_port.json": "server.ops.configuration",
+}
+#: The program at the root, which grimp does not take, and the test modules that start it from
+#: this checkout: no import of theirs says what it loads. `tests/placed_reads.py` holds every
+#: test to this list; a module that only names the program, as most that do, is not on it.
+PROGRAM = "valkama.py"
+STARTS_PROGRAM: Mapping[str, str] = dict.fromkeys(
+    (
+        "tests.test_agent_probes",
+        "tests.test_agent_probes_judge",
+        "tests.test_cli",
+        "tests.test_commits_rewrite",
+        "tests.test_hooks",
+        "tests.test_hooks_codex",
+        "tests.test_hooks_statusline",
+        "tests.test_isolated",
+        "tests.test_launcher_queries",
+        "tests.test_mcp_surface",
+        "tests.test_on_demand",
+        "tests.test_ops_git_hook",
+        "tests.test_release",
+        "tests.test_server",
+        "tests.test_transcripts",
+    ),
+    f"starts {PROGRAM}",
+)
 
 #: Modules that take over a minute each, with what makes them long. A targeted run
 #: leaves one to integration, whose whole suite runs it, unless the change edits its
@@ -176,6 +221,8 @@ _OWN_PACKAGE = re.compile(
     r"""['"](?:(?:[^'"\n]*(?:[^\w'"\n-]|\bweb))?/)?package\.json['"]"""
     r"""|`[^`\n]*(?:[^\w`\n-]|\bweb)/package\.json`"""
 )
+_DOTTED = re.compile(r"(?<![\w.])server(?:\.\w+)+")
+_FROM = re.compile(r"\bfrom (server(?:\.\w+)*) import ([\w, ]+)")
 _JOINED = re.compile(r"[\"']\s*[/,]\s*[\"']")
 _STRING = re.compile(r"\"([^\"\\\n]*)\"|'([^'\\\n]*)'")
 
@@ -214,7 +261,51 @@ def _git(*arguments: str, root: Path | None = None) -> str:
 
 
 def build_graph() -> grimp.ImportGraph:
-    return grimp.build_graph(*PACKAGES, cache_dir=None)
+    """The import graph of the packages, with two loads grimp does not count as imports."""
+
+    graph = grimp.build_graph(*PACKAGES, cache_dir=None)
+    link_packages(graph)
+    link_spelled(graph, test_sources())
+    return graph
+
+
+def link_packages(graph: grimp.ImportGraph) -> None:
+    """Let each module import the package it stands in when that package's own file imports.
+
+    Python runs `a/b/__init__.py` before `a.b.c`, so a test of `a.b.c` alone loads what the
+    package imports. One whose file imports nothing adds nothing but edges, and is left out.
+    """
+
+    for package in sorted(graph.modules):
+        if children := graph.find_children(package):
+            if package not in PACKAGES and graph.find_modules_directly_imported_by(package):
+                for child in children:
+                    graph.add_import(importer=child, imported=package)
+
+
+def spelled_modules(text: str) -> set[str]:
+    """Every dotted name under `server` a text holds, as `server.a.b` or `from server.a import b`."""
+
+    found = set(_DOTTED.findall(text))
+    for package, names in _FROM.findall(text):
+        found.update(f"{package}.{name.strip()}" for name in names.split(","))
+    return found
+
+
+def link_spelled(graph: grimp.ImportGraph, sources: Mapping[str, str]) -> None:
+    """Add an import of each module of the graph a test source spells out and does not import."""
+
+    for source, text in sources.items():
+        holder = module_of(source)
+        if holder is None or holder not in graph.modules:
+            continue
+        imported = graph.find_modules_directly_imported_by(holder)
+        for name in spelled_modules(text):
+            # `server.a.b.Class` spells the module it stands in.
+            while name and name not in graph.modules:
+                name = name.rpartition(".")[0]
+            if name not in {"", "server", *imported}:
+                graph.add_import(importer=holder, imported=name)
 
 
 def test_sources(root: Path = ROOT) -> dict[str, str]:
@@ -291,6 +382,24 @@ def _declared(text: str, declaration: str, kind: str) -> tuple[str, ...]:
     return ()
 
 
+@functools.cache
+def program_imports(root: Path) -> frozenset[str]:
+    """The modules of `server/` that `PROGRAM` imports, in whichever branch of it."""
+
+    try:
+        tree = ast.parse((root / PROGRAM).read_text(encoding="utf-8"))
+    except OSError:
+        return frozenset()
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            found.add(node.module)
+            found.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return frozenset(name for name in found if name.startswith("server"))
+
+
 def under(path: str, directory: str) -> bool:
     """Whether `path` is under `directory`."""
 
@@ -309,9 +418,24 @@ class _Naming:
         self.strings = {value.rstrip("/") for value in strings}
         self.tails = {value.rsplit("/", 1)[-1] for value in self.strings}
 
+    def _imports(self, module: str) -> bool:
+        """Whether the text imports a module outside the graph, such as `windows.release`."""
+
+        package, _, name = module.rpartition(".")
+        return bool(package) and (
+            re.search(
+                rf"(?<![\w.]){re.escape(module)}(?!\w)"
+                rf"|\bfrom {re.escape(package)} import [\w, ]*\b{re.escape(name)}\b",
+                self.text,
+            )
+            is not None
+        )
+
     def names(self, path: str) -> bool:
         pure = PurePosixPath(path)
         directory = pure.parent.as_posix()
+        if pure.suffix == ".py" and self._imports(".".join(pure.with_suffix("").parts)):
+            return True
         return (
             pure.name in self.tails
             or (directory.count("/") >= 1 and directory in self.strings)
@@ -321,6 +445,20 @@ class _Naming:
                 is not None
             )
         )
+
+
+def reads_path(source: str, text: str, path: str) -> bool:
+    """Whether a source names `path` as a file it reads, or declares a directory it is under."""
+
+    if any(
+        under(path, directory)
+        for directory in _read_declaration(source, text, declared_directories)
+    ):
+        return True
+    unread = _read_declaration(source, text, names_only)
+    return _Naming(text).names(path) and not any(
+        path == name or under(path, name) for name in unread
+    )
 
 
 def _read_declaration(
@@ -349,15 +487,25 @@ def select(
     changed = list(changed)
     named: list[str] = []
     touches_server = False
+    program = program_imports(ROOT)
     for path in changed:
         touches_server = touches_server or path.startswith("server/")
         module = module_of(path)
         if module is None or module not in graph.modules:
             named.append(path)
+            reader = READ_ON_IMPORT.get(path)
+            if reader in graph.modules:
+                take(graph.find_downstream_modules(reader), f"imports {reader}, which reads {path}")
             continue
         take([module], f"changed: {path}")
         for target in sorted({module} | graph.find_descendants(module)):
-            take(graph.find_downstream_modules(target), f"imports {target}")
+            importers = graph.find_downstream_modules(target)
+            take(importers, f"imports {target}")
+            if not program.isdisjoint({target, *importers}):
+                starters = STARTS_PROGRAM.keys() & graph.modules
+                take(starters, f"starts {PROGRAM}, which imports {target}")
+    if any(not path.endswith(".py") for path in changed):
+        take(WHOLE_TREE.keys() & graph.modules, "reads every file but Python")
 
     if named:
         namings = {path: _Naming(text) for path, text in sources.items()}
