@@ -101,7 +101,7 @@ const surfaces = [
     count: SECTIONS,
     overFade: 0,
   },
-  { surface: 'queue', open: openQueue, count: 4, wide: 1280, overFade: FADE / 2 },
+  { surface: 'queue', open: openQueue, count: 5, wide: 1280, overFade: FADE / 2 },
 ]
 
 for (const locale of ['en', 'ru'] as const) {
