@@ -6,7 +6,8 @@ words for each account beside it.
 
 The tightest is chosen by the page's rule (`tightest` in the web's `quotaFigures.ts`), over
 five hours and weeks together: of the windows that still stand and that something reads
-now, one with a forecast before one without; of those, one that runs out before its reset,
+now, one read within the last day before one nobody has worked under since (`IN_USE`); of
+those, one with a forecast before one without; of those, one that runs out before its reset,
 the earliest first, then the one whose forecast ends highest; then the one most spent; and
 at the same share a fresh reading before an older one. The two are held to one order of
 windows, `web/tests/fixtures/quotaTightness.json`, by a test on each side.
@@ -21,6 +22,9 @@ import sqlite3
 from .. import utc
 from . import quota
 
+#: How long after its latest reading an account still counts as one in use, in seconds. A
+#: week spent to 98 % two days ago says nothing of the account work runs on today.
+IN_USE = 24 * 3600
 #: How much of an id names an account nobody has named, as the page says one.
 _ID_START = 8
 
@@ -84,6 +88,7 @@ def _tightness(window: dict, now: float) -> tuple[float, ...]:
     forecast = window["forecast"] is not None
     out = _runs_out(window, now)
     return (
+        now - _moment(window["latest"]["at"]) > IN_USE,
         not forecast,
         out is None,
         out if out is not None else 0.0,

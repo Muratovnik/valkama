@@ -13,7 +13,12 @@ import rule from './fixtures/quotaTightness.json'
 
 type Kept = (typeof rule.windows)[number]
 const FRESH_FOR = 900
-const old = new Date(Date.parse(rule.now) - 2 * FRESH_FOR * 1000).toISOString()
+const ago = (seconds: number) => new Date(Date.parse(rule.now) - seconds * 1000).toISOString()
+/** When a window was last read: now, half an hour ago, or two days ago where nobody works under it. */
+const readAt = ({ idle, state }: Kept) => {
+  if (idle) return ago(2 * 86_400)
+  return state === 'fresh' ? rule.now : ago(2 * FRESH_FOR)
+}
 
 /** An answer of the quota read with one account for each window. */
 function answer(windows: Kept[]) {
@@ -22,17 +27,21 @@ function answer(windows: Kept[]) {
     utc_offset: 0,
     fresh_for_seconds: FRESH_FOR,
     poll: { on: false, only: [] },
-    accounts: windows.map(({ kind, used_percent, forecast, state }, index) => ({
+    accounts: windows.map((window, index) => ({
       account: String(index),
       windows: [
         {
-          kind,
+          kind: window.kind,
           model: null,
-          state,
-          forecast,
+          state: window.state,
+          forecast: window.forecast,
           readings: [],
-          resets_at: rule.resets_at[kind as 'five_hour' | 'week'],
-          latest: { at: state === 'fresh' ? rule.now : old, source: 'statusline', used_percent },
+          resets_at: rule.resets_at[window.kind as 'five_hour' | 'week'],
+          latest: {
+            at: readAt(window),
+            source: 'statusline',
+            used_percent: window.used_percent,
+          },
         },
       ],
     })),
@@ -42,7 +51,7 @@ function answer(windows: Kept[]) {
 describe('the tightest window', () => {
   it.each([
     ['quota_five_hour', 'five_hour', 4],
-    ['quota_week', 'week', 8],
+    ['quota_week', 'week', 9],
   ] as const)('keeps the order the icon keeps (%s)', (section, kind, size) => {
     const windows = rule.windows.filter((window) => window.kind === kind)
     expect(windows).toHaveLength(size)

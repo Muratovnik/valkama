@@ -5423,14 +5423,18 @@ not reach it, that the period reaches only the lines, that it is the whole accou
 space and project are chosen, and that its shares do not add up, the section's «ⓘ» says once. With the
 period set to «4 weeks» the owner asked why the charts still showed one week: the lines stood on
 no period, each its current window alone.
-The accounts with a window in the section stand first, those with none after them, each in the
-answer's order: an account that only said it had none stood over the figures.
+The accounts read within the last day stand first, then those with a window nobody has worked
+under since, then those with none in the section, each in the answer's order: an account that only
+said it had none stood over the figures, and one last used two days before over the account at work.
 Each tile names the tightest window of its kind across accounts — of those whose reset is still
-ahead, the one nearest its limit by its forecast: first one that runs out before its reset, the
+ahead, one read within the last day before one that was not, and of these the one nearest its limit
+by its forecast: first one that runs out before its reset, the
 earliest run-out first; then the one whose forecast ends highest at the reset; then the one most
 spent, and a window with no forecast by its share after those with one; at the same share a fresh
 one before a silent one. The share alone once chose, and named an account at 72% whose week
-would end at 81% over one at 6% that ran out before its reset. The tile names it by its account's
+would end at 81% over one at 6% that ran out before its reset. The forecast alone chose next, and
+named a week spent to 98% two days before over the account work ran on that morning. The icon by the
+clock keeps the same order. The tile names it by its account's
 name, with its share, beside the section's name when it runs out where it does — a week by its
 day alone, «runs out ~Nov 24», since the rail is as wide as its entries need and the part of the
 day widened it by a fifth, which the bar's words add — and its state in words where it does not,
