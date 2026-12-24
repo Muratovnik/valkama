@@ -8,6 +8,7 @@ import { defineComponent, h, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 
+import InspectorConditionAdd from '@/widgets/work-item-inspector/components/InspectorConditionAdd.vue'
 import InspectorRelations from '@/widgets/work-item-inspector/components/InspectorRelations.vue'
 import InspectorRenameDialog from '@/widgets/work-item-inspector/components/InspectorRenameDialog.vue'
 import InspectorTriageDecision from '@/widgets/work-item-inspector/components/InspectorTriageDecision.vue'
@@ -84,6 +85,25 @@ it('a field of the card saved', async () => {
   dialog.getComponent(DialogFrame).vm.$emit('submit')
   await flushPromises()
   said(dialog.get('[role="alert"]').text(), dialog.getComponent(FailureAnswer))
+})
+
+it('conditions added on the card', async () => {
+  refuse()
+  const card = mount(InspectorConditionAdd, {
+    props: {
+      item: workItemFixture('Old name', 7),
+      writable: true,
+      reread: () => Promise.resolve(),
+    },
+    global: { plugins: plugins() },
+  })
+  await card.get('button').trigger('click')
+  await card.get('textarea').setValue('Итоги сходятся')
+  await card.get('form').trigger('submit')
+  await flushPromises()
+  const field = card.get('textarea')
+  const words = field.attributes('aria-describedby')?.split(' ').at(-1)
+  said(card.get(`#${words}`).text(), card.getComponent(FailureAnswer))
 })
 
 it('the space window', async () => {

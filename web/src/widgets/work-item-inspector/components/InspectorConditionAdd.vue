@@ -20,9 +20,11 @@ import { conditionLines } from '@/features/work-item-compose/conditionLines.ts'
 import { setWorkItemChecklist } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { MAX_STEPS } from '@/shared/api/planningRecordRules.ts'
+import { failureSentence } from '@/shared/lib/failureWords.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -130,12 +132,13 @@ useFocusThroughWait(
       :label="t('commentSteps.one')"
       :placeholder="t('commentSteps.one')"
       :hint="hint"
-      :error="refusal"
+      :error="failureSentence(refusal)"
       :rows="2"
       :disabled="frozen"
       hide-label
       @keydown="key"
     />
+    <FailureAnswer :failure="refusal" />
     <div class="condition-actions">
       <VButton
         v-if="error"
