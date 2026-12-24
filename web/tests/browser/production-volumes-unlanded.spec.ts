@@ -2,7 +2,8 @@
  * «Closed in 30 days, code not merged» on the Volumes page, at 1440, 1024 and 390px in both
  * languages: the number opens the closed cards whose code is not on the main branch, each with its
  * missing commits and the branches they are on, those closed earlier folded under the recent ones,
- * and a card's number opens the card as it does elsewhere.
+ * and a card's number opens the card as it does elsewhere. The open cards whose code is merged
+ * stand between them, with their count under the number.
  * The oracle is DESIGN.md: a table whose columns do not fit its frame stands as a block a row
  * (Rows and tables), nothing scrolls sideways or stands past the frame, and closing a dialog
  * returns the focus to what opened it. The names run long, as branches made by an agent do.
@@ -12,7 +13,12 @@ import type { Page } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { unlandedAnswer, unlandedCommit, unlandedItem } from '../support/unlandedDouble.ts'
+import {
+  stillOpenItem,
+  unlandedAnswer,
+  unlandedCommit,
+  unlandedItem,
+} from '../support/unlandedDouble.ts'
 import { volumesAnswer } from '../support/volumesDouble.ts'
 import { serveTask, shortfalls } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
@@ -20,8 +26,18 @@ import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 const WORDS = {
-  en: { more: 'and 7 more', noBranch: 'on no branch', gone: '12 cards' },
-  ru: { more: 'и ещё 7', noBranch: 'ни на одной ветке', gone: '12 карточек' },
+  en: {
+    more: 'and 7 more',
+    noBranch: 'on no branch',
+    gone: '12 cards',
+    open: 'Open, code merged: 1',
+  },
+  ru: {
+    more: 'и ещё 7',
+    noBranch: 'ни на одной ветке',
+    gone: '12 карточек',
+    open: 'Открыты, код слит: 1',
+  },
 } as const
 
 const LONG_BRANCH =
@@ -54,6 +70,13 @@ const WORK = unlandedAnswer(
   ],
   [{ reason: 'gone', items: 12 }],
   2,
+  [
+    stillOpenItem(
+      'MAIN-3',
+      'Count the pages read beside the ones left in the reader of the alpha/beta/gamma service',
+      ['0f1e2d3c4b5a6978', 'fix(reader): count the pages read beside the ones left'],
+    ),
+  ],
 )
 
 async function openPage(page: Page, width: number) {
@@ -97,9 +120,11 @@ for (const lang of ['en', 'ru'] as const)
         const number = page.locator('[data-number="unlanded"]')
         await expect(number.locator('[data-part="figure"]')).toHaveText('2')
         const parts = await shortfalls(page, '[data-number] [data-part]')
-        // Eleven labels and figures, the ages of three open categories and of the oldest question.
-        expect(parts).toHaveLength(26)
+        // Eleven labels and figures, the ages of three open categories and of the oldest question,
+        // and the open cards.
+        expect(parts).toHaveLength(27)
         expect(parts.filter((part) => part.short > 0.5)).toEqual([])
+        await expect(number.locator('[data-part="under"]')).toHaveText(words.open)
         await page.screenshot({ path: info.outputPath('numbers.png'), animations: 'disabled' })
 
         await number.focus()
@@ -116,8 +141,11 @@ for (const lang of ['en', 'ru'] as const)
         )
         const reach = await pastFrame(page)
         // The three cells of the folded card are in the document too.
-        expect(reach.cells).toBe(11)
+        expect(reach.cells).toBe(14)
         expect(reach.past).toBeLessThanOrEqual(0)
+        const open = page.getByRole('dialog').locator('[data-region="still-open"]')
+        await expect(open.locator('[data-unlanded="MAIN-3"]').getByRole('link')).toBeVisible()
+        await expect(open).toContainText('0f1e2d3c')
         await page.screenshot({ path: info.outputPath('list.png'), animations: 'disabled' })
 
         // The card closed earlier is out of sight until its part is opened from the keyboard.
@@ -129,7 +157,7 @@ for (const lang of ['en', 'ru'] as const)
         await expect(older).toBeVisible()
         await expect(fold).toHaveAttribute('aria-expanded', 'true')
         const opened = await pastFrame(page)
-        expect(opened.cells).toBe(11)
+        expect(opened.cells).toBe(14)
         expect(opened.past).toBeLessThanOrEqual(0)
         await page.screenshot({ path: info.outputPath('older.png'), animations: 'disabled' })
 

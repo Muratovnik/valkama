@@ -1,4 +1,5 @@
-"""The closed work whose code has not reached its repository's main branch.
+"""The closed work whose code has not reached its repository's main branch, and the open
+work whose code has.
 
 An item closes on its steps and its summary, and nothing at the close asks where its
 commits are, so work accepted on a side branch reads as done while the main branch lacks
@@ -16,6 +17,13 @@ repository, one with no repository on this machine, one of a repository that nam
 main branch, and a merge attached alone say nothing either way: an item left out for one
 of them is counted by the reason instead (`unchecked`).
 
+The other way round, work lies in the main branch while its item stands open and everybody
+takes it for work to do (`still_open`). Code on the main branch does not finish an item by
+itself: most open ones with such code still have steps to do. So one is named only when
+nothing else says what it waits for: a task in triage, ready or at work with every attached
+commit there and no step left undone, which waits for no other item and no answer of the
+owner, and which nobody has touched for three days. The read closes nothing.
+
 Every commit is asked of Git, which takes seconds the first time, so the read is one of
 its own: the Volumes read never waits for it. The store is read first, and no transaction is
 open while Git runs. What Git said is kept beside the store (`landed_known`), so only the
@@ -25,20 +33,27 @@ itself (`housekeeping.start_landed`).
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
 
-from .. import git_commits, landed, landed_known
+from .. import git_commits, landed, landed_known, utc
 from ..projects import project_registry
 from ..store_identity import metadata
-from . import commits, item_projects, model, read_model, standing
+from . import commits, item_projects, item_tree, model, read_model, standing
 
 #: How long after its close an item joins the list.
 AFTER = timedelta(days=1)
 #: How long after its close an item counts as recent.
 RECENT = timedelta(days=30)
+#: How long nobody has touched an open item whose code is on the main branch before it is named:
+#: as long as a silent session keeps its claim.
+QUIET = timedelta(days=3)
+#: The states an open item may be forgotten in. In the others it waits for something named: a
+#: day, a cause, the owner's review.
+_FORGETTABLE = ("triage", "ready", "active")
 #: How many repositories are asked at once: most of the time goes to starting Git.
 _AT_ONCE = 8
 #: How many items one read lists at most, and unasked.
@@ -79,12 +94,13 @@ def read(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     """The items of a space, of a project in it or of the whole store: `total`, `recent`,
-    `items` and `unchecked`.
+    `items`, `unchecked` and `still_open`.
 
     A space holds the items its board holds (`item_projects.space_read`). `total` counts
     every item with missing code, `recent` those of them closed in the last thirty days, and
     `items` holds the `limit` of them closed last, newest first, so the recent ones lead, each
-    with its missing commits alone.
+    with its missing commits alone. `still_open` counts and lists the open ones whose code is
+    all there, the longest untouched first.
     """
 
     if not 0 <= limit <= MOST:
@@ -97,8 +113,9 @@ def read(
     moment = datetime.now(UTC) if now is None else now
     scope = _scope(conn, space, project, listing)
     closed = _closed(conn, scope, moment)
+    opened = _untouched(conn, scope, moment)
     store = metadata.database_file(conn)
-    answers = _asked(closed, listing, landed_known.path_for(store) if store else None)
+    answers = _asked([*closed, *opened], listing, landed_known.path_for(store) if store else None)
     names = {str(entry["project_id"]): str(entry["display_name"]) for entry in listing["projects"]}
     items: dict[str, dict[str, Any]] = {}
     reasons: dict[str, set[str]] = {}
@@ -136,7 +153,44 @@ def read(
         "recent": len(recent),
         "unchecked": [{"reason": name, "items": count} for name, count in counts.items() if count],
         "items": list(items.values())[:limit],
+        "still_open": _still_open(conn, opened, answers, names, limit),
     }
+
+
+def _still_open(
+    conn: sqlite3.Connection,
+    rows: list[sqlite3.Row],
+    answers: dict[tuple[str | None, str], _Answer],
+    names: dict[str, str],
+    limit: int,
+) -> dict[str, Any]:
+    """The untouched open items whose every commit is on the main branch and that wait for
+    nothing else. One commit that could not be compared leaves its item out."""
+
+    held: dict[str, list[tuple[_Answer, sqlite3.Row]]] = {}
+    for row in rows:
+        held.setdefault(str(row["work_item_id"]), []).append((_answer(answers, row), row))
+    there = {}
+    for identity, found in held.items():
+        own = [(answer, row) for answer, row in found if answer.reason != NO_CHANGE]
+        if own and all(one.reason is None and one.branches is None for one, _ in own):
+            there[identity] = own
+    if not there:
+        return {"total": 0, "items": []}
+    tree = item_tree.of_spaces(conn, {str(own[0][1]["space"]) for own in there.values()})
+    items = [
+        {
+            **_named(own[0][1]),
+            "touched_at": str(own[0][1]["touched_at"]),
+            "commits": [
+                {**_commit(answer, row, names), "main": answer.main} for answer, row in own
+            ],
+        }
+        for identity, own in there.items()
+        if not tree.waits_for(identity) and not tree.question(identity)
+    ]
+    items.sort(key=lambda item: item["touched_at"])
+    return {"total": len(items), "items": items[:limit]}
 
 
 def _named(row: sqlite3.Row) -> dict[str, Any]:
@@ -200,6 +254,45 @@ _FROM = (
     " JOIN workflow_states s ON s.state_id = i.state_id"
     " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
 )
+
+
+def _untouched(conn: sqlite3.Connection, scope: _Scope, moment: datetime) -> list[sqlite3.Row]:
+    """The commits of the scope's open tasks with no step left undone that nobody has touched
+    for `QUIET`, each with when somebody last did (`standing.work_times`)."""
+
+    where = " AND ".join(
+        [
+            "i.kind IN (SELECT value FROM json_each(?))",
+            "s.category IN (SELECT value FROM json_each(?))",
+            "c.rewritten_to IS NULL",
+            "NOT EXISTS (SELECT 1 FROM json_each(i.checklist) j"
+            " WHERE NOT coalesce(json_extract(j.value, '$.done'), 0))",
+            *scope.clauses,
+        ]
+    )
+    parameters = [
+        json.dumps(sorted(model.TASK_KINDS)),
+        json.dumps(_FORGETTABLE),
+        *scope.parameters,
+    ]
+    found = [
+        str(row[0])
+        for row in conn.execute(
+            f"SELECT DISTINCT i.work_item_id{_FROM} WHERE {where}",
+            parameters,
+        )
+    ]
+    touched = {
+        identity: at
+        for identity, (_, at) in standing.work_times(conn, found).items()
+        if utc.as_utc(datetime.fromisoformat(at)) <= moment - QUIET
+    }
+    return conn.execute(
+        f"SELECT{_HELD}, t.value AS touched_at{_FROM}"
+        " JOIN json_each(?) t ON t.key = i.work_item_id"
+        " WHERE c.rewritten_to IS NULL ORDER BY i.work_item_id, c.commit_id",
+        (json.dumps(touched),),
+    ).fetchall()
 
 
 def _closed(conn: sqlite3.Connection, scope: _Scope, moment: datetime) -> list[sqlite3.Row]:

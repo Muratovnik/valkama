@@ -203,7 +203,12 @@ const commitsScope = computed(() => JSON.stringify([space.value, project.value])
 watch(commitsScope, commits.reset)
 
 const unlanded = useVolumesUnlanded(() => ({ project: project.value, space: space.value }))
-const { count: unlandedCount, open: unlandedOpen, state: unlandedState } = unlanded
+const {
+  count: unlandedCount,
+  open: unlandedOpen,
+  state: unlandedState,
+  stillOpen: unlandedStillOpen,
+} = unlanded
 function refresh() {
   const report = read.refresh()
   void unlanded.refresh()
@@ -365,6 +370,7 @@ defineExpose({
                 :scope="scope"
                 :unlanded="unlandedCount"
                 :unlanded-open="unlandedOpen"
+                :unlanded-still-open="unlandedStillOpen"
                 :view="view"
                 @open="open"
               />

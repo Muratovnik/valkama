@@ -1652,7 +1652,7 @@ anything; attaching a commit the item holds already changes nothing.
  "changed": true}
 ```
 
-### Closed work not on the main branch
+### Closed work not on the main branch, and open work that is
 
 An item closes on its steps and its summary, and a close does not ask where its commits
 are. This read names the items completed more than a day ago with at least one attached
@@ -1674,7 +1674,13 @@ on it, and an item leaves it once its code is there.
             "commits": [{"repository": "valkama", "display_name": "Valkama",
                          "hash": "3f2a9c1…", "subject": "fix(hooks): read the record once",
                          "main": "main", "branches": ["fix-hooks"],
-                         "branches_total": 1}]}]}
+                         "branches_total": 1}]}],
+ "still_open": {"total": 1,
+  "items": [{"reference": "MAIN-9", "title": "Name the reader",
+             "touched_at": "2026-11-12T07:31:04.120Z",
+             "commits": [{"repository": "valkama", "display_name": "Valkama",
+                          "hash": "9b1c4d2…", "subject": "feat: name the reader",
+                          "main": "main"}]}]}}
 ```
 
 `items` is ordered by `closed_at`, the last closed first, and lists at most `limit` of
@@ -1714,6 +1720,13 @@ could be said of. An item with two reasons counts under both:
 | `no_main_branch` | is in a repository that names no main branch |
 | `unreadable` | is in a repository Git could not read |
 | `no_change` | is a merge, an empty commit or a commit of generated files alone, and the item has no other to compare |
+
+`still_open` is the other way round: tasks in triage, ready or at work whose every attached
+commit has arrived, with no step left undone, no open question to the owner and no open item
+that blocks them, which nobody has touched for three days. `touched_at` says since when,
+the longest first, and `limit` holds for this list too. A task with a commit that could not
+be compared is not on it. The read closes nothing: code on the main branch does not say the
+work is finished.
 
 The first read ever goes through each repository's history and can take most of a minute. What
 it learned stays in a file beside the store, `<store>.landed`, so later reads, those of the

@@ -1,6 +1,6 @@
 /*
  * The words of the closed cards whose code is not on the main branch: their number on the Volumes
- * page, their list, and what could not be compared.
+ * page, their list, the open cards whose code is there, and what could not be compared.
  */
 
 export const volumesUnlandedMessages = {
@@ -8,11 +8,11 @@ export const volumesUnlandedMessages = {
     number: 'Closed in 30\u{A0}days, code not merged',
     window:
       'Closed in the last 30\u{A0}days, and over a day ago; the list also holds those closed earlier',
-    show: 'Show the closed cards whose code is not merged',
-    hide: 'Hide the closed cards whose code is not merged',
+    show: 'Show the cards that disagree with their code',
+    hide: 'Hide the cards that disagree with their code',
     reading: 'Comparing commits with the main branch…',
     unknown: 'The commits of the closed cards could not be compared.',
-    label: 'Closed cards whose code is not merged',
+    label: 'Cards that disagree with their code',
     recent: 'Closed in the last 30\u{A0}days',
     older: 'Closed earlier: {count}',
     olderLabel: 'Closed earlier',
@@ -32,6 +32,16 @@ export const volumesUnlandedMessages = {
     empty: 'All compared code is merged',
     emptyRecent: 'All compared code of the last 30\u{A0}days is merged',
     failed: 'Could not compare the commits of the closed cards.',
+    stillOpen: {
+      under: 'Open, code merged: {count}',
+      hint: 'Under it, the open cards with nothing left to do whose code is already merged',
+      count: 'Open, though the code is merged: {count}',
+      label: 'Open cards whose code is merged',
+      means:
+        'Every commit is on the main branch, no condition is left and nobody has touched the card for three days. Check it and close it, or write down what is left.',
+      most: 'The {count} untouched the longest of {total} are shown.',
+      touched: 'untouched since {time}',
+    },
     unchecked: {
       label: 'Could not be compared, among all closed cards',
       gone: '{count} card: its commit is no longer in the repository. | {count} cards: their commits are no longer in the repository.',
@@ -49,11 +59,11 @@ export const volumesUnlandedMessages = {
     number: 'Закрыты за 30\u{A0}дней, код не слит',
     window:
       'Закрыты за последние 30\u{A0}дней и больше суток назад; в списке есть и закрытые раньше',
-    show: 'Показать закрытые карточки, чей код не слит',
-    hide: 'Скрыть закрытые карточки, чей код не слит',
+    show: 'Показать карточки, которые расходятся со своим кодом',
+    hide: 'Скрыть карточки, которые расходятся со своим кодом',
     reading: 'Коммиты сверяются с основной веткой…',
     unknown: 'Не удалось сверить коммиты закрытых карточек.',
-    label: 'Закрытые карточки, чей код не слит',
+    label: 'Карточки, которые расходятся со своим кодом',
     recent: 'Закрыты за последние 30\u{A0}дней',
     older: 'Закрыты раньше: {count}',
     olderLabel: 'Закрыты раньше',
@@ -74,6 +84,16 @@ export const volumesUnlandedMessages = {
     empty: 'Весь сверенный код слит',
     emptyRecent: 'За последние 30\u{A0}дней весь сверенный код слит',
     failed: 'Не удалось сверить коммиты закрытых карточек.',
+    stillOpen: {
+      under: 'Открыты, код слит: {count}',
+      hint: 'Ниже числа — открытые карточки, где делать больше нечего, а код уже слит',
+      count: 'Открыты, хотя код слит: {count}',
+      label: 'Открытые карточки, чей код слит',
+      means:
+        'Все коммиты в основной ветке, невыполненных условий нет, и карточку не трогали три дня. Проверьте её и закройте или запишите, что осталось.',
+      most: 'Показаны {count} из {total}, которые не трогали дольше всего.',
+      touched: 'не трогали с {time}',
+    },
     unchecked: {
       label: 'Не удалось сверить среди всех закрытых карточек',
       gone: '{count} карточка: её коммита больше нет в репозитории. | {count} карточки: их коммитов больше нет в репозитории. | {count} карточек: их коммитов больше нет в репозитории.',

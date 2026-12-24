@@ -9,7 +9,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { UnlandedWork } from '@/shared/api/unlandedWorkApi.ts'
 
-import { unlandedAnswer, unlandedCommit, unlandedItem } from '../support/unlandedDouble.ts'
+import {
+  stillOpenItem,
+  unlandedAnswer,
+  unlandedCommit,
+  unlandedItem,
+} from '../support/unlandedDouble.ts'
 import { volumesAnswer, volumesDouble } from '../support/volumesDouble.ts'
 import { forgetShell, GLOBAL, json, mountPage, number, PROJECT, SPACE } from './volumesPageHost.ts'
 import type { Page } from './volumesPageHost.ts'
@@ -191,6 +196,30 @@ describe('closed cards whose code is not merged on the Volumes page', () => {
     expect(empty.text()).toContain('Карточки, закрытые раньше, — ниже.')
     expect(list(page).get(OLDER).get('h3 button').text()).toBe('Закрыты раньше: 2')
     expect(list(page).get(OLDER).findAll('[data-unlanded]')).toHaveLength(2)
+  })
+
+  it('shows the open cards whose code is merged apart, and only when there are any', async () => {
+    const open = [stillOpenItem('MAIN-3', 'Read it once', ['0f1e2d3c4b5a6978', 'fix: read once'])]
+    const { page } = pageWith([unlandedAnswer(WORK.items, [], 1, open), WORK], SPACE, 'ru')
+    await flushPromises()
+    const tile = number(page, 'unlanded')
+    expect(tile.get('[data-part="figure"]').text()).toBe('1')
+    expect(tile.get('[data-part="under"]').text()).toBe('Открыты, код слит: 1')
+    await openList(page)
+    const part = list(page).get('[data-region="still-open"]')
+    expect(part.get('h3').text()).toBe('Открыты, хотя код слит: 1')
+    const card = part.get('[data-unlanded="MAIN-3"]')
+    expect(card.get('a').attributes('href')).toBe('/open/MAIN-3')
+    expect(card.get('th').text()).toContain('не трогали с')
+    expect(card.findAll('td').map((cell) => cell.text())).toEqual([
+      expect.stringContaining('fix: read once'),
+      'main',
+    ])
+
+    await page.get('.volumes-refresh').trigger('click')
+    await flushPromises()
+    expect(number(page, 'unlanded').get('[data-part="under"]').text()).toBe('')
+    expect(list(page).find('[data-region="still-open"]').exists()).toBe(false)
   })
 
   it('says when one read lists only a part of the older cards', async () => {
