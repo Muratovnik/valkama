@@ -183,8 +183,43 @@ class FailedModuleTests(ChainCase):
         code, said = self.judged(self.retry(*both), original, required=["suite"])
         self.assertEqual(run_record.PASSED, code, said)
         self.assertIn("failed modules", said)
+        self.assertIn("nothing tests.test_docs reads changed", said)
+        # A change of the product reaches the module that imports it, as after a passed run.
         self.change("server/app.py")
-        self.assertNotEqual(run_record.PASSED, self.judged(self.retry(*both), original)[0])
+        for modules, expected in ((both[1:], False), (both, True)):
+            with self.subTest(modules=modules):
+                code, said = self.judged(self.retry(*modules), original)
+                self.assertEqual(expected, code == run_record.PASSED, said)
+
+    def test_a_failed_module_run_again_clears_the_run_whatever_changed_since(self) -> None:
+        answer = "web/tests/fixtures/server/card.json"
+        log = self.error + "Ran 12 tests in 0.1s\n\nFAILED (errors=1)\n"
+        original = self.earlier(log)
+        retried = self.retry("tests.test_docs")
+        code, said = self.judged(retried, original)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("nothing tests.test_docs reads changed", said)
+        # A run that ended before the failure answers for nothing.
+        original = self.earlier(log)
+        self.assertEqual(run_record.FAILED, self.judged(retried, original)[0])
+
+        self.write(answer, "{}\n")
+        self.write("web/src/App.vue", "<template>two</template>\n")
+        self.commit("test(web): keep the new answer")
+        reached = {answer: {"tests.test_docs": f"names {answer}"}}
+        with mock.patch.dict(REACHES, reached):
+            code, said = self.judged(self.retry("tests.test_docs"), original)
+            self.assertEqual(run_record.PASSED, code, said)
+            self.assertNotIn("reads changed", said)
+        # Another module that reads the new answer passed on the old one, so it is due too.
+        reached[answer]["tests.test_app"] = f"names {answer}"
+        with mock.patch.dict(REACHES, reached):
+            self.assertNotEqual(
+                run_record.PASSED, self.judged(self.retry("tests.test_docs"), original)[0]
+            )
+            both = self.retry("tests.test_docs", "tests.test_app")
+            code, said = self.judged(both, original)
+            self.assertEqual(run_record.PASSED, code, said)
 
     def test_parallel_errors_need_importers_of_changed_test_helpers_too(self) -> None:
         prior = self.record(
@@ -232,9 +267,13 @@ class FailedModuleTests(ChainCase):
         self.assertEqual(run_record.PASSED, code, said)
         self.assertNotEqual(run_record.PASSED, self.judged(newer, broken)[0])
         self.change("server/app.py")
-        self.assertNotEqual(
-            run_record.PASSED, self.judged(self.retry("tests.test_app", "tests.test_docs"), old)[0]
-        )
+        for modules, expected in (
+            (("tests.test_docs",), False),
+            (("tests.test_app", "tests.test_docs"), True),
+        ):
+            with self.subTest(modules=modules):
+                code, said = self.judged(self.retry(*modules), old)
+                self.assertEqual(expected, code == run_record.PASSED, said)
 
     def test_a_worker_summary_is_not_the_result_of_the_parallel_run(self) -> None:
         selection = "tests.test_app\ntests.test_docs\n2 test modules for 1 changed files\n"

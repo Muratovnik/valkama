@@ -355,7 +355,8 @@ count for `npm test` the same way. A pass of the whole `npm run test:unit`, alon
 `npm test`, counts for a touched `vitest related` or `test:unit:files` selection, and a
 `vitest related` run for one of fewer of its sources, unless a word may narrow it, as
 `--project` does. `mypy`, ruff and vulture count for `python -m` of the same `.venv` and
-version, and `audit --history --owner` for the audit without `--owner`. Otherwise the
+version, ruff over some paths for the same command over fewer of them, and
+`audit --history --owner` for the audit without `--owner`. Otherwise the
 same step is the same words in the same directory, for
 the browser runner but its list file, whose specs `run` keeps. The chain's Python reach is this
 checkout's import graph, so a worktree's chain is checked with that worktree's
@@ -379,10 +380,15 @@ naming an empty directory.
 
 After a change, keep the original record and give `check` both records.
 
-- After a change confined to Python files in `tests/`, rerun every failed
-  unittest module and every module the change reaches, including importers of
-  a changed helper. Use the same interpreter. This requires a complete failure
-  summary. Repeat the original run after a product change or an early exit.
+- After a failed unittest run with a complete failure summary, rerun every
+  module that failed and every module of that run a change reached since, whatever
+  changed: `python tests/affected.py OLD..HEAD` names them. Use the same
+  interpreter. `check` names a module that then passed with nothing it reads
+  changed: it is unstable, or its surroundings were. Repeat the original run
+  after an early exit.
+- After a passed `vitest related` or `test:unit:files` selection, run only what
+  changed since: a module through `vitest related`, a test file through either. A
+  change of a fixture, a style or a configuration needs the selection again.
 - A wider passing `test:unit:files` selection covers a touched one when it
   names every earlier file explicitly. Use literal paths without filters.
 - For a shared browser input change, batches of `test:browser:allowed` must
@@ -629,7 +635,9 @@ worker, or a step the record chain sent to `integration`, found the failure.
   hand: hand-picked runs left a module that imports the change red for the next
   worker. For `web/` it prints the `npx vitest related` command, or
   `npm run test:unit` when a dependency or a Vitest or Vite configuration
-  changed, since Vitest then runs whole; it selects no browser spec.
+  changed, since Vitest then runs whole; it selects no browser spec. A selection of
+  over a quarter of the modules runs `tests.test_web_contract_fixtures` first and
+  stops when it fails: write the fixtures anew, then run the selection.
 - A change that refuses a call it used to let through — a new guard, a new
   refusal, a narrower claim — breaks the tests whose setup makes that call,
   whatever they test. Find them with `git grep -l <tool or route> -- tests` and

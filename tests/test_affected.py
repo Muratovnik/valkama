@@ -479,6 +479,30 @@ class RunTest(unittest.TestCase):
         self.assertEqual(tests.WHOLE_SUITE_KIND, options[options.index("--kind") + 1])
         self.assertEqual("2", options[options.index("--size") + 1])
 
+    def test_a_heavy_selection_checks_the_answers_the_web_reads_before_the_rest(self) -> None:
+        contract = affected.CONTRACT
+        self.assertEqual(
+            [sys.executable, str(affected.PARALLEL), contract],
+            affected.first_command(["tests.test_a", contract], 4),
+        )
+        self.assertEqual([], affected.first_command(["tests.test_a", contract], 8))
+        self.assertEqual([], affected.first_command(["tests.test_a", "tests.test_b"], 4))
+        self.assertEqual([], affected.first_command([contract], 1))
+
+        for code, started in ((1, 1), (75, 1), (0, 2)):
+            with (
+                self.subTest(code=code),
+                mock.patch.object(affected, "changed_files", return_value=["server/store.py"]),
+                mock.patch.object(affected.subprocess, "run") as run,
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()) as said,
+            ):
+                run.return_value.returncode = code
+                self.assertEqual(code, affected.main([]))
+                self.assertEqual(started, run.call_count)
+                self.assertEqual(contract, run.call_args_list[0].args[0][-1])
+                self.assertEqual(code != 0, "the other modules did not run" in said.getvalue())
+
 
 def present(commit: str) -> bool:
     found = processes.run_text(

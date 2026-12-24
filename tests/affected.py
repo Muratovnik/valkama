@@ -17,6 +17,9 @@ machine's heavy-process gate wanting `--jobs` processes at once and runs the sha
 the gate gives. `--jobs 1` runs it in one `python -m unittest` instead, under a
 lease of the kind the whole suite in one process takes. In an agent's session a
 run that finds no room exits 75 at once, saying why; `HEAVY_GATE_WAIT=1` waits.
+A heavy selection that holds the check of the answers the web reads (`CONTRACT`)
+runs that module alone first and stops when it fails: a changed answer asks for new
+fixtures, and with those the rest would run again.
 
 A test module is reached when:
 
@@ -92,6 +95,10 @@ from server import git_worktrees
 #: so it is reached by name.
 PACKAGES = ("server", "tests")
 
+#: The module of `SURFACES` a change of an answer turns red until its fixtures are written
+#: again, in seconds, where the rest of a heavy selection takes minutes.
+CONTRACT = "tests.test_web_contract_fixtures"
+
 #: Modules that hold a whole surface of the server against a list of their own,
 #: so an addition anywhere under `server/` turns them red whatever it imports.
 SURFACES: Mapping[str, str] = {
@@ -103,7 +110,7 @@ SURFACES: Mapping[str, str] = {
         "holds every declared planning HTTP path to its own list, and an exact read's"
         " full record to the fields it always had"
     ),
-    "tests.test_web_contract_fixtures": (
+    CONTRACT: (
         "holds every answer the web reads to the fixtures committed under web/tests/fixtures/server"
     ),
     "tests.test_planning_label_edits": (
@@ -471,6 +478,12 @@ def web_files(changed: Iterable[str], root: Path, *, only_scripts: bool = False)
     )
 
 
+def in_module_graph(path: str) -> bool:
+    """Whether `vitest related` follows a change of this file of `web/` from its importers."""
+
+    return path.endswith(_WEB_MODULES) and not _RERUNS_VITEST.fullmatch(path)
+
+
 def web_command(changed: Iterable[str], *, only_scripts: bool = False) -> list[str]:
     """The web's own command for the changed web sources, run from `web/`; empty when none."""
 
@@ -498,6 +511,18 @@ def run_command(chosen: Sequence[str], test_modules: int, jobs: int | None = Non
         *(sys.executable, gate, "run", "--kind", HEAVY_SELECTION_KIND),
         *("--size", str(len(chosen)), "--", *command),
     ]
+
+
+def first_command(chosen: Sequence[str], test_modules: int) -> list[str]:
+    """The command that runs `CONTRACT` before a heavy selection that holds it; empty when none.
+
+    Through the runner, whose summary says it ran one module, so that a record of the run is
+    not read as one that finished the selection.
+    """
+
+    if CONTRACT not in chosen or len(chosen) <= max(1, test_modules * HEAVY_SHARE):
+        return []
+    return [sys.executable, str(PARALLEL), CONTRACT]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -565,6 +590,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if options.list or not chosen:
         return 0
     test_modules = sum(1 for module in graph.modules if is_test_module(module))
+    if first := first_command(list(chosen), test_modules):
+        code = subprocess.run(first, cwd=ROOT, check=False).returncode
+        if code != 0:
+            sys.stderr.write(
+                f"the other modules did not run: {CONTRACT} comes first. Where an answer changed"
+                f" on purpose, write its fixtures with python -m {CONTRACT} --write\n"
+            )
+            return code
     command = run_command(list(chosen), test_modules, options.jobs)
     return subprocess.run(command, cwd=ROOT, check=False).returncode
 

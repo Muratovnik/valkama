@@ -373,10 +373,41 @@ class VitestFileTests(ChainCase):
                 code, said = self.judged(newer, old)
                 self.assertEqual(expected, code, said)
 
+    def test_a_selection_counts_beside_newer_runs_of_what_changed(self) -> None:
+        fixture = "web/tests/fixtures/answer.json"
+        self.write(fixture, "{}\n")
+        self.commit("test(web): keep an answer")
+        wide = self.related("wide", "src/App.vue", "src/Other.vue")
+        old = self.record("old", [TYPOS, wide, self.files("named", self.first, self.second)])
+        self.change("web/" + self.first)
+        self.change("web/src/App.vue")
+        app = self.related("app", "src/App.vue")
+        both = self.related("both", "src/App.vue", self.first)
+        first = self.files("first", self.first)
+        for steps, expected in (
+            ([app, first], True),
+            ([both], True),
+            ([app], False),
+            ([first], False),
+            ([app, self.files("first", self.first, code=1)], False),
+            ([app, self.files("filtered", self.first, "-t", "one")], False),
+        ):
+            with self.subTest(steps=[step[0] for step in steps]):
+                code, said = self.judged(self.record("new", [TYPOS, *steps]), old)
+                self.assertEqual(expected, code == run_record.PASSED, said)
+                if expected:
+                    self.assertIn("counts with the changed files run again: wide exit=0", said)
+        # A fixture is read past the module graph, so naming it proves nothing.
+        self.change(fixture)
+        named = self.related("all", "src/App.vue", self.first, "tests/fixtures/answer.json")
+        code, said = self.judged(self.record("new", [TYPOS, named]), old)
+        self.assertEqual(run_record.REFUSED, code, said)
+
     def test_a_refusal_tells_apart_two_commands_that_one_name_was_cut_to(self) -> None:
         name = "related-cut"
         old = self.record("old", [self.related(name, "src/App.vue", "src/Other.vue"), LINT])
         self.write("web/src/App.vue", "<template>two</template>\n")
+        self.write("web/src/Other.vue", "<template>two</template>\n")
         self.commit("fix(web): say two")
         new = self.record("new", [TYPOS, LINT, self.related(name, "src/App.vue")])
 

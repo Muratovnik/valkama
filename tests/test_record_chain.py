@@ -200,6 +200,31 @@ class CommandFormTests(ChainCase):
                     with self.subTest(newer=name):
                         self.assertEqual(refused, self.judged(newer, earlier)[0])
 
+    def test_ruff_over_more_paths_answers_for_the_same_command_over_fewer(self) -> None:
+        tools = {"python": "3.15.3", "ruff": "0.16.0"}
+        ruff = "C:/work/.venv/Scripts/ruff.exe"
+
+        def checked(run: str, *words: str, code: int = 0, program: str = ruff) -> Path:
+            return self.mypy(run, program, *words, code=code, tools=tools)
+
+        narrow = ("check", "server/app.py", "tests/test_app.py")
+        for code in (0, 1):
+            earlier = checked(f"narrow-{code}", *narrow, code=code)
+            if code == 0:
+                self.write("server/app.py", "print('two')\n")
+                self.commit("fix: say two")
+            for name, words, expected in (
+                ("more", (*narrow, "server/other.py"), True),
+                ("fewer", narrow[:2], False),
+                ("another command", ("format", *narrow[1:], "server/other.py"), False),
+                ("another option", ("check", "--fix", *narrow[1:], "server/other.py"), False),
+                # What the configuration keeps out of a whole run, a named path does not.
+                ("the whole tree", ("check",), False),
+            ):
+                with self.subTest(code=code, newer=name):
+                    result, said = self.judged(checked("newer", *words), earlier)
+                    self.assertEqual(expected, result == run_record.PASSED, said)
+
     def test_an_owner_audit_carries_the_plain_one_and_not_the_other_way_round(self) -> None:
         owner: Step = (AUDIT[0], [*AUDIT[1], "--owner"], *AUDIT[2:])
         plain, strict = self.record("plain", [AUDIT]), self.record("strict", [owner])
