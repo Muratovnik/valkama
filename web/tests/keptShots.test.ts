@@ -192,9 +192,10 @@ function failedResults() {
   return { at, root, run: join(root, 'shots', 'run') }
 }
 
-describe('the ports a checkout keeps', () => {
-  const day = (name: string) => new Date(`2026-12-${name}T00:00:00Z`)
+/** A day of one month, by its number. */
+const day = (name: string) => new Date(`2026-12-${name}T00:00:00Z`)
 
+describe('the ports a checkout keeps', () => {
   it('drops a port no run took since the day, never this run’s, and nothing that is no port', () => {
     const root = mkdtempSync(join(tmpdir(), 'valkama-idle-ports-'))
     try {
