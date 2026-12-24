@@ -484,10 +484,17 @@ def _entry(
 def _by_account(
     found: Iterable[seats.AccountSample],
 ) -> dict[accounts.Account, dict[_Series, list[seats.AccountSample]]]:
-    read: dict[accounts.Account, dict[_Series, list[seats.AccountSample]]] = {}
+    """The samples of each account's windows, oldest first as they are given. An account whose
+    week moved to another time of week, as a Codex account's does after an early reset, was read
+    under two weekly resets and is one account, by the reset it was read under last."""
+
+    read: dict[str, dict[_Series, list[seats.AccountSample]]] = {}
+    last: dict[str, accounts.Account] = {}
     for one in found:
-        read.setdefault(one.account, {}).setdefault((one.kind, one.model), []).append(one)
-    return read
+        key = one.account.key
+        last[key] = one.account
+        read.setdefault(key, {}).setdefault((one.kind, one.model), []).append(one)
+    return {last[key]: windows for key, windows in read.items()}
 
 
 def _by_series(
