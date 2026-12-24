@@ -327,6 +327,11 @@ the task is open, a given answer can be changed, in the card or with
 kept ([details](../connection-contract.md#questions-and-decisions)). Answers are
 stored separately from comments and do not change the task's workflow.
 
+To find what you decided before, open «Needs my answer» and its Decided tab, and
+type a few words of the question, your answer or the task. Each decision shows
+its task and space, the answer in force with its date, and the answers it
+replaced. Agents look with `list_work_item_requests` and `decision`.
+
 ## Links between work items
 
 Work items relate to each other the way

@@ -67,6 +67,7 @@ const TABS = {
   start: /^(?:Start|Начать)(?: |$)/u,
   findings: /^(?:Triage|Разобрать)(?: |$)/u,
   news: /^(?:New|Новое)(?: |$)/u,
+  decided: /^(?:Decided|Решено)$/u,
 } as const
 
 type Choice = 'kind' | 'space'

@@ -460,13 +460,21 @@ def list_requests(
     )["requests"]
 
 
-def _matches_decision(record: dict, term: str) -> bool:
-    """Find an owner's words, including an earlier answer, without reviving it."""
+def _matches_decision(record: dict, query: str | None) -> bool:
+    """Whether the owner answered it, now or before a change, and one of the owner's
+    answers with its question holds every word of the query (`words.holds`).
+
+    An earlier answer is found without being revived: the record says which is in force.
+    """
 
     for entry in (record, *record["history"]):
         if entry["by_person"] is not True:
             continue
+        if query is None:
+            return True
         texts = [
+            record["reference"],
+            record["title"],
             record["prompt"],
             entry.get("note"),
             *entry["answers"].values(),
@@ -474,7 +482,7 @@ def _matches_decision(record: dict, term: str) -> bool:
             *entry.get("own", {}).values(),
             *entry.get("field_notes", {}).values(),
         ]
-        if any(term in str(text).casefold() for text in texts if text is not None):
+        if words.holds(query, [str(text) for text in texts if text is not None]):
             return True
     return False
 
@@ -489,6 +497,7 @@ def list_page(
     reference: str | None = None,
     answered_after: object = None,
     decision: str | None = None,
+    decided: bool = False,
     lists: bool = True,
     addressed: bool = False,
     session: str | None = None,
@@ -506,6 +515,10 @@ def list_page(
     one time: it runs past `limit` by the tie, because the next page starts after
     that time and would otherwise skip the other one.
 
+    `decided=True` keeps the questions the owner answered, one whose answer an agent
+    changed since among them, and `decision` those of them holding its words
+    (`_matches_decision`). Both read the newest answer first.
+
     The hold of a goal that starts on the owner's word (`start_word`) is read with its item
     alone while it is open: nobody waits on the owner for it. A request asked of an agent
     session is left out. `lists=False` leaves out every
@@ -519,13 +532,15 @@ def list_page(
     with their parameters, such as the items a read of a space holds as its board does.
     """
 
-    term = None
+    query_words = None
     if decision is not None:
-        if not space and not reference:
+        if not space and not reference and within is None:
             raise model.PlanningError("decision needs an exact space or item")
+        query_words = model.text_field(decision, "decision", limit=160)
+        decided = True
+    if decided:
         if addressed or status not in (None, "answered"):
             raise model.PlanningError("decision searches answered owner questions only")
-        term = model.text_field(decision, "decision", limit=160).casefold()
         status = "answered"
     if status is not None:
         model.enum_field(status, request_model.STATUSES, "status")
@@ -551,7 +566,7 @@ def list_page(
         parameters.extend(within[1])
     if status == "pending":
         clauses.append("r.status='pending'")
-    elif term:
+    elif decided:
         clauses.append("r.status='answered'")
     after = request_model.timestamp(answered_after, "answered_after")
     if after is not None:
@@ -579,6 +594,8 @@ def list_page(
     query += (
         " ORDER BY r.resolved_at,r.request_id"
         if after is not None
+        else " ORDER BY r.resolved_at DESC,r.request_id"
+        if decided
         else " ORDER BY r.created_at DESC,r.request_id"
     )
     bounded = None if limit is None else max(1, min(int(limit), PAGE))
@@ -590,10 +607,10 @@ def list_page(
     more = False
     while not more and (rows := cursor.fetchmany(PAGE)):
         records = (_present(conn, row, at) for row in rows)
-        if term:
+        if decided:
             # Resolve call identity and prior answers in batches, before paging.
             batch = _with_history(conn, questions.with_by_person(conn, list(records)))
-            records = (entry for entry in batch if _matches_decision(entry, term))
+            records = (entry for entry in batch if _matches_decision(entry, query_words))
         for presented in records:
             if status is not None and presented["status"] != status:
                 continue

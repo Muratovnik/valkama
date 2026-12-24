@@ -452,6 +452,17 @@ def terms(text: str) -> list[str]:
     return _WORD.findall(_fold(text))
 
 
+def holds(query: str, texts: Iterable[str]) -> bool:
+    """Whether texts read outside the index hold every word of a query, as a search of
+    the index matches them; a query with no word in it is looked for as it is written."""
+
+    asked = stems(query)
+    if not asked:
+        return any(_fold(query.strip()) in _fold(text) for text in texts)
+    said = {term[:STEM] for text in texts for term in terms(text)}
+    return all(any(term.startswith(stem) for term in said) for stem in asked)
+
+
 def _expression(found: list[str], joiner: str) -> str:
     """An FTS5 query matching each stem as a prefix. A stem is letters and digits
     only, so quoting it is all the escaping it needs."""

@@ -4,10 +4,13 @@
  * before, who said it and when. The answer in force stands above with its options; these
  * are the record of what stood, one line per field.
  *
+ * Each says when the next answer took its place, so an old one is never read as in force. A
+ * search that may have found the question by an old answer opens them at once (`opened`).
+ *
  * A review's versions read as what the next answer changed in them, row by row, by the same
  * rule the agent is told a change with (`answerDiff`): twenty-five lines a version are not read.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { answerDiff, diffText } from '@/features/input-requests/utils/answerDiff.ts'
@@ -24,10 +27,16 @@ import VButton from '@/shared/ui/VButton.vue'
 
 type Request = InputRequestEntry['request']
 
-const props = defineProps<{ request: Request }>()
+const props = withDefaults(defineProps<{ request: Request; opened?: boolean }>(), {
+  opened: false,
+})
 const { t } = useI18n()
 const moment = useMoment()
-const open = ref(false)
+const open = ref(props.opened)
+watch(
+  () => props.opened,
+  (opened) => (open.value = opened),
+)
 const review = computed(() => isReview(props.request.fields))
 /** The answer in force, as the last side a version is compared with. */
 const inForce = computed<AnswerSide>(() => ({
@@ -54,9 +63,16 @@ const versions = computed(() =>
       lines: linesOf(index),
       who: who(version),
       when: moment(version.answered_at),
+      replaced: replacedAt(index),
     }))
     .reverse(),
 )
+/** When the answer after it, or the one in force, was given. */
+function replacedAt(index: number) {
+  const { history, resolved_at: last } = props.request
+  const at = history[index + 1]?.answered_at ?? last
+  return at ? t('requests.replacedAt', { time: moment(at) }) : ''
+}
 /** "You" is the server's word about the call, as in the answer in force. */
 function who({ by_person: person, answered_by: by }: Request['history'][number]) {
   if (person) return t('requests.you')
@@ -86,6 +102,7 @@ function who({ by_person: person, answered_by: by }: Request['history'][number])
       >
         <MetaLine
           class="request-history-meta"
+          :after="version.replaced"
           :when="version.when"
           :who="version.who"
         />

@@ -1,6 +1,7 @@
 import { computed, inject, provide, reactive, ref, shallowRef, watch } from 'vue'
 import type { ComputedRef, InjectionKey } from 'vue'
 
+import { useDecidedAnswers } from '@/features/input-requests/composables/useDecidedAnswers.ts'
 import { useInboxDrafts } from '@/features/input-requests/composables/useInboxDrafts.ts'
 import { useInputRequests } from '@/features/input-requests/composables/useInputRequests.ts'
 import type { RequestSource } from '@/features/input-requests/composables/useInputRequests.ts'
@@ -187,6 +188,10 @@ export function useInbox(host: {
     },
     { immediate: true },
   )
+  const decided = useDecidedAnswers({
+    open: () => host.open() && tab.value === 'decided',
+    scope: host.scope,
+  })
   const inStart = computed(() => host.open() && tab.value === 'start')
   /** The reader saw something wait in the tab and is there still. */
   const startLingers = ref(false)
@@ -359,6 +364,7 @@ export function useInbox(host: {
     chosen,
     count: computed(() => everywhere.count),
     counts,
+    decided: reactive(decided),
     dirty,
     drafts,
     drop,

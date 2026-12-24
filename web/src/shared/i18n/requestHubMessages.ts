@@ -1,6 +1,6 @@
 /**
  * The words of «Needs my answer» around its questions: its tabs and what it can be narrowed to,
- * the sessions waiting in their client, what is new, the list of questions and the way through
+ * the sessions waiting in their client, what is new, the list of questions, the owner's earlier decisions and the way through
  * them: which of those that wait is on show and how many they are, the steps to the one before
  * and after, the goals that wait for the owner's word to start, the way back to the list, what the
  * question's task has come to, how the reading of one its address names went, a draft whose
@@ -62,6 +62,20 @@ export const requestHubMessages = {
         start: 'Start',
         findings: 'Triage',
         news: 'New',
+        decided: 'Decided',
+      },
+      decided: {
+        search: 'Find an earlier decision',
+        hint: 'By words of the question, your answer or the task',
+        shown:
+          'Decisions: {count}. Each shows the answer in force now, and the ones it replaced under it.',
+        list: 'Your decisions',
+        more: 'Show {n} more',
+        none: 'You have not answered any questions yet',
+        nothing: 'No decisions hold these words',
+        nothingHint: 'Try fewer words, or only the start of one.',
+        failed: 'Could not read your decisions.',
+        refresh: 'Refresh your decisions',
       },
       start: {
         count: 'Goals and stages waiting for your word to start: {n}',
@@ -161,6 +175,19 @@ export const requestHubMessages = {
         start: 'Начать',
         findings: 'Разобрать',
         news: 'Новое',
+        decided: 'Решено',
+      },
+      decided: {
+        search: 'Найти прежнее решение',
+        hint: 'По словам вопроса, ответа или задачи',
+        shown: 'Решений: {count}. Показан ответ, который действует сейчас, под ним прежние.',
+        list: 'Ваши решения',
+        more: 'Показать ещё {n}',
+        none: 'Вы ещё не отвечали на вопросы',
+        nothing: 'Решений с такими словами нет',
+        nothingHint: 'Уберите часть слов или введите только начало слова.',
+        failed: 'Не удалось прочитать ваши решения.',
+        refresh: 'Обновить решения',
       },
       start: {
         count: 'Целей и этапов, которые ждут вашего слова, чтобы начаться: {n}',

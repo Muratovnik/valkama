@@ -170,7 +170,7 @@ describe('what waits, by tab', () => {
       has_more: false,
     })
     const wrapper = await open()
-    expect(tabs(wrapper)).toEqual(['Answer 3', 'Accept 1', 'Triage 0', 'New 1'])
+    expect(tabs(wrapper)).toEqual(['Answer 3', 'Accept 1', 'Triage 0', 'New 1', 'Decided'])
     expect(wrapper.emitted('count')?.at(-1)).toEqual([{ value: 4, incomplete: false }])
     expect(rows(wrapper)).toEqual(['Newer question', 'Older question'])
     expect(wrapper.get('[data-waiting-session]').isVisible()).toBe(true)
@@ -202,7 +202,7 @@ describe('what waits, by tab', () => {
     serve([])
     vi.mocked(fetchTurnResults).mockRejectedValue(new Error('offline'))
     const wrapper = await open()
-    expect(tabs(wrapper).at(-1)).toBe('New 0+')
+    expect(inboxTab(wrapper, 'New').text()).toBe('New 0+')
     vi.mocked(fetchSpaceChanges).mockRejectedValue(new Error('offline'))
     await inboxTab(wrapper, 'New').trigger('click')
     await press(wrapper, 'Refresh')

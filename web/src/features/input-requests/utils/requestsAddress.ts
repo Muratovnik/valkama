@@ -25,7 +25,7 @@ export interface RequestsPlace {
 }
 export const NO_PLACE: RequestsPlace = { question: null, tab: null }
 
-const TABS: readonly InboxTab[] = ['answer', 'accept', 'start', 'findings', 'news']
+const TABS: readonly InboxTab[] = ['answer', 'accept', 'start', 'findings', 'news', 'decided']
 const REQUEST_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/u
 
 export const questionAddress = ({ request, target }: InputRequestEntry) =>
