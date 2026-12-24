@@ -17,6 +17,7 @@ import { busyFrame } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { openBoard, serve } from './boardPage.ts'
 import { settled } from './documentBeside.ts'
+import { motionsEnded } from './frames.ts'
 import {
   conversationsButton,
   conversationSheet,
@@ -174,21 +175,6 @@ async function place(host: Host) {
 
 const away = (page: Page) => page.mouse.move(1, 1)
 
-/**
- * Once nothing on the page is on its way anywhere: a drawer slides in, and a row measured on the
- * way is not at rest. A sign that runs for as long as its work does never ends, and moves nothing.
- */
-const still = (page: Page) =>
-  page.waitForFunction(() =>
-    document
-      .getAnimations()
-      .every(
-        (motion) =>
-          motion.playState !== 'running' ||
-          motion.effect?.getComputedTiming().endTime === Number.POSITIVE_INFINITY,
-      ),
-  )
-
 for (const locale of ['en-US', 'ru-RU']) {
   test.describe(`${locale}, where a pointer can hover`, () => {
     test.use({ locale })
@@ -202,7 +188,7 @@ for (const locale of ['en-US', 'ru-RU']) {
           await page.evaluate(() => document.fonts.ready)
           await away(page)
           await expect.poll(() => sight(host.action)).toBe(host.atRest ?? 0)
-          await still(page)
+          await motionsEnded(host.row)
           const rest = await place(host)
           expect(rest.action.width).toBeGreaterThan(0)
 
