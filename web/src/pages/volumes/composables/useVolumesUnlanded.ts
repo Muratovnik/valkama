@@ -48,5 +48,9 @@ export function useVolumesUnlanded(
     if (state.value.status === 'ready') return state.value.payload.recent
     return state.value.status === 'loading' ? 'reading' : 'failed'
   })
-  return { state, open, count, refresh }
+  /** How many open cards have all their code on the main branch, once the read says it. */
+  const stillOpen = computed(() =>
+    state.value.status === 'ready' ? state.value.payload.still_open.total : 0,
+  )
+  return { state, open, count, stillOpen, refresh }
 }

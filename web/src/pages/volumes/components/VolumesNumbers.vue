@@ -20,7 +20,8 @@
  * thirty days, over a day ago, whose code is not on the main branch, whatever the page's period,
  * and shows or hides their list (`unlandedOpen`), which holds the older ones too. It is read apart
  * from the rest (`unlanded`), so it stands as «…» until its answer lands, and as «—» where the
- * read failed.
+ * read failed. Under it stands how many cards are the other way round, open with their code merged,
+ * when there are any.
  *
  * Each number carries `data-number`: the category, `waiting`, `commits` or `unlanded`; its name, figure and
  * what stands under it carry `data-part`: `label`, `figure` and `under`.
@@ -60,6 +61,8 @@ const props = defineProps<{
   unlanded: UnlandedCount
   /** Whether the list of those cards is shown. */
   unlandedOpen: boolean
+  /** How many open cards have all their code merged, which the same list shows. */
+  unlandedStillOpen: number
   view: VolumesView
   previous?: boolean
 }>()
@@ -105,8 +108,15 @@ const unlandedNumber = computed<VolumesNumber>(() => {
     key: 'unlanded',
     label: t('volumes.unlanded.number'),
     figure: typeof props.unlanded === 'number' ? n(props.unlanded) : (words?.figure ?? UNKNOWN),
-    under: '',
-    hint: [words && t(words.hint), t('volumes.unlanded.window'), opensWords(UNLANDED_TARGET)]
+    under: props.unlandedStillOpen
+      ? t('volumes.unlanded.stillOpen.under', { count: n(props.unlandedStillOpen) })
+      : '',
+    hint: [
+      words && t(words.hint),
+      t('volumes.unlanded.window'),
+      props.unlandedStillOpen > 0 && t('volumes.unlanded.stillOpen.hint'),
+      opensWords(UNLANDED_TARGET),
+    ]
       .filter(Boolean)
       .join(' · '),
     target: UNLANDED_TARGET,

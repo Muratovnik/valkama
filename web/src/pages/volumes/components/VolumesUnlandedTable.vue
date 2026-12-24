@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * One part of the closed cards whose code is not on the main branch (`VolumesUnlanded`), as a
+ * One part of the cards that disagree with their code (`VolumesUnlanded`), as a
  * table: a card's rows together — its number, which opens it as a number does elsewhere on the
  * page, its title and when it closed — beside each commit that did not arrive, with its
  * repository, and the branches that hold it. A commit whose branch was deleted says it is on none.
+ * An open card says since when nobody touched it instead, and its commits are on the main branch.
  * How the table stands in its frame is the list's to say (`data-fit` on its root), one step for
  * both parts, so their columns stand alike.
  *
@@ -20,9 +21,12 @@ import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import type { ReferenceLink } from '@/shared/lib/referenceLinks.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 
+type Item = UnlandedWork['items'][number] | UnlandedWork['still_open']['items'][number]
+type Commit = Item['commits'][number]
+
 const props = withDefaults(
   defineProps<{
-    items: UnlandedWork['items']
+    items: Item[]
     /** What the table shows, said to a screen reader. */
     label: string
     /** What stands in the place of a table with no cards. */
@@ -37,9 +41,8 @@ const resolve = useReferenceLinks()
 /** How much of a hash a row shows. */
 const SHORT = 8
 
-type Commit = UnlandedWork['items'][number]['commits'][number]
-
 function branchWords(commit: Commit): string[] {
+  if (!('branches' in commit)) return [commit.main]
   const more = commit.branches_total - commit.branches.length
   if (!commit.branches_total) return [t('volumes.unlanded.noBranch')]
   return more
@@ -51,7 +54,10 @@ const rows = computed(() =>
   props.items.map((item) => ({
     item,
     link: resolve({ kind: 'work-item', value: item.reference }),
-    closed: t('volumes.unlanded.closed', { time: d(new Date(item.closed_at), 'moment') }),
+    since:
+      'closed_at' in item
+        ? t('volumes.unlanded.closed', { time: d(new Date(item.closed_at), 'moment') })
+        : t('volumes.unlanded.stillOpen.touched', { time: d(new Date(item.touched_at), 'moment') }),
     commits: item.commits.map((commit) => ({
       hash: commit.hash,
       short: commit.hash.slice(0, SHORT),
@@ -127,7 +133,7 @@ function follow(link: ReferenceLink, event: MouseEvent) {
             v-work-item-title="row.item.title"
             class="volumes-unlanded-title"
           />
-          <span class="chart-detail">{{ row.closed }}</span>
+          <span class="chart-detail">{{ row.since }}</span>
         </th>
         <td class="chart-cell volumes-unlanded-commit">
           <span class="volumes-unlanded-hash">{{ commit.short }}</span>

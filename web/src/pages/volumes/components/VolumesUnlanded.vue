@@ -4,8 +4,9 @@
  * page, the last closed first. Those closed in the last thirty days, which the number counts,
  * stand at the top; the ones closed earlier stand under them in a part of their own with its
  * count, folded until it is asked for, so old work is neither in the way nor left out. With no
- * recent card the list says so and points at that part. Each part is a table of its cards
- * (`VolumesUnlandedTable`), and both stand at one step in the frame (`useTableFit`, `data-fit` on
+ * recent card the list says so and points at that part. Between the two stand the cards that are
+ * the other way round, open though their code is merged, when there are any. Each part is a table
+ * of its cards (`VolumesUnlandedTable`), and all stand at one step in the frame (`useTableFit`, `data-fit` on
  * the root): columns where those fit, else a block a card.
  *
  * There is nothing to press but the cards and the fold: whether the code is still wanted is
@@ -13,7 +14,8 @@
  * a commit whose object is gone is neither called missing nor left out in silence.
  *
  * Its states are the shared panel's: the wait, a read that failed with its retry, and a list with
- * no cards. The part of the older cards is `data-region="unlanded-older"`.
+ * no cards. The part of the older cards is `data-region="unlanded-older"`, that of the open ones
+ * `data-region="still-open"`.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -42,6 +44,7 @@ const parts = computed(() => {
   return {
     recent: { items: list.items.slice(0, list.recent), total: list.recent },
     older: { items: list.items.slice(list.recent), total: list.total - list.recent },
+    stillOpen: list.still_open,
     unchecked: list.unchecked,
   }
 })
@@ -62,6 +65,14 @@ const recentWords = computed(() => {
   ]
     .filter(Boolean)
     .join(' ')
+})
+const stillOpenWords = computed(() => {
+  const open = parts.value?.stillOpen
+  if (!open?.total) return ''
+  const more =
+    open.total > open.items.length &&
+    t('volumes.unlanded.stillOpen.most', { count: n(open.items.length), total: n(open.total) })
+  return [more, t('volumes.unlanded.stillOpen.means')].filter(Boolean).join(' ')
 })
 const emptyWords = computed(() =>
   parts.value?.older.total
@@ -108,6 +119,21 @@ const fit = useTableFit(root, [parts, olderOpen], () => ({ steps: ['one'], other
           :label="t('volumes.unlanded.recent')"
           :words="emptyWords"
         />
+        <section
+          v-if="parts.stillOpen.total"
+          class="volumes-unlanded-part"
+          data-region="still-open"
+          :aria-label="t('volumes.unlanded.stillOpen.label')"
+        >
+          <h3 class="volumes-unlanded-heading">
+            {{ t('volumes.unlanded.stillOpen.count', { count: n(parts.stillOpen.total) }) }}
+          </h3>
+          <p class="volumes-subheading">{{ stillOpenWords }}</p>
+          <VolumesUnlandedTable
+            :items="parts.stillOpen.items"
+            :label="t('volumes.unlanded.stillOpen.label')"
+          />
+        </section>
         <VDisclosure
           v-if="parts.older.total"
           v-model:open="olderOpen"
@@ -172,6 +198,17 @@ const fit = useTableFit(root, [parts, olderOpen], () => ({ steps: ['one'], other
   overflow-y: auto;
   scrollbar-gutter: stable;
   scroll-padding-block: var(--space-2);
+}
+
+.volumes-unlanded-part {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.volumes-unlanded-heading {
+  margin: 0;
+  font: var(--font-label);
 }
 
 .volumes-unlanded-unchecked {

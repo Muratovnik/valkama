@@ -432,7 +432,13 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
         '/api/documents/search': () => fulfill({ documents: [] }),
         // Every closed card's code is on the main branch, unless a test says otherwise.
         '/api/planning/commits/unlanded': () =>
-          fulfill({ total: 0, recent: 0, unchecked: [], items: [] }),
+          fulfill({
+            total: 0,
+            recent: 0,
+            unchecked: [],
+            items: [],
+            still_open: { total: 0, items: [] },
+          }),
         '/api/documents/read': () => {
           const found = projectDocument(url.searchParams.get('path') ?? '')
           return found ? fulfill(found) : fulfill({ error: { code: 'not_found' } }, 404)

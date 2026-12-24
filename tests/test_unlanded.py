@@ -1,4 +1,5 @@
-"""The closed items whose code is not on the main branch, over real repositories.
+"""The closed items whose code is not on the main branch, and the open ones whose code is,
+over real repositories.
 
 Every commit is made, carried, squashed and pruned by git, as the release check's cases
 are (`test_released`), since each case is a claim about what git keeps. Whether an item
@@ -21,6 +22,7 @@ from server.projects import project_registry
 from tests.test_released import PROJECT, SPACE, ReleasedTestCase
 
 LIST = "/api/planning/commits/unlanded"
+NONE_OPEN = {"total": 0, "items": []}
 
 
 class UnlandedCase(ReleasedTestCase):
@@ -101,7 +103,7 @@ class ListTests(UnlandedCase):
 
         self.git(self.repo, "merge", "--no-ff", "-m", "chore: merge", "feat-side")
         self.assertEqual(
-            {"total": 0, "recent": 0, "unchecked": [], "items": []},
+            {"total": 0, "recent": 0, "unchecked": [], "items": [], "still_open": NONE_OPEN},
             self.listed(),
         )
 
@@ -360,6 +362,86 @@ class CarriedTests(UnlandedCase):
         self.assertEqual([{"reason": "no_change", "items": 1}], answer["unchecked"])
 
 
+class StillOpenTests(UnlandedCase):
+    """The open tasks whose code is on the main branch and that nothing else holds open."""
+
+    def untouched(self, title: str, *attached: str, hours: int = 73) -> str:
+        """An open task with these commits that nobody touched for so many hours."""
+
+        reference = self.item(title, *attached)
+        self.age(title, hours)
+        return reference
+
+    def age(self, title: str, hours: int) -> None:
+        moment = f"-{hours} hours"
+        for table in ("work_item_events", "work_items"):
+            self.conn.execute(
+                f"UPDATE {table} SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', ?)"
+                " WHERE work_item_id = (SELECT work_item_id FROM work_items WHERE title = ?)",
+                (moment, title),
+            )
+        self.conn.commit()
+
+    def open(self, **query: str) -> list[str]:
+        return [item["reference"] for item in self.listed(**query)["still_open"]["items"]]
+
+    def test_a_task_with_all_its_code_there_is_named_until_somebody_touches_it(self) -> None:
+        shipped = self.commit(self.repo, "feat: shipped")
+        picked, _integrated = self.carried("feat: carried over")
+        later = self.untouched("Later", shipped)
+        first = self.untouched("First", shipped, picked, hours=200)
+        self.untouched("Touched two days ago", shipped, hours=48)
+        answer = self.listed()
+        self.assertEqual((0, 2), (answer["total"], answer["still_open"]["total"]))
+        item, other = answer["still_open"]["items"]
+        self.assertEqual((first, later), (item["reference"], other["reference"]))
+        self.assertEqual(
+            [
+                {
+                    "repository": PROJECT,
+                    "display_name": item["commits"][0]["display_name"],
+                    "hash": commit,
+                    "subject": subject,
+                    "main": "main",
+                }
+                for commit, subject in (
+                    (shipped, "feat: shipped"),
+                    (picked, "feat: carried over"),
+                )
+            ],
+            item["commits"],
+        )
+        self.assertEqual([first], self.open(limit="1"))
+        service.create_planning_space(self.conn, name="Other", key="OTHER")
+        self.assertEqual([], self.open(space="OTHER"))
+        service.comment_work_item(self.conn, first, "Looked at it.")
+        self.conn.commit()
+        self.assertEqual([later], self.open())
+
+    def test_a_task_that_something_else_keeps_open_is_not_named(self) -> None:
+        shipped = self.commit(self.repo, "feat: shipped")
+        [aside] = self.branch("feat-side", "feat: on the side")
+        named = self.untouched("Done and forgotten", shipped)
+        self.untouched("Partly on a side branch", shipped, aside)
+        steps = self.untouched("With a step left", shipped)
+        ticked = self.untouched("With its steps done", shipped)
+        waits = self.untouched("Waits for another", shipped)
+        self.untouched("Deferred", shipped)
+        for reference, done in ((steps, False), (ticked, True)):
+            service.set_checklist(
+                self.conn, reference, [{"text": "one", "done": True}, {"text": "two", "done": done}]
+            )
+        service.link_work_items(self.conn, self.item("Blocker"), waits, "blocks")
+        self.conn.execute(
+            "UPDATE work_items SET state_id = (SELECT s.state_id FROM workflow_states s"
+            " WHERE s.workflow_id = work_items.workflow_id AND s.category = 'deferred')"
+            " WHERE title = 'Deferred'"
+        )
+        for title in ("With a step left", "With its steps done", "Waits for another"):
+            self.age(title, 73)
+        self.assertEqual({named, ticked}, set(self.open()))
+
+
 class UncheckedTests(UnlandedCase):
     def test_a_commit_that_cannot_be_compared_is_counted_and_never_called_missing(self) -> None:
         [pruned] = self.branch("topic", "feat: pruned")
@@ -383,6 +465,7 @@ class UncheckedTests(UnlandedCase):
                     {"reason": "no_change", "items": 1},
                 ],
                 "items": [],
+                "still_open": NONE_OPEN,
             },
             self.listed(),
         )
@@ -408,6 +491,7 @@ class UncheckedTests(UnlandedCase):
             "recent": 0,
             "unchecked": [{"reason": "no_main_branch", "items": 1}],
             "items": [],
+            "still_open": NONE_OPEN,
         }
         self.assertEqual(unknown, self.listed())
         self.git(self.repo, "branch", "-D", "master")
