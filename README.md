@@ -136,8 +136,8 @@ task and request review.
    ```
 
 2. **Add a project.** Under **Spaces**, select **Create a space**
-   (or **New space** if you already have one). Name the space. Under **Projects**,
-   select **Add project**, then **New project from folder…**. Enter the full path to your project.
+   (or **New space** if you already have one). Name the space and select **Next**.
+   Under **Projects**, select **New project from folder** and enter the full path to your project.
    Select **Add to the space**, then **Create**.
 3. **Try a handoff.** Start a new client session in that project and ask the agent to do the following.
 

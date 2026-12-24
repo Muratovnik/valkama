@@ -2707,30 +2707,37 @@ def _planning_store_check(projects: list[dict]) -> dict:
     )
 
 
+def _registry_check(listing: project_registry.RegistryResult) -> dict:
+    """The project registry: read, not started yet, or lost and what restores it."""
+
+    path = project_registry.registry_path()
+    count = len(listing["projects"])
+    if listing["status"] == "absent":
+        status, code = "off", "registry-absent"
+        detail = f"no project is registered yet; the first one creates {path}"
+        fix = "Create a space on the board and add a project folder to it."
+    elif listing["status"] == "available":
+        status, code = "ok", "registry-available"
+        detail, fix = f"{count} project(s) from {path}", ""
+    else:
+        status, code = "warn", "registry-unavailable"
+        detail = listing["reason"]
+        fix = f"Run valkama projects check. It reads {path} and the inventory beside it."
+    return _check(
+        "registry",
+        "Project registry",
+        status,
+        detail,
+        fix,
+        presentation_code=code,
+        parameters={"count": count, "path": path},
+    )
+
+
 def _project_checks() -> list[dict]:
     listing = project_registry.read_registry()
-    projects = listing.get("projects", [])
-    checks = [
-        _check(
-            "registry",
-            "Project registry",
-            "ok" if listing.get("status") == "available" else "warn",
-            f"{len(projects)} project(s) from {project_registry.registry_path()}",
-            ""
-            if listing.get("status") == "available"
-            else "valkama projects writes the registry; check that the file exists and is valid"
-            " JSON.",
-            presentation_code=(
-                "registry-available"
-                if listing.get("status") == "available"
-                else "registry-unavailable"
-            ),
-            parameters={
-                "count": len(projects),
-                "path": str(project_registry.registry_path()),
-            },
-        )
-    ]
+    projects = listing["projects"]
+    checks = [_registry_check(listing)]
     # With no project to look at, "every root exists" would be a pass for a
     # question nobody could ask. The registry line above says why there is none.
     if not projects:

@@ -42,7 +42,7 @@ export const doctorReport = {
           title: 'Project registry',
           status: 'warn',
           detail: '0 project(s) from C:\\Users\\operator\\AppData\\Local\\Valkama\\projects.json',
-          fix: 'Check that the registry file exists and contains valid JSON.',
+          fix: 'Run valkama projects check. It reads the list and the inventory it is made from.',
           presentation: {
             code: 'registry-unavailable',
             parameters: {

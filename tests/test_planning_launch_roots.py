@@ -335,7 +335,8 @@ class LaunchRootTests(RootsCase):
             (None, None, "unbound"), (found["project_id"], found["root"], found["status"])
         )
         self.assertEqual("unbound", self.capabilities(bare)["repository_status"])
-        # A registry not read is `unavailable`, whether it does not parse or is not there.
+        # A registry not read is `unavailable`, whether it does not parse or is lost while its
+        # inventory stands.
         self.registry.write_bytes(b"{ not json")
         found = item_projects.launch_root(self.conn, str(ghost["work_item_id"]))
         self.assertEqual(("ghost", "unavailable"), (found["project_id"], found["status"]))

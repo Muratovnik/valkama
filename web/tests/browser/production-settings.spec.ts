@@ -241,7 +241,7 @@ test('Settings reads the installation in levels, each problem with its fix', asy
   await expect(findings).toHaveCount(2)
   await expect(findings.locator('.health-group')).toHaveText(['Projects', 'Connections'])
   await expect(findings.nth(1)).toContainText('Install the build you want')
-  await expect(findings.nth(0)).toContainText('Check that the registry file exists')
+  await expect(findings.nth(0)).toContainText('Run valkama projects check')
   const counts = health.locator('.health-countline')
   await expect(counts.nth(0)).toHaveText(/Needs attention\s*2/)
   await expect(counts.nth(1)).toHaveText(/Passed checks\s*1/)

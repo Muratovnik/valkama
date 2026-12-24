@@ -357,7 +357,7 @@ def frame(conn: sqlite3.Connection) -> dict:
         conn, placement.sessions, shown, listing, data_scope_id, names, executor_of
     )
     # An unreadable registry knows no projects, which is not the same as none.
-    known = listing["status"] == "available"
+    known = project_registry.known(listing)
     spaces = [
         {
             "key": key,

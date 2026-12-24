@@ -102,10 +102,9 @@ it cleans up when the server dies with nobody watching. Its ready record
 in `serve.json` includes the UTC time when the copy finished (`store_copied_at`).
 
 Without a copy the profile gets an empty project registry, by the product's own
-`projects upgrade`, and with `--seed` the project of the sample space in it. Without a
-registry the board said the project list could not be read, `/open/<number>` answered
-503, and a caller who then ran `projects add` by hand wrote into the real one.
-`--no-registry` leaves it out, to look at that refusal.
+`projects upgrade`, and with `--seed` the project of the sample space in it. A caller who
+ran `projects add` by hand wrote into the real one.
+`--no-registry` leaves it out, as an installation before its first project has it.
 
 A build serves a store only at its own schema, so a copy of a store Valkama 2.9
 left is first carried there by the transition's own commands, `projects upgrade`,

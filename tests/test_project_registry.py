@@ -13,7 +13,12 @@ from server import sessions, store
 from server.projects import project_registry
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
-from tests.registry_fixtures import project_entry, registry_bytes, registry_reader
+from tests.registry_fixtures import (
+    project_entry,
+    registry_bytes,
+    registry_reader,
+    write_registry_pair,
+)
 
 
 class ProjectRegistryTests(unittest.TestCase):
@@ -224,6 +229,33 @@ class ProjectRegistryTests(unittest.TestCase):
         self.assertEqual([], absent["projects"])
         self.assertEqual([], malformed["projects"])
         self.assertEqual([], bom["projects"])
+
+    def test_no_files_are_no_projects_yet_and_a_lost_projection_is_a_fault(self) -> None:
+        """Only an installation that has registered nothing may answer "none"."""
+
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            mock.patch.dict(os.environ, {"LOCALAPPDATA": directory}),
+        ):
+            first = project_registry.read_registry()
+            self.assertEqual(("absent", []), (first["status"], first["projects"]))
+            self.assertTrue(project_registry.known(first))
+
+            projection = Path(project_registry.registry_path())
+            projection.parent.mkdir()
+            write_registry_pair(projection, [project_entry("app", directory)])
+            self.assertTrue(project_registry.known(project_registry.read_registry()))
+
+            projection.write_bytes(b"{")
+            broken = project_registry.read_registry()
+            self.assertEqual("malformed", broken["status"])
+            self.assertFalse(project_registry.known(broken))
+
+            projection.unlink()
+            lost = project_registry.read_registry()
+            self.assertEqual("unavailable", lost["status"])
+            self.assertIn("projects apply", lost["reason"])
+            self.assertFalse(project_registry.known(lost))
 
     def test_one_bad_entry_rejects_the_whole_file(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

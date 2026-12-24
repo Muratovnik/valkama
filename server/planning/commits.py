@@ -1588,7 +1588,7 @@ def registered(
 def _readable(listing: project_registry.RegistryResult) -> project_registry.RegistryResult:
     """The registry as read, refused when it could not be: no project is known then."""
 
-    if listing["status"] != "available":
+    if not project_registry.known(listing):
         raise UnknownProjectsError(item_projects.REGISTRY_UNREADABLE)
     return listing
 

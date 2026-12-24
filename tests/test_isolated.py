@@ -2188,7 +2188,7 @@ class ThroughTheCommandTests(Workspace):
         self.assertEqual(302, self.get(served["port"], "/open/DEMO-1?in=browser"))
         self.assertEqual([], files_under(self.real))
 
-    def test_no_registry_keeps_the_refusal_of_an_installation_without_one(self) -> None:
+    def test_no_registry_is_an_installation_with_no_project_yet(self) -> None:
         served = self.serve("--no-registry")
 
         found = self.get_json(served["port"], "/api/planning/projects")
