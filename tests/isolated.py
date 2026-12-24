@@ -491,11 +491,69 @@ def _run_step(run: Run, log: Path, environment: Mapping[str, str]) -> int:
             return 127
 
 
+#: The file a `Sys_error` of semgrep's core names when the system refused it access.
+_REFUSED_FILE = re.compile(r'Sys_error\("([^"]+): Permission denied"\)')
+
+
+def _starved_scan(report: Path) -> list[str] | None:
+    """The errors of a scan that only the busy machine stopped, or None for any other scan.
+
+    Such a scan found nothing, and each of its errors is a rule that ran out of its time
+    or a file of semgrep's own, in the directory made for this scan, that another process
+    held at that moment.
+    """
+
+    try:
+        said = json.loads(report.read_bytes())
+        errors, results = said["errors"], said["results"]
+    except OSError, ValueError, KeyError, TypeError:
+        return None
+    if results != [] or not isinstance(errors, list) or not errors:
+        return None
+    own = f"{report.parent.as_posix().casefold()}/"
+    found = []
+    for error in errors:
+        if not isinstance(error, dict):
+            return None
+        message = str(error.get("message", ""))
+        refused = _REFUSED_FILE.findall(message)
+        if error.get("type") != "Timeout" and not (
+            refused
+            # semgrep's core doubles the backslashes of a path it quotes.
+            and all(re.sub(r"[\\/]+", "/", name).casefold().startswith(own) for name in refused)
+            and message.count("Sys_error") == len(refused)
+        ):
+            return None
+        found.append(" ".join(f"{error.get('type')}: {message}".split()))
+    return found
+
+
+def run_scan(run: Run, log: Path, environment: Mapping[str, str]) -> int:
+    """Run the semgrep step `run`, whose last word names its report, once more if starved.
+
+    The second scan is the whole one, and its outcome stands whatever it is. The log
+    keeps both, and the errors of the first between them.
+    """
+
+    code = _run_step(run, log, environment)
+    starved = _starved_scan(Path(run.argv[-1])) if code else None
+    if starved is None:
+        return code
+    # A second scan that dies before its report must not be judged by the first one's.
+    Path(run.argv[-1]).unlink()
+    first = log.read_bytes()
+    code = _run_step(run, log, environment)
+    note = "".join(f"  {line}\n" for line in starved)
+    said = f"\nsemgrep found nothing and the machine stopped it, so it ran again:\n{note}\n"
+    log.write_bytes(first + said.encode("utf-8") + log.read_bytes())
+    return code
+
+
 def _scan(run: Run, log: Path, environment: Mapping[str, str]) -> int:
     from tests import CALLER_LOCAL_APP_DATA
 
     def execute(name: str, argv: tuple[str, ...], cwd: Path, env: dict[str, str]) -> int:
-        return _run_step(Run(name, list(argv), cwd), log, env)
+        return run_scan(Run(name, list(argv), cwd), log, env)
 
     temporary = {"LOCALAPPDATA": CALLER_LOCAL_APP_DATA} if CALLER_LOCAL_APP_DATA else environment
     return release.scan_with_report(tuple(run.argv), dict(environment), execute, run.cwd, temporary)

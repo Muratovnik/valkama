@@ -217,6 +217,14 @@ Measured with semgrep 1.187.0: a `subprocess.call(cmd, shell=True)` probe under
 `server/` was reported while untracked, and one under `server/__pycache__/` was
 not.
 
+A scan that found nothing and ended in errors of a busy machine alone, a rule's
+`Timeout` or `Permission denied` on semgrep's own temporary file, runs once more by
+itself in `gates` and in a recorded release check, and the second outcome stands.
+Any other error fails the step at once. Exit code 3 with `Syntax error …
+was unexpected` at a `type X = …` line can come from another line: semgrep 1.190.0
+falls back to a parser without `type` when a `with` in the same file holds
+`A if C else B as name`. Put that expression into a variable before the `with`.
+
 `python tests/worktree.py add` and `link` share the main checkout's `.venv` and
 `.venv-semgrep` independently when their respective requirements files match
 byte for byte. They leave existing environments alone. Never install through

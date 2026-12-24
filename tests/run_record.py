@@ -843,7 +843,8 @@ def _recorded_check(
             logical = root / cwd.name
         started = now("microseconds")
         with unit_environment.observe(argv, cwd, env) as evidence:
-            code = isolated._run_step(isolated.Run(name, list(argv), cwd), log, env)
+            runs = isolated.run_scan if name == "semgrep" else isolated._run_step
+            code = runs(isolated.Run(name, list(argv), cwd), log, env)
         # The unique destination of a temporary diagnostic is not a scan input.
         inputs = argv[:-2] if name == "semgrep" and argv[-2] == "--json-output" else argv
         entry = step(name, inputs, logical, log, code)

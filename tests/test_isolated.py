@@ -29,7 +29,7 @@ import threading
 import tomllib
 import unittest
 import urllib.parse
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from unittest import mock
 
@@ -412,6 +412,78 @@ class GateTests(Workspace):
         self.assertIn("exit=2  Scan completed successfully", said)
         [path] = (self.root / ".private/checks").glob("*.json")
         self.assertEqual([{"type": "Timeout"}], json.loads(path.read_bytes())["errors"])
+
+    def scans(self, *reports: Mapping[str, object]) -> tuple[int, str, int]:
+        """The step's verdict, its log and how often it ran, each scan ending as `reports` say."""
+
+        shutil.rmtree(self.out, ignore_errors=True)
+        given = self.root / "reports.json"
+        given.write_text(json.dumps(reports), encoding="utf-8")
+        count = self.root / "count"
+        count.write_text("", encoding="utf-8")
+        run = self.run_python(
+            "semgrep",
+            "import json, sys\n"
+            "from pathlib import Path\n"
+            f"count = Path({str(count)!r})\n"
+            "at = len(count.read_text())\n"
+            "count.write_text('x' * (at + 1))\n"
+            f"said = json.loads(Path({str(given)!r}).read_text(encoding='utf-8'))[at]\n"
+            "report = Path(sys.argv[sys.argv.index('--json-output') + 1])\n"
+            "own = json.dumps(str(report.parent))[1:-1]\n"
+            "print('scan', at)\n"
+            "if not said: sys.exit(2)\n"
+            "for error in said['errors']:\n"
+            "    error['message'] = error.get('message', '').replace('OWN', own)\n"
+            "report.write_text(json.dumps(said), encoding='utf-8')\n"
+            "sys.exit(2 if said['errors'] else 1 if said['results'] else 0)",
+        )
+        with mock.patch.object(isolated.release, "ROOT", self.root):
+            code, _said = quietly(isolated.run_gates, [run], self.out, os.environ)
+        log = (self.out / isolated.LOGS / "semgrep.log").read_text(encoding="utf-8")
+        return code, log, len(count.read_text(encoding="utf-8"))
+
+    def test_a_scan_only_the_busy_machine_stopped_runs_once_more(self) -> None:
+        timeout = {"type": "Timeout", "message": "Timeout when running a-rule on server/app.py"}
+        held = {
+            "type": "Other syntax error",
+            "message": 'at line server/app.py:1: Sys_error("OWN/core-1.mvar-pattern:'
+            ' Permission denied")',
+        }
+        starved = {"errors": [timeout, held], "results": []}
+        clean: dict[str, object] = {"errors": [], "results": []}
+        found = {"errors": [], "results": [{"check_id": "a-rule"}]}
+
+        code, log, ran = self.scans(starved, clean)
+        self.assertEqual((0, 2), (code, ran), log)
+        self.assertRegex(log, r"(?s)scan 0.*Timeout: .*a-rule.*Permission denied.*scan 1")
+        # The second scan's outcome stands: what it finds, the same errors, or its death.
+        for second in (found, starved, {}):
+            with self.subTest(second=second):
+                code, log, ran = self.scans(starved, second, clean)
+                self.assertEqual((1, 2), (code, ran), log)
+
+    def test_a_scan_with_a_failure_of_its_own_is_not_repeated(self) -> None:
+        timeout = {"type": "Timeout", "message": "Timeout when running a-rule on server/app.py"}
+        syntax = {"type": "Syntax error", "message": "Syntax error at line server/app.py:3"}
+        foreign = {
+            "type": "Other syntax error",
+            "message": 'Sys_error("C:/work/server/app.py: Permission denied")',
+        }
+        clean: dict[str, object] = {"errors": [], "results": []}
+        for name, first in {
+            "a finding": {"errors": [], "results": [{"check_id": "a-rule"}]},
+            "a finding beside a timeout": {
+                "errors": [timeout],
+                "results": [{"check_id": "a-rule"}],
+            },
+            "a syntax error beside a timeout": {"errors": [timeout, syntax], "results": []},
+            "a source file it may not read": {"errors": [foreign], "results": []},
+            "no report": {},
+        }.items():
+            with self.subTest(name):
+                code, log, ran = self.scans(first, clean)
+                self.assertEqual((1, 1), (code, ran), log)
 
     def test_a_failed_step_decides_the_result_whatever_ran_after_it(self) -> None:
         runs = [
