@@ -2054,11 +2054,14 @@ line per item in the order the items were first written:
 - the title on one line, cut to 80 characters with `…`, with its Markdown shown as
   written;
 - a dash and what was done, each thing a phrase that names the act, in this order
-  and joined by commas: `created`; `claimed`; `moved to` the state the item is in
-  now, when one of the calls moved it; `steps changed`, for a new list of steps;
+  and joined by commas: `created`; `split off another item`; `claimed`; `moved to` the state the item is in
+  now, when one of the calls moved it; `turned into another kind`;
+  `steps changed`, for a new list of steps; `steps removed or reworded:`,
   `steps ticked:` and `steps reopened:` with how many; `comment added`;
-  `question put to the owner`; `summary written`, for a
-  summary or a report; `links changed`; `labels changed`. The steps, links and
+  `question put to the owner`; `question answered`; `summary written`, for a
+  summary or a report; `links changed`; `labels changed`. An item with none of these
+  says what usually goes with them: `accepted`, `step claimed`, `hold released`,
+  `commits changed`, `question withdrawn`, `watch set`, `seen in triage`. The steps, links and
   labels an item is created with add nothing to `created`, and the move a claim
   makes by starting an item adds nothing to `claimed`. Only the calls made for
   the item count: a link another item's call ends here adds nothing. An item

@@ -23,7 +23,9 @@ row another item's call left on it, such as the other end of that item's link, a
 nothing. It is said in whole phrases, a verb with what it acted on: a bare "comment"
 or "steps" leaves the reader asking what happened to it. The steps, links and labels
 an item is created with are part of "created", and the move a claim makes by
-starting an item is part of "claimed". A call that left no such row, one that only
+starting an item is part of "claimed". What goes with another act, such as the hold a
+close releases or the acceptance a move brings, is said only of an item with nothing else
+to say (`_ALONE`). A call that left no such row, one that only
 edited fields or attached refs, still says the item changed. A deleted
 item is left out, and so is one whose row cannot be read; nothing is guessed. A
 number is a link only where a mention of it would be: while the project registry
@@ -54,17 +56,26 @@ MOST_LINES = 12
 #: What was done, in the order the phrases stand on a line.
 _ORDER = (
     "created",
+    "split_from",
     "claimed",
     "moved",
+    "converted",
     "steps_changed",
+    "steps_removed",
     "steps_ticked",
     "steps_reopened",
     "comment",
     "question",
+    "answer",
     "summary",
     "links",
     "labels",
 )
+#: What is said only of an item none of `_ORDER` was done to, in this order.
+_ALONE = ("accepted", "step_claimed", "released", "commits", "withdrawn", "watch", "triage_seen")
+#: No phrase for `returned`, which only Valkama itself writes, `action_dropped`, which goes
+#: with a move or a withdrawn question, and `split_off`, which the call that made the part
+#: left on another item.
 _DONE_BY_ACTION = {
     "created": "created",
     "claimed": "claimed",
@@ -78,9 +89,22 @@ _DONE_BY_ACTION = {
     "linked": "links",
     "unlinked": "links",
     "labels_changed": "labels",
+    "converted": "converted",
+    "split_from": "split_from",
+    "checklist_removed": "steps_removed",
+    "request_answered": "answer",
+    "accepted": "accepted",
+    "checklist_claimed": "step_claimed",
+    "checklist_taken_over": "step_claimed",
+    "released": "released",
+    "commit_attached": "commits",
+    "commit_detached": "commits",
+    "request_expired": "withdrawn",
+    "watch_set": "watch",
+    "triage_seen": "triage_seen",
 }
 #: What the call that creates an item writes along with it: "created" covers these.
-_WITH_CREATION = frozenset({"steps_changed", "links", "labels"})
+_WITH_CREATION = frozenset({"steps_changed", "steps_removed", "links", "labels"})
 #: `{state}` is the state the item is in now, `{count}` how many rows said so; the
 #: counted phrases keep the number after a colon, which needs no plural form.
 _WORDS = {
@@ -96,6 +120,17 @@ _WORDS = {
         "summary": "записан итог",
         "links": "изменены связи",
         "labels": "изменены метки",
+        "converted": "превращена в другой вид",
+        "split_from": "отделена от другой задачи",
+        "steps_removed": "убрано или переписано шагов: {count}",
+        "answer": "дан ответ на вопрос",
+        "accepted": "принята",
+        "step_claimed": "взят шаг",
+        "released": "снят захват",
+        "commits": "изменены коммиты",
+        "withdrawn": "снят вопрос",
+        "watch": "поставлено ожидание",
+        "triage_seen": "просмотрена при разборе",
         "changed": "изменена",
         "caption": "Записи в Valkama",
         "rest": "и ещё {count} {items}",
@@ -112,6 +147,17 @@ _WORDS = {
         "summary": "summary written",
         "links": "links changed",
         "labels": "labels changed",
+        "converted": "turned into another kind",
+        "split_from": "split off another item",
+        "steps_removed": "steps removed or reworded: {count}",
+        "answer": "question answered",
+        "accepted": "accepted",
+        "step_claimed": "step claimed",
+        "released": "hold released",
+        "commits": "commits changed",
+        "withdrawn": "question withdrawn",
+        "watch": "watch set",
+        "triage_seen": "seen in triage",
         "changed": "changed",
         "caption": "Written to Valkama",
         "rest": "and {count} more {items}",
@@ -300,11 +346,12 @@ def _render(items: list[_Item], language: str, linkable: Callable[[set[str]], se
     lines = ["---", f"*{words['caption']}*", ""]
     for item in named:
         state = literal(item.state)
-        said = [
-            words[done].format(state=state, count=item.done[done])
-            for done in _ORDER
-            if done in item.done
-        ] or [words["changed"]]
+        done = [one for one in _ORDER if one in item.done] or [
+            one for one in _ALONE if one in item.done
+        ]
+        said = [words[one].format(state=state, count=item.done[one]) for one in done] or [
+            words["changed"]
+        ]
         number = item.reference
         if number in linked:
             number = f"[{number}]({work_item_url(number)})"
