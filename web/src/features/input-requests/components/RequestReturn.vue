@@ -18,8 +18,8 @@ import { useI18n } from 'vue-i18n'
 import RequestButtons from '@/features/input-requests/components/RequestButtons.vue'
 import RequestNote from '@/features/input-requests/components/RequestNote.vue'
 
-import ReviewNoteBundle from '@/entities/work-item/components/ReviewNoteBundle.vue'
-import { noteKey, notesFit, notesFor, removeNote } from '@/entities/work-item/utils/reviewNotes.ts'
+import ReviewNoteDrafts from '@/entities/work-item/components/ReviewNoteDrafts.vue'
+import { noteKey, notesFit, notesFor } from '@/entities/work-item/utils/reviewNotes.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
@@ -66,7 +66,8 @@ const reasonRef = computed(() => (reason.value ? reasonId : undefined))
 function send() {
   if (!props.busy && !pressDisabled.value) emit('send')
 }
-defineExpose({ takeFocus: () => field.value?.takeFocus() })
+const takeFocus = () => field.value?.takeFocus()
+defineExpose({ takeFocus })
 </script>
 
 <template>
@@ -89,18 +90,12 @@ defineExpose({ takeFocus: () => field.value?.takeFocus() })
       @submit="send"
       @update:model-value="emit('update:value', $event)"
     />
-    <section
-      v-if="notes.length"
-      class="request-return-notes"
-    >
-      <p class="request-return-line">{{ t('reviewLines.drafts', { n: notes.length }) }}</p>
-      <ReviewNoteBundle
-        :rows="notes"
-        :target="entry.target"
-        :draft="!fieldDisabled"
-        @remove="removeNote(key, $event)"
-      />
-    </section>
+    <ReviewNoteDrafts
+      :of="key"
+      :target="entry.target"
+      :disabled="fieldDisabled"
+      @emptied="takeFocus"
+    />
     <div class="request-return-press">
       <RequestButtons :sending="sending">
         <VButton
@@ -143,8 +138,7 @@ defineExpose({ takeFocus: () => field.value?.takeFocus() })
 <style scoped src="@/shared/ui/heldRoom.css"></style>
 
 <style scoped>
-.request-return,
-.request-return-notes {
+.request-return {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);

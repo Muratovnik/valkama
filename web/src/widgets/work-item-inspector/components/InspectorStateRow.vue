@@ -13,6 +13,9 @@
  * left to the person's word from the same menu; while it waits for that word, the row says so and
  * «Start» stands beside the state.
  *
+ * A return from review shows the notes on lines that wait and sends them with its reason, as the
+ * review's own answer does; either of the two says what to fix.
+ *
  * Completing a task with conditions still open is sent without that question: the server
  * refuses it at this revision, and the refusal says why and leads to the conditions. The
  * question used to ask for a confirmation of a close that could not happen.
@@ -27,17 +30,21 @@
 import { computed, nextTick, shallowRef, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useDraftSpace } from '@/widgets/work-item-inspector/utils/tabDraft.ts'
 import { injectInspectorClosing } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
 import type { ClosingAction } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
 import type { FactChange } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 import { putOffWords } from '@/widgets/work-item-inspector/utils/workEventWords.ts'
 
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
+import ReviewNoteDrafts from '@/entities/work-item/components/ReviewNoteDrafts.vue'
 import { useFacetChoices } from '@/entities/work-item/composables/useFacetChoices.ts'
 import type { FacetChoiceOption } from '@/entities/work-item/composables/useFacetChoices.ts'
+import { noteKey, notesFit, notesFor, withNotes } from '@/entities/work-item/utils/reviewNotes.ts'
 import { stateMovePrompt } from '@/entities/work-item/utils/stateMovePrompt.ts'
 
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
+import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
 import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
 import { useStandingName, useStateName } from '@/shared/lib/useStateName.ts'
@@ -58,6 +65,8 @@ const props = defineProps<{
   spaceReading: boolean
   workflow: PlanningWorkflow | null
   writable: boolean
+  /** Where the item lies, for reading what a note on lines points at. */
+  target?: PlanningTarget
 }>()
 
 const emit = defineEmits<{ fact: [change: FactChange]; question: [] }>()
@@ -165,21 +174,49 @@ type MoveField = 'complete' | 'to_check' | 'to_fix' | 'reason'
 const prompt = shallowRef<{ field: MoveField; key: string; name: string; revision: number } | null>(
   null,
 )
+/** The notes on lines written over this review, which only a return to work carries. */
+const draftSpace = useDraftSpace()
+const notesOf = computed(() => noteKey(draftSpace(), props.item.work_item_id))
+const notes = computed(() =>
+  props.item.state?.category === 'review' ? notesFor(notesOf.value) : [],
+)
+const returns = computed(() => prompt.value?.field === 'to_fix')
+/** The notes say what to fix, so the field may stay empty. */
+const notesSay = computed(() => returns.value && notes.value.length > 0)
+/** The words and the notes were too long to go together, until a note is taken off. */
+const tooLong = shallowRef(false)
+const tooLongReason = computed(() => (tooLong.value ? t('reviewLines.full') : ''))
+watch(notes, () => {
+  tooLong.value = false
+})
 const choice = useTemplateRef<{ focusTrigger: () => void }>('choice')
 
 function dismissPrompt() {
   prompt.value = null
+  tooLong.value = false
+}
+
+function focusState() {
+  void nextTick(() => choice.value?.focusTrigger?.())
 }
 
 function cancelPrompt() {
   if (props.busy) return
   dismissPrompt()
-  void nextTick(() => choice.value?.focusTrigger?.())
+  focusState()
 }
 
+const reasonStrip = useTemplateRef<{ takeFocus: () => void }>('reasonStrip')
+const focusReason = () => reasonStrip.value?.takeFocus()
+const row = useTemplateRef<HTMLElement>('row')
 watch(
   [() => props.item.work_item_id, () => props.item.state?.state_id, () => props.writable],
-  dismissPrompt,
+  ([item], [before]) => {
+    // The move is made and the prompt goes: the focus it held stays on this card's state.
+    const held = row.value?.querySelector('.state-move-prompt')?.contains(document.activeElement)
+    dismissPrompt()
+    if (held && item === before) focusState()
+  },
 )
 
 function submitPrompt(text = '') {
@@ -190,8 +227,12 @@ function submitPrompt(text = '') {
     cancelPrompt()
     emit('fact', move)
   } else if (target.field === 'to_check') emit('fact', { ...move, to_check: text })
-  // What to fix is the reason of the move that returns the work.
-  else emit('fact', { ...move, reason: text })
+  else if (!notesSay.value) emit('fact', { ...move, reason: text })
+  // What to fix is the reason of the move that returns the work, and the notes go with it.
+  else if (notesFit(text, notes.value)) {
+    const sent = { of: notesOf.value, rows: notes.value }
+    emit('fact', { ...move, reason: withNotes(text, sent.rows), sent })
+  } else tooLong.value = true
 }
 
 /** Absent rather than false while nothing is out: the button then takes a press. */
@@ -265,6 +306,7 @@ defineExpose({ requestMove })
 
 <template>
   <div
+    ref="row"
     class="card-row card-facts"
     data-fact="state"
   >
@@ -388,17 +430,28 @@ defineExpose({ requestMove })
     />
     <ReasonStrip
       v-else-if="prompt"
+      ref="reasonStrip"
       :key="prompt.key"
       class="state-move-prompt"
       :label="t(`workItem.stateMove.${prompt.field}.label`)"
       :message="t('workItem.stateMove.question', { state: prompt.name })"
       :missing="t(`workItem.stateMove.${prompt.field}.missing`)"
       :busy="busy"
+      :said="notesSay"
+      :failure="tooLongReason"
       :confirm-label="t('workItem.stateMove.submit')"
       :cancel-label="t('workItem.cancel')"
       @confirm="submitPrompt"
       @cancel="cancelPrompt"
-    />
+    >
+      <ReviewNoteDrafts
+        v-if="returns"
+        :of="notesOf"
+        :target="target"
+        :disabled="busy"
+        @emptied="focusReason"
+      />
+    </ReasonStrip>
   </div>
 </template>
 

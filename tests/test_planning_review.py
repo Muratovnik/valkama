@@ -549,6 +549,39 @@ class LeavingReviewTests(ReviewHarness):
         self.assertEqual("review", self.state())
         self.assertEqual("pending", self.request(asked)["status"])
 
+    def test_a_person_moving_the_work_back_sends_the_remarks_on_lines(self) -> None:
+        remark = {
+            "project": "demo",
+            "commit": "a" * 40,
+            "base": "",
+            "path": "parser.py",
+            "side": "new",
+            "start": 2,
+            "end": 2,
+            "comment": "Name the case",
+        }
+        block = "~~~valkama-review-v1\n" + json.dumps([remark]) + "\n~~~"
+        for words in ("The third case fails", ""):
+            with self.subTest(words=words):
+                self.ref = self.done_at_work(f"Back with remarks {words}")
+                asked = self.to_review()
+                note = f"{words}\n\n{block}" if words else block
+                self.write(PERSON, TRANSITION, {"id": self.ref, "state": "ready", "reason": note})
+                self.assertEqual(note, self.request(asked)["note"], "the answer keeps them whole")
+                self.assertEqual(
+                    f"ready: {words}" if words else "ready", self.last_move()[0], "words alone"
+                )
+                returned = self.card(A)["returned_from_review"]
+                self.assertEqual((words, 1), (returned["reason"], returned["line_remarks"]))
+
+        self.ref = self.done_at_work("Not a return")
+        asked = self.to_review()
+        body = {"id": self.ref, "state": "blocked", "reason": f"The vendor is down\n\n{block}"}
+        status, error = self.refused(PERSON, TRANSITION, body)
+        self.assertEqual(400, status)
+        self.assertIn("remarks on lines", error["message"])
+        self.assertEqual(("review", "pending"), (self.state(), self.request(asked)["status"]))
+
     def test_a_refused_move_back_leaves_the_question_waiting(self) -> None:
         asked = self.to_review()
         stale = {"id": self.ref, "state": "ready", "reason": "Fix it", "expected_revision": 1}
