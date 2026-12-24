@@ -19,7 +19,6 @@ Every id, time and share is invented. A time is seconds after `usage_fixtures.ST
 from __future__ import annotations
 
 import datetime as dt
-import re
 import sqlite3
 import threading
 import time
@@ -612,9 +611,33 @@ class MessageTests(unittest.TestCase):
     def test_generic_content_leaves_the_account_out(self) -> None:
         self.assertNotIn("Team account", self.week({**EN, "content": "generic"})["xml"])
 
-    def test_the_toast_opens_nothing_and_leaves_at_the_reset(self) -> None:
+    def test_a_click_opens_analytics_at_the_window(self) -> None:
+        cases = (
+            (self.week(EN), "quota_week"),
+            (self.week(EN, window="week_model", model="Opus"), "quota_week"),
+            (
+                messages.quota(
+                    "exhausted",
+                    tag="quota-2",
+                    window="five_hour",
+                    percent=100,
+                    resets_at=self.NOW,
+                    sample_at=self.NOW,
+                    now=self.NOW,
+                    settings=EN,
+                ),
+                "quota_five_hour",
+            ),
+        )
+        for message, section in cases:
+            with self.subTest(section=section):
+                self.assertIn(
+                    f'<toast launch="valkama://open/{section}" activationType="protocol">',
+                    message["xml"],
+                )
+
+    def test_the_toast_leaves_at_the_reset(self) -> None:
         message = self.week(EN)
-        self.assertIsNone(re.search(r"\blaunch=", message["xml"]))
         self.assertEqual("2030-03-08T09:00:00Z", message["expires_at"])
         self.assertEqual(("quota-1", messages.GROUP), (message["tag"], message["group"]))
 

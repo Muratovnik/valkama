@@ -2209,6 +2209,7 @@ The app accepts these addresses from a page or any other caller.
 | `valkama://open/<REFERENCE>?reveal=question&request_id=<uuid>` | a notification opens the card at the question it names |
 | `valkama://open/<REFERENCE>?reveal=question` | an older link opens the card at the newest pending question |
 | `valkama://open/questions` | opens the panel of open questions |
+| `valkama://open/quota_five_hour`, `valkama://open/quota_week` | a quota notification opens Analytics at the section of the window it warns about |
 
 Anything else is refused: another host, an extra path, any other query, a fragment, a percent
 escape, a lower-case reference, or a command line holding a second address. The process
