@@ -90,8 +90,7 @@ const readings = [
     width: 390,
     memory: 'Память',
     relations: 'Связи',
-    lane: 'Показать только ветку MAIN-264',
-    selected: 'Ветка MAIN-264: показать все ветки',
+    discoveries: 'С находками',
     query: 'Искать в знаниях',
     attached: 'Прикреплено',
     matches: 'Найденные документы проекта 1',
@@ -104,8 +103,7 @@ const readings = [
     width: 1440,
     memory: 'Memory',
     relations: 'Relations',
-    lane: 'Show only lane MAIN-264',
-    selected: 'Lane MAIN-264: show every lane',
+    discoveries: 'With discoveries',
     query: 'Search knowledge',
     attached: 'Attached',
     matches: 'Matching project documents 1',
@@ -119,7 +117,7 @@ for (const words of readings) {
   test.describe(`sources at ${words.width}px`, () => {
     test.use({ locale: words.locale })
 
-    test('a branch and a matching attachment survive a visit to the same evidence', async ({
+    test('the scope chosen and a matching attachment survive a visit to the same evidence', async ({
       page,
     }) => {
       await page.setViewportSize({ width: words.width, height: 900 })
@@ -159,10 +157,7 @@ for (const words of readings) {
       const heading = (name: string) => page.getByRole('heading', { name, exact: true })
       await tab(words.relations)
       await withDiscoveries(page)
-      await expect(page.getByRole('slider')).toHaveCount(2)
-      await page.getByRole('button', { name: words.lane }).click()
-      const selected = page.getByRole('button', { name: words.selected })
-      await expect(selected).toBeVisible()
+      const selected = page.getByRole('radio', { name: words.discoveries, exact: true })
       await tab(words.memory)
       await expect(heading(words.sources)).toBeVisible()
       const query = page.getByRole('textbox', { name: words.query })
@@ -180,7 +175,7 @@ for (const words of readings) {
       await expect(query).toHaveValue('ratchet')
       await expect(heading(words.matches)).toBeVisible()
       await tab(words.relations)
-      await expect(selected).toBeVisible()
+      await expect(selected).toBeChecked()
     })
   })
 }

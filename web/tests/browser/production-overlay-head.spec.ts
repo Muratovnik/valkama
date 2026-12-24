@@ -48,7 +48,10 @@ const headParts = (head: Locator) =>
     return {
       inner,
       title: box(node.querySelector('.overlay-header-name')),
-      actions: [...node.querySelectorAll('.overlay-header-actions > *')].map((each) => box(each)),
+      // The bar over a selection waits in the head too, and takes no room until words are selected.
+      actions: [...node.querySelectorAll('.overlay-header-actions > :not([popover])')].map((each) =>
+        box(each),
+      ),
     }
   })
 
@@ -94,7 +97,7 @@ test('beside a card the title and the path keep the row, and the actions stand u
   await expect(pane).toHaveCSS('width', '484px')
   const parts = await headParts(pane.locator('.overlay-header'))
   const [first] = parts.actions
-  expect(parts.actions).toHaveLength(3)
+  expect(parts.actions).toHaveLength(4)
   expect(first?.top).toBeGreaterThanOrEqual(parts.title.bottom)
   expect(parts.title.width).toBeCloseTo(parts.inner, 0)
   const path = pane.getByRole('button', { name: `Copy the path ${NAMED_PATH}` })
@@ -180,7 +183,7 @@ test('a document head stands Back and its actions on its title line', async ({ p
   const { line, controls } = await rowAxes(pane.locator('.overlay-header'))
   const names = controls.map(({ name }) => name)
   expect(names[0]).toBe('Back to docs/plan.md')
-  expect(names).toHaveLength(4)
+  expect(names).toHaveLength(5)
   expect(names.at(-1)).toBe('Open in a new window')
   for (const control of controls) expect(control.middle).toBeCloseTo(line, 0)
 })

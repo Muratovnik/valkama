@@ -49,9 +49,9 @@ test.describe('from a card', () => {
     expect(room?.end).toBeGreaterThanOrEqual(20)
     await shot(page, 'workspace-1600-en')
 
-    // Refresh holds no place of its own to lose; the walk to it is the keyboard spec's.
+    // The button before it holds no place of its own to lose; the walk to it is the keyboard spec's.
     const editor = viewer.getByRole('button', { name: EDITOR, exact: true })
-    await viewer.getByRole('button', { name: 'Refresh' }).focus()
+    await viewer.getByRole('button', { name: 'Leave a remark' }).focus()
     await page.keyboard.press('Tab')
     await expect(editor).toBeFocused()
     await expect(editor).toHaveAttribute(
@@ -217,7 +217,7 @@ test.describe('in a forced palette', () => {
     // A 20 px glyph drawn in the palette's text colour, and nothing over its edge.
     expect(resting).toBeGreaterThan(40)
 
-    await viewer.getByRole('button', { name: 'Refresh' }).focus()
+    await viewer.getByRole('button', { name: 'Leave a remark' }).focus()
     await page.keyboard.press('Tab')
     await expect(editor).toBeFocused()
     const ringed = await inked(page, await page.screenshot({ clip }))
