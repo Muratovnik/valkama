@@ -25,13 +25,13 @@ export interface ActivityEntry {
   titleKey: string
   action?: string
   eventId?: number
+  /** On an action of a chosen option, what it was and how it ended. */
+  option?: OptionActionEvent
   /** The participation point an agent's own decision marked the event with; absent on any other. */
   point?: DecisionPoint
   reference?: Ref
   /** On a watch's event, the words of the watch its line names. */
   watch?: WatchEvent
-  /** On an action of a chosen option, what it was and how it ended. */
-  option?: OptionActionEvent
 }
 
 const REF_TITLE_KEYS: Record<Ref['kind'], string> = {

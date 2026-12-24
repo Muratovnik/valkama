@@ -14,6 +14,7 @@ import TranscriptConversation from '@/features/session-open/TranscriptConversati
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import RichText from '@/shared/ui/RichText.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -108,11 +109,16 @@ defineExpose({ focusList, open })
           :size="16"
         />
       </VButton>
+      <!-- Its words are the text's own, which this rule cannot see into. -->
+      <!-- eslint-disable-next-line vuejs-accessibility/heading-has-content -->
       <h3
         v-tooltip.clipped="title"
         class="agents-title one-line"
       >
-        {{ title }}
+        <RichText
+          :source="title"
+          inline
+        />
       </h3>
       <VMenu
         v-if="jumps.length"

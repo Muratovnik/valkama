@@ -93,7 +93,7 @@ const SHEET = '[role="dialog"]'
 const rowsIn = (within: ParentNode) => [
   ...within.querySelectorAll<HTMLElement>('[data-nav-conversation]'),
 ]
-const nameOf = (row: Element) => row.querySelector('.row-name')?.textContent?.trim() ?? ''
+const nameOf = (row: Element) => row.querySelector('[data-part="name"]')?.textContent?.trim() ?? ''
 const sheet = () => document.querySelector<HTMLElement>(SHEET)
 const list = () => sheet() ?? document.querySelector('[data-nav-conversations]') ?? document.body
 
@@ -103,18 +103,18 @@ export const drawn = () => rowsIn(list()).map((row) => nameOf(row))
 /** A conversation's row by its name, with what a reader finds in it. */
 export function row(name: string) {
   const found = rowsIn(list()).find((each) => nameOf(each) === name)
-  const link = found?.querySelector<HTMLElement>('.row-name')
+  const link = found?.querySelector<HTMLElement>('[data-part="name"]')
   if (!found || !link) throw new Error(`no conversation ${name}`)
   return {
     element: found,
     link,
     /** The facts of the line under the name, as they read. */
-    line: [...(found.querySelector('.row-line')?.children ?? [])]
+    line: [...(found.querySelector('[data-part="line"]')?.children ?? [])]
       .map((fact) => fact.textContent?.trim())
       .filter(Boolean),
     menu: found.querySelector<HTMLElement>('[aria-haspopup="menu"]'),
     sign: found.querySelector('.session-sign'),
-    task: found.querySelector<HTMLAnchorElement>('a.row-task'),
+    task: found.querySelector<HTMLAnchorElement>('a[data-part="task"]'),
   }
 }
 

@@ -49,13 +49,13 @@ import { actor, callField, holderField, serverText, workLabel } from '@/shared/a
 import { enumField, ID, invalid, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 import { verificationSchema } from '@/shared/api/workItemVerification.ts'
 export { WORK_ITEM_REFERENCE } from '@/shared/api/contract.ts'
-export { LINK_KINDS } from '@/shared/api/planningRecordRules.ts'
 export {
   deliverySchema,
   type NoticeReceipt,
   summarySchema,
   toldSchema,
 } from '@/shared/api/planningCommentModel.ts'
+export { LINK_KINDS } from '@/shared/api/planningRecordRules.ts'
 
 export const PLANNING_READ_MODEL = 'valkama-planning-read-model' as const
 

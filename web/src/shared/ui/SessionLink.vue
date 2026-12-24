@@ -112,9 +112,10 @@ provideReferenceLinks((reference, parent) => {
 </template>
 
 <style scoped>
+/* The name is in the page's ink; a line that is quiet as a whole gives its own (`--session-ink`). */
 .session-link {
   min-width: 0;
-  color: var(--color-text);
+  color: var(--session-ink, var(--color-text));
   overflow-wrap: anywhere;
 
   &.has-sign {

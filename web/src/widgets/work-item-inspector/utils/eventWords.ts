@@ -53,12 +53,12 @@ interface RecordedEvent {
   detail: string
   action?: string
   author?: string
+  /** On an action of a chosen option, what it was and how it ended. */
+  option?: OptionActionEvent
   /** The conversation that wrote it. */
   session?: string
   /** On a watch's event, the words of the watch its line names. */
   watch?: WatchEvent
-  /** On an action of a chosen option, what it was and how it ended. */
-  option?: OptionActionEvent
 }
 
 /** As much of a thread's first words as a line of history holds. */

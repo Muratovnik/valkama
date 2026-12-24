@@ -37,6 +37,8 @@ const questions = [
   { ...asked, request: { ...asked.request, request_id: '66666666-6666-4666-8666-666666666662' } },
 ]
 
+const cancelledOnly = (key: string) => (key === 'cancelled' ? 'Отменено' : null)
+
 /** The history of a card the server answered with. */
 function eventsOf(answer: unknown) {
   const card = validatePlanningWorkItemPayload(answer)
@@ -320,8 +322,9 @@ describe('a work event in the history', () => {
   it('says each action of a chosen option by the write it was, and why one was not made', () => {
     const { t } = createI18n({ legacy: false, locale: 'ru', messages, pluralRules }).global
     const shown = eventsOf(optionActions).filter((event) => event.action === 'option_action')
-    const nameState = (key: string) => (key === 'cancelled' ? 'Отменено' : null)
-    expect(shown.map((event) => eventWords(event, { comments: [], t, nameState }))).toEqual([
+    expect(
+      shown.map((event) => eventWords(event, { comments: [], t, nameState: cancelledOnly })),
+    ).toEqual([
       'Закрыть MAIN-42 «Docs of the old route» в состоянии «Отменено» с итогом: The route is gone.',
       'Отметить «The route answers 410» в MAIN-41 «Export of the old route» · Не сделано: уже неприменимо — the step of MAIN-41 was ticked since',
       'Связать MAIN-41 «Export of the old route»: связано с MAIN-42',

@@ -68,9 +68,11 @@ const reason = computed(() =>
 </template>
 
 <style scoped>
-/* Who did it and the check behind it, on one line where the row holds both. */
+/* Who did it and the check behind it, on one line where the row holds both. The name is as quiet
+   as its line: in the page's ink it read louder than the condition, which is muted once done. */
 .step-said {
   --font-disclosure: var(--font-detail);
+  --session-ink: currentcolor;
 
   display: flex;
   flex-wrap: wrap;
