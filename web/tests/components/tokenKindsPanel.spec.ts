@@ -53,7 +53,7 @@ describe('the panel of the tokens by kind', () => {
     expect(rows(panel)).toEqual([
       ['Input', '3M', '1M', '↑ 200%'],
       ['Output', '1.8M', '600K', '↑ 200%'],
-      ['Cache write, 5 min', '1.2M', '400K', '↑ 200%'],
+      ['Cache write for 5 min', '1.2M', '400K', '↑ 200%'],
       ['Total', '6M', ''],
       ['Cache read', '60M', '20M', '↑ 200%'],
       ['Reasoning', '600K', '200K', '↑ 200%'],
@@ -111,7 +111,7 @@ describe('the panel of the tokens by kind', () => {
     expect(rows(panel).map((row) => row[0])).toEqual([
       'Вход',
       'Выход',
-      'Запись в кэш, 5 мин',
+      'Запись в кэш на 5 мин',
       'Итого',
       'Чтение кэша',
       'Рассуждения',
@@ -134,7 +134,7 @@ describe('the ring of the tokens by kind', () => {
       ['output', '4'],
       ['cache_write_5m', '2'],
     ])
-    expect(seriesNames(ring)).toEqual(['Input', 'Output', 'Cache write, 5 min'])
+    expect(seriesNames(ring)).toEqual(['Input', 'Output', 'Cache write for 5 min'])
     // The cache reads and the reasoning are no part of the ring's whole: notes under its legend.
     expect(ring.findAll('.donut-note').map((one) => one.text())).toEqual([
       'Cache read60M',
@@ -164,7 +164,7 @@ describe('the ring of the tokens by kind', () => {
     ).toEqual([
       ['Input', '1'],
       ['Output', '4'],
-      ['Cache write, 5 min', '2'],
+      ['Cache write for 5 min', '2'],
     ])
     // The kinds apart close the bars by name and figure, with no bar and in no share.
     expect(bars.findAll('.ranked-rest .ranked-row').map((row) => row.text())).toEqual([

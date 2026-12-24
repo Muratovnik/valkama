@@ -408,7 +408,7 @@ test.describe('states', () => {
   test('an empty scope says so in words', async ({ page }) => {
     const tracks = await open(page, 'empty')
     await expect(tracks).toHaveAttribute('data-state', 'empty')
-    await expect(tracks).toContainText('Работы в охвате нет')
+    await expect(tracks).toContainText('Работы за это время нет')
     await expect(page.locator('tbody tr[data-id]')).toHaveCount(0)
     await requestedShot(page, 'empty-1280-ru')
   })

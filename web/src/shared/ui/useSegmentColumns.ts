@@ -12,9 +12,6 @@
  * than that, or it would stand on the line, wrap, and stand on it again. New words or a font that
  * arrives put the row back on its one line to be measured afresh.
  *
- * What the row would stand in across another width (`columnsAt`) is read off the same measure, so
- * a host that lays the row out by how its lines fall reads them for the width it would give it,
- * not for the one it gives it now.
  */
 import { nextTick, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
@@ -55,10 +52,8 @@ function measureRow(track: HTMLElement, segments: readonly HTMLElement[]): RowMe
 }
 
 /**
- * The count of columns, or null while the row stands on its one line (`columns`), and the count
- * the row would stand in across a track of another width, null on one line there or before the
- * row is measured (`columnsAt`). `wrap` says whether the row may wrap at all; `words` changes
- * whenever its segments' words do.
+ * The count of columns, or null while the row stands on its one line. `wrap` says whether the row
+ * may wrap at all; `words` changes whenever its segments' words do.
  */
 export function useSegmentColumns(
   track: Readonly<Ref<HTMLElement | null>>,
@@ -66,7 +61,7 @@ export function useSegmentColumns(
   words: () => string,
 ) {
   const columns = shallowRef<number | null>(null)
-  const measured = shallowRef<RowMeasure | null>(null)
+  let measured: RowMeasure | null = null
   /** The room the one line was last seen to wrap in. */
   let wrapsAt = 0
 
@@ -98,26 +93,17 @@ export function useSegmentColumns(
       return
     }
     const room = node.clientWidth - inset(node)
-    if (columns.value === null || !measured.value) {
+    if (columns.value === null || !measured) {
       const top = segments[0]?.offsetTop
       if (segments.every((segment) => segment.offsetTop === top)) return
       wrapsAt = room
-      measured.value = measureRow(node, segments)
+      measured = measureRow(node, segments)
     }
-    columns.value = countIn(measured.value, segments.length, room)
-  }
-
-  /** The columns across a track `width` px wide, its padding included. */
-  function columnsAt(width: number): number | null {
-    const node = track.value
-    const row = measured.value
-    if (!node || !row || !wrap()) return null
-    const count = segmentsOf(node).length
-    return count < 2 ? null : countIn(row, count, width - inset(node))
+    columns.value = countIn(measured, segments.length, room)
   }
 
   async function afresh() {
-    measured.value = null
+    measured = null
     wrapsAt = 0
     columns.value = null
     await nextTick()
@@ -130,5 +116,5 @@ export function useSegmentColumns(
   watch([wrap, words], afresh, { flush: 'post' })
   watch(useFontRevision(), afresh, { flush: 'post' })
 
-  return { columns, columnsAt }
+  return columns
 }

@@ -13,6 +13,7 @@ import SectionScope from '@/pages/analytics/components/SectionScope.vue'
 import TimelineScopeSelect from '@/pages/analytics/components/TimelineScopeSelect.vue'
 import WaitsByWork from '@/pages/analytics/components/WaitsByWork.vue'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
+import { useTimelineScope } from '@/pages/analytics/composables/useTimelineScope.ts'
 import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
 import { momentSpan, timelineDays, timelinePageAddress } from '@/shared/api/analyticsAddress.ts'
@@ -27,7 +28,6 @@ import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import RankedBars from '@/shared/ui/RankedBars.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
-import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
@@ -53,6 +53,14 @@ const filters = computed(() => ({
   ...props.view.filters,
   ...(props.projectId ? { project: [props.projectId] } : {}),
 }))
+const chooser = useTimelineScope({
+  allowAll: true,
+  refreshes: () => props.refreshes,
+  scope: () => ({ projectId: props.projectId ?? null, space: props.space ?? null }),
+  select: (selection) => emit('selection', selection),
+  stateBytes: () => props.stateBytes,
+  view: () => props.view,
+})
 const reading = ref(false)
 const failed = ref(false)
 const noPeriod = ref(false)
@@ -106,19 +114,11 @@ function chooseGroup(value: string) {
   if (group) grouping.value = group
 }
 
-const durationUnit = ref<'compact' | 'seconds'>('compact')
-const durationUnits = computed(() =>
-  (['compact', 'seconds'] as const).map((value) => ({
-    value,
-    label: t(`analytics.waits.durationUnits.${value}`),
-  })),
-)
 const seconds = (value: number) =>
   t('analytics.waits.seconds', { value: n(value, { maximumFractionDigits: 6 }) })
-/** A span in the chosen format; compact, a span under a minute takes two figures: «1.3 s». */
+/** A span; one under a minute takes two figures: «1.3 s». */
 function elapsedWords(value: number | null) {
   if (value === null) return '—'
-  if (durationUnit.value === 'seconds') return seconds(value)
   if (value >= 60) return words.duration(value)
   return t('analytics.waits.seconds', { value: n(value, { maximumSignificantDigits: 2 }) })
 }
@@ -157,8 +157,14 @@ const measuredCount = (group: WaitReport['groups'][number]) =>
   group.holding_measured === group.count
     ? n(group.count)
     : t('analytics.waits.measured', { measured: n(group.holding_measured), total: n(group.count) })
-const exampleLabel = (example: WaitExample) =>
-  `${elapsedWords(example.held)} · ${moment(example.at)}`
+/**
+ * How long an example held and when it began. One that was already on when the period began is
+ * cut at its edge: the edge's own time would read as the wait's beginning, so it is said instead.
+ */
+const exampleLabel = (example: WaitExample, began = moment(example.at)) => {
+  const cut = Date.parse(example.at) <= Date.parse(data.value?.from ?? '')
+  return `${elapsedWords(example.held)} · ${cut ? t('analytics.waits.earlier') : began}`
+}
 const about = computed(() => [t('analytics.waits.about.ended'), t('analytics.waits.about.person')])
 
 /** Give the exact instant a short interval on either side, with a day as a clock-change fallback. */
@@ -181,7 +187,7 @@ function exampleHref(example: WaitExample) {
 /** An example in the table by work, whose rows need the width a year would take. */
 const exampleLink = (example: WaitExample) => ({
   href: exampleHref(example),
-  label: `${elapsedWords(example.held)} · ${d(new Date(example.at), 'day')}`,
+  label: exampleLabel(example, d(new Date(example.at), 'day')),
 })
 </script>
 
@@ -196,10 +202,8 @@ const exampleLink = (example: WaitExample) => ({
     </template>
     <div class="waits-panel">
       <TimelineScopeSelect
-        :view="view"
-        :state-bytes="stateBytes"
+        :scope="chooser"
         allow-all
-        @selection="(selection) => emit('selection', selection)"
       />
       <DataEmptyState
         v-if="noPeriod"
@@ -223,14 +227,7 @@ const exampleLink = (example: WaitExample) => ({
         :title="ranking"
         :titles="rankings"
       >
-        <template #actions="{ size, wrap }">
-          <SegmentedControl
-            v-model="durationUnit"
-            :size="size"
-            :wrap="wrap"
-            :label="t('analytics.waits.durationUnits.label')"
-            :options="durationUnits"
-          />
+        <template #actions>
           <ChoiceSelect
             class="waits-group"
             :model-value="grouping"

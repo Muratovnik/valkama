@@ -511,16 +511,16 @@ defineExpose({
 
 @container (width <= 30rem) {
   .volumes-filter {
-    grid-area: 3 / 1 / 4 / 4;
+    grid-area: 2 / 1 / 3 / 4;
     min-inline-size: 0;
   }
 
   .volumes-chips {
-    grid-area: 4 / 1 / 5 / -1;
+    grid-area: 3 / 1 / 4 / -1;
   }
 
   .volumes-refresh {
-    grid-area: 3 / 4 / 4 / 5;
+    grid-area: 2 / 4 / 3 / 5;
   }
 }
 </style>

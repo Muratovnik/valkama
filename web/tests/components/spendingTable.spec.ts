@@ -170,8 +170,8 @@ describe('the breakdown beside the period before', () => {
       'Change',
       'Input',
       'Cache read',
-      'Cache write, 5 min',
-      'Cache write, 1 h',
+      'Cache write for 5 min',
+      'Cache write for 1 h',
       'Output',
       'Of it reasoning',
     ])

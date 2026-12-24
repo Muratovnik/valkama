@@ -173,12 +173,14 @@ function hourPriceOf(spent: ReturnType<typeof spentOf>) {
   const rate = perHour(props.measure, spent, null)
   if (!rate) return {}
   const said = words.perHour(props.measure, rate)
-  return { aside: { key: 'per-hour', name: said.detail, figure: said.line } }
+  return { aside: { key: 'per-hour', name: said.detail, figure: said.short } }
 }
 
-/** A series' name: its value's, or «Other» for the rest. */
-function seriesName(line: StackLine['line']) {
-  return line ? words.lineLabel(props.by, line) : t('analytics.days.other')
+/** A series' name: its value's, or «Other, 3 more» for the rest, as the rings and bars say it. */
+function seriesName({ folded, line }: StackLine) {
+  return line
+    ? words.lineLabel(props.by, line)
+    : t('analytics.values.other', { count: folded }, folded)
 }
 
 /** A series' name in runs where it holds a task's title. */
@@ -199,7 +201,7 @@ const marks = useLineMarks({
 const series = computed(() =>
   stacked.value.map((one) => ({
     ...one,
-    label: seriesName(one.line),
+    label: seriesName(one),
     ...(one.line ? { labelEnd: words.lineEnd(one.line), labelRuns: seriesRuns(one.line) } : {}),
     ...(one.line ? marks.markOf(one.line) : {}),
   })),

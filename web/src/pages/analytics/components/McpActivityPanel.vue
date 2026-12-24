@@ -18,6 +18,7 @@ import { useMoment } from '@/shared/lib/useMoment.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
+import RankedBars from '@/shared/ui/RankedBars.vue'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 import SessionLink from '@/shared/ui/SessionLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -100,22 +101,29 @@ const state = computed(() => {
     return uiDegraded(true, updated.value, failed.value ? 'mcpActivity.stale' : undefined)
   return uiReady(true)
 })
-// Shared zero and scale across tools. The number beside each bar stays the primary value.
-const peakWrites = computed(() => {
-  let peak = 1
-  for (const tool of data.value?.tools ?? []) peak = Math.max(peak, tool.writes)
-  return peak
-})
-const toolWidth = (count: number) => `${(count / peakWrites.value) * 100}%`
-
-const measures = [
+/** What the records say, and after it, only where there is any, what they leave unsaid. */
+const FIGURES = [
   ['writes', 'writes'],
+  ['sessions', 'sessions'],
+] as const
+const GAPS = [
   ['tunnel_writes', 'tunnel'],
   ['unconfirmed_writes', 'unconfirmed'],
-  ['sessions', 'sessions'],
   ['without_usage', 'missing'],
   ['partial_sessions', 'partialCount'],
 ] as const
+/** The columns of the pairs; one that would say the same on every row does not stand. */
+const columns = computed(() => {
+  const total = data.value?.total
+  const apart = {
+    tunnel: Boolean(total?.tunnel_writes),
+    coverage: Boolean(total && (total.measured_pairs < total.pairs || total.partial_sessions)),
+  }
+  return (['session', 'item', 'client', 'writes', 'tunnel', 'coverage', 'last'] as const).filter(
+    (column) => (column !== 'tunnel' && column !== 'coverage') || apart[column],
+  )
+})
+const shows = (column: 'coverage' | 'tunnel') => columns.value.includes(column)
 const isNumeric = (column: string) => column === 'writes' || column === 'tunnel'
 const stamp = useMoment()
 type ActivityRow = McpActivity['rows'][number]
@@ -129,26 +137,64 @@ function measurement(row: ActivityRow) {
   if (row.partial_sessions) return `${n(row.measured_pairs)} / ${n(row.pairs)}`
   return t(row.measured_pairs ? 'mcpActivity.usage' : 'mcpActivity.noUsage')
 }
-const pairCount = computed(() => {
-  const totals = data.value?.total
-  return totals?.pairs ? `${n(totals.measured_pairs)} / ${n(totals.pairs)}` : '—'
-})
 const reportFigures = computed(() => {
   const report = data.value
   if (!report) return []
+  const { total, tunnel_reads: reads } = report
+  const figure = (key: string, label: string, count: number) => ({
+    key,
+    name: t(`mcpActivity.${label}`),
+    text: n(count),
+  })
   return [
-    ...measures.map(([key, label]) => ({
-      key,
-      name: t(`mcpActivity.${label}`),
-      text: n(report.total[key]),
-    })),
-    { key: 'changed', name: t('mcpActivity.changed'), text: n(report.changed_items) },
-    { key: 'pairs', name: t('mcpActivity.pairs'), text: pairCount.value },
+    ...FIGURES.map(([key, label]) => figure(key, label, total[key])),
+    figure('changed', 'changed', report.changed_items),
+    ...(globalSelection.value && reads ? [figure('reads', 'reads', reads)] : []),
+    ...GAPS.filter(([key]) => total[key] > 0).map(([key, label]) => figure(key, label, total[key])),
+    ...(total.measured_pairs < total.pairs
+      ? [
+          {
+            key: 'pairs',
+            name: t('mcpActivity.pairs'),
+            text: `${n(total.measured_pairs)} / ${n(total.pairs)}`,
+          },
+        ]
+      : []),
   ]
 })
-const readCount = computed(() => {
-  const count = data.value?.tunnel_reads
-  return count ? t('mcpActivity.reads', { count: n(count) }) : t('mcpActivity.noReads')
+/**
+ * What the separate count of reads says in words: the reads themselves where there are no writes
+ * to stand beside as a figure, and what the count lacks. No reads and nothing lost is no news.
+ */
+const readNotes = computed(() => {
+  const report = data.value
+  if (!globalSelection.value || !report || report.tunnel_reads === null) return []
+  const { tunnel_reads: reads, tunnel_missed: missed } = report
+  return [
+    reads && !report.total.writes ? `${t('mcpActivity.reads')}: ${n(reads)}` : '',
+    missed ? t('mcpActivity.gaps', { count: n(missed) }) : '',
+    reads && missed === null ? t('mcpActivity.gapsUnknown') : '',
+  ].filter(Boolean)
+})
+const toolRows = computed(() =>
+  (data.value?.tools ?? []).map(({ tool, writes }) => ({
+    key: tool,
+    label: tool,
+    value: writes,
+    valueText: n(writes),
+  })),
+)
+const about = computed(() => {
+  const total = data.value?.total
+  return [
+    t('mcpActivity.intro'),
+    t('mcpActivity.tunnelNote'),
+    t('mcpActivity.readNote'),
+    t('mcpActivity.periodNote'),
+    ...(total?.first_at && total.last_at
+      ? [t('mcpActivity.bounds', { first: stamp(total.first_at), last: stamp(total.last_at) })]
+      : []),
+  ]
 })
 defineExpose({ choices: computed(() => data.value?.choices) })
 </script>
@@ -156,7 +202,7 @@ defineExpose({ choices: computed(() => data.value?.choices) })
   <PanelLevel
     level="section"
     :title="t('mcpActivity.heading')"
-    :about="[t('mcpActivity.intro'), t('mcpActivity.tunnelNote'), t('mcpActivity.periodNote')]"
+    :about="about"
   >
     <template #beside><SectionScope /></template>
     <p
@@ -195,19 +241,14 @@ defineExpose({ choices: computed(() => data.value?.choices) })
       @retry="reload++"
     >
       <template #default>
-        <div
-          v-if="globalSelection && data && data.tunnel_reads !== null"
-          class="mcp-read-count"
+        <p
+          v-for="note in readNotes"
+          :key="note"
+          class="mcp-explanation"
+          data-note="reads"
         >
-          <p class="mcp-read-total">
-            {{ readCount }}
-          </p>
-          <p v-if="data.tunnel_missed">
-            {{ t('mcpActivity.gaps', { count: n(data.tunnel_missed) }) }}
-          </p>
-          <p v-else-if="data.tunnel_missed === null">{{ t('mcpActivity.gapsUnknown') }}</p>
-          <p class="mcp-explanation">{{ t('mcpActivity.readNote') }}</p>
-        </div>
+          {{ note }}
+        </p>
         <DataEmptyState
           v-if="data?.total.writes === 0"
           :title="t('mcpActivity.empty')"
@@ -222,75 +263,19 @@ defineExpose({ choices: computed(() => data.value?.choices) })
             :figures="reportFigures"
             surface
           />
-          <p
-            v-if="data.total.first_at && data.total.last_at"
-            class="mcp-explanation"
-          >
-            {{
-              t('mcpActivity.bounds', {
-                first: stamp(data.total.first_at),
-                last: stamp(data.total.last_at),
-              })
-            }}
-          </p>
           <PanelLevel
             level="group"
             :title="t('mcpActivity.tools')"
           >
-            <ChartTable
-              :empty="!data.tools.length"
+            <RankedBars
               :label="t('mcpActivity.tools')"
-              :words="{ empty: t('mcpActivity.empty') }"
-            >
-              <thead>
-                <tr>
-                  <th
-                    scope="col"
-                    class="chart-cell chart-heading"
-                  >
-                    {{ t('mcpActivity.tool') }}
-                  </th>
-                  <th
-                    scope="col"
-                    class="chart-cell chart-heading"
-                    data-numeric="true"
-                  >
-                    {{ t('mcpActivity.writes') }}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr
-                  v-for="tool in data.tools"
-                  :key="tool.tool"
-                >
-                  <th
-                    scope="row"
-                    class="chart-cell chart-name mcp-tool"
-                  >
-                    {{ tool.tool }}
-                  </th>
-                  <td
-                    class="chart-cell"
-                    data-numeric="true"
-                  >
-                    <span class="mcp-tool-count">
-                      <span
-                        class="mcp-tool-scale"
-                        aria-hidden="true"
-                      >
-                        <span
-                          class="mcp-tool-bar"
-                          data-part="tool-writes"
-                          :style="{ inlineSize: toolWidth(tool.writes) }"
-                        />
-                      </span>
-                      {{ n(tool.writes) }}
-                    </span>
-                  </td>
-                </tr>
-              </tbody>
-            </ChartTable>
+              :rows="toolRows"
+              :words="{
+                category: t('mcpActivity.tool'),
+                value: t('mcpActivity.writes'),
+                empty: t('mcpActivity.empty'),
+              }"
+            />
           </PanelLevel>
           <PanelLevel
             level="group"
@@ -304,15 +289,7 @@ defineExpose({ choices: computed(() => data.value?.choices) })
               <thead class="mcp-pairs-head">
                 <tr>
                   <th
-                    v-for="col in [
-                      'session',
-                      'item',
-                      'client',
-                      'writes',
-                      'tunnel',
-                      'coverage',
-                      'last',
-                    ]"
+                    v-for="col in columns"
                     :key="col"
                     scope="col"
                     class="chart-cell chart-heading"
@@ -382,6 +359,7 @@ defineExpose({ choices: computed(() => data.value?.choices) })
                     {{ n(row.writes) }}
                   </td>
                   <td
+                    v-if="shows('tunnel')"
                     class="chart-cell mcp-pair-cell"
                     data-activity-field="tunnel"
                     role="cell"
@@ -391,6 +369,7 @@ defineExpose({ choices: computed(() => data.value?.choices) })
                     {{ n(row.tunnel_writes) }}
                   </td>
                   <td
+                    v-if="shows('coverage')"
                     class="chart-cell mcp-pair-cell"
                     data-activity-field="coverage"
                     role="cell"
@@ -430,7 +409,6 @@ defineExpose({ choices: computed(() => data.value?.choices) })
 <style scoped src="@/shared/ui/chartTable.css"></style>
 
 <style scoped>
-.mcp-read-count,
 .mcp-report,
 .mcp-filter-note {
   display: grid;
@@ -496,36 +474,5 @@ defineExpose({ choices: computed(() => data.value?.choices) })
   color: var(--color-text-muted);
   font: var(--font-detail);
   overflow-wrap: anywhere;
-}
-
-.mcp-read-total {
-  margin: 0;
-  color: var(--color-text);
-  font: var(--font-name);
-}
-
-.mcp-tool {
-  overflow-wrap: anywhere;
-}
-
-.mcp-tool-count {
-  display: grid;
-  grid-template-columns: max-content minmax(4ch, 1fr);
-  gap: var(--space-2);
-  align-items: center;
-}
-
-.mcp-tool-scale {
-  display: block;
-  inline-size: clamp(4rem, 18vw, 14rem);
-  background: var(--color-surface-muted);
-  border-radius: var(--radius-control);
-}
-
-.mcp-tool-bar {
-  display: block;
-  block-size: var(--space-2);
-  background: var(--color-series-1);
-  border-radius: var(--radius-control);
 }
 </style>

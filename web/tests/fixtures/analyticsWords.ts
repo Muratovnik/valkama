@@ -82,7 +82,6 @@ export const ANALYTICS_WORDS: Record<string, WordKind> = {
   'analytics.overview.cards.failed': 'value',
   'analytics.overview.cards.empty': 'value',
   'analytics.panel.bars.all': 'label',
-  'analytics.panel.bars.scale': 'value',
   'analytics.panel.multiples': 'label',
   'analytics.panel.split': 'label',
   'analytics.panel.table': 'label',

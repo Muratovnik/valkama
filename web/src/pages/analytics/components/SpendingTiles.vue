@@ -3,13 +3,13 @@
  * The period's three figures — agent time, tokens and the cost estimated at API prices — each
  * with how it moved from the period it is compared with, named by its days. They are also the
  * choice of what the charts below draw: one radio group, each tile a segment, the chosen one
- * pressed, and marked by a check beside its name as well as by its ground. The tokens say what
- * they count — what was processed anew, by kind — and the cache reads they leave apart. The
+ * pressed, and marked by a check beside its name as well as by its ground. A tile says how much,
+ * how it moved and what an hour took, and no more: the kinds of the tokens have a section of
+ * their own, and listed here they stood the row two lines taller over every breakdown. The
  * notes, comparison and hourly rates wrap in their tile so their numbers can be read without
  * hovering. A figure cut short says itself whole over its own place (`clipped`), as every cut text does. Each tile's
  * figure names its measure (`data-measure`), and so tells the tiles apart from any other radio;
- * its change names which way it went (`data-direction`). The kinds included in the token
- * figure (`data-token-kind`) keep their spoken description and a visible label beside each icon.
+ * its change names which way it went (`data-direction`).
  *
  * Beside each figure its measure stands step by step over the period the main chart draws — its
  * days, the hours of a single day, the minutes of the live hour — as a small trend
@@ -28,7 +28,7 @@
  * not known before (`LineChange`), as the section's table does.
  *
  * Under the change the tokens and the cost say what an hour of agent time took of them, beside
- * the period before's (`perHour`): «$17.9/h, was 8.1». The line's hint says what it is of, the
+ * the period before's (`perHour`): «$17.9 an agent hour, was 8.1». The line's hint says what it is of, the
  * cost's as the estimate it is. A period that worked no time has no such figure, and a period
  * before that was not read or worked none gives no «was»; the line keeps its place either way,
  * so the notes below start at the same place.
@@ -46,7 +46,6 @@ import { lineChangeOf, partialCost } from '@/pages/analytics/utils/usageFigures.
 import { MEASURES } from '@/shared/api/analyticsAddress.ts'
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
 import type { Usage } from '@/shared/api/analyticsApi.ts'
-import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 import MiniTrend from '@/shared/ui/MiniTrend.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -97,37 +96,6 @@ function rateOf(value: Measure) {
   return rate ? words.perHour(value, rate) : null
 }
 
-/**
- * What the tokens figure counts, by kind — input, output, cache writes, what was processed
- * anew — and the cache reads it leaves apart; nothing when no request reported a token.
- */
-const tokenKinds = computed(() => {
-  const split = props.usage.total.tokens
-  if (tokensAnew(split) === null) return { notes: [], parts: [] }
-  const writes = [split.cache_write_5m, split.cache_write_1h].filter((count) => count !== null)
-  const kinds = [
-    { kind: 'input', count: split.input, icon: 'arrow-down' },
-    { kind: 'output', count: split.output, icon: 'arrow-up' },
-    {
-      kind: 'cacheWrites',
-      count: writes.length ? writes.reduce((sum, count) => sum + count, 0) : null,
-      icon: 'database',
-    },
-  ]
-  const parts = kinds.flatMap(({ kind, count, icon }) => {
-    if (count === null) return []
-    const figure = words.scale('tokens', count)
-    return [{ kind, icon, label: t(`analytics.figures.kinds.${kind}`, { count: figure }) }]
-  })
-  const apart = split.cached_read
-    ? [t('analytics.figures.cacheReads', { count: words.scale('tokens', split.cached_read) })]
-    : []
-  const counted = t('analytics.figures.anew', {
-    kinds: parts.map((part) => part.label).join(', '),
-  })
-  return { notes: [counted, ...apart], parts }
-})
-
 const tiles = computed(() =>
   MEASURES.map((value) => {
     const { total } = figures.value
@@ -135,7 +103,7 @@ const tiles = computed(() =>
     const unpriced = words.unpriced(total)
     const notes = {
       time: backgroundNote.value,
-      tokens: tokenKinds.value.notes,
+      tokens: [],
       cost: unpriced
         ? [
             total.cost === null
@@ -226,32 +194,11 @@ const tileOf = (value: Measure) => byValue.value.get(value)
             class="tile-notes"
           >
             <span
-              v-for="(note, at) in tileOf(option.value)?.notes"
+              v-for="note in tileOf(option.value)?.notes"
               :key="note"
               class="tile-note"
+              >{{ note }}</span
             >
-              <template v-if="option.value === 'tokens' && at === 0">
-                <span class="visually-hidden">{{ note }}</span>
-                <span
-                  class="tile-token-kinds"
-                  aria-hidden="true"
-                >
-                  <span
-                    v-for="part in tokenKinds.parts"
-                    :key="part.kind"
-                    class="tile-token-kind"
-                    :data-token-kind="part.kind"
-                  >
-                    <VIcon
-                      :name="part.icon"
-                      :size="14"
-                    />
-                    {{ part.label }}
-                  </span>
-                </span>
-              </template>
-              <template v-else>{{ note }}</template>
-            </span>
           </span>
         </span>
       </span>
@@ -262,14 +209,6 @@ const tileOf = (value: Measure) => byValue.value.get(value)
 <style scoped>
 .spending-tiles {
   inline-size: 100%;
-}
-
-/* The middle figure breaks down three token kinds. Once even the side tiles keep
-   their 13.5rem minimum, give that sentence more of the row before it wraps. */
-@container (width >= 48rem) {
-  .spending-tiles {
-    --segmented-tile-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
-  }
 }
 
 /* What a tile says: its name, its figure and trend, its change and its notes. */
@@ -322,8 +261,7 @@ const tileOf = (value: Measure) => byValue.value.get(value)
   font-variant-numeric: tabular-nums;
 }
 
-/* Keep the hourly rate below the comparison. A breakdown that fits beside
-   them leaves the chart two more lines, and drops below them on a narrow tile. */
+/* The hourly rate stands under the comparison, and a note under both. */
 .tile-details,
 .tile-comparison,
 .tile-notes {
@@ -333,55 +271,18 @@ const tileOf = (value: Measure) => byValue.value.get(value)
   min-inline-size: 0;
 }
 
-.tile-details {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  column-gap: var(--space-4);
-}
-
-/* At desktop widths the three named token counts fit beside their comparison.
-   Keeping them together leaves the overview plot the extra line. */
-@container (width >= 80rem) {
-  .spending-tiles {
-    --segmented-tile-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr);
-  }
-
-  .tile-details:has(.tile-token-kinds) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2.25fr);
-  }
-}
-
 .tile-change,
 .tile-rate,
 .tile-note {
   min-inline-size: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
 /* A line per hour keeps its place with nothing to say, so the tile keeps its height. */
 .tile-rate {
   min-block-size: 1lh;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Wrap between counts, keeping each icon and its figure together even on a narrow tile. */
-.tile-token-kinds {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  align-items: baseline;
-}
-
-.tile-token-kind {
-  display: inline-flex;
-  gap: var(--space-1);
-  align-items: center;
-  white-space: nowrap;
-}
-
-/* The breakdown is part of the figure. Keep its smaller numbers as legible as the rate. */
-.tile-note {
-  font-variant-numeric: tabular-nums;
 }
 </style>

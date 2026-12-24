@@ -262,11 +262,11 @@ defineExpose({
 
 @container (width <= 30rem) {
   .decisions-actions {
-    grid-area: 3 / 1 / 4 / -1;
+    grid-area: 2 / 1 / 3 / -1;
   }
 
   .decisions-groups {
-    grid-area: 4 / 1 / 5 / -1;
+    grid-area: 3 / 1 / 4 / -1;
     justify-self: stretch;
   }
 }

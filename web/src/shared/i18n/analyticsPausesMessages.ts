@@ -13,7 +13,6 @@ export const analyticsPausesMessages = {
     incomplete: 'No matching requests in the conversations that could be read.',
     missingTranscripts: '{count} conversation unavailable. | {count} conversations unavailable.',
     section: 'Pauses and lost cache',
-    tile: 'Cache after a pause',
     failed: 'The pauses before model requests could not be loaded.',
     failedAgain: 'The pauses could not be loaded again, so these are from the read before.',
     reading: 'Runs read: {read} of {total}.',
@@ -21,14 +20,14 @@ export const analyticsPausesMessages = {
     noPeriod: 'The period has no end yet. Choose its last day.',
     waits: {
       label: 'What the pause waited on',
-      machine: 'Machine',
-      person: 'Person',
-      wake: 'Wakes',
+      machine: 'Waited for a machine',
+      person: 'Waited for a person',
+      wake: 'Cache warming',
     },
     noneFor: {
       machine: 'No request followed a machine wait in this period.',
       person: 'No request followed a person in this period.',
-      wake: 'No keep-warm wake ran in this period.',
+      wake: 'The cache was never warmed in this period.',
     },
     about: {
       pause: 'A pause runs from one request being sent to the next one in the same run.',
@@ -37,7 +36,7 @@ export const analyticsPausesMessages = {
       background:
         'Cold in background: cold requests sent during background work; Codex does not tell it.',
       person: 'Waits for a person are never warmed: they are the control sample.',
-      wake: 'Wakes are requests a keep-warm hook started; their cost is what warming cost.',
+      wake: 'Cache warming is requests a keep-warm hook started so the cache does not cool; their cost is what warming cost.',
       period:
         'The period applies, in whole hours, and a project’s scope counts the runs with work in that project, each run whole; the filters do not apply.',
       cost: 'A cost is an estimate at API prices, not a bill.',
@@ -51,7 +50,6 @@ export const analyticsPausesMessages = {
     noPrice: 'No price',
     partialPrice: '{cost} ({priced} of {total} priced)',
     distributionHeading: 'Requests by pause length',
-    distributionScale: 'Requests by pause length · shared scale for all wait types, 0 to {max}',
     distribution: 'Requests by pause length · {environment}',
     table: '{environment}, by pause',
     heads: {
@@ -81,7 +79,6 @@ export const analyticsPausesMessages = {
     missingTranscripts:
       'Недоступна {count} беседа. | Недоступны {count} беседы. | Недоступны {count} бесед.',
     section: 'Паузы и потеря кэша',
-    tile: 'Кэш после паузы',
     failed: 'Не удалось загрузить паузы перед запросами к модели.',
     failedAgain: 'Не удалось загрузить паузы заново, поэтому показаны прежние.',
     reading: 'Прочитано прогонов: {read} из {total}.',
@@ -89,14 +86,14 @@ export const analyticsPausesMessages = {
     noPeriod: 'У периода ещё нет конца. Выберите его последний день.',
     waits: {
       label: 'Чего ждала пауза',
-      machine: 'Машина',
-      person: 'Человек',
-      wake: 'Разбудки',
+      machine: 'Ждала машину',
+      person: 'Ждала человека',
+      wake: 'Прогрев кэша',
     },
     noneFor: {
       machine: 'В этом периоде ни один запрос не шёл после ожидания машины.',
       person: 'В этом периоде ни один запрос не шёл после ожидания человека.',
-      wake: 'В этом периоде не было ни одной разбудки для прогрева.',
+      wake: 'В этом периоде кэш ни разу не прогревали.',
     },
     about: {
       pause: 'Пауза — время от отправки одного запроса до следующего в том же прогоне.',
@@ -104,7 +101,7 @@ export const analyticsPausesMessages = {
       cold: 'Запрос холодный, если прочитал из кэша меньше половины своего контекста.',
       background: 'Холодные при фоне — отправленные во время фоновой работы; Codex её не сообщает.',
       person: 'Ожидания человека не греются: это контрольная выборка.',
-      wake: 'Разбудки — запросы, начатые хуком прогрева; их цена и есть цена прогрева.',
+      wake: 'Прогрев кэша — запросы, начатые хуком прогрева, чтобы кэш не остыл; их цена и есть цена прогрева.',
       period:
         'Период действует, целыми часами, а в области проекта учтены прогоны с работой в этом проекте, каждый целиком; фильтры не действуют.',
       cost: 'Цена — оценка по ценам API, а не счёт.',
@@ -119,7 +116,6 @@ export const analyticsPausesMessages = {
     noPrice: 'Нет цены',
     partialPrice: '{cost} (оценено {priced} из {total})',
     distributionHeading: 'Число запросов по длительности паузы',
-    distributionScale: 'Число запросов по длительности паузы · шкала всех видов пауз от 0 до {max}',
     distribution: 'Число запросов по длительности паузы · {environment}',
     table: '{environment}, по паузам',
     heads: {

@@ -249,14 +249,14 @@ describe('a change narrowed to an account whose organization placed work on no a
     expect(kindChanges(UNPLACED, ACCOUNT)).toEqual([
       ['Input', 'Unknown before'],
       ['Output', 'Unknown before'],
-      ['Cache write, 5 min', 'Unknown before'],
+      ['Cache write for 5 min', 'Unknown before'],
       ['Cache read', 'Unknown before'],
       ['Reasoning', 'Unknown before'],
     ])
     expect(kindChanges(PLACED, ACCOUNT)).toEqual([
       ['Input', '↑ 100%'],
       ['Output', '↑ 100%'],
-      ['Cache write, 5 min', '↑ 100%'],
+      ['Cache write for 5 min', '↑ 100%'],
       ['Cache read', '↑ 100%'],
       ['Reasoning', '↑ 100%'],
     ])

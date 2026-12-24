@@ -379,13 +379,16 @@ export function rankedLines(
   return foldLines(groupedLines(rows, breakdown).sort(byWeight(measure)), breakdown, shown)
 }
 
-/** The tail of an already ranked breakdown becomes the last line, unless it never folds. */
+/**
+ * The tail of an already ranked breakdown becomes the last line, unless it never folds. A tail of
+ * one value stays that value: «other, 1 more» takes the same line and names nothing.
+ */
 export function foldLines(
   lines: SpendingLine[],
   breakdown: Breakdown,
   shown: number,
 ): SpendingLine[] {
-  if (neverFolded(breakdown) || lines.length <= shown) return lines
+  if (neverFolded(breakdown) || lines.length <= shown + 1) return lines
   const tail = lines.slice(shown)
   const spent = spentTogether(tail.map((line) => line.spent))
   return [

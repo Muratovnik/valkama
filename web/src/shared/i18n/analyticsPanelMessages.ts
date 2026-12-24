@@ -8,7 +8,6 @@ export const analyticsPanelMessages = {
   en: {
     bars: {
       all: 'All {count} | All {count}',
-      scale: 'Bar length from 0 to {max} · shares of the total',
     },
     multiples: {
       title: '{measure} {per}, separately {by}',
@@ -26,7 +25,7 @@ export const analyticsPanelMessages = {
       by: '{by} and {across}',
     },
     table: {
-      toTable: 'Jump to detailed rows',
+      toTable: 'To the table',
       total: 'Total',
       totalFound: 'Total of those found',
       totalPeriod: 'Total for the period',
@@ -73,8 +72,8 @@ export const analyticsPanelMessages = {
         note: 'Tokens count input, output and cache writes; cache reads stand apart, and reasoning is part of output.',
         input: 'Input',
         cached_read: 'Cache read',
-        cache_write_5m: 'Cache write, 5 min',
-        cache_write_1h: 'Cache write, 1 h',
+        cache_write_5m: 'Cache write for 5 min',
+        cache_write_1h: 'Cache write for 1 h',
         output: 'Output',
         reasoning: 'Of it reasoning',
       },
@@ -83,7 +82,6 @@ export const analyticsPanelMessages = {
   ru: {
     bars: {
       all: 'Все {count} | Все {count} | Все {count}',
-      scale: 'Шкала от 0 до {max} · доли от общего итога',
     },
     multiples: {
       title: '{measure} {per}, отдельно {by}',
@@ -101,7 +99,7 @@ export const analyticsPanelMessages = {
       by: '{by} и {across}',
     },
     table: {
-      toTable: 'Перейти к подробным строкам',
+      toTable: 'К таблице',
       total: 'Итого',
       totalFound: 'Итого найденного',
       totalPeriod: 'Итого за период',
@@ -149,8 +147,8 @@ export const analyticsPanelMessages = {
         note: 'Токены — это вход, выход и запись в кэш; чтение кэша стоит отдельно, а рассуждения входят в выход.',
         input: 'Вход',
         cached_read: 'Чтение кэша',
-        cache_write_5m: 'Запись в кэш, 5 мин',
-        cache_write_1h: 'Запись в кэш, 1 ч',
+        cache_write_5m: 'Запись в кэш на 5 мин',
+        cache_write_1h: 'Запись в кэш на 1 ч',
         output: 'Выход',
         reasoning: 'Из него рассуждения',
       },

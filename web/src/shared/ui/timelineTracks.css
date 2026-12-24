@@ -18,7 +18,9 @@
 .timeline-body {
   /* The head's height, which the component writes once the head is laid out. */
   --timeline-head-size: 0px;
-  --timeline-names: 11.25rem;
+
+  /* A track is named by a sentence: the column takes a quarter of a wide panel, and no more. */
+  --timeline-names: clamp(11.25rem, 26cqi, 18rem);
 
   display: flex;
   flex-direction: column;

@@ -3912,7 +3912,7 @@ stand only while they have something in them, and a step arriving with the live 
 frame brings its section back with no reload.
 Show time spent, estimated cost and newly processed tokens at the top of
 the card's Analytics tab. Align the first label with the first link.
-Two links stand under them, «Usage» («Расход») and «Timeline» («Шкала»), named the same on a
+Two links stand under them, «Usage» («Расход») and «Timeline» («Хронология»), named the same on a
 task, a goal and a stage. The first opens the breakdown by task filtered to the item over the
 days its work spans, the second its timeline over the same days, and for a goal or a stage both
 take in everything under it, as the card's figures do. Keep each label with its figure and wrap complete pairs. Use two
@@ -4654,11 +4654,18 @@ current local settings and labels uncertain availability. Its preview leaves the
 configuration unchanged. Changing the report period affects observations alone.
 
 Show the scope of each section beside its results when it differs from the
-page selection. Timeline uses the period, space, project and selected references,
+page selection. Timeline uses the period, space, project and what the reader chose,
 including for sessions. Spending filters narrow Waits and leave Timeline unchanged.
-Both accept up to 100 distinct references of up to 64 characters each. Check the
-whole address against the module's byte limit while typing. The list shares that
-budget with the period and filters. Keep the 240-character limit for individual
+
+Timeline and Waits choose whose time they show by name (`TimelineScopeSelect`): «Conversation» or
+«Tasks and goals», and Waits «Entire period» too, then the names in a field that finds them, the
+values that worked in the period, most time first. A choice is taken as it is made, with no button
+to press after it. Timeline opens on the conversation that worked most, so the section never
+stands empty over a form. A goal chosen reads everything under it. The two sections once asked for
+the kind of an id and then the id itself, a thing no reader knows, and drew nothing until both
+were typed. The address holds up to 100 distinct references of up to 64 characters each and is
+held to the module's byte limit, which the choice shares with the period and the filters: one that
+does not fit is not taken, and the field says so. Keep the 240-character limit for individual
 address values outside this list.
 
 On a narrow screen, «Show results» makes room for a custom period's report by
@@ -4680,8 +4687,11 @@ rows names it: «Which sessions waited longest for your answer». «Longest wait
 of a row's two waits for a person: it says what it was, a question, a permission or a message, and
 opens its exact moment on the Timeline within the current Analytics view. A row that waited for no
 person has a dash there. It once put any answer before every message, and a row that waited 14 min
-for a message said its longest wait was 1 min. «Compact» gives a span under a minute two figures,
-«1.3 s»; «Seconds» gives all of them. The table opens on twenty rows and «Show all N» opens the rest. A
+for a message said its longest wait was 1 min. A span under a minute has two figures, «1.3 s»: a
+choice between that and whole seconds stood in the head and changed no answer. A wait already on
+when the period began says «began before the period» in the place of its moment, which was the period's own
+edge and read as one. The states are named by nouns, «A question
+to a person», since the report holds only waits that ended. The table opens on twenty rows and «Show all N» opens the rest. A
 notice that comes while the only open call is a question to the person is that question, not a
 permission. The other groupings, by state, tool, command, program and hook, keep holding time and
 running time in columns of their own. The «ⓘ» says that a wait is in the report once it has ended:
@@ -4767,35 +4777,20 @@ the reader's own period at the start of the second row and the
 freshness with the refresh at its end. One row cannot hold them there: at 1024px the line is
 about 712px, and the periods and two date fields alone take 693px of it in Russian. Standing
 beside the periods, the ends pushed the filters and then the freshness onto a third row, and the
-panel moved down 44px when a span of days was chosen. On a phone the bar is the space's row and two
-under it: the periods across the whole first of them, wrapping onto more lines of their track where one has no room for
-them, in columns of one width, as every wrapped row of segments does (Segmented choice); then the
-filter, a failure, the freshness and the refresh; with a filter set, the chips' row right under
-them, before the reader's own days. Each wrapped line sharing its own room, the breaks
-of two lines missed each other: at 390px Analytics' five periods stood three over two.
+panel moved down 44px when a span of days was chosen. On a phone the space and the period are two
+lists side by side on the first row, one trigger drawn as the other: the same height, inset, chevron
+and gap. The second row holds the filter, a failure, the freshness and the refresh; with a filter
+set, the chips' row stands right under it, before the reader's own days. Five periods as segments
+took two or three lines of a phone, the space a line of its own over them, and the bar held 170 to
+208px of a window's height before the first figure; as lists it holds 112px and says as much, since
+one period is chosen at a time and the others are read once.
 The reader's own days take a row more once chosen, which moves the panel down by it. The periods
 scrolled sideways beside the freshness, opening with «Now» cut and «Custom» past the edge, and a row
 held for the reader's own days under every other period stood as an empty band of 72px over the
 panel; the period bar of Agent decisions and Volumes is the same bar. On the narrowest phone, a
-bar under 19rem in a window under about 400px, Analytics' freshness stands in the periods'
-row instead (`beside`): beside the filter, the freshness and the refresh, a failed refresh in
-Russian had room only for three lines there and ran 2px past the row's end, and under 18rem, in
-windows of 384 to 399px, a live period's took three lines and grew the bar by 11px. It stands in
-the cell the periods' short last line leaves, past «Custom», the periods keeping the whole row
-two over two over one; only where their count leaves no such cell does it take the row's end, the
-periods wrapping in what it leaves. Standing at that end whatever their count, it left them 182 to
-206px, one column of five lines. In that cell the freshness never reads as a period: it is words,
-not a button; it takes no ground, edge or pressed state of its own, the track's ground under it
-being the periods'; it is set at the regular weight against the periods' 500,
-in the muted ink it has elsewhere and never a lighter one; it sits on the last line's
-height with an inset from the end of the track, where
-a period's name stands in the middle of its column; and assistive technology reads it as the
-freshness, outside the choice, which holds the periods alone. A small clock of the type's size
-stands before it there in every state, before a live period's mark, so the age reads as a time;
-its room is held with the widest age's, so nothing moves when it comes, and at 320px it cuts
-none of the periods' names. In a period's weight and ink and 12px short of the refresh's edge,
-«1 мин» read as a sixth period, lined up with nothing, and at 399px in Russian the six cells
-stood as a grid of three over two. A refresh
+bar under 19rem, a failed refresh stands in the freshness's place, since the row has no room for
+both beside the filter: what failed matters more than how old the figures are, and its retry
+brings the age back. A refresh
 that fails keeps what is shown and says so in words before the age at every width, «Could not
 refresh» with a retry: given up on a short line, its words had left a red disc with no hint. A
 refresh whose period before could not be read, where what is shown has it, fails so too: shown,
@@ -4810,8 +4805,7 @@ words did not. Dropped there, a phone and a span of days in Russian offered no r
 only the refresh beside it. The failure's disc keeps its 8px whatever lines its words take:
 beside the words on two lines of a phone it was squeezed to an oval 4 to 8px wide. The words
 that are the retry keep the narrow gap at their ends, so the whole disc still leaves them two
-lines in the phone's row: with a button's 8px, beside a live period in Russian at 400px, they
-took three and the bar grew by 11px. The retry's
+lines in the phone's row. The retry's
 focus ring is drawn inside the retry, as a period's is in its track: round it, the ring
 touched the disc at every width and stood 1.6px past the row of the words on two lines.
 Reading another space, period or filter dims what is shown until its
@@ -5100,8 +5094,10 @@ The overview compares three separate cells, 12px apart on the page ground.
 Agent time, tokens and the cost estimate at API prices each show their change against the period
 before and, beside its figure, its own measure as a small trend over the steps of the
 period chart (`MiniTrend`, words as the rail's tile says them), and the chosen cell sets the
-measure of the spending views. Under its change the tokens cell and the cost cell say
-what an hour of agent time took of them beside the period before's, «$17.9/h, was 8.1»; a
+measure of the spending views. A cell says how much, how it moved and what an hour took, and no
+more: the kinds of the tokens have a section of their own, and listed in the cell they made the row
+two lines taller over every breakdown. Under its change the tokens cell and the cost cell say
+what an hour of agent time took of them beside the period before's, «$17.9 an agent hour, was 8.1»; a
 period with no agent time has no such line
 and a period before with none gives no «was», the line's place kept either way, and the chart
 draws no second axis for it. Under the same two measures a step's hint says its own hour price

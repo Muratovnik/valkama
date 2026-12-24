@@ -88,13 +88,13 @@ describe('the tiles', () => {
     const earlier = { ...NOW, cost: 100 }
     const full = tile(mountTiles(current, earlier), 'cost')
     expect(full.text).toContain('50%')
-    expect(full.text).toContain('$100/h, was 66.7')
+    expect(full.text).toContain('$100 an agent hour, was 66.7')
     const zero = tile(mountTiles(current, { ...earlier, cost: 0 }), 'cost')
     expect(zero.text).toContain('Nothing spent in Nov 2 – 8 to compare with')
     expect(zero.text).not.toContain('%')
     const partial = tile(mountTiles(current, { ...earlier, unpriced: 1 }), 'cost')
     expect(partial.text).toContain('Partial cost for Nov 2 – 8')
-    expect(partial.text).toContain('$100/h')
+    expect(partial.text).toContain('$100 an agent hour')
     expect(partial.text).not.toMatch(/%|was /u)
     const ru = tile(mountTiles(current, { ...earlier, unpriced: 1 }, 'cost', 'ru'), 'cost')
     expect(ru.text).toContain('Неполная стоимость за период 2–8 нояб.')
@@ -104,7 +104,7 @@ describe('the tiles', () => {
       const now = tile(tiles, 'cost')
       expect(now.figure).toBe(cost ? '≈\u{A0}$150.00' : '≈\u{A0}$0.00')
       expect(now.text).toContain('Partial cost')
-      expect(now.text).not.toMatch(/%|\/h/u)
+      expect(now.text).not.toMatch(/%|agent hour/u)
       expect(tile(tiles, 'tokens').text).toContain('The same as Nov 2 – 8')
     }
   })
@@ -186,7 +186,7 @@ describe('the tiles', () => {
       const details = segment.querySelectorAll('[data-tooltip-kind="detail"]')
       expect(details).toHaveLength(measure === 'time' ? 1 : 2)
       const wrapping = segment.querySelectorAll('.tile-change, .tile-note')
-      expect(wrapping).toHaveLength(measure === 'tokens' ? 3 : 1)
+      expect(wrapping).toHaveLength(1)
       for (const text of wrapping) {
         expect(text.textContent?.trim()).not.toBe('')
         expect(text.matches('.one-line, [data-tooltip-kind]')).toBe(false)
@@ -197,24 +197,11 @@ describe('the tiles', () => {
     }
   })
 
-  // What a token figure counts is not obvious: the tile says it, kind by kind.
-  it('say what the tokens count, by kind, and the cache reads apart from them', () => {
-    const tokens = tile(mountTiles(NOW, NOW), 'tokens')
-    expect(tokens.figure).toBe('1.2M')
-    expect(tokens.text).toContain('Processed anew: input 600K, output 360K, cache writes 240K')
-    expect(tokens.text).toContain('Cache reads: 12M')
-    const parts = [...tokens.segment.querySelectorAll<HTMLElement>('[data-token-kind]')]
-    expect(parts.map((part) => [part.dataset.tokenKind, part.textContent.trim()])).toEqual([
-      ['input', 'input 600K'],
-      ['output', 'output 360K'],
-      ['cacheWrites', 'cache writes 240K'],
-    ])
-    for (const part of parts) expect(part.querySelector('svg')).not.toBeNull()
-    const ru = tile(mountTiles(NOW, NOW, 'time', 'ru'), 'tokens')
-    expect(ru.text).toContain(
-      'Обработано заново: вход 600 тыс., выход 360 тыс., запись в кэш 240 тыс.',
-    )
-    expect(ru.text).toContain('Чтение кэша: 12 млн')
+  // The kinds a token figure counts have a section and a tile of the rail of their own.
+  it('say the tokens as one figure, with no list of kinds under it', () => {
+    const { figure, text } = tile(mountTiles(NOW, NOW), 'tokens')
+    expect(figure).toBe('1.2M')
+    expect(text).not.toMatch(/input|output|cache/iu)
   })
 
   // A period that spent nothing has a figure in every measure, and it is zero: what the words
@@ -238,7 +225,6 @@ describe('the tiles', () => {
   it('name an absent price and absent tokens in words, with no change', () => {
     const tiles = mountTiles({ seconds: 3600, tokens: null, cost: null, unpriced: 500 }, NOW)
     expect(tile(tiles, 'tokens').figure).toBe('No tokens')
-    expect(tile(tiles, 'tokens').segment.querySelector('[data-token-kind]')).toBeNull()
     expect(tile(tiles, 'cost').figure).toBe('No price')
     for (const measure of ['tokens', 'cost'] as const) {
       expect(tile(tiles, measure).text).not.toMatch(/%/u)

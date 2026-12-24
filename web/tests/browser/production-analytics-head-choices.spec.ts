@@ -55,8 +55,8 @@ const SECTIONS = [
 
 /** The pauses' waits in each language, in their order. */
 const WAITS = {
-  en: ['Machine', 'Person', 'Wakes'],
-  ru: ['Машина', 'Человек', 'Разбудки'],
+  en: ['Waited for a machine', 'Waited for a person', 'Cache warming'],
+  ru: ['Ждала машину', 'Ждала человека', 'Прогрев кэша'],
 } as const
 
 /** Each choice in a heading row and its segments, against the row, and the panel's sideways room. */

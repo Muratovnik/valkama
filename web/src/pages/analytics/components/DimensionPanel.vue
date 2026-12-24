@@ -22,8 +22,8 @@
  *
  * It runs in the panel's one scroll: the figures and the charts at their own height and the table
  * under them, held to about the window's height and scrolling inside its own frame, the one part
- * of the panel that does (`SpendingTable`). A «To the table» line over
- * the charts brings the table into view with the focus on it (`SpendingTable`'s `reveal`).
+ * of the panel that does (`SpendingTable`). «To the table» in the heading's
+ * row brings the table into view with the focus on it (`SpendingTable`'s `reveal`).
  *
  * A value pressed to open its side panel goes out with the dimension the answer was read by and
  * the part of the panel it was pressed in, which says why when it was refused; so does the line
@@ -42,7 +42,6 @@ import SpendingBars from '@/pages/analytics/components/SpendingBars.vue'
 import SpendingDays from '@/pages/analytics/components/SpendingDays.vue'
 import SpendingMultiples from '@/pages/analytics/components/SpendingMultiples.vue'
 import SpendingTable from '@/pages/analytics/components/SpendingTable.vue'
-import SpendingTableLink from '@/pages/analytics/components/SpendingTableLink.vue'
 import SpendingTiles from '@/pages/analytics/components/SpendingTiles.vue'
 import SpendingUnread from '@/pages/analytics/components/SpendingUnread.vue'
 import { useColourPlaces } from '@/pages/analytics/composables/useColourPlaces.ts'
@@ -61,6 +60,8 @@ import type { Measure } from '@/shared/api/analyticsAddress.ts'
 import { pageDimensionOf } from '@/shared/api/analyticsApi.ts'
 import type { Usage, UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   /** The period by account behind the answer, for where the accounts that worked changed. */
@@ -172,7 +173,7 @@ const standing = usePanelStanding()
 const pending = useAnewDimmed(standing)
 const splitKey = computed(() => (standing.anew.value ? 'held' : 'active'))
 
-/** The table asked for, by the line over the charts. */
+/** The table asked for, by the press in the heading's row. */
 const table = ref<InstanceType<typeof SpendingTable> | null>(null)
 const showTable = () => table.value?.reveal()
 </script>
@@ -208,6 +209,15 @@ const showTable = () => table.value?.reveal()
           :options="splitOptions"
           @update:model-value="chooseSplit"
         />
+        <VButton
+          variant="ghost"
+          :size="size"
+          @click="showTable"
+          ><VIcon
+            name="table"
+            :size="16"
+          />{{ t('analytics.panel.table.toTable') }}</VButton
+        >
       </template>
       <PanelLevel
         level="group"
@@ -228,12 +238,6 @@ const showTable = () => table.value?.reveal()
         level="group"
         as="div"
       >
-        <SpendingTableLink
-          class="dimension-to-table"
-          @press="showTable"
-        >
-          {{ t('analytics.panel.table.toTable') }}
-        </SpendingTableLink>
         <div
           class="dimension-pair"
           :class="{ 'dimension-alone': listOnly }"
@@ -298,7 +302,7 @@ const showTable = () => table.value?.reveal()
   container-type: inline-size;
 }
 
-/* The charts, top to bottom: the line to the table over the ranked list and the small charts
+/* The charts, top to bottom: the ranked list and the small charts
    side by side where both read well, the list first, or the list alone across the width where its
    names are free text; then the day chart, a part of the section of its own, as far under them as
    the table stands under it (`--space-section-part`). In the charts' group, 16px under
@@ -325,12 +329,6 @@ const showTable = () => table.value?.reveal()
   color: var(--color-text-muted);
   font: var(--font-detail);
   white-space: nowrap;
-}
-
-/* The line starts on the column's edge, its fill reaching past it under the pointer. */
-.dimension-to-table {
-  justify-self: start;
-  margin-inline-start: calc(-1 * var(--space-2));
 }
 
 @container (width >= 48rem) {

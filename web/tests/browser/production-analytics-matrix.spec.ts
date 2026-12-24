@@ -33,7 +33,7 @@ interface Matrix {
 test.describe.configure({ timeout: 30_000 })
 
 const EMPTY = 'За этот период ничего не потрачено'
-const KINDS = ['Запись в кэш, 5 мин', 'Выход', 'Запись в кэш, 1 ч', 'Вход']
+const KINDS = ['Запись в кэш на 5 мин', 'Выход', 'Запись в кэш на 1 ч', 'Вход']
 const QUOTA_ENDED = /^Сброшено в \d{2}:\d{2}, новых показаний нет$/u
 const QUOTA_BEFORE = /^45\s?% к сбросу$/u
 

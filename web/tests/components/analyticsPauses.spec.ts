@@ -66,9 +66,7 @@ describe('the pauses section', () => {
       'pauses',
     ])
     expect(reads.pausesAsked).toHaveLength(0)
-    expect(page.get('[data-section="pauses"]').text()).toBe(
-      'Pauses and lost cacheCache after a pause',
-    )
+    expect(page.get('[data-section="pauses"]').text()).toBe('Pauses and lost cache')
 
     await page.setProps({ routeState: { by: 'pauses' } })
     await flushPromises()
@@ -142,9 +140,9 @@ describe('the pauses section', () => {
     const page = await mountAnalytics({ routeState: { by: 'pauses' } })
     expect(page.get('.pauses-panel .level-heading').text()).toBe('Pauses and lost cache')
     expect(page.findAll('.pauses-panel .segmented-option').map((one) => one.text())).toEqual([
-      'Machine',
-      'Person',
-      'Wakes',
+      'Waited for a machine',
+      'Waited for a person',
+      'Cache warming',
     ])
     expect(page.find('.pauses-panel .platform-state-wait').exists()).toBe(true)
     // The line the server's progress will take stands from the first moment, so it moves nothing.
@@ -202,7 +200,6 @@ describe('the pauses section', () => {
       chart?.findAll('.ranked-bar').map((bar) => (bar.element as HTMLElement).style.inlineSize),
     ).toEqual(['100%', '40%'])
     expect(block(page, 'codex')?.get('.ranked-bar').element.getAttribute('style')).toContain('30%')
-    expect(page.text()).toContain('shared scale for all wait types, 0 to 10')
     await chooseWait(page, 'Table')
     const claude = block(page, 'claude')
     expect(claude?.findAll('tbody tr').map((one) => one.attributes('data-bucket'))).toEqual([
@@ -225,7 +222,7 @@ describe('the pauses section', () => {
     expect(line(page, 'codex', 'total').slice(0, 5)).toEqual(['3', '75%', '0%', '0', '—'])
   })
 
-  it('keeps one count scale and duration order across Machine, Person and Wakes', async () => {
+  it('keeps one count scale and duration order across the kinds of wait', async () => {
     const sample = pausesOf([
       row({ bucket: '6-30m', requests: 4, context: 100, read: 10 }),
       row({ bucket: '5-6m', requests: 1, context: 100, read: 10 }),
@@ -246,18 +243,18 @@ describe('the pauses section', () => {
           count: item.get('.ranked-value').text(),
         }))
     const caption = () => page.get('.pauses-chart-caption').text()
-    const scale = 'Requests by pause length · shared scale for all wait types, 0 to 1,000'
+    const named = 'Requests by pause length'
     expect(bars()).toEqual([
       { bucket: '5-6m', width: '0.1%', count: '1' },
       { bucket: '6-30m', width: '0.4%', count: '4' },
     ])
-    expect(caption()).toBe(scale)
-    await chooseWait(page, 'Person')
+    expect(caption()).toBe(named)
+    await chooseWait(page, 'Waited for a person')
     expect(bars()).toEqual([{ bucket: '60-70m', width: '100%', count: '1,000' }])
-    expect(caption()).toBe(scale)
-    await chooseWait(page, 'Wakes')
+    expect(caption()).toBe(named)
+    await chooseWait(page, 'Cache warming')
     expect(bars()).toEqual([{ bucket: '6-30m', width: '0.4%', count: '4' }])
-    expect(caption()).toBe(scale)
+    expect(caption()).toBe(named)
   })
 
   it('separates a known zero, an unknown price and a subtotal across buckets', async () => {
@@ -274,10 +271,10 @@ describe('the pauses section', () => {
     expect(line(page, 'claude', 'total').at(-1)).toContain('10 of 14 priced')
   })
 
-  it('switches to a person’s waits, and says so when no wake ran', async () => {
+  it('switches to a person’s waits, and says so when no warming ran', async () => {
     stubAnalyticsReads(usage, undefined, () => pausesAnswer(PAUSES))
     const page = await mountAnalytics({ routeState: { by: 'pauses' } })
-    await chooseWait(page, 'Person')
+    await chooseWait(page, 'Waited for a person')
     expect(environments(page)).toEqual([
       'Claude Code · main session · claude-sonnet-4-5 · subscription',
     ])
@@ -288,10 +285,10 @@ describe('the pauses section', () => {
         ?.findAll('tbody tr')
         .map((one) => one.attributes('data-bucket')),
     ).toEqual(['60-70m', 'total'])
-    await chooseWait(page, 'Wakes')
+    await chooseWait(page, 'Cache warming')
     expect(environments(page)).toEqual([])
     expect(page.get('[data-note="no-requests"]').text()).toContain(
-      'No keep-warm wake ran in this period.',
+      'The cache was never warmed in this period.',
     )
   })
 
@@ -316,7 +313,7 @@ describe('the pauses section', () => {
     expect(environments(page)).toHaveLength(2)
     const missing = () => page.get('[data-note="missing-transcripts"]').text()
     expect(missing()).toBe('Недоступны 2 беседы.')
-    await chooseWait(page, 'Разбудки')
+    await chooseWait(page, 'Прогрев кэша')
     expect(environments(page)).toHaveLength(0)
     expect(missing()).toBe('Недоступны 2 беседы.')
     expect(page.get('[data-note="no-requests"]').text()).toBe(

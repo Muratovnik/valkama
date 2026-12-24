@@ -145,9 +145,9 @@ describe('the days', () => {
   })
 
   it('stack work on no task and unknown work apart, never inside other, however small', () => {
-    // Six tasks of 10 h down to 5 h on Monday; a minute on no task and two unknown on Tuesday.
+    // Seven tasks of 10 h down to 4 h on Monday; a minute on no task and two unknown on Tuesday.
     const usage = week([
-      ...Array.from({ length: 6 }, (_, index) => ({
+      ...Array.from({ length: 7 }, (_, index) => ({
         day: 0,
         group: { work_item: task(index + 1, `Task ${index + 1}`) },
         spend: { seconds: (10 - index) * 3600 },
@@ -158,7 +158,7 @@ describe('the days', () => {
     const source = { usage, by: 'work_item' as const, measure: 'time' as const }
     const series = stackLines(source)
     // The five largest tasks take the hues by rank; no task and unknown are their own series in
-    // one neutral, never a hue; task 6 is «other», in the other neutral on top of them.
+    // one neutral, never a hue; tasks 6 and 7 are «other», in the other neutral on top of them.
     expect(series.map((one) => [one.key, one.slot])).toEqual([
       ...[1, 2, 3, 4, 5].map((number) => [`v:${task(number, '').id}`, number]),
       ['none', 'apart'],
@@ -166,11 +166,26 @@ describe('the days', () => {
       ['other', 'other'],
     ])
     const columns = dayColumns(source, series, WEDNESDAY)
-    expect(columns[0]?.values.other).toBe(5)
+    expect(columns[0]?.values.other).toBe(9)
     expect(columns[1]?.values).toEqual({ none: 60 / 3600, unknown: 120 / 3600 })
     const legend = mountDays(usage).get('.chart-legend').text()
     expect(legend).toContain('No task')
     expect(legend).toContain('Unknown')
+    expect(legend).toContain('Other, 2 more')
+  })
+
+  // «Other, 1 more» left a reader of a project's rail tile looking for it in the legend.
+  it('name the one value past the hues, in the neutral of the rest', () => {
+    const usage = week(STRETCHES.slice(0, 6))
+    const source = { usage, by: 'work_item' as const, measure: 'time' as const }
+    const series = stackLines(source)
+    expect(series.map((one) => one.slot)).toEqual([1, 2, 3, 4, 5, 'other'])
+    const last = `v:${task(6, '').id}`
+    expect(series.at(-1)?.key).toBe(last)
+    expect(dayColumns(source, series, WEDNESDAY)[2]?.values[last]).toBe(2)
+    const legend = mountDays(usage).get('.chart-legend').text()
+    expect(legend).toContain('Task 6')
+    expect(legend).not.toContain('Other')
   })
 
   it('distinguish a partial cost, a day with no price and a day with no work', async () => {

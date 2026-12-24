@@ -1,151 +1,96 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+/**
+ * Whose time a section reads, on one line over it: what is chosen among, and the names
+ * themselves in a field that finds them (`useTimelineScope`). A choice is taken as it is made.
+ */
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import {
-  addressFits,
-  checkTimelineSelection,
-  MAX_TIMELINE_ID,
-  MAX_TIMELINE_REFERENCES,
-  TIMELINE_SCOPES,
-} from '@/shared/api/analyticsAddress.ts'
-import type {
-  AnalyticsView,
-  TimelineScope,
-  TimelineSelection,
-} from '@/shared/api/analyticsAddress.ts'
+import type { ScopeKind, useTimelineScope } from '@/pages/analytics/composables/useTimelineScope.ts'
+
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
-import VButton from '@/shared/ui/VButton.vue'
-import VTextInput from '@/shared/ui/VTextInput.vue'
+import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 
-const props = defineProps<{ view: AnalyticsView; allowAll?: boolean; stateBytes?: number }>()
-const emit = defineEmits<{ selection: [selection?: TimelineSelection] }>()
+const props = defineProps<{
+  scope: ReturnType<typeof useTimelineScope>
+  /** The whole period is a choice too. */
+  allowAll?: boolean
+}>()
 const { t } = useI18n()
-const draftScope = ref<TimelineScope | 'all'>(props.allowAll ? 'all' : 'session')
-const draftReferences = ref('')
-const refused = ref(false)
-const inputLabel = computed(() => {
-  if (draftScope.value === 'session') return t('analytics.timeline.sessionId')
-  if (draftScope.value === 'goal') return t('analytics.timeline.goal')
-  if (draftScope.value === 'item') return t('analytics.timeline.reference')
-  return t('analytics.timeline.references')
-})
-const inputHint = computed(() =>
-  draftScope.value === 'items' ? t('analytics.timeline.list') : inputLabel.value,
-)
-const shortHint = computed(() =>
-  draftScope.value === 'session' ? t('analytics.timeline.shortId') : inputLabel.value,
-)
-const draft = computed(() => {
-  const scope = draftScope.value
-  if (scope === 'all') return { selection: undefined }
-  const values = draftReferences.value.split(/[,\s]+/u)
-  const result = checkTimelineSelection(scope, values)
-  if ('error' in result) return result
-  const view = { ...props.view, timeline: result.selection, timelineMoment: undefined }
-  return addressFits(view, props.stateBytes) ? result : { error: 'full' as const }
-})
-const inputError = computed(() => {
-  const result = draft.value
-  if (!('error' in result)) return ''
-  if (result.error === 'empty')
-    return refused.value || draftReferences.value ? t('analytics.timeline.invalidScope') : ''
-  if (result.error === 'single') return t('analytics.timeline.single')
-  if (result.error === 'many')
-    return t('analytics.timeline.many', { limit: MAX_TIMELINE_REFERENCES })
-  if (result.error === 'long') {
-    const key =
-      draftScope.value === 'items' ? 'analytics.timeline.long' : 'analytics.timeline.longId'
-    return t(key, { index: result.index, limit: MAX_TIMELINE_ID })
-  }
-  return t('analytics.timeline.full')
-})
-const applyLabel = computed(() =>
-  t(props.allowAll ? 'analytics.waits.apply' : 'analytics.timeline.apply'),
-)
-const options = computed(() => [
-  ...(props.allowAll ? [{ value: 'all' as const, label: t('analytics.waits.all') }] : []),
-  ...TIMELINE_SCOPES.map((value) => ({ value, label: t(`analytics.timeline.scopes.${value}`) })),
-])
 
-watch(
-  () => props.view.timeline,
-  (selection) => {
-    draftScope.value = selection?.scope ?? (props.allowAll ? 'all' : 'session')
-    draftReferences.value = selection?.references.join(', ') ?? ''
-    refused.value = false
-  },
-  { immediate: true },
+const KINDS: readonly ScopeKind[] = ['all', 'session', 'work']
+const kinds = computed(() =>
+  KINDS.filter((kind) => props.allowAll || kind !== 'all').map((value) => ({
+    value,
+    label: t(`analytics.timeline.scopes.${value}`),
+  })),
 )
+const kind = computed(() => props.scope.kind.value)
+const field = computed(() => ({
+  emptyLabel: props.scope.emptyLabel.value,
+  error: props.scope.refused.value,
+  label: t(`analytics.timeline.scopes.${kind.value}`),
+  options: props.scope.listed.value,
+  waiting: props.scope.waiting.value,
+}))
+const one = computed(() => props.scope.chosen.value[0] ?? '')
+const several = computed(() => [...props.scope.chosen.value])
+const removal = (name: string) => t('analytics.timeline.find.remove', { name })
 
-function chooseScope(value: string) {
-  const choice = options.value.find((option) => option.value === value)
-  if (choice) draftScope.value = choice.value
-  refused.value = false
-}
+const chooseOne = (id: string) => props.scope.choose(id ? [id] : [])
 
-function show() {
-  const result = draft.value
-  if ('error' in result) refused.value = true
-  else emit('selection', result.selection)
+function chooseKind(value: string) {
+  const next = KINDS.find((entry) => entry === value)
+  if (next) props.scope.chooseKind(next)
 }
 </script>
 
 <template>
-  <form
-    class="timeline-selection"
-    @submit.prevent="show"
-  >
+  <div class="timeline-scope">
     <ChoiceSelect
-      :model-value="draftScope"
+      :model-value="kind"
       :label="t('analytics.timeline.scopeLabel')"
-      :options="options"
-      @update:model-value="chooseScope"
+      :options="kinds"
+      @update:model-value="chooseKind"
     />
-    <VTextInput
-      v-if="draftScope !== 'all'"
-      v-model="draftReferences"
-      class="timeline-references"
-      :label="inputLabel"
-      :placeholder="inputHint"
-      :short-placeholder="shortHint"
-      :error="inputError"
+    <SearchCombobox
+      v-if="kind === 'session'"
+      key="session"
+      class="timeline-scope-names"
+      v-bind="field"
+      :model-value="one"
+      :placeholder="t('analytics.timeline.find.session')"
       hide-label
-      @update:model-value="refused = false"
+      @update:model-value="chooseOne"
     />
-    <VButton
-      class="timeline-submit"
-      type="submit"
-      variant="primary"
-      :disabled="Boolean(inputError)"
-      >{{ applyLabel }}</VButton
-    >
-  </form>
+    <SearchCombobox
+      v-else-if="kind === 'work'"
+      key="work"
+      class="timeline-scope-names"
+      v-bind="field"
+      :max="scope.max"
+      :model-value="several"
+      :placeholder="t('analytics.timeline.find.work')"
+      :remove-label="removal"
+      hide-label
+      @update:model-value="scope.choose"
+    />
+  </div>
 </template>
 
 <style scoped>
-.timeline-selection {
+.timeline-scope {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: start;
   min-width: 0;
-  container: timeline-form / inline-size;
 }
 
-.timeline-references {
+/* A conversation's name in reading width: across the panel it stood a field a metre long. */
+.timeline-scope-names {
   flex: 1 1 14rem;
   min-width: 0;
-}
-
-/* Keep the choice and reference on one line on phones. Submit uses the next full line. */
-@container timeline-form (width < 32rem) {
-  .timeline-references {
-    flex-basis: 7rem;
-
-    & + .timeline-submit {
-      flex-basis: 100%;
-    }
-  }
+  max-inline-size: var(--size-reading-column);
 }
 </style>
