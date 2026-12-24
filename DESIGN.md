@@ -2146,6 +2146,12 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   taskbar, an installer, a notification — it is two flat colours on its own dark
   rounded tile: the stroke in `brand-body`, the triangle and the star in
   `brand-accent`. No version of the mark uses a gradient.
+- **What waits, on the window itself:** the number of questions waiting for an answer
+  stands before the window's title and in a badge on its icon, both from the one count the
+  navigation shows. The icon holds two signs, so past nine it says `9+` and the title keeps
+  the number; a count not read is `?` in both, and with nothing waiting both are bare. An
+  answer in one window leaves every other at once. The number is drawn on the page's icon
+  and not set as the installed app's badge, which would stay after the last window closed.
 - **Buttons:** `VButton` owns the five weights the product uses — primary
   (light on dark, one per surface), secondary, ghost, text, danger. A ghost with a
   label rests on the control fill and steps one further on hover, so a text action

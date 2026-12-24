@@ -11,6 +11,7 @@ import AppRouteRecovery from '@/app/components/AppRouteRecovery.vue'
 import AppWorkspace from '@/app/components/AppWorkspace.vue'
 import AppWorkspaceConversation from '@/app/components/AppWorkspaceConversation.vue'
 import TranscriptLinkView from '@/app/components/TranscriptLinkView.vue'
+import { useWindowIcon } from '@/app/composables/requestWindowIcon.ts'
 import { conversationWindowTitle, useWindowTitle } from '@/app/composables/requestWindowTitle.ts'
 import { useAlertPresence } from '@/app/composables/useAlertPresence.ts'
 import { useAppDocuments } from '@/app/composables/useAppDocuments.ts'
@@ -371,6 +372,8 @@ useWindowTitle(pendingRequestCount, () => {
   const title = conversationWindowTitle(current.value, t('transcript.title')) ?? contextTitle.value
   return cardNaming(selectedItem.value) ?? title
 })
+
+useWindowIcon(pendingRequestCount)
 
 const barScope = computed(() => (entryRestorePending.value ? null : operatingScope.value))
 /**
