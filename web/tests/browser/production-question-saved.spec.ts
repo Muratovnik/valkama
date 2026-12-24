@@ -4,6 +4,7 @@ import type { Locator } from '@playwright/test'
 import { firstOnShow, requestsRow } from './inboxPage.ts'
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { test } from './test.ts'
+import { putOffPress } from './untilChoice.ts'
 
 const title = 'Settings accessibility'
 const names = ['Keyboard focus', 'Hint contrast', 'Switch name', 'Link target']
@@ -75,10 +76,10 @@ async function send(here: Locator, answer: string) {
   const button = (name: string) => here.getByRole('button', { name, exact: true })
   if (answer === 'do') return button('Approve: do (2)').click()
   if (answer === 'later') {
-    await button('Put off…').click()
+    await button('Put off').click()
     await here.getByLabel('Until a day').fill('2099-03-01')
-    return button('Put off').click()
+    return putOffPress(here).click()
   }
-  await button('Don’t do (2)…').click()
+  await button('Don’t do (2)').click()
   return button('Don’t do (2)').click()
 }

@@ -3,23 +3,15 @@ import { useI18n } from 'vue-i18n'
 
 import { useStorage } from '@vueuse/core'
 
+import { deviceToken } from '@/widgets/app-nav/utils/deviceToken.ts'
+
 import { listOrder, orderStorage } from '@/shared/lib/listOrder.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { listOrderActions } from '@/shared/ui/listOrderActions.ts'
 
-// Keep only order hints on the device, never titles, folders or session ids.
-// The hash is for ordering only. Opening a row always uses its full target.
-function token(value: string) {
-  let hash = 0xcb_f2_9c_e4_84_22_23_25n
-  for (const byte of new TextEncoder().encode(value))
-    hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x1_00_00_00_01_b3n)
-  return hash.toString(36)
-}
-
 /**
  * A section keeps its own order. New arrivals follow the ordered rows in
  * their usual order. A briefly missing row keeps its slot on the next move.
- * The live queue is never a destination for these operations.
  */
 export function useNavOrder() {
   const { t } = useI18n()
@@ -32,9 +24,9 @@ export function useNavOrder() {
   )
 
   function arrange<T>(scope: string, rows: readonly T[], identify: (row: T) => string) {
-    const bucket = token(scope)
+    const bucket = deviceToken(scope)
     const saved: unknown = stored.value?.[bucket]
-    const keys = rows.map((row) => token(identify(row)))
+    const keys = rows.map((row) => deviceToken(identify(row)))
     const { indices, order, available, hasOrder, merge } = listOrder(keys, saved)
     const sorted = indices.map((index) => rows[index])
     const sequence = order.join('.')

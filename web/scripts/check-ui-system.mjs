@@ -17,6 +17,7 @@ import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { scanScopeEscapes } from './ui-system/boundaries.mjs'
+import { scanColumns } from './ui-system/columns.mjs'
 import { DETAIL_TOOLTIPS } from './ui-system/detail-tooltips.mjs'
 import { scanFloatingPartScopes } from './ui-system/floating-parts.mjs'
 import { scanFocusRingWidths } from './ui-system/focus-rings.mjs'
@@ -35,8 +36,11 @@ import {
   SIDED_TOOLTIPS,
 } from './ui-system/native-titles.mjs'
 import { ONE_LINE_COPIES, scanOneLineCopies } from './ui-system/one-line.mjs'
+import { RAW_TEXTS, scanRawTexts } from './ui-system/raw-text.mjs'
 import { scanRevealCopies } from './ui-system/reveal.mjs'
+import { scanScrollers } from './ui-system/scrollers.mjs'
 import { COPIED_PAINT, scanSemanticStateOwnership } from './ui-system/semantic-states.mjs'
+import { scanSessionIds, SESSION_IDS } from './ui-system/session-ids.mjs'
 import { collectVueSources, defaultSourceRoot } from './ui-system/sources.mjs'
 import { scanStateNames, STATE_NAME_READS } from './ui-system/state-names.mjs'
 import {
@@ -50,6 +54,7 @@ import { OTHER_TITLES, scanTitleBreaks } from './ui-system/title-breaks.mjs'
 import { scanTooltipImports } from './ui-system/tooltip-imports.mjs'
 import { scanTreeRoles } from './ui-system/tree-roles.mjs'
 import { scanTrimmedWords } from './ui-system/trimmed-word.mjs'
+import { scanWaitingWords, WAITING_WORDS } from './ui-system/waiting-words.mjs'
 
 export function scanUiTree(root = defaultSourceRoot) {
   const sources = collectVueSources(root)
@@ -65,6 +70,9 @@ export function scanUiTree(root = defaultSourceRoot) {
   const hints = product ? NATIVE_TITLES : new Map()
   const details = product ? DETAIL_TOOLTIPS : new Map()
   const sided = product ? SIDED_TOOLTIPS : new Map()
+  const sessionIds = product ? SESSION_IDS : new Map()
+  const rawTexts = product ? RAW_TEXTS : new Map()
+  const waitingWords = product ? WAITING_WORDS : new Map()
   const stateReads = product ? STATE_NAME_READS : new Map()
   const oneLines = product ? ONE_LINE_COPIES : new Map()
   return [
@@ -84,9 +92,14 @@ export function scanUiTree(root = defaultSourceRoot) {
     ...scanTooltipSides(sources, sided),
     ...scanTooltipImports(sources),
     ...scanStateNames(sources, stateReads),
+    ...scanSessionIds(sources, sessionIds),
+    ...scanRawTexts(sources, rawTexts),
+    ...scanWaitingWords(sources, waitingWords),
     ...scanTreeRoles(sources),
     ...scanControlSizes(sources, sizes),
     ...scanFocusRingWidths(sources),
+    ...scanScrollers(sources),
+    ...scanColumns(sources),
     ...scanScopeEscapes(sources),
     ...scanFloatingPartScopes(sources),
   ]

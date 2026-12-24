@@ -38,14 +38,10 @@ const props = defineProps<{
   suggest: InstanceType<typeof RequestCard>['$props']['suggest']
   writable: boolean
   answerRead?: AnswerRead
-  partial?: boolean
-  related?: readonly InputRequestEntry[]
   when: (value: string | null) => string
 }>()
 const emit = defineEmits<{
   'answered': [entry: InputRequestEntry]
-  'condition': [id: string]
-  'question': [entry: InputRequestEntry]
   'refresh': []
   'reply': [event: MouseEvent]
   'update:draft': [draft: RequestDraft]
@@ -81,12 +77,8 @@ defineExpose({ reveal: () => card.value?.reveal(), uploading })
           :entry="row.entry"
           :source-item="item"
           :kind="kind"
-          :related="related"
-          :partial="partial"
           :disabled="disabled"
           :draft="draft"
-          @condition="emit('condition', $event)"
-          @question="emit('question', $event)"
           @wait="wait"
           @update:draft="emit('update:draft', $event)"
         />

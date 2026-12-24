@@ -1,5 +1,5 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { orderedWork } from '@/widgets/work-item-views/utils/workOrder.ts'
 
@@ -14,6 +14,9 @@ import { count, current, items, list, open, stubHighlights } from '../support/li
 const panel = () => document.querySelector('[data-popup-surface][role="tooltip"]')
 
 describe('waiting in a state', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
   const oldest = {
     ...workItemFixture('Oldest', 1),
     number: 2,
@@ -55,9 +58,10 @@ describe('waiting in a state', () => {
   it.each(['en', 'ru'] as const)(
     'reserves both exact dates for the card panel (%s)',
     async (locale) => {
+      vi.useFakeTimers({ now: new Date('2026-06-01T10:00:00Z'), toFake: ['Date'] })
       const i18n = createAppI18n(locale)
-      const activityDate = i18n.global.d(new Date(oldest.timing.last_activity_at), 'activity')
-      const stateDate = i18n.global.d(new Date(oldest.timing.state_since), 'activity')
+      const [activityDate, stateDate] =
+        locale === 'en' ? ['Apr 04, ', 'Mar 08, '] : ['04 апр., ', '08 мар., ']
       const line = mount(WorkItemTiming, {
         props: { timing: oldest.timing },
         global: { plugins: [i18n] },
@@ -92,7 +96,7 @@ describe('waiting in a state', () => {
       const age = line.get('button')
       expect(age.attributes('aria-label')).toContain('Last activity')
       await age.trigger('click')
-      expect(panel()?.textContent).toContain('2026')
+      expect(panel()?.textContent).toMatch(/Last activity at Apr 04, /u)
       await line.setProps({ standalone: false })
       expect(panel()).toBeNull()
       expect(line.get('button').attributes('aria-expanded')).toBe('false')

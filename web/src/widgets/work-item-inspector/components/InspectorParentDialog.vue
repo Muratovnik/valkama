@@ -30,7 +30,6 @@ const parent = ref('')
 const items = shallowRef<WorkItemBrief[]>([])
 const loading = ref(true)
 const readFailed = ref(false)
-const placeholder = computed(() => (loading.value ? t('workItem.parentEdit.loading') : undefined))
 const stale = computed(() => props.item.revision !== original.revision)
 
 const byId = computed(() => new Map(items.value.map((item) => [item.work_item_id, item])))
@@ -132,8 +131,8 @@ async function save() {
       :label="t('workItem.parentEdit.destination')"
       :options="options"
       :empty-label="t('workItem.parentEdit.empty')"
-      :placeholder="placeholder"
-      :disabled="loading || pending || stale"
+      :waiting="loading"
+      :disabled="pending || stale"
     />
     <template #footer>
       <VButton

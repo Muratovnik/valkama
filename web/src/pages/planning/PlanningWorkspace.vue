@@ -23,6 +23,7 @@ import { useI18n } from 'vue-i18n'
 import { useEventListener } from '@vueuse/core'
 
 import { useListVisit } from '@/pages/planning/composables/useListVisit.ts'
+import { useLiveNow } from '@/pages/planning/composables/useLiveNow.ts'
 import { usePlanningCensus } from '@/pages/planning/composables/usePlanningCensus.ts'
 import { VIEW_GROUPINGS } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
@@ -32,8 +33,8 @@ import PlanningChainFailure from '@/pages/planning/PlanningChainFailure.vue'
 import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
 import PlanningWorkspaceBar from '@/pages/planning/PlanningWorkspaceBar.vue'
 import { graphView } from '@/pages/planning/utils/graphView.ts'
-import { wasRestored } from '@/pages/planning/utils/lastWorkFilter.ts'
 import { sortOf, withSort } from '@/pages/planning/utils/viewSortRoute.ts'
+import { WAIT_OF_VIEW } from '@/pages/planning/utils/viewWaits.ts'
 
 import type { GraphCameraMemory } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
 import WorkItemBoard from '@/widgets/work-item-views/components/WorkItemBoard.vue'
@@ -45,7 +46,7 @@ import type { ViewSort } from '@/widgets/work-item-views/utils/workOrder.ts'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { otherSpaceEndBriefs } from '@/entities/work-item/utils/otherSpaceEnds.ts'
 import { taskShortcut } from '@/entities/work-item/utils/workCommands.ts'
-import { filterTokens } from '@/entities/work-item/utils/workFilter.ts'
+import { EMPTY_WORK_FILTER, filterTokens } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
@@ -119,6 +120,8 @@ const emit = defineEmits<{
 /** The graph pulls in Vue Flow, which no other view needs on first paint. */
 const WorkItemGraph = graphView.component
 const cameraMemory: Record<'all' | 'chain', GraphCameraMemory> = { all: {}, chain: {} }
+
+const { liveLost, liveNow } = useLiveNow(() => props.model.live_work)
 
 const workspace = ref<HTMLElement | null>(null)
 const keyHelp = ref(false)
@@ -349,7 +352,6 @@ const stageReady = computed(() => !stageReading.value && !stagePanel.value?.wait
 /** A mark pressed outside the views — the card beside them — reaches the same filter. */
 const standingName = useStandingName()
 const bar = useTemplateRef<InstanceType<typeof PlanningWorkspaceBar>>('bar')
-const restored = computed(() => wasRestored(props.routeState))
 const { field, retainedView, source, rememberFocus, returnToSource } = usePlanningReturn({
   read: () => ({
     place: props.viewPlace,
@@ -426,11 +428,11 @@ const emptyTitle = computed(() =>
 const filteredTitle = computed(() =>
   countedItems.value.length ? t('workItem.filter.empty') : emptyTitle.value,
 )
-const hiddenDescription = computed(() =>
-  countedItems.value.length && !filter.value.closed
-    ? t('workBrief.hidden', { count: countedItems.value.length })
-    : undefined,
-)
+/** Nothing is in sight, so everything that hides the work goes at once, the text as well. */
+function resetFilters() {
+  setFilter(EMPTY_WORK_FILTER)
+  bar.value?.focusField()
+}
 /** The filter reads numbers and titles alone; words it finds nothing by go on to the finder, which
     reads the texts of every project's tasks. */
 const searched = computed(() => filter.value.text.trim())
@@ -466,7 +468,6 @@ defineExpose({
       :sort="barSort"
       :items="countedItems"
       :stored="filterStored"
-      :restored="restored"
       :route-state="savedState"
       :return-label="returnLabel"
       :view-place="viewPlace"
@@ -508,6 +509,7 @@ defineExpose({
       <PlatformStatePanel
         ref="stagePanel"
         :state="stageState"
+        :outline="WAIT_OF_VIEW[stageView]"
         compact
       >
         <DataEmptyState
@@ -515,13 +517,18 @@ defineExpose({
           ref="nothingMatches"
           tabindex="-1"
           :title="filteredTitle"
-          :description="hiddenDescription"
         >
-          <template
-            v-if="searched"
-            #action
-          >
-            <VButton @click="emit('find', searched)">{{ everywhere }}</VButton>
+          <template #action>
+            <VButton
+              v-if="countedItems.length"
+              @click="resetFilters"
+              >{{ t('workItem.filter.resetAll') }}</VButton
+            >
+            <VButton
+              v-if="searched"
+              @click="emit('find', searched)"
+              >{{ everywhere }}</VButton
+            >
           </template>
         </DataEmptyState>
         <DataEmptyState
@@ -595,7 +602,8 @@ defineExpose({
           :space="model.planning_space?.planning_space_id ?? ''"
           :items="visibleItems"
           :space-items="model.work_items"
-          :live="model.live_work"
+          :live="liveNow"
+          :live-lost="liveLost"
           :selected-id="selectedId"
           :edges="graphEdges"
           :ends="graphEnds"
@@ -630,7 +638,7 @@ defineExpose({
         :grouping="field.grouping"
         :projects="model.planning_space?.projects ?? null"
         :sort="field.sort"
-        :live="model.live_work"
+        :live="liveNow"
         :writable="writable"
         @chain="(reference) => emit('show-chain', reference)"
         @filter="toggleFilter"
@@ -651,6 +659,7 @@ defineExpose({
         :projects="field.projects"
         :space-items="model.work_items"
         :sort="field.sort"
+        :live="liveNow"
         :goal-volumes="writable && showList"
         @filter="toggleFilter"
         @open="openFromView"
@@ -672,7 +681,7 @@ defineExpose({
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-5);
   min-width: 0;
   min-height: 0;
   padding: var(--space-4) var(--space-workspace-trailing) var(--space-5)
@@ -698,6 +707,7 @@ defineExpose({
 }
 
 .board-matches {
+  position: relative;
   display: grid;
   max-block-size: min(30vh, 12rem);
   padding: 0;

@@ -6,18 +6,12 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import OpenAction from '@/features/session-open/OpenAction.vue'
-
-import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
-
 import { deferred } from '../fixtures/workItem.ts'
-import { hintOf } from '../support/hint.ts'
 import {
   answerPlans,
   buttonNamed,
   desktop,
   desktopStep,
-  executor,
   FOLDER_LINK,
   mountAction,
   NAME,
@@ -59,7 +53,7 @@ afterEach(restoreOutsideWorld)
 describe('a press', () => {
   it('in a browser, two steps take two presses in order, the second only after the first', async () => {
     answerPlans(plan(vscode, { ...vscode, source: 'recorded' }, windowSteps))
-    const wrapper = mountAction({ executor: executor(vscode) })
+    const wrapper = mountAction()
     await flushPromises()
     await wrapper.get('button.open-action').trigger('click')
     await flushPromises()
@@ -68,7 +62,6 @@ describe('a press', () => {
     const second = buttonNamed('Open the session in VS Code')
     expect(document.activeElement).toBe(first)
     expect(second.disabled).toBe(true)
-    expect(wrapper.getComponent(OpenAction).emitted('opened')).toBeUndefined()
 
     first.click()
     await flushPromises()
@@ -82,7 +75,6 @@ describe('a press', () => {
     second.click()
     await flushPromises()
     expect(opened.mock.calls.map(([link]) => link)).toEqual([FOLDER_LINK, SESSION_LINK])
-    expect(wrapper.getComponent(OpenAction).emitted('opened')).toHaveLength(1)
     await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
     expect(say).toHaveBeenCalledWith(`Session ${NAME} opened in VS Code`, 'done')
     wrapper.unmount()
@@ -92,7 +84,7 @@ describe('a press', () => {
     const answering = deferred<Response>()
     const body = plan(desktop, { ...desktop, source: 'recorded' }, [desktopStep])
     answerPlans(body)
-    const wrapper = mountAction({ executor: executor(desktop) })
+    const wrapper = mountAction()
     await flushPromises()
     const slow = vi.fn(() => answering.promise)
     vi.stubGlobal('fetch', slow)
@@ -137,7 +129,7 @@ describe('a press', () => {
       })
     Object.assign(window, { valkamaDesktop: { openSession } })
     answerPlans(plan(terminal, { ...vscode, source: 'fallback' }, windowSteps, 'live'))
-    const wrapper = mountAction({ executor: executor(terminal, 'live') })
+    const wrapper = mountAction()
     await flushPromises()
     await wrapper.get('button.open-action').trigger('click')
     await flushPromises()
@@ -156,7 +148,7 @@ describe('a press', () => {
     const openSession = vi.fn().mockResolvedValue({ ok: true, mode: 'opened', next: null })
     Object.assign(window, { valkamaDesktop: { openSession } })
     answerPlans({})
-    const wrapper = mountAction({ executor: executor(terminal, 'live') })
+    const wrapper = mountAction()
     await flushPromises()
     await wrapper.get('button.open-action').trigger('click')
     await flushPromises()
@@ -175,7 +167,7 @@ describe('a press', () => {
     })
     Object.assign(window, { valkamaDesktop: { openSession } })
     const reads = answerPlans(plan(desktop, { ...desktop, source: 'recorded' }, [desktopStep]))
-    const wrapper = mountAction({ executor: executor(desktop) })
+    const wrapper = mountAction()
     await flushPromises()
     expect(reads).toHaveBeenCalledTimes(1)
     await wrapper.get('button.open-action').trigger('click')
@@ -185,7 +177,6 @@ describe('a press', () => {
       'refused',
     )
     expect(reads).toHaveBeenCalledTimes(2)
-    expect(wrapper.getComponent(OpenAction).emitted('opened')).toBeUndefined()
     wrapper.unmount()
   })
 
@@ -199,7 +190,7 @@ describe('a press', () => {
         { kind: 'open-link', scheme: 'vscode', link: SESSION_LINK },
       ]),
     )
-    const wrapper = mountAction({ executor: executor(vscode) })
+    const wrapper = mountAction()
     await flushPromises()
     await wrapper.get('button.open-action').trigger('click')
     await flushPromises()
@@ -213,6 +204,14 @@ describe('a press', () => {
   })
 })
 
+async function openPanel(locale: 'en' | 'ru' = 'en') {
+  const wrapper = mountAction({}, locale)
+  await flushPromises()
+  await wrapper.get('button.open-action').trigger('click')
+  await flushPromises()
+  return wrapper
+}
+
 describe('a session long silent', () => {
   const silentInBrowser = plan(
     terminal,
@@ -220,14 +219,6 @@ describe('a session long silent', () => {
     [explainSilent, ...windowSteps, { kind: 'copy', text: RESUME_COMMAND }],
     'live',
   )
-
-  async function openPanel(locale: 'en' | 'ru' = 'en') {
-    const wrapper = mountAction({ executor: executor(terminal, 'live') }, locale)
-    await flushPromises()
-    await wrapper.get('button.open-action').trigger('click')
-    await flushPromises()
-    return wrapper
-  }
 
   const live = plan(
     terminal,
@@ -237,21 +228,21 @@ describe('a session long silent', () => {
   )
 
   for (const [locale, body, title, why, state] of [
-    ['en', live, 'The session is running', 'It runs in a terminal', 'open in a terminal'],
-    ['ru', live, 'Сессия идёт', 'Идёт в терминале', 'открыта в терминале'],
+    ['en', live, 'The session is running', 'It runs in a terminal', 'open'],
+    ['ru', live, 'Сессия идёт', 'Идёт в терминале', 'открыта'],
     [
       'en',
       silentInBrowser,
       'Session status unknown',
       'The session may still be running in a terminal.',
-      'may still be running in a terminal',
+      'may still be running',
     ],
     [
       'ru',
       silentInBrowser,
       'Статус сессии неизвестен',
       'Возможно, сессия всё ещё идёт в терминале.',
-      'возможно, ещё идёт в терминале',
+      'возможно, ещё идёт',
     ],
   ] as const) {
     it(`reports the terminal state in ${locale} — ${title}`, async () => {
@@ -261,24 +252,21 @@ describe('a session long silent', () => {
       const panel = document.querySelector('[role="dialog"]')
       expect(panel?.querySelector('h2')?.textContent?.trim()).toBe(title)
       expect(panel?.textContent).toContain(why)
-      expect(button.attributes('aria-description')).toContain(why)
-      expect(tooltipOf(button.element)?.note).toContain(state)
-      if (body === silentInBrowser) expect(button.attributes('aria-label')).toContain(state)
+      const [said, reason] = button.attributes('aria-description')?.split('\n') ?? []
+      expect(said).toBe(state)
+      expect(reason).toContain(why)
       wrapper.unmount()
     })
   }
 
-  it('shows no current activity and warns before anything can be pressed', async () => {
+  it('warns before anything can be pressed', async () => {
     answerPlans(silentInBrowser)
     const wrapper = await openPanel()
-    expect(
-      wrapper.findAll('button.open-action .open-action-mark').map((mark) => hintOf(mark)),
-    ).toEqual(['Claude Code', 'Session status unknown'])
     const panel = document.querySelector('[role="dialog"]')?.textContent ?? ''
     expect(panel).toContain('Last signal')
     // In the units every span of the app takes; the exact span is the browser spec's, on its clock.
     expect(panel).toMatch(/\d+\u{A0}d(?:\u{A0}\d+\u{A0}h)?\u{A0}ago\./u)
-    expect(panel).toContain('a second process would write to the same transcript')
+    expect(panel).toContain('a second process would write to the same conversation')
     expect(panel.indexOf('a second process')).toBeLessThan(panel.indexOf(COPY_LABEL))
     expect(opened).not.toHaveBeenCalled()
     wrapper.unmount()

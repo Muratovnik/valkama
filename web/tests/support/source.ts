@@ -1,7 +1,28 @@
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 import { uncommented } from '../../scripts/ui-system/comments.mjs'
 import { styleBlocks } from '../../scripts/ui-system/sfc.mjs'
+
+/** Every TypeScript and Vue file of the interface, by its path under `src/` with forward slashes. */
+export function sourceFiles(): string[] {
+  return readdirSync(fileURLToPath(new URL('../../src', import.meta.url)), {
+    recursive: true,
+    encoding: 'utf8',
+  })
+    .filter((name) => name.endsWith('.ts') || name.endsWith('.vue'))
+    .map((name) => name.replaceAll('\\', '/'))
+}
+
+/** The server's Python, which names the messages its answers are explained with. */
+export function serverSource(): string {
+  const server = fileURLToPath(new URL('../../../server/', import.meta.url))
+  return readdirSync(server, { recursive: true, encoding: 'utf8' })
+    .filter((name) => name.endsWith('.py'))
+    .map((name) => readFileSync(join(server, name), 'utf8'))
+    .join('\n')
+}
 
 /**
  * A file under `src/` as code, every comment taken out as its language writes one.

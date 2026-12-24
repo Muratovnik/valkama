@@ -24,11 +24,13 @@ import { useI18n } from 'vue-i18n'
 import { agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
-import SessionStart from '@/shared/ui/SessionStart.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -36,32 +38,35 @@ import VIcon from '@/shared/ui/VIcon.vue'
 const props = defineProps<{ item: WorkItem; writable: boolean }>()
 const emit = defineEmits<{ cancel: [watchId: string] }>()
 
-const { t, d } = useI18n()
+const { t } = useI18n()
 const composed = useComposedText()
+const { nameOf } = useSessionNames()
 
 /** The watch whose cancel is being asked; one at a time. */
 const asking = ref('')
 
-function when(value: string): string {
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? value : d(date, 'activity')
-}
+const when = useMoment()
 
 const rows = computed(() =>
   (props.item.watches ?? [])
     .filter((watch) => watch.state === 'waiting')
-    .map((watch) => ({
-      id: watch.watch_id,
-      condition: composed.watch(watch.condition_message),
-      does: t(`workItem.watches.action.${watch.action}.${watch.wakes}`),
-      until: t('workItem.watches.until', { date: when(watch.expires_at) }),
-      by: watch.by.agent_id
+    .map((watch) => {
+      const by = watch.by.agent_id
         ? t('workItem.watches.byAgent', { agent: agentIdStart(watch.by.agent_id) })
-        : t('workItem.watches.bySession'),
-      /** The subagent's whole id, which the line shortens; none for a session's own watch. */
-      agent: watch.by.agent_id ?? undefined,
-      session: watch.by.session_id ?? '',
-    })),
+        : t('workItem.watches.bySession')
+      return {
+        id: watch.watch_id,
+        condition: composed.watch(watch.condition_message),
+        does: t(`workItem.watches.action.${watch.action}.${watch.wakes}`),
+        until: t('workItem.watches.until', { date: when(watch.expires_at) }),
+        by,
+        /** The subagent's whole id, which the line shortens; none for a session's own watch. */
+        agent: watch.by.agent_id ?? undefined,
+        /** Beside a name the words say what the session did; without one they are the link. */
+        before: nameOf(watch.by.session_id ?? '') ? `${by} ` : '',
+        session: watch.by.session_id ?? '',
+      }
+    }),
 )
 
 /** Whether the cancel of this watch is being asked, which its «×» says it has opened. */
@@ -135,10 +140,10 @@ function confirm(watchId: string) {
           <span
             v-tooltip.detail="row.agent"
             class="watch-by"
-            >{{ row.by }}
-            <SessionStart
-              v-if="row.session"
+            >{{ row.before
+            }}<SessionLink
               :session="row.session"
+              :fallback="row.by"
           /></span>
         </p>
         <ConfirmStrip

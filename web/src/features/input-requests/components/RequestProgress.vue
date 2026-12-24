@@ -8,11 +8,13 @@ import SessionSign from '@/shared/ui/SessionSign.vue'
 
 const props = defineProps<{ progress?: AnswerProgress }>()
 const { t } = useI18n()
-const sending = computed(() => props.progress === 'writing' || props.progress === 'postponing')
-const role = computed(() => {
-  if (props.progress === 'failed') return 'alert'
-  return sending.value ? 'status' : undefined
+/** What a waiting answer waits for, which its sign alone does not say. */
+const waits = computed(() => {
+  if (props.progress === 'writing' || props.progress === 'postponing')
+    return t('requests.answerSending')
+  return props.progress === 'checking' ? t('requests.answerChecking') : ''
 })
+const role = computed(() => (props.progress === 'failed' ? 'alert' : 'status'))
 </script>
 
 <template>
@@ -21,15 +23,12 @@ const role = computed(() => {
     class="request-progress"
     :role="role"
   >
-    <template v-if="sending">
+    <template v-if="waits">
       <SessionSign
         sign="working"
         :size="20"
       />
-      <span class="visually-hidden">{{ t('requests.answerSending') }}</span>
-    </template>
-    <template v-else-if="progress === 'checking'">
-      {{ t('requests.answerStatus') }} · {{ t('platform.states.loading') }}
+      <span class="visually-hidden">{{ waits }}</span>
     </template>
     <template v-else>{{ t('requests.answerUnread') }}</template>
   </p>

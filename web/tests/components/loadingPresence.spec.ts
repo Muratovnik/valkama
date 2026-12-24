@@ -9,6 +9,8 @@ import { messages } from '@/shared/i18n/index.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 
+import { waitSeen } from '../fixtures/waits.ts'
+
 const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages })
 
 function mountPanel(state: PlatformUiState<string>, since?: number) {
@@ -26,7 +28,7 @@ function seen(panel: Panel) {
   if (panel.find('.content').exists()) return 'content'
   const busy = panel.find('[aria-busy="true"]')
   if (!busy.exists()) return 'other'
-  return busy.classes('waiting') ? 'nothing' : 'loading'
+  return waitSeen(busy) ? 'loading' : 'nothing'
 }
 
 async function advance(panel: Panel, ms: number) {
@@ -90,7 +92,8 @@ describe('a wait is shown only once it has lasted, and then long enough to be re
     expect(region(panel).text()).toBe('')
     await advance(panel, 1)
     expect(seen(panel)).toBe('loading')
-    expect(busy.text()).toBe('Loading')
+    // The eye sees the outline alone; the word is the region's.
+    expect(busy.text()).toBe('')
     expect(region(panel).text()).toBe('Loading')
   })
 

@@ -19,6 +19,7 @@ import {
 import type { InputRequestList } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 
 import { inAnotherStore } from '../support/anotherStore.ts'
 import { answered, requestEntry, requestList, twoQuestions } from '../support/inputRequests.ts'
@@ -89,7 +90,7 @@ describe('human input requests', () => {
     const inbox = hub()
     await flushPromises()
     expect(inbox.get('.request-header .rich-reference').text()).toBe('TASK-7')
-    expect(inbox.get('.request-asker button').attributes('aria-description')).toBe('session-7')
+    expect(inbox.get('.request-asker').getComponent(SessionLink).props('session')).toBe('session-7')
     expect(buttons(inbox, 'Open task')).toHaveLength(0)
   })
 

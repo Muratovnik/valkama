@@ -16,6 +16,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { boardWorkflow } from '../fixtures/board.ts'
 import { installBackend } from './backend.ts'
+import { expectFilters } from './filterPage.ts'
 import { hint, pass } from './hintFramesPage.ts'
 import { requestedShot } from './keptShots.ts'
 import {
@@ -271,7 +272,7 @@ test('leaving a project shows the whole space under the filter in force', async 
   await serveScopes(page, 'en')
   // The space's own tab stands open under a filter of its own.
   await page.goto(boardOf(undefined, { labels: 'ui' }))
-  await expect(visibleWorkspace(page).locator('[data-filter-chip]')).toHaveCount(1)
+  await expectFilters(page, 1)
   await page.goto(boardOf(SECOND_PROJECT))
   await expect(page.getByRole('tab', { name: /MAIN/u })).toHaveCount(2)
   const field = visibleWorkspace(page).getByRole('combobox', { name: 'Filter work' })
@@ -280,7 +281,7 @@ test('leaving a project shows the whole space under the filter in force', async 
   await visibleWorkspace(page).getByText('Project: Second project', { exact: true }).click()
   await expect(page).toHaveURL(boardOf(undefined, { query: 'MAIN' }))
   await expect(field).toHaveValue('MAIN')
-  await expect(visibleWorkspace(page).locator('[data-filter-chip]')).toHaveCount(0)
+  await expectFilters(page, 0)
 })
 
 test('new work with several projects in the filter, or an unknown one, stays with the space', async ({
@@ -308,11 +309,11 @@ for (const width of [1280, 760, 390]) {
         await page.goto(
           serializePlatformRoute({ module_id: 'planning', scope: globalScope, state: { view } }),
         )
-        const portfolio = visibleWorkspace(page)
-        const heading = portfolio.getByRole('heading', { name: 'Пространства', level: 1 })
+        const home = visibleWorkspace(page)
+        const heading = home.getByRole('heading', { name: 'Главная', level: 1 })
         await expect(heading).toBeAttached()
-        await expect(portfolio.locator('[data-scope-choice]')).toHaveCount(0)
-        await portfolio
+        await expect(home.locator('[data-scope-choice]')).toHaveCount(0)
+        await home
           .getByRole('article')
           .filter({ hasText: 'MAIN' })
           .locator('[data-part="open-space"]')

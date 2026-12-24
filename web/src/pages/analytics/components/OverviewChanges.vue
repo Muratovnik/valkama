@@ -17,8 +17,8 @@
  * keyboard's focus. A line acts as a bar of the breakdown does (`useLineActions`): pressed, it
  * opens the value's side panel, sent out as `inspect` — a task's is a link to its card as well,
  * which a press with a modifier or the middle button opens elsewhere — and a value the read cannot
- * filter by is a line. The columns keep the height of their lines while they are read, so nothing
- * under them moves when they land. With no period before read, the block says so with the page's own
+ * filter by is a line. The columns keep the height of their lines while they are read, with the
+ * outline of the lines in them, so nothing under them moves when they land. With no period before read, the block says so with the page's own
  * way to read it again, and a dimension that could not be read says so in its column.
  *
  * What a reader of the page selects by: a dimension's column is `data-changed`, a line's way of
@@ -43,6 +43,7 @@ import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { vTextRuns } from '@/shared/ui/textRuns.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 /** The dimensions a change is explained by, beside the tasks of the answer itself. */
 type ReadBy = 'model' | 'project'
@@ -253,60 +254,64 @@ function pressAside(by: ChangedBy, line: SaidLine, event: MouseEvent) {
         >
           {{ column.heading }}
         </component>
-        <p
-          v-if="column.state === 'failed'"
-          class="overview-changes-quiet"
+        <WaitPlace
+          form="options"
+          :waiting="column.busy"
         >
-          {{ t('analytics.overview.cards.failed') }}
-        </p>
-        <p
-          v-else-if="column.state === 'still' || column.state === 'unknown'"
-          class="overview-changes-quiet"
-        >
-          {{ t(`analytics.overview.changes.${column.state}`) }}
-        </p>
-        <ul
-          v-else
-          class="overview-changes-list"
-          :aria-busy="column.busy"
-        >
-          <li
-            v-for="line in column.lines"
-            :key="line.key"
+          <p
+            v-if="column.state === 'failed'"
+            class="overview-changes-quiet"
           >
-            <component
-              :is="line.tag"
-              v-tooltip.clipped="line.name"
-              class="overview-changes-line"
-              :href="line.href"
-              :type="line.type"
-              :aria-description="line.action"
-              :data-way="line.way"
-              @click="(event: MouseEvent) => line.action && press(column.by, line, event)"
-              @auxclick="(event: MouseEvent) => pressAside(column.by, line, event)"
+            {{ t('analytics.overview.cards.failed') }}
+          </p>
+          <p
+            v-else-if="column.state === 'still' || column.state === 'unknown'"
+            class="overview-changes-quiet"
+          >
+            {{ t(`analytics.overview.changes.${column.state}`) }}
+          </p>
+          <ul
+            v-else
+            class="overview-changes-list"
+          >
+            <li
+              v-for="line in column.lines"
+              :key="line.key"
             >
-              <span
-                v-if="line.runs"
-                v-text-runs="line.runs"
-                class="overview-changes-name one-line"
-              />
-              <span
-                v-else
-                class="overview-changes-name one-line"
-                >{{ line.name }}</span
+              <component
+                :is="line.tag"
+                v-tooltip.clipped="line.name"
+                class="overview-changes-line"
+                :href="line.href"
+                :type="line.type"
+                :aria-description="line.action"
+                :data-way="line.way"
+                @click="(event: MouseEvent) => line.action && press(column.by, line, event)"
+                @auxclick="(event: MouseEvent) => pressAside(column.by, line, event)"
               >
-              <span class="overview-changes-amount">{{ line.amount }}</span>
-            </component>
-          </li>
-          <li
-            v-if="column.rest"
-            class="overview-changes-line overview-changes-rest"
-            data-part="rest"
-          >
-            <span class="overview-changes-name">{{ t('analytics.overview.changes.rest') }}</span>
-            <span class="overview-changes-amount">{{ column.rest }}</span>
-          </li>
-        </ul>
+                <span
+                  v-if="line.runs"
+                  v-text-runs="line.runs"
+                  class="overview-changes-name one-line"
+                />
+                <span
+                  v-else
+                  class="overview-changes-name one-line"
+                  >{{ line.name }}</span
+                >
+                <span class="overview-changes-amount">{{ line.amount }}</span>
+              </component>
+            </li>
+            <li
+              v-if="column.rest"
+              class="overview-changes-line overview-changes-rest"
+              data-part="rest"
+            >
+              <span class="overview-changes-name">{{ t('analytics.overview.changes.rest') }}</span>
+              <span class="overview-changes-amount">{{ column.rest }}</span>
+            </li>
+          </ul>
+        </WaitPlace>
       </div>
     </div>
     <p

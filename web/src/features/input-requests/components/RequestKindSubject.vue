@@ -3,10 +3,10 @@
  * What a question of a kind other than a choice shows between its words and its answers: the
  * content its kind needs to be decided, each part under a quiet heading.
  *
- * A review shows what to check, which is the question's own words, then the task's outcome, its
- * conditions with what stands behind them (`WorkItemChecks`), the rest behind one press
- * (`RequestReviewSources`), and last, over the answers, that the changes are no longer the ones
- * the person marked read (`data-review-warning`). A goal shows its description and conditions and how much open work stands under it; a task in a
+ * A review shows what to check, which is the question's own words, and nothing of the task: its
+ * outcome, conditions and commits are on its card, one press away in the question's head. Only to
+ * a person who marked the files read it says, over the answers, that the changes are no longer the
+ * ones they read (`data-review-warning`). A goal shows its description and conditions and how much open work stands under it; a task in a
  * goal, its description and its goal by number and title with the goal's conditions. A group of findings shows the
  * goal it proposes, its findings with a box each, ticked at first (`RequestFindings`), which is
  * part of what the form holds (`draft`), and why the agent answers as it does. A condition shows what is
@@ -28,7 +28,6 @@ import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import RequestFindings from '@/features/input-requests/components/RequestFindings.vue'
-import RequestReviewSources from '@/features/input-requests/components/RequestReviewSources.vue'
 import { useAnswerWords } from '@/features/input-requests/composables/useAnswerWords.ts'
 import { useQuestionGoal } from '@/features/input-requests/composables/useQuestionGoal.ts'
 import { useQuestionItem } from '@/features/input-requests/composables/useQuestionItem.ts'
@@ -39,17 +38,16 @@ import type { QuestionKind } from '@/features/input-requests/utils/questionRecor
 import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
-import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
-import WorkItemOutcome from '@/entities/work-item/components/WorkItemOutcome.vue'
 import { useFileReview } from '@/entities/work-item/composables/useFileReview.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
-import { holderName } from '@/shared/lib/actor.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -58,21 +56,18 @@ const props = withDefaults(
     /** What it offers to tick takes nothing: a write is out, or nothing here can be written. */
     disabled?: boolean
     draft?: RequestDraft
-    partial?: boolean
-    related?: readonly InputRequestEntry[]
     /** A discussion already has the card its queue counterpart must read. */
     sourceItem?: WorkItem
   }>(),
-  { disabled: false, draft: () => EMPTY_DRAFT, related: () => [], partial: false },
+  { disabled: false, draft: () => EMPTY_DRAFT },
 )
 const emit = defineEmits<{
-  'condition': [id: string]
-  'question': [entry: InputRequestEntry]
   'update:draft': [draft: RequestDraft]
   /** Whether some of the content is still being read. */
   'wait': [waiting: boolean]
 }>()
 const { t } = useI18n()
+const { holderName } = useSessionNames()
 const wordsOf = useAnswerWords()
 const uid = useId()
 /** The field a group's findings are ticked in, and what stands ticked at first. */
@@ -82,7 +77,13 @@ const ticks = computed(() => {
   return found && field ? { field, ticks: found } : null
 })
 const root = ref<HTMLElement | null>(null)
-const readsCard = computed(() => ['goal', 'review', 'task'].includes(props.kind))
+const space = () => planningSpaceEntity(props.entry.target.space_ref).resource_id
+const bareItem = () => ({ work_item_id: props.entry.request.work_item_id })
+/** The person marked files of this task read here, so a review can say that they changed since. */
+const { marked } = useFileReview(bareItem, space)
+const readsCard = computed(() => {
+  return props.kind === 'review' ? marked.value : props.kind === 'goal' || props.kind === 'task'
+})
 const { item: readItem, failed } = useQuestionItem(
   () => props.entry,
   () => !props.sourceItem && readsCard.value,
@@ -90,16 +91,9 @@ const { item: readItem, failed } = useQuestionItem(
   () => props.kind === 'review',
 )
 const item = computed(() => props.sourceItem ?? readItem.value)
-/** The question stands on its own task's card, which shows the rest of the task beside it. */
-const onCard = computed(() => props.sourceItem !== undefined)
 /** Whether the changes are still the ones the person marked read; nothing where none was marked. */
-const reading = useFileReview(
-  () => item.value ?? { work_item_id: props.entry.request.work_item_id },
-  () => planningSpaceEntity(props.entry.target.space_ref).resource_id,
-)
-const warning = computed(() =>
-  props.kind === 'review' && item.value ? reading.warning.value : null,
-)
+const { warning: changed } = useFileReview(() => item.value ?? bareItem(), space)
+const warning = computed(() => (props.kind === 'review' && item.value ? changed.value : null))
 const warningText = computed(() => t(`commits.${warning.value ?? 'changed'}`))
 const goal = useQuestionGoal(
   () => props.entry,
@@ -121,10 +115,6 @@ const { held, shown: waitShown } = useLoadingPresence(() =>
   item.value ? goalUnread.value : readsCard.value && !failed.value,
 )
 watch(held, (waiting) => emit('wait', waiting), { immediate: true })
-const readNote = computed(() => {
-  if (!held.value) return t('requests.kinds.unread')
-  return waitShown.value ? t('platform.states.loading') : ''
-})
 const action = computed(() => props.entry.request.action)
 const proposed = computed(() => action.value?.proposed ?? {})
 const words = (text: string | undefined | null) => text?.trim() ?? ''
@@ -180,7 +170,9 @@ const parts = computed(() => {
     },
     closes: () => {
       const list = props.kind === 'cancel' ? (action.value?.cancel_list?.cancels ?? []) : []
-      return list.length ? { rows: closingRows(list, t('requests.kinds.nobody')) } : null
+      return list.length
+        ? { rows: closingRows(list, t('requests.kinds.nobody'), holderName) }
+        : null
     },
     consent: () => {
       const answers = props.kind === 'cancel' ? (action.value?.consent ?? []) : []
@@ -223,12 +215,18 @@ const shownParts = computed(() => (held.value ? [] : parts.value))
     class="kind-subject"
     :data-kind-subject="kind"
   >
+    <WaitBlock
+      v-if="held"
+      form="lines"
+      :shown="waitShown"
+      announced
+    />
     <p
-      v-if="held || failed"
+      v-else-if="failed"
       class="kind-note"
       role="status"
     >
-      {{ readNote }}
+      {{ t('requests.kinds.unread') }}
     </p>
     <section
       v-for="part in shownParts"
@@ -299,49 +297,18 @@ const shownParts = computed(() => (held.value ? [] : parts.value))
         </template>
       </dl>
     </section>
-    <template v-if="kind === 'review' && item && !held">
-      <WorkItemOutcome
-        v-if="item.summary"
-        class="kind-outcome"
-        heading="h4"
-        data-kind-part="outcome"
-        :item="item"
+    <p
+      v-if="warning && !held"
+      class="kind-warning"
+      role="status"
+      :data-review-warning="warning"
+    >
+      <VIcon
+        name="alert"
+        :size="14"
       />
-      <p
-        v-else
-        class="kind-note"
-        data-kind-part="outcome"
-      >
-        {{ t('requests.kinds.noOutcome') }}
-      </p>
-      <WorkItemChecks
-        class="kind-evidence"
-        data-kind-part="evidence"
-        :item="item"
-        linked
-        @condition="emit('condition', $event)"
-      />
-      <RequestReviewSources
-        class="kind-evidence"
-        :item="item"
-        :on-card="onCard"
-        :related="related"
-        :partial="partial"
-        @question="emit('question', $event)"
-      />
-      <p
-        v-if="warning"
-        class="kind-warning"
-        role="status"
-        :data-review-warning="warning"
-      >
-        <VIcon
-          name="alert"
-          :size="14"
-        />
-        {{ warningText }}
-      </p>
-    </template>
+      {{ warningText }}
+    </p>
   </div>
 </template>
 
@@ -352,6 +319,11 @@ const shownParts = computed(() => (held.value ? [] : parts.value))
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
+
+  /* A question that says all it needs in its own words leaves no gap before its answers. */
+  &:empty {
+    display: none;
+  }
 }
 
 .kind-part {
@@ -359,15 +331,6 @@ const shownParts = computed(() => (held.value ? [] : parts.value))
   gap: var(--space-1);
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-/* The parts of a review's evidence are set as its other parts are, not as the card's sections. */
-.kind-outcome {
-  --font-outcome-title: var(--font-detail);
-}
-
-.kind-evidence {
-  font: var(--font-detail);
 }
 
 /* The last thing over the answers: accepting now would accept something not yet read. */

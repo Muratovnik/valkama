@@ -59,7 +59,7 @@ const goalCells = () =>
 describe('the goal and stage column', () => {
   it('stands after the title and names each row’s goal and stages, goal first', async () => {
     await list({})
-    expect(heads().slice(0, 3)).toEqual(['Ref', 'Title', 'Goal and stage'])
+    expect(heads().slice(0, 3)).toEqual(['Ref', 'Task', 'Goal and stage'])
     expect(goalCells()).toEqual({
       'MAIN-1': '—',
       'MAIN-2': 'Launch',
@@ -86,7 +86,7 @@ describe('the goal and stage column', () => {
   })
 
   // A list of 1000px folds the column alone, and prints the labels under the title; one
-  // of 700px folds the state, the priority and the holder with it into a line of facts.
+  // of 700px folds the state and the priority with it into a line of facts.
   for (const [width, fit] of [
     [1000, 'wide'],
     [700, 'medium'],
@@ -100,7 +100,8 @@ describe('the goal and stage column', () => {
         const lines = under.filter((line) => !line.classList.contains('list-name'))
         expect(lines[0]?.className).toBe('list-facts')
         expect(lines[0]?.textContent?.trim().startsWith('Launch › Beta')).toBe(true)
-        expect(lines.some((line) => line.classList.contains('list-under'))).toBe(fit === 'wide')
+        // One line of facts, whatever stands in it.
+        expect(lines).toHaveLength(1)
         // Work under no goal says nothing there: the dash is the column's word.
         expect(rowOf('MAIN-4')?.querySelector('.list-title')?.textContent).not.toContain('—')
       }))

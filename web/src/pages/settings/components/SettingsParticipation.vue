@@ -235,6 +235,7 @@ const placeOptions = computed(() =>
         class="settings-participation-panel"
       >
         <PlatformStatePanel
+          outline="fields"
           :state="panelState"
           compact
           reason-as-title

@@ -1,5 +1,5 @@
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import McpUsageNote from '@/widgets/work-item-inspector/components/McpUsageNote.vue'
 
@@ -8,62 +8,67 @@ import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { i18n, messages } from '@/shared/i18n/index.ts'
 
 import { counts, item } from '../fixtures/mcpActivity.ts'
+import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
+
+afterEach(() => vi.unstubAllGlobals())
 
 describe('MCP activity on a task or session', () => {
   it.each([
     [
       'ru',
       {
-        task: 'По задаче',
-        tree: 'С подзадачами',
-        chain: 'Вся цепочка',
-        whole: 'Вся сессия',
-        log: 'Журнал MCP',
+        task: 'Журнал MCP по этой задаче',
+        whole: 'Журнал MCP по сессии Build the demo',
+        said: 'Успешных вызовов инструментов записи — 3.',
+        log: 'Журнал MCP 3',
       },
     ],
     [
       'en',
       {
-        task: 'This task',
-        tree: 'Including subtasks',
-        chain: 'Whole chain',
-        whole: 'Whole session',
-        log: 'MCP log',
+        task: 'MCP log for this task',
+        whole: 'MCP log for session Build the demo',
+        said: 'Successful write tool calls — 3.',
+        log: 'MCP log 3',
       },
     ],
   ] as const)(
-    'names the scope of each write count in %s',
-    async (locale, { task, tree, chain, whole, log }) => {
+    'leads to the journal of one task or session by its name, and only counts a tree’s in %s',
+    async (locale, { task, whole, said, log }) => {
       i18n.global.locale.value = locale
       const part = mount(McpUsageNote, {
         props: { counts, measured: false, scope: 'item', value: item },
         global: { plugins: [i18n] },
       })
       try {
-        expect(part.text()).toContain(task)
+        const words = () => part.text().replaceAll('\u{A0}', ' ')
         expect(part.get('a').text()).toBe(log)
-        expect(part.get('a').attributes('aria-label')).toContain(log)
+        expect(part.get('a').attributes('aria-label')).toBe(task)
+        // The count is the link's: no sentence says it again.
+        expect(words()).not.toContain(said)
         const session = 'abcd1234-5678-4000-8000-012345678901'
+        const known = [namedSession(session, { title: 'Build the demo' })]
+        vi.stubGlobal('fetch', async () => sessionNamesAnswer(known))
         await part.setProps({ scope: 'session', value: session })
-        expect(part.text()).toContain(whole)
-        expect(part.get('a').attributes('aria-label')).toContain('abcd1234-5678')
+        await flushPromises()
+        expect(part.get('a').attributes('aria-label')).toBe(whole)
         const selected = readAddress(
           parsePlatformRoute(part.get('a').attributes('href') ?? '').state,
         )
         expect(selected.filters.executor).toEqual([session])
         expect(selected.filters.work_item).toBeUndefined()
         await part.setProps({ scope: 'tree', value: item })
-        expect(part.text()).toContain(tree)
+        expect(words()).toContain(said)
         expect(part.find('a').exists()).toBe(false)
         await part.setProps({ scope: 'chain' })
-        expect(part.text()).toContain(chain)
+        expect(words()).toContain(said)
         expect(part.find('a').exists()).toBe(false)
         await part.setProps({
           scope: 'session',
           value: session,
           counts: { ...counts, first_at: null },
         })
-        expect(part.text()).toContain(whole)
+        expect(words()).toContain(said)
         expect(part.find('a').exists()).toBe(false)
       } finally {
         part.unmount()
@@ -82,7 +87,7 @@ describe('MCP activity on a task or session', () => {
       })
       try {
         const read = () => note.get('span').text().replaceAll('\u{A0}', ' ')
-        const writes = locale === 'ru' ? 'записи — 3.' : 'calls — 3.'
+        const log = locale === 'ru' ? 'Журнал MCP 3' : 'MCP log 3'
         const missing =
           locale === 'ru'
             ? 'Сессий без измерений расхода: 1.'
@@ -91,14 +96,13 @@ describe('MCP activity on a task or session', () => {
           locale === 'ru'
             ? 'Сессий с неполными замерами — 1.'
             : 'Sessions with partial coverage: 1.'
-        expect(read()).toContain([writes, missing, partial].join(' '))
+        expect(read()).toBe(log + [missing, partial].join(' '))
         await note.setProps({ counts: { ...mixed, without_usage: 0 } })
-        expect(read()).toContain([writes, partial].join(' '))
+        expect(read()).toBe(log + partial)
         await note.setProps({ counts, measured: false })
-        expect(read()).toContain([writes, messages[locale].mcpActivity.noMeter].join(' '))
-        expect(read()).not.toContain(partial)
+        expect(read()).toBe(log + messages[locale].mcpActivity.noMeter)
         await note.setProps({ counts: { ...counts, without_usage: 0 }, measured: true })
-        expect(read().endsWith(writes)).toBe(true)
+        expect(read()).toBe(log)
       } finally {
         note.unmount()
       }

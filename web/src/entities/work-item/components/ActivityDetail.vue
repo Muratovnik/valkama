@@ -29,6 +29,8 @@ const activityAt = computed(() =>
 function description(popup: { controls?: string; expanded?: boolean }) {
   return popup.expanded ? popup.controls : undefined
 }
+/** The age is what stands on the screen; its name says what it is the age of. */
+const named = computed(() => `${props.age} · ${props.label}`)
 const tip = ref<InstanceType<typeof InfoTip> | null>(null)
 let previewing: HTMLElement | null = null
 
@@ -80,7 +82,7 @@ useEventListener(
       <VButton
         size="inline"
         variant="text"
-        :aria-label="label"
+        :aria-label="named"
         :aria-controls="popup.controls"
         :aria-expanded="popup.expanded"
         :aria-describedby="description(popup)"
@@ -92,7 +94,7 @@ useEventListener(
         <time
           class="trimmed-word"
           :datetime="timing.last_activity_at"
-          >{{ label }}</time
+          >{{ age }}</time
         >
       </VButton>
     </template>

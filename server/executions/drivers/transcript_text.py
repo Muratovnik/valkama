@@ -103,8 +103,11 @@ def tool_summary(name: object, arguments: object) -> list[dict]:
 
 def _description(arguments: object) -> str:
     value = arguments.get("description") if isinstance(arguments, dict) else None
-    if not isinstance(value, str):
-        return ""
+    return short_line(value) if isinstance(value, str) else ""
+
+
+def short_line(value: str) -> str:
+    """One line of a journal's words, short enough to stand beside a call's name."""
     text = _INLINE_MEDIA.sub("[media]", " ".join(value.split()))
     return text[:240] + ("…" if len(text) > 240 else "")
 

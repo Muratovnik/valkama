@@ -9,7 +9,7 @@ import type { Locator } from '@playwright/test'
 
 import { branchedChain } from '../fixtures/chainMap.ts'
 import { installBackend } from './backend.ts'
-import { openChainCard, retitledChain, serve } from './chainFixtures.ts'
+import { asGoal, openGoalChain, retitledChain, serve } from './chainFixtures.ts'
 import { workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -89,9 +89,9 @@ test('the tip names a long title whole, inside the map and the window, near its 
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await installBackend(page)
+  await installBackend(page, { card: asGoal })
   await serve(page, retitledChain(branchedChain(root, 'MAIN'), TIP_TITLE))
-  const section = await openChainCard(page)
+  const section = await openGoalChain(page)
   const lanes = section.getByRole('slider')
   const tip = section.locator('.branch-tip')
   // Hovering waits for the card to finish sliding in; the tip it shows says how tall it is.

@@ -41,6 +41,7 @@ import StepLine from '@/shared/ui/StepLine.vue'
 import StepLineTable from '@/shared/ui/StepLineTable.vue'
 import { useChartSummaryLabels } from '@/shared/ui/useChartSummaryLabels.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
   account: QuotaAccount
@@ -71,6 +72,7 @@ const past = usePastWindow({
   window: () => props.window,
 })
 const { shown: pastShown, status } = past
+const reading = computed(() => status.value === 'reading')
 const lineButton = useTemplateRef<InstanceType<typeof VButton>>('lineButton')
 const currentButton = useTemplateRef<InstanceType<typeof VButton>>('currentButton')
 
@@ -229,36 +231,33 @@ async function close() {
       >
         {{ lead }}
       </p>
-      <p
-        v-if="status === 'reading'"
-        class="quota-past-quiet"
-        role="status"
-        data-past="status"
+      <WaitPlace
+        :waiting="reading"
+        announced
       >
-        {{ t('analytics.quota.past.reading') }}
-      </p>
-      <p
-        v-else-if="status === 'failed'"
-        class="quota-past-quiet"
-        role="alert"
-        data-past="status"
-      >
-        {{ t('analytics.quota.past.failed') }}
-        <VButton
-          size="inline"
-          variant="text"
-          @click="past.retry"
+        <p
+          v-if="status === 'failed'"
+          class="quota-past-quiet"
+          role="alert"
+          data-past="status"
         >
-          {{ t('analytics.quota.past.retry') }}
-        </VButton>
-      </p>
-      <p
-        v-else-if="status === 'gone'"
-        class="quota-past-quiet"
-        data-past="status"
-      >
-        {{ t('analytics.quota.past.gone') }}
-      </p>
+          {{ t('analytics.quota.past.failed') }}
+          <VButton
+            size="inline"
+            variant="text"
+            @click="past.retry"
+          >
+            {{ t('analytics.quota.past.retry') }}
+          </VButton>
+        </p>
+        <p
+          v-else-if="status === 'gone'"
+          class="quota-past-quiet"
+          data-past="status"
+        >
+          {{ t('analytics.quota.past.gone') }}
+        </p>
+      </WaitPlace>
     </div>
     <template v-if="plot && stepWords">
       <StepLine

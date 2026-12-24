@@ -2,87 +2,84 @@ import { expect } from '@playwright/test'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 
 import { shot } from './boardPage.ts'
-import { alignmentGaps, measure } from './cardHeadPage.ts'
 import { drawnBox } from './edges.ts'
-
-/** A tool's result sign stands beside the first line of its name, even when the name opens. */
-export async function expectCallHeading(page: Page, entry: string, name: string) {
-  const at = {
-    root: `[data-transcript-entry="${entry}"]`,
-    texts: { name: '[data-transcript-call]' },
-    marks: { sign: '[data-dimension="transcript-result"]' },
-  }
-  const measured = await measure(page, at)
-  expect(measured.texts.name?.text).toBe(name)
-  const [offset] = alignmentGaps(measured, [['sign', 'name']])
-  expect(offset.gap, offset.label).toBeLessThanOrEqual(offset.room)
-}
 
 export const conversations = [
   {
     locale: 'en',
-    read: /Read transcript for/,
-    panel: 'Session transcript',
+    panel: 'Conversation',
     destination: 'Open in VS Code',
     feed: 'Conversation',
     output: 'Tool output',
-    child: 'Read subagent transcript',
-    children: 'Agents (2)',
-    ended: 'Ended',
-    parent: 'Back to parent conversation',
+    child: 'Open the agent’s conversation',
+    branches: 'Agents: 2',
+    pane: 'Agents',
+    finished: 'Finished · 2',
+    allAgents: 'All agents',
+    closeAgents: 'Close agents',
     agents: 'Agents 3',
     navigate: 'Jump within conversation',
     loaded: 'In loaded entries',
     user: 'Last user message',
     error: 'Last tool error',
     assistant: 'Last assistant message',
-    speaker: 'Assistant',
     expand: 'Show all',
     collapse: 'Show less',
     back: 'Back to reading position',
   },
   {
     locale: 'ru',
-    read: /Читать переписку, /,
-    panel: 'Переписка сессии',
+    panel: 'Беседа',
     destination: 'Открыть в VS Code',
-    feed: 'Разговор',
+    feed: 'Беседа',
     output: 'Вывод инструмента',
-    child: 'Читать переписку субагента',
-    children: 'Агенты (2)',
-    ended: 'Завершён',
-    parent: 'К разговору родительской сессии',
+    child: 'Открыть беседу агента',
+    branches: 'Агенты: 2',
+    pane: 'Агенты',
+    finished: 'Завершены · 2',
+    allAgents: 'Все агенты',
+    closeAgents: 'Закрыть агентов',
     agents: /Агент.*3/u,
-    navigate: 'Перейти в переписке',
+    navigate: 'Перейти в беседе',
     loaded: 'Среди загруженных записей',
     user: 'Последнее сообщение пользователя',
     error: 'Последняя ошибка инструмента',
     assistant: 'Последний ответ ассистента',
-    speaker: 'Ассистент',
     expand: 'Показать полностью',
     collapse: 'Свернуть',
     back: 'Вернуться к месту чтения',
   },
 ] as const
 
+/** The first conversation the card's Agents tab names: the parent over the first agents. */
+export const firstConversation = (
+  page: Page,
+  labels: (typeof conversations)[number] = conversations[0],
+) =>
+  page
+    .getByRole('tabpanel', { name: labels.agents })
+    .locator('.session-link')
+    .getByRole('button')
+    .first()
+
 export async function openFirstConversation(
   page: Page,
   labels: (typeof conversations)[number] = conversations[0],
 ) {
   await page.getByRole('tab', { name: labels.agents }).click()
-  await page
-    .getByRole('tabpanel', { name: labels.agents })
-    .getByRole('button', { name: labels.read })
-    .first()
-    .click()
+  await firstConversation(page, labels).click()
   return workspaceConversation(page, labels.panel)
 }
 
-/** The reader is the region belonging to a workspace tab, including in a split. */
+/**
+ * The reader is the region belonging to a workspace tab, including in a split. The journal
+ * inside it is a region of the same name, and only the reader holds a scroller.
+ */
 export function workspaceConversation(page: Page, name: string) {
   return page
     .locator('[data-workspace-panel]:not([inert])')
     .getByRole('region', { name, exact: true })
+    .filter({ has: page.locator('[data-overlay-scroller]') })
 }
 
 const firstLetterTop = (part: Locator) =>

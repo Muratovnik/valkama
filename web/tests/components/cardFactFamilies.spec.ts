@@ -4,7 +4,6 @@
  * holder marked, and who works on a goal. One family a block, each with the record that gives
  * the fact and one that does not.
  */
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
@@ -13,7 +12,8 @@ import InspectorFacts from '@/widgets/work-item-inspector/components/InspectorFa
 import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
 
@@ -24,8 +24,7 @@ const READY = { key: 'todo', name: 'To do', category: 'ready', is_terminal: fals
 const DEV = { key: 'dev', name: 'Development', category: 'active', is_terminal: false } as const
 const AT = '2026-11-03T10:00:00Z'
 
-const DATES = { en: { activity: { year: 'numeric', month: 'short', day: '2-digit' } } } as const
-const i18n = () => createI18n({ legacy: false, locale: 'en', messages, datetimeFormats: DATES })
+const i18n = () => createAppI18n('en')
 
 function task(overrides: Partial<WorkItem> = {}): WorkItem {
   return {
@@ -73,7 +72,7 @@ describe('a card’s facts, each where the record gives it', () => {
     const owner = facts(task({ acceptance: { basis: 'owner', at: AT } }))
     const accepted = row(owner, 'acceptance')
     expect(accepted.get('.card-row-label').text()).toBe('Accepted')
-    expect(accepted.get('.card-row-value').text()).toMatch(/^owner · .*2026/u)
+    expect(accepted.get('.card-row-value').text()).toMatch(/^owner · Nov 03, /u)
     const inherited = facts(task({ acceptance: { basis: 'inherited', at: AT } }))
     expect(row(inherited, 'acceptance').text()).toContain('as part of the goal')
     // Work nobody accepted yet says nothing of it.
@@ -99,13 +98,10 @@ describe('a card’s facts, each where the record gives it', () => {
     }
   })
 
-  it('offers the visible id of an old holder when no executor can confirm a session', () => {
+  it('names an old holder by its signature when no executor can confirm a session', () => {
     const card = facts(task({ claim: null, claim_ref: 'claude (session 4f2a91c0)' }))
-    const button = row(card, 'holder').get('.session-copy')
-    expect(button.attributes('aria-label')).toBe('Copy visible ID')
-    expect(button.attributes('aria-description')).toBe('4f2a91c0')
-    const named = facts(task({ claim: null, claim_ref: 'worker-a' }))
-    expect(row(named, 'holder').find('.session-copy').exists()).toBe(false)
+    expect(row(card, 'holder').get('.card-holder-name').text()).toBe('claude')
+    expect(row(card, 'holder').findComponent(SessionLink).exists()).toBe(false)
   })
 
   it('names who works on a goal, with the tasks each holds, and offers no take', () => {
@@ -135,12 +131,10 @@ describe('a card’s facts, each where the record gives it', () => {
     expect(working.get('.card-row-label').text()).toBe('Participants: 2')
     const names = working.findAll('[data-participant]')
     expect(names).toHaveLength(2)
-    // Each by its client and the start of its session, as a holder is named.
-    expect(names.map((name) => name.text().split(' · ')[0])).toEqual(['claude', 'codex'])
-    expect(names[0].text()).toContain('4f2a91c0')
-    const copies = working.findAll('.session-copy')
-    expect(copies).toHaveLength(2)
-    expect(copies.map((button) => button.attributes('aria-description'))).toEqual([
+    // Each by its conversation, until that is known by what it signed with; then what it holds.
+    expect(names.map((name) => name.text())).toEqual(['claude (QA-321),', 'codex'])
+    const links = wrapper.findAllComponents(SessionLink)
+    expect(links.map((link) => link.props('session'))).toEqual([
       '4f2a91c0-0000-4000-8000-000000000001',
       '9b03e7d2-0000-4000-8000-000000000002',
     ])
@@ -180,8 +174,7 @@ describe('a step its former holder marked', () => {
     })
     const marks = wrapper.findAll('.step-row')
     expect(marks).toHaveLength(2)
-    expect(marks[0].get('.session-copy').attributes('aria-description')).toBe('4f2a91c0')
-    expect(marks[1].find('.session-copy').exists()).toBe(false)
+    expect(marks.map((mark) => mark.get('.session-link').text())).toEqual(['worker-a', 'worker-a'])
     expect(marks[0].get('[data-mark="by-previous-holder"]').text()).toBe(
       'marked by the former holder',
     )

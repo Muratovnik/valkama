@@ -130,7 +130,7 @@ describe('a card reopened by Back', () => {
       leaf,
     )
     expect(shown(wrapper)).toBe('Relations')
-    expect(wrapper.find('section.chain .chain-summary-line').exists()).toBe(true)
+    expect(wrapper.find('section.chain .chain-members').exists()).toBe(true)
   })
 
   it('comes back to Relations with the groups the reader opened still open', async () => {

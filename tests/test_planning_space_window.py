@@ -181,13 +181,25 @@ class SpaceWindowTests(unittest.TestCase):
             cli.main(["projects", "bind", "app", "--space", "MAIN"])
         self.assertEqual(by_window, self.registry_bytes())
 
-    def test_a_cyrillic_name_gets_no_key_and_the_save_is_refused_whole(self) -> None:
+    def test_a_name_gives_the_letters_it_sounds_by(self) -> None:
+        for name, key in {
+            "Атлас": "ATL",
+            "Щербет и хурма": "SIK",
+            "Объёмы": "OBE",
+            "Éclair": "ECL",
+        }.items():
+            with self.subTest(name=name):
+                self.assertEqual(
+                    {"key": key, "refusal": None}, window.key_read(self.conn, {"name": [name]})
+                )
+
+    def test_a_name_of_no_known_letter_gets_no_key_and_the_save_is_refused_whole(self) -> None:
         before = self.registry_bytes()
         self.assertEqual(
             {"key": None, "refusal": {"code": "key_underivable", "message": mock.ANY}},
-            window.key_read(self.conn, {"name": ["Атлас"]}),
+            window.key_read(self.conn, {"name": ["地図"]}),
         )
-        self.refused("key_underivable", name="Атлас", projects=[])
+        self.refused("key_underivable", name="地図", projects=[])
         self.assertEqual({}, self.spaces())
         self.assertEqual(before, self.registry_bytes())
 

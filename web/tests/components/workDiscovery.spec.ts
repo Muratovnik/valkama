@@ -17,7 +17,6 @@ import { validateReadModel, validateWorkItemRecord } from '@/shared/api/planning
 import { i18n as appI18n, messages } from '@/shared/i18n/index.ts'
 
 import { planningReadModel, workItem } from '../browser/planningFixtures.ts'
-import { stateOf } from '../fixtures/workItem.ts'
 import { keptOrder } from '../support/listOrder.ts'
 
 vi.mock('@/shared/api/memoryApi.ts', () => ({
@@ -98,7 +97,7 @@ describe('work discovery', () => {
     await input.setValue('  main-1201  ')
     expect(wrapper.findAll('tbody tr')).toHaveLength(1)
     expect(wrapper.get('tbody').text()).toContain('Late delivery milestone')
-    expect(wrapper.get('.workspace-figures').text()).toBe('1 of 1201 open Reset')
+    expect(wrapper.get('.workspace-figures').text()).toBe('1 of 1201 open')
     await input.setValue(' DELIVERY MILESTONE ')
     expect(wrapper.get('tbody').text()).toContain('MAIN-1201')
     await button(wrapper, 'Clear the text').trigger('click')
@@ -110,59 +109,32 @@ describe('work discovery', () => {
     const wrapper = workspace()
     const workable = await menuRow(wrapper, 'Workable')
     await workable.trigger('click')
-    expect(wrapper.get('.data-empty').text()).toContain('No work matches this filter.')
-    expect(wrapper.get('.workspace-chips').text()).toBe('Workable')
+    expect(wrapper.get('.data-empty').text()).toContain('No tasks match these filters')
+    expect(wrapper.get('.filter-trigger').text()).toBe('Filters 1')
     await wrapper.get('input').setValue('MAIN-264')
-    expect(wrapper.get('.data-empty').text()).toContain('No work matches this filter.')
+    expect(wrapper.get('.data-empty').text()).toContain('No tasks match these filters')
     await button(wrapper, 'Clear the text').trigger('click')
     expect(wrapper.find('.data-empty').exists()).toBe(true)
-    await button(wrapper, 'Reset').trigger('click')
+    await button(wrapper, 'Reset filters').trigger('click')
     expect(wrapper.findAll('tbody tr')).toHaveLength(2)
     expect(wrapper.emitted('view')).toBeUndefined()
   })
-  it.each(['en', 'ru'])(
-    'counts open claims in %s independently of workflow category',
-    async (locale) => {
-      const wrapper = workspace(locale)
-      const data = model()
-      const item = data.work_items[0]
-      if (!item) throw new Error('Expected fixture item')
-      data.work_items = [
-        { ...item, claim_ref: 'Owner', state: { ...stateOf(item), category: 'triage' } },
-        {
-          ...item,
-          work_item_id: 'done',
-          claim_ref: 'Owner',
-          open: false,
-          state: { ...stateOf(item), is_terminal: true, category: 'completed' },
-        },
-        { ...item, work_item_id: 'active', claim_ref: '' },
-      ]
-      await wrapper.setProps({ model: data })
-      expect(wrapper.get('.workspace-figures').text()).toBe(
-        locale === 'en' ? '2 open of 3' : '2\u{A0}открытых из 3',
-      )
-      // The held count rides its condition in the filter's menu.
-      const held = await menuRow(wrapper, locale === 'en' ? 'Has an assignee' : 'Есть исполнитель')
-      expect(held.get('.option-detail').text()).toBe('1')
-    },
-  )
   it('keeps the filter through a refresh and drops it with an address that has none', async () => {
     const wrapper = workspace()
-    const held = () => wrapper.findAll('.workspace-chips .filter-chip').map((chip) => chip.text())
+    const filters = () => wrapper.get('.filter-trigger').text()
     const holder = await menuRow(wrapper, 'Has an assignee')
     await holder.trigger('click')
     await wrapper.get('input').setValue('missing')
     await wrapper.setProps({ model: model(), version: 2 })
     expect((wrapper.get('input').element as HTMLInputElement).value).toBe('missing')
-    expect(held()).toEqual(['Has an assignee'])
+    expect(filters()).toBe('Filters 1')
     // A space switch writes the new space's address without the filter.
     await wrapper.setProps({ routeState: undefined })
     expect((wrapper.get('input').element as HTMLInputElement).value).toBe('')
-    expect(held()).toEqual([])
+    expect(filters()).toBe('Filters')
     expect(wrapper.get('tbody').text()).toContain('MAIN-264')
   })
-  it('keeps references, dates and long claims through sorting and opening', async () => {
+  it('keeps references and dates through sorting and opening', async () => {
     const data = model()
     const item = data.work_items[0]
     if (!item) throw new Error('Expected fixture item')
@@ -182,8 +154,9 @@ describe('work discovery', () => {
       'MAIN-264',
       'MAIN-265',
     ])
-    expect(wrapper.get('tbody').text()).toContain(item.claim_ref)
-    expect(wrapper.get('tbody tr').findAll('td')).toHaveLength(8)
+    // A claim no session stands behind is a name and no more: the card says it.
+    expect(wrapper.get('tbody').text()).not.toContain(item.claim_ref)
+    expect(wrapper.get('tbody tr').findAll('td')).toHaveLength(7)
     expect(wrapper.get('tbody tr td:last-child').text()).not.toBe('')
     await wrapper.get('tbody tr').get('.list-open').trigger('click')
     expect(wrapper.emitted('open')).toEqual([['MAIN-264']])

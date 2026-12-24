@@ -26,8 +26,10 @@ interface FacetValues<Row extends OptionRow> {
   rows: readonly Row[]
   /** Offered ahead of the values, and walked ahead of them; left out while text narrows them. */
   choices?: readonly FacetChoice[]
-  /** Said under the values, where they are not all there: a wait, or a read that failed. */
+  /** Said under the values, where they are not all there: a read that failed. */
   note?: string
+  /** The values are being read, and the wait has lasted: their outline stands under them. */
+  waits?: boolean
 }
 
 /**
@@ -95,6 +97,7 @@ interface ValueGroup<Row extends OptionRow> {
   rows: readonly Row[]
   choices?: readonly FacetChoice[]
   note?: string
+  waits?: boolean
 }
 
 /**
@@ -140,6 +143,7 @@ function drawn<Row extends OptionRow>(group: ValueGroup<Row>): MenuGroup<Row> {
     options: group.rows,
     ...(group.choices?.length ? { choices: group.choices } : {}),
     ...(group.note ? { note: group.note } : {}),
+    ...(group.waits ? { waits: true } : {}),
   }
 }
 
@@ -164,7 +168,8 @@ function valuesStep<Row extends OptionRow>(
   words: FacetMenuWords,
 ): FacetMenu<Row> {
   const group = needle ? narrowed(whole, needle) : whole
-  const note = group.note ?? (needle && !group.rows.length ? words.noMatch : undefined)
+  const nothing = needle && !group.rows.length && !group.waits
+  const note = group.note ?? (nothing ? words.noMatch : undefined)
   const { groups, entries } = menuOf([{ ...group, note }])
   return {
     groups: groups.map((one) => ({ ...one, back: { key: 'back', name: words.back(whole.name) } })),
@@ -185,12 +190,12 @@ function foundStep<Row extends OptionRow>(
   const found = searched
     .map((group) => (holdsTerm(group.name, needle) ? group : narrowed(group, needle)))
     .filter((group) => group.rows.length)
+  if (found.length || words.find) return menuOf(found)
+  const none = { id: 'found', name: words.facets, bare: true, options: [] }
+  if (searched.some((group) => group.waits))
+    return { entries: [], groups: [{ ...none, waits: true }] }
   const note = searched.find((group) => group.note)?.note ?? words.noMatch
-  if (found.length || words.find || !note) return menuOf(found)
-  return {
-    entries: [],
-    groups: [{ id: 'found', name: words.facets, bare: true, options: [], note }],
-  }
+  return note ? { entries: [], groups: [{ ...none, note }] } : menuOf(found)
 }
 
 /** A row each that steps into a facet's values, and what taking it does. */

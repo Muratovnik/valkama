@@ -283,7 +283,6 @@ defineExpose({ takeFocus })
           :label="t('requests.commentName', { field: name })"
           :maxlength="TEXT_LIMITS.fieldNote"
           :model-value="comment"
-          :placeholder="t('requests.commentHint')"
           :rows="2"
           :suggest="suggest"
           @update:model-value="emit('edit', { comment: $event })"

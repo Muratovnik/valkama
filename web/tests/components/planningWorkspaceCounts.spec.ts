@@ -259,8 +259,9 @@ describe('one population above the stage', () => {
     expect(empty.emitted('create')).toHaveLength(1)
     empty.unmount()
     const hidden = workspace({ routeState: { query: 'no such title' } })
-    const count = String(space.length)
-    expect(hidden.text()).toContain(messages.en.workBrief.hidden.replace('{count}', count))
+    expect(hidden.text()).toContain(messages.en.workItem.filter.empty)
+    // Neither how many it hides nor why: the filters are at hand to take out.
+    expect(hidden.text()).not.toContain(String(space.length))
     await getButton(hidden, 'Search for “no such title” in all projects').trigger('click')
     expect(hidden.emitted('find')).toEqual([['no such title']])
     const reset = hidden
@@ -297,7 +298,7 @@ describe('one population above the stage', () => {
   it('counts a search inside the chain while the graph draws the chain', async () => {
     const wrapper = workspace({ chain: chain(), view: 'graph' })
     await wrapper.get('input[role="combobox"]').setValue('MAIN-1')
-    expect(wrapper.get('.workspace-figures').text()).toBe('3 of 3 open Reset')
+    expect(wrapper.get('.workspace-figures').text()).toBe('3 of 3 open')
   })
 
   it('keeps the chain exit above an empty graph without clearing the query', async () => {
@@ -316,7 +317,7 @@ describe('one population above the stage', () => {
     await wrapper.setProps({ chain: null })
     expect(filter.element.value).toBe('MAIN-12')
     expect(graph.isVisible()).toBe(true)
-    expect(countsLine(wrapper)).toBe('1 of 5 open Reset')
+    expect(countsLine(wrapper)).toBe('1 of 5 open')
     wrapper.unmount()
   })
 
@@ -336,10 +337,7 @@ describe('one population above the stage', () => {
     // MAIN-1 heads a lane; MAIN-10 to MAIN-13 are tiles; all five are open.
     const line = wrapper.get('.workspace-figures')
     expect(line.get('.workspace-fact').text()).toBe('5 of 5 open')
-    expect(line.findAll('button').map((button) => button.text())).toEqual([
-      'First · Backlog',
-      'Reset',
-    ])
+    expect(getButton(wrapper, 'First · Backlog').isVisible()).toBe(true)
   })
 
   it('keeps multiple outside matches together and the first tile reachable', async () => {
@@ -400,7 +398,7 @@ describe('one filter for every view', () => {
     await nextTick()
     expect(wrapper.emitted('state')?.at(-1)).toEqual([{ view: 'list', kind: 'goal' }])
     expect(list.props('items').map((item) => item.reference)).toEqual(['MAIN-1', 'MAIN-2'])
-    expect(wrapper.get('.workspace-chips .filter-chip').text()).toBe('Kind: Goal')
+    expect(wrapper.get('.filter-trigger').text()).toBe('Filters 1')
     // The list marks the glyph already in the filter as the way back out of it.
     expect(list.props('filter')).toEqual({ text: '', kind: ['goal'] })
     // The same mark clicked again takes it out.
@@ -426,7 +424,7 @@ describe('one filter for every view', () => {
   it('reads the filter the address holds, and drops it when the address does', async () => {
     const wrapper = workspace({ view: 'list', routeState: { view: 'list', labels: 'missing' } })
     expect(wrapper.find('.data-empty').exists()).toBe(true)
-    expect(wrapper.get('.data-empty').text()).toContain('No work matches this filter.')
+    expect(wrapper.get('.data-empty').text()).toContain('No tasks match these filters')
     // Back, or a space switch, to an address without a filter.
     await wrapper.setProps({ routeState: { view: 'list' } })
     expect(wrapper.find('.data-empty').exists()).toBe(false)

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * The answers of a question of a kind other than a choice: a line that says what comes of one,
- * and under it a row of buttons (`data-request-answers`), one press each.
+ * The answers of a question of a kind other than a choice: a row of buttons
+ * (`data-request-answers`), one press each, and before it a sign that says what comes of each
+ * (`data-request-effects`), which a button resting under the pointer says of itself too.
  *
  * What the agent proposes is the row's main button and stands first, but for while a day of the
  * person's own is being chosen: then Put off is, or a press meant for that day went with the
@@ -10,15 +11,10 @@
  * holds three buttons, and an answer past them stands in the menu after them: a fourth button
  * went to a line of its own in a record of ordinary width.
  *
- * The line (`data-request-effect`) says what comes of the proposal, or of the first answer, named,
- * where there is none; of the answer that puts off while its choice of a day stands open; and of
- * an answer that cancels work while it asks. Every other button says what comes of it in its
- * hint. The line holds the room of all it can come to say, so its words change and nothing moves.
- *
  * An answer that cannot be taken back asks first, as Don't answer does, and in the same way: its
  * own box says Back, so a second press without moving only goes back, the box beside it says the
- * deed in the danger's ink, and the line names that deed with its consequences, which are
- * announced. The other answers wait while it asks: «Approve» left alive beside «go ahead?» read as
+ * deed in the danger's ink, and a line under the row names that deed with its consequences, which
+ * are announced. It comes under the row, so the buttons stay under the pointer. The other answers wait while it asks: «Approve» left alive beside «go ahead?» read as
  * the way to go ahead, and gave the opposite answer. An answer
  * from the menu has no box of its own: the box beside the menu says Back, and the one before it
  * the deed. Every box holds room for each word it can come to say. The answer that puts the
@@ -52,6 +48,7 @@ import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.
 import { dependentCount } from '@/entities/work-item/utils/cancelImpact.ts'
 
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
+import InfoTip from '@/shared/ui/InfoTip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
@@ -77,7 +74,7 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 const root = ref<HTMLElement | null>(null)
-const effectId = useId()
+const askedId = useId()
 /** Absent rather than false, because `aria-disabled="false"` is a claim and not a default. */
 const busyMark = computed(() => props.busy || undefined)
 const row = computed(() => answerRow(props.answers))
@@ -107,39 +104,12 @@ const askingOf = ({ effect, word }: KindAnswer) =>
   effect
     ? t('requests.record.asked', { deed: word, effect: goingOn(effect) })
     : t('requests.record.askedBare', { deed: word })
-/** What comes of an answer, which the line names since it stands over all of them. */
+/** What comes of an answer, which is named since the sign speaks of all of them. */
 const tellsOf = ({ effect, word }: KindAnswer) =>
   effect && t('requests.kinds.tells', { deed: word, effect: goingOn(effect) })
-/** What the line says of the answer it speaks of first, which it names unless it is approved. */
-const firstTells = (answer: KindAnswer) => (answer.approves ? answer.effect : tellsOf(answer))
-/** The answer the line speaks of while nothing is asked and no day is being chosen. */
-const first = computed(() => (props.answers[0] ? firstTells(props.answers[0]) : ''))
-/** The same with the start of its work the other way, which a press on the mark brings. */
-const firstOtherwise = computed(() => {
-  const answer = props.answers[0]
-  return answer?.start ? firstTells({ ...answer, effect: answer.start.otherwise }) : ''
-})
-const partEffect = computed(() => {
-  const opening = props.answers.find((answer) => opensPart(answer))
-  return opening ? tellsOf(opening) : ''
-})
-/** The line speaks of the answer whose part stands open, not of the first one. */
-const ofPart = computed(() => Boolean(props.part?.open && partEffect.value))
-const effect = computed(() => (ofPart.value ? partEffect.value : first.value))
+/** What comes of each answer, for the sign beside them. */
+const effects = computed(() => props.answers.map((answer) => tellsOf(answer)).filter(Boolean))
 const askedWords = computed(() => (asked.value ? impact.value || askingOf(asked.value) : ''))
-/** Everything the line can come to say, each in its cell, so it is as tall as the tallest. */
-const effects = computed(() => [
-  ...new Set(
-    [
-      first.value,
-      firstOtherwise.value,
-      partEffect.value,
-      impact.value,
-      ...props.answers.map((answer) => (answer.twoStep ? askingOf(answer) : '')),
-    ].filter(Boolean),
-  ),
-])
-
 /** Why an answer cannot be sent yet, under the answers; empty while each can. */
 const blockedBy = computed(() => props.answers.find((answer) => answer.blocked))
 /** Every reason an answer can come to give under the answers, one a line: the line's room. */
@@ -179,9 +149,8 @@ const boxes = computed(() =>
     if (places.value?.back === at)
       return { ...box, away: true, variant: 'secondary' as const, word: t('requests.back') }
     if (places.value?.confirm === at)
-      return { ...box, variant: 'danger' as const, why: effectId, word: confirming.value }
+      return { ...box, variant: 'danger' as const, why: askedId, word: confirming.value }
     const opens = opensPart(answer) ? props.part : null
-    const told = at === 0 && !ofPart.value && effect.value ? effectId : undefined
     return {
       ...box,
       // Unavailable only while it says its own answer: lent to an asking, it confirms that.
@@ -189,8 +158,8 @@ const boxes = computed(() =>
       controls: opens?.open ? opens.controls : undefined,
       expanded: opens?.open,
       // One that waits says why alone, not what it would do.
-      hint: told || answer.blocked ? '' : answer.effect,
-      why: answer.blocked ? props.blockedId : told,
+      hint: answer.blocked ? '' : answer.effect,
+      why: answer.blocked ? props.blockedId : undefined,
       variant: answer.approves && !props.part?.open ? ('primary' as const) : ('secondary' as const),
       word: answer.label,
     }
@@ -245,41 +214,26 @@ defineExpose({ focusWayOut })
     ref="root"
     class="request-actions"
   >
-    <div
-      v-if="effects.length"
-      class="request-effects"
-    >
-      <p
-        v-for="words in effects"
-        :key="words"
-        class="request-effect-room"
-        aria-hidden="true"
-      >
-        {{ words }}
-      </p>
-      <p
-        v-if="asked"
-        :id="effectId"
-        class="request-asked"
-        role="alert"
-      >
-        {{ askedWords }}
-      </p>
-      <p
-        v-else
-        :id="effectId"
-        class="request-effect"
-        data-request-effect
-      >
-        {{ effect }}
-      </p>
-    </div>
     <div class="request-check"><slot /></div>
     <RequestButtons
       class="request-pair"
       :sending="sending"
       data-request-answers
     >
+      <InfoTip
+        v-if="effects.length"
+        class="request-sign"
+        :label="t('requests.kinds.whatComes')"
+        data-request-effects
+      >
+        <p
+          v-for="words in effects"
+          :key="words"
+          class="request-effect"
+        >
+          {{ words }}
+        </p>
+      </InfoTip>
       <div
         v-for="(box, at) in boxes"
         :key="at"
@@ -307,7 +261,7 @@ defineExpose({ focusWayOut })
       <VButton
         v-if="loneStep"
         variant="danger"
-        :aria-describedby="effectId"
+        :aria-describedby="askedId"
         :aria-disabled="busyMark"
         :disabled="disabled"
         @click="emit('answer', asking ?? -1, true)"
@@ -315,12 +269,20 @@ defineExpose({ focusWayOut })
       >
     </RequestButtons>
     <div
-      v-if="blockedRoom || blockedWhy"
+      v-if="blockedRoom || blockedWhy || asked"
       class="request-blocked-place"
       :data-room="blockedRoom"
     >
       <p
-        v-if="blockedWhy"
+        v-if="asked"
+        :id="askedId"
+        class="request-asked"
+        role="alert"
+      >
+        {{ askedWords }}
+      </p>
+      <p
+        v-else-if="blockedWhy"
         :id="blockedId"
         class="request-blocked"
       >
@@ -341,31 +303,17 @@ defineExpose({ focusWayOut })
   scroll-margin-block: var(--size-ring-room);
 }
 
-/* What comes of an answer, a line of its own over the buttons, ending where they do. Each thing
-   it can say stands unseen in the same cell, so it is as tall as the tallest of them. */
-.request-effects {
-  display: grid;
-  flex: 1 1 100%;
-  grid-template-columns: minmax(0, 1fr);
-
-  > * {
-    grid-area: 1 / 1;
-    margin: 0;
-    font: var(--font-detail);
-    text-align: end;
-  }
-}
-
-.request-effect-room {
-  visibility: hidden;
+/* As close to the button it stands before as a glyph's own inset lets it look. */
+.request-sign {
+  margin-inline-end: calc(-1 * var(--space-1));
 }
 
 .request-effect {
-  color: var(--color-text-muted);
-}
+  margin: 0;
 
-.request-asked {
-  color: var(--color-text);
+  & + & {
+    margin-block-start: var(--space-2);
+  }
 }
 
 /* The start of the buttons' line; empty, it takes nothing of it. */
@@ -403,8 +351,9 @@ defineExpose({ focusWayOut })
   min-width: 0;
 }
 
-/* Why an answer is unavailable: a line of its own under the answers, at their end, as tall as
-   the tallest reason it holds the room of, which stands unseen in the same cell. */
+/* What an answer asks before it is given, or why it is unavailable: a line of its own under the
+   answers, at their end, as tall as the tallest reason it holds the room of, which stands unseen
+   in the same cell. */
 .request-blocked-place {
   display: grid;
   flex-basis: 100%;
@@ -422,11 +371,16 @@ defineExpose({ focusWayOut })
   }
 }
 
+.request-asked,
 .request-blocked,
 .request-blocked-place::before {
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
   text-align: end;
+}
+
+.request-asked {
+  color: var(--color-text);
 }
 </style>

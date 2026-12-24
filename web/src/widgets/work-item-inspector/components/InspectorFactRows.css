@@ -4,10 +4,12 @@
   display: contents;
 }
 
-/* The divider occupies a grid row so the two groups still share their label column. */
+/* The divider occupies a grid row so the two groups still share their label column. It stands 8px
+   from the rows on either side, the room a finger's targets take between rows counted in. */
 .card-group-start::before {
   content: '';
   grid-column: 1 / -1;
+  margin-block: max(0px, var(--space-2) - var(--space-fact-reach));
   border-block-start: 1px solid var(--color-rule);
 }
 

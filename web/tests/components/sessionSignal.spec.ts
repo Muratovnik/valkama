@@ -1,20 +1,22 @@
-/** When a holder's session or subagent last gave a sign, beside what it does. */
-import { createPinia, setActivePinia } from 'pinia'
+/**
+ * What a conversation's card says beside its name: what it does and when it or its subagent last
+ * gave a sign, where it ran, its id and the way to its own client.
+ */
+import { createPinia } from 'pinia'
 import { defineComponent, h, ref } from 'vue'
 
 import { flushPromises, mount } from '@vue/test-utils'
+import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
-import { provideOpenNotice } from '@/features/session-open/openNotice.ts'
+import SessionCard from '@/features/session-open/SessionCard.vue'
 
 import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
-import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 
-import { liveFrame, liveRow, liveSpace } from '../support/liveFrame.ts'
-import { hintOf, rail, row, unmountRails } from '../support/navRail.ts'
-import { executor, plan, SESSION, vscode, windowSteps } from '../support/openActionHarness.ts'
+import { plan, SESSION, vscode, windowSteps } from '../support/openActionHarness.ts'
+import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
+import { openedTranscript } from '../support/transcriptOpening.ts'
 
 vi.mock('@vueuse/core', async (original) => {
   const { ref } = await import('vue')
@@ -25,7 +27,8 @@ vi.mock('@vueuse/core', async (original) => {
   }
 })
 
-const openLabel = () => 'Open session'
+const TITLE = 'Build the demo'
+const STARTED = new Date(2024, 0, 5, 18, 40).toISOString()
 const SIGN = '[data-session-signal]'
 const NOW = '2026-11-01T09:20:00Z'
 const working: SessionTurn = { state: 'working', since: '2026-11-01T09:10:00Z' }
@@ -51,13 +54,12 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
-  unmountRails()
   vi.unstubAllGlobals()
   document.body.replaceChildren()
 })
 
-/** A holder's link in a card, with the turn the live frame has and the journal's answers. */
-async function holder(options: {
+/** The card of a conversation, with the turn the live frame has and the journal's answers. */
+async function card(options: {
   answers: Signal[]
   agent?: string
   locale?: 'en' | 'ru'
@@ -67,26 +69,25 @@ async function holder(options: {
   const answers = [...options.answers]
   vi.stubGlobal('fetch', async (url: string) => {
     const { pathname, searchParams } = new URL(url, 'https://example.test')
+    if (pathname === '/api/planning/sessions')
+      return sessionNamesAnswer([namedSession(SESSION, { started_at: STARTED, title: TITLE })])
     if (pathname !== '/api/session-transcript')
       return Response.json(plan(vscode, { ...vscode, source: 'recorded' }, windowSteps, 'live'))
     asked.push(Object.fromEntries(searchParams))
     return Response.json(answers.length > 1 ? answers.shift() : answers[0])
   })
   const turn = ref(options.turn)
-  const agent = options.agent ?? null
+  const target = {
+    session_id: SESSION,
+    client: 'claude',
+    ...(options.agent ? { agent_id: options.agent, sessionTitle: 'Check the export' } : {}),
+  }
   const Host = defineComponent({
     setup() {
-      provideOpenNotice(vi.fn())
-      provideTranscriptOpening(vi.fn(), openLabel, () => turn.value)
+      openedTranscript(() => turn.value)
     },
     render() {
-      return h(ExecutorLink, {
-        activity: true,
-        executor: { ...executor(vscode, 'live'), agent },
-        holder: agent
-          ? `claude agent ${agent} (session ${SESSION})`
-          : `claude (session ${SESSION})`,
-      })
+      return h(SessionCard, { target })
     },
   })
   const wrapper = mount(Host, {
@@ -97,11 +98,41 @@ async function holder(options: {
   return { asked, turn, wrapper }
 }
 
+/** The lines the card shows: one with nothing to say takes no room. */
+const saidOn = (wrapper: VueWrapper) =>
+  wrapper
+    .findAll('.session-card-line')
+    .map((line) => line.text())
+    .filter(Boolean)
+
+it('says where it ran and since when, its id to copy and the way to its client', async () => {
+  const { wrapper } = await card({ answers: [twoMinutes], locale: 'en' })
+  expect(wrapper.get('.session-card-name').text()).toBe(TITLE)
+  expect(saidOn(wrapper)).toEqual(['Claude Code · orchard · since Jan 05, 2024, 06:40 PM', SESSION])
+  expect(wrapper.get('.session-copy').attributes('aria-label')).toBe('Copy session ID')
+  expect(wrapper.get('button.open-action').text()).toBe('Open in VS Code')
+  // Nothing is known of what it does, so nothing is said of it.
+  expect(wrapper.find('[data-session-activity]').exists()).toBe(false)
+  wrapper.unmount()
+})
+
+it('names the conversation a subagent works for, which is what its client opens', async () => {
+  const { wrapper } = await card({ agent: 'a1', answers: [twoMinutes], locale: 'en' })
+  expect(wrapper.get('.session-card-name').text()).toBe('Check the export')
+  expect(saidOn(wrapper)).toEqual([
+    'last signal 2\u{A0}min\u{A0}ago · Bash',
+    `${TITLE} · Claude Code · orchard · since Jan 05, 2024, 06:40 PM`,
+    'a1',
+  ])
+  expect(wrapper.get('button.open-action').text()).toBe('Open the parent session in VS Code')
+  wrapper.unmount()
+})
+
 it.each([
   ['ru', 'последний сигнал 2\u{A0}мин\u{A0}назад · Bash'],
   ['en', 'last signal 2\u{A0}min\u{A0}ago · Bash'],
 ] as const)('says the time and the call of a running session in %s', async (locale, said) => {
-  const { asked, wrapper } = await holder({ answers: [twoMinutes], locale, turn: working })
+  const { asked, wrapper } = await card({ answers: [twoMinutes], locale, turn: working })
   expect(wrapper.get(SIGN).text()).toBe(said)
   expect(wrapper.get(SIGN).attributes('datetime')).toBe(twoMinutes.at)
   expect(asked).toEqual([{ session_id: SESSION, client: 'claude', progress: 'signal' }])
@@ -110,7 +141,7 @@ it.each([
 
 it('moves on with the journal and counts minutes while it is still', async () => {
   const fresh = { ...twoMinutes, at: '2026-11-01T09:20:05Z', tool: 'Read' }
-  const { asked, wrapper } = await holder({ answers: [twoMinutes, fresh], turn: working })
+  const { asked, wrapper } = await card({ answers: [twoMinutes, fresh], turn: working })
   await vi.advanceTimersByTimeAsync(9000)
   expect(asked).toHaveLength(1)
   await vi.advanceTimersByTimeAsync(1000)
@@ -122,7 +153,7 @@ it('moves on with the journal and counts minutes while it is still', async () =>
 })
 
 it('doubts a long silence only where no turn is known to run', async () => {
-  const { turn, wrapper } = await holder({ answers: [twentyMinutes], turn: working })
+  const { turn, wrapper } = await card({ answers: [twentyMinutes], turn: working })
   const said = 'последний сигнал 20\u{A0}мин\u{A0}назад · Bash'
   expect(wrapper.get(SIGN).text()).toBe(said)
   turn.value = undefined
@@ -132,13 +163,13 @@ it('doubts a long silence only where no turn is known to run', async () => {
 })
 
 it('says nothing of an unknown turn with a fresh signal, nor of a session that waits', async () => {
-  const { asked, turn, wrapper } = await holder({ answers: [twoMinutes] })
-  expect(asked).toHaveLength(1)
+  const { asked, turn, wrapper } = await card({ answers: [twoMinutes] })
   expect(wrapper.find(SIGN).exists()).toBe(false)
   turn.value = { state: 'waiting', since: NOW, wait_reason: 'question' }
   await flushPromises()
+  const before = asked.length
   await vi.advanceTimersByTimeAsync(30_000)
-  expect(asked).toHaveLength(1)
+  expect(asked).toHaveLength(before)
   expect(wrapper.find(SIGN).exists()).toBe(false)
   turn.value = working
   await flushPromises()
@@ -146,8 +177,8 @@ it('says nothing of an unknown turn with a fresh signal, nor of a session that w
   wrapper.unmount()
 })
 
-it('reads the journal of the subagent that holds the item, not its parent’s', async () => {
-  const { asked, wrapper } = await holder({ agent: 'a1', answers: [twoMinutes], turn: working })
+it('reads the journal of the subagent, not its parent’s', async () => {
+  const { asked, wrapper } = await card({ agent: 'a1', answers: [twoMinutes], turn: working })
   expect(asked).toEqual([
     { session_id: SESSION, client: 'claude', agent_id: 'a1', progress: 'signal' },
   ])
@@ -157,45 +188,11 @@ it('reads the journal of the subagent that holds the item, not its parent’s', 
 })
 
 it('says nothing where the journal cannot be read', async () => {
-  const { asked, wrapper } = await holder({
+  const { asked, wrapper } = await card({
     answers: [{ state: 'unavailable', at: null, tool: null, silent: false }],
     turn: working,
   })
   expect(asked).toHaveLength(1)
   expect(wrapper.find(SIGN).exists()).toBe(false)
   wrapper.unmount()
-})
-
-it('gives a working row of the live list its last sign in the hint, asked under the pointer alone', async () => {
-  setActivePinia(createPinia())
-  const asked: Record<string, string>[] = []
-  vi.stubGlobal('fetch', async (url: string) => {
-    asked.push(Object.fromEntries(new URL(url, 'https://example.test').searchParams))
-    return Response.json(twoMinutes)
-  })
-  const held = { ...executor(vscode, 'live'), agent: 'worker-1' }
-  const { wrapper } = rail(
-    liveFrame([
-      liveSpace('MAIN', [
-        liveRow('MAIN-1', { state: 'working', executor: held }),
-        liveRow('MAIN-2', { state: 'waiting', executor: held }),
-      ]),
-    ]),
-  )
-  await flushPromises()
-  const atWork = row(wrapper, 'MAIN-1')
-  const waiting = row(wrapper, 'MAIN-2')
-  expect(asked).toEqual([])
-  waiting.dispatchEvent(new Event('pointerenter'))
-  atWork.dispatchEvent(new Event('pointerenter'))
-  await flushPromises()
-  expect(asked).toEqual([
-    { session_id: SESSION, agent_id: 'worker-1', client: 'claude', progress: 'signal' },
-  ])
-  expect(hintOf(atWork)).toBe('last signal 2\u{A0}min\u{A0}ago · Bash')
-  expect(hintOf(waiting)).toBe('no activity seen')
-  atWork.dispatchEvent(new Event('pointerleave'))
-  await flushPromises()
-  await vi.advanceTimersByTimeAsync(30_000)
-  expect(asked).toHaveLength(1)
 })

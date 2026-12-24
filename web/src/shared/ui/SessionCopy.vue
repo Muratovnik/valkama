@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** A confirmed id is copied in full. An old label can supply only the part on screen. */
+/** Copies the whole id of a session, or of an agent it started, which has an id of its own. */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -8,27 +8,24 @@ import CopyButton from '@/shared/ui/CopyButton.vue'
 const props = withDefaults(
   defineProps<{
     session: string
+    agent?: string | null
     detail?: string
     size?: 'compact' | 'inline'
-    visibleOnly?: boolean
   }>(),
   { size: 'inline' },
 )
 const { t } = useI18n()
-const label = computed(() => t(props.visibleOnly ? 'transcript.copyVisible' : 'transcript.copy'))
-const success = computed(() =>
-  t(props.visibleOnly ? 'transcript.copiedVisible' : 'transcript.copied'),
-)
+const label = computed(() => t(props.agent ? 'transcript.copyAgent' : 'transcript.copy'))
 </script>
 
 <template>
   <CopyButton
     class="session-copy"
     :size="size"
-    :text="session"
+    :text="agent || session"
     :label="label"
     :detail="detail"
-    :copied="success"
+    :copied="t('transcript.copied')"
     :refused="t('transcript.copyFailed')"
   />
 </template>

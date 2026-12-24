@@ -56,6 +56,7 @@ import RankedBars from '@/shared/ui/RankedBars.vue'
 import RankedBarsTable from '@/shared/ui/RankedBarsTable.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitOutline from '@/shared/ui/wait/WaitOutline.vue'
 
 const props = defineProps<{
   account: QuotaAccount
@@ -106,8 +107,6 @@ function draw(value: SplitView) {
 /** The first read's wait, shown once it has lasted and held for the minimum. */
 const { shown: waiting } = useLoadingPresence(() => read.value.status === 'loading')
 useReadWaitReport(waiting)
-/** The word on screen, once the wait has lasted. */
-const waitWord = computed(() => (waiting.value ? t('platform.states.loading') : ''))
 
 /** The answer on show, while no wait holds the block. */
 const answer = computed(() => (read.value.status === 'ready' && !waiting.value ? read.value : null))
@@ -433,7 +432,10 @@ const again = computed(() => {
         v-else
         class="window-spend-note"
       >
-        {{ waitWord }}
+        <WaitOutline
+          form="rows"
+          :shown="waiting"
+        />
       </p>
     </div>
   </section>

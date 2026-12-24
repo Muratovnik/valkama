@@ -130,6 +130,7 @@ test('a space is a step on the ladder, not a number someone liked', async () => 
     'margin: 0 auto;',
     // The gutter and the inset belong to the panel's edges rather than to the rhythm.
     'padding: var(--space-6) var(--size-page-gutter) var(--space-12) var(--size-page-inset);',
+    'padding: var(--space-6) var(--space-page-end) var(--space-12) var(--space-page-start);',
     // How a negative margin is spelled, so the pair it belongs to moves with it.
     'margin-block: calc(-1 * var(--space-3));',
     'padding: var(--space-6) clamp(12px, 3vw, 32px) var(--space-16);',

@@ -56,15 +56,16 @@ import {
 } from '@/pages/planning/composables/usePlanningReferenceLinks.ts'
 import { usePlanningRouteSelection } from '@/pages/planning/composables/usePlanningRouteSelection.ts'
 import { usePlanningSubscription } from '@/pages/planning/composables/usePlanningSubscription.ts'
+import HomePage from '@/pages/planning/home/HomePage.vue'
 import PlanningCardPanel from '@/pages/planning/PlanningCardPanel.vue'
 import type { PlanningCardProps } from '@/pages/planning/PlanningCardPanel.vue'
-import PlanningPortfolioFrame from '@/pages/planning/PlanningPortfolioFrame.vue'
 import PlanningWorkspace from '@/pages/planning/PlanningWorkspace.vue'
 import type { PlanningViewMode } from '@/pages/planning/PlanningWorkspace.vue'
 import { moveFailure } from '@/pages/planning/utils/moveFailure.ts'
 import { oneReadAtATime } from '@/pages/planning/utils/oneReadAtATime.ts'
 import { readingModel } from '@/pages/planning/utils/readingModel.ts'
 import { withoutUnreadValues } from '@/pages/planning/utils/savedViewReads.ts'
+import { WAIT_OF_VIEW } from '@/pages/planning/utils/viewWaits.ts'
 
 import { provideDefaultProject } from '@/widgets/work-item-inspector/utils/memorySource.ts'
 
@@ -73,7 +74,6 @@ import WorkItemComposer from '@/features/work-item-compose/WorkItemComposer.vue'
 
 import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
-import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import { CutoverPendingError, fetchPlanning } from '@/shared/api/planningApi.ts'
 import type { PlanningConnectionState } from '@/shared/api/planningApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
@@ -123,7 +123,6 @@ const emit = defineEmits<{
   'notice': [message: string, kind?: NoticeKind]
   'open-space': [space: PlanningSpaceRef]
   'question-taken': []
-  'requests': [scope: QuestionScope]
   'state': [state: Record<string, string | number | boolean>]
 }>()
 
@@ -166,15 +165,16 @@ const missingSpace = computed(() => {
     ? null
     : scope.space_ref.space_key
 })
-const portfolioShown = computed(() => props.scope.kind === 'global' || missingSpace.value !== null)
+const homeShown = computed(() => props.scope.kind === 'global' || missingSpace.value !== null)
 
 const directory = usePlanningPortfolio()
+const home = useTemplateRef<InstanceType<typeof HomePage>>('home')
 
 // After an answer or a visit to a board the waiting counts may have changed.
 watch(
   () => props.suspended,
   (hidden) => {
-    if (!hidden && portfolioShown.value) void directory.load()
+    if (!hidden && homeShown.value) void directory.load()
   },
 )
 /**
@@ -209,7 +209,7 @@ const agentsVersion = ref(0)
 const trail = usePlanningCardTrail({ open: () => open.value, show })
 const { closeItem, openItem, reset: resetTrail } = trail
 const { composerOpen, itemCreated, openComposer } = usePlanningComposer({
-  canOpen: () => writable.value && !portfolioShown.value,
+  canOpen: () => writable.value && !homeShown.value,
   hidden: () => Boolean(props.composerSuspended || props.suspended),
   space: () => boundSpace.value,
   refresh: loadPlanning,
@@ -460,7 +460,7 @@ watch(
     composerOpen.value = false
     directory.invalidate()
     void loadPlanning()
-    if (portfolioShown.value) void directory.load()
+    if (homeShown.value) void directory.load()
   },
   { immediate: true },
 )
@@ -519,8 +519,8 @@ const {
 })
 
 async function refresh() {
-  if (portfolioShown.value) {
-    await directory.refresh()
+  if (homeShown.value) {
+    await Promise.all([directory.refresh(), home.value?.refresh()])
     return
   }
   await loadPlanning(true)
@@ -534,14 +534,15 @@ defineExpose({ forCard, openComposer, refresh, selectedId, writable, keyView })
 </script>
 
 <template>
-  <PlanningPortfolioFrame
-    v-if="portfolioShown"
+  <HomePage
+    v-if="homeShown"
+    ref="home"
     :portfolio="directory.state.value"
+    :store="context?.primary.data_scope_id ?? null"
     :missing-space="missingSpace"
     @retry="directory.load"
     @go="emit('go', $event)"
     @open-space="(space) => emit('open-space', space)"
-    @requests="emit('requests', $event)"
   />
 
   <div
@@ -606,6 +607,7 @@ defineExpose({ forCard, openComposer, refresh, selectedId, writable, keyView })
     <div class="planning-frame-content">
       <PlatformStatePanel
         :state="planning"
+        :outline="WAIT_OF_VIEW[view]"
         :retryable="planningRetryable"
         @retry="loadPlanning"
       />

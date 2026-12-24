@@ -15,6 +15,7 @@ import { firstOnShow, openRequests } from './inboxPage.ts'
 import { workItemRef } from './planningFixtures.ts'
 import { ofPurpose } from './questionKindsPage.ts'
 import { openQuestion } from './questionPage.ts'
+import { answersOf } from './requestRow.ts'
 import { test } from './test.ts'
 
 const WIDTHS = [390, 620, 1280] as const
@@ -63,76 +64,48 @@ const QUESTIONS = {
 const WORDS: Record<Locale, Record<keyof typeof QUESTIONS, { answers: string[]; ask: string }>> = {
   ru: {
     cancel: {
-      answers: ['Одобрить: отменить (2)…', 'Не отменять'],
+      answers: ['Одобрить: отменить (2)', 'Не отменять'],
       ask: 'Агент просит отменить эту работу, заведённую вне его собственной.',
     },
     return: {
-      answers: ['Взять в работу', 'Отложить снова…', 'Не делать…'],
+      answers: ['Взять в работу', 'Отложить снова', 'Не делать'],
       ask: 'Отложено до 3 новых комментариев, и они появились. Что делать дальше?',
     },
   },
   en: {
     cancel: {
-      answers: ['Approve: cancel (2)…', 'Don’t cancel'],
+      answers: ['Approve: cancel (2)', 'Don’t cancel'],
       ask: 'An agent asks to cancel this work, filed outside its own.',
     },
     return: {
-      answers: ['Take it on', 'Put off again…', 'Don’t do…'],
+      answers: ['Take it on', 'Put off again', 'Don’t do'],
       ask: 'Put off until 3 new comments, and they have come. What next?',
     },
   },
 }
-const SHOW_ALL = /^(?:Show all|Показать полностью)$/u
-
-/**
- * The prompt that holds `ask`, whole, and where the ask ends against the bottom of what the
- * held text shows: the box `CollapsibleText` clips, or the prompt itself where nothing is held.
- */
-async function promptOf(block: Locator, ask: string) {
-  const words = block.getByText(ask, { exact: false })
-  await expect(words).toHaveCount(1)
-  return words.evaluate((paragraph, said) => {
-    let held: Element | null = paragraph
-    while (held && getComputedStyle(held).overflow !== 'hidden') held = held.parentElement
-    const box = (held ?? paragraph).getBoundingClientRect()
-    const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT)
-    let end = Number.NaN
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const at = (node as Text).data.indexOf(said)
-      if (at < 0) continue
-      const range = document.createRange()
-      range.setStart(node, at)
-      range.setEnd(node, at + said.length)
-      end = Math.max(...[...range.getClientRects()].map((rect) => rect.bottom))
-    }
-    return { text: (held ?? paragraph).textContent ?? '', below: end - box.bottom }
-  }, ask)
-}
 
 /** What a question's words are checked against: its answers and ask, and its agent's reason. */
 type Expected = {
-  /** The reason runs on under «Show all» at this width, the ask standing above it. */
-  held: boolean
   /** The prompt carries the agent's reason. */
   reasoned: boolean
   words: { answers: string[]; ask: string }
 }
 
 async function checkWords(block: Locator, expected: Expected) {
-  const answers = block.locator('[data-request-answers]').getByRole('button')
-  const { words, reasoned, held } = expected
+  const answers = answersOf(block)
+  const { words, reasoned } = expected
   await block.scrollIntoViewIfNeeded()
   await expect(answers).toHaveCount(words.answers.length)
   for (const [index, word] of words.answers.entries())
     await expect(answers.nth(index)).toHaveAccessibleName(word)
-  const prompt = await promptOf(block, words.ask)
-  expect(prompt.text).not.toContain(TITLE)
-  expect(prompt.text).not.toContain(REFERENCE)
-  // In sight as it stands, «Show all» unpressed: nothing of the ask lies under the held text's
-  // bottom, while the agent's reason may run on under it.
-  if (reasoned) expect(prompt.text).toContain(REASON.split('.')[0] ?? REASON)
-  expect(prompt.below).toBeLessThanOrEqual(0.5)
-  if (held) await expect(block.getByRole('button', { name: SHOW_ALL })).toHaveCount(1)
+  const prompt = block.locator('.request-prompt')
+  await expect(prompt).toContainText(words.ask)
+  await expect(prompt).not.toContainText(TITLE)
+  await expect(prompt).not.toContainText(REFERENCE)
+  // The words stand whole, with nothing to press for the rest of them.
+  if (reasoned) await expect(prompt).toContainText(REASON)
+  await expect(prompt.getByRole('button')).toHaveCount(0)
+  expect(await prompt.evaluate((node) => node.scrollHeight - node.clientHeight)).toBeLessThan(1)
 }
 
 async function openList(page: Page) {
@@ -143,12 +116,7 @@ async function openList(page: Page) {
 for (const locale of LOCALES)
   for (const width of WIDTHS)
     for (const name of ['cancel', 'return'] as const) {
-      // On a phone a cancel's reason runs on under «Show all».
-      const expected = {
-        words: WORDS[locale][name],
-        reasoned: name === 'cancel',
-        held: name === 'cancel' && width === 390,
-      }
+      const expected = { words: WORDS[locale][name], reasoned: name === 'cancel' }
 
       test(`at ${width}px in ${locale} the ${name} question names its answers as they are pressed`, async ({
         page,

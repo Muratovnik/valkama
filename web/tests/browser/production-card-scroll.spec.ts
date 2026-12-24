@@ -467,7 +467,7 @@ test('a control the keyboard holds in the bar stays until the keyboard moves on'
   await page.keyboard.press('Tab')
   await expect(bar.locator('.identity-source')).toBeFocused()
   await page.keyboard.press('Tab')
-  const rename = drawer.getByRole('button', { name: 'Переименовать задачу…', exact: true })
+  const rename = drawer.getByRole('button', { name: 'Переименовать задачу', exact: true })
   await expect(rename).toBeFocused()
   await expect(rename).toBeInViewport()
   await page.keyboard.press('Tab')

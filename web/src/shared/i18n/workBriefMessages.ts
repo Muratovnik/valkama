@@ -1,7 +1,7 @@
 export const workBriefMessages = {
   en: {
     title: 'Prepare handoff text',
-    destination: 'Linked session: {session}',
+    destination: 'Conversation:',
     preview: 'Text for manual handoff',
     copy: 'Copy task brief',
     conditions: 'Open conditions',
@@ -15,11 +15,10 @@ export const workBriefMessages = {
     refresh: 'Rebuild from the current card',
     emptySpace: 'No tasks in this space yet.',
     emptyScope: 'No tasks in this scope yet.',
-    hidden: 'The filter hides all {count} tasks.',
   },
   ru: {
     title: 'Подготовить текст для передачи',
-    destination: 'Связанная сессия: {session}',
+    destination: 'Беседа:',
     preview: 'Текст для ручной передачи',
     copy: 'Скопировать задание',
     conditions: 'Открытые условия',
@@ -33,6 +32,5 @@ export const workBriefMessages = {
     refresh: 'Собрать заново из карточки',
     emptySpace: 'В пространстве пока нет задач.',
     emptyScope: 'В этой области пока нет задач.',
-    hidden: 'Условия скрыли все задачи ({count}).',
   },
 } as const

@@ -6,6 +6,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { answerFilePlans, noticeOf } from './documentEditorPlan.ts'
 import { openPage } from './documentPageSurface.ts'
+import { addressState, expectFilters } from './filterPage.ts'
 import { requestedShot } from './keptShots.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { copiedTexts } from './pageClipboard.ts'
@@ -81,18 +82,22 @@ test('Russian Settings names the task type colours and each colour field by its 
   await expect(reset).toHaveCount(0)
 })
 
-test('Russian «All spaces» names an empty space with no projects in Russian', async ({ page }) => {
-  await installBackend(page, { includeEmptySpace: true })
+test('the Russian home page names its blocks and says each absence in Russian', async ({
+  page,
+}) => {
+  await installBackend(page)
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
-
-  const space = page.locator('.portfolio-space').filter({ hasText: 'New space' })
-  const own = space.getByText('Своих карточек: 0', { exact: true })
-  await expect(own).toBeHidden()
-  await space.getByRole('button', { name: 'Состав пространства' }).click()
-  await expect(own).toBeVisible()
-  await expect(space.locator('.projects-names')).toHaveText('Проектов нет')
-  await expect(space.getByRole('button', { name: 'Открыть пространство' })).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'Пространства', selected: true })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'Главная', selected: true })).toBeVisible()
+  const home = page.getByRole('main', { name: 'Главная' })
+  for (const [block, words] of [
+    ['Ждут вас', 'Ничего не ждёт вашего ответа'],
+    ['Недавно открытые', 'Здесь будут задачи и беседы, которые вы откроете'],
+    ['Последние события', 'Законченных задач пока нет'],
+  ])
+    await expect(home.getByRole('region', { name: block, exact: true })).toContainText(words)
+  await expect(
+    home.getByRole('region', { name: 'Пространства', exact: true }).getByRole('article'),
+  ).toHaveCount(1)
 })
 
 /** The vertical extent of each control in the bar's first row that is drawn. */
@@ -176,7 +181,7 @@ test('every order of the Russian phone list has its whole name', async ({ page }
       return frame.classList.contains('visually-hidden') ? 0 : title.scrollWidth - frame.clientWidth
     })
   expect(await cut(), 'the order the list opens on is whole').toBeLessThanOrEqual(0)
-  for (const order of ['Состояние', 'Приоритет', 'Исполнитель', 'Условия', 'Обновлено']) {
+  for (const order of ['Состояние', 'Приоритет', 'Условия', 'Обновлено']) {
     await choice.click()
     await page.getByRole('option', { name: order, exact: true }).click()
     await expect(choice).toHaveText(order)
@@ -184,7 +189,7 @@ test('every order of the Russian phone list has its whole name', async ({ page }
   }
   // Where the head has the room it stays on one line with the title's sort.
   await page.setViewportSize({ width: 430, height: 844 })
-  const sort = await head.getByRole('button', { name: 'Название', exact: true }).boundingBox()
+  const sort = await head.getByRole('button', { name: 'Задача', exact: true }).boundingBox()
   const box = await choice.boundingBox()
   expect(box?.y ?? Infinity).toBeLessThan((sort?.y ?? 0) + (sort?.height ?? 0))
 })
@@ -225,7 +230,7 @@ test('Russian Work bar keeps its controls on one row, and the former presets are
   await expect(conditions).toBeVisible()
   await expect(conditions.getByRole('option')).toHaveText([
     'Можно брать',
-    /^Есть исполнитель/u,
+    'Есть исполнитель',
     'Ждёт моего ответа',
     'Ждёт разбора',
     'Есть итог',
@@ -238,7 +243,8 @@ test('Russian Work bar keeps its controls on one row, and the former presets are
   await page.getByRole('option', { name: 'Состояние', exact: true }).click()
   await page.getByRole('option', { name: 'В работе' }).click()
   await page.keyboard.press('Escape')
-  await expect(page.locator('.workspace-chips .filter-chip')).toHaveText(['Состояние: В работе'])
+  await expectFilters(page, 1)
+  await expect.poll(() => addressState(page)).toEqual({ cat: 'active' })
 
   await page.setViewportSize({ width: 390, height: 844 })
   const stage = await page.locator('.workspace-stage').boundingBox()
@@ -255,7 +261,7 @@ test('the context bar names each module and adds no introductory copy', async ({
   await installBackend(page)
   await page.setViewportSize({ width: 1440, height: 900 })
   for (const [module, name, scope] of [
-    ['planning', 'Пространства', globalScope],
+    ['planning', 'Главная', globalScope],
     ['settings', 'Настройки', spaceScope],
   ] as const) {
     await page.goto(serializePlatformRoute({ module_id: module, scope }))

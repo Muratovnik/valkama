@@ -4,7 +4,9 @@
  * thrown away, and why the last write did not go through.
  *
  * A form answered row by row is long, so its foot stays in sight at the bottom edge of the
- * panel that scrolls it while any of the form is (`stuck`), with Send under the hand. The
+ * panel that scrolls it while any of the form is (`stuck`), with Send under the hand. What an
+ * answer opened in it is read with the question, so the foot then stands at the question's end:
+ * on a phone the choice of a day held at the edge covered the findings it is about. The
  * comment on a list under a comment stands first in its row (`note`); a question's block has
  * its comment in its head. Over it stands how many points are still undecided: the question
  * can be sent so, and the agent reads them as undecided, which is said before and not after.
@@ -135,8 +137,10 @@ const sendingLater = computed(
 const part = computed(() => props.later ?? props.fix)
 const sendingFix = computed(() => sending.value && Boolean(props.fix?.open))
 const sendingAnswer = computed(() => sending.value && !sendingLater.value && !sendingFix.value)
+/** It keeps to the panel's edge: nothing is open in it that would stand over the question. */
+const held = computed(() => props.stuck && !props.listed && !part.value?.open)
 /** Which edge of the scrolling panel it keeps to, for what moves focus clear of it. */
-const edge = computed(() => (props.stuck ? 'end' : undefined))
+const edge = computed(() => (held.value ? 'end' : undefined))
 const actions = ref<InstanceType<typeof RequestActions | typeof RequestAnswerRow> | null>(null)
 const errorLine = ref<HTMLElement | null>(null)
 const day = ref<InstanceType<typeof RequestLater> | null>(null)
@@ -153,7 +157,7 @@ defineExpose({
 <template>
   <footer
     class="request-foot"
-    :class="{ 'is-stuck': stuck }"
+    :class="{ 'is-stuck': held }"
     :data-stuck-edge="edge"
   >
     <p

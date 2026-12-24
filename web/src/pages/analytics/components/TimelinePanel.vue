@@ -14,6 +14,8 @@ import { fetchTimeline, TimelineSelectionRejected } from '@/shared/api/analytics
 import type { TimelineRead } from '@/shared/api/analyticsTimelineApi.ts'
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import type { StripRow, TimelineTrack } from '@/shared/ui/timelineGeometry.ts'
 import TimelineTracks from '@/shared/ui/TimelineTracks.vue'
@@ -27,9 +29,18 @@ const props = defineProps<{
   stateBytes?: number
 }>()
 const emit = defineEmits<{ selection: [selection: TimelineSelection | undefined] }>()
-const { d, locale, n, t, te } = useI18n()
+const { locale, n, t, te } = useI18n()
+const moment = useMoment()
 reportAnalyticsUse('timeline_open')
 const resolveReference = useReferenceLinks()
+const { awaited, nameOf } = useSessionNames()
+
+/** A session by its conversation's name; one of no record by its client and its id's start. */
+const sessionName = ({ client, session_id: id }: { client: string; session_id: string }) =>
+  nameOf(id) ||
+  (awaited(id)
+    ? t('session.plain')
+    : t('analytics.timeline.sessionTrack', { client, id: id.slice(0, 8) }))
 const heading = computed(() => t('analytics.timeline.section'))
 const frame = ref<HTMLElement | null>(null)
 const { width } = useElementSize(frame)
@@ -112,12 +123,7 @@ const tracks = computed<TimelineTrack[]>(() => {
   return timeline.tracks.map((track) => ({
     id: track.id,
     session: track.agent_id ? undefined : track.session_id,
-    name: track.agent_id
-      ? t('analytics.timeline.agentTrack', { id: track.agent_id.slice(0, 8) })
-      : t('analytics.timeline.sessionTrack', {
-          client: track.client,
-          id: track.session_id.slice(0, 8),
-        }),
+    name: track.agent_id ? track.agent_label || t('transcript.subagent') : sessionName(track),
     parentId: track.parent_id,
     selected: Boolean(
       focus.value &&
@@ -317,7 +323,7 @@ const open = (reference: string) =>
         class="timeline-coverage"
         data-part="timeline-moment"
       >
-        {{ t('analytics.waits.moment', { time: d(chosenMoment, 'activity') }) }}
+        {{ t('analytics.waits.moment', { time: moment(chosenMoment) }) }}
         <span v-if="selectedCall">
           · {{ t('analytics.timeline.selectedCall', { tool: selectedCall.tool }) }}</span
         >

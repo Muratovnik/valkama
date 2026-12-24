@@ -226,23 +226,23 @@ async function measure(page: Page) {
 
 for (const viewport of WIDTHS) {
   test.describe(`at ${viewport.width}px`, () => {
-    test('no identifier in the card is cut across lines: the holder, its session, a reference in the title', async ({
+    test('no identifier in the card is cut across lines, and the holder goes by a name alone', async ({
       page,
     }) => {
       await openCards(page, viewport, 'place=flow')
       const card = await showCard(page, 'a[data-state="agent"]')
       await expect(card.locator('[data-preview-part="facts"] [data-facet="holder"]')).toHaveText(
-        'claude agent a1b2c3d4e5f60718a · 7c0ffee1-3e5a',
+        'claude',
       )
       // The title is the one written, character for character.
       await expect(card.locator('[data-preview-part="title"]')).toHaveText(AGENT_TITLE)
       const drawn = await measure(page)
 
-      // The agent's id and the session's start, each whole on a line of the facts row.
+      // Neither the agent's id nor its session's is a name.
       const facts = drawn.words.filter(({ part }) => part === 'facts')
-      expect(facts.map(({ word }) => word)).toEqual(
-        expect.arrayContaining(['a1b2c3d4e5f60718a', '7c0ffee1-3e5a', '2/3']),
-      )
+      const said = facts.map(({ word }) => word)
+      expect(said).toEqual(expect.arrayContaining(['claude', '2/3']))
+      expect(said.filter((word) => /a1b2c3d4|7c0ffee1/u.test(word))).toEqual([])
       expect(facts.filter(({ lines }) => lines !== 1)).toEqual([])
       // Each reference the title names, whole on its line wherever the line ends.
       const references = drawn.words.filter(({ part }) => part === 'title')
@@ -278,9 +278,9 @@ for (const viewport of WIDTHS) {
         // The word before them grows wider than a line by the end of the run, and breaks
         // inside then, as a word wider than its line has to; an identifier is never that wide.
         const ids = drawn.words.filter(({ word }) =>
-          ['7c0ffee1-3e5a', 'a1b2c3d4e5f60718a', 'MAIN-1201', 'MAIN-1202'].includes(word),
+          ['a1b2c3d4e5f60718a', 'MAIN-1201', 'MAIN-1202'].includes(word),
         )
-        expect(ids, where).toHaveLength(4)
+        expect(ids, where).toHaveLength(3)
         expect(
           ids.filter(({ lines }) => lines !== 1),
           where,

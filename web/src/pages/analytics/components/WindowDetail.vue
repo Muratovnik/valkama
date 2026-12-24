@@ -30,8 +30,7 @@ import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import DrawerFrame from '@/shared/ui/DrawerFrame.vue'
 import InfoTip from '@/shared/ui/InfoTip.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
-import VButton from '@/shared/ui/VButton.vue'
-import VIcon from '@/shared/ui/VIcon.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
   /** The account's key among the quota's answer (`accountKey`). */
@@ -47,6 +46,7 @@ const { t } = useI18n()
 const words = useQuotaWords()
 
 const quota = computed(() => (props.read.status === 'ready' ? props.read.quota : null))
+const reading = computed(() => !quota.value && props.read.status !== 'failed')
 
 /** The account and its window, once the quota names them; null while it does not. */
 const found = computed(() => {
@@ -95,23 +95,6 @@ function choose(value: Shown) {
         />
         <InfoTip :label="t('analytics.detail.about')">
           <p class="window-detail-basis">{{ t('analytics.quota.spent.basis') }}</p>
-          <template #trigger="{ toggle, popup }">
-            <VButton
-              class="window-detail-about"
-              variant="ghost"
-              size="compact"
-              :aria-label="t('analytics.detail.about')"
-              :aria-controls="popup.controls"
-              :aria-expanded="popup.expanded"
-              icon
-              @click="toggle"
-            >
-              <VIcon
-                name="info"
-                :size="16"
-              />
-            </VButton>
-          </template>
         </InfoTip>
       </div>
     </template>
@@ -119,29 +102,28 @@ function choose(value: Shown) {
       class="window-detail"
       data-detail="window"
     >
-      <QuotaWindowSpend
-        v-if="found && quota"
-        :account="found.account"
-        :window="found.window"
-        :today="answerMoment(quota)"
-        :shown="shown"
-      />
-      <DataEmptyState
-        v-else-if="quota"
-        :title="t('analytics.detail.window.missing')"
-        inline
-      />
-      <DataEmptyState
-        v-else-if="read.status === 'failed'"
-        :title="t('analytics.quota.panel.failed')"
-        inline
-      />
-      <p
-        v-else
-        class="window-detail-wait"
+      <WaitPlace
+        form="report"
+        :waiting="reading"
       >
-        {{ t('platform.states.loading') }}
-      </p>
+        <QuotaWindowSpend
+          v-if="found && quota"
+          :account="found.account"
+          :window="found.window"
+          :today="answerMoment(quota)"
+          :shown="shown"
+        />
+        <DataEmptyState
+          v-else-if="quota"
+          :title="t('analytics.detail.window.missing')"
+          inline
+        />
+        <DataEmptyState
+          v-else
+          :title="t('analytics.quota.panel.failed')"
+          inline
+        />
+      </WaitPlace>
     </div>
   </DrawerFrame>
 </template>
@@ -160,11 +142,5 @@ function choose(value: Shown) {
 
 .window-detail-basis {
   margin: 0;
-}
-
-.window-detail-wait {
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
 }
 </style>

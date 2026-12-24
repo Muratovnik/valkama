@@ -1,85 +1,43 @@
-import { inject, provide, shallowRef } from 'vue'
-import type { InjectionKey, Ref } from 'vue'
+import { inject, provide } from 'vue'
+import type { InjectionKey } from 'vue'
 
 import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
-import { sessionStart } from '@/shared/lib/actor.ts'
+import type { ReferencePreview } from '@/shared/lib/referenceLinks.ts'
+import { SESSION_SCOPE } from '@/shared/lib/sessionNames.ts'
 
-/** Only the reader needs the card's disambiguation. Requests still use the full target. */
-/** Display hints from the opener. Neither changes which conversation is read. */
-export type TranscriptSelection = TranscriptTarget & {
-  sessionLabel?: string
-  sessionTitle?: string
-}
-type SessionLabel = (session: string) => string
-const LABEL: InjectionKey<SessionLabel> = Symbol('session-label')
-export const useSessionLabel = () => inject(LABEL, null)
-type Open = (target: TranscriptTarget, source?: string, preview?: boolean) => void
-const AUTHOR: InjectionKey<{ open: Open; preview?: Open; label: () => string }> =
-  Symbol('open-session-author')
+/** The opener's name for it, which never changes which conversation is read. */
+export type TranscriptSelection = TranscriptTarget & { sessionTitle?: string }
 type Turn = (session: string) => SessionTurn | undefined
+/** Says whether the conversation was opened. */
 type Follow = (selection: TranscriptSelection, source?: string) => boolean
 const FOLLOWED: InjectionKey<() => void> = Symbol('transcript-followed')
 export const onTranscriptFollowed = (callback: () => void) => provide(FOLLOWED, callback)
 const SOURCE: InjectionKey<string> = Symbol('transcript-source')
 export const provideTranscriptSource = (key: string) => provide(SOURCE, key)
-const OPEN: InjectionKey<{
+type Preview = (target: TranscriptSelection) => ReferencePreview
+interface Opening {
   open: Follow
-  target: Readonly<Ref<TranscriptSelection | null>>
+  preview?: Preview
   turn?: Turn
-}> = Symbol('open-transcript')
-const LOCAL: InjectionKey<() => boolean> = Symbol('transcript-local-scope')
-
-export function provideTranscriptOpening(
-  author: Open,
-  label: () => string,
-  turn?: Turn,
-  follow?: Follow,
-) {
-  provide(AUTHOR, { open: author, label, preview: (actor) => author(actor, undefined, true) })
-  const target = shallowRef<TranscriptSelection | null>(null)
-  provide(OPEN, {
-    target,
-    turn,
-    open(next, source) {
-      if (follow?.(next, source)) return true
-      target.value = next
-      return false
-    },
-  })
-  return target
 }
+const OPEN: InjectionKey<Opening> = Symbol('open-transcript')
 
-export function provideTranscriptScope(local: () => boolean, label?: SessionLabel) {
-  provide(LOCAL, local)
-  if (label) provide(LABEL, label)
-}
+export const provideTranscriptOpening = (opening: Opening) => provide(OPEN, opening)
+
+export const provideTranscriptScope = (local: () => boolean) => provide(SESSION_SCOPE, local)
 
 export function useTranscriptOpening() {
   const reader = inject(OPEN, null)
   const followed = inject(FOLLOWED, null)
-  const author = inject(AUTHOR, null)
   const source = inject(SOURCE, undefined)
-  const local = inject(LOCAL, () => true)
-  const label = useSessionLabel()
+  const local = inject(SESSION_SCOPE, () => true)
   function open(next: TranscriptSelection) {
-    const sessionLabel = label?.(next.session_id)
-    const opened = reader?.open(
-      sessionLabel && sessionLabel !== sessionStart(next.session_id)
-        ? { ...next, sessionLabel }
-        : next,
-      source,
-    )
-    if (opened) followed?.()
+    if (reader?.open(next, source)) followed?.()
   }
   return {
-    author: author && {
-      ...author,
-      open: (target: TranscriptTarget) =>
-        source ? author.open(target, source) : author.open(target),
-    },
     open: reader ? open : undefined,
-    target: reader?.target,
+    preview: reader?.preview,
     local,
     available: (session: string, client?: string | null) =>
       Boolean(reader && local() && session && client !== 'other'),

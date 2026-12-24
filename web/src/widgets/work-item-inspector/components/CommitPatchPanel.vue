@@ -20,6 +20,7 @@ import ToggleChip from '@/shared/ui/ToggleChip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{
   continuous: boolean
@@ -147,9 +148,9 @@ const visiblePatch = computed(() => {
       <ToggleChip
         v-if="canMark"
         v-tooltip.name="markLabel"
-        indicator="content"
         :aria-label="markLabel"
         :pressed="reviewed"
+        plain
         reach
         @toggle="mark"
       >
@@ -214,14 +215,13 @@ const visiblePatch = computed(() => {
         >{{ t('commits.retry') }}</VButton
       >
     </p>
-    <p
-      v-else-if="shown"
-      class="hint"
-      role="status"
-    >
-      {{ t('platform.states.loading') }}
-    </p>
-    <template v-else-if="change && !held">
+    <WaitBlock
+      v-else-if="held"
+      form="lines"
+      :shown="shown"
+      announced
+    />
+    <template v-else-if="change">
       <p
         v-if="change.truncated"
         class="hint"

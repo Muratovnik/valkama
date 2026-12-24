@@ -8,7 +8,7 @@
  * An address waits until the modules and the context are known, since the item's route
  * is resolved against both.
  */
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import { sessionTarget } from '@/features/session-open/sessionTarget.ts'
@@ -42,9 +42,8 @@ export function useSessionOpening(inputs: SessionOpeningInputs) {
   const { contextReady, moduleRegistrations, modulesSettled, pendingSession, writeRoute } = inputs
   const sessionContext = ref<ResolvedRef | null>(null)
 
-  const sessionActor = ref<TranscriptTarget | null>(null)
-  const detailsOnly = ref(false)
-  const sessionTranscriptAllowed = computed(() => {
+  /** Whether the conversation of the session on show may be read here. */
+  function readable() {
     const primary = contextReady.value?.primary.data_scope_id
     if (!primary || !inputs.writable()) return false
     const scope = inputs.scope()
@@ -57,7 +56,7 @@ export function useSessionOpening(inputs: SessionOpeningInputs) {
       !selection.work_item_ref &&
       selection.space_ref?.data_scope_id === primary
     )
-  })
+  }
   let serial = 0
   async function openSession(
     sessionId: string,
@@ -67,7 +66,7 @@ export function useSessionOpening(inputs: SessionOpeningInputs) {
       source,
     }: {
       actor?: (TranscriptTarget & { title?: string }) | null
-      mode?: 'read' | 'details' | 'preview' | 'navigate'
+      mode?: 'read' | 'details' | 'navigate'
       source?: string
     } = {},
   ) {
@@ -86,7 +85,6 @@ export function useSessionOpening(inputs: SessionOpeningInputs) {
         inputs.refused()
         return
       }
-      sessionActor.value = actor
       if (navigate && context.resolved && context.work_item && context.space_root?.resource_ref) {
         const next = resolveSessionWorkItemRoute(
           context.space_root.resource_ref,
@@ -99,16 +97,9 @@ export function useSessionOpening(inputs: SessionOpeningInputs) {
           return
         }
       }
-      detailsOnly.value = mode === 'details'
       sessionContext.value = context
       const target = sessionTarget(context, actor)
-      if (
-        mode !== 'preview' &&
-        mode !== 'details' &&
-        sessionTranscriptAllowed.value &&
-        target &&
-        inputs.read(target, source)
-      )
+      if (mode !== 'details' && readable() && target && inputs.read(target, source))
         sessionContext.value = null
     } catch (error) {
       inputs.refused()
@@ -123,5 +114,5 @@ export function useSessionOpening(inputs: SessionOpeningInputs) {
     void openSession(id, { mode: 'navigate' })
   })
 
-  return { openSession, sessionContext, sessionActor, detailsOnly, sessionTranscriptAllowed }
+  return { openSession, sessionContext }
 }

@@ -92,7 +92,7 @@ const failedAdds = computed(() =>
 const nothingFound = computed(() =>
   t(`settings.participation.labels.${props.knownRead === 'failed' ? 'unread' : 'none'}`),
 )
-const waiting = computed(() => (props.knownRead === 'reading' ? t('platform.states.loading') : ''))
+const waiting = computed(() => props.knownRead === 'reading')
 const options = computed(() =>
   [...new Set([...props.known, ...ruled.value])].map((label) => ({
     value: label,

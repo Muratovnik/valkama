@@ -111,6 +111,7 @@ const indent = computed(() =>
 
 /* Its own scroller, so the head and its way out stay where the thumb left them. */
 .side-panel-body {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   padding: 0 var(--space-2) var(--space-4);

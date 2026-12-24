@@ -41,11 +41,11 @@ export const ONE_LINE_COPIES = new Map([
     'the time on a line of facts may wrap, so that «ago» goes whole under the line before the time itself is cut; it carries the clipped hint of its whole words',
   ],
   [
-    'widgets/app-nav/components/NavWorkDetail.vue .detail-rest &::before',
-    'an unseen measure of no height: it asks for the width the state and its time take whole, which decides whether the number stands beside them, so no reader sees it cut',
+    'widgets/app-nav/components/NavConversationRow.vue .row-line',
+    'a line of facts drops a fact that does not fit whole, onto a second line out of sight, and cuts no word of it; the row’s sentence and its menu keep them all',
   ],
   [
-    'widgets/work-item-inspector/components/InspectorIdentity.vue <span> class="identity-fact identity-updated trimmed-word"',
+    'widgets/work-item-inspector/components/InspectorIdentity.vue <span> class="identity-date identity-updated trimmed-word"',
     'the card’s date in its bar of facts, where nothing shortens (flex: none) and what does not fit steps aside whole: the date is never cut',
   ],
 ])

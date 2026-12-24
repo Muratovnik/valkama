@@ -87,7 +87,7 @@ it('keeps refresh focusable, ignores repeated presses and respects focus moving 
     refresh.element.focus()
     await refresh.trigger('click')
     expect(refresh.element.disabled).toBe(false)
-    expect(refresh.attributes('aria-disabled')).toBe('true')
+    expect(refresh.attributes('aria-busy')).toBe('true')
     expect(document.activeElement).toBe(refresh.element)
     await refresh.trigger('click')
     expect(reading).toHaveBeenCalledTimes(2)
@@ -120,7 +120,7 @@ it('discards a late reply from the previous project even if the client ignores c
   })
   try {
     await panel.get('button[aria-expanded]').trigger('click')
-    expect(panel.text()).toContain('Reading skill settings')
+    expect(panel.find('[aria-busy="true"]').exists()).toBe(true)
     await panel.setProps({ project: 'next' })
     await flushPromises()
     expect(panel.text()).toContain('Client folder not found')

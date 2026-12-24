@@ -73,12 +73,8 @@ function section(wrapper: VueWrapper) {
   return wrapper.find('section.chain')
 }
 
-/** The figures of the line under the map. */
-function stats(wrapper: VueWrapper) {
-  return section(wrapper)
-    .findAll('.chain-stat-value')
-    .map((value) => value.text())
-}
+/** What the section is headed with: its name and how much it lists. */
+const heading = (wrapper: VueWrapper) => section(wrapper).get('h3').text()
 
 /** The group of members headed by this label. */
 function group(wrapper: VueWrapper, label: string) {
@@ -100,7 +96,7 @@ const eight = <T>(value: T) => Array.from({ length: 8 }, () => value)
 describe('the chain section of a card', () => {
   useInspectorHarness()
 
-  it('reads a MAIN-384-shaped chain as a map first, then one line, its verdict and the groups', async () => {
+  it('reads a MAIN-384-shaped chain as its count, the map, the groups, and only then its pace', async () => {
     const asked = serveChain(
       json(chainResponse(largeGoalContents())),
       json(chainResponse(largeGoalChain())),
@@ -116,36 +112,25 @@ describe('the chain section of a card', () => {
     const chain = section(wrapper)
     expect(chain.find('.contents').exists()).toBe(false)
 
-    // The section leads with its map; the totals follow it in one line, and the
-    // chain's history is one action away.
-    // The tab names the section, so it opens on its actions and no heading says «Chain» again;
-    // nor does a bare count: the totals line is the section's one number for the chain, and it
-    // says what it counts. The action wears its short word under its whole name.
+    // The heading counts the work under the root, the scopes stand under it, and where the
+    // chain is heading and how it got here stand after the work itself.
     const order = [
-      '.chain-actions',
+      'h3',
+      '.chain-scope',
       '.branch-map',
-      '.chain-summary',
-      '.chain-details',
       '.chain-members',
+      '.chain-forecast',
+      '.chain-details',
     ]
     expect(documentOrder(chain.element, order)).toEqual(order)
-    expect(chain.text().indexOf(chain.get('.chain-actions').text())).toBe(0)
-    expect(chain.get('.chain-actions').text()).toBe('ContentsWith discoveriesShow on graph')
-    expect(chain.find('h3, .section-header').exists()).toBe(false)
+    expect(heading(wrapper)).toBe('Chain 616')
+    expect(chain.get('.chain-scope').text()).toBe('ContentsWith discoveries')
     expect(getButton(wrapper, 'Show on graph').isVisible()).toBe(true)
     // The map's key says what stands where, in the board's own state names —
     // never lowercased keys — each with its figure.
     expect(
       chain.findAll('.branch-key-entry').map((entry) => entry.get('.branch-key-count').text()),
     ).toEqual(['483', '1', '11', '14', '107'])
-    // The line under the map says the rest and names no group a second time. The
-    // total says what it counts: the work under the root, the root itself not
-    // included, which the board's chain chip does include. Workable counts the
-    // backlog too, so it outnumbers the 14 to do, and it says so.
-    const line = chain.get('.chain-summary-line').text()
-    expect(line).toContain('Child and discovered work items')
-    for (const word of ['Open', 'Workable', 'untriaged work included']) expect(line).toContain(word)
-    expect(stats(wrapper)).toEqual(['616', '133', '115'])
     // 53 added against 42 done: the open part grows unless more than
     // 53 ÷ 7 ≈ 7.57 close a day, said to a tenth and rounded up.
     expect(chain.get('.chain-forecast').text().replaceAll('\u{A0}', ' ')).toBe(
@@ -199,11 +184,12 @@ describe('the chain section of a card', () => {
     const headings = chain
       .findAll('.chain-group-title, .chain-done-toggle')
       .map((heading) => heading.text().replace(/ · \d+$/u, ''))
-    const line = chain.get('.chain-summary-line').text().replaceAll('\u{A0}', ' ')
     expect(legend).toEqual(['Done', 'Code review', 'Development', 'Ready', 'Triage'])
     expect(new Set(headings)).toEqual(new Set(legend))
-    // The line under the map is what the key does not say.
-    for (const word of legend) expect(line).not.toContain(word)
+    // The total is the heading's alone; the map's caption says it to a screen reader only.
+    const seen = chain.element.cloneNode(true) as Element
+    for (const hidden of seen.querySelectorAll('.visually-hidden')) hidden.remove()
+    expect(seen.textContent.split('616')).toHaveLength(2)
     // Narrowing the list to a lane in one backlog state keeps the chain's word.
     await getButton(wrapper, 'Show only lane MAIN-779').trigger('click')
     expect(group(wrapper, 'Triage')?.get('.chain-group-title').text()).toBe('Triage · 74')
@@ -239,8 +225,8 @@ describe('the chain section of a card', () => {
     expect(backlog.filter((name) => name === 'Icebox')).toHaveLength(3)
     await getButton(several, 'Done · 483').trigger('click')
     expect(new Set(details(several, 'Done'))).toEqual(new Set(['Done', 'Cancelled']))
-    // A holder still stands where the state would, with the start of its session.
-    expect(details(several, 'Development')).toEqual(eight('codex · 1baa03d7'))
+    // A holder still stands where the state would.
+    expect(details(several, 'Development')).toEqual(eight('codex'))
   })
 
   it('stops a long group after eight rows and shows the rest on request', async () => {
@@ -318,15 +304,15 @@ describe('the chain section of a card', () => {
     )
     const wrapper = await open()
     expect(section(wrapper).attributes('aria-busy')).toBe('true')
-    // The line stands from the start of the read; its word waits for the delay, which a
+    // The outline holds its place from the start of the read; its word waits for the delay, which a
     // read answered at once never reaches. A section announces nothing of its own: the
     // card has one status region for its waits.
-    expect(section(wrapper).get('.chain-quiet').text()).toBe('')
+    expect(section(wrapper).get('.wait-block').text()).toBe('')
     expect(section(wrapper).find('[role="status"]').exists()).toBe(false)
     answer.resolve(json(chainResponse(largeGoalChain())))
     await flushPromises()
     expect(section(wrapper).attributes('aria-busy')).toBeUndefined()
-    expect(section(wrapper).find('.chain-quiet').exists()).toBe(false)
+    expect(section(wrapper).find('.wait-block').exists()).toBe(false)
   })
 
   it('offers no tab for an item with no chain, and shows nothing while it loads', async () => {
@@ -354,14 +340,16 @@ describe('the chain section of a card', () => {
     await flushPromises()
     expect(asked).toHaveLength(2)
     expect(section(wrapper).find('[role="alert"]').exists()).toBe(false)
-    expect(stats(wrapper)).toEqual(['616', '133', '115'])
+    expect(heading(wrapper)).toBe('Chain 616')
+    expect(section(wrapper).find('.chain-body').exists()).toBe(true)
   })
 
   it('refuses a payload whose counts disagree with its members', async () => {
     serveChain(json(chainResponse({ ...largeGoalChain(), total: 617, open: 134 })))
     const wrapper = await open()
     expect(section(wrapper).find('[role="alert"]').exists()).toBe(true)
-    expect(section(wrapper).find('.chain-summary-line').exists()).toBe(false)
+    expect(heading(wrapper)).not.toMatch(/\d/u)
+    expect(section(wrapper).find('.chain-body').exists()).toBe(false)
   })
 
   it('opens a member, or a lane’s goal, through the card navigation', async () => {
@@ -395,17 +383,10 @@ describe('the chain section of a card', () => {
     expect(chip().attributes('aria-label')).toBe('Lane MAIN-779: show every lane')
     expect(headings()).toEqual(['Development · 11', 'Code review · 1', QUEUED, 'Triage · 74'])
     expect(getButton(wrapper, 'Done · 142').exists()).toBe(true)
-    // The narrowed list follows the map and its line directly; the whole
-    // chain's history moves below it, so the rows the choice narrowed are not
-    // a chart's height away from the label that narrowed them. Opened before the
-    // choice, it stays open down there.
-    const order = [
-      '.branch-map',
-      '.chain-summary',
-      '.chain-lane-filter',
-      '.chain-members',
-      '.chain-details',
-    ]
+    // The narrowed list follows the map directly and the whole chain's history stands
+    // below it, so the rows the choice narrowed are not a chart's height away from the
+    // label that narrowed them.
+    const order = ['.branch-map', '.chain-lane-filter', '.chain-members', '.chain-details']
     expect(documentOrder(section(wrapper).element, order)).toEqual(order)
     expect(section(wrapper).find('.chain-chart').exists()).toBe(false)
     await getButton(wrapper, 'Chart and pace').trigger('click')
@@ -473,7 +454,8 @@ describe('the chain section of a card', () => {
     await flushPromises()
     expect(asked).toHaveLength(2)
     // A refresh keeps the last answer on screen while it runs and after it.
-    expect(stats(wrapper)).toEqual(['616', '133', '115'])
+    expect(heading(wrapper)).toBe('Chain 616')
+    expect(section(wrapper).find('.chain-body').exists()).toBe(true)
 
     vi.mocked(fetchWorkItem).mockResolvedValue(ROOT)
     const attached = await open(ROOT, { writable: false })
@@ -482,7 +464,7 @@ describe('the chain section of a card', () => {
     expect(section(attached).get('.data-empty').text()).toBe(
       'The chain is available only for work items of the primary store.',
     )
-    expect(section(attached).find('.chain-summary-line').exists()).toBe(false)
+    expect(section(attached).find('.chain-body').exists()).toBe(false)
     expect(section(attached).find('[role="alert"]').exists()).toBe(false)
   })
 

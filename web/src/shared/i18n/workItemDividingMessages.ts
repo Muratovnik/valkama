@@ -8,16 +8,15 @@ export const workItemDividingMessages = {
   en: {
     rename: {
       title: 'Rename work item',
-      action: 'Rename work item…',
+      action: 'Rename work item',
       save: 'Save',
       stale: 'This card changed. Its current title is “{title}”. Reopen the editor to rename it.',
     },
     parentEdit: {
       title: 'Move to goal or stage',
-      action: 'Move to goal or stage…',
+      action: 'Move to goal or stage',
       destination: 'New goal or stage',
       empty: 'No matching goal or stage',
-      loading: 'Loading goals and stages…',
       move: 'Move',
       readFailed: 'Goals and stages could not be loaded.',
       retry: 'Try again',
@@ -25,11 +24,11 @@ export const workItemDividingMessages = {
     },
     dividing: {
       action: {
-        split: 'Split off a part…',
+        split: 'Split off a part',
         toStage: 'Turn into a stage',
         toGoal: 'Turn into a goal',
         toTask: 'Return to a task',
-        moveOut: 'Move out of the goal…',
+        moveOut: 'Move out of the goal',
       },
       split: {
         title: 'Split off a part',
@@ -77,16 +76,15 @@ export const workItemDividingMessages = {
   ru: {
     rename: {
       title: 'Переименовать задачу',
-      action: 'Переименовать задачу…',
+      action: 'Переименовать задачу',
       save: 'Сохранить',
       stale: 'Карточка изменилась. Сейчас она называется «{title}». Откройте редактор заново.',
     },
     parentEdit: {
       title: 'Перенести в цель или этап',
-      action: 'Перенести в цель или этап…',
+      action: 'Перенести в цель или этап',
       destination: 'Новая цель или этап',
       empty: 'Нет подходящих целей и этапов',
-      loading: 'Загрузка целей и этапов…',
       move: 'Перенести',
       readFailed: 'Не удалось загрузить цели и этапы.',
       retry: 'Повторить',
@@ -94,11 +92,11 @@ export const workItemDividingMessages = {
     },
     dividing: {
       action: {
-        split: 'Отделить часть…',
+        split: 'Отделить часть',
         toStage: 'Превратить в этап',
         toGoal: 'Превратить в цель',
         toTask: 'Вернуть в задачу',
-        moveOut: 'Вынести из цели…',
+        moveOut: 'Вынести из цели',
       },
       split: {
         title: 'Отделить часть',

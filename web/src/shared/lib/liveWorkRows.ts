@@ -140,33 +140,3 @@ export function shownSpaces(
   }
   return result.concat(missing.slice(cursor))
 }
-
-/**
- * Whether a row or a session is work to follow now: a session at work on it, or one waiting
- * for a person that has not been silent for over four hours. The rest is held by a session at
- * work elsewhere, waits long, or is quiet, and the side panel folds it away.
- */
-export function onView(live: { long: boolean; state: string | null }): boolean {
-  return live.state === 'working' || (live.state === 'waiting' && !live.long)
-}
-
-/* A task without a known session is independent. A departing task must not hide a live one. */
-export function firstInSession(seen: Set<string>, row: LiveRow | ShownRow): boolean {
-  const id = row.executor?.session
-  if (!id || ('fading' in row && row.fading)) return true
-  if (seen.has(id)) return false
-  seen.add(id)
-  return true
-}
-
-/** Count the visible work in each space, excluding the tasks behind a session's first row. */
-export function liveCount(frame: LiveFrame | null): number {
-  if (frame === null) return 0
-  let count = frame.elsewhere.filter((session) => onView(session)).length
-  for (const space of frame.spaces) {
-    const seen = new Set<string>()
-    count += space.sessions.filter((session) => onView(session)).length
-    count += space.rows.filter((row) => onView(row) && firstInSession(seen, row)).length
-  }
-  return count
-}

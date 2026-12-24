@@ -53,6 +53,7 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{
   inbox: Inbox
@@ -196,7 +197,6 @@ function refresh() {
 const { shown: listWait, held: listHeld } = useLoadingPresence(
   () => shown.value.loading && !shown.value.result,
 )
-const listLoading = computed(() => (listWait.value ? t('platform.states.loading') : ''))
 const noFindings = computed(() =>
   t(shown.value.partial ? 'requests.hub.noFindingsChecked' : 'requests.hub.noFindings'),
 )
@@ -284,6 +284,7 @@ const noFindings = computed(() =>
     </div>
     <RequestLostDrafts
       v-if="inbox.lost.length && inbox.inList && !inItsTurn"
+      class="inbox-lost"
       :drafts="inbox.lost"
       @drop="dropDraft"
     />
@@ -347,11 +348,12 @@ const noFindings = computed(() =>
       value="start"
       :tabs="tabs"
     >
-      <span
+      <WaitBlock
         v-if="listHeld"
-        role="status"
-        >{{ listLoading }}</span
-      >
+        form="rows"
+        :shown="listWait"
+        announced
+      />
       <div
         v-else-if="shown.failed || shown.partial"
         role="status"
@@ -375,11 +377,12 @@ const noFindings = computed(() =>
       value="findings"
       :tabs="tabs"
     >
-      <span
+      <WaitBlock
         v-if="listHeld"
-        role="status"
-        >{{ listLoading }}</span
-      >
+        form="rows"
+        :shown="listWait"
+        announced
+      />
       <div
         v-else-if="shown.failed || shown.partial"
         role="status"
@@ -419,7 +422,20 @@ const noFindings = computed(() =>
 </template>
 
 <style scoped>
+/* The list and the question stand together in the middle of a wide panel, under a head as wide as
+   the two (`--space-inbox-side` is the room left at each side of them). The room is padding of what
+   scrolls, not a margin, so each scrolls under the pointer up to the panel's edge. */
 .inbox {
+  --size-inbox-list: 20rem;
+  --space-inbox-gap: var(--size-column-gutter);
+  --space-inbox-side: max(
+    0px,
+    calc(
+      (100cqi - var(--size-inbox-list) - var(--space-inbox-gap) - var(--size-reading-column)) / 2 -
+        var(--space-dialog-inset)
+    )
+  );
+
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -435,6 +451,7 @@ const noFindings = computed(() =>
   gap: var(--space-2) var(--space-3);
   align-items: center;
   min-width: 0;
+  margin-inline: var(--space-inbox-side);
 }
 
 .inbox-tabs {
@@ -464,14 +481,15 @@ const noFindings = computed(() =>
 }
 
 .inbox-panel {
+  position: relative;
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 60rem);
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   align-content: start;
   min-width: 0;
   min-block-size: 0;
-  padding: var(--space-2);
+  padding: var(--space-2) calc(var(--space-2) + var(--space-inbox-side));
   margin-inline: calc(-1 * var(--space-2));
   overflow: hidden auto;
 }
@@ -481,6 +499,11 @@ const noFindings = computed(() =>
   flex-wrap: wrap;
   gap: var(--space-2);
   min-width: 0;
+  margin-inline: var(--space-inbox-side);
+}
+
+.inbox-lost {
+  margin-inline: var(--space-inbox-side);
 }
 
 .inbox-note {

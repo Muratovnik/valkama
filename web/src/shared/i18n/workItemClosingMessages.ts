@@ -25,8 +25,8 @@ export const workItemClosingMessages = {
       },
       action: {
         hold: 'Start only on my word',
-        defer: 'Put off…',
-        cancel: 'Cancel…',
+        defer: 'Put off',
+        cancel: 'Cancel',
         confirm: 'Confirm close',
       },
       onWord: {
@@ -69,7 +69,6 @@ export const workItemClosingMessages = {
           'The list changed while the window was open. Check the updated list and confirm again.',
         changedRow: 'changed',
         newRow: 'new',
-        reading: 'Reading what closes…',
         readFailed: 'What closes could not be read.',
         retry: 'Retry',
         confirm: 'Cancel {n} card | Cancel {n} cards',
@@ -132,8 +131,8 @@ export const workItemClosingMessages = {
       },
       action: {
         hold: 'Начать только по моему слову',
-        defer: 'Отложить…',
-        cancel: 'Отменить…',
+        defer: 'Отложить',
+        cancel: 'Отменить',
         confirm: 'Подтвердить закрытие',
       },
       onWord: {
@@ -176,7 +175,6 @@ export const workItemClosingMessages = {
           'Список изменился, пока окно было открыто. Проверьте новый список и подтвердите заново.',
         changedRow: 'изменилась',
         newRow: 'новая',
-        reading: 'Читается, что закроется…',
         readFailed: 'Не удалось прочитать, что закроется.',
         retry: 'Повторить',
         confirm: 'Отменить {n} карточку | Отменить {n} карточки | Отменить {n} карточек',

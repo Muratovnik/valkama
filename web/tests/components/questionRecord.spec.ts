@@ -5,7 +5,6 @@
  * off to a day. The kinds' real content comes later; what is held here is what no kind changes.
  */
 import { h } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
@@ -18,7 +17,7 @@ import type { RequestDraft } from '@/features/input-requests/utils/validateAnswe
 
 import { answerInputRequest, InputRequestError } from '@/shared/api/inputRequestApi.ts'
 import type { InputAnswers, InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { firstAnswer, kindAnswer, requestEntry } from '../support/inputRequests.ts'
 import { pendingAnswer } from '../support/pendingAnswer.ts'
@@ -32,20 +31,7 @@ vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
 
 type Wrapper = VueWrapper
 const wrappers: Wrapper[] = []
-/** When a question was answered or closed, said in one zone so the test reads the same anywhere. */
-const datetimeFormats = {
-  en: {
-    activity: {
-      year: 'numeric',
-      month: 'short',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: 'UTC',
-    },
-  },
-} as const
-const plugins = () => [createI18n({ legacy: false, locale: 'en', messages, datetimeFormats })]
+const plugins = () => [createAppI18n('en')]
 const DAY = '2099-01-01'
 
 function choiceEntry(): InputRequestEntry {
@@ -86,7 +72,7 @@ function madeUpEntry(): InputRequestEntry {
 const MADE_UP: KindAnswer[] = [
   kindAnswer('Do', { decision: 'do' }),
   kindAnswer('Drop', { decision: 'drop' }, { twoStep: true }),
-  kindAnswer('Later…', { decision: 'later' }, { later: { field: 'until' } }),
+  kindAnswer('Later', { decision: 'later' }, { later: { field: 'until' } }),
 ]
 /** The record's props for the made-up kind, its content one line naming the question. */
 const madeUp = {
@@ -155,7 +141,7 @@ const closed = (
 })
 
 /** What a record shows while it waits: its options, its own content, and its answers. */
-const ANSWERS = new Set(['Do', 'Drop', 'Later…', "Don't answer", 'Send'])
+const ANSWERS = new Set(['Do', 'Drop', 'Later', "Don't answer", 'Send'])
 const seen = (wrapper: Wrapper) => ({
   radios: wrapper.findAll('input[type="radio"]').length,
   subject: wrapper.find('.made-up-subject').exists() ? wrapper.get('.made-up-subject').text() : '',
@@ -203,11 +189,11 @@ const kinds: Kind[] = [
     name: 'a made-up kind with its own answers',
     entry: madeUpEntry,
     options: madeUp,
-    others: ['Do', 'Drop', 'Later…'],
-    answers: ['Do', 'Drop', 'Later…'],
-    waiting: { radios: 0, subject: 'About Confirm deployment', answers: ['Do', 'Drop', 'Later…'] },
+    others: ['Do', 'Drop', 'Later'],
+    answers: ['Do', 'Drop', 'Later'],
+    waiting: { radios: 0, subject: 'About Confirm deployment', answers: ['Do', 'Drop', 'Later'] },
     fill: async (wrapper: Wrapper) => {
-      await press(wrapper, 'Later…')
+      await press(wrapper, 'Later')
       await dayInput(wrapper).setValue(DAY)
       await flushPromises()
     },
@@ -293,7 +279,7 @@ describe.each(kinds)('the record of $name', (kind) => {
     await kind.fill(wrapper)
     await kind.send(wrapper)
     expect(vi.mocked(answerInputRequest).mock.calls[0]?.[1]).toEqual(kind.sent)
-    expect(wrapper.get('.request-state').text()).toMatch(/^You answered.*Oct\s24,\s2026/u)
+    expect(wrapper.get('.request-state').text()).toMatch(/^You answered.*Oct\s24,/u)
     expect(wrapper.get('.request-fold').text()).toContain('Should deployment proceed?')
     expect(buttons(wrapper)).not.toContain(kind.sendPress)
     expect(heldDraft(wrapper)).toEqual(EMPTY_DRAFT)
@@ -321,7 +307,7 @@ describe.each(kinds)('the record of $name', (kind) => {
     })
     await flushPromises()
     expect(wrapper.get('.request-state').text()).toMatch(
-      /^Question withdrawn: TASK-7 was closed · Oct\s24,\s2026/u,
+      /^Question withdrawn: TASK-7 was closed · Oct\s24,/u,
     )
     expect(wrapper.get('.request-unsent').text()).toContain(kind.unsentLine)
   })
@@ -355,7 +341,7 @@ describe('the answers of a kind', () => {
     const entry = madeUpEntry()
     vi.mocked(answerInputRequest).mockResolvedValue(answeredWith(entry, { decision: 'do' }))
     const wrapper = record(entry, madeUp)
-    await press(wrapper, 'Later…')
+    await press(wrapper, 'Later')
     await dayInput(wrapper).setValue(DAY)
     await press(wrapper, 'Do')
     expect(vi.mocked(answerInputRequest).mock.calls[0]?.[1]).toEqual({ decision: 'do' })
@@ -379,7 +365,7 @@ describe('the answers of a kind', () => {
     await drop.trigger('click')
     await flushPromises()
     expect(wrapper.find('.request-asked').exists()).toBe(false)
-    expect(buttons(wrapper)).toEqual(expect.arrayContaining(['Do', 'Drop', 'Later…']))
+    expect(buttons(wrapper)).toEqual(expect.arrayContaining(['Do', 'Drop', 'Later']))
     expect(answerInputRequest).not.toHaveBeenCalled()
   })
 
@@ -412,9 +398,9 @@ describe('the answers of a kind', () => {
 
   it('put the question off only once a day still to come is chosen, saying why not before', async () => {
     const wrapper = madeUpRecord()
-    const later = buttonNamed(wrapper, 'Later…')
+    const later = buttonNamed(wrapper, 'Later')
     expect(later.attributes('aria-expanded')).toBe('false')
-    await press(wrapper, 'Later…')
+    await press(wrapper, 'Later')
     expect(later.attributes('aria-expanded')).toBe('true')
     expect(later.attributes('aria-controls')).toBe(wrapper.get('.request-later').attributes('id'))
     expect(document.activeElement).toBe(dayInput(wrapper).element)
@@ -429,7 +415,7 @@ describe('the answers of a kind', () => {
     await dayInput(wrapper).setValue(DAY)
     expect(putOff().attributes('disabled')).toBeUndefined()
     expect(wrapper.find('.until-reason').exists()).toBe(false)
-    await press(wrapper, 'Later…')
+    await press(wrapper, 'Later')
     expect(wrapper.find('.request-later').exists()).toBe(false)
   })
 })

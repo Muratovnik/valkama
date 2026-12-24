@@ -90,7 +90,10 @@ export const LINE_BUDGET = new Map([
   // GraphView keeps the pan viewport frame, the floating flow controls and a
   // legend glyph whose border is the drawing itself.
   ['features/input-requests/components/RequestFold.vue', 1], // A reply's rule, as a quote's.
-  ['features/session-open/TranscriptChildren.vue', 1], // Agent navigation below the conversation.
+  ['features/session-open/AgentsPane.vue', 1], // The edge between a conversation and the pane beside it.
+  ['features/session-open/ReplyRail.vue', 1], // The edge of the card a mark brings up over the text.
+  ['features/session-open/TranscriptCall.vue', 1], // Between a command and what it printed, in one frame.
+  ['features/session-open/TranscriptPanel.vue', 1], // The same pane edge, put back where there is room beside.
   // The row dividers of what a close lists: the work a goal's cancel closes, and what closed
   // under a goal without being done, rows of a reference and its words that air alone ran together.
   ['features/work-item-closing/CancelGoalDialog.vue', 1],
@@ -122,7 +125,6 @@ export const LINE_BUDGET = new Map([
   ['widgets/work-item-inspector/components/InspectorMentionLine.vue', 1], // The quote of another item's words.
   ['widgets/work-item-inspector/components/InspectorThreadReplies.vue', 1], // What ties replies to their root.
   // Graph strokes connecting a branch to its items, the vertical spine and the horizontal joins.
-  ['widgets/work-item-inspector/components/RelationBranch.vue', 2],
   ['widgets/work-item-inspector/components/InspectorOverview.css', 1], // The frame of the outcome.
   ['widgets/work-item-inspector/components/InspectorExecution.vue', 1],
   ['widgets/work-item-inspector/components/InspectorAgents.vue', 1], // Separate agents in one session.

@@ -5,6 +5,7 @@ import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { ModuleId } from '@/shared/api/platformModuleContract.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { lazyView } from '@/shared/ui/lazyView.ts'
+import WaitPage from '@/shared/ui/wait/WaitPage.vue'
 
 /** These landing pages and detail views expose different scope controls. */
 export const hidesProjects = (address: PlatformRoute) => address.module_id === 'settings'
@@ -23,11 +24,26 @@ export const hidesScopes = (address: PlatformRoute) =>
  * visits rather than works in, so the shell downloads each when it is asked for instead of with
  * the board.
  */
-export const requestsView = lazyView(() => import('@/pages/requests/RequestsView.vue'))
-export const settingsView = lazyView(() => import('@/pages/settings/SettingsView.vue'))
-export const analyticsView = lazyView(() => import('@/pages/analytics/AnalyticsView.vue'))
-export const decisionsView = lazyView(() => import('@/pages/decisions/DecisionsView.vue'))
-export const volumesView = lazyView(() => import('@/pages/volumes/VolumesView.vue'))
+export const requestsView = lazyView(() => import('@/pages/requests/RequestsView.vue'), {
+  frame: WaitPage,
+  outline: 'questions',
+})
+export const settingsView = lazyView(() => import('@/pages/settings/SettingsView.vue'), {
+  frame: WaitPage,
+  outline: 'settings',
+})
+export const analyticsView = lazyView(() => import('@/pages/analytics/AnalyticsView.vue'), {
+  frame: WaitPage,
+  outline: 'report',
+})
+export const decisionsView = lazyView(() => import('@/pages/decisions/DecisionsView.vue'), {
+  frame: WaitPage,
+  outline: 'table',
+})
+export const volumesView = lazyView(() => import('@/pages/volumes/VolumesView.vue'), {
+  frame: WaitPage,
+  outline: 'report',
+})
 
 /** Reports that can address an individual space only in the main store. */
 export function reportModule(module: string) {

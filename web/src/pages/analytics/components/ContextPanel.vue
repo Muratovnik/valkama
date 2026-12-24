@@ -424,6 +424,7 @@ const showTable = () => table.value?.reveal()
         :anew="anew"
       />
       <PlatformStatePanel
+        outline="report"
         :state="state"
         :empty-description="emptyDescription"
         @retry="emit('retry')"
@@ -734,7 +735,7 @@ const showTable = () => table.value?.reveal()
 }
 
 .context-ranked {
-  max-inline-size: 45rem;
+  max-inline-size: var(--size-reading-column);
 }
 
 .context-rest {

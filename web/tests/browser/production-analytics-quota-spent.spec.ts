@@ -15,6 +15,7 @@ import type { Page } from '@playwright/test'
 
 import { NIGHT_NAME, SEATED_NAME } from '../fixtures/quota.ts'
 import { isSpendRead, SPENT_WORLD } from '../fixtures/quotaSpent.ts'
+import { WAIT_MARK } from '../fixtures/waits.ts'
 import { openPanel, pageAt, record, serve, shortfalls } from './analyticsPage.ts'
 import { shot } from './boardPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
@@ -213,7 +214,7 @@ test('a spend that waits says so in its panel, and one whose read failed retries
     .click()
   const work = spendOf(page, 'Work')
   await expect(work).toHaveAttribute('data-state', 'loading')
-  await expect(work.locator('.window-spend-body')).toHaveText('Loading')
+  await expect(work.locator(`.window-spend-body ${WAIT_MARK}`)).toBeVisible()
   // The window's own figures stand meanwhile, under the panel.
   await expect(accountNamed(page, 'Work').locator('.quota-window-lead').first()).toHaveText(
     '62% used · up to date',

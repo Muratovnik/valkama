@@ -4,9 +4,8 @@ import type { Locator, Page } from '@playwright/test'
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
 import { LONG_TITLE, whole } from './cutFieldPage.ts'
-import { quietPoint } from './hintFramesPage.ts'
 import { copiedTexts } from './pageClipboard.ts'
-import { blockedWorkItem, planningReadModel, workItemRef } from './planningFixtures.ts'
+import { blockedWorkItem, planningReadModel, workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
 
@@ -65,7 +64,7 @@ for (const { locale, name, date, activity, state, ageText, filter } of [
     state: 'В состоянии 62 дн.',
     ageText: '4 дн. назад',
     filter: 'Фильтр: метка',
-    date: /04 апр\. 2026.*10:17/,
+    date: /04 апр\., 10:17/,
   },
   {
     locale: 'en-US',
@@ -74,7 +73,7 @@ for (const { locale, name, date, activity, state, ageText, filter } of [
     state: 'In state for 62 d',
     ageText: '4 d ago',
     filter: 'Filter: label',
-    date: /Apr 04, 2026.*10:17 AM/,
+    date: /Apr 04, 10:17\sAM/,
   },
 ])
   test.describe(locale, () => {
@@ -209,8 +208,8 @@ for (const { locale, name, date, activity, state, ageText, filter } of [
         await expect(age).toBeFocused()
         await age.tap()
         await expect(detail).toBeVisible()
-        const outside = await quietPoint(visibleCard(page))
-        await page.touchscreen.tap(outside.x, outside.y)
+        // The description's words: a finger's tap beside a control would be taken by the control.
+        await visibleCard(page).getByText(workItem.description, { exact: true }).tap()
         await expect(detail).toBeHidden()
         await expect(age).toHaveAttribute('aria-expanded', 'false')
       })

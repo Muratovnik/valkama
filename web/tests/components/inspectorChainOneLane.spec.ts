@@ -89,7 +89,6 @@ describe('the chain section of a card, with nothing to choose between', () => {
         .findAll('.chain-group-title')
         .map((title) => title.text()),
     ).toEqual(['Triage · 1'])
-    // The figure the note qualified is still there.
-    expect(section(wrapper).get('.chain-summary-line').text()).toContain('Workable')
+    expect(section(wrapper).get('h3').text()).toBe('With discoveries 1')
   })
 })

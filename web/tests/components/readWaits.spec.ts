@@ -33,10 +33,11 @@ import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
 import { messages } from '@/shared/i18n/index.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
-import WaitStatus from '@/shared/ui/WaitStatus.vue'
+import WaitStatus from '@/shared/ui/wait/WaitStatus.vue'
 
 import { boardItem, boardWorkflow } from '../fixtures/board.ts'
 import { largeGoalChain } from '../fixtures/chain.ts'
+import { waitSeen } from '../fixtures/waits.ts'
 import { finderResponse } from '../support/globalFinder.ts'
 
 vi.mock('@/shared/api/api.ts', async (load) => ({
@@ -91,8 +92,6 @@ interface Surface {
   content: (wrapper: VueWrapper) => boolean
   /** Mount it with its read under way. */
   start: () => Promise<VueWrapper>
-  /** The line its wait's word is shown in. */
-  word: (wrapper: VueWrapper) => string
 }
 
 const chain = largeGoalChain()
@@ -142,12 +141,8 @@ const surfaces: Surface[] = [
       mount(InspectorChain, {
         props: {
           chain: null,
-          open: true,
-          container_state: null,
-          acceptance: null,
-          started_at: null,
-          waits_for: [],
           failed: false,
+          linked: null,
           loading: true,
           readable: true,
           scope: 'chain',
@@ -160,7 +155,6 @@ const surfaces: Surface[] = [
     },
     region: null,
     busy: (wrapper) => at(wrapper, 'section.chain'),
-    word: (wrapper) => text(at(wrapper, '.chain-quiet')),
     content: (wrapper) => wrapper.find('.chain-body').exists(),
   },
   {
@@ -175,7 +169,6 @@ const surfaces: Surface[] = [
     },
     region: null,
     busy: (wrapper) => at(wrapper, 'section.executions'),
-    word: (wrapper) => text(at(wrapper, 'section.executions > p.quiet')),
     content: (wrapper) => wrapper.text().includes(messages.en.execution.none),
   },
   {
@@ -206,8 +199,7 @@ const surfaces: Surface[] = [
       answerRead()
       await flushPromises()
     },
-    region: (wrapper) => at(wrapper, '.peek-finding[role="status"]'),
-    word: (wrapper) => text(at(wrapper, '.peek-finding')),
+    region: (wrapper) => at(wrapper, '.wait-block [role="status"]'),
     content: (wrapper) => wrapper.find('.peek-detail').exists(),
   },
   {
@@ -230,7 +222,6 @@ const surfaces: Surface[] = [
       await flushPromises()
     },
     region: (wrapper) => at(wrapper, '.finder-feedback[role="status"]'),
-    word: (wrapper) => text(at(wrapper, '.finder-feedback')),
     content: (wrapper) => wrapper.find('[role="option"]').exists(),
   },
   {
@@ -258,8 +249,7 @@ const surfaces: Surface[] = [
       } as unknown as InputRequestList
       await current?.setProps({ loading: false, result })
     },
-    region: (wrapper) => at(wrapper, '.request-status[role="status"]'),
-    word: (wrapper) => text(at(wrapper, '.request-status')),
+    region: (wrapper) => at(wrapper, '.request-wait [role="status"]'),
     content: (wrapper) => wrapper.text().includes(messages.en.requests.empty),
   },
   {
@@ -269,14 +259,14 @@ const surfaces: Surface[] = [
       await current?.setProps({ chainPending: false })
     },
     region: waitRegion,
-    word: (wrapper) => text(at(wrapper, '.workspace-stage .platform-state-title')),
     content: (wrapper) => wrapper.findAll('.work-item-board').some((board) => board.isVisible()),
   },
 ]
 
-/** The surface waits, and says nothing of it yet. */
+/** The surface waits, and neither shows nor says anything of it yet. */
 function expectWaitingQuietly(surface: Surface, wrapper: VueWrapper) {
-  expect(surface.word(wrapper)).toBe('')
+  expect(waitSeen(wrapper)).toBe(false)
+  expect(wrapper.text()).not.toContain(WORD)
   if (surface.region) {
     // The region the wait would be announced in stands from the start, and empty.
     expect(surface.region(wrapper)).toBeDefined()
@@ -304,22 +294,22 @@ describe.each(surfaces)('$name', (surface) => {
     wrapper.unmount()
   })
 
-  it('shows the panel’s word once the wait has lasted, and keeps it for the minimum', async () => {
+  it('draws what is coming once the wait has lasted, and keeps it for the minimum', async () => {
     const wrapper = await surface.start()
     current = wrapper
     const region = surface.region?.(wrapper)
     await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)
-    expect(surface.word(wrapper)).toBe(WORD)
+    expect(waitSeen(wrapper)).toBe(true)
     if (surface.region) {
       // Written into the region that stood empty, so it is announced, and announced once.
       expect(surface.region(wrapper)).toBe(region)
       expect(text(region)).toBe(WORD)
     } else expect(surface.busy?.(wrapper)?.querySelector('[role="status"]')).toBeNull()
     await surface.answer()
-    expect(surface.word(wrapper)).toBe(WORD)
+    expect(waitSeen(wrapper)).toBe(true)
     expect(surface.content(wrapper)).toBe(false)
     await vi.advanceTimersByTimeAsync(LOADING_MIN_SHOWN_MS - 1)
-    expect(surface.word(wrapper)).toBe(WORD)
+    expect(waitSeen(wrapper)).toBe(true)
     expect(surface.content(wrapper)).toBe(false)
     await vi.advanceTimersByTimeAsync(1)
     expect(wrapper.text()).not.toContain(WORD)

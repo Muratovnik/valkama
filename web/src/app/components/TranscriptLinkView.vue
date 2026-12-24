@@ -119,6 +119,7 @@ defineExpose({ close, dirty })
 
 <style scoped>
 .linked-reader {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;

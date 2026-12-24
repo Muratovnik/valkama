@@ -22,7 +22,7 @@ const PAGE_COLORS = {
   action: '#ececec',
   actionText: '#0d0d0d',
   control: '#3d3d3d',
-  focus: '#7cacf8',
+  focus: '#ececec',
   info: '#7cacf8',
   danger: '#f99a8f',
   warning: '#d9b06a',
@@ -311,7 +311,7 @@ body { overflow: hidden; color: ${c.text}; font: 400 13px/calc(20 / 13) 'Inter V
   height: var(--sk-height);
 }
 .sk-list .sk-work {
-  margin-top: var(--space-3, 12px);
+  margin-top: var(--space-4, 16px);
 }
 .sk-entry::before,
 .sk-entry::after {

@@ -110,11 +110,10 @@ const blockerTone = semanticStatePresentation({
   gap: var(--space-2);
   min-width: 0;
 
-  /* Keep the reason closer to its state than to the person responsible: 12px under it, the
-     rows' own 8 over it. */
+  /* The reason stands under its state as a row of the facts does, and further from the next one. */
   padding: 0;
   margin: 0;
-  margin-block-end: calc(var(--space-3) - var(--space-2));
+  margin-block-end: var(--space-2);
   list-style: none;
 }
 

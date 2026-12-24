@@ -1,7 +1,8 @@
 /**
  * The records production-agents.spec.ts serves.
  */
-import { IN_VSCODE, openPlanFor } from '../openSessionFixtures.ts'
+import { namedSession } from '../../support/sessionNames.ts'
+import { IN_VSCODE, openPlanFor, reviewNotes } from '../openSessionFixtures.ts'
 import { blockedWorkItem } from '../planningFixtures.ts'
 import { backendRoutes } from '../servedRoutes.ts'
 import type { DrivenRoutes } from '../servedRoutes.ts'
@@ -39,6 +40,11 @@ export const ENDED_PARENT = {
   opened_in: 'app',
   opened_host: 'claude-desktop',
 }
+/** What the two parents go by. */
+export const PARENT_NAMES = [
+  reviewNotes,
+  namedSession(ENDED_PARENT.session, { title: 'First draft' }),
+]
 export const NO_PARENT = {
   session: null,
   agent: null,
@@ -62,7 +68,11 @@ export const underOneParent = () => [
 export const twentySeven = () => Array.from({ length: 27 }, (_, index) => agent(index))
 
 const listed = (name: string, agents: object[]) =>
-  backendRoutes(name, { agents: () => agents, openPlan: openPlanFor })
+  backendRoutes(name, {
+    agents: () => agents,
+    openPlan: openPlanFor,
+    sessionNames: PARENT_NAMES,
+  })
 
 export const routes: DrivenRoutes[] = [
   listed('twentySeven()', twentySeven()),

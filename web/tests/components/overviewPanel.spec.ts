@@ -28,6 +28,7 @@ import {
   value,
 } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
+import { waitSeen } from '../fixtures/waits.ts'
 import { analyticsI18n, mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
 import { showView } from '../support/chartViews.ts'
 import { saidBy } from '../support/liveRegion.ts'
@@ -250,20 +251,19 @@ describe('the overview on the page', () => {
     )
     const page = await mountAnalytics()
     const said = saidBy(page.get('.analytics-read-wait').element)
-    const shownWord = () => card(page, 'model').get('.overview-top-wait').text()
+    const seen = () => waitSeen(card(page, 'model').get('.overview-top-wait'))
     expect(said).toEqual([''])
-    expect(shownWord()).toBe('')
+    expect(seen()).toBe(false)
     vi.advanceTimersByTime(LOADING_DELAY_MS)
     await page.vm.$nextTick()
-    expect(shownWord()).toBe('Loading')
+    expect(seen()).toBe(true)
 
     holding = false
     for (const held of reads.held) held.release(serveUsage(WORLD, held.query))
     await flushPromises()
-    expect(shownWord()).toBe('Loading')
     vi.advanceTimersByTime(LOADING_MIN_SHOWN_MS - 1)
     await page.vm.$nextTick()
-    expect(shownWord()).toBe('Loading')
+    expect(seen()).toBe(true)
     vi.advanceTimersByTime(1)
     await page.vm.$nextTick()
     expect(card(page, 'model').findAll('.ranked-row').length).toBeGreaterThan(0)

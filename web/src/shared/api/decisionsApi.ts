@@ -20,7 +20,7 @@ import { enumField, invalid, ISO, PROJECT_ID } from '@/shared/api/platformApiGua
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
 
 /** The most decisions the server answers in one page. */
-const DECISIONS_PAGE = 200
+export const DECISIONS_PAGE = 200
 
 const decisionSchema = strictObject({
   /** When the event that recorded the decision was written. */

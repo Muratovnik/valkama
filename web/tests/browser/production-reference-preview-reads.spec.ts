@@ -8,6 +8,7 @@ import type { Page, Route } from '@playwright/test'
 
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
+import { WAIT_MARK } from '../fixtures/waits.ts'
 import { drawnColours } from './contrast.ts'
 import { attachedDataScopeId, attachedSpaceRef, dataScopeId } from './planningFixtures.ts'
 import {
@@ -73,7 +74,9 @@ test('in the open space the card comes from what the page holds, with no request
   await page.mouse.move(5, 5)
   await expect(card(page)).toHaveCount(0)
   expect(await cardsAfterTheDelay(page)).toBe(0)
-  expect(seen).toEqual([])
+  // The open card reads its neighbour ahead; neither of the two pointed at was asked for.
+  expect(seen.filter((path) => path.includes('brief=true'))).toEqual([])
+  expect(seen.filter((path) => path.endsWith('=MAIN-12') || path.endsWith('=MAIN-13'))).toEqual([])
 })
 
 test('outside the open space one brief request draws it, with its space', async ({ page }) => {
@@ -112,20 +115,21 @@ test('a quick answer never says it is reading; a slow one does, then replaces it
   const { section, reads } = await openHub(page)
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000)
   await page.evaluate(() => {
-    const words: string[] = []
-    Object.assign(window, { previewWords: words })
+    const waits: boolean[] = []
+    Object.assign(window, { previewWaits: waits })
     new MutationObserver(() => {
-      const text = document.querySelector('.work-item-preview')?.textContent
-      if (text) words.push(text)
-    }).observe(document.body, { childList: true, subtree: true, characterData: true })
+      const preview = document.querySelector('.work-item-preview')
+      if (preview) waits.push(preview.querySelector('[data-part="wait-mark"]') !== null)
+    }).observe(document.body, { attributes: true, childList: true, subtree: true })
   })
   await rest(page, reference(section, 'MAIN-12'))
   await page.clock.runFor(PAST_THE_DELAY_MS)
   await expect(card(page)).toContainText('Keep the reader')
-  const said = await page.evaluate(
-    () => (window as unknown as { previewWords: string[] }).previewWords,
+  const waited = await page.evaluate(
+    () => (window as unknown as { previewWaits: boolean[] }).previewWaits,
   )
-  expect(said.join(' ')).not.toContain('Loading')
+  expect(waited.length).toBeGreaterThan(0)
+  expect(waited).not.toContain(true)
 
   const unanswered: Route[] = []
   reads.answer((route) => {
@@ -140,15 +144,15 @@ test('a quick answer never says it is reading; a slow one does, then replaces it
   await expect.poll(() => unanswered.length).toBe(1)
   await page.clock.runFor(PAST_THE_DELAY_MS)
   await expect(card(page)).toContainText('MAIN-13')
-  // The wait is said once it has lasted, counted from the read, as every wait is.
+  // The wait is shown once it has lasted, counted from the read, as every wait is.
   await page.clock.runFor(LOADING_DELAY_MS)
-  await expect(card(page)).toContainText('Loading')
+  await expect(card(page).locator(WAIT_MARK)).toBeVisible()
   const box = await card(page).boundingBox()
   await unanswered[0]?.fulfill(briefAnswer(held(13, 'Answered slowly')))
-  // However soon after the word the answer came, it stands once the word has been read.
+  // However soon after the outline the answer came, it stands once the outline has been seen.
   await page.clock.runFor(LOADING_MIN_SHOWN_MS)
   await expect(card(page)).toContainText('Answered slowly')
-  await expect(card(page)).not.toContainText('Loading')
+  await expect(card(page).locator(WAIT_MARK)).toHaveCount(0)
   // It grows downwards, from where it hung, at the width it had.
   const grown = await card(page).boundingBox()
   expect(grown?.x).toBe(box?.x)
@@ -179,7 +183,7 @@ test('closing the card cancels the read it was still waiting for', async ({ page
   })
   reads.answer(() => new Promise(() => {}))
   await rest(page, reference(section, 'MAIN-12'))
-  await expect(card(page)).toContainText('Loading')
+  await expect(card(page).locator(WAIT_MARK)).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(card(page)).toHaveCount(0)
   await expect.poll(() => failed).toEqual(['net::ERR_ABORTED'])

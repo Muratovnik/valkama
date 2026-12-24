@@ -225,9 +225,6 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
   'quotaApi.ts': {
     namesSchema: ['profiles'],
   },
-  'sessionAuthorModel.ts': {
-    sessionAuthorSchema: ['folder', 'title'],
-  },
   'sessionTranscriptApi.ts': {
     child: ['*'],
     detail: ['*'],
@@ -235,6 +232,7 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
     lastSign: ['*'],
     page: ['*'],
     progress: ['*'],
+    replies: ['*'],
     target: ['*'],
   },
   'skillProfileApi.ts': {

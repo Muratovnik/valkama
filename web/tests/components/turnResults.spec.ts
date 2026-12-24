@@ -1,6 +1,10 @@
-/** The result list records an explicit mark on a specific turn. The session button's actual
- * outcomes, including a refused launch and a multi-step plan, are in openActionPress.spec.
+/**
+ * The result list records an explicit mark on a specific turn, one at a time or all that are
+ * shown. A conversation is named and opened by `SessionLink`, whose own checks are in
+ * sessionLink.spec.
  */
+import { defineComponent, h } from 'vue'
+
 import { flushPromises, mount } from '@vue/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
 
@@ -11,11 +15,20 @@ import type { TurnResult } from '@/shared/api/turnResultApi.ts'
 import { i18n } from '@/shared/i18n/index.ts'
 
 import { deferred } from '../fixtures/workItem.ts'
+import { openedTranscript } from '../support/transcriptOpening.ts'
 
 vi.mock('@/shared/api/turnResultApi.ts', () => ({
   fetchTurnResults: vi.fn(),
   recordOpenedResult: vi.fn(),
 }))
+// Every session goes by its id here, so a row is told by its name.
+vi.mock('@/shared/api/sessionNamesApi.ts', async () => {
+  const { namedSession } = await import('../support/sessionNames.ts')
+  return {
+    NAMED_AT_ONCE: 200,
+    fetchSessionNames: async (ids: string[]) => ids.map((id) => namedSession(id, { title: id })),
+  }
+})
 
 const row = (event: number, session: string): TurnResult => ({
   event_id: event,
@@ -32,26 +45,18 @@ const first = row(10, 'first-session')
 const second = row(11, 'second-session')
 const newer = row(12, first.session)
 
-function view() {
-  return mount(TurnResults, {
+const view = () =>
+  mount(TurnResults, {
     attachTo: document.body,
     props: { scope: null },
-    global: {
-      plugins: [i18n],
-      stubs: {
-        TranscriptAction: {
-          props: ['shortId', 'session'],
-          template: '<button :data-session="session">{{ shortId }}</button>',
-        },
-        OpenAction: {
-          props: ['name', 'session'],
-          emits: ['opened'],
-          template: '<button @click="$emit(\'opened\')">External</button>',
-        },
-      },
-    },
+    global: { plugins: [i18n] },
   })
-}
+
+type Results = Pick<ReturnType<typeof view>, 'findAll'>
+/** The conversations the rows name, in order. */
+const named = (wrapper: Results) => wrapper.findAll('li .turn-name').map((name) => name.text())
+/** A row's check, which stands until its mark could not be saved. */
+const MARK = 'li button[aria-label="Mark as read"]'
 
 beforeEach(() => vi.resetAllMocks())
 
@@ -60,31 +65,58 @@ it('only records an explicit mark and lets the next turn of that session reappea
     .mockResolvedValueOnce({ items: [first, second], has_more: false })
     .mockResolvedValueOnce({ items: [newer, second], has_more: false })
   vi.mocked(recordOpenedResult).mockResolvedValue(undefined)
-  const wrapper = view()
+  const Reader = defineComponent({
+    setup() {
+      const target = openedTranscript()
+      return () => [h(TurnResults, { scope: null }), h('output', target.value?.session_id)]
+    },
+  })
+  const wrapper = mount(Reader, { attachTo: document.body, global: { plugins: [i18n] } })
   await flushPromises()
-  expect(wrapper.findAll('li')).toHaveLength(2)
+  expect(named(wrapper)).toEqual([first.session, second.session])
+  // Reading the conversation is no mark.
+  await wrapper.get('li .turn-name [role="button"]').trigger('click')
+  expect(wrapper.get('output').text()).toBe(first.session)
   expect(recordOpenedResult).not.toHaveBeenCalled()
-  await wrapper.get('li button').trigger('click')
-  await wrapper.get('li .turn-action button:last-child').trigger('click')
-  expect(recordOpenedResult).not.toHaveBeenCalled()
-  await wrapper.get('li .turn-details button').trigger('click')
+  await wrapper.get(MARK).trigger('click')
   await flushPromises()
   expect(recordOpenedResult).toHaveBeenCalledExactlyOnceWith(first)
-  expect(wrapper.findAll('li')).toHaveLength(2)
-  expect(
-    wrapper.findAll('li button[data-session]').map((button) => button.attributes('data-session')),
-  ).toEqual([first.session, second.session])
-  expect(wrapper.get('li:last-child button').text()).toBe(`codex · ${second.session.slice(0, 13)}`)
+  expect(named(wrapper)).toEqual([newer.session, second.session])
   vi.mocked(fetchTurnResults).mockResolvedValueOnce({ items: [second], has_more: false })
-  await wrapper.get('li .turn-details button').trigger('click')
+  await wrapper.get(MARK).trigger('click')
   await flushPromises()
   expect(vi.mocked(recordOpenedResult).mock.calls).toEqual([[first], [newer]])
-  expect(wrapper.get('li button').attributes('data-session')).toBe(second.session)
+  expect(named(wrapper)).toEqual([second.session])
   wrapper.unmount()
+})
+
+it('marks every turn that is shown at one press, and keeps the one that was not saved', async () => {
+  const third = row(13, 'third-session')
+  vi.mocked(fetchTurnResults)
+    .mockResolvedValueOnce({ items: [first, second, third], has_more: false })
+    .mockResolvedValueOnce({ items: [second], has_more: false })
+  vi.mocked(recordOpenedResult).mockResolvedValueOnce().mockRejectedValueOnce(new Error('offline'))
+  const wrapper = view()
+  const all = '.turn-heading button'
+  try {
+    await flushPromises()
+    expect(wrapper.get(all).text()).toBe('Mark all as read')
+    await wrapper.get(all).trigger('click')
+    await flushPromises()
+    expect(vi.mocked(recordOpenedResult).mock.calls).toEqual([[first], [second], [third]])
+    expect(named(wrapper)).toEqual([second.session])
+    expect(wrapper.get('li [role="status"]').text()).toContain('could not be saved')
+    // One row has its own check and needs no press for all.
+    expect(wrapper.find(all).exists()).toBe(false)
+  } finally {
+    wrapper.unmount()
+  }
 })
 
 it('keeps a failed receipt available to retry without reopening the session', async () => {
   vi.mocked(fetchTurnResults)
+    .mockResolvedValueOnce({ items: [first], has_more: false })
+    .mockResolvedValueOnce({ items: [first], has_more: false })
     .mockResolvedValueOnce({ items: [first], has_more: false })
     .mockResolvedValueOnce({ items: [], has_more: false })
     .mockResolvedValueOnce({ items: [newer], has_more: false })
@@ -94,7 +126,7 @@ it('keeps a failed receipt available to retry without reopening the session', as
     .mockResolvedValueOnce(undefined)
   const wrapper = view()
   await flushPromises()
-  await wrapper.get('li .turn-details button').trigger('click')
+  await wrapper.get(MARK).trigger('click')
   await flushPromises()
   const retry = wrapper.get<HTMLButtonElement>('[role="status"] button')
   retry.element.focus()
@@ -109,7 +141,7 @@ it('keeps a failed receipt available to retry without reopening the session', as
   expect(document.activeElement).toBe(wrapper.element)
   window.dispatchEvent(new Event('focus'))
   await flushPromises()
-  expect(wrapper.get('li button').attributes('data-session')).toBe(newer.session)
+  expect(named(wrapper)).toEqual([newer.session])
   expect(document.activeElement).toBe(wrapper.element)
   wrapper.unmount()
 })
@@ -119,6 +151,7 @@ it('keeps focus on another turn when the receipt arrives late', async () => {
   const third = row(13, 'third-session')
   vi.mocked(fetchTurnResults)
     .mockResolvedValueOnce({ items: [first, second, third], has_more: false })
+    .mockResolvedValueOnce({ items: [first, second, third], has_more: false })
     .mockResolvedValueOnce({ items: [second, third], has_more: false })
   vi.mocked(recordOpenedResult)
     .mockRejectedValueOnce(new Error('offline'))
@@ -126,7 +159,7 @@ it('keeps focus on another turn when the receipt arrives late', async () => {
   const wrapper = view()
   try {
     await flushPromises()
-    await wrapper.get('li .turn-details button').trigger('click')
+    await wrapper.get(MARK).trigger('click')
     await flushPromises()
     const retry = wrapper.get<HTMLButtonElement>('[role="status"] button')
     retry.element.focus()
@@ -145,6 +178,8 @@ it('keeps focus on another turn when the receipt arrives late', async () => {
 it('keeps independent retries when more than one opening failed to save', async () => {
   vi.mocked(fetchTurnResults)
     .mockResolvedValueOnce({ items: [first, second], has_more: false })
+    .mockResolvedValueOnce({ items: [first, second], has_more: false })
+    .mockResolvedValueOnce({ items: [first, second], has_more: false })
     .mockResolvedValueOnce({ items: [second], has_more: false })
   vi.mocked(recordOpenedResult)
     .mockRejectedValueOnce(new Error('offline'))
@@ -153,9 +188,9 @@ it('keeps independent retries when more than one opening failed to save', async 
   const wrapper = view()
   try {
     await flushPromises()
-    await wrapper.get('li:first-child .turn-details button').trigger('click')
+    await wrapper.get('li:first-child button').trigger('click')
     await flushPromises()
-    await wrapper.get('li:last-child .turn-details button').trigger('click')
+    await wrapper.get('li:last-child button').trigger('click')
     await flushPromises()
     expect(wrapper.findAll('[role="status"] button')).toHaveLength(2)
     const retry = wrapper.get<HTMLButtonElement>('li:first-child [role="status"] button')
@@ -164,7 +199,7 @@ it('keeps independent retries when more than one opening failed to save', async 
     await flushPromises()
     expect(vi.mocked(recordOpenedResult).mock.calls).toEqual([[first], [second], [first]])
     expect(wrapper.findAll('[role="status"] button')).toHaveLength(1)
-    expect(wrapper.get('li button').attributes('data-session')).toBe(second.session)
+    expect(named(wrapper)).toEqual([second.session])
     expect(document.activeElement).toBe(wrapper.get('li button').element)
   } finally {
     wrapper.unmount()
@@ -188,12 +223,12 @@ it('leaves an action in place when keyboard focus moved to it during a refresh',
     expect(document.activeElement).toBe(button)
     later.resolve({ items: [second], has_more: false })
     await flushPromises()
-    expect(wrapper.get('li button').attributes('data-session')).toBe(first.session)
+    expect(named(wrapper)).toEqual([first.session])
     expect(document.activeElement).toBe(button)
     button.blur()
     window.dispatchEvent(new Event('focus'))
     await flushPromises()
-    expect(wrapper.get('li button').attributes('data-session')).toBe(second.session)
+    expect(named(wrapper)).toEqual([second.session])
   } finally {
     wrapper.unmount()
   }
@@ -203,17 +238,18 @@ it('never offers a failed receipt for a different session after a restore reused
   const replacement = row(first.event_id, second.session)
   vi.mocked(fetchTurnResults)
     .mockResolvedValueOnce({ items: [first], has_more: false })
+    .mockResolvedValueOnce({ items: [first], has_more: false })
     .mockResolvedValueOnce({ items: [replacement], has_more: false })
   vi.mocked(recordOpenedResult).mockRejectedValueOnce(new Error('offline'))
   const wrapper = view()
   try {
     await flushPromises()
-    await wrapper.get('li .turn-details button').trigger('click')
+    await wrapper.get(MARK).trigger('click')
     await flushPromises()
     expect(wrapper.find('[role="status"] button').exists()).toBe(true)
     window.dispatchEvent(new Event('focus'))
     await flushPromises()
-    expect(wrapper.get('li button').attributes('data-session')).toBe(second.session)
+    expect(named(wrapper)).toEqual([second.session])
     expect(wrapper.find('[role="status"] button').exists()).toBe(false)
     expect(recordOpenedResult).toHaveBeenCalledExactlyOnceWith(first)
   } finally {
@@ -238,9 +274,7 @@ it.each(['refused', 'repeated'])(
           ? Response.json({}, { status: 400 })
           : Response.json({ items, has_more: true }),
       )
-      .mockResolvedValueOnce(
-        Response.json({ items: [{ ...first, title: 'Deploy preview' }], has_more: false }),
-      )
+      .mockResolvedValueOnce(Response.json({ items: [first], has_more: false }))
     const wrapper = view()
     try {
       await wrapper.setProps({
@@ -256,7 +290,7 @@ it.each(['refused', 'repeated'])(
       const url = '/api/planning/turn-results?task_kind=bug&task_label=ui&before=76'
       expect(transport.mock.calls.slice(-2).map(([path]) => path)).toEqual([url, url])
       expect(wrapper.findAll('li')).toHaveLength(26)
-      expect(wrapper.get('li:last-child').text()).toContain('Deploy preview')
+      expect(named(wrapper).at(-1)).toBe(first.session)
       expect(recordOpenedResult).not.toHaveBeenCalled()
     } finally {
       wrapper.unmount()
@@ -283,7 +317,7 @@ it('coalesces focus, visibility and timer reads, then recovers from a transient 
     await vi.advanceTimersByTimeAsync(30_000)
     expect(api).toHaveBeenCalledTimes(2)
     expect(wrapper.find('[role="status"] button').exists()).toBe(false)
-    expect(wrapper.get('li button[data-session]').attributes('data-session')).toBe(first.session)
+    expect(named(wrapper)).toEqual([first.session])
     expect(recordOpenedResult).not.toHaveBeenCalled()
   } finally {
     wrapper.unmount()
@@ -329,7 +363,7 @@ it('distinguishes a timeout from a refused connection and retries only the selec
     slow.resolve(Response.json({ items: [], has_more: false }))
     await flushPromises()
     expect(wrapper.findAll('li')).toHaveLength(1)
-    expect(wrapper.get('li button').attributes('data-session')).toBe(second.session)
+    expect(named(wrapper)).toEqual([second.session])
     expect(recordOpenedResult).not.toHaveBeenCalled()
   } finally {
     wrapper.unmount()
@@ -338,7 +372,7 @@ it('distinguishes a timeout from a refused connection and retries only the selec
   }
 })
 
-it('preserves the last good rows and session copy actions on an invalid reply with a retry', async () => {
+it('preserves the last good rows on an invalid reply with a retry', async () => {
   const actual = await vi.importActual<typeof import('@/shared/api/turnResultApi.ts')>(
     '@/shared/api/turnResultApi.ts',
   )
@@ -352,9 +386,7 @@ it('preserves the last good rows and session copy actions on an invalid reply wi
   const wrapper = view()
   try {
     await flushPromises()
-    expect(
-      wrapper.findAll('button[aria-description]').map((one) => one.attributes('aria-description')),
-    ).toEqual([first.session, second.session])
+    expect(named(wrapper)).toEqual([first.session, second.session])
     window.dispatchEvent(new Event('focus'))
     await flushPromises()
     expect(wrapper.findAll('li')).toHaveLength(2)

@@ -243,7 +243,17 @@ function keepOnMove(event: PointerEvent) {
                 :name="entry.icon"
                 :size="16"
               />
-              <span class="menu-item-label">{{ entry.label }}</span>
+              <span
+                v-if="entry.oneLine"
+                v-tooltip.clipped="entry.label"
+                class="menu-item-label one-line"
+                >{{ entry.label }}</span
+              >
+              <span
+                v-else
+                class="menu-item-label"
+                >{{ entry.label }}</span
+              >
             </DropdownMenuItem>
             <DropdownMenuCheckboxItem
               v-else-if="entry.kind === 'toggle'"
@@ -325,6 +335,7 @@ function keepOnMove(event: PointerEvent) {
    keys bring the entry they reach into view. Unheld, a long menu ran past the window's foot,
    or, opened upwards, past its top, with entries no pointer could reach. */
 .menu-popup {
+  position: relative;
   min-width: 200px;
   max-width: min(360px, calc(100vw - 24px));
   max-height: var(--reka-dropdown-menu-content-available-height);
@@ -359,7 +370,7 @@ function keepOnMove(event: PointerEvent) {
   gap: var(--space-2);
   align-items: center;
   min-height: var(--size-control-height);
-  padding: 0 var(--space-2);
+  padding: var(--space-2);
   font: var(--font-name);
   border-radius: var(--radius-status);
   outline: none;

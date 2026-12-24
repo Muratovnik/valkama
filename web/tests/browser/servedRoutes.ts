@@ -53,6 +53,7 @@ export function backendReads(options: BackendOptions = {}): Read[] {
     `/api/planning/work-item/chain?id=${workItem.work_item_id}&scope=space`,
     `/api/planning/work-item/usage?id=${workItem.work_item_id}`,
     '/api/planning/session/usage?id=session',
+    '/api/planning/sessions?session_id=session',
     '/api/modules/planning/requests?scope_kind=global',
     '/api/execution/capabilities',
     `/api/execution/history?work_item=${workItemRef.reference}`,

@@ -4,8 +4,8 @@
  * answer, until a message and on anything else, and says what its longest wait for a person was.
  * The rows keep the server's order, and a long list opens on the first twenty.
  */
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import WaitsByWork from '@/pages/analytics/components/WaitsByWork.vue'
 
@@ -13,6 +13,7 @@ import type { WaitReport } from '@/shared/api/analyticsWaitsApi.ts'
 
 import { noTask, task, value } from '../fixtures/analytics.ts'
 import { analyticsI18n } from '../support/analyticsReads.ts'
+import { sessionNamesAnswer } from '../support/sessionNames.ts'
 
 type Group = WaitReport['groups'][number]
 
@@ -67,16 +68,25 @@ const said = (row: ReturnType<typeof rows>[number]) => [
   ...row.findAll('td:last-child > *').map((part) => part.text()),
 ]
 
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
 describe('the waits by task and session', () => {
-  it('name the task and the session, and part a person’s answer, a message and the rest', () => {
+  it('name the task and the session, and part a person’s answer, a message and the rest', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(() => Promise.resolve(sessionNamesAnswer([]))),
+    )
     const page = mountWaits([
       waits(task(1, 'One'), [600, 60, 700], 'human.question'),
       waits(noTask, [0, 0, 90], 'subagent'),
     ])
+    await flushPromises()
     const [one, none] = rows(page)
     if (!one || !none) throw new Error('two groups drew fewer rows')
     expect(one.get('th').text()).toContain('MAIN-1 One')
-    // Two sessions whose ids start alike go by the end that tells them apart.
+    // Two sessions of no record whose ids start alike go by the end that tells them apart.
     expect(one.get('th .chart-detail').text()).toBe('00000001')
     // Forty of the seven hundred seconds waited for nobody.
     expect(said(one)).toEqual(['600 s', '60 s', '40 s', '2', '600 s', 'was human.question'])

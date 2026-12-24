@@ -334,7 +334,7 @@ test('the notes of runs still read again and of an open session, and their rows'
     said.reasons.not_reread,
   )
   await expect(panelOf(page)).not.toContainText(said.provisional)
-  const help = panelOf(page).locator('.level-about-press').first()
+  const help = panelOf(page).locator('.level-about .info-tip-trigger').first()
   await help.click()
   await expect(page.getByRole('tooltip')).toContainText(said.provisional)
   await page.keyboard.press('Escape')

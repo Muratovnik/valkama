@@ -8,7 +8,6 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import ResultNotice from '@/features/session-open/ResultNotice.vue'
 import { useResultFocus } from '@/features/session-open/useResultFocus.ts'
 
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
@@ -16,8 +15,11 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { fetchSpaceChanges, historyEventRoute } from '@/shared/api/turnResultApi.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
+import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
   scope: QuestionScope | null
@@ -29,7 +31,8 @@ const emit = defineEmits<{
   count: [value: { incomplete: boolean; value: number | null } | null]
   open: [route: PlatformRoute]
 }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 useResultFocus((panel) => panel.querySelector<HTMLElement>('button') ?? panel)
 const page = ref<Awaited<ReturnType<typeof fetchSpaceChanges>>>()
 const failed = ref(false)
@@ -122,7 +125,7 @@ const links = computed(() =>
       ...entry,
       route,
       href: serializePlatformRoute(route),
-      date: d(new Date(entry.at), 'activity'),
+      date: moment(entry.at),
     }
   }),
 )
@@ -156,51 +159,52 @@ defineExpose({
     >
       {{ t('requests.hub.changesFailed') }}
     </ResultNotice>
-    <p
-      v-else-if="!page"
-      role="status"
+    <WaitPlace
+      v-else
+      form="rows"
+      :waiting="!page"
+      announced
     >
-      {{ t('requests.hub.changesLoading') }}
-    </p>
-    <ResultNotice
-      v-else-if="page.reset"
-      :action="t('requests.hub.changesRestart')"
-      @retry="mark"
-    >
-      {{ t('requests.hub.changesMoved') }}
-    </ResultNotice>
-    <p
-      v-else-if="!page.items.length"
-      role="status"
-    >
-      {{ t('requests.hub.noChanges') }}
-    </p>
-    <template v-else>
-      <VDisclosure v-model:open="expanded">
-        <template #summary>{{ summary }}</template>
-        <ul class="change-list">
-          <li
-            v-for="entry in links"
-            :key="entry.event_id"
-          >
-            <a
-              :href="entry.href"
-              @click="takeLinkPress($event) && emit('open', entry.route)"
-              @auxclick="takeLinkPress($event) && emit('open', entry.route)"
-            >
-              {{ entry.reference }} · {{ t(`requests.hub.event.${entry.action}`) }}
-            </a>
-            · <time :datetime="entry.at">{{ entry.date }}</time>
-          </li>
-        </ul>
-      </VDisclosure>
-      <VButton
-        size="compact"
-        :disabled="pending"
-        @click="mark"
-        >{{ markLabel }}</VButton
+      <ResultNotice
+        v-if="page?.reset"
+        :action="t('requests.hub.changesRestart')"
+        @retry="mark"
       >
-    </template>
+        {{ t('requests.hub.changesMoved') }}
+      </ResultNotice>
+      <p
+        v-else-if="!page?.items.length"
+        role="status"
+      >
+        {{ t('requests.hub.noChanges') }}
+      </p>
+      <template v-else>
+        <VDisclosure v-model:open="expanded">
+          <template #summary>{{ summary }}</template>
+          <ul class="change-list">
+            <li
+              v-for="entry in links"
+              :key="entry.event_id"
+            >
+              <a
+                :href="entry.href"
+                @click="takeLinkPress($event) && emit('open', entry.route)"
+                @auxclick="takeLinkPress($event) && emit('open', entry.route)"
+              >
+                {{ entry.reference }} · {{ t(`requests.hub.event.${entry.action}`) }}
+              </a>
+              · <time :datetime="entry.at">{{ entry.date }}</time>
+            </li>
+          </ul>
+        </VDisclosure>
+        <VButton
+          size="compact"
+          :disabled="pending"
+          @click="mark"
+          >{{ markLabel }}</VButton
+        >
+      </template>
+    </WaitPlace>
   </section>
 </template>
 

@@ -189,11 +189,11 @@ describe('the list rows', () => {
     })
     await flushPromises()
     const [recent, older] = wrapper.findAll('tbody tr').map((row) => row.findAll('td'))
-    expect(recent[6].text()).toBe('1/2')
-    expect(recent[7].text()).toContain('Mar')
-    expect(recent[7].text()).not.toContain(String(year))
-    expect(older[6].text()).toBe('—')
-    expect(older[7].text()).toContain(String(year - 1))
+    expect(recent[5].text()).toBe('1/2')
+    expect(recent[6].text()).toContain('Mar')
+    expect(recent[6].text()).not.toContain(String(year))
+    expect(older[5].text()).toBe('—')
+    expect(older[6].text()).toContain(String(year - 1))
   })
 })
 
@@ -212,20 +212,16 @@ const cells = (wrapper: Awaited<ReturnType<typeof rows>>, index: number) =>
   wrapper.findAll('tbody tr')[index].findAll('td')
 
 describe('the facets a list row prints', () => {
-  it('says nobody holds an unheld item with a dash, never that it is workable', async () => {
-    const wrapper = await rows([boardItem(1, 'backlog', { workable: true })])
-    const holder = cells(wrapper, 0)[5]
-    expect(holder.text()).toBe('—')
-    expect(wrapper.get('tbody').text()).not.toContain('Workable')
-  })
-
-  it('says who held a closed item although its close ended the claim', async () => {
+  it('names nobody on an unheld or finished item, and never says it is workable', async () => {
+    const holder = 'claude (session 5937aa01-1234-4c00)'
     const wrapper = await rows([
-      boardItem(1, 'done', { last_claim_ref: 'claude (session 5937aa01-1234-4c00)' }),
-      boardItem(2, 'done', { last_claim_ref: null }),
+      boardItem(1, 'backlog', { workable: true }),
+      boardItem(2, 'done', { last_claim_ref: holder }),
+      boardItem(3, 'dev', { claim_ref: holder, claim_state: 'live' }),
     ])
-    expect(cells(wrapper, 0)[5].text()).toBe('Previously responsible: claude · 5937aa01-1234')
-    expect(cells(wrapper, 1)[5].text()).toBe('—')
+    const held = (index: number) => cells(wrapper, index)[3].findAll('[data-facet="holder"]')
+    expect([0, 1, 2].map((index) => held(index).length)).toEqual([0, 0, 1])
+    expect(wrapper.get('tbody').text()).not.toContain('Workable')
   })
 
   it('leads every reference with one kind slot, filled or not, and drops the kind word', async () => {
@@ -332,7 +328,7 @@ describe('the list head on a narrow list', () => {
 
   it('offers the folded columns as one choice rather than a run of buttons', () => {
     const wrapper = head('title')
-    expect(wrapper.findAll('.list-sort').map((sort) => sort.text())).toEqual(['Ref', 'Title'])
+    expect(wrapper.findAll('.list-sort').map((sort) => sort.text())).toEqual(['Ref', 'Task'])
     const choice = wrapper.getComponent(ChoiceSelect)
     expect((choice.props() as ChoiceProps).options.map((option) => option.value)).toEqual(
       folded.map((column) => column.key),

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useAgentProgress } from '@/features/session-open/useAgentProgress.ts'
 
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{ agent: string; session: string; client?: string | null }>()
 const { t } = useI18n()
@@ -17,21 +18,26 @@ const { active, enabled, notice, progress } = useAgentProgress(region, () => ({
 const { shown, held } = useLoadingPresence(() => active.value && !progress.value)
 const busy = computed(() => (active.value && held.value) || undefined)
 const showWait = computed(() => active.value && shown.value)
-const waitWord = computed(() => (showWait.value ? t('platform.states.loading') : ''))
+/** Whether it stands at the height of its calls: while they are read, and with the first of them. */
+const roomy = computed(
+  () =>
+    !progress.value ||
+    held.value ||
+    (progress.value.state === 'ready' && progress.value.tools.length > 0),
+)
 </script>
 <template>
   <div
     v-if="enabled"
     ref="region"
     class="agent-progress"
+    :class="{ 'has-calls': roomy }"
     :aria-busy="busy"
   >
     <template v-if="!progress || held">
-      <span class="agent-wait">{{ waitWord }}</span>
-      <span
-        class="agent-wait"
-        aria-hidden="true"
-        :class="{ 'reading-cell reading-placeholder': showWait }"
+      <WaitBlock
+        form="options"
+        :shown="showWait"
       />
     </template>
     <template v-else-if="progress.state === 'ready' && progress.tools.length">
@@ -49,8 +55,6 @@ const waitWord = computed(() => (showWait.value ? t('platform.states.loading') :
   </div>
 </template>
 
-<style scoped src="@/widgets/work-item-inspector/components/agentLoading.css"></style>
-
 <style scoped>
 .agent-progress {
   display: grid;
@@ -61,8 +65,11 @@ const waitWord = computed(() => (showWait.value ? t('platform.states.loading') :
   overflow-wrap: anywhere;
 }
 
-.agent-wait {
-  min-block-size: 1lh;
+/* The heading and the three calls an agent at work has nearly from its start: the first of them
+   and the next move nothing under them. */
+.has-calls {
+  align-content: start;
+  min-block-size: calc(4lh + 3 * var(--space-1));
 }
 
 .agent-tool {

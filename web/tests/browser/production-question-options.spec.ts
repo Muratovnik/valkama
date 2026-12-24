@@ -367,7 +367,8 @@ test('Tab reads both options before a verdict and an own answer replaces a depen
   expect(requests.writes).toHaveLength(0)
   await card.getByRole('radio', { name: 'Accept', exact: true }).click()
   await card.getByRole('radio', { name: 'Option 2' }).check()
-  await card.getByRole('button', { name: 'Clear selection and write my own answer' }).click()
+  await card.getByRole('button', { name: 'Comment: Option' }).click()
+  await card.getByRole('button', { name: 'Clear the choice', exact: true }).click()
   await page.keyboard.type('Either')
   await send(card).click()
   expect(requests.writes[0]?.body).toMatchObject({
@@ -394,14 +395,17 @@ test('after an arrow the keyboard can read the choice, then switch to an own ans
   await page.keyboard.press('Tab')
   // The link inside what was just opened comes first, and then the way on.
   await expect(card.locator('.request-option').nth(1).getByRole('link')).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(
-    card.getByRole('button', { name: 'Clear selection and write my own answer' }),
-  ).toBeFocused()
+  await card.getByRole('button', { name: 'Comment: Option' }).focus()
   await page.keyboard.press('Enter')
   await expect(card.getByRole('textbox', { name: 'Comment: Option' })).toBeFocused()
-  await expect(card.getByRole('radio', { checked: true })).toHaveCount(0)
   await page.keyboard.type('A third way')
+  // The words stay as the choice they were written about goes.
+  await card.getByRole('button', { name: 'Clear the choice', exact: true }).focus()
+  await page.keyboard.press('Enter')
+  const own = card.getByRole('textbox', { name: 'Comment or an answer of your own: Option' })
+  await expect(own).toBeFocused()
+  await expect(own).toHaveValue('A third way')
+  await expect(card.getByRole('radio', { checked: true })).toHaveCount(0)
   await page.keyboard.press('Control+Enter')
   await expect(card).toBeFocused()
   expect(requests.writes[0]?.body).toMatchObject({ answers: {}, own: { crowded: 'A third way' } })

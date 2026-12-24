@@ -20,9 +20,11 @@ import {
   id,
   item,
   items,
+  keyedGroups,
   known,
   OPEN,
   openGraph,
+  openKey,
 } from '../fixtures/graphChainScope.ts'
 import { vueFlowField } from '../support/vueFlowField.ts'
 
@@ -140,17 +142,14 @@ describe('a chain grown from a goal, drawn in frames', () => {
   it('names in its legend the done part the root frame’s edge draws, with the closed work hidden or not', async () => {
     const graph = openGoalChain()
     await drawn(graph)
-    const key = '.graph-canvas .graph-legend-state'
-    const named = () => graph.findAll(`${key}:not(.held)`).map((entry) => entry.text())
     // 2 is closed and hidden, but the root frame's edge counts it as done.
-    expect(named()).toEqual(['Done', 'Ready'])
-    expect(graph.find(`${key}.held`).exists()).toBe(false)
+    expect(keyedGroups(await openKey(graph))).toEqual(['Done', 'Ready'])
     await graph.get('[role="switch"]').trigger('click')
     await drawn(graph)
-    expect(named()).toEqual(['Done', 'Ready'])
+    expect(keyedGroups(await openKey(graph))).toEqual(['Done', 'Ready'])
   })
 
-  it('keeps in its key the place of what a fold hides, so folding the root moves no word', async () => {
+  it('names in its key only what is drawn, so a fold takes out the words of what it hides', async () => {
     const deferred = { ...OPEN, state_id: 'deferred', key: 'deferred', name: 'Deferred' }
     const graph = openGoalChain({
       items: items.map((entry) =>
@@ -161,20 +160,18 @@ describe('a chain grown from a goal, drawn in frames', () => {
       live: { [id(3)]: { state: 'held' } },
     })
     expect(await drawn(graph)).toEqual(['MAIN-3', 'MAIN-4'])
-    const key = '.graph-canvas .graph-legend'
-    const places = () => graph.findAll(`${key} > *`).map((entry) => entry.text())
-    const named = () => graph.findAll(`${key} > :not(.held)`).map((entry) => entry.text())
-    const open = places()
+    const key = await openKey(graph)
     // Open, 3 draws its group and its session's sign, and the key names both.
-    expect(named()).toEqual(open)
-    expect(open).toContain('Deferred')
-    expect(graph.findAll(`${key} [data-sign]`)).toHaveLength(1)
+    expect(keyedGroups(key)).toContain('Deferred')
+    expect(key.findAll('[data-sign]').map((entry) => entry.attributes('data-sign'))).toEqual([
+      'held',
+    ])
     await graph.get('button[aria-label^="Collapse goal MAIN-1"]').trigger('click')
     expect(await drawn(graph)).toEqual(['MAIN-4'])
-    // Folded, 3 is not drawn: its words keep their places, unseen.
-    expect(places()).toEqual(open)
-    expect(named()).not.toContain('Deferred')
-    expect(graph.findAll(`${key} .held[data-sign]`)).toHaveLength(1)
+    const folded = await openKey(graph)
+    expect(keyedGroups(folded)).toContain('Ready')
+    expect(keyedGroups(folded)).not.toContain('Deferred')
+    expect(folded.findAll('[data-sign]')).toHaveLength(0)
   })
 
   it('marks the frame of the branch the card chose, and keeps the branch when that frame is folded over it', async () => {

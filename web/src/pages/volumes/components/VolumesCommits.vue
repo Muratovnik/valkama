@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The commits a session made that no card holds, opened from their number on the Volumes page:
- * one row each, the newest first — its hash, its subject, the repository, the session and when it
+ * one row each, the newest first — its hash, its subject, the repository, the conversation and when it
  * was committed — read for the page's scope (`readUnattachedCommits`): a project's commits, a
  * space's projects', or every commit of the store at the top. Where those columns do not fit the
  * frame (`useTableFit`, `data-fit` on the root), each commit stands as a block of its own: the hash
@@ -36,17 +36,20 @@ import type { useVolumesCommits } from '@/pages/volumes/composables/useVolumesCo
 import { useTableFit } from '@/widgets/section-table/composables/useTableFit.ts'
 
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
-import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
   commits: ReturnType<typeof useVolumesCommits>
 }>()
 
-const { d, n, t } = useI18n()
+const { n, t } = useI18n()
+
+const moment = useMoment()
 
 const {
   state,
@@ -79,9 +82,7 @@ const rows = computed(() =>
       closedFailure: open ? '' : failure(commit, false),
       repository: commit.display_name ?? commit.repository ?? t('volumes.commits.noRepository'),
       hash: commit.hash.slice(0, SHORT),
-      session: commit.session?.slice(0, SHORT) ?? '',
-      sessionWhole: commit.session ?? '',
-      time: commit.committed_at ? d(new Date(commit.committed_at), 'moment') : '',
+      time: commit.committed_at ? moment(commit.committed_at) : '',
       subject: commit.subject || t('volumes.commits.noSubject'),
     }
   }),
@@ -127,6 +128,7 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
       {{ said }}
     </p>
     <PlatformStatePanel
+      outline="rows"
       :state="state"
       compact
       @retry="read"
@@ -209,11 +211,13 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
             <td class="chart-cell volumes-commit-words volumes-commit-repository">
               {{ row.repository }}
             </td>
-            <td
-              v-tooltip.detail="row.sessionWhole"
-              class="chart-cell volumes-commit-code"
-            >
-              {{ row.session }}
+            <td class="chart-cell volumes-commit-session">
+              <SessionLink
+                v-if="row.commit.session"
+                :session="row.commit.session"
+                :agent="row.commit.agent"
+                :client="row.commit.client"
+              />
             </td>
             <td class="chart-cell volumes-commit-plain">{{ row.time }}</td>
           </tr>
@@ -322,6 +326,10 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
    frame's width; the moment keeps to one line. */
 .volumes-commit-words {
   min-inline-size: 8em;
+}
+
+.volumes-commit-session {
+  min-inline-size: 11rem;
 }
 
 .volumes-commit-plain {

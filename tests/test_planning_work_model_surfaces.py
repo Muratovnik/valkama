@@ -263,6 +263,7 @@ HTTP_READS: dict[str, list[Args]] = {
     ],
     "/api/planning/work-item/usage": [_q(lambda case: {"id": case.refs["G"]})],
     "/api/planning/session/usage": [_q(lambda _case: {"session_id": SESSION})],
+    "/api/planning/sessions": [_q(lambda _case: {"session_id": SESSION})],
     "/api/planning/search": [_q(lambda _case: {"q": "item", "space": KEY})],
     "/api/planning/requests": [_none],
     "/api/planning/request": [_q(lambda case: {"id": case.pending})],

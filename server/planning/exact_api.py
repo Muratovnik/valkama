@@ -42,16 +42,15 @@ def planning_payload(routing: PlanningRouting, parameters: Mapping[str, list[str
 
     What is *in* a space is Planning's own read model to answer. This one
     exists so global scope can list spaces without every module learning that
-    read model. `directory_only` lists the spaces and leaves their items out.
+    read model. `directory_only` lists the spaces and leaves their items out, and
+    `without_numbers` leaves out the numbers of their cards too, which count every
+    space's board: the web shell asks for the directory before it draws anything.
     """
 
-    directory_only = "directory_only" in parameters
-    if directory_only:
-        if one(parameters, "directory_only") != "true":
-            raise PlatformHttpError(400, "error", "directory_only must be true")
-        if one(parameters, "scope_kind") != "global":
-            raise PlatformHttpError(400, "error", "directory_only requires global scope")
-        parameters = {key: values for key, values in parameters.items() if key != "directory_only"}
+    directory_only = _directory_option(parameters, "directory_only")
+    without_numbers = _directory_option(parameters, "without_numbers")
+    options = ("directory_only", "without_numbers")
+    parameters = {key: values for key, values in parameters.items() if key not in options}
     scope = scope_parameters(parameters)
     if not routing.registry_available:
         return {
@@ -61,7 +60,7 @@ def planning_payload(routing: PlanningRouting, parameters: Mapping[str, list[str
         }
     if scope["kind"] == "global":
         listed = routing.present_spaces()
-        waiting = _waiting(routing)
+        waiting = None if without_numbers else _waiting(routing)
         spaces = [] if directory_only else [_space_view(routing, ref) for ref in listed]
         state = (
             envelope(
@@ -92,6 +91,18 @@ def planning_payload(routing: PlanningRouting, parameters: Mapping[str, list[str
     return {"interface_version": PLANNING_INTERFACE, "scope": scope, "state": state}
 
 
+def _directory_option(parameters: Mapping[str, list[str]], name: str) -> bool:
+    """Whether the read asks for less than the whole directory, which only every space has."""
+
+    if name not in parameters:
+        return False
+    if one(parameters, name) != "true":
+        raise PlatformHttpError(400, "error", f"{name} must be true")
+    if one(parameters, "scope_kind") != "global":
+        raise PlatformHttpError(400, "error", f"{name} requires global scope")
+    return True
+
+
 def _waiting(routing: PlanningRouting) -> list[awaiting.Session]:
     """The sessions waiting for the owner, read once for every space of one answer."""
 
@@ -99,10 +110,11 @@ def _waiting(routing: PlanningRouting) -> list[awaiting.Session]:
 
 
 def _planning_space(
-    routing: PlanningRouting, space_ref: dict, waiting: Sequence[awaiting.Session]
+    routing: PlanningRouting, space_ref: dict, waiting: Sequence[awaiting.Session] | None
 ) -> dict:
     """One space as the directory lists it: its name, its projects, how many items, and what its
-    card says of the work: the numbers and when that work last changed.
+    card says of the work: the numbers and when that work last changed, both left out where
+    `waiting` is None.
 
     A store that no longer opens, or does not answer, costs its own spaces alone: each is
     listed by what is known without the store, its key for a name and no count, and the
@@ -120,7 +132,7 @@ def _planning_space(
                 (space_ref["space_key"],),
             ).fetchone()
             numbers = changed_at = None
-            if row is not None:
+            if row is not None and waiting is not None:
                 listing = routing.projects_result
                 numbers = volumes.portfolio_numbers(
                     store, row, listing=listing, waiting=waiting if store is routing.conn else ()
@@ -129,25 +141,20 @@ def _planning_space(
                     changed_at = volumes.changed_at(store, row, listing=listing)
     except _UNREADABLE:
         row = None
+    counted: dict[str, object]
     if row is None:
-        return {
-            "space_ref": space_ref,
-            "title": space_ref["space_key"],
-            "work_item_count": None,
-            "numbers": None,
-            "numbers_absent": "unreadable",
-            "changed_at": None,
-            **projects,
-        }
-    return {
-        "space_ref": space_ref,
+        named = {"title": space_ref["space_key"], "work_item_count": None}
+        counted = {"numbers": None, "numbers_absent": "unreadable", "changed_at": None}
+    else:
         # The display name is the space's own, kept apart from its identity:
         # renaming it must not move a single binding.
-        "title": str(row["name"]),
-        "work_item_count": int(row["held"]),
-        "numbers": numbers,
-        "numbers_absent": "old_store" if numbers is None else None,
-        "changed_at": changed_at,
+        named = {"title": str(row["name"]), "work_item_count": int(row["held"])}
+        absent = "old_store" if numbers is None else None
+        counted = {"numbers": numbers, "numbers_absent": absent, "changed_at": changed_at}
+    return {
+        "space_ref": space_ref,
+        **named,
+        **({} if waiting is None else counted),
         **projects,
     }
 

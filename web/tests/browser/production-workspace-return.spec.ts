@@ -19,6 +19,7 @@ import {
   choose,
   CONVERSATION,
   destination,
+  FOLDER,
   openConversation,
   openTabs,
   place,
@@ -26,6 +27,7 @@ import {
   serveSections,
   SESSION,
 } from './returnPage.ts'
+import { serveSessionNames } from './sessionNamesRoute.ts'
 import { test } from './test.ts'
 import { chooseScope, firstSpace, SECOND_KEY, SECOND_TITLE } from './twoSpaces.ts'
 import { visibleWorkspace } from './workspacePage.ts'
@@ -208,11 +210,12 @@ test('a session’s number reaches no address, page title or request for a page'
   })
   const streams = await serveSections(page)
   await page.goto(firstSpace())
-  // A session nobody named is called by its number in the rail and on its tab.
+  // A conversation nobody named goes by its folder on its row, its tab and the page's title.
   const start = SESSION.slice(0, 8)
-  await openConversation(page, streams, `Codex · ${start}`)
-  await expect(openTabs(page).last()).toContainText(start)
-  await expect(page).toHaveTitle(/Codex · Valkama$/u)
+  await serveSessionNames(page, [])
+  await openConversation(page, streams, null)
+  await expect(openTabs(page).last()).toHaveAccessibleName(FOLDER)
+  await expect(page).toHaveTitle(new RegExp(`${FOLDER} · Valkama$`, 'u'))
   await page.reload()
   await expect(page.locator('.transcript-feed')).toBeVisible()
   await page.goBack()

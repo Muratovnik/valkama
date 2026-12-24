@@ -1,5 +1,5 @@
+import { linkLabel } from '@/app/composables/useTranscriptLinks.ts'
 import type { TranscriptLink } from '@/app/composables/useTranscriptLinks.ts'
-import { linkLabel } from '@/app/composables/useTranscriptPanes.ts'
 import { requestsSection } from '@/app/moduleViews.ts'
 
 import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'
@@ -172,7 +172,10 @@ export function workspaceLabelParts(label: string, tabs: readonly { label: strin
 }
 
 function workspaceIcon(row: Entry) {
-  if (row.kind === 'module') return row.manifest.icon_key
+  if (row.kind === 'module') {
+    const { module_id, scope } = row.route
+    return module_id === 'planning' && scope.kind === 'global' ? 'home' : row.manifest.icon_key
+  }
   if (row.kind === 'conversation') return 'message-square'
   if (row.kind === 'card') return 'card'
   return row.link.kind === 'document' ? 'document' : 'link'

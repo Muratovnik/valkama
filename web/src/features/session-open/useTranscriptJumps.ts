@@ -11,7 +11,10 @@ interface Place {
   offset: number
 }
 
-/** One way back per conversation, even after earlier pages have shifted the rows down. */
+/**
+ * The menu of places in one conversation, and `visit` for any of its loaded entries. There is one
+ * way back per conversation, even after earlier pages have shifted the rows down.
+ */
 export function useTranscriptJumps(
   feed: Readonly<Ref<HTMLElement | null>>,
   entries: Readonly<Ref<TranscriptEntry[]>>,
@@ -54,7 +57,7 @@ export function useTranscriptJumps(
     if (back) place.value = null
   }
 
-  return computed<MenuEntry[]>(() => {
+  const menu = computed<MenuEntry[]>(() => {
     const rows = entries.value
     if (rows.length < 2) return []
     let user: string | undefined
@@ -84,4 +87,5 @@ export function useTranscriptJumps(
       action('returnToReading', place.value?.id),
     ]
   })
+  return { menu, visit }
 }

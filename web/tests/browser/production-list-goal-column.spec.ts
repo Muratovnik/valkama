@@ -5,8 +5,8 @@
  *
  * In the flat list the column stands after the title in a list 1100px wide or more and
  * names each row's goal and stages, goal first; work under no goal says a dash. It sorts
- * the list. Narrower, it folds under the title: on its own line above an open blocker
- * and the labels down to 900px, and first on the line of facts below that. The list by
+ * the list. Narrower, it folds under the title and leads the line there, before an open
+ * blocker and the labels or the facts of the columns folded with it. The list by
  * goal draws no such column and names no path under a title, since a row's place there
  * is its goal; the list by project draws it.
  */
@@ -79,7 +79,7 @@ test('a list 1100px wide stands goal and stage after the title', async ({ page }
   await expect(listOf(page).locator('.list-title .list-facts')).toHaveCount(0)
   // What each heading shows: the title's choice of order stays in its heading, hidden here.
   const heads = await listOf(page).locator('thead th').allInnerTexts()
-  expect(heads.map((head) => head.trim()).slice(1, 3)).toEqual(['Title', 'Goal and stage'])
+  expect(heads.map((head) => head.trim()).slice(1, 3)).toEqual(['Task', 'Goal and stage'])
   const overflow = await listOf(page).evaluate((list) => list.scrollWidth - list.clientWidth)
   expect(overflow, 'nothing is pushed past the list edge').toBeLessThanOrEqual(0)
 })

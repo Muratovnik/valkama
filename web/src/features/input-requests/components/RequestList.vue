@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * The questions of one scope: the list to choose one from (`RequestIndex`) and beside it the one
- * on show, with what its task has come to (`RequestItemContext`). Where there is no room for both
- * (`narrow`) they stand in turn.
+ * The questions of one scope: the list to choose one from (`RequestIndex`), on a ground of its
+ * own, and beside it the one on show. Where there is no room for both (`narrow`) they stand in
+ * turn.
  *
  * Which question is on show is the host's to keep (`chosen`, `choose`). With none the first that
  * waits is put there, in place of the address that named none; a person's own choice is a step of
@@ -52,7 +52,6 @@ import { until, whenever } from '@vueuse/core'
 
 import RequestCard from '@/features/input-requests/components/RequestCard.vue'
 import RequestIndex from '@/features/input-requests/components/RequestIndex.vue'
-import RequestItemContext from '@/features/input-requests/components/RequestItemContext.vue'
 import RequestKindSubject from '@/features/input-requests/components/RequestKindSubject.vue'
 import RequestListNotes from '@/features/input-requests/components/RequestListNotes.vue'
 import RequestRecommendedAll from '@/features/input-requests/components/RequestRecommendedAll.vue'
@@ -69,7 +68,7 @@ import type {
   QuestionRecord,
   RecommendedAnswer,
 } from '@/features/input-requests/utils/questionRecord.ts'
-import { requestIdentity, targetIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
+import { requestIdentity } from '@/features/input-requests/utils/requestIdentity.ts'
 import { EMPTY_DRAFT } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
@@ -81,6 +80,7 @@ import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -187,14 +187,10 @@ const { shown: firstShown, held: firstHeld } = useLoadingPresence(
 )
 /** What the reading of a question no list brought came to, said in its place. */
 const { shown: seekingShown } = useLoadingPresence(() => props.seeking === 'reading')
-const seekingText = computed(() => {
-  if (props.seeking === 'reading') return seekingShown.value ? t('platform.states.loading') : ''
-  return props.seeking ? t(`requests.hub.question.${props.seeking}`) : ''
-})
-const { recordOf, recordOver, answersOf, relatedQuestions } = useQuestionRecords(
-  () => all.value,
-  draftFor,
+const seekingText = computed(() =>
+  props.seeking ? t(`requests.hub.question.${props.seeking}`) : '',
 )
+const { recordOf, recordOver, answersOf } = useQuestionRecords(() => all.value, draftFor)
 /** The kinds are of what to answer whichever tab is up, so the kind chosen outlives a visit. */
 const kinds = useKindTabs(
   () =>
@@ -322,9 +318,6 @@ type CardHandle = {
   sendSeen: (draft: RequestDraft, right: FocusRight, seen: number) => Promise<Outcome>
   takeFocus: () => void
 }
-function showRelated(entry: InputRequestEntry) {
-  showNext(entry, grantFocus(), 'push')
-}
 const errorLine = ref<HTMLElement | null>(null)
 /** A refresh the reader pressed is still running; its failure is theirs to hear about. */
 const asked = ref(false)
@@ -368,13 +361,12 @@ function holdsReader(entry: InputRequestEntry) {
 }
 /** Folded until opened, and then open as the person left it while more is put aside. */
 const answeredOpen = defineModel<boolean>('answeredOpen', { default: false })
-/** What an opened fold says while it holds no card: that it is read, failed, or is empty. */
 const { shown: dayShown } = useLoadingPresence(
   () => answeredOpen.value && props.answeredRead === 'unread',
 )
+/** What an opened fold says once it is read and holds no card. */
 const dayText = computed(() => {
   if (props.answeredRead === 'failed') return t('requests.hub.answeredFailed')
-  if (props.answeredRead === 'unread') return dayShown.value ? t('platform.states.loading') : ''
   return shownAnswered.value.length ? '' : t('requests.hub.answeredNone')
 })
 /** The answer on show, whose latest version is read again before it can be changed. */
@@ -401,7 +393,7 @@ const busyMark = computed(() => props.loading || undefined)
 const onShow = (key: string) => key === chosenKey.value
 const announcedOnly = computed(() => waiting.value > 0 && !props.failed && !firstHeld.value)
 const statusText = computed(() => {
-  if (firstHeld.value) return firstShown.value ? t('platform.states.loading') : ''
+  if (firstHeld.value) return ''
   if (props.failed) return t(drafted.value ? 'requests.error' : 'requests.errorBare')
   const count = waiting.value
   if (!count && !inPlace.value.length) return ''
@@ -489,10 +481,16 @@ defineExpose({
     class="request-list"
     :aria-busy="busyMark"
   >
-    <!-- Stands from the start of the first read, so the wait's word, written into its
-         status line only once the wait is shown, is announced. -->
+    <!-- What the first read found is held back while its wait is shown. -->
+    <WaitBlock
+      v-if="firstHeld"
+      class="request-wait"
+      form="questions"
+      :shown="firstShown"
+      announced
+    />
     <div
-      v-if="statusText || firstHeld || waiting"
+      v-if="statusText || waiting"
       class="request-toolbar"
       :class="{ 'visually-hidden': announcedOnly }"
     >
@@ -506,14 +504,13 @@ defineExpose({
         {{ statusText }}
       </p>
       <p
-        v-else-if="statusText || firstHeld"
+        v-else-if="statusText"
         class="request-status"
         role="status"
       >
         {{ statusText }}
       </p>
     </div>
-    <!-- What the first read found is held back while its wait is shown. -->
     <template v-if="!firstHeld">
       <RequestListNotes :result="result" />
       <div
@@ -525,57 +522,65 @@ defineExpose({
           ref="index"
           class="request-pane"
         >
-          <RequestRecommendedAll
-            v-if="recommendAll"
-            ref="review"
-            :scope="recommendedScope"
-            :draft-of="recordDraft"
-            :records="waitingRecords"
-            :held="held"
-            :asks-list="asksList"
-            :refusal-of="refusalOf"
-            :send="sendFilled"
-          />
-          <slot name="sessions" />
-          <DataEmptyState
-            v-if="empty && narrow"
-            :title="emptyLabel"
-            compact
-          />
-          <RequestIndex
-            v-if="shown.length"
-            ref="rows"
-            :chosen="chosenKey"
-            :drafted="draftedKeys"
-            :entries="shown"
-            :label="t('requests.hub.questions')"
-            :waiting="props.waiting"
-            @choose="choose"
-          />
-          <VDisclosure
-            v-if="result"
-            ref="answeredFold"
-            v-model:open="answeredOpen"
-          >
-            <template #summary>{{ answeredLabel }}</template>
-            <p
-              v-if="dayText"
-              class="request-status"
-              role="status"
-            >
-              {{ dayText }}
-            </p>
+          <div class="request-index-sheet">
+            <RequestRecommendedAll
+              v-if="recommendAll"
+              ref="review"
+              :scope="recommendedScope"
+              :draft-of="recordDraft"
+              :records="waitingRecords"
+              :held="held"
+              :asks-list="asksList"
+              :refusal-of="refusalOf"
+              :send="sendFilled"
+            />
+            <slot name="sessions" />
+            <DataEmptyState
+              v-if="empty && narrow"
+              :title="emptyLabel"
+              compact
+            />
             <RequestIndex
-              v-if="answeredOpen && shownAnswered.length"
-              ref="answeredRows"
+              v-if="shown.length"
+              ref="rows"
               :chosen="chosenKey"
               :drafted="draftedKeys"
-              :entries="shownAnswered"
-              :label="answeredLabel"
+              :entries="shown"
+              :label="t('requests.hub.questions')"
               :waiting="props.waiting"
               @choose="choose"
             />
-          </VDisclosure>
+            <VDisclosure
+              v-if="result"
+              ref="answeredFold"
+              v-model:open="answeredOpen"
+            >
+              <template #summary>{{ answeredLabel }}</template>
+              <WaitBlock
+                v-if="answeredOpen && answeredRead === 'unread'"
+                form="rows"
+                :shown="dayShown"
+                announced
+              />
+              <p
+                v-else-if="dayText"
+                class="request-status"
+                role="status"
+              >
+                {{ dayText }}
+              </p>
+              <RequestIndex
+                v-if="answeredOpen && shownAnswered.length"
+                ref="answeredRows"
+                :chosen="chosenKey"
+                :drafted="draftedKeys"
+                :entries="shownAnswered"
+                :label="answeredLabel"
+                :waiting="props.waiting"
+                @choose="choose"
+              />
+            </VDisclosure>
+          </div>
         </div>
         <div
           v-show="readerShown"
@@ -583,8 +588,14 @@ defineExpose({
           class="request-pane request-reader"
           data-hint-walk
         >
+          <WaitBlock
+            v-if="seeking === 'reading'"
+            form="card"
+            :shown="seekingShown"
+            announced
+          />
           <p
-            v-if="seeking"
+            v-else-if="seeking"
             class="request-status"
             role="status"
           >
@@ -595,47 +606,34 @@ defineExpose({
             :title="emptyLabel"
             compact
           />
-          <div class="request-desk">
-            <div class="request-question">
-              <RequestCard
-                v-for="{ entry, key } in standing"
-                :key="key"
-                :ref="(card) => (cards[key] = card as CardHandle | null)"
-                :shown="onShow(key)"
-                :answer-read="answerReads?.[key]"
-                :entry="entry"
-                :draft="draftFor(entry)"
-                :kind="recordOf(entry).kind"
-                :answers="answersOf(entry)"
-                standalone
-                @update:draft="emit('draft', key, $event)"
-                @updated="updated"
-                @dismiss="dismiss"
-                @select="emit('select', $event)"
-              >
-                <template #subject="{ disabled, wait }">
-                  <RequestKindSubject
-                    :entry="entry"
-                    :kind="recordOf(entry).kind"
-                    :related="relatedQuestions(entry)"
-                    :partial="incomplete || failed"
-                    :disabled="disabled"
-                    :draft="draftFor(entry)"
-                    @condition="emit('select', { ...entry.target, step: $event })"
-                    @question="showRelated"
-                    @wait="wait"
-                    @update:draft="emit('draft', key, $event)"
-                  />
-                </template>
-              </RequestCard>
-            </div>
-            <RequestItemContext
-              v-if="chosen"
-              :key="targetIdentity(chosen.target)"
-              :entry="chosen"
-              :kind="recordOf(chosen).kind"
-              @condition="emit('select', { ...chosen.target, step: $event })"
-            />
+          <div class="request-question">
+            <RequestCard
+              v-for="{ entry, key } in standing"
+              :key="key"
+              :ref="(card) => (cards[key] = card as CardHandle | null)"
+              :shown="onShow(key)"
+              :answer-read="answerReads?.[key]"
+              :entry="entry"
+              :draft="draftFor(entry)"
+              :kind="recordOf(entry).kind"
+              :answers="answersOf(entry)"
+              standalone
+              @update:draft="emit('draft', key, $event)"
+              @updated="updated"
+              @dismiss="dismiss"
+              @select="emit('select', $event)"
+            >
+              <template #subject="{ disabled, wait }">
+                <RequestKindSubject
+                  :entry="entry"
+                  :kind="recordOf(entry).kind"
+                  :disabled="disabled"
+                  :draft="draftFor(entry)"
+                  @wait="wait"
+                  @update:draft="emit('draft', key, $event)"
+                />
+              </template>
+            </RequestCard>
           </div>
         </div>
       </div>
@@ -651,14 +649,21 @@ defineExpose({
   min-block-size: 0;
 }
 
-/* The list keeps to its column and the question takes the rest; each scrolls by itself, so
-   neither loses its place to the other. */
+/* The list keeps to its column and the question to a line that reads, the two in the middle of a
+   wide panel (`--space-inbox-side`, `RequestInbox`); each scrolls by itself, so neither loses its place
+   to the other, and scrolls under the pointer up to the panel's edge. */
+.request-wait {
+  padding-inline: calc(var(--space-2) + var(--space-inbox-side));
+}
+
 .request-split {
   display: grid;
   flex: 1;
   grid-template-rows: minmax(0, 1fr);
-  grid-template-columns: clamp(16rem, 28%, 20rem) minmax(0, 1fr);
-  gap: var(--space-4);
+  grid-template-columns:
+    calc(var(--space-inbox-side) + clamp(16rem, 28%, var(--size-inbox-list)))
+    minmax(0, 1fr);
+  gap: var(--space-inbox-gap);
   min-block-size: 0;
 
   &.is-one {
@@ -671,9 +676,9 @@ defineExpose({
      let the text show under it. */
   --size-stuck-bottom: calc(-1 * var(--space-2));
 
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  grid-template-columns: minmax(0, var(--size-reading-column));
   align-content: start;
   min-width: 0;
   padding-block: var(--space-2);
@@ -685,9 +690,29 @@ defineExpose({
   overflow: hidden auto;
   scrollbar-gutter: stable;
 
+  .request-split > &:first-child {
+    padding-inline-start: calc(var(--space-2) + var(--space-inbox-side));
+  }
+
   .request-split:not(.is-one) > &:first-child {
     padding-inline-end: var(--space-2);
     margin-inline-end: calc(-1 * var(--space-2));
+  }
+}
+
+/* The list is a place of its own beside the question, so it stands on a ground of its own. */
+.request-index-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-1);
+  background: var(--color-surface-sheet);
+  border-radius: var(--radius-card);
+
+  /* A first read that failed leaves nothing to lay on it. */
+  &:not(:has(> *)) {
+    display: none;
   }
 }
 
@@ -696,18 +721,6 @@ defineExpose({
   --size-stuck-top: calc(-1 * var(--space-2));
 
   container-type: inline-size;
-}
-
-/* The question keeps a line that reads, and what its task has come to stands beside it. */
-.request-desk {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  align-items: start;
-
-  @container (width >= 48rem) {
-    grid-template-columns: minmax(0, 46rem) minmax(16rem, 1fr);
-  }
 }
 
 .request-question {
@@ -721,6 +734,7 @@ defineExpose({
   flex-wrap: wrap;
   gap: var(--space-1) var(--space-2);
   align-items: center;
+  margin-inline-start: var(--space-inbox-side);
 }
 
 .request-status,

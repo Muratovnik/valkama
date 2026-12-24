@@ -133,7 +133,7 @@ describe('the pauses read', () => {
     await flushPromises()
     expect(reads.held).toHaveLength(1)
     expect(environments(page)).toHaveLength(0)
-    expect(page.find('.pauses-panel .work-dots').exists()).toBe(true)
+    expect(page.find('.pauses-panel .platform-state-wait').exists()).toBe(true)
     expect(page.get('.pauses-panel').classes('read-pending')).toBe(false)
   })
 
@@ -241,7 +241,7 @@ describe('the pauses read', () => {
     await flushPromises()
     expect(reads.pausesAsked).toHaveLength(2)
     expect(environments(page)).toHaveLength(0)
-    expect(page.find('.pauses-panel .work-dots').exists()).toBe(true)
+    expect(page.find('.pauses-panel .platform-state-wait').exists()).toBe(true)
   })
 
   it('stops its read when the page closes', async () => {

@@ -6,7 +6,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { ratioOf } from './contrast.ts'
 import { openPage } from './documentPageSurface.ts'
-import { globalScope, spaceRef, spaceScope } from './planningFixtures.ts'
+import { spaceRef, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 /**
@@ -79,14 +79,14 @@ test('a read under way in a card starts at the column the card’s content takes
   const panel = await cardReading(page, 'waits')
   await expect(panel).toHaveAttribute('aria-busy', 'true')
   const offset = await panel.evaluate((node) => {
-    const dots = node.querySelector('[data-outline="card"]')?.getBoundingClientRect().left ?? 0
+    const outline = node.querySelector('.wait-outline')?.getBoundingClientRect().left ?? 0
     const body = node.parentElement
     if (!body) return Number.NaN
     const start =
       body.getBoundingClientRect().left + Number.parseFloat(getComputedStyle(body).paddingLeft)
-    return dots - start
+    return outline - start
   })
-  // A panel's inset inside the body's own put the dots 24 px right of everything else.
+  // A panel's inset inside the body's own put its picture 24 px right of everything else.
   expect(offset).toBeCloseTo(0, 0)
 })
 
@@ -155,14 +155,6 @@ async function openModule(page: Page) {
  */
 const ON_THE_WORKSPACE: { name: string; open: (page: Page) => Promise<Locator> }[] = [
   { name: 'the module', open: openModule },
-  {
-    name: 'every project’s work',
-    open: async (page) => {
-      await page.route('**/api/platform/planning?*', (route) => route.fulfill(BUSY))
-      await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
-      return page.locator('.planning-frame .platform-state-panel')
-    },
-  },
   {
     name: 'the installation’s health',
     open: async (page) => {
@@ -238,15 +230,15 @@ for (const colorScheme of ['dark', 'light'] as const)
     const panel = await cardReading(page, 'waits')
     await expect(panel).toHaveAttribute('aria-busy', 'true')
     const paint = await panel.evaluate((node) => ({
-      dots: [...node.querySelectorAll('[data-part="wait-line"]')].map(
-        (dot) => getComputedStyle(dot).backgroundColor,
+      lines: [...node.querySelectorAll('.wait-outline [data-look="line"]')].map(
+        (line) => getComputedStyle(line).backgroundColor,
       ),
       ground: getComputedStyle(document.body).backgroundColor,
     }))
-    // The palette cleared a fill drawn in the text's colour to the ground, and the dots with it.
-    expect(paint.dots.length).toBeGreaterThan(0)
-    for (const dot of paint.dots) {
-      expect(dot).not.toBe('rgba(0, 0, 0, 0)')
-      expect(dot).not.toBe(paint.ground)
+    // The palette clears every fill to the ground, and an outline is nothing but fills.
+    expect(paint.lines.length).toBeGreaterThan(0)
+    for (const line of paint.lines) {
+      expect(line).not.toBe('rgba(0, 0, 0, 0)')
+      expect(line).not.toBe(paint.ground)
     }
   })

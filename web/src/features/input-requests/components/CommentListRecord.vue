@@ -17,6 +17,7 @@ import RequestUnsent from '@/features/input-requests/components/RequestUnsent.vu
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { unbroken } from '@/shared/lib/unbroken.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
 const props = defineProps<{
@@ -35,7 +36,8 @@ const props = defineProps<{
   unsentChosen: readonly string[]
 }>()
 const emit = defineEmits<{ amend: [] }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 
 const field = computed(() => props.request.fields[0])
 const options = computed(() => field.value?.options ?? [])
@@ -56,7 +58,7 @@ const outcome = computed(() => {
   const said = person
     ? t('requests.list.youTicked', counted)
     : [t('requests.list.ticked', counted), by ? actorName(by) : ''].filter(Boolean).join(' · ')
-  return [said, at ? unbroken(d(new Date(at), 'activity')) : ''].filter(Boolean).join(' · ')
+  return [said, at ? unbroken(moment(at)) : ''].filter(Boolean).join(' · ')
 })
 </script>
 

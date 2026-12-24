@@ -19,8 +19,8 @@
 /** `file <tag> v-tooltip.detail="…"` or `file script [vTooltip, …]` → what it says that the screen does not. */
 export const DETAIL_TOOLTIPS = new Map([
   [
-    'features/space-window/SpaceProjects.vue <VButton> v-tooltip.detail="helpHint"',
-    'how changing the default project affects existing tasks with and without a project',
+    'shared/ui/FilterGroup.vue <ToggleChip> v-tooltip.detail="pressHint?.(row)"',
+    'what the next press on a chosen value does: it goes from chosen to shut out to neither',
   ],
   [
     `pages/planning/PlanningViewMenu.vue <VButton> v-tooltip.detail="t('workItem.viewMenu.hint')"`,
@@ -47,12 +47,8 @@ export const DETAIL_TOOLTIPS = new Map([
     'what comes of the answer, where the line over the row says it for the main answer alone',
   ],
   [
-    'features/session-open/ExecutorLink.vue <span> v-tooltip.detail="whole"',
-    'the holder as it was written, where the line shortens its session to the start',
-  ],
-  [
-    'features/session-open/OpenAction.vue <VButton> v-tooltip.detail="tooltip"',
-    'what a press does and what the signs beside the name say; only the clipped caption comes first, since the identifier can have its own transcript button',
+    'features/session-open/OpenAction.vue <VButton> v-tooltip.detail="hint"',
+    'where the session opens and why there, or why it cannot be opened, where the button says only what a press does',
   ],
   [
     'pages/analytics/components/AnalyticsBar.vue <p> v-tooltip.detail="freshHint"',
@@ -63,7 +59,7 @@ export const DETAIL_TOOLTIPS = new Map([
     "what a press on a failure's words does, where a line short of room gave up the retry's own word",
   ],
   [
-    'pages/analytics/components/RailTile.vue <span> v-tooltip.detail="{ text: leadDetail, words: lead }"',
+    'pages/analytics/components/RailTile.vue <span> v-tooltip.detail="{ text: tile.leadDetail, words: tile.lead }"',
     'the whole id of the first value a tile names by the start of it, an account; while the name is cut, it comes first, whole',
   ],
   [
@@ -109,10 +105,6 @@ export const DETAIL_TOOLTIPS = new Map([
   [
     `pages/settings/components/SettingsKindColors.vue <input> v-tooltip.detail="t('settings.kindColors.kept')"`,
     'where a chosen colour is kept, which the swatch does not say; it stood as a paragraph over the group',
-  ],
-  [
-    'pages/volumes/components/VolumesCommits.vue <td> v-tooltip.detail="row.sessionWhole"',
-    'the whole session id, of which the row prints the start',
   ],
   [
     'pages/volumes/components/VolumesGoals.vue <td> v-tooltip.detail="figure.hint"',
@@ -203,12 +195,12 @@ export const DETAIL_TOOLTIPS = new Map([
     'what a press on a link does, and the whole value a link shows the start of',
   ],
   [
-    'shared/ui/SegmentedControl.vue <button> v-tooltip.detail="segmentHint(option)"',
-    'what its dot stands for, on a segment that bears one; while its own words are cut, they come first, whole',
+    `shared/ui/RequiredMark.vue <span> v-tooltip.detail="t('editor.required')"`,
+    'what the star beside a field’s name means',
   ],
   [
-    'shared/ui/SessionStart.vue <span> v-tooltip.detail="hiddenId"',
-    'the whole session id, of which the line prints the start',
+    'shared/ui/SegmentedControl.vue <button> v-tooltip.detail="segmentHint(option)"',
+    'what its dot stands for, on a segment that bears one; while its own words are cut, they come first, whole',
   ],
   [
     `widgets/app-nav/components/AppNav.vue <button> v-tooltip.detail="t('navigation.home')"`,
@@ -223,16 +215,8 @@ export const DETAIL_TOOLTIPS = new Map([
     'what the dot of an entry stands for, on one that bears it; while its own words are cut, they come first, whole',
   ],
   [
-    'widgets/app-nav/components/NavWorkFold.vue <button> v-tooltip.detail="hint"',
-    'what ties these tasks to a session, or the counts by reason for a long wait',
-  ],
-  [
-    'widgets/app-nav/components/NavWorkRow.vue <span> v-tooltip.detail="stateHint"',
-    'on the lead, the state’s mark in the link: the state with how long on a one-line row, which the row does not draw, and a session’s folder its one line leaves out; a two-line row draws both, so it has none, and a cut title has its own hint',
-  ],
-  [
-    `widgets/app-nav/components/NavWorkTree.vue <span> v-tooltip.detail="{ text: t('liveWork.noProject'), words: entry.label }"`,
-    'why the space’s name is no link: no project holds it; while its own words are cut, they come first, whole',
+    'widgets/app-nav/components/NavConversationRow.vue <a> v-tooltip.detail="tasksHint"',
+    'the title of each task the conversation holds, behind the number of the first',
   ],
   [
     'widgets/document-viewer/components/DocumentViewer.vue <button> v-tooltip.detail="{ text: copyHint, words: path }"',
@@ -251,21 +235,12 @@ export const DETAIL_TOOLTIPS = new Map([
     'the title of the item a lane branches from; the lane is named by its reference',
   ],
   [
-    'features/session-open/TranscriptAction.vue <VButton> v-tooltip.detail="readHint"',
-    'what pressing the identifier does, with the full identifier only where the button abbreviates it',
+    'features/session-open/ConversationAgents.vue <time> v-tooltip.detail="row.when"',
+    'the date and time behind the age of what an agent did last',
   ],
   [
-    'features/session-open/TranscriptAction.vue <span> v-tooltip.detail="hiddenId"',
-    'the complete identifier behind the abbreviated text when the conversation cannot be opened',
-  ],
-  [
-    'features/session-open/TranscriptChildren.vue <VButton> v-tooltip.detail="row.hiddenId"',
-    'the full subagent identifier behind its short form in the parent conversation',
-  ],
-  // Both rows of an agent with no label, named by its type or by the start of its id.
-  [
-    'widgets/work-item-inspector/components/InspectorAgents.vue <span> v-tooltip.detail="hint"',
-    'the full id behind an abbreviated agent name',
+    'features/session-open/CallWords.vue <SemanticState> v-tooltip.detail="outcomeHint"',
+    'that the result was looked for among the loaded entries alone',
   ],
   [
     'widgets/work-item-inspector/components/InspectorAgents.vue <time> v-tooltip.detail="facts.started.full"',
@@ -280,28 +255,16 @@ export const DETAIL_TOOLTIPS = new Map([
     'the whole date and time, of which the row prints the part that tells runs apart',
   ],
   [
-    'widgets/work-item-inspector/components/InspectorAgents.vue <span> v-tooltip.detail="agent.agent_id"',
-    'the whole agent id, of which the row prints the start',
-  ],
-  [
     'widgets/work-item-inspector/components/InspectorWatches.vue <span> v-tooltip.detail="row.agent"',
     'the whole id of the subagent that set a watch, of which the row prints the start',
   ],
   [
-    'widgets/work-item-inspector/components/InspectorHolderRows.vue <span> v-tooltip.detail="holderHint"',
-    "the holder's whole session id, where the card prints its start, and the lease behind the claim; the name only while it is cut",
-  ],
-  [
-    'widgets/work-item-inspector/components/InspectorHolderRows.vue <InspectorSessionName> v-tooltip.detail="nameHint(follower.label)"',
-    "the follower's whole session id, where the card prints its start; never the name the card prints",
+    'widgets/work-item-inspector/components/InspectorHolderRows.vue <span> v-tooltip.detail="leaseText"',
+    'what the lease behind the claim comes to, where the row shows only its mark',
   ],
   [
     'widgets/work-item-inspector/components/InspectorCardUsage.vue <div> v-tooltip.detail="part.figure.hint"',
     'why a figure of what a goal spent is «—» or not whole, which the figure does not say',
-  ],
-  [
-    'widgets/work-item-inspector/components/InspectorHolderRows.vue <InspectorSessionName> v-tooltip.detail="participantHint(participant)"',
-    "a goal's participant's whole session id, where the card prints its start, and the tasks it holds",
   ],
   [
     'widgets/work-item-inspector/components/UsageAccounts.vue <span> v-tooltip.detail="row.full"',

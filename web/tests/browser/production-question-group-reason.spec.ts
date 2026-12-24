@@ -13,6 +13,7 @@ import { expect } from '@playwright/test'
 import { box } from './editorPage.ts'
 import { openGroups, WORDS } from './questionGroupsPage.ts'
 import { test } from './test.ts'
+import { putOffPress } from './untilChoice.ts'
 
 const WIDTHS = [320, 390, 620, 1024, 1280] as const
 
@@ -51,7 +52,7 @@ for (const locale of ['ru', 'en'] as const)
       // With the choice of a day open, the reason is said once, under «Put off», which both the
       // main answer and «Put off» name; the question stays as tall as it stood with the choice open.
       await answer(words.later).click()
-      const putOff = record.getByRole('button', { name: words.putOff, exact: true })
+      const putOff = putOffPress(record)
       await expect(putOff).toBeVisible()
       const opened = await height()
       await untickAll()

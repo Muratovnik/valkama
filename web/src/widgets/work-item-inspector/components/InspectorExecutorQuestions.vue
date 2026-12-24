@@ -17,8 +17,10 @@ import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
+import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
   item: WorkItem
@@ -339,44 +341,45 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
         >{{ message('loadFailed') }}</span
       >
     </div>
-    <p
-      v-if="readBusy && !entries.length"
-      role="status"
-      class="executor-questions-meta"
+    <WaitPlace
+      form="rows"
+      :waiting="readBusy && !entries.length"
+      announced
     >
-      {{ message('loading') }}
-    </p>
-    <ul
-      v-if="historyOpen && entries.length"
-      class="executor-questions-list"
-    >
-      <li
-        v-for="{ request } in entries"
-        :key="request.request_id"
-        class="executor-questions-entry"
+      <ul
+        v-if="historyOpen && entries.length"
+        class="executor-questions-list"
       >
-        <p class="executor-questions-meta">
-          {{
-            t('workItem.executorQuestions.recipient', {
-              name: request.addressee,
-            })
-          }}
-          · {{ status(request) }}
-        </p>
-        <dl class="executor-exchange">
-          <dt class="executor-exchange-label">{{ message('prompt') }}</dt>
-          <dd class="executor-questions-text">{{ request.prompt }}</dd>
-          <template v-if="request.status === 'answered'">
-            <dt class="executor-exchange-label">{{ message('reply') }}</dt>
-            <dd class="executor-questions-text">{{ request.answers?.answer }}</dd>
-            <template v-if="request.note">
-              <dt class="executor-exchange-label">{{ message('note') }}</dt>
-              <dd class="executor-questions-text">{{ request.note }}</dd>
+        <li
+          v-for="{ request } in entries"
+          :key="request.request_id"
+          class="executor-questions-entry"
+        >
+          <p class="executor-questions-meta">
+            {{
+              t('workItem.executorQuestions.recipient', {
+                name: request.addressee,
+              })
+            }}
+            · {{ status(request) }}
+          </p>
+          <dl class="executor-exchange">
+            <dt class="executor-exchange-label">{{ message('prompt') }}</dt>
+            <dd class="executor-questions-text"><RichText :source="request.prompt" /></dd>
+            <template v-if="request.status === 'answered'">
+              <dt class="executor-exchange-label">{{ message('reply') }}</dt>
+              <dd class="executor-questions-text">
+                <RichText :source="String(request.answers?.answer ?? '')" />
+              </dd>
+              <template v-if="request.note">
+                <dt class="executor-exchange-label">{{ message('note') }}</dt>
+                <dd class="executor-questions-text"><RichText :source="request.note" /></dd>
+              </template>
             </template>
-          </template>
-        </dl>
-      </li>
-    </ul>
+          </dl>
+        </li>
+      </ul>
+    </WaitPlace>
     <VButton
       v-if="historyOpen && nextOffset !== null"
       type="button"
@@ -456,9 +459,5 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
 .executor-questions-text {
   margin: 0;
   overflow-wrap: anywhere;
-}
-
-.executor-questions-text {
-  white-space: pre-wrap;
 }
 </style>

@@ -31,7 +31,7 @@ import { startWorkItem } from '@/shared/api/planningClosingApi.ts'
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
 import { cancelWatch as cancelWaitingWatch } from '@/shared/api/watchApi.ts'
 import { isWebAuthor } from '@/shared/api/webAuthor.ts'
-import { holderName } from '@/shared/lib/actor.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 
 interface TransitionFields {
@@ -113,6 +113,7 @@ export function useInspectorWrites(options: {
   writable: () => boolean
 }) {
   const { t } = useI18n()
+  const { holderName } = useSessionNames()
   const nameOf = useStateName()
   const { busy } = options
   const closing = provideInspectorClosing(options)

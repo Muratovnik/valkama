@@ -1,8 +1,9 @@
 /**
  * Where a card's parts stand by the card's own width, in the built app: how long a line of its
  * text runs, its properties under the title, and the one edge everything starts on.
- * The oracle is DESIGN.md: 80 characters a line at most, a table and a code sample at the column's
- * width, and the inset of the sections, 20px and 12 in a narrow panel.
+ * The oracle is DESIGN.md: one column of 688px in the middle of the card, whose line holds about
+ * 80 characters, the text, a table and a code sample alike as wide as it, and the inset of the
+ * sections, 20px and 12 in a narrow panel.
  */
 import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
@@ -10,6 +11,7 @@ import type { Locator } from '@playwright/test'
 import { box, openCard } from './cardHeadPage.ts'
 import { IN_VSCODE } from './openSessionFixtures.ts'
 import { test } from './test.ts'
+import { drawnLines } from './textLines.ts'
 
 const WORDS =
   'Разбор держит отступы, списки и сноски одного текста в том порядке, как их написали. '
@@ -46,27 +48,29 @@ function reading(drawer: Locator) {
       column: copy.getBoundingClientRect().width,
       code: width('pre'),
       longest: Math.max(...lines.values()),
+      paragraph: width('p'),
       table: width('table'),
     }
   })
 }
 
 for (const [width, filled] of [
-  [1600, 65],
-  [1440, 65],
-  [1024, 65],
+  [1600, 70],
+  [1440, 70],
+  [1024, 70],
   [390, 30],
 ] as const)
-  test(`a line of a card’s text holds 80 characters at most, at ${width}px, and a table its column`, async ({
+  test(`a card’s text, table and code share one column of a readable line at ${width}px`, async ({
     page,
   }) => {
     const drawer = await openCard(page, 'ru', width, { description: TEXT })
-    const { code, column, longest, table } = await reading(drawer)
-    expect(longest).toBeLessThanOrEqual(80)
+    const { code, column, longest, paragraph, table } = await reading(drawer)
+    expect(column).toBeLessThanOrEqual(688)
+    // About 80: a line of narrow letters holds a few more.
+    expect(longest).toBeLessThanOrEqual(88)
     // The words are long enough to fill the line wherever the card has room for it.
     expect(longest).toBeGreaterThan(filled)
-    expect(table).toBeCloseTo(column, 0)
-    expect(code).toBeCloseTo(column, 0)
+    for (const part of [paragraph, table, code]) expect(part).toBeCloseTo(column, 0)
   })
 
 /** Where a fact's name, the section's words and the card's own edges stand. */
@@ -101,7 +105,8 @@ for (const [width, inset] of [
     expect(names.length).toBeGreaterThanOrEqual(4)
     expect(names[0].top).toBeGreaterThan(title.bottom)
     for (const [index, name] of names.entries()) {
-      expect(name.left - card.x).toBe(inset)
+      // The column stands in the middle of a card wider than it.
+      expect(name.left - card.x).toBeCloseTo(Math.max(inset, (card.width - 688) / 2), 0)
       expect(name.top).toBeGreaterThanOrEqual(names[index - 1]?.bottom ?? 0)
       expect(name.bottom).toBeLessThan(tabs.y)
     }
@@ -110,19 +115,16 @@ for (const [width, inset] of [
   })
 
 for (const width of [1600, 1440])
-  test(`the holder's name and session stand whole on one line at ${width}px`, async ({ page }) => {
+  test(`the holder's name stands whole on one line at ${width}px`, async ({ page }) => {
     const drawer = await openCard(page, 'ru', width, {
       held: `claude agent a28448b71e9c4d203 (session ${IN_VSCODE})`,
       unblocked: true,
     })
-    const holder = drawer.locator('.card-holder-value')
-    const name = holder.locator('.open-action-name')
-    await expect(name).toHaveText('claude agent a28448b71e9c4d203')
-    expect(await name.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
-    // The card's width leaves the session's own start room after the name.
-    const [words, id] = await Promise.all([box(name), box(holder.locator('.holder-id'))])
-    expect(id.x).toBeGreaterThan(words.right)
-    expect(id.y).toBeLessThan(words.bottom)
+    const name = drawer.locator('.card-holder-name')
+    // By the conversation's title, and never by the id the record was signed with.
+    await expect(name).toHaveText('Review notes')
+    expect(await drawnLines(name)).toHaveLength(1)
+    expect(await name.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThan(1)
   })
 
 /** A session at work under the goal, as the card's read lists it. */

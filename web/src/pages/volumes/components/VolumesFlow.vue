@@ -232,12 +232,13 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
 }
 
 .volumes-flow-level {
-  background: var(--color-accent);
+  background: var(--color-text-tertiary);
   border-radius: var(--radius-control);
 }
 
 /* A long period's days scroll in the table's own frame rather than lengthening the page. */
 .volumes-flow-days {
+  position: relative;
   max-block-size: 24rem;
   overflow: auto;
 }

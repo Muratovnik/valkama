@@ -65,7 +65,7 @@ _REMEMBERED = 4096
 _TITLE_FIELDS = {"custom-title": "customTitle", "ai-title": "aiTitle"}
 
 _SESSIONS = (
-    "SELECT id, client, label, opened_folder, cwd, transcript_path FROM sessions"
+    "SELECT id, client, label, opened_folder, cwd, transcript_path, started_at FROM sessions"
     " WHERE id IN (SELECT value FROM json_each(?))"
 )
 
@@ -216,10 +216,12 @@ def _session_title(row: sqlite3.Row) -> str | None:
 
 @dataclass(frozen=True)
 class Name:
-    """What a person knows a session by: its title, and the folder that stands in for none."""
+    """What a person knows a session by: its title, or whose it is, where and since when."""
 
     title: str | None
     folder: str
+    client: str
+    started_at: str
 
 
 def names(conn: sqlite3.Connection, session_ids: Iterable[str]) -> dict[str, Name]:
@@ -233,7 +235,12 @@ def names(conn: sqlite3.Connection, session_ids: Iterable[str]) -> dict[str, Nam
     if not named:
         return {}
     return {
-        str(row["id"]): Name(_session_title(row), _folder_name(sessions.session_folder(row)))
+        str(row["id"]): Name(
+            _session_title(row),
+            _folder_name(sessions.session_folder(row)),
+            sessions.client_family(row["client"]),
+            str(row["started_at"]),
+        )
         for row in conn.execute(_SESSIONS, (json.dumps(named),))
     }
 

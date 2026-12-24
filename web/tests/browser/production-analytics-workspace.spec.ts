@@ -37,7 +37,7 @@ test('a hidden workspace misses three live intervals, then reads quota and usage
   const tabs = page.getByRole('tablist', { name: 'Open tabs' })
   await page
     .getByRole('navigation')
-    .getByRole('button', { name: 'Spaces', exact: true })
+    .getByRole('button', { name: 'Home', exact: true })
     .and(page.locator('.module-planning'))
     .click()
   await expect(tabs.getByRole('tab')).toHaveCount(2)

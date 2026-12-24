@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** A previous description is plain text until the owner deliberately saves it again. */
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useInspectorMutation } from '@/widgets/work-item-inspector/utils/useInspectorMutation.ts'
@@ -9,11 +9,14 @@ import { fetchDescriptionVersions } from '@/shared/api/descriptionVersions.ts'
 import type { DescriptionHistory } from '@/shared/api/descriptionVersions.ts'
 import { updateWorkItemDescription } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{ item: WorkItem; reread: () => Promise<unknown> }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
 const open = defineModel<boolean>('open', { required: true })
 const loading = ref(false)
 const failed = ref(false)
@@ -64,12 +67,11 @@ function restore() {
     },
   )
 }
-const loadingLabel = computed(() => (shown.value ? t('platform.states.loading') : ''))
 const expanded = (revision: number) => selected.value === revision
 function toggleRevision(revision: number) {
   selected.value = expanded(revision) ? undefined : revision
 }
-const changedAt = (at: string) => d(new Date(at), 'activity')
+const changedAt = useMoment()
 const cannotRestore = (description: string) =>
   pending.value || props.item.description === description
 </script>
@@ -81,12 +83,18 @@ const cannotRestore = (description: string) =>
     class="version-list"
     :aria-label="t('workItem.versions.heading')"
   >
+    <WaitBlock
+      v-if="held"
+      form="rows"
+      :shown="shown"
+      announced
+    />
     <p
+      v-else
       class="version-note"
       role="status"
     >
-      <template v-if="held">{{ loadingLabel }}</template>
-      <template v-else-if="failed">{{ t('workItem.versions.unavailable') }}</template>
+      <template v-if="failed">{{ t('workItem.versions.unavailable') }}</template>
       <template v-else-if="history?.revision !== item.revision">{{
         t('workItem.versions.stale')
       }}</template>
@@ -131,15 +139,17 @@ const cannotRestore = (description: string) =>
         }}</span>
         <template v-if="selected === version.revision">
           <p class="version-note">{{ t('workItem.versions.current') }}</p>
-          <pre
+          <RichText
             tabindex="0"
             class="version-text"
-            >{{ item.description || t('workItem.noDescription') }}</pre>
+            :source="item.description || t('workItem.noDescription')"
+          />
           <p class="version-note">{{ t('workItem.versions.previous') }}</p>
-          <pre
+          <RichText
             tabindex="0"
             class="version-text"
-            >{{ version.description || t('workItem.noDescription') }}</pre>
+            :source="version.description || t('workItem.noDescription')"
+          />
           <VButton
             variant="secondary"
             size="compact"
@@ -170,14 +180,13 @@ const cannotRestore = (description: string) =>
 }
 
 .version-text {
+  position: relative;
   width: 100%;
   min-width: 0;
   max-height: calc(12 * 1lh);
   padding: var(--space-2);
   margin: 0;
   font: var(--font-reading);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
   background: var(--color-surface-recess);
   overflow: auto;
   border-radius: var(--radius-control);

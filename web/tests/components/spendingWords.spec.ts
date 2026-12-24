@@ -206,15 +206,6 @@ describe('a share of the whole', () => {
     })
 })
 
-/** A session of Claude Code as the read gives one, with the title its client gave it or none. */
-const session = (title: string | null) => ({
-  id: '1a2b3c4d-0000-4000-8000-000000000001',
-  unknown: false,
-  family: 'claude',
-  opened_in: '',
-  opened_host: '',
-  title,
-})
 const account = { id: 'f0f0f0f0-1111-4222-8333-444455556666', unknown: false }
 /** An account of that organization, by its id and the time of week its week resets. */
 const seat = (tail: string, weeklyReset: string | null, shared = false) => {
@@ -246,63 +237,10 @@ it('explains the unassigned total separately from unknown, deleted and specific 
   expect(wordsIn('ru').valueDetail('work_item', empty)).toBe('Сумма по выборке')
 })
 
-describe('efforts and environments in charts, table labels and filters', () => {
-  const efforts = [
-    ['none', 'none', 'нет'],
-    ['minimal', 'minimal', 'минимальное'],
-    ['low', 'low', 'низкое'],
-    ['medium', 'medium', 'среднее'],
-    ['high', 'high', 'высокое'],
-    ['xhigh', 'Very high effort (xhigh)', 'Очень высокое усилие (xhigh)'],
-    ['max', 'maximum', 'максимальное'],
-    ['persistent', 'persistent', 'постоянное'],
-    ['ultracode', 'UltraCode', 'UltraCode'],
-    ['new-level', 'new-level', 'new-level'],
-  ] as const
-  for (const locale of ['en', 'ru'] as const)
-    it(`names every known effort once, keeping unknown ids in ${locale}`, () => {
-      const words = wordsIn(locale)
-      for (const [id, en, ru] of efforts) {
-        const expected = locale === 'en' ? en : ru
-        expect(words.valueLabel('effort', { id, unknown: false })).toBe(expected)
-        expect(words.idLabel('effort', id)).toBe(expected)
-      }
-    })
-
-  it('only names a desktop client or a specific editor with evidence', () => {
-    const words = wordsIn('ru')
-    expect(words.idLabel('environment', 'app')).toBe('Приложение')
-    expect(words.idLabel('environment', 'ide@wsl:Ubuntu')).toBe('Редактор · WSL Ubuntu')
-    expect(words.idLabel('environment', 'remote')).toBe('remote')
-    const desktop = { id: 'app', family: 'codex', unknown: false }
-    expect(words.valueLabel('environment', desktop)).toBe('Codex Desktop')
-    const editor = { ...session(null), opened_in: 'ide' }
-    expect(words.valueLabel('executor', editor)).toBe('Claude Code · Редактор · 1a2b3c4d')
-    expect(words.valueLabel('executor', { ...editor, opened_host: 'vscode' })).toBe(
-      'Claude Code · VS Code · 1a2b3c4d',
-    )
-    expect(
-      words.valueDetail('executor', { ...editor, opened_host: 'cursor', title: 'Review' }),
-    ).toBe('Claude Code · Cursor · 1a2b3c4d')
-  })
-})
-
-describe('the name of an executor and an account', () => {
+describe('the name of an account', () => {
   afterEach(() => {
     localStorage.clear()
     vi.unstubAllEnvs()
-  })
-
-  it('names a session by its title and says its client and id start in the hint', () => {
-    const words = wordsIn('en')
-    expect(words.valueLabel('executor', session('Fix the rail'))).toBe('Fix the rail')
-    expect(words.valueDetail('executor', session('Fix the rail'))).toBe('claude · 1a2b3c4d')
-  })
-
-  it('names a session with no title as before, with nothing left for the hint', () => {
-    const words = wordsIn('en')
-    expect(words.valueLabel('executor', session(null))).toBe('claude · 1a2b3c4d')
-    expect(words.valueDetail('executor', session(null))).toBeUndefined()
   })
 
   it('names an organization by the owner’s name for it, and leaves its whole id out of any hint', () => {

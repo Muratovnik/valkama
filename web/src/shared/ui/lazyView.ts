@@ -43,6 +43,7 @@ import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import { useContentReplaced } from '@/shared/ui/useOverlayFocus.ts'
+import type { WaitForm } from '@/shared/ui/wait/waitForms.ts'
 
 const LOADING = uiLoading()
 const FAILURE_REASON = 'platform.failures.viewDownloadFailed'
@@ -58,7 +59,8 @@ export interface LazyViewOptions {
    * is read and answer the same close. The panel is its default slot.
    */
   frame?: Component
-  outline?: 'card'
+  /** The form of the view, drawn while its code downloads. */
+  outline?: WaitForm
 }
 
 export interface LazyView<C extends Component> {
@@ -213,8 +215,7 @@ export function lazyView<C extends Component>(
       })
 
       function panel() {
-        if (presence.shown.value || (outline && downloading.value))
-          return h(PlatformStatePanel, { state: LOADING, since, outline })
+        if (presence.shown.value) return h(PlatformStatePanel, { state: LOADING, since, outline })
         if (failure.value === null) return null
         return h(PlatformStatePanel, { state: failure.value, onRetry: attempt })
       }

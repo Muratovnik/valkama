@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from unittest import mock
 
 from server import http_surface, mcp_surface
-from server.planning import calls, interactions, live_sessions, requests
+from server.planning import interactions
 from server.planning.routing import PlanningRouting
 from server.projects import project_registry
 from tests.registry_fixtures import registry_bytes
@@ -121,53 +120,6 @@ class BrowserAuthorTests(AnswerCase):
         self.assertEqual(A, detail["request"]["author_session"])
         self.conn.execute("UPDATE sessions SET client='claude' WHERE id=?", (A["session_id"],))
         self.assertNotIn("author_session", interactions.request_detail(routing, args)["request"])
-
-    def test_question_uses_a_known_local_title_only_on_the_visible_page(self) -> None:
-        session = A["session_id"]
-        writer = calls.Identity(
-            calls.CONFIRMED, calls.CLAUDE_PAIR, session_id=session, client="claude"
-        )
-        with calls.bind(writer, "create_work_item_request"):
-            for prompt in ("Which path?", "Which route?"):
-                question = requests.create(
-                    self.conn,
-                    self.reference,
-                    kind="question",
-                    prompt=prompt,
-                    fields=[CHOICE],
-                    author="claude",
-                )
-                self.conn.commit()
-        identity = question["request_id"]
-        path = Path(self.path).with_name(session + ".jsonl")
-        path.write_text(
-            '{"type":"custom-title","customTitle":"Review the pagination"}\n',
-            encoding="utf-8",
-        )
-        self.conn.execute("UPDATE sessions SET transcript_path=? WHERE id=?", (str(path), session))
-        self.conn.commit()
-        self.enterContext(
-            mock.patch.object(
-                project_registry, "_read_registry_bytes", return_value=registry_bytes([])
-            )
-        )
-        routing = PlanningRouting(self.conn, self.path)
-        scope = {
-            "scope_kind": ["space"],
-            "space_key": ["QST"],
-            "data_scope_id": [routing.metadata["data_scope_id"]],
-        }
-        with mock.patch.object(live_sessions, "names", wraps=live_sessions.names) as read_names:
-            listed = interactions.request_list(routing, {**scope, "limit": ["1"]})
-        read_names.assert_called_once()
-        self.assertEqual(2, listed["total"])
-        [visible] = listed["items"]
-        detail = interactions.request_detail(routing, {**scope, "id": [identity]})
-        for answer in (visible, detail):
-            actor = answer["request"]["author_session"]
-            self.assertEqual("Review the pagination", actor["title"])
-            self.assertNotIn(str(path), str(actor))
-        self.assertNotIn("author_session", str(self.tool("get_work_item_request", id=identity)))
 
     def test_execution_binding_cannot_supply_identity_for_an_unproved_writer(self) -> None:
         other = self.ask()

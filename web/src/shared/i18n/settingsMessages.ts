@@ -37,7 +37,7 @@ export const settingsMessages = {
       },
       agentProgress: {
         label: 'Subagent tool activity',
-        hint: 'Show recent tool names and descriptions from local journals on the Agents tab and in expanded conversation branches. Descriptions can contain private information.',
+        hint: 'Show recent tool names and descriptions from local journals on a card’s Agents tab and in the list of a conversation’s agents. Descriptions can contain private information.',
         on: 'On',
         off: 'Off',
       },
@@ -102,7 +102,7 @@ export const settingsMessages = {
       },
       agentProgress: {
         label: 'Действия субагентов',
-        hint: 'Показывать на вкладке «Агенты» и в раскрытом списке веток переписки названия и описания последних вызовов из локальных журналов. Описания могут содержать личные данные.',
+        hint: 'Показывать на вкладке «Агенты» карточки и в списке агентов беседы названия и описания последних вызовов из локальных журналов. Описания могут содержать личные данные.',
         on: 'Включены',
         off: 'Выключены',
       },

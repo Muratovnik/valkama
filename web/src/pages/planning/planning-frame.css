@@ -1,9 +1,9 @@
-/* The module's own page on the workspace panel, where its read failed or every project's
-   work is listed. The surface and the portfolio each carried a copy of these two rules. */
+/* The module's own page on the workspace panel, where its read failed or the home stands. */
 .planning-frame {
   /* What stands here lies on the workspace panel, so a step above it is the ground. */
   --color-state-panel-surface: var(--color-surface);
 
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -20,7 +20,6 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   align-content: start;
-  width: min(var(--size-module-column), 100%);
   min-height: 100%;
-  padding: var(--space-4) var(--size-page-gutter) var(--space-12) var(--size-page-inset);
+  padding: var(--space-4) var(--space-page-end) var(--space-12) var(--space-page-start);
 }

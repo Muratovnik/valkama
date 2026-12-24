@@ -1,6 +1,6 @@
 /**
  * What the space window's specs share: the sizes and languages they run at, the words they
- * find the window's controls by, and opening «All spaces» at a size.
+ * find the window's controls by, and opening the home at a size.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -27,8 +27,8 @@ export const WORDS = {
   en: {
     newSpace: 'New space',
     menu: 'Space actions',
-    createEntry: 'New space…',
-    configureEntry: 'Configure space…',
+    createEntry: 'New space',
+    configureEntry: 'Configure space',
     configure: (key: string) => `Configure space ${key}`,
     configureWord: '«Configure space»',
     editTitle: (key: string) => new RegExp(`^Space (?:.+ [(]${key}[)]|${key})$`, 'u'),
@@ -40,7 +40,10 @@ export const WORDS = {
       `Projects move to the new key. The key locks after the first work item (${key}‑1)`,
     projects: 'Projects',
     add: 'Add project',
+    next: 'Next',
+    back: 'Back',
     create: 'Create',
+    createBare: 'Create without projects',
     save: 'Save',
     remove: 'Remove space',
     removeGo: 'Remove',
@@ -49,7 +52,7 @@ export const WORDS = {
     renamed: 'Agents won’t find this space by its old name. Work item numbers stay the same',
     cancel: 'Cancel',
     nameTaken: 'Nothing was changed: another space already has this name.',
-    fromFolder: 'New project from folder…',
+    fromFolder: 'New project from folder',
     projectName: 'Project name',
     folder: 'Project folder',
     addTitle: 'Add a project to Atlas (ATL)',
@@ -64,8 +67,8 @@ export const WORDS = {
   ru: {
     newSpace: 'Новое пространство',
     menu: 'Действия с пространством',
-    createEntry: 'Новое пространство…',
-    configureEntry: 'Настроить пространство…',
+    createEntry: 'Новое пространство',
+    configureEntry: 'Настроить пространство',
     configure: (key: string) => `Настроить пространство ${key}`,
     configureWord: '«Настроить пространство»',
     editTitle: (key: string) => new RegExp(`^Пространство (?:.+ [(]${key}[)]|${key})$`, 'u'),
@@ -77,7 +80,10 @@ export const WORDS = {
       `Проекты перейдут на новый ключ. После первой задачи (${key}‑1) ключ нельзя изменить`,
     projects: 'Проекты',
     add: 'Добавить проект',
+    next: 'Далее',
+    back: 'Назад',
     create: 'Создать',
+    createBare: 'Создать без проектов',
     save: 'Сохранить',
     remove: 'Удалить пространство',
     removeGo: 'Удалить',
@@ -86,7 +92,7 @@ export const WORDS = {
     renamed: 'Агенты не найдут пространство по старому имени. Номера задач сохранятся',
     cancel: 'Отмена',
     nameTaken: 'Ничего не изменено: это имя уже у другого пространства.',
-    fromFolder: 'Новый проект по папке…',
+    fromFolder: 'Новый проект по папке',
     projectName: 'Название проекта',
     folder: 'Папка проекта',
     addTitle: 'Добавить проект в Atlas (ATL)',
@@ -100,8 +106,8 @@ export const WORDS = {
   },
 } as const
 
-/** «All spaces» at the size's width and height, once its cards are drawn. */
-export async function openPortfolio(page: Page, size: { height: number; width: number }) {
+/** The home at the size's width and height, once its cards are drawn. */
+export async function openHome(page: Page, size: { height: number; width: number }) {
   await page.setViewportSize({ width: size.width, height: size.height })
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
   await expect(page.locator('[data-part="configure"]').first()).toBeVisible()

@@ -63,7 +63,7 @@ const endOf = (node: Element) => node.scrollHeight - node.clientHeight
 
 function placesIn(panel: Element): Place[] {
   return [panel, ...panel.querySelectorAll('*')].flatMap((node) => {
-    const fromEnd = node.closest('[data-transcript-active]') !== null
+    const fromEnd = node.closest('[data-conversation-feed]') !== null
     const top = fromEnd ? endOf(node) - node.scrollTop : node.scrollTop
     const moved = node.scrollLeft > 0 || (node.scrollTop > 0 && top > 0)
     return moved ? [{ path: pathTo(panel, node), left: node.scrollLeft, top, fromEnd }] : []

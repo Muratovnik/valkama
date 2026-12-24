@@ -21,12 +21,13 @@ import type { Locator, Page } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { goalRow, spentOf, volumesAnswer } from '../support/volumesDouble.ts'
+import { volumesAnswer } from '../support/volumesDouble.ts'
 import { record, shortfalls } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
+import { COMMITS, deepGoals, OUTSIDE } from './volumesLongData.ts'
 import { bandsAroundVerdict, expectGoalMeasures } from './volumesSpendPage.ts'
 
 const WIDTHS = [1280, 1024, 760, 620, 390, 320] as const
@@ -55,95 +56,8 @@ const WORDS = {
 /** The space between the bar's last control and the first number: the bar's foot and the panel's top. */
 const BAND = 16 + 12
 
-const TITLE =
-  'Move the volumes read onto the new work model, counting what each stage spent and judging the estimates by the closed tasks of the alpha/beta/gamma service'
-
 /** The least width a goal's words keep whatever its indent while the table has room: 11rem. */
 const WORDS_LEAST = 11 * 16
-
-/** A goal six levels deep, each level under a title of a sentence and a half, with large figures. */
-function deepGoals() {
-  let deep = goalRow({
-    reference: 'MAIN-17',
-    kind: 'stage',
-    parent: 'MAIN-16',
-    title: TITLE,
-    total: 12,
-    closed: 3,
-    spent: spentOf(123 * 3600 + 45 * 60, 12_345_678),
-    spentWithCancelled: spentOf(234 * 3600 + 5 * 60, 23_456_789),
-    remaining: { seconds: 98 * 3600, anew: 9_876_543, basis: 17, estimated: 5, unestimated: 2 },
-  })
-  for (let level = 6; level >= 1; level -= 1)
-    deep = goalRow({
-      reference: `MAIN-1${level}`,
-      kind: level === 1 ? 'goal' : 'stage',
-      parent: level === 1 ? null : `MAIN-1${level - 1}`,
-      title: `${TITLE} (level ${level})`,
-      total: 120,
-      closed: 33,
-      baseline: 140,
-      spent: spentOf(1234 * 3600 + 45 * 60, 123_456_789),
-      spentWithCancelled: spentOf(2345 * 3600 + 5 * 60, 234_567_890),
-      remaining: {
-        seconds: 987 * 3600,
-        anew: 98_765_432,
-        basis: 170,
-        estimated: 50,
-        unestimated: 2,
-      },
-      children: [deep],
-    })
-  return [deep]
-}
-
-/** Commits on no card with long subjects and a repository named at length. */
-const COMMITS = Array.from({ length: 3 }, (_, at) => ({
-  repository: 'alpha-service-backend',
-  display_name: 'Alpha service backend monorepo',
-  hash: `abcdef0${at}23456789`,
-  subject:
-    'Fix the parser of the volumes read so that a goal of eight levels sums its stages and reports the tasks begun before usage was counted',
-  committed_at: '2026-03-02T10:00:00Z',
-  session: 'c0ffee00-1111-4222-8333-444455556666',
-  agent: null,
-  client: 'claude',
-  reported_at: '2026-03-02T10:00:05Z',
-}))
-
-/** A row's figures outside goals at their largest: five digits in every category. */
-const LARGEST = {
-  triage: 98_765,
-  deferred: 97_654,
-  ready: 96_543,
-  active: 95_432,
-  review: 94_321,
-  completed: 93_210,
-  blocked: 92_099,
-  cancelled: 90_988,
-}
-
-/** Work outside goals under long names, by project and by label, each row at the largest figures. */
-const OUTSIDE = {
-  byProject: [
-    {
-      project: 'alpha',
-      name: 'Alpha service backend monorepo with the volumes read and its migration tooling',
-      categories: LARGEST,
-    },
-    ...Array.from({ length: 4 }, (_, at) => ({
-      project: `project-${at}`,
-      name: `Project ${at}`,
-      categories: LARGEST,
-    })),
-    { project: null, categories: LARGEST },
-  ],
-  byLabel: [
-    { label: 'needs an owner decision before the release candidate', categories: LARGEST },
-    ...Array.from({ length: 4 }, (_, at) => ({ label: `label ${at}`, categories: LARGEST })),
-    { label: null, categories: LARGEST },
-  ],
-}
 
 async function openPage(page: Page, width: number) {
   await installBackend(page)
@@ -266,11 +180,20 @@ for (const lang of ['en', 'ru'] as const)
         // The figures of each row of numbers at one height.
         const rows = await figureRows(page)
         expect(rows.flat()).toHaveLength(11)
-        const heights = await page
-          .locator('[data-number]')
-          .evaluateAll((numbers) => numbers.map((number) => number.getBoundingClientRect().height))
-        expect(heights).toHaveLength(11)
-        expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1)
+        // The states' tiles are of one height in each of their rows, and what needs attention is
+        // a line of its own.
+        const heights = await page.locator('[data-count-window]').evaluateAll((groups) =>
+          groups.map((group) => {
+            const byRow = new Map<number, number[]>()
+            for (const number of group.querySelectorAll('[data-number]')) {
+              const { height, top } = number.getBoundingClientRect()
+              byRow.set(Math.round(top), [...(byRow.get(Math.round(top)) ?? []), height])
+            }
+            return [...byRow.values()].map((row) => Math.max(...row) - Math.min(...row))
+          }),
+        )
+        expect(heights).toHaveLength(3)
+        expect(Math.max(...heights.flat())).toBeLessThanOrEqual(1)
         const parts = await shortfalls(page, '[data-number] [data-part]')
         // Eleven labels and figures, six open category ages and one waiting age.
         expect(parts).toHaveLength(29)
@@ -371,8 +294,14 @@ for (const lang of ['en', 'ru'] as const)
         }
         const goalsFit = await tableFit(page, words.goals)
         expect(goalsFit).not.toBeNull()
-        // Even the deeply nested title keeps its reading width beside the labelled measures.
-        expect.soft(goal.title).toBeGreaterThanOrEqual(WORDS_LEAST - 0.5)
+        // Even the deeply nested title keeps its reading width beside the labelled measures, but in
+        // a table whose columns fit at their least alone: there it gives way to its longest word.
+        expect
+          .soft(
+            goalsFit?.fit === 'least' || goal.title >= WORDS_LEAST - 0.5,
+            `the deepest title ${goal.title}px, the table ${goalsFit?.fit}`,
+          )
+          .toBe(true)
         expect.soft(goalsFit?.broken).toEqual([])
         expect.soft(goal.detailOff).toBeLessThanOrEqual(0.5)
         expect.soft(goal.referenceOff).toBeLessThanOrEqual(0.5)
@@ -407,9 +336,9 @@ test('sort headings stay with the visible figures until the last goal leaves', a
   const frame = page.locator('[data-region="table-frame"]').filter({ has: last })
   const panel = page.locator('.volumes-panel')
   const headings = frame.getByRole('columnheader')
-  const sort = headings.nth(4)
+  const sort = headings.nth(3)
   const button = sort.getByRole('button')
-  await expect(headings).toHaveCount(7)
+  await expect(headings).toHaveCount(5)
   await button.press('Enter')
   await expect(sort).toHaveAttribute('aria-sort', 'descending')
 
@@ -422,7 +351,7 @@ test('sort headings stay with the visible figures until the last goal leaves', a
         const positions = await top()
         return positions.map((y) => Math.abs(y - edge) <= 1)
       })
-      .toEqual(Array.from({ length: 7 }, () => true))
+      .toEqual(Array.from({ length: 5 }, () => true))
   await frame.evaluate((box) => box.scrollIntoView({ block: 'start' }))
   await pinned()
   await panel.evaluate((box) => box.scrollBy(0, 160))

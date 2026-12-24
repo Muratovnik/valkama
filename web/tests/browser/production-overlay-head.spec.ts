@@ -7,7 +7,14 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { aCardAsking, linkIn, NAMED_PATH } from './documentBackend.ts'
 import { paneOf, settled } from './documentBeside.ts'
-import { heldCard, openPlanFor, threeAgents } from './openSessionFixtures.ts'
+import {
+  heldCard,
+  heldSessions,
+  IN_VSCODE,
+  openPlanFor,
+  threeAgents,
+} from './openSessionFixtures.ts'
+import { restOn } from './openSessionPage.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -109,7 +116,12 @@ test('what a dialog is about stands a step under its title, in the weight of a n
   page,
 }) => {
   await page.setViewportSize({ width: 1500, height: 1200 })
-  await installBackend(page, { agents: threeAgents, card: heldCard, openPlan: openPlanFor })
+  await installBackend(page, {
+    agents: threeAgents,
+    card: heldCard,
+    openPlan: openPlanFor,
+    sessionNames: heldSessions(),
+  })
   await page.goto(
     serializePlatformRoute({
       module_id: 'planning',
@@ -117,7 +129,8 @@ test('what a dialog is about stands a step under its title, in the weight of a n
       entity: planningWorkItemEntity(workItemRef),
     }),
   )
-  await page.locator('.drawer .card-holder button.open-action').click()
+  const holder = await restOn(page.locator('.drawer .card-holder'), IN_VSCODE)
+  await holder.locator('button.open-action').click()
   await expect(page.locator('.open-panel')).toBeVisible()
   const head = page.getByRole('dialog').last().locator('.overlay-header')
   const context = head.locator('.overlay-header-context')

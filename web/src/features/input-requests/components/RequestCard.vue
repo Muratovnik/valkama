@@ -90,7 +90,7 @@ import type { FocusRight } from '@/shared/lib/focusRight.ts'
 import { plainText } from '@/shared/lib/richText.ts'
 import { unbroken } from '@/shared/lib/unbroken.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
-import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import type MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import RichText from '@/shared/ui/RichText.vue'
@@ -130,7 +130,7 @@ const emit = defineEmits<{
   /** `reread`: the person asked how it stands, rather than wrote. */
   'updated': [entry: InputRequestEntry, right: FocusRight, reread: boolean]
 }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
 const wordsOf = useAnswerWords()
 const uploading = provideEditorUploads()
 const promptId = useId()
@@ -335,7 +335,7 @@ const change = useAnswerChange({
   write: (draft) => emit('update:draft', draft),
 })
 const askingCancel = change.asking
-const stamp = (value: string) => d(new Date(value), 'activity')
+const stamp = useMoment()
 const deadlineLabel = computed(() =>
   t(pastDue.value ? 'requests.deadline' : 'requests.expires', {
     time: request.value.expires_at ? unbroken(stamp(request.value.expires_at)) : '',
@@ -447,15 +447,11 @@ defineExpose({
       :progress="progress"
     />
     <template v-if="inForm">
-      <CollapsibleText
+      <RichText
+        :id="promptId"
         class="request-prompt"
-        :reset-key="request.request_id"
-      >
-        <RichText
-          :id="promptId"
-          :source="prompt"
-        />
-      </CollapsibleText>
+        :source="prompt"
+      />
       <p
         v-if="request.purpose === 'triage'"
         class="request-fact"
@@ -565,7 +561,7 @@ defineExpose({
       :error="errorText"
       :progress="progress"
       :refreshable="canRefresh"
-      :stuck="answerFields?.structured ?? false"
+      :stuck="byAnswers || (answerFields?.structured ?? false)"
       :undecided="answerFields?.undecided ?? 0"
       :fix="fixControl"
       :later="laterControl"

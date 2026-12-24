@@ -187,6 +187,7 @@ function dismiss(event: KeyboardEvent) {
 }
 
 .overlay-pane-region {
+  position: relative;
   display: flex;
   flex: 0 0 auto;
   flex-direction: column;

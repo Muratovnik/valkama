@@ -8,8 +8,8 @@
  * was; an empty period says so in the page's words. On the card's History the event the
  * decision was recorded by carries the decision's mark, the point in the page's words, and an
  * event with no point carries none. Wherever its columns do not fit the frame, at any width, a
- * decision stands as one block whose every part is in the table's frame, when and the point on its
- * first line, its headings still sorting; at no width is a cell past the frame (Rows and tables):
+ * decision stands as one block whose every part is in the table's frame, when, the card, what was
+ * decided and the session one under another, its headings still sorting; at no width is a cell past the frame (Rows and tables):
  * stacked by a phone's width alone, the table left «What was decided» past it at 1024 and 760.
  * Each run prints what it measured and keeps a picture of each state.
  */
@@ -35,7 +35,7 @@ const WORDS = {
     open: `Open card ${workItemRef.reference}`,
     event: /^Open the decision event for MAIN-/u,
     exact: 'Linked history event #1',
-    sort: 'Sort decisions',
+    sort: 'Sort',
     refresh: 'Refresh',
     point: 'Kind of decision',
     pointWord: 'Goal closed',
@@ -51,7 +51,7 @@ const WORDS = {
     open: `Открыть карточку ${workItemRef.reference}`,
     event: /^Открыть событие решения по MAIN-/u,
     exact: 'Событие истории №1',
-    sort: 'Сортировка решений',
+    sort: 'Сортировка',
     refresh: 'Обновить',
     point: 'Вид решения',
     pointWord: 'Закрытие цели',
@@ -189,10 +189,9 @@ for (const size of SIZES) {
       // Thirty decisions of the week with the ten points in turn: six are work the owner gave.
       await expect(rows).toHaveCount(24)
       await shoot(page, info, `ready-${tag}`)
-      // The bar's first control, the count and the table's frame stand on one left edge.
+      // The bar's first control and the table's frame stand on one left edge.
       const edges = await starts(page, [
         '.decisions-bar [data-scope-choice]',
-        '.decisions-table-count',
         '.decisions-table .section-table-frame',
       ])
       const lefts = Object.values(edges)
@@ -333,7 +332,7 @@ test('the tab names the compact report and each stacked sort has room for a tap'
 }) => {
   await openPage(page, { lang: 'en', width: 390, height: 844 }, withSought(), EVERY)
   const buttons = page.locator('.decisions-table .table-sort')
-  await expect(buttons).toHaveCount(5)
+  await expect(buttons).toHaveCount(4)
   const targets = await buttons.evaluateAll((items) =>
     items.map((button) => button.getBoundingClientRect().height),
   )
@@ -378,29 +377,30 @@ for (const size of FIT_SIZES) {
           Math.max(...[...row.children].map((one) => past(one))),
         )
         const fit = element.closest<HTMLElement>('.decisions-table')?.dataset.fit
-        const at = top('.decisions-at')
-        // Stacked, when and the point stand on the first line and the card under them; as columns
-        // the three share a line, which says nothing here.
-        const stacked = fit === 'stack'
+        // Stacked, the four parts stand one under another; as columns they share a line.
+        const tops = ['.decisions-at', '.decisions-item', '.decisions-what', '.decisions-session']
         return {
           fit,
           sideways: element.scrollWidth - element.clientWidth,
           cells: Math.max(...pastRows),
           headings: [...element.querySelectorAll('thead th')].map((one) => past(one)),
           sortLabel: element.querySelector<HTMLElement>('thead')?.dataset.stackSort ?? null,
-          firstLine: stacked ? Math.abs(top('.decisions-point') - at) : 0,
-          cardUnder: stacked ? top('.decisions-item') - at : 1,
+          lines: new Set(tops.map((part) => Math.round(top(part)))).size,
+          inOrder: tops.every((part, at) => at === 0 || top(part) >= top(tops[at - 1] ?? '') - 1),
+          // The kind of the decision stands over its reason.
+          kindOver: top('[data-part="point"]') - top('.decisions-what'),
         }
       })
       await record(info, `decisions fit ${tag}`, measured)
       // Every cell of every row and every heading's sort in the frame, nothing to scroll sideways.
-      expect(measured.headings).toHaveLength(5)
+      expect(measured.headings).toHaveLength(4)
       for (const past of [measured.cells, ...measured.headings])
         expect.soft(past).toBeLessThanOrEqual(0.5)
       expect(measured.sideways).toBeLessThanOrEqual(0)
-      expect.soft(measured.firstLine).toBeLessThanOrEqual(1)
-      expect.soft(measured.cardUnder).toBeGreaterThan(0)
-      // A phone's frame has no room for five columns of words.
+      expect.soft(measured.lines).toBe(measured.fit === 'stack' ? 4 : 1)
+      expect.soft(measured.inOrder).toBe(true)
+      expect.soft(measured.kindOver).toBeLessThanOrEqual(12)
+      // A phone's frame has no room for four columns of words.
       expect.soft(size.width >= 600 || measured.fit === 'stack', 'stacked on a phone').toBe(true)
       expect(measured.sortLabel).toBe(measured.fit === 'stack' ? words.sort : null)
       const date = rows.first().locator('.decisions-at')
@@ -424,7 +424,7 @@ for (const size of FIT_SIZES) {
       })
       expect(gap.inline).toBeGreaterThanOrEqual(8)
       expect(gap.vertical).toBeLessThanOrEqual(2)
-      await rows.first().locator('.decisions-point').hover()
+      await rows.first().locator('[data-part="point"]').hover()
       const grounds = await rows
         .first()
         .evaluate((row) => [...row.children].map((node) => getComputedStyle(node).backgroundColor))

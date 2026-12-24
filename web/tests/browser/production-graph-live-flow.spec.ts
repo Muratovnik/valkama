@@ -26,6 +26,7 @@ import {
   settledZoom,
   zoomOutUnder,
 } from './graphFieldCamera.ts'
+import { keyedLines } from './graphKey.ts'
 import { middleOf, nearestOn, pointsOf } from './graphLineRoute.ts'
 import type { Point } from './graphLineRoute.ts'
 import { blockLiveSpace } from './served/graphs.ts'
@@ -350,16 +351,6 @@ async function panAlong(page: Page, reach: number) {
   await settledCamera(page)
 }
 
-/** Whether the key names the dots, shown, and whether it keeps their word's place unseen. */
-const flowWord = (page: Page) =>
-  page.evaluate(() => {
-    const words = [...document.querySelectorAll('.graph-legend-flow')]
-    return {
-      shown: words.some((word) => !word.classList.contains('held')),
-      held: words.some((word) => word.classList.contains('held')),
-    }
-  })
-
 test('dots run along the lines work goes on along, toward their targets, at one speed and spacing on the screen close up and far out, and none past the zoom at which a block fills', async ({
   page,
 }) => {
@@ -368,7 +359,7 @@ test('dots run along the lines work goes on along, toward their targets, at one 
   // The live line crosses the view for two spacings and more, so its dots in sight are counted.
   await expect.poll(() => heldOf(page)).toBeGreaterThan(2 * SPACING)
   await expect.poll(() => strays(page)).toEqual({ lines: LIVE_LINES, strays: [] })
-  await expect.poll(() => flowWord(page)).toEqual({ shown: true, held: false })
+  expect(await keyedLines(page)).toEqual(['solid', 'dashed', 'chevron', 'live', 'flow'])
   // Far out, where a speed in the field's units would run a third as fast or slower.
   const far = await zoomOutUnder(page, near / 3)
   expect(far).toBeGreaterThan(WORK_FILL_ZOOM)
@@ -378,7 +369,8 @@ test('dots run along the lines work goes on along, toward their targets, at one 
   await fitWhole(page)
   expect(await settledZoom(page)).toBeLessThan(WORK_FILL_ZOOM)
   await expect.poll(() => page.locator('[data-flow-line]').count()).toBe(0)
-  await expect.poll(() => flowWord(page)).toEqual({ shown: false, held: true })
+  // The key names the lines the field still draws, and neither mark it no longer does.
+  expect(await keyedLines(page)).toEqual(['solid', 'dashed', 'live'])
   await expect(page.locator('.graph-flow .vue-flow__edge.live')).not.toHaveCount(0)
 })
 

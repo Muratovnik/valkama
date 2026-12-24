@@ -66,7 +66,7 @@ describe('the groups of decisions', () => {
     expect(addresses.at(-1)).toEqual({ group: 'all' })
     expect(rows(page)).toHaveLength(50)
 
-    await chooseGroup(page, 'Worth checking')
+    await chooseGroup(page, 'To check')
     expect(addresses.at(-1)).toEqual({})
     expect(rows(page)).toHaveLength(40)
   })
@@ -116,7 +116,17 @@ describe('the groups of decisions', () => {
       { address: {} },
     )
     await flushPromises()
-    expect(rows(page).map((row) => row.get('.decisions-what').text())).toEqual([
+    // The kind of the decision stands over its words, on every row.
+    const said = rows(page).map((row) => row.get('.decisions-what'))
+    const kind = (cell: (typeof said)[number]) => cell.get('[data-part="point"]').text()
+    expect(said.map((cell) => kind(cell))).toEqual([
+      'Goal closed',
+      'Cancel outside the current work',
+      'Cancel of work others do',
+      'Condition changed',
+      'Condition changed',
+    ])
+    expect(said.map((cell) => cell.text().slice(kind(cell).length).trim())).toEqual([
       'All three pages shipped',
       'The route is gone After your answer to a question',
       'No reason was recorded',

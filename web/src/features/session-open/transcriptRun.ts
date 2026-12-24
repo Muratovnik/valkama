@@ -1,0 +1,44 @@
+import { toolKind, toolServer } from '@/features/session-open/toolWords.ts'
+import type { ToolKind } from '@/features/session-open/toolWords.ts'
+import type { ConversationRow } from '@/features/session-open/transcriptRows.ts'
+
+type Translate = (key: string, named: Record<string, unknown>, plural: number) => string
+
+/** What changed something comes first, what only looked comes after. */
+const ORDER: readonly ToolKind[] = ['edit', 'command', 'read', 'search', 'web', 'agent', 'other']
+const NAMED = 3
+
+/** The outcome of a call that a reader may have to act on; the ordinary ones say nothing. */
+export function callOutcome({ entry, result, waiting }: ConversationRow) {
+  if ((entry.status ?? result?.status) === 'error') return 'error'
+  if (waiting) return 'waiting'
+  return entry.kind === 'tool' && !result && !entry.status ? 'unknown' : undefined
+}
+
+/**
+ * A run of calls in one phrase: «3 правки, 5 команд, ещё 6». Calls of one server are named by
+ * it. At most three parts, so the phrase stays a phrase.
+ */
+export function runPhrase(members: readonly ConversationRow[], t: Translate) {
+  const counts = new Map<ToolKind, number>()
+  const servers = new Set<string>()
+  for (const { entry } of members) {
+    const kind = toolKind(entry.name)
+    counts.set(kind, (counts.get(kind) ?? 0) + 1)
+    if (kind === 'other') servers.add(toolServer(entry.name))
+  }
+  const server = servers.size === 1 ? [...servers][0] : ''
+  const kinds = ORDER.flatMap((kind) => {
+    const count = counts.get(kind)
+    return count ? [{ kind, count }] : []
+  })
+  const named = kinds.length > NAMED ? kinds.slice(0, NAMED - 1) : kinds
+  const rest = members.length - named.reduce((sum, { count }) => sum + count, 0)
+  const words = named.map(({ kind, count }) =>
+    kind === 'other' && server
+      ? t('transcript.run.server', { count, name: server }, count)
+      : t(`transcript.run.${kind}`, { count }, count),
+  )
+  if (rest) words.push(t('transcript.run.more', { count: rest }, rest))
+  return words.join(', ')
+}

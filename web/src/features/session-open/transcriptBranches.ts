@@ -15,6 +15,13 @@ export function branchKey({ client, session_id, via, agent_id }: TranscriptTarge
   return JSON.stringify([client, session_id, via, agent_id])
 }
 
+/** An agent of a conversation, as every place that names it draws it. */
+export interface TranscriptBranch extends TranscriptChild {
+  recorded: boolean
+  /** At work now: started, not ended, and launched by a conversation that is live itself. */
+  running: boolean
+}
+
 /**
  * Use the same names in the list, journal and return path. A journal can
  * mention a child with no session record. Keep that route for explicit
@@ -23,9 +30,13 @@ export function branchKey({ client, session_id, via, agent_id }: TranscriptTarge
 export function transcriptBranches(
   children: readonly TranscriptChild[],
   entries: readonly TranscriptEntry[],
+  live: boolean,
 ) {
-  const found = new Map(
-    children.map((child) => [branchKey(child.target), { ...child, recorded: true }]),
+  const found = new Map<string, TranscriptBranch>(
+    children.map((child) => [
+      branchKey(child.target),
+      { ...child, recorded: true, running: live && !child.ended_at },
+    ]),
   )
   for (const { child, name = '', at = null } of entries) {
     if (!child?.agent_id) continue
@@ -42,6 +53,7 @@ export function transcriptBranches(
       last_activity_at: latest(null, at),
       ended_at: null,
       recorded: false,
+      running: false,
     })
   }
   return found

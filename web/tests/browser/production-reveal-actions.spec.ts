@@ -1,12 +1,11 @@
 /**
  * The actions a row keeps out of sight until it is wanted (`reveal.css`), in the built app, in
  * both languages, at 1280 and 390, where a pointer can hover and where only a finger presses:
- * a checklist step's discussion, the pin of an unpinned rail row, a rail row's «Open session»
- * and a lane heading's card and chain.
+ * a checklist step's discussion, the menu of a conversation and of a space in the left panel, and a
+ * lane heading's card and chain.
  *
- * Each keeps its place while hidden from a pointer, and is visible with a touch input. The
- * phone's panel is a finger's at any input, so «Open session» stands at rest there.
- * A pinned row's pin is the pin's mark, so it stands everywhere.
+ * Each keeps its place while hidden from a pointer, and is visible with a touch input. The panels a
+ * phone opens are a finger's at any input, so a row's menu stands at rest there.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -14,11 +13,17 @@ import type { Locator, Page } from '@playwright/test'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { busyFrame, liveSession } from '../support/liveFrame.ts'
+import { busyFrame } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { openBoard, serve } from './boardPage.ts'
 import { settled } from './documentBeside.ts'
-import { installLiveStreams, liveRow } from './liveWorkPage.ts'
+import {
+  conversationsButton,
+  conversationSheet,
+  installLiveStreams,
+  rowName,
+  taskRow,
+} from './liveWorkPage.ts'
 import { globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
 import { cardAnswer, TALKED_STEPS } from './served/cards.ts'
 import { test } from './test.ts'
@@ -63,57 +68,64 @@ async function stepHost(page: Page, width: number): Promise<Host> {
   }
 }
 
-/** The busy frame with a session behind MAIN-12, which its «Open session» opens. */
-function withSession() {
-  const frame = busyFrame()
-  const row = frame.spaces[0].rows.find((each) => each.reference === 'MAIN-12')
-  if (row) row.executor = liveSession('00000000-0000-4000-8000-000000000201').executor
-  return frame
-}
-
-async function openRail(page: Page, width: number, frame = busyFrame()) {
+/** The left panel from Settings, with conversations at work; a phone opens each part of it itself. */
+async function openPanel(page: Page, width: number) {
   await page.setViewportSize({ width, height: 844 })
-  await installBackend(page)
+  await installBackend(page, { includeEmptySpace: true })
   const streams = await installLiveStreams(page)
   await page.goto(SETTINGS)
   await expect.poll(() => streams.open()).toHaveLength(1)
-  await streams.live(frame)
-  if (width > 760) return '.nav-work-list'
-  await page.locator('.nav-work-rail').click()
-  await settled(page.getByRole('dialog', { name: /^(Live queue|Очередь)$/u }))
-  return '.side-panel-body'
+  await streams.live(busyFrame())
 }
 
-async function pinHost(page: Page, width: number): Promise<Host> {
-  await openRail(page, width)
-  const row = liveRow(page, 'MAIN-12')
+/** A row brought to the middle of its list, so no Tab scrolls it: only the reveal could move it. */
+async function whole(row: Locator) {
   await expect(row).toBeVisible()
-  // Tab scrolls a partly hidden row into view. Start with the entire row visible
-  // so the measurement isolates motion caused by revealing the pin.
   await row.evaluate((node) => node.scrollIntoView({ block: 'center', behavior: 'instant' }))
   await expect(row).toBeInViewport({ ratio: 1 })
+}
+
+async function conversationHost(page: Page, width: number): Promise<Host> {
+  await openPanel(page, width)
+  const phone = width <= 760
+  if (phone) {
+    await conversationsButton(page).click()
+    await settled(conversationSheet(page))
+  }
+  const row = taskRow(page, 'MAIN-12')
+  await whole(row)
+  const title = 'Answer a review in one form'
+  const menu = row.locator('[aria-haspopup="menu"]')
+  await expect(menu).toHaveCount(1)
   return {
     row,
-    text: row.locator('.nav-row-title'),
-    action: row.locator('.nav-row-pin'),
-    first: row.locator('.nav-row-pin'),
-    before: row.locator('.nav-row-link'),
+    text: row.getByText(title, { exact: true }),
+    action: menu,
+    first: menu,
+    before: rowName(row, title),
+    ...(phone && { atRest: 1 as const }),
   }
 }
 
-async function sessionHost(page: Page, width: number): Promise<Host> {
-  const within = await openRail(page, width, withSession())
-  const row = liveRow(page, 'MAIN-12', within)
-  await expect(row.locator('.nav-row-open')).toHaveCount(1)
-  const transcript = row.getByRole('button', { name: /^(?:Read transcript|Читать переписку)/u })
-  await expect(transcript).toHaveCount(1)
+async function spaceHost(page: Page, width: number): Promise<Host> {
+  await openPanel(page, width)
+  const phone = width <= 760
+  if (phone) {
+    await page.getByRole('button', { name: /^(?:Sections|Разделы продукта)$/u }).click()
+    await settled(page.getByRole('dialog'))
+  }
+  const row = page.locator('[data-nav-space="MAIN"]')
+  await whole(row)
+  const menu = row.locator('[aria-haspopup="menu"]')
+  await expect(menu).toHaveCount(1)
+  const name = row.getByRole('link')
   return {
     row,
-    text: row.locator('.nav-row-title'),
-    action: row.locator('.nav-row-open'),
-    first: row.locator('.nav-row-open'),
-    before: transcript,
-    ...(width <= 760 && { atRest: 1 as const }),
+    text: name,
+    action: menu,
+    first: menu,
+    before: name,
+    ...(phone && { atRest: 1 as const }),
   }
 }
 
@@ -132,7 +144,12 @@ async function laneHost(page: Page, width: number): Promise<Host> {
   }
 }
 
-const HOSTS = { step: stepHost, pin: pinHost, session: sessionHost, lane: laneHost } as const
+const HOSTS = {
+  step: stepHost,
+  conversation: conversationHost,
+  space: spaceHost,
+  lane: laneHost,
+} as const
 
 /** How much of the action is drawn: its own opacity times every ancestor's, nothing if hidden. */
 const sight = (action: Locator) =>
@@ -178,9 +195,6 @@ for (const locale of ['en-US', 'ru-RU']) {
 
     for (const width of [1280, 390])
       for (const [name, open] of Object.entries(HOSTS)) {
-        // On a phone-wide window the rail's list is a panel that holds only pinned rows' pins.
-        if (name === 'pin' && width <= 760) continue
-
         test(`${name} at ${width}: keeps its place and follows the pointer and keyboard rules`, async ({
           page,
         }) => {
@@ -219,21 +233,6 @@ for (const locale of ['en-US', 'ru-RU']) {
           await expect.poll(() => sight(host.action)).toBe(1)
         })
       }
-
-    for (const width of [1280, 390])
-      test(`a pinned row's pin stands at rest at ${width}`, async ({ page }) => {
-        const within = await openRail(page, width)
-        await away(page)
-        await expect
-          .poll(() => sight(liveRow(page, 'MAIN-20', within).locator('.nav-row-pin')))
-          .toBe(1)
-      })
-
-    test('at 390 the panel holds no pin on an unpinned row', async ({ page }) => {
-      const within = await openRail(page, 390)
-      await expect(liveRow(page, 'MAIN-12', within)).toBeVisible()
-      await expect(liveRow(page, 'MAIN-12', within).locator('.nav-row-pin')).toHaveCount(0)
-    })
   })
 
   test.describe(`${locale}, where only a finger presses`, () => {
@@ -241,8 +240,6 @@ for (const locale of ['en-US', 'ru-RU']) {
 
     for (const width of [1280, 390])
       for (const [name, open] of Object.entries(HOSTS)) {
-        if (name === 'pin' && width <= 760) continue
-
         test(`${name} at ${width}: stands at rest`, async ({ page }) => {
           const host = await open(page, width)
           await expect

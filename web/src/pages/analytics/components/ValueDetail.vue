@@ -95,6 +95,7 @@ import RankedBars from '@/shared/ui/RankedBars.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import { vTextRuns } from '@/shared/ui/textRuns.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitOutline from '@/shared/ui/wait/WaitOutline.vue'
 import { vWholeWords } from '@/shared/ui/wholeWords.ts'
 
 const props = defineProps<{
@@ -198,8 +199,6 @@ const { shown: waiting } = useLoadingPresence(
   () => state.value.status === 'loading' && !props.pageEmpty && !props.pageFailed,
 )
 useReadWaitReport(waiting)
-/** The wait's words, once it has lasted; the room it holds stays empty until then. */
-const waitWords = computed(() => (waiting.value ? t('platform.states.loading') : ''))
 
 /** What the panel says under its actions: the value's parts, nothing spent, a failure or a wait. */
 const shows = computed(() => {
@@ -424,7 +423,10 @@ const lists = computed(() =>
         v-if="shows === 'waiting'"
         class="value-detail-wait"
       >
-        {{ waitWords }}
+        <WaitOutline
+          form="report"
+          :shown="waiting"
+        />
       </p>
       <div
         v-else-if="shows === 'failed'"

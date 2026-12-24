@@ -18,11 +18,11 @@ export const answerWordMessages = {
     approveCondition: 'Approve the change',
     counted: '{deed} ({n})',
     until: '{deed} until {until}',
-    opens: '{deed}…',
     onWord: '{deed}, starting on your word',
     startOnWord: 'Start only on my word',
     otherDay: 'another date',
     more: 'More answers',
+    whatComes: 'What each answer does',
     tells: '“{deed}”: {effect}',
     untilGone: 'The date the agent proposed has come. Choose another one.',
     toFixWritten: 'You wrote what to fix. Send the return, or clear the field to accept.',
@@ -73,7 +73,7 @@ export const answerWordMessages = {
     effects: {
       review: {
         accept: 'The task closes as completed.',
-        return: 'The task goes back to work.',
+        return: 'You write what to fix, and the task goes back to work.',
         return_word: 'The task goes back, but agents do not take it until you say start.',
       },
       triage: {
@@ -146,11 +146,11 @@ export const answerWordMessages = {
     approveCondition: 'Одобрить изменение',
     counted: '{deed} ({n})',
     until: '{deed} до {until}',
-    opens: '{deed}…',
     onWord: '{deed}, начать по вашему слову',
     startOnWord: 'Начать только по моему слову',
     otherDay: 'другой срок',
     more: 'Ещё ответы',
+    whatComes: 'Что будет после ответа',
     tells: '«{deed}»: {effect}',
     untilGone: 'Срок, который предложил агент, уже наступил. Выберите другой.',
     toFixWritten: 'Вы написали, что исправить. Отправьте возврат или очистите поле, чтобы принять.',
@@ -206,7 +206,7 @@ export const answerWordMessages = {
     effects: {
       review: {
         accept: 'Задача закроется как выполненная.',
-        return: 'Задача вернётся в работу.',
+        return: 'Вы напишете, что исправить, и задача вернётся в работу.',
         return_word: 'Задача вернётся, но агенты не возьмут её, пока вы не скажете начать.',
       },
       triage: {

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from collections.abc import Callable, Iterable, Mapping
 from typing import NamedTuple
 from uuid import UUID, uuid4
@@ -581,17 +582,41 @@ def space_key(value: object) -> str:
     return text
 
 
+#: Russian letters as Latin ones, by sound: what a key is made from, never what a name is shown by.
+_CYRILLIC = str.maketrans(
+    dict(
+        zip(
+            "абвгдеёзийклмнопрстуфыэжхцчшщъьюя",
+            [*"abvgdeeziyklmnoprstufye", "zh", "kh", "ts", "ch", "sh", "sch", "", "", "yu", "ya"],
+            strict=True,
+        )
+    )
+)
+
+
+def _latin(name: str) -> str:
+    """The name in Latin letters: Russian ones by sound, accented ones without their accent."""
+
+    spelled = name.lower().translate(_CYRILLIC)
+    return "".join(
+        letter
+        for letter in unicodedata.normalize("NFKD", spelled)
+        if not unicodedata.combining(letter)
+    )
+
+
 def derive_space_key(name: str, taken: frozenset[str]) -> str:
     """A key from a space's name, and a number only when the letters cannot be the key.
 
-    `Beta Garden` becomes `BG`, `Valkama` becomes `VAL`. A second space whose
+    `Beta Garden` becomes `BG`, `Valkama` becomes `VAL`, and a Russian name gives the
+    letters it sounds by: `Проверка` becomes `PRO`. A second space whose
     name derives to the same letters gets `BG2`, because the key is what every
     human identifier in that space is built from and it cannot be shared. A name
     of one letter gets a number too: `S` becomes `S2`, because a key has at least
     two characters and a reference built from one could never be read back.
     """
 
-    words = [word for word in re.split(r"[^A-Za-z0-9]+", name) if word]
+    words = [word for word in re.split(r"[^A-Za-z0-9]+", _latin(name)) if word]
     if not words:
         raise SpaceRefusedError(
             "key_underivable", "planning space name has no letters to build a key from"

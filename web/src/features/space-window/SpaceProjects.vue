@@ -51,6 +51,7 @@ import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
+import InfoTip from '@/shared/ui/InfoTip.vue'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -75,7 +76,8 @@ const rows = computed(() =>
   byName(draft.value.projects, locale.value).map((project) => ({
     ...project,
     path: pathParts(project.root),
-    saved: saved.value.has(project.project_id),
+    /** Joined since the space was read; in a new space every project would say so. */
+    fresh: props.savedIds !== undefined && !saved.value.has(project.project_id),
   })),
 )
 
@@ -167,8 +169,6 @@ const folderOpen = defineModel<boolean>('folderOpen', { default: false })
 const excluding = defineModel<boolean>('excluding', { default: false })
 const departing = ref('')
 const replacement = ref('')
-const details = ref(false)
-const helpHint = computed(() => (details.value ? '' : t('spaceWindow.defaultHint')))
 
 const primary = computed(() => rows.value.find((row) => isDefault(row.project_id)))
 const alternatives = computed(() =>
@@ -272,21 +272,11 @@ const headLeast = (project: string) => {
   >
     <div class="projects-heading">
       <h3 class="projects-head">{{ t('spaceWindow.projects') }}</h3>
-      <VButton
+      <InfoTip
         v-if="primary"
-        v-tooltip.detail="helpHint"
-        variant="ghost"
-        size="compact"
-        :aria-label="t('spaceWindow.defaultGroup')"
-        :aria-expanded="details"
-        icon
-        @click="details = !details"
+        :label="t('spaceWindow.defaultGroup')"
+        >{{ t('spaceWindow.defaultHint') }}</InfoTip
       >
-        <VIcon
-          name="info"
-          :size="15"
-        />
-      </VButton>
     </div>
     <span
       ref="dots"
@@ -296,8 +286,7 @@ const headLeast = (project: string) => {
     >
     <p
       :id="`${group}-purpose`"
-      class="project-purpose"
-      :hidden="!details || !primary"
+      class="visually-hidden"
     >
       {{ t('spaceWindow.defaultHint') }}
     </p>
@@ -361,7 +350,7 @@ const headLeast = (project: string) => {
             >{{ t('spaceWindow.default') }}</span
           >
           <span
-            v-if="!project.saved"
+            v-if="project.fresh"
             class="project-mark"
             data-part="fresh"
             >{{ t('spaceWindow.fresh') }}</span
@@ -478,13 +467,6 @@ const headLeast = (project: string) => {
   align-items: center;
 }
 
-.project-purpose {
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-  overflow-wrap: anywhere;
-}
-
 .project-rows {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto var(--size-control-height);
@@ -492,14 +474,14 @@ const headLeast = (project: string) => {
   min-width: 0;
 }
 
-/* Each part stands on the row's first line, the middle of a control's height, however many
+/* The name and its folder are one text. Each part beside them stands on the row's first line, the middle of a control's height, however many
    lines a long name wraps to: centred on the whole row, the radio stood between a wrapped
    name's lines. Words are set down by half of what their line leaves of that height. */
 .project-row {
   display: grid;
   grid-template-areas:
     'radio name marks remove'
-    '. root root .';
+    'radio root marks remove';
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: start;
@@ -515,7 +497,7 @@ const headLeast = (project: string) => {
 
 .project-name {
   grid-area: name;
-  padding-block: calc(var(--size-control-height) / 2 - 0.5lh);
+  padding-block-start: calc(var(--size-control-height) / 2 - 0.5lh);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -579,10 +561,6 @@ const headLeast = (project: string) => {
   font: var(--font-chip);
   background: var(--color-surface-muted);
   border-radius: var(--radius-card);
-
-  &[data-part='fresh'] {
-    color: var(--color-accent);
-  }
 }
 
 .project-remove {

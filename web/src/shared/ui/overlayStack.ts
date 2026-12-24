@@ -34,7 +34,7 @@ function scheduleRestore() {
   queueMicrotask(() => {
     restoreScheduled = false
     const top = owners.value.at(-1)
-    const target = pendingFocus
+    const target = returnPlace(pendingFocus)
     pendingFocus = null
     if (top) {
       if (target?.isConnected && top.surface()?.contains(target)) placeFocus(target)
@@ -46,10 +46,25 @@ function scheduleRestore() {
       document.body.style.overflow = finished.overflow
       document.removeEventListener('keydown', dismissTop)
     }
-    const opener = finished?.focus
+    const opener = returnPlace(finished?.focus ?? null)
     if (opener?.isConnected && !opener.closest('[inert], [hidden], :disabled')) placeFocus(opener)
   })
 }
+
+/** What takes focus for a control that left the page with the card that held it. */
+const standIns = new WeakMap<HTMLElement, HTMLElement>()
+
+/**
+ * A press on a card can open a surface that closes the card: focus then goes back to what the
+ * card was raised from, since the control pressed is gone.
+ */
+export function standInFor(control: HTMLElement, instead: HTMLElement) {
+  standIns.set(control, instead)
+}
+
+/** Where focus goes back to for `control`: itself, or what stands in for it once it is gone. */
+export const returnPlace = (control: HTMLElement | null) =>
+  control && !control.isConnected ? standIns.get(control) : control
 
 let touched = false
 if (typeof document !== 'undefined') {

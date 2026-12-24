@@ -291,10 +291,10 @@ defineExpose({
   width: 100%;
   min-width: 0;
   padding: var(--space-2) var(--space-text-input-inline);
-  border: 1px solid var(--color-rule-strong);
+  border: 1px solid var(--color-rule-field);
   color: var(--color-text);
   font: var(--font-name);
-  background: var(--color-control-surface);
+  background: var(--color-field-surface);
   border-radius: var(--radius-control);
 
   /* A field says it holds focus with its own edge, for a press as for Tab, since a

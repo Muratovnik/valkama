@@ -51,16 +51,14 @@ const radio = (wrapper: Pick<VueWrapper, 'findAll'>, name: string) =>
   wrapper.findAll('[role="radio"]').find((one) => one.text() === name)
 
 describe('the Analytics entry on the rail', () => {
-  it('stands under Understand and goes to its module', async () => {
+  it('stands under the home among the destinations and goes to its module', async () => {
     const nav = mount(AppNav, {
       props: { active: null, modules: drawable },
       global: { plugins: [i18n()] },
     })
     const entry = nav.get('.nav-item.module-analytics')
-    const heading = entry.element.closest('.nav-entry')?.previousElementSibling
-    expect(heading?.tagName).toBe('H2')
-    expect(heading?.textContent?.trim()).toBe('Understand')
-    expect(entry.text()).toBe('Analytics')
+    const names = nav.findAll('nav .nav-item').map((item) => item.text())
+    expect(names.slice(0, 2)).toEqual(['Home', 'Analytics'])
     await entry.trigger('click')
     expect(nav.emitted('navigate')).toEqual([['analytics']])
   })

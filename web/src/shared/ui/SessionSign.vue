@@ -57,7 +57,7 @@ const glyph = computed(() =>
 }
 
 .session-sign-working {
-  color: var(--color-accent);
+  color: var(--color-text-muted);
   animation: session-sign-turn 1.4s linear infinite;
 
   @media (prefers-reduced-motion: reduce) {

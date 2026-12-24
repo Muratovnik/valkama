@@ -179,9 +179,9 @@ test('a folded rail beside a pair opens its spaces in a menu beside it and moves
   const railBefore = await rail.boundingBox()
   expect(railBefore?.width).toBe(64)
 
-  const show = rail.getByRole('button', { name: 'Show spaces', exact: true })
+  const show = rail.getByRole('button', { name: 'Spaces', exact: true })
   await show.press('Enter')
-  const menu = page.getByRole('menu', { name: 'Show spaces' })
+  const menu = page.getByRole('menu', { name: 'Spaces', exact: true })
   await expect(menu).toBeVisible()
   const entries = menu.getByRole('menuitem')
   await expect(entries).toHaveText(['Main', 'New space'])
@@ -225,7 +225,7 @@ test('a folded rail beside a pair opens its spaces in a menu beside it and moves
   expect(await kept()).toEqual(stored)
 })
 
-test('resizing a visible rail stops at the two panes without moving its handle away', async ({
+test('a visible rail follows its handle live, stops at the two panes and goes back on Escape', async ({
   page,
 }) => {
   await open(page, 1024)
@@ -258,17 +258,18 @@ test('resizing a visible rail stops at the two panes without moving its handle a
     })
   const width = () => navigation(page).evaluate((node) => node.getBoundingClientRect().width)
   expect(await center()).toBe(292)
-  expect(await width()).toBe(200)
+  await expect.poll(width).toBe(292)
   await page.mouse.up()
   expect(await width()).toBe(292)
   await page.mouse.move(292, y)
   await page.mouse.down()
   await page.mouse.move(235, y, { steps: 4 })
   expect(await center()).toBe(235)
-  expect(await width()).toBe(292)
+  await expect.poll(width).toBe(235)
   await page.keyboard.press('Escape')
   await page.mouse.up()
   expect(await center()).toBe(292)
+  expect(await width()).toBe(292)
   await both(page, 'side')
   await viewport(page, 1023)
   await both(page, 'top')

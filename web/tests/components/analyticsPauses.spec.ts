@@ -26,6 +26,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
 import { PAUSES, pausesAnswer, pausesOf, row } from '../fixtures/pauses.ts'
+import { WAIT_MARK } from '../fixtures/waits.ts'
 import { mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
 import { environments, PAUSES_NOW as NOW, pausesUsage as usage } from '../support/pausesPanel.ts'
 
@@ -145,7 +146,7 @@ describe('the pauses section', () => {
       'Person',
       'Wakes',
     ])
-    expect(page.find('.pauses-panel .work-dots').exists()).toBe(true)
+    expect(page.find('.pauses-panel .platform-state-wait').exists()).toBe(true)
     // The line the server's progress will take stands from the first moment, so it moves nothing.
     expect(page.get('.pauses-panel [data-part="wait-detail"]').text()).toBe('')
     reads.held[0]?.release(pausesAnswer(PAUSES))
@@ -173,7 +174,7 @@ describe('the pauses section', () => {
     expect(reads.held).toHaveLength(1)
     const panel = page.get('.pauses-panel .platform-state-panel')
     expect(panel.get('[data-part="wait-detail"]').text()).toBe('Runs read: 640 of 1,839.')
-    expect(page.findAll('.pauses-panel .work-dots')).toHaveLength(1)
+    expect(page.findAll(`.pauses-panel ${WAIT_MARK}`)).toHaveLength(1)
     expect(page.find('.pauses-panel [data-note]').exists()).toBe(false)
     reads.held[0]?.release(pausesAnswer(PAUSES))
     await flushPromises()
@@ -314,12 +315,12 @@ describe('the pauses section', () => {
     const page = await mountAnalytics({ routeState: { by: 'pauses' } }, 'ru')
     expect(environments(page)).toHaveLength(2)
     const missing = () => page.get('[data-note="missing-transcripts"]').text()
-    expect(missing()).toBe('Недоступны 2 переписки.')
+    expect(missing()).toBe('Недоступны 2 беседы.')
     await chooseWait(page, 'Разбудки')
     expect(environments(page)).toHaveLength(0)
-    expect(missing()).toBe('Недоступны 2 переписки.')
+    expect(missing()).toBe('Недоступны 2 беседы.')
     expect(page.get('[data-note="no-requests"]').text()).toBe(
-      'В прочитанных переписках нет подходящих запросов.',
+      'В прочитанных беседах нет подходящих запросов.',
     )
   })
 })

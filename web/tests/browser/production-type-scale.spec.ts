@@ -77,7 +77,11 @@ const texts = (page: Page) =>
 /** The innermost rows of the lists and tables on the page, by what they are and how tall. */
 const rows = (page: Page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll('li:not(:has(li)), tr, [role="option"], [role="menuitem"]')]
+    [
+      ...document.querySelectorAll(
+        'li:not(:has(li)), tr, [role="option"], [role="menuitem"], [data-nav-conversation], [data-nav-space]',
+      ),
+    ]
       .filter((row) => row.checkVisibility() && row.getBoundingClientRect().height > 1)
       .map((row) => ({
         height: row.getBoundingClientRect().height,
@@ -121,14 +125,15 @@ async function expectName(page: Page, name: string | RegExp, tabbed = false) {
 const id = (tail: number) => `00000000-0000-4000-8000-${String(tail).padStart(12, '0')}`
 
 for (const viewport of [
-  { width: 1440, height: 900 },
-  { width: 390, height: 844 },
+  { width: 1440, height: 900, listed: 1 },
+  // A phone shows the question alone, its list a press away.
+  { width: 390, height: 844, listed: 0 },
 ])
   test.describe(`at ${viewport.width}`, () => {
     test.beforeEach(async ({ page }) => {
       await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
       await page.emulateMedia({ reducedMotion: 'reduce' })
-      await page.setViewportSize(viewport)
+      await page.setViewportSize({ width: viewport.width, height: viewport.height })
     })
 
     test('the board and the list', async ({ page }, info) => {
@@ -143,7 +148,7 @@ for (const viewport of [
 
     test('the card, its chain and its history', async ({ page }, info) => {
       await installBackend(page)
-      await serveChain(page, largeChainHere)
+      await serveChain(page, largeChainHere())
       // Code in a line and a table in a text, the two that made a row a pixel or half of one off.
       await page.route('**/api/modules/planning/work-item?*', (route) =>
         route.fulfill({
@@ -173,7 +178,7 @@ for (const viewport of [
       await page.keyboard.press('Escape')
       const section = await firstOnShow(await openRequests(page))
       await expect(section.locator('.request-title')).toBeVisible()
-      await expectScale(page, info, 'the questions', 1)
+      await expectScale(page, info, 'the questions', viewport.listed)
       await expectName(page, /^Как/u)
     })
 
@@ -214,7 +219,7 @@ for (const viewport of [
     })
   })
 
-test('the queue and the spaces of the rail', async ({ page }, info) => {
+test('the conversations and the spaces of the left panel', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page)
   const streams = await installLiveStreams(page)
@@ -236,6 +241,7 @@ test('the queue and the spaces of the rail', async ({ page }, info) => {
       ),
     ]),
   )
-  await expect(page.locator('.nav-work-list .nav-row')).toHaveCount(3)
-  await expectScale(page, info, 'the rail', 3)
+  await expect(page.locator('[data-nav-conversation]')).toHaveCount(3)
+  await expect(page.locator('[data-nav-space]')).toHaveCount(1)
+  await expectScale(page, info, 'the left panel', 4)
 })

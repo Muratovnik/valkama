@@ -335,9 +335,10 @@
   }
 }
 
-/* A kind is what an item is, not how it stands, so it has no tone: its glyph and its
-   word take the kind's own colour, and nothing around them does. */
-.facet-mark[data-kind] :is(.facet-glyph, .facet-word) {
+/* A kind is what an item is, not how it stands, so it has no tone: its glyph takes the
+   kind's own colour, and nothing around it does. Its word says the same in words, in the ink
+   of the line it stands in: a coloured «Task» over a card read as a link. */
+.facet-mark[data-kind] .facet-glyph {
   color: var(--color-kind-ink);
 }
 

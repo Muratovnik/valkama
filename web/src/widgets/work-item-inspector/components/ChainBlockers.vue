@@ -8,12 +8,13 @@ import type { Block } from '@/widgets/work-item-inspector/utils/chainWaits.ts'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
-import { holderName } from '@/shared/lib/actor.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ chain: WorkItemChain }>()
 const emit = defineEmits<{ open: [reference: string] }>()
 const { t } = useI18n()
+const { holderName } = useSessionNames()
 
 /** The first step that waits, in the server's work order. */
 const nextWait = computed(() => chainWaits(props.chain).at(0) ?? null)
@@ -28,10 +29,10 @@ function holder(block: Block) {
 
 <template>
   <div
-    v-if="nextWait || chain.recent.created || chain.recent.closed"
+    v-if="nextWait"
     class="chain-blockers"
   >
-    <div v-if="nextWait">
+    <div>
       {{ t('workItem.chain.blockers.first') }}
       <VButton
         variant="ghost"
@@ -41,10 +42,7 @@ function holder(block: Block) {
       >
       · <span v-work-item-title="nextWait.item.title" />
     </div>
-    <ul
-      v-if="nextWait"
-      class="chain-blockers-list"
-    >
+    <ul class="chain-blockers-list">
       <li
         v-for="block in nextWait.blockers"
         :key="block.reference"
@@ -65,12 +63,6 @@ function holder(block: Block) {
         {{ t(`workItem.withheld.${reason}`) }}
       </li>
     </ul>
-    <p
-      v-if="chain.recent.created || chain.recent.closed"
-      class="chain-change"
-    >
-      {{ t('workItem.chain.blockers.change', chain.recent) }}
-    </p>
   </div>
 </template>
 
@@ -85,10 +77,5 @@ function holder(block: Block) {
 .chain-blockers-list {
   padding-inline-start: var(--space-4);
   margin: 0;
-}
-
-.chain-change {
-  margin: 0;
-  color: var(--color-text-muted);
 }
 </style>

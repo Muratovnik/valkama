@@ -43,12 +43,14 @@ test('the field is one Tab stop and the arrows walk it with the camera', async (
   // One stop, on the node the camera stands on: the chain's root.
   await expect(page.locator('.graph-flow .flow-node-card[tabindex="0"]')).toHaveCount(1)
   await expect(page.locator('.graph-flow .flow-node-card[tabindex="-1"]')).toHaveCount(drawn - 1)
-  // From the chip, Tab passes the closed switch and lands on the field's stop.
+  // From the chip, Tab passes the closed switch and the key's sign and lands on the field's stop.
   await page.locator('.graph-chip').focus()
   await page.keyboard.press('Tab')
   await expect(
     page.getByRole('switch', { name: 'Draw the closed members of the chain' }),
   ).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Marks on the graph' })).toBeFocused()
   await page.keyboard.press('Tab')
   expect(await focusedCard(page)).toEqual({ reference: 'MAIN-264', drawn: true })
   await page.keyboard.press('Tab')
@@ -105,17 +107,15 @@ async function reachLimit(page: Page, button: Locator) {
   await expect(button).toBeFocused()
 }
 
-test('zoom limits keep keyboard focus and the overview stops offering zoom at maximum', async ({
+test('zoom limits keep keyboard focus and the way to a readable card stands at both', async ({
   page,
 }) => {
   await openBroadField(page, 1280)
-  const hint = page.getByText(
-    'Fitting the whole graph shrinks card text. Zoom in to read titles.',
-    { exact: true },
-  )
-  await expect(hint).toBeVisible()
+  // The way to a card that reads stands beside the camera wherever the whole view is an overview.
+  const nearer = page.getByRole('button', { name: 'Reading zoom', exact: true })
+  await expect(nearer).toBeVisible()
   await reachLimit(page, page.getByRole('button', { name: 'Zoom in', exact: true }))
-  await expect(hint).toBeHidden()
+  await expect(nearer).toBeVisible()
   await reachLimit(page, zoomOutButton(page))
-  await expect(hint).toBeVisible()
+  await expect(nearer).toBeVisible()
 })

@@ -68,7 +68,7 @@ for (const [mode, state, width, hasTouch] of [
   ['grouped', { group: 'goal' }, 320, true],
   ['grouped', { group: 'goal' }, 1280, true],
 ] as const) {
-  const required = ['Grouping', 'Sort: Queue order…', 'Saved views']
+  const required = ['Grouping', 'Sort: Queue order', 'Saved views']
   if (width <= 390) required.push('Create a task · N while a task has focus')
 
   test.describe(`${hasTouch ? 'touch' : 'mouse'} at ${width}px`, () => {

@@ -8,6 +8,8 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
+
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
 import { test } from './test.ts'
 
@@ -26,7 +28,7 @@ async function watchAnswers(card: Locator) {
   return () => seen.jsonValue()
 }
 
-for (const purpose of ['goal', 'review', 'task'] as const) {
+for (const purpose of ['goal', 'task'] as const) {
   test(`the answers of a ${purpose} stand where they first appear, however late its card comes`, async ({
     page,
   }) => {
@@ -80,10 +82,19 @@ for (const purpose of ['goal', 'review', 'task'] as const) {
   })
 }
 
-/** An acceptance on show, with the reads of its card answered as `answer` says at the time. */
+/**
+ * A review whose files were marked read before its commits changed: the one question that reads
+ * its card again with the list. The reads are answered as `answer` says at the time.
+ */
 async function openReview(page: Page, answer: () => 'fail' | 'hold' | 'serve') {
   let reads = 0
-  const { section } = await openKinds(page, [ofPurpose('review')], 1280, {
+  const review = ofPurpose('review')
+  const { resource_id: space } = planningSpaceEntity(review.target.space_ref)
+  await page.addInitScript(([key, mark]) => localStorage.setItem(key, mark), [
+    `valkama:review:1:${JSON.stringify([space, review.request.work_item_id])}`,
+    JSON.stringify({ commits: ['["demo","an earlier commit"]'], complete: [], files: [] }),
+  ] as const)
+  const { section } = await openKinds(page, [review], 1280, {
     nativeClock: true,
     press: async (rail) => {
       await page.route('**/api/modules/planning/work-item?*', async (route) => {
@@ -99,6 +110,7 @@ async function openReview(page: Page, answer: () => 'fail' | 'hold' | 'serve') {
   return {
     foot: card.locator('.request-foot'),
     subject: card.locator('[data-kind-subject]'),
+    warning: card.locator('[data-review-warning="changed"]'),
     /** The list is read again, as when the window comes back to the front, and the card with it. */
     again: async () => {
       const before = reads
@@ -108,11 +120,11 @@ async function openReview(page: Page, answer: () => 'fail' | 'hold' | 'serve') {
   }
 }
 
-test('an acceptance whose card could not be read keeps its answers while it is read again', async ({
+test('a review whose card could not be read keeps its answers while it is read again', async ({
   page,
 }) => {
   let how: 'fail' | 'hold' | 'serve' = 'fail'
-  const { again, foot, subject } = await openReview(page, () => how)
+  const { again, foot, subject, warning } = await openReview(page, () => how)
   await expect(foot).toBeVisible()
   await expect(subject.getByRole('status')).toBeVisible()
   const unread = 'The card could not be read.'
@@ -123,22 +135,44 @@ test('an acceptance whose card could not be read keeps its answers while it is r
   await expect(subject.getByRole('status')).toHaveText(unread)
   how = 'serve'
   await again()
-  await expect(subject.locator('[data-kind-part]').first()).toBeVisible()
-  await expect(subject.getByRole('status')).toHaveCount(0)
+  await expect(warning).toBeVisible()
+  await expect(subject.getByText(unread)).toHaveCount(0)
   await expect(foot).toBeVisible()
 })
 
 test('a card already read outlives a later read that fails', async ({ page }) => {
   let how: 'fail' | 'serve' = 'serve'
-  const { again, foot, subject } = await openReview(page, () => how)
-  const outcome = subject.locator('[data-kind-part="outcome"]')
-  await expect(outcome).toBeVisible()
+  const { again, foot, subject, warning } = await openReview(page, () => how)
+  await expect(warning).toBeVisible()
   const top = () => foot.evaluate((node) => Math.round(node.getBoundingClientRect().top))
   const before = await top()
   how = 'fail'
   await again()
   await again()
-  await expect(outcome).toBeVisible()
-  await expect(subject.getByRole('status')).toHaveCount(0)
+  await expect(warning).toBeVisible()
+  await expect(subject.getByText('The card could not be read.')).toHaveCount(0)
   expect(await top()).toBe(before)
+})
+
+test('the answers of a review wait for no card, which it does not read', async ({ page }) => {
+  const reads: string[] = []
+  const { section } = await openKinds(page, [ofPurpose('review')], 1280, {
+    nativeClock: true,
+    press: async (rail) => {
+      await page.route('**/api/modules/planning/work-item?*', (route) => {
+        reads.push(route.request().url())
+        return route.fallback()
+      })
+      await rail.click()
+    },
+  })
+  const card = section.locator('.request-card')
+  await expect(card.locator('.request-prompt')).toHaveText('The review question')
+  await expect(card.locator('.request-foot')).toBeVisible()
+  // The list is read again as the window comes back to the front, and still no card with it.
+  const again = page.waitForResponse('**/api/modules/planning/requests?**')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await again
+  await expect(card.locator('.request-foot')).toBeVisible()
+  expect(reads).toEqual([])
 })

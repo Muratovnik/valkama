@@ -281,7 +281,12 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
           >
             <slot name="title">{{ title }}</slot>
           </h2>
-          <slot name="title-actions" />
+          <div
+            v-if="$slots['title-actions']"
+            class="drawer-frame-title-actions"
+          >
+            <slot name="title-actions" />
+          </div>
         </div>
         <div
           v-if="$slots.facts"
@@ -334,6 +339,9 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 /* The drawer is resizable and its width is the workspace's, not the
    viewport's, so what it holds lays itself out against the drawer. */
 .drawer-frame {
+  /* Its end is nearer than a page's: a drawer is narrow, and its bar holds the way out. */
+  --space-drawer-end: max(var(--space-5), calc((100cqi - var(--size-reading-column)) / 2));
+
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
   min-height: 100%;
@@ -355,7 +363,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   gap: var(--space-2);
   align-items: center;
   height: calc(var(--size-control-target) + 2 * var(--space-1));
-  padding-inline: var(--size-page-inset) var(--space-5);
+  padding-inline: var(--space-reading-start) var(--space-drawer-end);
 }
 
 .drawer-frame-identity {
@@ -476,8 +484,9 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 .drawer-frame-notices {
   display: flex;
   flex-wrap: wrap;
+  grid-row: 2;
   gap: var(--space-2);
-  padding: var(--space-1) var(--space-5) var(--space-3) var(--size-page-inset);
+  padding: var(--space-1) var(--space-drawer-end) var(--space-3) var(--space-reading-start);
 }
 
 /* The scrollbar is paid for out of the end inset, so the scroller's content ends
@@ -498,6 +507,10 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   --space-dialog-inset: var(--size-page-inset);
 
   position: relative;
+
+  /* Named, not placed by order: with no notice to stand in the second row, the body took that
+     row, as tall as its content, and a short section scrolled inside half an empty card. */
+  grid-row: 3;
   min-height: 0;
   overflow-y: auto;
   outline: none;
@@ -513,7 +526,7 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 .drawer-frame-lead,
 .drawer-frame-tabs,
 .drawer-frame-content {
-  padding-inline: var(--size-page-inset) calc(var(--space-5) - var(--size-scrollbar));
+  padding-inline: var(--space-reading-start) calc(var(--space-drawer-end) - var(--size-scrollbar));
 }
 
 .drawer-frame-lead {
@@ -534,6 +547,15 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
   font: var(--font-title);
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
+}
+
+/* A button here stands over the ones of the sections under it and under the bar's, so it is as
+   wide as they are; the title's first line keeps its place, whatever the button's height. */
+.drawer-frame-title-actions {
+  display: flex;
+  flex: none;
+  margin-block: calc(0.5lh - var(--size-control-height) / 2);
+  font: var(--font-title);
 }
 
 .drawer-frame-facts {

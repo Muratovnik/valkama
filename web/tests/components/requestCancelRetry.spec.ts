@@ -87,9 +87,9 @@ function ofKind(kind: 'cancel' | 'goal' | 'return'): InputRequestEntry {
  * and the option it sends.
  */
 const KINDS = [
-  { kind: 'goal', first: 'Don’t do…', word: 'Don’t do', option: 'drop' },
-  { kind: 'return', first: 'Don’t do…', word: 'Don’t do', option: 'drop' },
-  { kind: 'cancel', first: 'Approve: cancel…', word: 'Cancel', option: 'cancel' },
+  { kind: 'goal', first: 'Don’t do', word: 'Don’t do', option: 'drop' },
+  { kind: 'return', first: 'Don’t do', word: 'Don’t do', option: 'drop' },
+  { kind: 'cancel', first: 'Approve: cancel', word: 'Cancel', option: 'cancel' },
 ] as const
 
 const answered = (entry: InputRequestEntry, answers: Request['answers']) => ({
@@ -222,7 +222,7 @@ it('counts outside cards once across links even when no other open work closes',
     }),
   )
   const wrapper = await list(entry)
-  await press(wrapper, 'Approve: cancel…')
+  await press(wrapper, 'Approve: cancel')
   await press(wrapper, 'Cancel')
   expect(wrapper.get('[data-cancel-list] [role="alert"]').text()).toBe(
     'No other open work will be cancelled.',
@@ -237,7 +237,7 @@ it('counts outside cards once across links even when no other open work closes',
     result: requestList([next]),
     waiting: new Set([requestIdentity(next)]),
   })
-  await press(wrapper, 'Don’t do…')
+  await press(wrapper, 'Don’t do')
   expect(wrapper.get('.request-asked').text()).toBe(
     'Confirm “Don’t do”: the goal and the open work under it are cancelled.',
   )

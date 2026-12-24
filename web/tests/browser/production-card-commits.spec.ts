@@ -14,7 +14,7 @@ import { test } from './test.ts'
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 
 /**
- * A card's commits in «Связи»: each by its repository and its hash, with its project's name,
+ * A card's commits in «Связи»: each by its subject over its repository and its hash,
  * the one attached by hand marked as such, and each opening what git says of it through
  * `GET /api/commit`, asked by the repository and the hash.
  */
@@ -51,9 +51,7 @@ const COMMITS = [
 ]
 
 for (const width of [1280, 390]) {
-  test(`a card's commits stand in Relations with their projects at ${width}px`, async ({
-    page,
-  }) => {
+  test(`a card's commits stand in Relations by their subjects at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1000 })
     await installBackend(page, { card: (read) => ({ ...read, commits: COMMITS }) })
     const asked: URLSearchParams[] = []
@@ -77,17 +75,16 @@ for (const width of [1280, 390]) {
 
     const rows = drawer.locator('[data-commit]')
     await expect(rows).toHaveCount(3)
-    await expect(rows.locator('.commit-name')).toHaveText([
+    await expect(rows.getByRole('button')).toHaveText(COMMITS.map(({ subject }) => subject))
+    for (const [at, pair] of [
       'alpha · a3cc0de4',
       'alpha-runtime · 5d1e0b97',
       'beta · 39014906',
-    ])
-    await expect(rows.locator('.commit-project')).toHaveText(['Alpha', 'Alpha Runtime', 'Beta'])
+    ].entries())
+      await expect(rows.nth(at)).toContainText(pair)
     // Only the commit attached by hand says how it came.
-    await expect(rows.locator('.commit-manual')).toHaveCount(1)
-    await expect(drawer.locator('[data-commit="39014906c1d2e3f4a5b6"] .commit-manual')).toHaveText(
-      'attached by hand',
-    )
+    await expect(rows.getByText('attached by hand')).toHaveCount(1)
+    await expect(rows.nth(2)).toContainText('attached by hand')
 
     // Nothing in a row runs past the drawer's edge, the longest name and subject included.
     const edge = await drawer.evaluate((node) => node.getBoundingClientRect().right)
@@ -106,10 +103,10 @@ for (const width of [1280, 390]) {
       words.selectNodeContents(button)
       return words.getBoundingClientRect().left
     })
-    const subjectEdge = await first
-      .getByText('build(web): rebuild the bundled UI')
-      .evaluate((subject) => subject.getBoundingClientRect().left)
-    expect(Math.abs(wordEdge - subjectEdge)).toBeLessThanOrEqual(1)
+    const pairEdge = await first
+      .getByText('alpha · a3cc0de4')
+      .evaluate((pair) => pair.getBoundingClientRect().left)
+    expect(Math.abs(wordEdge - pairEdge)).toBeLessThanOrEqual(1)
     await first.getByRole('button').click()
     const dialog = page.getByRole('dialog', { name: COMMITS[0].subject })
     const patch = dialog.getByRole('region', { name: 'src/sample.ts' })

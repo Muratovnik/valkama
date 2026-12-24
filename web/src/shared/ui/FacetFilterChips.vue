@@ -193,9 +193,9 @@ defineExpose({ focusLast })
           v-if="chip.operator"
           v-tooltip.name="chip.operator.name"
           class="filter-chip-operator"
-          indicator="content"
           :pressed="chip.operator.pressed"
           :aria-label="chip.operator.name"
+          plain
           @toggle="emit('negate', chip.key)"
         >
           <span class="filter-chip-sign">{{ chip.sign }}</span>
@@ -266,6 +266,7 @@ defineExpose({ focusLast })
   --space-facet-ring-room: calc(var(--size-focus-ring) + var(--space-half));
   --size-facet-row: calc(var(--reach-target) + var(--space-1));
 
+  position: relative;
   max-block-size: calc(
     clamp(
         var(--size-facet-row),

@@ -15,6 +15,7 @@ import type { Page } from '@playwright/test'
 import { installBackend } from './backend.ts'
 import { BACKLOG, boardSpace, LONG_GOAL } from './boardFixtures.ts'
 import { openBoard, routeState, shot, tiles } from './boardPage.ts'
+import { expectFilters, openPanel, resetFilters } from './filterPage.ts'
 import { brief, serveSpace, stateOf } from './longSpace.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import {
@@ -242,12 +243,12 @@ for (const width of [1280, 390]) {
 
     await filterBy(page, 'Waiting for my answer')
     expect(await drawn(page)).toEqual(['MAIN-442'])
-    await page.getByRole('button', { name: 'Reset', exact: true }).first().click()
+    await resetFilters(page).click()
 
     await filterBy(page, 'Beta Project', 'Project')
     expect(await drawn(page)).toEqual(['MAIN-442'])
     expect(routeState(page).proj).toBe(BETA)
-    await page.getByRole('button', { name: 'Reset', exact: true }).first().click()
+    await resetFilters(page).click()
 
     await filterBy(page, 'MAIN-440 · A stage of the goal', 'Goal or stage')
     // The matching stage stands above the columns, its work inside them.
@@ -255,17 +256,25 @@ for (const width of [1280, 390]) {
     await expect(page.locator('.board-match[data-reference="MAIN-440"]')).toBeVisible()
     await expect(page.locator('.work-item-board [data-reference="MAIN-441"]')).toBeVisible()
     await page.screenshot(shot(info, `filter-goal-${width}.png`))
-    await page.getByRole('button', { name: 'Reset', exact: true }).first().click()
+    await resetFilters(page).click()
 
     await filterBy(page, 'From another space')
     expect(await drawn(page)).toEqual(['ALPHA-443'])
-    // «≠» on its chip keeps every card of another space out instead.
-    await page.getByRole('button', { name: 'Is not: From another space' }).click()
-    expect(await drawn(page)).not.toContain('ALPHA-443')
+    // Shut out in the panel, it keeps every card of another space out instead.
+    const panel = await openPanel(page)
+    const elsewhere = panel.getByRole('button', { name: /^From another space(?:, excluded)?$/u })
+    await expect(elsewhere).toHaveAttribute('aria-pressed', 'true')
+    await elsewhere.click()
+    await expect(elsewhere).toHaveAccessibleName('From another space, excluded')
+    await panel.getByRole('button', { name: 'Apply', exact: true }).click()
+    await expect(page.locator('[data-reference="ALPHA-443"]')).toHaveCount(0)
     expect(routeState(page).elsewhere).toBe('%-other')
     await page.reload()
+    await expectFilters(page, 1)
+    expect(await drawn(page)).toContain('MAIN-442')
     expect(await drawn(page)).not.toContain('ALPHA-443')
-    await expect(page.getByText('Not from another space')).toBeVisible()
+    await openPanel(page)
+    await expect(elsewhere).toHaveAccessibleName('From another space, excluded')
   })
 }
 
@@ -302,13 +311,13 @@ for (const width of [1280, 1024, 390]) {
     await page.getByRole('option', { name: 'Newest first', exact: true }).click()
     await page.keyboard.press('Escape')
     await expect(sorting).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Sort: Created…', exact: true })).toBeFocused()
+    await expect(page.getByRole('button', { name: 'Sort: Created', exact: true })).toBeFocused()
     expect(routeState(page)).toMatchObject({ view: 'list', sort: 'created', desc: true })
     const first = page.locator('tbody .list-open').first()
     await expect(first).toHaveText('MAIN-442')
     await page.reload()
     await expect(first).toHaveText('MAIN-442')
-    await expect(page.getByRole('button', { name: 'Sort: Created…', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Sort: Created', exact: true })).toBeVisible()
     await expectNoSilentClipping(page, 'the Work header', '.workspace-head')
   })
 }
@@ -348,7 +357,7 @@ test('sorting changes order within a group and filtering changes its members', a
   await direction.click()
   await page.getByRole('option', { name: 'Lowest first' }).click()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: 'Sort: Priority…', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Sort: Priority', exact: true })).toBeFocused()
   await expect.poll(() => tiles(project)).toEqual(['MAIN-110', 'MAIN-111'])
   await expect(board.locator('li[data-reference]')).toHaveCount(3)
   await page.getByRole('combobox', { name: WORDS.en.filter }).fill('Release')

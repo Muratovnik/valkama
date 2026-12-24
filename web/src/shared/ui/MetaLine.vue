@@ -18,22 +18,12 @@
  * basis, so a name shorter than 14ch still shares the line with a time beside it that fits,
  * and the room the name leaves goes before the time, so the time ends a line it shares.
  *
- * The session an agent wrote from follows its name as every surface prints a session
- * (`SessionStart`): its start, one token, the link to the whole id where the server knows it.
- * It is one of the name's words for the state below.
- *
- * The name and the start are one: a no-break space holds the start to the name's last word, and
- * the pair keeps the time's line only where it fits there whole, its whole width the basis the
- * line breaks on; otherwise the time takes a line of its own. On the name's 14ch the pair broke
- * between them beside the time, «worker-b» over «019a2b3c-4d5e», the start alone under the name. A
- * name too long for a line wraps by its own words, and the start ends its last line; where even
- * the name's last word and the start are wider than the head's column, beside three icons at
- * 320–370px or two beside a long name at 320px, the start stands on a line of its own under the
- * name, from its left edge, and the time under it.
- *
- * A head that says who in a phrase, «Answered by agent worker-b», passes `phrase`: the phrase is one
- * unit as the name and its start are, so the time keeps its line only beside the whole phrase.
- * On the name's 14ch the line broke inside it beside the time, «Answered by agent» over «worker-b».
+ * An agent is named by its conversation, as every surface names one (`SessionLink`): `who` is what
+ * it signed with, which stands where the conversation is not known or the line names a subagent.
+ * A conversation's name is a title of several words, so it keeps the time's line only where it
+ * fits there whole, its whole width the basis the line breaks on; otherwise the time takes a line
+ * of its own under it. On the name's 14ch a title stood a word to a line beside the time. A head
+ * that says who in a phrase, «Answered by agent worker-b», passes `phrase` for the same reason.
  *
  * `after` is a short state of the entry, «пока без ответа», said after the time, a dot between.
  * It comes after the time, so the time stands where it stands without it. It stays beside the
@@ -42,8 +32,8 @@
  * the line it kept the time's line and squeezed a long name onto one more line. No CSS asks
  * how many lines a name takes, so the line tries both places and keeps the one that costs the
  * name nothing, again whenever what the line says changes, whenever its width changes and when
- * a font face comes in. What it says includes the name, which arrives through the slot and no prop
- * names: a name renamed shorter on a read left the line's box as it was, and the mark stayed on
+ * a font face comes in. What it says includes the name, which can arrive after the line is drawn:
+ * a name that came shorter left the line's box as it was, and the mark stayed on
  * a line of its own beside room the date had for it. Only what it says: a reply's line renders
  * again with each key typed in its thread's draft, and placing it on every render laid the
  * drawer out twice per mark per key, 60 ms a key on a thread of 200 replies.
@@ -54,25 +44,25 @@ import { useResizeObserver } from '@vueuse/core'
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { useFontRevision } from '@/shared/lib/useFontRevision.ts'
-import LineEnd from '@/shared/ui/LineEnd.vue'
-import SessionCopy from '@/shared/ui/SessionCopy.vue'
-import SessionStart from '@/shared/ui/SessionStart.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 
 const props = defineProps<{
   when: string
+  who: string
   after?: string
-  authorLabel?: string
+  /** The conversation a confirmed call wrote it from. */
   identity?: TranscriptTarget | null
   phrase?: boolean
+  /** The session its signature names, where no call confirms it: the signature stays its name. */
   session?: string
 }>()
 
-/** The no-break space that holds the session to the name: a space in the template is dropped there. */
-const linked = computed(() => props.authorLabel === undefined)
-const copySession = computed(() =>
-  props.identity && props.authorLabel ? props.identity.session_id : props.session,
+const wrote = computed(
+  () => props.identity ?? (props.session ? { session_id: props.session } : null),
 )
-const apart = computed(() => (props.session ? '\u{A0}' : ''))
+const signed = computed(() =>
+  props.phrase || !props.identity || props.identity.agent_id ? props.who : undefined,
+)
 
 const line = useTemplateRef<HTMLElement>('line')
 /** The state starts a line of its own rather than follow the time. */
@@ -147,32 +137,17 @@ watch(
     :class="{ 'has-after': after }"
   >
     <span
-      class="meta-signature"
-      :class="{ 'is-unit': copySession || phrase }"
+      class="meta-who"
+      :class="{ 'is-unit': wrote || phrase }"
     >
-      <span class="meta-who">
-        <SessionStart
-          v-if="identity && authorLabel"
-          :session="identity.session_id"
-          :identity="identity"
-          :label="authorLabel"
-          hide-copy
-        />
-        <template v-else
-          ><slot />{{ apart
-          }}<SessionStart
-            v-if="session"
-            class="meta-session"
-            :session="session"
-            :linked="linked"
-            hide-copy
-        /></template>
-      </span>
-      <LineEnd
-        v-if="copySession"
-        class="meta-copy"
-        ><SessionCopy :session="copySession"
-      /></LineEnd>
+      <SessionLink
+        v-if="wrote"
+        :session="wrote.session_id"
+        :agent="wrote.agent_id"
+        :client="wrote.client"
+        :fallback="who"
+        :name="signed"
+      /><template v-else>{{ who }}</template>
     </span>
     <span class="meta-when">{{ when }}</span>
     <span
@@ -199,10 +174,8 @@ watch(
   }
 }
 
-.meta-signature {
-  display: flex;
+.meta-who {
   flex: 1 1 14ch;
-  align-items: first baseline;
   min-width: 0;
   max-width: max-content;
   margin-inline-end: auto;
@@ -211,10 +184,6 @@ watch(
   &.is-unit {
     flex-basis: auto;
   }
-}
-
-.meta-who {
-  min-width: 0;
 }
 
 .meta-when {

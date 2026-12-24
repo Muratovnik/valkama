@@ -17,7 +17,14 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { lane, openBoard, openList, serve } from './boardPage.ts'
-import { largeChainHere, serve as serveChain, showChain } from './chainFixtures.ts'
+import {
+  asGoal,
+  largeChainHere,
+  serve as serveChain,
+  showChain,
+  withDiscoveries,
+} from './chainFixtures.ts'
+import { expectFilters, openPanel } from './filterPage.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -95,7 +102,7 @@ test('a list row starts at its own top, with its labels as one line of words', a
     .locator('.chip-face')
     .evaluate((node) => getComputedStyle(node).backgroundColor)
   expect(face).not.toBe('rgba(0, 0, 0, 0)')
-  const line = await row.locator('.list-under .facet-marks').boundingBox()
+  const line = await row.locator('.list-facts .facet-marks').boundingBox()
   expect(line?.height).toBeLessThan(24)
   // It still filters, from the same 28px under the pointer.
   await chip.hover()
@@ -105,7 +112,7 @@ test('a list row starts at its own top, with its labels as one line of words', a
   expect(raised).not.toBe(face)
   await chip.click()
   await expect(page.locator('.drawer')).toHaveCount(0)
-  await expect(page.locator('.workspace-figures')).toContainText('Reset')
+  await expectFilters(page, 1)
 })
 
 test('a goal’s row is one calm line, its actions up under a pointer and from the keyboard', async ({
@@ -219,7 +226,7 @@ const grouping = (page: Page) => page.getByRole('button', { name: 'Grouping', ex
 const viewMenu = (page: Page) =>
   page.locator('.workspace-tools').getByRole('button', { name: VIEW })
 async function groupFromKeyboard(page: Page, choice: string) {
-  await viewMenu(page).focus()
+  await page.locator('.workspace-tools input[role="combobox"]').focus()
   await page.keyboard.press('Tab')
   await expect(page.getByRole('button', { name: 'Filters', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
@@ -231,7 +238,7 @@ async function groupFromKeyboard(page: Page, choice: string) {
   await expect(page.getByRole('menu')).toHaveCount(0)
 }
 
-test('the keyboard reaches every view control on the way from the search to the new task', async ({
+test('the keyboard reaches every view control on the way from the view to the new task', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -243,16 +250,16 @@ test('the keyboard reaches every view control on the way from the search to the 
   await expect(
     page.locator('.workspace-tools').getByRole('button', { name: GROUPING }),
   ).toHaveCount(0)
-  // A preset was a toggle of its own in the row. The filter's toggles, which do stand on the
-  // bar's line of state under it, are found pressed and not in production-filter.spec.ts.
+  // A preset was a toggle of its own in the row. The filter's toggles stand in its panel, found
+  // pressed and not in production-filter.spec.ts.
   await expect(page.locator('.workspace-tools button[aria-pressed]')).toHaveCount(0)
   // Every control of the row stands at one top and one height.
   expect(new Set(await allOneRow(page)).size).toBe(1)
 
-  // The search comes first, then the view.
-  await page.locator('.workspace-tools input[role="combobox"]').focus()
+  // The view comes first, then the search.
+  await viewMenu(page).focus()
   await page.keyboard.press('Tab')
-  await expect(viewMenu(page)).toBeFocused()
+  await expect(page.locator('.workspace-tools input[role="combobox"]')).toBeFocused()
 
   // A keyboard choice restores the grouping trigger. Tab continues in reading order.
   await groupFromKeyboard(page, 'By goal')
@@ -285,11 +292,11 @@ const barControls = (page: Page) =>
         }),
     )
 
-/** What marks a press beside the tones: drawn where a colour is not all that says so. */
+/** What marks a value beside its tones: an outline round it, a line through its words. */
 const pressMark = (chip: Locator) =>
   chip.evaluate((node) => {
-    const mark = getComputedStyle(node, '::after')
-    return mark.content === 'none' ? 'none' : mark.blockSize
+    const { outlineStyle, textDecorationLine } = getComputedStyle(node)
+    return { line: textDecorationLine, outline: outlineStyle }
   })
 
 for (const width of [1680, 1440, 1260, 1024, 996, 960, 900, 760, 700, 390]) {
@@ -311,32 +318,22 @@ for (const width of [1680, 1440, 1260, 1024, 996, 960, 900, 760, 700, 390]) {
   })
 }
 
-// What a pressed chip's press itself does: the operator on a filter chip, «=» to «≠».
-test('a press on a chip’s operator does not change its size, and is more than a tone', async ({
+test('a value chosen has an outline and one shut out a line through it, more than a tone', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page)
   await serve(page)
-  await openBoard(page, { labels: 'ui' })
-  const operator = page.locator('.workspace-chips .filter-chip-operator').first()
-  // The box round the sign, apart from the sign: «=» and «≠» are not one width, and
-  // what a press may not add is room of its own, as a check would.
-  const room = () =>
-    operator.evaluate((node) => {
-      const range = document.createRange()
-      range.selectNodeContents(node)
-      const box = node.getBoundingClientRect()
-      return { around: box.width - range.getBoundingClientRect().width, height: box.height }
-    })
-  const resting = await room()
-  await expect(operator).toHaveText('=')
-  expect(await pressMark(operator)).toBe('none')
-  await operator.click()
-  await expect(operator).toHaveAttribute('aria-pressed', 'true')
-  expect(await room()).toEqual(resting)
-  await expect(operator).toHaveText('≠')
-  expect(await pressMark(operator)).toBe('none')
+  await openBoard(page, {})
+  const panel = await openPanel(page)
+  const chip = panel.getByRole('button', { name: /^ui(?:, excluded)?$/u })
+  expect(await pressMark(chip)).toEqual({ line: 'none', outline: 'none' })
+  await chip.click()
+  await expect(chip).toHaveAttribute('aria-pressed', 'true')
+  expect(await pressMark(chip)).toEqual({ line: 'none', outline: 'solid' })
+  await chip.click()
+  await expect(chip).toHaveAccessibleName('ui, excluded')
+  expect(await pressMark(chip)).toEqual({ line: 'line-through', outline: 'solid' })
 })
 
 test('a window of 1024px keeps the view menu’s word on the row, at the field’s height', async ({
@@ -355,7 +352,7 @@ test('a window of 1024px keeps the view menu’s word on the row, at the field�
 
 test('a chain’s section reaches its list with no chart in the way', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await installBackend(page)
+  await installBackend(page, { card: asGoal })
   await serveChain(page, largeChainHere())
   await page.goto(
     serializePlatformRoute({
@@ -365,10 +362,9 @@ test('a chain’s section reaches its list with no chart in the way', async ({ p
     }),
   )
   await showChain(page)
-  const section = page.locator('.drawer section.chain')
-  await expect(section).toBeVisible()
-  // The blockers stand between the map and the list. The remaining figures, verdict,
-  // action and heading still fit in the compact gap without the chart.
+  const section = await withDiscoveries(page)
+  // Only the blockers stand between the map and the list, each part a gap from the next:
+  // the forecast and the chart follow the work itself.
   const mapEnd = await section
     .locator('.branch-map')
     .evaluate((map) => map.getBoundingClientRect().bottom)
@@ -381,19 +377,25 @@ test('a chain’s section reaches its list with no chart in the way', async ({ p
   })
   expect(bounds.top).toBeGreaterThanOrEqual(mapEnd)
   expect(bounds.bottom).toBeLessThanOrEqual(firstRow)
-  // A third grid item adds one row gap as well as the height of its panel.
   const gap = await section
-    .locator('.chain-summary')
-    .evaluate((summary) => Number.parseFloat(getComputedStyle(summary).rowGap))
-  expect(firstRow - mapEnd - bounds.height - gap).toBeLessThanOrEqual(144)
+    .locator('.chain-body')
+    .evaluate((body) => Number.parseFloat(getComputedStyle(body).rowGap))
+  const heading = await section
+    .locator('.chain-group-title')
+    .first()
+    .evaluate((title) => title.getBoundingClientRect().height)
+  expect(firstRow - mapEnd - bounds.height - 2 * gap - heading).toBeLessThanOrEqual(12)
+  expect(await topOf(section.locator('.chain-forecast'))).toBeGreaterThan(firstRow)
   await expect(section.locator('.chain-chart')).toHaveCount(0)
-  // The scope and the way to the graph ride one row, the tab's first, above the map.
-  const scope = await section.locator('.chain-scope').boundingBox()
+  // The way to the graph rides the heading's row; the scope stands under it, over the map.
+  const heads = section.getByRole('heading').first()
   const graph = await section.getByRole('button', { name: 'Show on graph' }).boundingBox()
-  const mapTop = await section
-    .locator('.branch-map')
-    .evaluate((map) => map.getBoundingClientRect().top)
-  expect(Math.abs((scope?.y ?? 0) - (graph?.y ?? Number.NaN))).toBeLessThanOrEqual(6)
+  const title = await heads.boundingBox()
+  const middle = (box: typeof title) => (box?.y ?? Number.NaN) + (box?.height ?? 0) / 2
+  expect(Math.abs(middle(graph) - middle(title))).toBeLessThanOrEqual(2)
+  const scope = await section.locator('.chain-scope').boundingBox()
+  expect(scope?.y ?? 0).toBeGreaterThanOrEqual((title?.y ?? 0) + (title?.height ?? 0))
+  const mapTop = await topOf(section.locator('.branch-map'))
   expect((scope?.y ?? 0) + (scope?.height ?? 0)).toBeLessThanOrEqual(mapTop)
   // One action away, and opened by the keyboard as by the pointer.
   const details = section.getByRole('button', { name: 'Chart and pace' })

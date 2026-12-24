@@ -110,16 +110,6 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const spending = useSpendingWords()
 
-const periodOptions = computed(() =>
-  PERIODS.map((value) => ({ value, label: t(`analytics.period.${value}`) })),
-)
-const barWords = computed(() => ({
-  from: t('analytics.period.from'),
-  label: t('analytics.period.label'),
-  reversed: t('analytics.period.reversed'),
-  to: t('analytics.period.to'),
-}))
-
 /** The filter on the shared field and chips (`useAnalyticsFilter`), which the bar places. */
 const filter = useAnalyticsFilter({
   scope: () => JSON.stringify(['analytics', props.scope, props.view.by]),
@@ -223,14 +213,13 @@ defineExpose({ scopeTarget: computed(() => bar.value?.scopeTarget ?? null) })
     :line-room="50"
     :order="ORDER"
     :period="view.period"
-    :periods="periodOptions"
+    :periods="PERIODS"
     :refused="filtersRefused"
     :spare="SPARE"
     :span-name="spanName"
     :to="view.to"
     :today="today"
     :under="filtered"
-    :words="barWords"
     :wrapped="wrapped"
     beside
     @days="(next) => emit('amend', next)"

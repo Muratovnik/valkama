@@ -12,6 +12,7 @@ import type { Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
 import { graphRoute } from './chainFixtures.ts'
+import { closeKey, openKey } from './graphKey.ts'
 import { overviewSpace } from './served/graphs.ts'
 import { spaceAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
@@ -168,9 +169,11 @@ test('a block carries the sign its card draws, the key names it, and its name an
   ).toEqual(['held', 'working'])
   await expect(signs.locator('.session-sign')).toHaveCount(2)
   // The key names both, as it does close up, so zooming past reading changes no word of it.
-  const keyed = page.locator('.graph-legend-on-field [data-sign]')
+  const key = await openKey(page)
+  const keyed = key.locator('[data-sign]')
   await expect(keyed).toHaveCount(2)
   await expect(keyed.filter({ visible: true })).toHaveCount(2)
+  await closeKey(page)
   const working = page.locator('.flow-node-card').filter({ hasText: LONGEST[0] })
   await expect(working).toHaveAccessibleName(/ · working$/u)
   await expect(working).toHaveAttribute('data-tooltip', /working/u)

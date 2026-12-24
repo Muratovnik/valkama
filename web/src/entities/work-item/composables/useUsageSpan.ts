@@ -2,7 +2,10 @@ import { useI18n } from 'vue-i18n'
 
 import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 
-/** Card, list and Volumes compare measured durations before shortening them. */
+/**
+ * How the card, the list and Volumes write a measured duration: in one form everywhere, two units,
+ * whatever stands beside it. What the two units leave out is a hint's to say (`preciseSpan`).
+ */
 export function useUsageSpan() {
   const { n, t } = useI18n()
   const span = (seconds: number) => spanWords(seconds * 1000, spanWordsOf(t))
@@ -18,9 +21,5 @@ export function useUsageSpan() {
     return parts.join('\u{A0}')
   }
 
-  /** A missing value does not compete with a short, measured interval. */
-  const needsPrecision = (first: number, second: number) =>
-    first > 0 && second > 0 && first !== second && span(first) === span(second)
-
-  return { span, preciseSpan, needsPrecision }
+  return { span, preciseSpan }
 }

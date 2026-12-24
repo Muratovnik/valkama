@@ -1,26 +1,28 @@
 <script setup lang="ts">
-import { computed, useTemplateRef } from 'vue'
+/**
+ * The Work filter's panel: the period, the quick filters and every facet as one kind of chips.
+ *
+ * It holds a draft, so a run of presses writes the address once, on Apply. What is chosen is said
+ * by the chips themselves: a list of the chosen over them said it twice, and pushed every chip
+ * down as the first one was pressed.
+ */
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import PlanningClosedDays from '@/pages/planning/PlanningClosedDays.vue'
 import PlanningFilterGroup from '@/pages/planning/PlanningFilterGroup.vue'
 import PlanningPeriod from '@/pages/planning/PlanningPeriod.vue'
 
-import { filterIndicator } from '@/features/work-filter/filterOptions.ts'
 import { useWorkFilter } from '@/features/work-filter/useWorkFilter.ts'
 
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
+import { withoutTokens } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
-import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
-import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
 import FilterDrawer from '@/shared/ui/FilterDrawer.vue'
-import ToggleChip from '@/shared/ui/ToggleChip.vue'
-import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = defineProps<{
   categories: readonly NonNullable<WorkItemBrief['state']>['category'][]
-  held: number | null
   items: readonly WorkItemBrief[]
 }>()
 const emit = defineEmits<{ apply: []; cancel: [] }>()
@@ -31,18 +33,7 @@ const work = useWorkFilter({
   filter: draft,
   items: () => props.items,
   categories: () => props.categories,
-  held: () => props.held,
 })
-const period = useTemplateRef<HTMLElement>('period')
-function focusPeriod() {
-  placeFocus(period.value?.querySelector('button'))
-}
-// Value chips keep the include/exclude control even when their group is collapsed.
-const valueChips = computed(() => work.chips.value.filter((chip) => chip.operator))
-const conditions = computed(() => work.source.conditions?.()?.rows)
-function pick(key: string, facet: string | null) {
-  work.pick(key, facet, draft.value.text)
-}
 const reversed = computed(
   () => draft.value.closed?.period === 'custom' && draft.value.closed.from > draft.value.closed.to,
 )
@@ -53,80 +44,58 @@ const stages = computed(
     ),
 )
 const containers = computed(() => work.source.values('goal').rows)
-const groups = computed(() =>
-  work.source.facets().flatMap(({ id, name }) => {
+/** The facets a reader looks a value up in by its name. */
+const NAMED = ['holder', 'labels', 'project'] as const
+const nameOf = (id: string) => {
+  const named = NAMED.find((facet) => facet === id)
+  return named && t(`workItem.filter.names.${named}`)
+}
+const quick = computed(() => ({
+  name: t('workItem.filter.quick'),
+  search: undefined,
+  /** A press takes a condition in and out, which its outline says. */
+  hint: undefined,
+  turn: (key: string) => work.turn(key, null),
+  values: () => ({ rows: work.source.conditions?.()?.rows ?? [] }),
+}))
+const groups = computed(() => [
+  quick.value,
+  ...work.source.facets().flatMap(({ id, name }) => {
+    const turned = { hint: work.turnHint, turn: (key: string) => work.turn(key, id) }
     if (id === 'goal')
-      return ['goal', 'stage'].map((kind) => ({
-        id,
+      return (['goal', 'stage'] as const).map((kind) => ({
         name: t(`workItem.kind.${kind}`),
-        searchable: true,
+        search: t(`workItem.filter.names.${kind}`),
+        ...turned,
         values: (): ReturnType<typeof work.source.values> => ({
           rows: containers.value.filter((row) => stages.value.has(row.key) === (kind === 'stage')),
         }),
       }))
-    return [
-      {
-        id,
-        name,
-        searchable: ['holder', 'labels', 'project'].includes(id),
-        values: () => work.source.values(id),
-      },
-    ]
+    return [{ name, search: nameOf(id), ...turned, values: () => work.source.values(id) }]
   }),
-)
+])
 </script>
 <template>
   <FilterDrawer
     v-model:open="open"
     :disabled="reversed"
+    :empty="!work.count.value"
     @apply="emit('apply')"
     @cancel="emit('cancel')"
+    @reset="draft = withoutTokens(draft)"
   >
-    <span
-      v-if="work.labelSummary.value"
-      class="label-summary"
-      >{{ work.labelSummary.value }}</span
-    >
-    <FacetFilterChips
-      class="draft-chips"
-      :aria-description="work.labelSummary.value"
-      :chips="valueChips"
-      :label="t('workItem.filter.tokens')"
-      bounded
-      @remove="work.remove"
-      @negate="work.negate"
-      @leave="focusPeriod"
-    />
-
-    <div
-      ref="period"
-      class="filter-line"
-    >
+    <div class="filter-line">
       <PlanningPeriod v-model:filter="draft" />
       <PlanningClosedDays v-model:filter="draft" />
     </div>
-    <div class="filter-line">
-      <ToggleChip
-        v-for="row in conditions"
-        :key="row.key"
-        :indicator="filterIndicator(row, 'bar')"
-        :aria-label="row.name ?? row.text"
-        :pressed="!!row.selected"
-        @toggle="pick(row.key, null)"
-        >{{ row.text }}</ToggleChip
-      >
-    </div>
-    <VDisclosure trailing
-      ><template #summary>{{ t('workItem.filter.help') }}</template>
-      <p class="filter-rules">{{ t('workItem.filter.rules') }}</p></VDisclosure
-    >
     <PlanningFilterGroup
       v-for="group in groups"
       :key="group.name"
       :name="group.name"
-      :searchable="group.searchable"
+      :press-hint="group.hint"
+      :search="group.search"
       :values="group.values"
-      @pick="pick($event, group.id)"
+      @pick="group.turn"
       @choose="work.choose"
     />
   </FilterDrawer>
@@ -137,19 +106,5 @@ const groups = computed(() =>
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
-}
-
-.label-summary {
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-}
-
-.draft-chips {
-  flex: none;
-}
-
-.filter-rules {
-  margin: 0;
-  color: var(--color-text-muted);
 }
 </style>

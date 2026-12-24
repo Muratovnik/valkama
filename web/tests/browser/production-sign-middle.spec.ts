@@ -1,7 +1,7 @@
 /**
  * Every surface but the card's head that stands a sign beside words, measured in the built app: a
  * tile, a list row, a graph node's head and its state, the hover card, a result of Ctrl K, a row
- * of the work going on now and a member of a chain. Each sign stands its middle on the middle of
+ * of a conversation and a member of a chain. Each sign stands its middle on the middle of
  * the capitals of the words on its line, within half a pixel, as the card's do
  * (`production-card-alignment.spec.ts`): these lines are a reference, a number or a word that
  * starts with a capital, and a sign on the middle of the lowercase letters stood a pixel and a
@@ -17,7 +17,7 @@ import { busyFrame } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { largeChainHere, serve as serveChain } from './chainFixtures.ts'
 import { settled } from './documentBeside.ts'
-import { installLiveStreams } from './liveWorkPage.ts'
+import { conversationList, conversationsButton, installLiveStreams } from './liveWorkPage.ts'
 import { spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { openReported, card as previewCard, reference as previewLink, rest } from './previewPage.ts'
 import {
@@ -37,12 +37,12 @@ const CARD = serializePlatformRoute({
   entity: planningWorkItemEntity(workItemRef),
 })
 
-/** The list of work going on now, on the rail or, on a phone, in the panel it opens. */
-async function openWorkList(page: Page, width: number) {
-  if (width >= 600) return page.locator('.nav-work-list')
-  await page.locator('.nav-work-rail').click()
+/** The conversations, in the left panel or, on a phone, over the page. */
+async function openConversations(page: Page, width: number) {
+  if (width >= 600) return conversationList(page)
+  await conversationsButton(page).click()
   await settled(page.getByRole('dialog'))
-  return page.locator('.side-panel-body')
+  return conversationList(page)
 }
 
 /** What Ctrl K finds: the marked item, with the marks a result row draws. */
@@ -99,7 +99,7 @@ for (const locale of ['ru', 'en'] as const) {
       expectOnTheMiddle(blockedBy, 1)
     })
 
-    test(`a tile draws its executor as the client and its session, on the middle of its words, ${at}`, async ({
+    test(`a tile draws its executor as the client and its session's sign, on the middle of its words, ${at}`, async ({
       page,
     }) => {
       await prepare(page, locale, width)
@@ -127,18 +127,16 @@ for (const locale of ['ru', 'en'] as const) {
       }
       await expect(holder(490).locator('svg.facet-glyph')).toHaveClass(/lucide-asterisk/u)
       await expect(holder(492).locator('svg.facet-glyph')).toHaveClass(/lucide-codex/u)
-      // The dots a wait draws, shown present in a drawer in production-card-surface.spec.ts.
-      await expect(page.locator('.work-item-tile .work-dots')).toHaveCount(0)
-      // The hover and a screen reader say who and what the session is doing.
+      // The hover and a screen reader say who and what the session is doing, and no id.
       await expect(holder(492).locator('.facet-word-hidden')).toHaveText(
         locale === 'ru'
-          ? 'Держит codex · 019a2b3c-4d5e — нет признаков работы'
-          : 'Held by codex · 019a2b3c-4d5e — no work detected',
+          ? 'Держит codex — нет признаков работы'
+          : 'Held by codex — no work detected',
       )
       await expect(holder(495).locator('.facet-word-hidden')).toHaveText(
         locale === 'ru'
-          ? 'Держит claude · 3c4d5e6f-7081 · по задаче нужно разрешение или ответ'
-          : 'Held by claude · 3c4d5e6f-7081 · permission or an answer requested on this card',
+          ? 'Держит claude · по задаче нужно разрешение или ответ'
+          : 'Held by claude · permission or an answer requested on this card',
       )
       // A claim no session proved, with no session at work on it, is no executor.
       await expect(holder(493)).toHaveCount(0)
@@ -167,7 +165,7 @@ for (const locale of ['ru', 'en'] as const) {
       })
       await page.goto(CARD)
       const activity = page.getByRole('button', {
-        name: locale === 'ru' ? /^Последнее событие/u : /^Last activity/u,
+        name: locale === 'ru' ? / · Последнее событие/u : / · Last activity/u,
       })
       await expect(activity).toBeVisible()
       await activity.hover()
@@ -282,7 +280,7 @@ for (const locale of ['ru', 'en'] as const) {
       expectOnTheMiddle(offsets, 3)
     })
 
-    test(`a row of the work going on now stands its sign on the middle of its title, ${at}`, async ({
+    test(`a conversation's row stands its sign on the middle of its name, ${at}`, async ({
       page,
     }) => {
       await prepare(page, locale, width)
@@ -291,12 +289,14 @@ for (const locale of ['ru', 'en'] as const) {
       await page.goto(serializePlatformRoute({ module_id: 'settings', scope: { kind: 'global' } }))
       await expect.poll(() => streams.open()).toHaveLength(1)
       await streams.live(busyFrame())
-      const list = await openWorkList(page, width)
-      const rows = list.locator('.nav-row').filter({ has: page.locator('.nav-row-sign') })
+      const list = await openConversations(page, width)
+      const rows = list
+        .locator('[data-nav-conversation]')
+        .filter({ has: page.locator('.session-sign') })
       await expect(rows.first()).toBeVisible()
-      const offsets = await signOffsets(rows, [['.nav-row-sign > *', '.nav-row-title']])
+      const offsets = await signOffsets(rows, [['.session-sign', 'button, a']])
       console.info(`nav ${at}`, JSON.stringify(offsets))
-      // Working, held and waiting, and the goal at work.
+      // What is at work: three tasks no session is behind and one conversation.
       expectOnTheMiddle(offsets, 4)
     })
 

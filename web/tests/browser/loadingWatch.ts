@@ -26,8 +26,8 @@ export interface LoadingWatch {
 /**
  * Runs in the page: from now on, note every stretch of time a loading block is seen.
  *
- * Seen means drawn: a busy panel whose dots or title the browser would paint, with no
- * `opacity: 0` and no `visibility: hidden` on them or above them. A panel kept in the
+ * Seen means drawn: a busy panel whose outline of what is coming the browser would paint,
+ * with no `opacity: 0` and no `visibility: hidden` on it or above it. A panel kept in the
  * tree while its picture waits is not seen, which is the point. The page is sampled on
  * every mutation and on every frame, so a block that lived for one frame is caught; the
  * clock is the page's own, so a span is what the operator saw and not what a round trip
@@ -53,9 +53,7 @@ function startWatch() {
       if (!watch.heights.includes(height)) watch.heights.push(height)
     }
     const seen = [
-      ...document.querySelectorAll(
-        '.platform-state-panel[aria-busy="true"] :is(.work-dots, .platform-state-title)',
-      ),
+      ...document.querySelectorAll('.platform-state-panel[aria-busy="true"] .wait-outline'),
     ].find((node) => drawn(node))
     const at = performance.now() - start
     if (seen === undefined) {

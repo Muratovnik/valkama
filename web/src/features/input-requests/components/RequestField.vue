@@ -22,8 +22,9 @@
  *
  * Every field with options has one comment, which opens from the end of the line naming it
  * and stands under the options. With nothing chosen its words are the answer, sent as the
- * person's own option; with something chosen they are a note on it (`checkAnswers`). A row of
- * its own for that option and a comment beside it were two places to write one thing in.
+ * person's own option; with something chosen they are a note on it (`checkAnswers`), and a radio,
+ * which a second press does not clear, is cleared from the line that says so. A button of its own
+ * for the person's answer and a comment beside it were two places to write one thing in.
  *
  * A field hanging from a review's point stands there before the point holds its option, read
  * only (`held`): a mark stands in each row where the radio or the tick will, the same size, and
@@ -56,6 +57,7 @@ import { TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import FieldError from '@/shared/ui/FieldError.vue'
 import LineEnd from '@/shared/ui/LineEnd.vue'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
+import RequiredMark from '@/shared/ui/RequiredMark.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 type EditorSuggest = InstanceType<typeof MarkdownEditor>['$props']['suggest']
@@ -98,22 +100,19 @@ const editor = ref<InstanceType<typeof MarkdownEditor> | null>(null)
 const isText = computed(() => props.field.type === 'text')
 const isMulti = computed(() => props.field.type === 'multi_choice')
 const isYesNo = computed(() => props.field.type === 'boolean')
-const label = computed(
-  () =>
-    `${props.field.label} · ${t(props.field.required ? 'requests.required' : 'requests.optional')}`,
-)
 /**
  * The label, and where the field hangs from a point, the one it wears while it waits: both stand
  * in one box, the other one hidden, so that the box keeps its height when they trade places.
  */
 const legends = computed(() => [
-  { key: 'plain', text: label.value, shown: !props.held },
+  { key: 'plain', text: props.field.label, shown: !props.held, required: props.field.required },
   ...(props.after
     ? [
         {
           key: 'held',
           text: t('requests.review.after', { field: props.field.label, verdict: props.after }),
           shown: props.held,
+          required: false,
         },
       ]
     : []),
@@ -178,15 +177,19 @@ const {
 )
 /** A field held for its verdict offers no comment, unless one was written there. */
 const noteAway = computed(() => props.held && !noteWritten.value)
-const answerAction = computed(() =>
-  t(chosenOption.value ? 'requests.clearAndAnswer' : 'requests.writeAnswer'),
+/** One field under one press: the comment on what is chosen, or the answer where nothing is. */
+const noteTitle = computed(() =>
+  t(chosenOption.value ? 'requests.comment' : 'requests.commentOrOwn'),
 )
-const answerRole = computed(() =>
-  t(chosenOption.value ? 'requests.asComment' : 'requests.asAnswer'),
+const noteName = computed(() =>
+  t(chosenOption.value ? 'requests.commentName' : 'requests.commentOrOwnName', {
+    field: props.field.label,
+  }),
 )
-const noteHint = computed(() => (chosenOption.value ? '' : t('requests.commentHint')))
-function writeAnswer() {
-  if (chosenOption.value) emit('edit', { value: null })
+const noteRole = computed(() => t(chosenOption.value ? 'requests.asComment' : 'requests.asAnswer'))
+const clearable = computed(() => Boolean(chosenOption.value) && !isMulti.value && !props.held)
+function clearChoice() {
+  emit('edit', { value: null })
   void focusNote()
 }
 defineExpose({ takeFocus })
@@ -197,7 +200,8 @@ defineExpose({ takeFocus })
     v-if="isText"
     ref="editor"
     v-model:preview="preview"
-    :label="label"
+    :label="field.label"
+    :required="field.required"
     :rows="2"
     :maxlength="TEXT_LIMITS.comment"
     :model-value="textValue"
@@ -229,17 +233,17 @@ defineExpose({ takeFocus })
             :key="legend.key"
             :class="{ 'is-away': !legend.shown }"
             :aria-hidden="legendHidden(legend)"
-            >{{ legend.text }}</span
-          >
+            >{{ legend.text }}<RequiredMark v-if="legend.required"
+          /></span>
         </span>
         <LineEnd>
           <RequestNoteToggle
             class="request-legend-note"
             :class="{ 'is-away': noteAway }"
             :disabled="disabled"
-            :name="t('requests.commentName', { field: field.label })"
+            :name="noteName"
             :open="noteOpen"
-            :title="t('requests.comment')"
+            :title="noteTitle"
             :written="noteWritten"
             @press="pressNote"
           />
@@ -297,31 +301,29 @@ defineExpose({ takeFocus })
       :id="errorId"
       >{{ error }}</FieldError
     >
-    <VButton
-      v-if="!held && (chosenOption || !noteOpen)"
-      class="write-answer"
-      variant="text"
-      size="compact"
-      :disabled="disabled"
-      flush
-      @click="writeAnswer"
-      >{{ answerAction }}</VButton
-    >
-    <span
+    <p
       v-if="noteOpen && !held"
       class="answer-role"
-      role="status"
-      >{{ answerRole }}</span
     >
+      <span role="status">{{ noteRole }}</span>
+      <VButton
+        v-if="clearable"
+        variant="text"
+        size="inline"
+        :disabled="disabled"
+        flush
+        @click="clearChoice"
+        >{{ t('requests.clearChoice') }}</VButton
+      >
+    </p>
     <RequestNote
       v-if="noteOpen"
       ref="noteEditor"
       v-model:preview="preview"
       :disabled="disabled || held"
-      :label="t('requests.commentName', { field: field.label })"
+      :label="noteName"
       :maxlength="TEXT_LIMITS.fieldNote"
       :model-value="comment"
-      :placeholder="noteHint"
       :rows="2"
       :suggest="suggest"
       @update:model-value="emit('edit', { comment: $event })"
@@ -337,13 +339,14 @@ defineExpose({ takeFocus })
   min-width: 0;
 }
 
-.write-answer {
-  justify-self: start;
-}
-
 .answer-role {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  align-items: baseline;
+  margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-name);
+  font: var(--font-detail);
 }
 
 .request-choices {

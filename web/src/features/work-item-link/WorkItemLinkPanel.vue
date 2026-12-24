@@ -163,6 +163,7 @@ const findVariant = computed(() => (missedIn.value ? 'secondary' : 'primary'))
     </DataEmptyState>
     <PlatformStatePanel
       v-else
+      outline="card"
       :state="uiLoading()"
     />
   </main>
@@ -176,9 +177,7 @@ const findVariant = computed(() => (missedIn.value ? 'secondary' : 'primary'))
   display: grid;
   gap: var(--space-4);
   align-content: start;
-  width: min(var(--size-module-column), 100%);
-  padding: var(--space-6) var(--size-page-gutter) var(--space-12);
-  margin: 0 auto;
+  padding: var(--space-6) var(--space-page-end) var(--space-12) var(--space-page-start);
   outline: none;
 }
 

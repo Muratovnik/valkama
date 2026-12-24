@@ -13,6 +13,7 @@ import type { Locator, Page, Route } from '@playwright/test'
 import { planningWorkItemRef } from '@/shared/api/platformPlanningRefs.ts'
 import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { WAIT_MARK } from '../fixtures/waits.ts'
 import { pageAt, record, serve, serveTask } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import type { BackendOptions } from './backend.ts'
@@ -194,7 +195,7 @@ test('a card opened over Settings before its code arrives waits in its frame the
 
   // The card's frame stands over Settings with its wait, and the address already names the card.
   const drawer = page.locator('.drawer')
-  await expect(drawer.locator('[aria-busy="true"]')).toContainText('Loading')
+  await expect(drawer.locator(WAIT_MARK)).toBeVisible()
   await expect(page.getByRole('heading', { name: workItem.title })).toHaveCount(0)
   expect(planningWorkItemRef(parsePlatformRoute(new URL(page.url())).entity)).toEqual(workItemRef)
   await expect(page.locator('.settings-page')).toBeAttached()
@@ -213,7 +214,7 @@ test('a card over Settings still waiting for its code closes from its tab and wi
   const drawer = page.locator('.drawer')
   for (const close of [() => cardTabClose(page).click(), () => page.keyboard.press('Escape')]) {
     await openFromFinder(page)
-    await expect(drawer.locator('[aria-busy="true"]')).toContainText('Loading')
+    await expect(drawer.locator(WAIT_MARK)).toBeVisible()
     await close()
     await expect(drawer).toHaveCount(0)
     await expect.poll(() => path(page)).toBe(SETTINGS)

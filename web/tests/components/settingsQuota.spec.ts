@@ -7,6 +7,8 @@ import SettingsQuota from '@/pages/settings/components/SettingsQuota.vue'
 
 import { messages } from '@/shared/i18n/index.ts'
 
+import { waitSeen } from '../fixtures/waits.ts'
+
 type Answer = { body: unknown; status?: number }
 
 function json({ body, status = 200 }: Answer) {
@@ -90,10 +92,10 @@ describe('SettingsQuota', () => {
       })
       const wrapper = await mountQuota('en', true)
       await vi.advanceTimersByTimeAsync(550)
-      expect(wrapper.get('[aria-busy="true"]').text()).toContain('Loading')
+      expect(waitSeen(wrapper)).toBe(true)
       answer(success ? { body: { poll: true } } : { body: {}, status: 503 })
       await flushPromises()
-      expect(wrapper.get('[aria-busy="true"]').text()).toContain('Loading')
+      expect(waitSeen(wrapper)).toBe(true)
       await vi.advanceTimersByTimeAsync(150)
       expect(wrapper.find('[aria-busy="true"]').exists()).toBe(false)
       const target = success

@@ -7,13 +7,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import InspectorExecution from '@/widgets/work-item-inspector/components/InspectorExecution.vue'
 import { useInspectorExecution } from '@/widgets/work-item-inspector/utils/useInspectorExecution.ts'
 
-import OpenAction from '@/features/session-open/OpenAction.vue'
-
 import { fetchExecutionHistory, stopLaunch } from '@/shared/api/executionApi.ts'
 import { validateHistory } from '@/shared/api/executionModel.ts'
 import { i18n, messages } from '@/shared/i18n/index.ts'
 import type { LaunchRefused, LaunchStopped } from '@/shared/types/launch.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 import { executionHistory } from '../browser/executionFixtures.ts'
@@ -43,7 +42,7 @@ function plugins() {
 
 describe('recorded executions', () => {
   it('filters execution records while retaining launch, stop, session and error behavior', async () => {
-    // Its session's button asks the server where it would open.
+    // Its session asks the server what it goes by.
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('{}', { status: 200 })),
@@ -65,9 +64,9 @@ describe('recorded executions', () => {
       .getComponent(VTextInput)
       .setValue(present(attempt.sessions[0], 'session').session_id)
     expect(wrapper.findAll('.attempt')).toHaveLength(1)
-    const action = wrapper.getComponent(OpenAction)
-    expect(action.props('session')).toBe(present(attempt.sessions[0], 'session').session_id)
-    expect(action.props('family')).toBe('claude')
+    expect(wrapper.getComponent(SessionLink).props('session')).toBe(
+      present(attempt.sessions[0], 'session').session_id,
+    )
     await wrapper.getComponent(VTextInput).setValue('absent')
     expect(wrapper.text()).toContain('No matching records')
     expect(
@@ -97,8 +96,8 @@ describe('recorded executions', () => {
     await wrapper.vm.$nextTick()
     expect(wrapper.text()).toContain('No matching records')
     await wrapper.setProps({ loading: true })
-    // A first read holds the records back behind a line whose word waits for the delay.
-    expect(wrapper.get('section.executions > p.quiet').text()).toBe('')
+    // A first read holds the records back behind an outline whose word waits for the delay.
+    expect(wrapper.get('section.executions > .wait-block').text()).toBe('')
     expect(wrapper.get('section.executions').attributes('aria-busy')).toBe('true')
     expect(wrapper.findAll('.attempt')).toHaveLength(0)
     await wrapper.setProps({ loading: false, error: 'Unavailable record', writable: false })

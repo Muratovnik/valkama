@@ -59,13 +59,6 @@ describe('a chain’s details', () => {
     const wrapper = details(SERIES, true)
     expect(wrapper.find('.chain-chart').exists()).toBe(true)
   })
-
-  it('folds nothing where one day is no history to draw', () => {
-    const wrapper = details(SERIES.slice(0, 1))
-    expect(wrapper.find('button').exists()).toBe(false)
-    expect(wrapper.find('.chain-chart').exists()).toBe(false)
-    expect(wrapper.get('.chain-pace').text()).toBe('Last 7 days: +4 added, −2 done')
-  })
 })
 
 /** A path's corners as shares of the drawing, across and down, a corner drawn twice once. */

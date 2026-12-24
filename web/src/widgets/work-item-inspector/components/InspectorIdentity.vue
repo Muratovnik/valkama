@@ -41,13 +41,14 @@ import { useWorkItemCopy } from '@/entities/work-item/composables/useWorkItemCop
 import type { WorkItem, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { sourceDocument } from '@/shared/lib/textReferences.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import type { PlanningSpaceEntityRef } from '@/shared/types/reference.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   /** Null when the record could not be read: the line holds the reference alone. */
-  item: WorkItem | null
+  item: WorkItem | WorkItemBrief | null
   reference: string
   resourceRef: PlanningSpaceEntityRef
   target?: PlanningTarget
@@ -55,12 +56,14 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{ 'extra-date': [text: string] }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 
 const documents = useDocumentLinks(() => ({ space: props.resourceRef.resource_id }))
 /** What the anchor does; none where `source` holds no path, which Relations shows as text. */
 const sourceLink = computed(() => {
-  const reference = sourceDocument(props.item?.source ?? '')
+  const { item } = props
+  const reference = sourceDocument((item && 'source' in item && item.source) || '')
   return reference && documents(reference)
 })
 /** Absent rather than false: a control that is not waiting makes no claim about it. */
@@ -111,14 +114,7 @@ const kindShown = computed(() => yielded.value < 2)
 const anchorShown = computed(() => yielded.value < 3)
 const noteWords = computed(() => yielded.value < 4)
 
-/** This year's dates without the year, as the board's own dates read. */
-const updated = computed(() => {
-  const value = props.item?.updated_at
-  if (!value) return ''
-  const date = new Date(value)
-  if (Number.isNaN(date.valueOf())) return value
-  return d(date, date.getFullYear() === new Date().getFullYear() ? 'day' : 'activity')
-})
+const updated = computed(() => moment(props.item?.updated_at))
 
 // Anything that can arrive after the line was fitted: a note, the anchor once its path
 // is read, the date and the kind once the item is.
@@ -152,23 +148,6 @@ useResizeObserver(line, () => void fit())
         :copy-reference="copyReference"
       />
     </span>
-    <span
-      v-if="timing && dateShown"
-      ref="dateLabel"
-      class="identity-fact identity-timing"
-    >
-      <WorkItemTiming
-        :timing="timing"
-        :updated-at="item?.updated_at"
-        standalone
-      />
-    </span>
-    <span
-      v-else-if="updated && dateShown"
-      ref="dateLabel"
-      class="identity-fact identity-updated trimmed-word"
-      >{{ t('workItem.head.updated', { date: updated }) }}</span
-    >
     <button
       v-if="sourceLink && anchorShown"
       v-tooltip.name="sourceLink.title"
@@ -188,6 +167,23 @@ useResizeObserver(line, () => void fit())
       :failed="copyFailed"
       :words="noteWords"
     />
+    <span
+      v-if="timing && dateShown"
+      ref="dateLabel"
+      class="identity-date"
+    >
+      <WorkItemTiming
+        :timing="timing"
+        :updated-at="item?.updated_at"
+        standalone
+      />
+    </span>
+    <span
+      v-else-if="updated && dateShown"
+      ref="dateLabel"
+      class="identity-date identity-updated trimmed-word"
+      >{{ t('workItem.head.updated', { date: updated }) }}</span
+    >
   </div>
 </template>
 
@@ -212,8 +208,10 @@ useResizeObserver(line, () => void fit())
   align-items: center;
 }
 
-.identity-updated {
-  display: block;
+/* When something last happened is read apart from what the item is: quiet, at the line's end. */
+.identity-date {
+  flex: none;
+  margin-inline-start: auto;
 }
 
 .identity-fact + .identity-fact::before {

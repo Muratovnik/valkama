@@ -16,7 +16,6 @@ const saved = {
   desc: true,
   query: workItemRef.reference,
 }
-const reset = (page: Page) => page.getByRole('button', { name: 'Reset restored view', exact: true })
 
 async function leaveBoard(page: Page) {
   await installBackend(page, { uiPrefs: { module_id: 'planning', scope: spaceScope } })
@@ -29,7 +28,7 @@ for (const [width, height] of [
   [390, 844],
   [1280, 720],
 ] as const) {
-  test(`ordinary entry restores the whole view and keyboard reset clears it at ${width}px`, async ({
+  test(`ordinary entry restores the whole view, and what is cleared there stays cleared, at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height })
@@ -37,19 +36,19 @@ for (const [width, height] of [
     await page.goto('/')
     await expect(field(page)).toHaveValue(saved.query)
     expect(routeState(page)).toEqual(saved)
-    await expect(reset(page)).toBeInViewport()
-    await reset(page).press('Enter')
+    await page.getByRole('button', { name: 'Clear the text' }).press('Enter')
     await expect(field(page)).toBeFocused()
     await expect(field(page)).toHaveValue('')
-    await expect.poll(() => routeState(page)).toEqual({})
+    const { query, ...layout } = saved
+    expect(query).not.toBe('')
+    await expect.poll(() => routeState(page)).toEqual(layout)
     await page.goto('/')
     await expect(field(page)).toHaveValue('')
-    await expect(reset(page)).toHaveCount(0)
-    expect(routeState(page)).toEqual({})
+    expect(routeState(page)).toEqual(layout)
   })
 }
 
-test('the ordinary space action resumes a board, but a named view, reload and a status open exactly their selection', async ({
+test('the ordinary space action resumes a board, but a named view, a reload and an address of a status open exactly their selection', async ({
   page,
 }) => {
   await leaveBoard(page)
@@ -71,17 +70,15 @@ test('the ordinary space action resumes a board, but a named view, reload and a 
     .filter({ has: page.locator('[data-part="open-space"]') })
     .filter({ hasText: spaceRef.space_key })
   await space.locator('[data-part="open-space"]').click()
-  await expect(reset(page)).toBeVisible()
+  await expect(field(page)).toHaveValue(saved.query)
   expect(routeState(page)).toEqual(saved)
   await choose(page, 'en', 'menuitemradio', 'Columns')
   await expect.poll(() => routeState(page)).toEqual(named)
   await expect(field(page)).toHaveValue('')
-  await expect(reset(page)).toHaveCount(0)
   await page.reload()
   await expect(field(page)).toHaveValue('')
   expect(routeState(page)).toEqual(named)
-  await page.goto('/modules/planning/global')
-  await space.locator('[data-number="triage"]').click()
+  await page.goto(firstSpace({ cat: 'triage' }))
   await expect(field(page)).toHaveValue('')
   expect(routeState(page)).toEqual({ cat: 'triage' })
 })

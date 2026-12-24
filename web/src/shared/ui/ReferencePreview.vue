@@ -51,6 +51,7 @@ import {
   shownHint,
   useHintKind,
 } from '@/shared/ui/hintManager.ts'
+import { standInFor } from '@/shared/ui/overlayStack.ts'
 import {
   onPreviewAnchorGone,
   previewAnchorOf,
@@ -158,7 +159,9 @@ function closed(anchor: HTMLElement | undefined) {
   pressing = false
   pinned = false
   giveFocusBack()
-  if (anchor?.isConnected && inCard(document.activeElement)) {
+  const held = document.activeElement
+  if (anchor?.isConnected && held instanceof HTMLElement && inCard(held)) {
+    standInFor(held, anchor)
     returning = true
     anchor.focus({ preventScroll: true })
     returning = false

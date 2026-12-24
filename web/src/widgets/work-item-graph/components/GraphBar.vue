@@ -5,44 +5,34 @@
  * The two filter buttons carry their own counts, so the choice states its
  * consequence rather than making the operator switch to find out. The frontier
  * count on the right is the one number worth the accent: it is the work that could
- * start now.
+ * start now. What the marks on the field mean opens from the «i» beside it
+ * (`GraphLegend`, the `key` slot), so a reader who knows them sees the field alone.
  *
  * Scoped to a chain, the filter gives way to a chip naming the chain — the way
  * back to the whole space. The chip counts the whole chain; the field draws its
  * open part, and a switch beside the chip says how many closed members that
- * leaves out and draws them. The key to the markers lies on the field itself
- * (`GraphLegend`), so this bar stays one row and never changes height with it.
+ * leaves out and draws them.
  *
  * A branch of the chain the card chose has a chip of its own beside the chain's,
  * and letting it go gives the field back the whole chain.
- *
- * In a phone-wide workspace the filter and a switch do not share one row, and
- * three stacked rows left the field half the screen. There the bar keeps only
- * the filter or the chip; the switch and the key (the `legend` slot) open under
- * a «Graph options» button, and the host draws the frontier count on the field
- * where the key was. A branch chip takes a second row there: it is a choice the
- * operator made and wants named, not chrome. The narrow layout is the
- * container's, so nothing here measures the window.
  */
-import { computed, ref, useId } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ChainScopeChip from '@/entities/work-item/components/ChainScopeChip.vue'
 
 import type { ChainScope } from '@/shared/api/planningChainApi.ts'
+import InfoTip from '@/shared/ui/InfoTip.vue'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
-import VButton from '@/shared/ui/VButton.vue'
-import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   /** The branch of the chain the field is framed on: a goal's reference, `''` for none. */
   branch: string | null
   chain: { reference: string; scope: ChainScope; total: number } | null
   hiddenDone: number
-  includesOtherSpaces: boolean
-  /** The field draws a key, so the narrow bar has one to offer. */
+  /** There is a mark on the field to explain. */
   keyed: boolean
   openTotal: number
   readyCount: number
@@ -71,12 +61,8 @@ function updateFilter(value: 'all' | 'open') {
   emit('update:showDone', value === 'all')
 }
 
-/** Only a narrow bar shows the button; a wide one lays the options out in its row. */
-const optionsOpen = ref(false)
-const optionsId = useId()
 /** The one switch is a chain's, for its closed members; the whole space has none. */
 const switchShown = computed(() => props.chain !== null && props.hiddenDone > 0)
-const hasOptions = computed(() => switchShown.value || props.keyed)
 </script>
 
 <template>
@@ -104,44 +90,24 @@ const hasOptions = computed(() => switchShown.value || props.keyed)
       :exit-label="t('graph.branchExit', { name: branchName })"
       @exit="emit('exit-branch')"
     />
-    <VButton
-      v-if="hasOptions"
-      class="graph-options-toggle"
-      variant="ghost"
-      :aria-label="t('graph.options')"
-      :aria-expanded="optionsOpen"
-      :aria-controls="optionsId"
-      icon
-      @click="optionsOpen = !optionsOpen"
-    >
-      <VIcon name="filters" />
-    </VButton>
-    <div
-      :id="optionsId"
-      class="graph-options"
-      :class="{ open: optionsOpen }"
-    >
-      <ToggleSwitch
-        v-if="switchShown"
-        class="graph-closed"
-        :label="t('graph.closedToggle')"
-        :model-value="showDone"
-        :on-label="t('graph.closed', { count: hiddenDone })"
-        :off-label="t('graph.closed', { count: hiddenDone })"
-        @update:model-value="(value) => emit('update:showDone', value)"
-      />
-      <div class="graph-options-legend">
-        <slot name="legend" />
-      </div>
-    </div>
+    <ToggleSwitch
+      v-if="switchShown"
+      class="graph-closed"
+      :label="t('graph.closedToggle')"
+      :model-value="showDone"
+      :on-label="t('graph.closed', { count: hiddenDone })"
+      :off-label="t('graph.closed', { count: hiddenDone })"
+      @update:model-value="(value) => emit('update:showDone', value)"
+    />
     <span class="graph-frontier-count">
       {{ t('graph.frontier', { count: readyCount }) }}
+      <InfoTip
+        v-if="keyed"
+        :label="t('graph.key')"
+      >
+        <slot name="key" />
+      </InfoTip>
     </span>
-    <span
-      v-if="includesOtherSpaces"
-      class="graph-count-population"
-      >{{ t('graph.countPopulation') }}</span
-    >
   </div>
 </template>
 
@@ -156,74 +122,23 @@ const hasOptions = computed(() => switchShown.value || props.keyed)
 }
 
 .graph-frontier-count {
-  margin-left: auto;
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  margin-inline-start: auto;
   color: var(--color-action-primary);
   font: var(--font-line);
 }
 
-.graph-count-population {
-  flex-basis: 100%;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-}
-
-/* Wide, the options are the row's own: the button is not needed and the key
-   lies on the field. */
-.graph-options {
-  display: contents;
-}
-
-.graph-options-toggle,
-.graph-options-legend {
-  display: none;
-}
-
 @container workspace (width <= 586px) {
   .graph-bar {
-    flex-wrap: nowrap;
     gap: var(--space-2);
     padding-block-end: var(--space-1);
   }
 
-  .graph-options-toggle {
-    display: inline-flex;
-    margin-left: auto;
-  }
-
-  .graph-options {
-    display: none;
-  }
-
-  /* Open, the options take the room under the row; the field gives it back when
-     they close. A chosen branch takes the row under the chain's chip, the
-     options button staying beside the chain's. */
-  .graph-bar:has(:is(.graph-options.open, .graph-branch-chip, .graph-count-population)) {
-    flex-wrap: wrap;
-  }
-
-  .graph-branch-chip {
-    order: 1;
-  }
-
-  .graph-options.open {
-    display: flex;
-    flex-basis: 100%;
-    flex-direction: column;
-    gap: var(--space-2);
-    align-items: flex-start;
-    order: 2;
-  }
-
-  /* The key stands on the recess here, as the field's strip under it does. */
-  .graph-options-legend {
-    display: block;
-    padding: 0 var(--space-3);
-    background: var(--color-surface-recess);
-    border-radius: var(--radius-status);
-  }
-
+  /* A finger's target reaches past the key's sign, and the field's edge is no place for it. */
   .graph-frontier-count {
-    display: none;
+    padding-inline-end: var(--space-2);
   }
 }
 </style>

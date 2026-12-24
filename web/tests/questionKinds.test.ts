@@ -87,62 +87,62 @@ describe('the kind of a question', () => {
 /** What each question's buttons say, the agent's proposal first where it has one. */
 const TABLE: Record<keyof typeof EVERY, Record<Locale, string[]>> = {
   'a review': {
-    en: ['Accept the result', 'Return to work…'],
-    ru: ['Принять результат', 'Вернуть в работу…'],
+    en: ['Accept the result', 'Return to work'],
+    ru: ['Принять результат', 'Вернуть в работу'],
   },
   'a group to do': {
-    en: ['Approve: do (2)', 'Put off…', 'Don’t do…'],
-    ru: ['Одобрить: делать (2)', 'Отложить…', 'Не делать…'],
+    en: ['Approve: do (2)', 'Put off', 'Don’t do'],
+    ru: ['Одобрить: делать (2)', 'Отложить', 'Не делать'],
   },
   'a group to put off': {
-    en: ['Approve: put off until February 1', 'Do', 'Another date…', 'Don’t do…'],
-    ru: ['Одобрить: отложить до 1 февраля', 'Делать', 'Другой срок…', 'Не делать…'],
+    en: ['Approve: put off until February 1', 'Do', 'Another date', 'Don’t do'],
+    ru: ['Одобрить: отложить до 1 февраля', 'Делать', 'Другой срок', 'Не делать'],
   },
   'a group not to do': {
-    en: ['Approve: don’t do (2)…', 'Do', 'Put off…'],
-    ru: ['Одобрить: не делать (2)…', 'Делать', 'Отложить…'],
+    en: ['Approve: don’t do (2)', 'Do', 'Put off'],
+    ru: ['Одобрить: не делать (2)', 'Делать', 'Отложить'],
   },
   'a new goal': {
-    en: ['Approve: do', 'Put off…', 'Don’t do…'],
-    ru: ['Одобрить: делать', 'Отложить…', 'Не делать…'],
+    en: ['Approve: do', 'Put off', 'Don’t do'],
+    ru: ['Одобрить: делать', 'Отложить', 'Не делать'],
   },
   'a goal to put off': {
-    en: ['Approve: put off until February 1', 'Don’t put off', 'Another date…', 'Cancel the goal…'],
-    ru: ['Одобрить: отложить до 1 февраля', 'Не откладывать', 'Другой срок…', 'Отменить цель…'],
+    en: ['Approve: put off until February 1', 'Don’t put off', 'Another date', 'Cancel the goal'],
+    ru: ['Одобрить: отложить до 1 февраля', 'Не откладывать', 'Другой срок', 'Отменить цель'],
   },
   'a stage to put off': {
     en: [
       'Approve: put off until 3 new comments',
       'Don’t put off',
-      'Another date…',
-      'Cancel the stage…',
+      'Another date',
+      'Cancel the stage',
     ],
     ru: [
       'Одобрить: отложить до 3 новых комментариев',
       'Не откладывать',
-      'Другой срок…',
-      'Отменить этап…',
+      'Другой срок',
+      'Отменить этап',
     ],
   },
   'a goal whose time has come': {
-    en: ['Take it on', 'Put off again…', 'Don’t do…'],
-    ru: ['Взять в работу', 'Отложить снова…', 'Не делать…'],
+    en: ['Take it on', 'Put off again', 'Don’t do'],
+    ru: ['Взять в работу', 'Отложить снова', 'Не делать'],
   },
   'a task filed in a goal': {
-    en: ['Approve: add to the goal', 'Put off…', 'Don’t add', 'Cancel the task…'],
-    ru: ['Одобрить: добавить в цель', 'Отложить…', 'Не добавлять', 'Отменить задачу…'],
+    en: ['Approve: add to the goal', 'Put off', 'Don’t add', 'Cancel the task'],
+    ru: ['Одобрить: добавить в цель', 'Отложить', 'Не добавлять', 'Отменить задачу'],
   },
   'a task moved into a goal': {
-    en: ['Approve: move into the goal', 'Put off…', 'Don’t move', 'Cancel the task…'],
-    ru: ['Одобрить: перенести в цель', 'Отложить…', 'Не переносить', 'Отменить задачу…'],
+    en: ['Approve: move into the goal', 'Put off', 'Don’t move', 'Cancel the task'],
+    ru: ['Одобрить: перенести в цель', 'Отложить', 'Не переносить', 'Отменить задачу'],
   },
   'a task moved to a state': {
-    en: ['Approve: move to “Ready”', 'Put off…', 'Take out of the goal', 'Cancel the task…'],
+    en: ['Approve: move to “Ready”', 'Put off', 'Take out of the goal', 'Cancel the task'],
     ru: [
       'Одобрить: перевести в «Готово к работе»',
-      'Отложить…',
+      'Отложить',
       'Вынести из цели',
-      'Отменить задачу…',
+      'Отменить задачу',
     ],
   },
   'a change of conditions': {
@@ -150,12 +150,12 @@ const TABLE: Record<keyof typeof EVERY, Record<Locale, string[]>> = {
     ru: ['Одобрить изменение', 'Не менять условия'],
   },
   'a cancel of one task': {
-    en: ['Approve: cancel…', 'Don’t cancel'],
-    ru: ['Одобрить: отменить…', 'Не отменять'],
+    en: ['Approve: cancel', 'Don’t cancel'],
+    ru: ['Одобрить: отменить', 'Не отменять'],
   },
   'a cancel of a goal with work under it': {
-    en: ['Approve: cancel (4)…', 'Don’t cancel'],
-    ru: ['Одобрить: отменить (4)…', 'Не отменять'],
+    en: ['Approve: cancel (4)', 'Don’t cancel'],
+    ru: ['Одобрить: отменить (4)', 'Не отменять'],
   },
   'a goal an agent closes': {
     en: ['Approve: close the goal', 'Leave open'],
@@ -166,8 +166,8 @@ const TABLE: Record<keyof typeof EVERY, Record<Locale, string[]>> = {
     ru: ['Закрыть этап', 'Оставить открытым'],
   },
   'work whose time has come': {
-    en: ['Take it on', 'Put off again…', 'Don’t do…'],
-    ru: ['Взять в работу', 'Отложить снова…', 'Не делать…'],
+    en: ['Take it on', 'Put off again', 'Don’t do'],
+    ru: ['Взять в работу', 'Отложить снова', 'Не делать'],
   },
 }
 
@@ -188,10 +188,10 @@ describe('the answers of a question', () => {
   )
 
   it('ask first before every cancel of work, the approved one too, and before nothing else', () => {
-    expect(asks(groupAsked('drop'))).toEqual(['Approve: don’t do (2)…'])
-    expect(asks(groupAsked('later', '2027-02-01'))).toEqual(['Don’t do…'])
-    expect(asks(putOffAsked('goal', '2027-02-01'))).toEqual(['Cancel the goal…'])
-    expect(asks(EVERY['a cancel of one task']())).toEqual(['Approve: cancel…'])
+    expect(asks(groupAsked('drop'))).toEqual(['Approve: don’t do (2)'])
+    expect(asks(groupAsked('later', '2027-02-01'))).toEqual(['Don’t do'])
+    expect(asks(putOffAsked('goal', '2027-02-01'))).toEqual(['Cancel the goal'])
+    expect(asks(EVERY['a cancel of one task']())).toEqual(['Approve: cancel'])
     expect(asks(EVERY['a review']())).toEqual([])
   })
 
@@ -202,7 +202,7 @@ describe('the answers of a question', () => {
 
   it('keep an option the server adds under its own label, after the known ones', () => {
     const review = asked('review', [answerField(null, 'hold', 'accept', 'return')])
-    expect(labels(review)).toEqual(['Accept the result', 'Return to work…', 'Hold it'])
+    expect(labels(review)).toEqual(['Accept the result', 'Return to work', 'Hold it'])
   })
 
   it('are none where the question has no field to answer them in: it stays a choice', () => {
@@ -225,9 +225,9 @@ describe('what an answer sends', () => {
 
   it('is its option with the findings ticked, whatever the agent proposed', () => {
     const later = groupAsked('later', '2027-02-01')
-    expect(sent(groupAsked('drop'), 'Approve: don’t do (2)…')).toEqual({ answer: 'drop', items })
+    expect(sent(groupAsked('drop'), 'Approve: don’t do (2)')).toEqual({ answer: 'drop', items })
     expect(sent(later, 'Do')).toEqual({ answer: 'do', items })
-    expect(sent(groupAsked('do'), 'Don’t do…')).toEqual({ answer: 'drop', items })
+    expect(sent(groupAsked('do'), 'Don’t do')).toEqual({ answer: 'drop', items })
   })
 
   it('leaves the day to the agent where its proposal is approved, over one being chosen', () => {
@@ -238,7 +238,7 @@ describe('what an answer sends', () => {
       answer: 'later',
       items,
     })
-    expect(sent(entry, 'Another date…', choosing)).toEqual({
+    expect(sent(entry, 'Another date', choosing)).toEqual({
       answer: 'later',
       items,
       until: '2027-05-01',
@@ -307,7 +307,7 @@ describe('when the work an answer takes on starts', () => {
     ],
     [
       'a review',
-      'Задача вернётся в работу.',
+      'Вы напишете, что исправить, и задача вернётся в работу.',
       'Задача вернётся, но агенты не возьмут её, пока вы не скажете начать.',
     ],
   ] as const)('%s under a goal that waits already waits with it', (name, now, waits) => {
@@ -335,14 +335,14 @@ describe('the findings of a group', () => {
   it('are counted on every answer that takes them once one is unticked', () => {
     expect(labels(groupAsked('do'), 'en', one)).toEqual([
       'Approve: do (1)',
-      'Put off…',
-      'Don’t do (1)…',
+      'Put off',
+      'Don’t do (1)',
     ])
     expect(labels(groupAsked('later', '2027-02-01'), 'en', one)).toEqual([
       'Approve: put off until February 1 (1)',
       'Do (1)',
-      'Another date…',
-      'Don’t do (1)…',
+      'Another date',
+      'Don’t do (1)',
     ])
   })
 
@@ -432,9 +432,9 @@ describe('what comes of an answer', () => {
     entry.request.prompt_message = null
     expect(answersOf(entry, 'ru').map(({ effect, label }) => [label, effect])).toEqual([
       ['Одобрить: делать', ''],
-      ['Отложить…', ''],
+      ['Отложить', ''],
       ['Не оставлять в цели', ''],
-      ['Отменить задачу…', 'Задача будет отменена.'],
+      ['Отменить задачу', 'Задача будет отменена.'],
     ])
   })
 

@@ -14,6 +14,7 @@ import type { Decision } from '@/shared/api/decisionsApi.ts'
 import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 
 import { deferred } from '../fixtures/workItem.ts'
 import { decisionsBack, decisionsDouble } from '../support/decisionsDouble.ts'
@@ -38,9 +39,7 @@ function decisionAt(at: Date, event: number): Decision {
 decisionsClock()
 
 describe('the Agent decisions page', () => {
-  it('copies confirmed ids separately from historical labels and never guesses from names', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined)
-    vi.stubGlobal('navigator', { clipboard: { writeText } })
+  it('names a confirmed session by its conversation and leaves every other signature as text', async () => {
     const full = `research-session-${'7'.repeat(50)}`
     const page = mountPage(
       decisionsDouble([
@@ -54,16 +53,10 @@ describe('the Agent decisions page', () => {
       ]),
     )
     await flushPromises()
-    const exact = page.get('[data-event="3"] .session-copy')
-    const visible = page.get('[data-event="2"] .session-copy')
-    expect(page.find('[data-event="1"] .session-copy').exists()).toBe(false)
-    expect(exact.attributes('aria-label')).toBe('Copy session ID')
-    await exact.trigger('click')
-    expect(writeText).toHaveBeenLastCalledWith(full)
-    expect(visible.attributes('aria-label')).toBe('Copy visible ID')
-    await visible.trigger('click')
-    expect(writeText).toHaveBeenLastCalledWith('12345678')
-    expect(opened).toEqual([])
+    const said = page.findAllComponents(SessionLink)
+    expect(said.map((link) => link.props('session') ?? null)).toEqual([full, null, null])
+    // The double names no session, so each goes by what it signed with, never by an id.
+    expect(said.map((link) => link.text())).toEqual(['claude', 'claude', 'reviewer'])
   })
 
   it('reads the context bar’s space and project, newest first, and counts the decisions', async () => {

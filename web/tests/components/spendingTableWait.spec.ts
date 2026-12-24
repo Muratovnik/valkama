@@ -13,6 +13,7 @@ import type { CrossRead } from '@/pages/analytics/composables/useCrossRead.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
 import { task, usageAnswer, value } from '../fixtures/analytics.ts'
+import { waitSeen } from '../fixtures/waits.ts'
 import { analyticsI18n } from '../support/analyticsReads.ts'
 
 /** Two values of work in one period, by task and by model: what the table is crossed from. */
@@ -57,23 +58,23 @@ describe("the crossed read's wait", () => {
     vi.useRealTimers()
   })
 
-  it('shows its words once it has lasted, and holds the table away for the minimum', async () => {
+  it('shows its outline once it has lasted, and holds the table away for the minimum', async () => {
     const wrapper = crossedTable({ status: 'reading', usage: null })
-    const words = () => wrapper.get('.spending-table-reading').text()
+    const seen = () => waitSeen(wrapper.get('.spending-table-reading'))
     const download = () => wrapper.get<HTMLButtonElement>('.spending-download').element
     expect(download().disabled).toBe(true)
-    expect(words()).toBe('')
+    expect(seen()).toBe(false)
     vi.advanceTimersByTime(LOADING_DELAY_MS - 1)
     await wrapper.vm.$nextTick()
-    expect(words()).toBe('')
+    expect(seen()).toBe(false)
     vi.advanceTimersByTime(1)
     await wrapper.vm.$nextTick()
-    expect(words()).toBe('Loading')
+    expect(seen()).toBe(true)
 
     await wrapper.setProps({ cross: { status: 'ready', usage: read } })
-    // The table waits for the minimum the words were shown for, then takes their place.
+    // The table waits for the minimum the outline was shown for, then takes its place.
     expect(wrapper.find('table').exists()).toBe(false)
-    expect(words()).toBe('Loading')
+    expect(seen()).toBe(true)
     vi.advanceTimersByTime(LOADING_MIN_SHOWN_MS - 1)
     await wrapper.vm.$nextTick()
     expect(wrapper.find('table').exists()).toBe(false)

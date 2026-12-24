@@ -25,9 +25,11 @@ import { closingRows } from '@/features/input-requests/utils/cancelRows.ts'
 
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 
 const props = defineProps<{ list: CancelList }>()
 const { t } = useI18n()
+const { holderName } = useSessionNames()
 const lead = ref<HTMLElement | null>(null)
 const root = ref<HTMLElement | null>(null)
 const leadId = useId()
@@ -56,7 +58,7 @@ const groups = computed((): { heading: string; name: string; rows: Row[] }[] => 
     {
       name: 'closes',
       heading: '',
-      rows: closingRows(props.list.cancels, t('requests.kinds.nobody')),
+      rows: closingRows(props.list.cancels, t('requests.kinds.nobody'), holderName),
     },
     { name: 'waiting', heading: t('requests.kinds.dependents'), rows: waiting },
   ].filter(({ rows }) => rows.length)
@@ -120,6 +122,7 @@ defineExpose({ takeFocus: () => moveFocus(lead.value) })
 .request-cancel-list {
   --step-room: none;
 
+  position: relative;
   display: grid;
   flex: 1 1 100%;
   gap: var(--space-1);

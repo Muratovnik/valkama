@@ -13,7 +13,7 @@ export const viewMenuMessages = {
       groupStage: 'By stage',
       groupProject: 'By project',
       sorting: 'Sort',
-      changeOrder: 'Sort: {order}…',
+      changeOrder: 'Sort: {order}',
       orderField: 'Sort by',
       closeOrdering: 'Close sorting',
       sortBy: {
@@ -41,7 +41,7 @@ export const viewMenuMessages = {
         other: 'Descending',
       },
       saved: 'Saved views',
-      save: 'Save view…',
+      save: 'Save view',
       delete: 'Delete view “{name}”',
       dropped:
         'Removed a view with values this version does not know: {names} | Removed views with values this version does not know: {names}',
@@ -77,7 +77,7 @@ export const viewMenuMessages = {
       groupStage: 'По этапу',
       groupProject: 'По проекту',
       sorting: 'Сортировка',
-      changeOrder: 'Сортировка: {order}…',
+      changeOrder: 'Сортировка: {order}',
       orderField: 'Сортировать по',
       closeOrdering: 'Закрыть сортировку',
       sortBy: {
@@ -105,7 +105,7 @@ export const viewMenuMessages = {
         other: 'По убыванию',
       },
       saved: 'Сохранённые виды',
-      save: 'Сохранить вид…',
+      save: 'Сохранить вид',
       delete: 'Удалить вид «{name}»',
       dropped:
         'Убран вид со значениями, которых эта версия не знает: {names} | Убраны виды со значениями, которых эта версия не знает: {names} | Убраны виды со значениями, которых эта версия не знает: {names}',

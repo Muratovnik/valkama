@@ -55,7 +55,6 @@ defineExpose({ takeFocus: () => field.value?.takeFocus() })
       <FilterTrigger
         v-model:open="panelOpen"
         :dirty="filter.panel.dirty.value"
-        compact
       />
     </template>
     <template #value="{ option }">
@@ -69,11 +68,13 @@ defineExpose({ takeFocus: () => field.value?.takeFocus() })
   <FacetDrawer
     v-model:open="panelOpen"
     :source="filter.source"
+    :empty="filter.draftEmpty.value"
     :refused="filter.refused.value"
     @need="filter.need"
     @pick="filter.pick"
     @apply="filter.panel.apply"
     @cancel="filter.panel.cancel"
+    @reset="filter.resetDraft"
   >
     <template #default="{ row }"
       ><span
@@ -92,8 +93,8 @@ defineExpose({ takeFocus: () => field.value?.takeFocus() })
 }
 
 .analytics-filter-add-short {
-  --space-text-input-inline: var(--space-1);
+  --space-text-input-inline: var(--space-2);
 
-  min-inline-size: 3.88rem;
+  min-inline-size: 4rem;
 }
 </style>

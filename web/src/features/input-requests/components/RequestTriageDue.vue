@@ -7,9 +7,9 @@
  * carries no clock of the server.
  *
  * A line is no question: nothing answers it, it counts in no total, and focus never lands on it
- * after an answer. Its one action, «Show findings», asks for that space's board narrowed to the
- * cards the line counts (`open`, with the route), whatever scope the section was opened over: the
- * line's own space, by the ref of the source the read found it in. Each line carries its space's
+ * after an answer. The whole line is the link to that space's board narrowed to the cards it
+ * counts (`open`, with the route), whatever scope the section was opened over: the line's own
+ * space, by the ref of the source the read found it in. Each line carries its space's
  * key as `data-triage-due` and its words as `data-triage-due-words`, the hooks a check selects
  * them by.
  */
@@ -20,9 +20,11 @@ import { filterRouteState } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { InputRequestList } from '@/shared/api/inputRequestModel.ts'
 import { planningSpaceRoute } from '@/shared/api/planningTarget.ts'
+import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
+import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
-import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{ lines: InputRequestList['triage_due'] }>()
 const emit = defineEmits<{ open: [route: PlatformRoute] }>()
@@ -37,73 +39,93 @@ const rows = computed(() => {
     id: JSON.stringify(line.space_ref),
     key: line.space.key,
     text: t(line.count === 1 ? 'requests.hub.triageDueOne' : 'requests.hub.triageDue', {
-      space: line.space.name,
       count: line.count,
       age: spanWords(Math.max(0, now - Date.parse(line.oldest_at)), spanWordsOf(t)),
     }),
-    name: t('requests.hub.triageShowOf', { space: line.space.name }),
+    name: line.space.name,
     route: { ...planningSpaceRoute(line.space_ref), state: { ...AWAITING } },
   }))
 })
+const links = computed(() =>
+  rows.value.map((row) => ({ ...row, href: serializePlatformRoute(row.route) })),
+)
+function follow(event: MouseEvent, route: PlatformRoute) {
+  if (takeLinkPress(event)) emit('open', route)
+}
 </script>
 
 <template>
   <ul class="request-due">
     <li
-      v-for="row in rows"
+      v-for="row in links"
       :key="row.id"
-      class="request-due-line"
       :data-triage-due="row.key"
     >
-      <span
-        class="request-due-words"
-        data-triage-due-words
+      <a
+        class="request-due-line row-state boxed"
+        :href="row.href"
+        @click="follow($event, row.route)"
+        @auxclick="follow($event, row.route)"
       >
-        {{ row.text }}
-      </span>
-      <VButton
-        class="request-due-show"
-        variant="text"
-        size="inline"
-        :aria-label="row.name"
-        flush
-        @click="emit('open', row.route)"
-      >
-        {{ t('requests.hub.triageShow') }}
-      </VButton>
+        <span class="request-due-space">{{ row.name }}</span>
+        <span
+          class="request-due-words"
+          data-triage-due-words
+          >{{ row.text }}</span
+        >
+        <VIcon
+          class="request-due-way"
+          name="chevron-right"
+          :size="16"
+        />
+      </a>
     </li>
   </ul>
 </template>
 
+<style scoped src="@/shared/ui/rowStates.css"></style>
+
 <style scoped>
 .request-due {
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-1);
   padding: 0;
   margin: 0;
   list-style: none;
 }
 
-/*
- * Set apart from the questions on a ground of its own, as a line of the section and no record.
- * The action follows the words and goes to a row of its own where they leave it no room.
- */
+/* The space's name and how much waits there, the way in at the line's end. */
 .request-due-line {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
-  justify-content: space-between;
-  align-items: baseline;
-  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(8rem, 14rem) minmax(0, 1fr) auto;
+  gap: 0 var(--space-3);
+  align-items: center;
+  min-block-size: var(--size-control-target);
   padding: var(--space-2) var(--space-3);
-  font: var(--font-label);
-  background: var(--color-surface-muted);
-  border-radius: var(--radius-control);
+  text-decoration: none;
+
+  @container workspace (width <= 586px) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+.request-due-space {
+  color: var(--color-text);
+  font: var(--font-name);
+  overflow-wrap: anywhere;
 }
 
 .request-due-words {
-  flex: 1 1 16rem;
-  min-width: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
   overflow-wrap: anywhere;
+
+  @container workspace (width <= 586px) {
+    grid-row: 2;
+  }
+}
+
+.request-due-way {
+  color: var(--color-text-muted);
 }
 </style>

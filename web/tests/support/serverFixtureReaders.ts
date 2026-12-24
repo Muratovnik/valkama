@@ -1,13 +1,14 @@
+/**
+ * What reads each of the server's answers the web reads (`serverFixtures.test.ts`): the strict
+ * validator of the call that reads it, and the answers only an agent reads.
+ */
+import { validateOutcomes } from '@/shared/api/activityApi.ts'
 import { settingsSchema as alertSettingsSchema } from '@/shared/api/alertsApi.ts'
 import {
   validateQuotaAnswer,
   validateQuotaWindowAnswer,
   validateUsageAnswer,
 } from '@/shared/api/analyticsApi.ts'
-/**
- * What reads each of the server's answers the web reads (`serverFixtures.test.ts`): the strict
- * validator of the call that reads it, and the answers only an agent reads.
- */
 import { validateContextAnswer } from '@/shared/api/analyticsContextApi.ts'
 import { validateMcpActivity } from '@/shared/api/analyticsMcpApi.ts'
 import { validatePausesAnswer } from '@/shared/api/analyticsPausesApi.ts'
@@ -51,6 +52,7 @@ import {
 } from '@/shared/api/platformPlanningPayload.ts'
 import { modelPricesSchema } from '@/shared/api/pricesApi.ts'
 import { namesSchema, settingsSchema as quotaSettingsSchema } from '@/shared/api/quotaApi.ts'
+import { validateSessionNames } from '@/shared/api/sessionNamesApi.ts'
 import { validateAttachedCommit } from '@/shared/api/unattachedCommitsApi.ts'
 import { validateGoalVolumesAnswer, validateVolumesAnswer } from '@/shared/api/volumesApi.ts'
 
@@ -61,6 +63,7 @@ const unread = (value: unknown): never => {
 
 /** Each fixture the web reads, with the validator of the call that reads it. */
 export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
+  'activity-outcomes.json': validateOutcomes,
   'alerts-settings.json': (value) => alertSettingsSchema.parse(value),
   'analytics-mcp-activity.json': validateMcpActivity,
   'analytics-pauses.json': validatePausesAnswer,
@@ -144,6 +147,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'requests-on-word.json': validateInputRequestList,
   'requests-triage-due.json': validateInputRequestList,
   'requests.json': validateInputRequestList,
+  'session-names.json': validateSessionNames,
   'space-settings.json': validateSpaceRecord,
   'transition-brought-back.json': (value) => validateMovedItem(value),
   'usage-item.json': validateItemUsageAnswer,

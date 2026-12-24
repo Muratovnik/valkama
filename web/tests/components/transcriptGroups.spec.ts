@@ -5,6 +5,8 @@ import TranscriptConversation from '@/features/session-open/TranscriptConversati
 
 import { i18n } from '@/shared/i18n/index.ts'
 
+import { serveTranscript } from '../support/transcriptConversation.ts'
+
 const target = { client: 'claude', session_id: 'sample' }
 const turn = (entries: object[], live = false, before: string | null = null) =>
   Response.json({ state: 'ready', entries, before, after: 'tail', live, skipped: 0 })
@@ -18,7 +20,7 @@ function pair(id: string, name = 'exec', status?: string) {
 }
 async function open(entries: object[], live = false) {
   const request = vi.fn().mockResolvedValueOnce(turn(entries, live))
-  vi.stubGlobal('fetch', request)
+  serveTranscript(request)
   const wrapper = mount(TranscriptConversation, {
     props: { target, active: true },
     global: { plugins: [i18n] },
@@ -33,7 +35,7 @@ afterEach(() => {
 })
 
 it('holds the chosen disclosure through later layout passes and resumes following on demand', async () => {
-  const observers = new Map<Element, ResizeObserverCallback>()
+  const observers = new Map<Element, Set<ResizeObserverCallback>>()
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -42,10 +44,10 @@ it('holds the chosen disclosure through later layout passes and resumes followin
         this.callback = callback
       }
       observe(element: Element) {
-        observers.set(element, this.callback)
+        observers.set(element, (observers.get(element) ?? new Set()).add(this.callback))
       }
       unobserve(element: Element) {
-        observers.delete(element)
+        observers.get(element)?.delete(this.callback)
       }
       disconnect() {}
     },
@@ -60,7 +62,9 @@ it('holds the chosen disclosure through later layout passes and resumes followin
       scrollHeight: { get: () => height },
     })
     box.scrollTop = 200
-    const resize = () => observers.get(box)?.([], {} as ResizeObserver)
+    const resize = () => {
+      for (const measure of observers.get(box) ?? []) measure([], {} as ResizeObserver)
+    }
     const group = wrapper.get('[data-transcript-group] button')
     await group.trigger('click')
     await flushPromises()
@@ -139,30 +143,32 @@ it('folds runs with results, preserving errors, messages, child links and pendin
     expect(groups).toHaveLength(2)
     const [first, second] = groups.map((group) => group.get('button'))
     expect(first.attributes('aria-expanded')).toBe('false')
-    expect(first.text()).toContain('Calls (3)')
-    expect(first.text()).toContain('exec')
-    expect(first.text()).toContain('Search')
-    expect(second.text()).toContain('Calls (2)')
-    expect(second.text()).toContain('Read')
-    expect(wrapper.get('[data-transcript-entry="d"]').text()).toContain('Failed')
+    // What failed is counted on the line, so the fold hides no failure.
+    expect(first.text()).toBe('2 commands, 2 reads, 2 more1 failed')
+    expect(first.get('[data-dimension="transcript-result"]').attributes('data-state')).toBe('error')
+    expect(second.text()).toBe('3 commands')
     expect(wrapper.get('[data-transcript-entry="answer"]').text()).toContain(
       'I found the missing field.',
     )
+    // One call between two entries of another kind is a line of its own.
+    const single = wrapper.get('[data-transcript-entry="1"]').element
+    expect(single.closest('[data-transcript-group]')).toBeNull()
     await wrapper.get('[data-transcript-entry="review"] button').trigger('click')
     expect(wrapper.emitted('child')?.[0][0]).toEqual({ ...target, agent_id: 'another' })
-    expect(
-      wrapper.get('[data-transcript-entry="3"] [data-dimension]').attributes('data-state'),
-    ).toBe('unknown')
+    const outcome = (id: string) =>
+      wrapper
+        .get(`[data-transcript-entry="${id}"]`)
+        .findAll('[data-dimension]')
+        .map((sign) => sign.attributes('data-state'))
+    expect(outcome('3')).toEqual(['unknown'])
     await first.trigger('click')
     expect(first.attributes('aria-expanded')).toBe('true')
     expect(second.attributes('aria-expanded')).toBe('false')
     const calls = groups[0].findAll('[data-transcript-entry]')
-    expect(calls.map((call) => call.attributes('data-transcript-entry'))).toEqual(['a', 'b', 'c'])
-    expect(calls.map((call) => call.get('[data-dimension]').attributes('data-state'))).toEqual([
-      'received',
-      'ok',
-      'received',
-    ])
+    const folded = ['a', 'b', 'c', 'd', 'e', 'f']
+    expect(calls.map((call) => call.attributes('data-transcript-entry'))).toEqual(folded)
+    // An ordinary outcome says nothing, whether the client recorded it or not.
+    expect(folded.map((id) => outcome(id))).toEqual([[], [], [], ['error'], [], []])
     expect(request).toHaveBeenCalledTimes(1)
     request
       .mockResolvedValueOnce(Response.json({ text: 'needle', truncated: false }))
@@ -190,7 +196,11 @@ it('keeps an open call in place when its result and more calls arrive', async ()
     request
       .mockResolvedValueOnce(Response.json({ text: 'selected input', truncated: false }))
       .mockResolvedValueOnce(turn([result, ...pair('d'), ...pair('e')]))
+      .mockResolvedValueOnce(Response.json({ text: 'late output', truncated: false }))
+    // A call going on now stands on its own line, outside the run before it.
     const selected = wrapper.get('[data-transcript-entry="c"]')
+    expect(selected.element.closest('[data-transcript-group]')).toBeNull()
+    expect(selected.text()).toContain('Waiting for result')
     await selected.get('button').trigger('click')
     await flushPromises()
     await vi.advanceTimersByTimeAsync(3100)
@@ -198,24 +208,31 @@ it('keeps an open call in place when its result and more calls arrive', async ()
     expect(wrapper.findAll('[data-transcript-group]')).toHaveLength(2)
     expect(group.attributes('aria-expanded')).toBe('true')
     expect(wrapper.get('[data-transcript-entry="c"]').element).toBe(selected.element)
-    expect(selected.get('pre').text()).toBe('selected input')
+    expect(selected.findAll('pre').map((part) => part.element.textContent)).toEqual([
+      'selected input',
+      'late output',
+    ])
     expect(selected.get('button').attributes('aria-expanded')).toBe('true')
     expect(selected.attributes('data-transcript-result')).toBe('c-result')
-    expect(request).toHaveBeenCalledTimes(3)
+    expect(request).toHaveBeenCalledTimes(4)
   } finally {
     wrapper.unmount()
   }
 })
 
-it('stops automatic paging when a folded run grows in place and keeps earlier calls reachable', async () => {
+it('reads to the start by itself while a folded run grows in place, open as it was left', async () => {
+  let answer!: (response: Response) => void
+  const older = new Promise<Response>((resolve) => {
+    answer = resolve
+  })
   const request = vi
     .fn()
     .mockResolvedValueOnce(turn([...pair('d'), ...pair('e')], false, 'middle'))
-    .mockResolvedValueOnce(turn([...pair('b'), ...pair('c')], false, 'start'))
+    .mockReturnValueOnce(older)
     .mockResolvedValueOnce(
       turn([{ id: 'first', kind: 'user', text: 'Inspect export' }, ...pair('a')]),
     )
-  vi.stubGlobal('fetch', request)
+  serveTranscript(request)
   const wrapper = mount(TranscriptConversation, {
     props: { target, active: false },
     global: { plugins: [i18n] },
@@ -225,18 +242,39 @@ it('stops automatic paging when a folded run grows in place and keeps earlier ca
     Object.defineProperty(region.element, 'clientHeight', { value: 400 })
     await wrapper.setProps({ active: true })
     await flushPromises()
-    expect(request).toHaveBeenCalledTimes(2)
     const group = wrapper.get('[data-transcript-group] button')
-    expect(group.text()).toContain('Calls (4)')
-    const earlier = wrapper.get('button')
-    expect(earlier.text()).toBe('Load earlier entries')
+    expect(group.text()).toBe('2 commands')
     await group.trigger('click')
-    await earlier.trigger('click')
+    answer(turn([...pair('b'), ...pair('c')], false, 'start'))
     await flushPromises()
     expect(request).toHaveBeenCalledTimes(3)
     expect(wrapper.get('[data-transcript-entry="first"]').text()).toContain('Inspect export')
+    expect(wrapper.get('[data-transcript-group] button').element).toBe(group.element)
     expect(group.attributes('aria-expanded')).toBe('true')
-    expect(group.text()).toContain('Calls (5)')
+    expect(group.text()).toBe('5 commands')
+    expect(wrapper.text()).not.toContain('Load earlier entries')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('asks before reading on once 300 pages have not filled the room above', async () => {
+  let page = 0
+  const request = vi.fn(async () => turn([], false, `page-${String(++page)}`))
+  serveTranscript(request)
+  const wrapper = mount(TranscriptConversation, {
+    props: { target, active: false },
+    global: { plugins: [i18n] },
+  })
+  try {
+    Object.defineProperty(wrapper.get('[role="region"]').element, 'clientHeight', { value: 400 })
+    await wrapper.setProps({ active: true })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Load earlier entries'), 10_000)
+    // The newest page, then 300 before it.
+    expect(request).toHaveBeenCalledTimes(301)
+    await wrapper.get('button').trigger('click')
+    await flushPromises()
+    expect(request).toHaveBeenCalledTimes(302)
   } finally {
     wrapper.unmount()
   }
@@ -246,7 +284,7 @@ function link(id: string, agent = id) {
   return { id, kind: 'subagent', name: agent, child: { ...target, agent_id: agent } }
 }
 
-it('counts repeated links in order, apart from calls, unique branches and substantive entries', async () => {
+it('counts repeated links in order, apart from calls and substantive entries', async () => {
   const { wrapper } = await open([
     ...pair('a'),
     ...pair('b'),
@@ -261,13 +299,12 @@ it('counts repeated links in order, apart from calls, unique branches and substa
     link('single'),
   ])
   try {
-    expect(wrapper.get('.transcript-children button').text()).toContain('Agents (8)')
     const groups = wrapper.findAll('[data-transcript-group]')
     expect(groups).toHaveLength(2)
-    expect(groups[0].get('button').text()).toContain('Calls (2)')
+    expect(groups[0].get('button').text()).toBe('2 commands')
     const summary = groups[1].get('button')
-    expect(summary.text()).toContain('Conversation links (3)')
-    expect(summary.text()).toContain('Review … Verify')
+    expect(summary.text()).toContain('3 links to conversations')
+    expect(summary.text()).toContain('Review · Review · Verify')
     expect(wrapper.get('[data-transcript-entry="text"]').text()).toContain('Keep this visible')
     await summary.trigger('click')
     const rows = groups[1].findAll('[data-transcript-entry]')
@@ -309,7 +346,7 @@ it('preserves the open links and their anchor when prepending earlier mentions',
     .fn()
     .mockResolvedValueOnce(turn([link('second'), link('third')], false, 'older'))
     .mockResolvedValueOnce(turn([link('first')]))
-  vi.stubGlobal('fetch', request)
+  serveTranscript(request)
   const wrapper = mount(TranscriptConversation, {
     props: { target, active: true },
     global: { plugins: [i18n] },
@@ -324,7 +361,7 @@ it('preserves the open links and their anchor when prepending earlier mentions',
     await flushPromises()
     expect(wrapper.get('[data-transcript-group="second"] button').element).toBe(group.element)
     expect(group.attributes('aria-expanded')).toBe('true')
-    expect(group.text()).toContain('first … third')
+    expect(group.text()).toContain('first · second · third')
   } finally {
     wrapper.unmount()
   }

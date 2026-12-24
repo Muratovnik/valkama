@@ -61,6 +61,7 @@ import { isCommentList, requestIdentity } from '@/features/input-requests/utils/
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { stopStrayPresses } from '@/shared/ui/strayPress.ts'
 
@@ -73,18 +74,17 @@ const props = defineProps<{
   answerReads?: Readonly<Record<string, AnswerRead>>
   /** The question that stands at the head of the card instead of here, and where that is. */
   lead?: { id: string; place: HTMLElement } | null
-  questionsPartial?: boolean
   /** Reads the card again after a write, done once what it shows is the write's. */
   reread: () => Promise<unknown>
 }>()
 const emit = defineEmits<{
   answered: [entry: InputRequestEntry]
-  condition: [id: string]
   refresh: []
   select: [commentId: number]
 }>()
 type QuestionRow = Extract<ThreadRow, { kind: 'question' }>
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 
 const thread = ref<HTMLElement | null>(null)
 watch(thread, stopStrayPresses, { flush: 'post' })
@@ -93,10 +93,7 @@ const { draftFor, keepDraft } = useAnswerDrafts(
   () => props.item.work_item_id,
   () => props.questions,
 )
-const { recordOf, answersOf, relatedQuestions } = useQuestionRecords(
-  () => props.questions,
-  draftFor,
-)
+const { recordOf, answersOf } = useQuestionRecords(() => props.questions, draftFor)
 const forms = useThreadForms(
   () => props.item.work_item_id,
   () => props.reread(),
@@ -153,9 +150,7 @@ function revealQuestion(id?: string) {
   if (first) cards[first.key]?.reveal?.()
 }
 function when(value: string | null) {
-  if (value === null) return t('workItem.unknownTime')
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? value : d(date, 'activity')
+  return value === null ? t('workItem.unknownTime') : moment(value)
 }
 function fresh(row: ThreadRow) {
   return hasNewReply(row, places.value.get(row.key))
@@ -179,8 +174,6 @@ function questionProps(row: QuestionRow) {
     item: props.item,
     kind: recordOf(entry).kind,
     open: isOpen(row.key),
-    partial: props.questionsPartial,
-    related: relatedQuestions(entry),
     row,
     suggest: props.suggest,
     when,
@@ -199,8 +192,6 @@ defineExpose({ revealQuestion })
       :ref="(card) => (cards[leadRow!.key] = card as CardHandle | null)"
       v-bind="questionProps(leadRow)"
       @answered="emit('answered', $event)"
-      @condition="emit('condition', $event)"
-      @question="revealQuestion($event.request.request_id)"
       @refresh="emit('refresh')"
       @reply="show(leadRow.key, 'reply', $event)"
       @update:draft="keepDraft(leadRow.entry, $event)"
@@ -224,8 +215,6 @@ defineExpose({ revealQuestion })
           :ref="(card) => (cards[row.key] = card as CardHandle | null)"
           v-bind="questionProps(row)"
           @answered="emit('answered', $event)"
-          @condition="emit('condition', $event)"
-          @question="revealQuestion($event.request.request_id)"
           @refresh="emit('refresh')"
           @reply="show(row.key, 'reply', $event)"
           @update:draft="keepDraft(row.entry, $event)"

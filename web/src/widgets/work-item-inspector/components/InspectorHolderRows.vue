@@ -4,15 +4,14 @@
  * row of the other sessions that follow it. They stand in the facts' block and share its
  * columns, each row drawing no box of its own (`InspectorFactRows.css`).
  *
- * The holder's words are bare, a way to the session where there is one: a plate of the same
- * weight as the chips above it made the row one more chip. The lease is a tooltip and, when
- * nobody is behind it any more, a warning dot: a detail of the holder, not a fact of its own.
- * The other sessions that follow the item are a row under it, each printed as its claim's
- * holder would be and kept whole on its line.
+ * The holder is its conversation, named and opened as everywhere (`SessionLink`), with the sign of
+ * what it does now. The lease is a warning dot when nobody is behind it any more, and words for a
+ * screen reader: a detail of the holder, not a fact of its own. The other sessions that follow
+ * the item are a row under it.
  *
  * A goal or a stage is held by nobody: its work is its tasks. Where the read says who works
- * on it, the row says «Участники: N» and names those sessions, each with the tasks it holds in
- * its hint. Empty containers omit this row.
+ * on it, the row says «Участники: N» and names those sessions, each with the tasks it holds.
+ * Empty containers omit this row.
  *
  * The action follows the holder directly. Its place is exposed so the host can
  * show the action again in the bar once this one has scrolled away.
@@ -20,11 +19,8 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import InspectorSessionName from '@/widgets/work-item-inspector/components/InspectorSessionName.vue'
 import InspectorWriteActions from '@/widgets/work-item-inspector/components/InspectorWriteActions.vue'
 import { canClaim, isBlocked } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
-
-import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
 
 import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
 import { holderRef } from '@/entities/work-item/utils/facets.ts'
@@ -32,10 +28,11 @@ import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { isWebAuthor } from '@/shared/api/webAuthor.ts'
-import { actorName, actorSession, holderName, sessionStart } from '@/shared/lib/actor.ts'
-import { useSessionLabel } from '@/shared/lib/sessionReading.ts'
+import { actorName } from '@/shared/lib/actor.ts'
+import { sessionFamilyOf } from '@/shared/lib/settings.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import SemanticState from '@/shared/ui/SemanticState.vue'
-import SessionCopy from '@/shared/ui/SessionCopy.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = defineProps<{
@@ -50,7 +47,7 @@ const emit = defineEmits<{
   release: []
 }>()
 
-const { t, d } = useI18n()
+const { t } = useI18n()
 
 /** The action's place on the card, which the bar takes over from once it has scrolled away. */
 const actionCell = ref<HTMLElement | null>(null)
@@ -80,45 +77,18 @@ const leaseText = computed(() => {
 })
 const claimMenu = computed(() => props.writable && canClaim(props.item))
 const holder = computed(() => holderRef(props.item))
-const sessionLabel = useSessionLabel() ?? sessionStart
-const visibleId = computed(() => sessionLabel(actorSession(holder.value)))
+/** What a holder nothing is known of signed with. */
+const holderWords = computed(() => actorName(holder.value ?? ''))
 /** What the row calls its holder: who is on it, or on finished work who was. */
 const holderLabel = computed(() => {
   if (!props.item.open) return t('workItem.previousOwner')
   return isBlocked(props.item) ? t('workItem.head.taskOwner') : t('workItem.head.holder')
 })
-/**
- * A name's hint says what the line does not: the whole session id where the line prints its
- * start, never the name again. The name itself is said only while the line cuts it.
- */
-function nameHint(raw: string, ...more: string[]) {
-  const session = actorSession(raw)
-  const label = sessionLabel(session)
-  const whole = session === label ? '' : session
-  return { text: [whole, ...more].filter(Boolean).join('\n'), words: holderName(raw, label) }
-}
-/** The holder's hint: its whole session and the lease behind the claim. */
-const holderHint = computed(() => nameHint(holder.value ?? '', leaseText.value))
-
 /** The session behind the holder: its claim's, or on finished work its last claim's. */
 const showActivity = computed(() => props.item.open && props.item.claim?.state === 'live')
 const holderExecutor = computed(() =>
   props.item.open ? props.item.claim?.executor : props.item.last_claim_executor,
 )
-/** Keep the agent and its session legible as separate identifiers in the holder row. */
-const holderCaption = computed(() => {
-  const agent = holderExecutor.value?.agent
-  const raw = holder.value
-  return agent && actorName(raw).endsWith(` ${agent}`)
-    ? raw.replace(` ${agent}`, ` ${sessionStart(agent)}`)
-    : raw
-})
-const executorDetail = computed(() =>
-  [holderCaption.value === holder.value ? '' : holder.value, leaseText.value]
-    .filter(Boolean)
-    .join('\n'),
-)
-
 /**
  * Who works on a goal or a stage, as the read of the one item gives it.
  */
@@ -131,27 +101,27 @@ const rowLabel = computed(() => {
     ? t('workItem.facts.participants', { count: working.value.length })
     : holderLabel.value
 })
-/** A participant's hint: its whole session, then the tasks it holds where it holds any. */
-function participantHint(participant: NonNullable<WorkItem['participants']>[number]) {
-  const holds = participant.holds.length
-    ? t('workItem.facts.holds', { references: participant.holds.join(', ') })
-    : ''
-  return nameHint(participant.label, holds)
-}
+type Person = NonNullable<WorkItem['participants'] | WorkItem['subscribers']>[number]
+/** Who a row of names holds: the conversation the record proved, or the words it was signed with. */
+const personOf = (person: Person) => ({
+  session: person.session,
+  agent: 'agent' in person ? person.agent : undefined,
+  client: sessionFamilyOf(person.client ?? ''),
+  fallback: actorName(person.label),
+})
 
 /** The holder's row names its own session. */
 const followers = computed(() =>
   (props.item.subscribers ?? []).filter(({ label }) => label !== holder.value),
 )
 
-function hasNext(index: number, names: readonly unknown[]) {
-  return index < names.length - 1
+/** What follows a name: the tasks it holds, and a comma before the next one. */
+function afterName(index: number, names: readonly unknown[], holds: readonly string[] = []) {
+  const held = holds.length ? ` (${holds.join(', ')})` : ''
+  return index < names.length - 1 ? `${held},` : held
 }
 
-function when(value: string): string {
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? value : d(date, 'activity')
-}
+const when = useMoment()
 
 defineExpose({ actionCell })
 </script>
@@ -169,14 +139,16 @@ defineExpose({ actionCell })
       class="card-row-value card-holder-value card-working card-subscriber-list"
       data-hint-walk
     >
-      <InspectorSessionName
+      <span
         v-for="(participant, index) in working"
         :key="participant.label"
-        v-tooltip.detail="participantHint(participant)"
-        :person="participant"
-        :comma="hasNext(index, working)"
+        class="card-subscriber"
         data-participant
-      />
+        ><SessionLink
+          v-bind="personOf(participant)"
+          live
+        />{{ afterName(index, working, participant.holds) }}</span
+      >
     </p>
     <div
       v-else
@@ -186,31 +158,26 @@ defineExpose({ actionCell })
         v-if="!claimMenu"
         class="card-row-value card-holder-value"
       >
-        <!-- A session's link says the holder in its own hint; a bare name carries it here. -->
-        <ExecutorLink
+        <SessionLink
           v-if="holderExecutor?.session"
-          class="card-holder-link"
-          :holder="holderCaption"
-          :executor="holderExecutor"
-          :activity="showActivity"
-          :detail="executorDetail"
+          class="card-holder-name"
+          :session="holderExecutor.session"
+          :agent="holderExecutor.agent"
+          :client="holderExecutor.family"
+          :fallback="holderWords"
+          :live="showActivity"
         />
         <span
           v-else-if="holder"
-          v-tooltip.detail="holderHint"
+          v-tooltip.detail="leaseText"
           class="card-holder-name"
-          >{{ holderHint.words }}</span
+          >{{ holderWords }}</span
         >
         <FacetMarks
           v-else
           surface="card"
           :item="item"
           :facets="['holder']"
-        />
-        <SessionCopy
-          v-if="!holderExecutor?.session && visibleId"
-          :session="visibleId"
-          visible-only
         />
         <SemanticState
           v-if="lease?.state === 'stale'"
@@ -252,13 +219,12 @@ defineExpose({ actionCell })
       class="card-row-value card-subscriber-list"
       data-hint-walk
     >
-      <InspectorSessionName
+      <span
         v-for="(follower, index) in followers"
         :key="follower.label"
-        v-tooltip.detail="nameHint(follower.label)"
-        :person="follower"
-        :comma="hasNext(index, followers)"
-      />
+        class="card-subscriber"
+        ><SessionLink v-bind="personOf(follower)" />{{ afterName(index, followers) }}</span
+      >
     </p>
   </div>
 </template>

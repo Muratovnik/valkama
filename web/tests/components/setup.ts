@@ -25,6 +25,8 @@ vi.mock('@/shared/ui/loadingPresence.ts', async (importOriginal) => {
   return { ...actual, useLoadingPresence }
 })
 
+import { forgetLastReads } from '@/shared/lib/lastReads.ts'
+
 // Removing nodes leaves watchers, teleports and document listeners alive in the next test.
 enableAutoUnmount((unmount) => {
   afterEach(() => {
@@ -40,4 +42,6 @@ document.getAnimations = () => []
 // does; a test that installs a store of its own still reaches its own.
 beforeEach(() => {
   setActivePinia(createPinia())
+  // A card shows what was read of it last, which no test inherits from the one before.
+  forgetLastReads()
 })

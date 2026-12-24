@@ -162,7 +162,6 @@ for (const width of [1280, 390] as const)
       const deletedLine = lines.nth(0)
       // Who wrote it, as a comment's head says it, and its words without their markup.
       await expect(commentLine.locator('.meta-who')).toContainText('worker-b')
-      await expect(commentLine.locator('.meta-session')).toBeVisible()
       await expect(reportLine.locator('.meta-who')).toContainText(locale === 'en' ? 'you' : 'вы')
       await expect(reportLine.locator('.mention-quote')).toHaveText('Shipped the export.')
       // Who and when are one unit, as on a comment's head.

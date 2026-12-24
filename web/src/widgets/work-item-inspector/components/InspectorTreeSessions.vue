@@ -2,29 +2,25 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import AgentSessionLink from '@/widgets/work-item-inspector/components/AgentSessionLink.vue'
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
 import { agentRowGroups, sessionRoster } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
 import { isEstimated, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
-import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
-
-import { useSessionLabel } from '@/shared/lib/sessionReading.ts'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = defineProps<{ ownKeys: ReadonlySet<string>; analytics?: boolean }>()
 const { t } = useI18n()
 const usage = injectInspectorUsage()
 const { figures } = useUsageWords()
-const label = useSessionLabel()
 
 // A whole-tree answer has run identities but no evidence tying any one
 // of them to an individual child card. Do not assign them to this card.
 const groups = computed(() => {
   const tree = usage?.read.usage.value
   if (!usage?.isContainer.value || tree?.scope !== 'tree') return []
-  return agentRowGroups([], tree.agents, label).flatMap(({ session, shortSession, rows }) => {
+  return agentRowGroups([], tree.agents).flatMap(({ session, rows }) => {
     const extra = props.analytics ? rows : rows.filter(({ key }) => !props.ownKeys.has(key))
     if (!extra.length) return []
     const roster = sessionRoster(extra, props.analytics)
@@ -33,7 +29,7 @@ const groups = computed(() => {
       role: t(row.childId ? 'transcript.subagent' : 'workItem.usage.role.main'),
       facts: props.analytics && row.spent ? figures(row.spent, isEstimated(tree)) : [],
     }))
-    return [{ session, shortSession, heading: t(roster.heading), children }]
+    return [{ session, heading: t(roster.heading), children }]
   })
 })
 const summary = computed(() => {
@@ -64,23 +60,20 @@ const shown = computed({
         :key="group.session"
         class="tree-session"
       >
-        <AgentSessionLink
-          :heading="group.heading"
-          :session="group.session"
-          :short-id="group.shortSession"
-        />
+        <span class="tree-heading">{{ group.heading }}</span>
+        <SessionLink :session="group.session" />
         <span
           v-for="row in group.children"
           :key="row.key"
           class="tree-agent"
         >
-          {{ row.role }}
-          <TranscriptAction
+          <SessionLink
             v-if="row.childId"
             :session="group.session"
             :agent="row.childId"
-            :short-id="row.shortId"
+            :name="row.role"
           />
+          <template v-else>{{ row.role }}</template>
           <UsageFacts
             v-if="analytics"
             :facts="row.facts"
@@ -113,6 +106,11 @@ const shown = computed({
   align-items: center;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+.tree-heading {
+  color: var(--color-text);
+  font: var(--font-name);
 }
 
 .tree-agent {

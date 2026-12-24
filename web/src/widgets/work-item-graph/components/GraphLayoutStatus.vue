@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
- * What the layout worker is doing, said in the field's upper strip.
+ * What the layout worker is doing and what the field could not read, said at the end of the
+ * camera's strip.
  *
- * The strip is held one line tall whether or not anything stands in it, so
+ * The strip is as tall as its buttons whether or not anything is said in it, so
  * nothing said here moves the field. It used to be a paragraph above the
  * field, and the worker lays the graph out again on every refresh, so every
  * refresh pushed the drawing down by a line and pulled it back when the new
@@ -23,7 +24,12 @@
  * The status line stands, empty, whenever nothing failed, and the word is written
  * into it when it is said: a status region drawn together with its words is not
  * reliably announced.
+ *
+ * A link whose far end lies in a space the read could not read is not drawn, and that is said
+ * here by the space's key where the link names it (`unread`): a fact about the field, which no
+ * one looks for behind the key.
  */
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { LOADING_DELAY_MS, useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
@@ -37,9 +43,23 @@ const props = defineProps<{
   pending: boolean
   /** The live work on the field is out of date, so none is drawn. */
   liveLost?: boolean
+  /** The spaces whose links the read could not read, by key; `''` for one nothing names. */
+  unread?: readonly string[]
 }>()
 const emit = defineEmits<{ retry: [] }>()
 const { t } = useI18n()
+
+const unreadWords = computed(() =>
+  (props.unread ?? [])
+    .map((key) => (key ? t('graph.frame.unread', { key }) : t('graph.frame.unreadUnnamed')))
+    .join(' · '),
+)
+/** What stands while no layout is said: why no work is marked first, then the links left out. */
+const aside = computed(() =>
+  [props.liveLost ? t('liveWork.stale') : '', unreadWords.value].filter(Boolean).join(' · '),
+)
+/** An attribute that is absent, rather than empty, while every link was read. */
+const unreadMark = computed(() => (unreadWords.value ? '' : undefined))
 
 /**
  * How long a layout over an existing drawing runs before the strip says so.
@@ -85,31 +105,24 @@ const { shown: noticed } = useLoadingPresence(() => props.pending, {
       >{{ t('graph.layoutLoading') }}</span
     >
     <span
-      v-else-if="liveLost"
-      class="graph-live-lost"
-      >{{ t('liveWork.stale') }}</span
+      v-else-if="aside"
+      v-tooltip.clipped="aside"
+      class="graph-layout-status-text one-line"
+      :data-unread-links="unreadMark"
+      >{{ aside }}</span
     >
   </p>
 </template>
 
 <style scoped>
-/* One line of the strip and no taller: an inline button is a few pixels higher
-   than the strip's line and rides into its padding rather than growing it. */
 .graph-layout-status {
   display: flex;
   flex: 0 1 auto;
   gap: var(--space-3);
   align-items: center;
   min-width: 0;
-  height: 24px;
-  margin: 0 auto 0 0;
+  margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
-}
-
-/* Why the marks are gone reads whole: the key beside it wraps, and gives way. */
-.graph-live-lost {
-  flex: none;
-  white-space: nowrap;
 }
 </style>

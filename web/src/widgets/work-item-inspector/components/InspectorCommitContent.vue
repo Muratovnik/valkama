@@ -8,9 +8,11 @@ import type { AttachedCommit } from '@/widgets/work-item-inspector/utils/commitW
 
 import { fetchCommit } from '@/shared/api/api.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{
   commit: AttachedCommit
@@ -18,7 +20,8 @@ const props = defineProps<{
   space?: string
   subjectInHead?: boolean
 }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 const browsable = computed(() => hasCommitFiles(props.commit, props.item))
 const resolved = ref<ResolvedRef | null>(null)
 const failed = ref(false)
@@ -60,12 +63,11 @@ const { shown: waitShown, held: waitHeld } = useLoadingPresence(() => loading.va
 /** The project, when it was committed, and who attached it where a person did. */
 const meta = computed(() => {
   const { attached_by, committed_at, display_name } = props.commit
-  const date = committed_at ? new Date(committed_at) : null
   return [
     props.subjectInHead || display_name?.toLowerCase() === props.commit.repository?.toLowerCase()
       ? null
       : display_name,
-    date && !Number.isNaN(date.valueOf()) ? d(date, 'activity') : committed_at,
+    moment(committed_at),
     attached_by === 'manual' ? t('commits.manual') : null,
   ]
     .filter(Boolean)
@@ -76,7 +78,6 @@ const meta = computed(() => {
 const finding = computed(() => {
   if (browsable.value) return ''
   if (!props.commit.repository) return t('commits.noRepository')
-  if (waitHeld.value) return waitShown.value ? t('platform.states.loading') : ''
   if (failed.value) return t('textLinks.failed')
   return resolved.value?.resolved ? '' : resolved.value?.detail || t('textLinks.commitMissing')
 })
@@ -113,9 +114,14 @@ const finding = computed(() => {
       :hash="commit.hash"
       :item="item"
     />
-    <!-- Stands empty from the start of the lookup, so its word is announced when shown. -->
+    <WaitBlock
+      v-if="waitHeld"
+      form="lines"
+      :shown="waitShown"
+      announced
+    />
     <p
-      v-if="finding || waitHeld"
+      v-else-if="finding"
       class="peek-meta peek-finding"
       role="status"
     >
@@ -126,6 +132,7 @@ const finding = computed(() => {
 
 <style scoped>
 .peek {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
@@ -160,6 +167,7 @@ const finding = computed(() => {
 }
 
 .peek-detail {
+  position: relative;
   max-height: calc(20 * 1lh);
   padding: var(--space-2) var(--space-3);
   margin: 0;

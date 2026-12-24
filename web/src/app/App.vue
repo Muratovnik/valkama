@@ -8,7 +8,6 @@ import AppDocumentPage from '@/app/components/AppDocumentPage.vue'
 import AppModuleStage from '@/app/components/AppModuleStage.vue'
 import AppNotice from '@/app/components/AppNotice.vue'
 import AppRouteRecovery from '@/app/components/AppRouteRecovery.vue'
-import AppTranscriptReader from '@/app/components/AppTranscriptReader.vue'
 import AppWorkspace from '@/app/components/AppWorkspace.vue'
 import AppWorkspaceConversation from '@/app/components/AppWorkspaceConversation.vue'
 import TranscriptLinkView from '@/app/components/TranscriptLinkView.vue'
@@ -54,8 +53,9 @@ import DocumentDrawer from '@/widgets/document-viewer/components/DocumentDrawer.
 
 import GlobalWorkFinder from '@/features/global-find/GlobalWorkFinder.vue'
 import { REQUESTS_MODULE } from '@/features/input-requests/utils/requestsAddress.ts'
-import { provideOpenNotice } from '@/features/session-open/openNotice.ts'
+import OpenPanelHost from '@/features/session-open/OpenPanelHost.vue'
 import SessionContext from '@/features/session-open/SessionContext.vue'
+import { provideSessionOpening } from '@/features/session-open/sessionOpening.ts'
 import SpaceWindow from '@/features/space-window/SpaceWindow.vue'
 import WorkItemLinkPanel from '@/features/work-item-link/WorkItemLinkPanel.vue'
 
@@ -431,50 +431,38 @@ function openEntity(source: PlatformRoute, entity?: EntityRef, origin?: string) 
   else writeRoute(withEntity(source, entity))
 }
 
-const { openSession, sessionContext, sessionActor, detailsOnly, sessionTranscriptAllowed } =
-  useSessionOpening({
-    read: followTranscript,
-    scope: () => operatingScope.value,
-    writable: () => finderCard.value?.writable !== false,
-    current: () => active.value,
-    contextReady,
-    moduleRegistrations,
-    modulesSettled,
-    pendingSession,
-    refused: () => {
-      say(localizedFailure({ code: 'request_failed', status: null, retryable: true }), 'refused')
-    },
-    writeRoute,
-  })
+const { openSession, sessionContext } = useSessionOpening({
+  read: followTranscript,
+  scope: () => operatingScope.value,
+  writable: () => finderCard.value?.writable !== false,
+  current: () => active.value,
+  contextReady,
+  moduleRegistrations,
+  modulesSettled,
+  pendingSession,
+  refused: () => {
+    say(localizedFailure({ code: 'request_failed', status: null, retryable: true }), 'refused')
+  },
+  writeRoute,
+})
 const { documentView, openDocument } = useAppDocuments([
   activeModule,
   () => JSON.stringify(route.value.entity),
 ])
 useDocumentOpening(say, (document) => {
-  if (overlayTop() !== null || sessionContext.value || transcript.value || !workspaceReady.value)
+  if (overlayTop() !== null || sessionContext.value || !workspaceReady.value)
     return openDocument(document)
   const from = window.document.activeElement?.closest<HTMLElement>('[data-reads-beside]')
   openLink({ kind: 'document', document }, from?.dataset.readsBeside)
   return true
 })
-provideOpenNotice(say)
+const sessionPreview = provideSessionOpening(say)
 function followTranscript(target: TranscriptSelection, source?: string) {
   if (!workspaceReady.value) return false
   requests.follow(() => openTranscript(target, overlayTop() === null ? source : undefined))
   return true
 }
-async function expandPreview(target: TranscriptTarget) {
-  sessionContext.value = null
-  await nextTick()
-  followTranscript(target)
-}
-const transcript = provideTranscriptOpening(
-  (actor, source, preview) =>
-    void openSession(actor.session_id, { actor, source, mode: preview ? 'preview' : 'read' }),
-  () => t('transcript.openTab'),
-  turn,
-  followTranscript,
-)
+provideTranscriptOpening({ open: followTranscript, preview: sessionPreview, turn })
 provideTranscriptShell({
   context: contextReady,
   scope: operatingScope,
@@ -483,8 +471,6 @@ provideTranscriptShell({
   notice: (message) => say(message, 'refused'),
   go: (next) => writeRoute(next),
 })
-const transcriptKey = computed(() => JSON.stringify(transcript.value))
-// References written in free text, anywhere in the shell: see the composable.
 useAppReferenceLinks({
   source: () => [
     route.value,
@@ -492,17 +478,16 @@ useAppReferenceLinks({
     active.value,
     activeGroup.value,
     sessionContext.value,
-    transcript.value,
     documentView.place.value,
   ],
   spaces: () => contextReady.value?.spaces ?? [],
   primaryScope: () => contextReady.value?.primary.data_scope_id,
   openTarget: (target) => {
     sessionContext.value = null
-    transcript.value = null
     openTarget(target, followReader)
   },
   openSession: (id) => void openSession(id),
+  sessionPreview,
   say,
 })
 const selectLocale = useLocaleChoice()
@@ -719,11 +704,11 @@ const { resumeScope } = usePlatformEntryRestore({
               />
               <AppWorkspaceConversation
                 v-else-if="tab.kind === 'conversation'"
-                :active="visible && workspaceReady && !sessionContext && !transcript"
+                :active="visible && workspaceReady && !sessionContext"
                 :target="tab.target"
                 :return-to-questions="fromQuestions(tab.key)"
                 :openings="tab.openings"
-                @named="(name) => nameConversation(tab.key, name)"
+                @named="(name, known) => nameConversation(tab.key, name, known)"
                 @questions="requests.back"
                 @details="
                   openSession(tab.target.session_id, { actor: tab.target, mode: 'details' })
@@ -747,22 +732,9 @@ const { resumeScope } = usePlatformEntryRestore({
         </AppWorkspace>
       </div>
 
-      <AppTranscriptReader
-        v-if="transcript"
-        :key="transcriptKey"
-        :active="!sessionContext"
-        :target="transcript"
-        @close="transcript = null"
-      />
       <SessionContext
         v-if="sessionContext"
         :context="sessionContext"
-        :reader="AppTranscriptReader"
-        :actor="sessionActor"
-        :details-only="detailsOnly"
-        :can-follow="workspaceReady"
-        :transcript-allowed="sessionTranscriptAllowed"
-        @follow="expandPreview"
         @close="sessionContext = null"
       />
     </div>
@@ -799,6 +771,7 @@ const { resumeScope } = usePlatformEntryRestore({
     @dismiss="dismissNotice"
   />
   <SpaceWindow v-if="documentPage === null" />
+  <OpenPanelHost />
   <ReferencePreview />
   <TooltipHost />
 </template>
@@ -839,6 +812,9 @@ const { resumeScope } = usePlatformEntryRestore({
 @container main (width <= 586px) {
   .module-stage {
     --size-page-inset: var(--space-3);
+    --space-page-start: var(--size-page-inset);
+    --space-form-start: var(--size-page-inset);
+    --space-reading-start: var(--size-page-inset);
   }
 }
 

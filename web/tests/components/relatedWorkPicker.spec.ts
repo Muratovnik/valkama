@@ -238,7 +238,7 @@ describe('related task picker', () => {
     await flushPromises()
     // The two searches were one wait of about half a second. The mark is said at the delay,
     // which the second search reaches, so it is still held for its minimum when the stale answer lands.
-    expect(wrapper.get('.picker-wait[role="status"]').text()).toBe(
+    expect(wrapper.get('.wait-block [role="status"]').text()).toBe(
       messages.en.platform.states.loading,
     )
     expect(wrapper.text()).not.toContain('Candidate 9')
@@ -253,11 +253,11 @@ describe('related task picker', () => {
     const wrapper = picker()
     await wrapper.get('input[type="text"]').setValue('Candidate')
     // The status region stands from the keystroke, empty until the wait has lasted.
-    expect(wrapper.get('.picker-wait[role="status"]').text()).toBe('')
+    expect(wrapper.get('.wait-block [role="status"]').text()).toBe('')
     await vi.advanceTimersByTimeAsync(251)
     await flushPromises()
     expect(wrapper.text()).toContain('Candidate 4')
-    expect(wrapper.find('.picker-wait').exists()).toBe(false)
+    expect(wrapper.find('.wait-block').exists()).toBe(false)
     await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS + LOADING_MIN_SHOWN_MS)
     expect(wrapper.text()).not.toContain(messages.en.platform.states.loading)
     wrapper.unmount()

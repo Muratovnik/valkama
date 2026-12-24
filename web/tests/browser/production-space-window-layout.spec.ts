@@ -33,7 +33,7 @@ import {
   measureFolders,
   measureUnplaced,
 } from './spaceWindowMeasures.ts'
-import { openPortfolio, SIZES, WORDS } from './spaceWindowPage.ts'
+import { openHome, SIZES, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
 
 for (const size of SIZES) {
@@ -48,7 +48,7 @@ for (const size of SIZES) {
     }, info) => {
       const state = longSpaceWorld()
       await installSpaceWindowBackend(page, state)
-      await openPortfolio(page, size)
+      await openHome(page, size)
       await page.getByRole('button', { name: words.configure('LNG') }).click()
       const dialog = page.getByRole('dialog', { name: words.editTitle('LNG') })
       const rows = dialog.locator('[data-project]')
@@ -110,7 +110,7 @@ for (const size of SIZES) {
     }) => {
       const state = longSpaceWorld()
       await installSpaceWindowBackend(page, state)
-      await openPortfolio(page, size)
+      await openHome(page, size)
       await page.getByRole('button', { name: words.configure('LNG') }).click()
       const dialog = page.getByRole('dialog', { name: words.editTitle('LNG') })
       await dialog.getByRole('button', { name: words.add, exact: true }).click()
@@ -163,7 +163,7 @@ for (const size of SIZES) {
       page,
     }, info) => {
       await installSpaceWindowBackend(page, unplacedWorld())
-      await openPortfolio(page, size)
+      await openHome(page, size)
       const offsets = await gearOffsets(page)
       expect(offsets).toHaveLength(3)
       for (const offset of offsets) expect.soft(offset).toBeLessThan(1)

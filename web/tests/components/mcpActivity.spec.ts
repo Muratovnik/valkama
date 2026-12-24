@@ -100,7 +100,10 @@ describe('MCP activity', () => {
         expect(part.text()).toContain(messages[locale].mcpActivity.noItem)
         expect(part.text()).toContain(messages[locale].mcpActivity.noUsage)
         const [observed, unattributed] = part.findAll('tr.mcp-pair')
-        expect(observed.get('[data-activity-field="session"]').text()).toBe('fiction-sessi')
+        // The double knows no session: the start of its id tells it from another unknown one.
+        expect(observed.get('[data-activity-field="session"]').text()).toBe(
+          `${messages[locale].session.plain} · fiction-`,
+        )
         expect(observed.get('[data-activity-field="item"]').text()).toBe('DEMO-4')
         expect(observed.get('[data-activity-field="client"]').text()).toBe('MCP')
         expect(observed.get('[data-activity-field="last"] time').attributes('datetime')).toBe(at)
@@ -190,7 +193,10 @@ describe('MCP activity', () => {
       expect(part.text()).toContain(messages.en.mcpActivity.remote)
       await part.setProps({ readable: true })
       await flushPromises()
-      expect(fetch).toHaveBeenCalledTimes(2)
+      const activity = fetch.mock.calls.filter(
+        ([url]) => !requestUrl(url).startsWith('/api/planning/sessions'),
+      )
+      expect(activity).toHaveLength(2)
       expect(part.find('dl').exists()).toBe(true)
     } finally {
       part.unmount()

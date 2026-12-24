@@ -21,7 +21,7 @@
  * every width, for a reader with neither keys nor a wheel at hand.
  *
  * Besides ready, the tracks stand in four states: waiting for their read, the place held by
- * empty lanes under the one loading panel, each held row (`data-placeholder="row"`) standing
+ * empty lanes that breathe once the wait has lasted, each held row (`data-placeholder="row"`) standing
  * where a read row will; empty, said in words; read in part, a line over them
  * saying how much has been read again so far; and a session still open, its running stretches
  * drawn to now and hatched, and a stretch whose card may still move underlined.
@@ -31,13 +31,12 @@ import { useI18n } from 'vue-i18n'
 
 import { useElementSize } from '@vueuse/core'
 
-import { uiLoading } from '@/shared/api/platformUiState.ts'
 import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { treeGridAttrs, treeRowAttrs, treeRows } from '@/shared/lib/treeRows.ts'
 import type { PeriodSeries } from '@/shared/ui/chartGeometry.ts'
 import ChartLegend from '@/shared/ui/ChartLegend.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
-import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
+import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import TimelineAxis from '@/shared/ui/TimelineAxis.vue'
 import type { Span, StripRow, TimelineTrack, TimeView } from '@/shared/ui/timelineGeometry.ts'
@@ -67,6 +66,7 @@ import TimelineZoom from '@/shared/ui/TimelineZoom.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import TreeRowLead from '@/shared/ui/TreeRowLead.vue'
 import { useListKeys } from '@/shared/ui/useListKeys.ts'
+import WaitStatus from '@/shared/ui/wait/WaitStatus.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -90,6 +90,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{ open: [reference: string] }>()
+const { shown: waitSeen } = useLoadingPresence(() => props.loading)
 
 const { d, n, t } = useI18n()
 
@@ -471,6 +472,7 @@ const { height: headHeight } = useElementSize(head)
     :aria-label="label"
     :data-state="shownState"
   >
+    <WaitStatus :shown="waitSeen" />
     <DataEmptyState
       v-if="empty"
       :title="awaiting ?? t('analytics.timeline.empty')"
@@ -548,6 +550,7 @@ const { height: headHeight } = useElementSize(head)
         <div
           class="timeline-placeholder-rows"
           aria-hidden="true"
+          :class="{ 'wait-breath': waitSeen }"
         >
           <div
             v-for="place in PLACEHOLDERS"
@@ -562,12 +565,6 @@ const { height: headHeight } = useElementSize(head)
               <span class="timeline-placeholder timeline-placeholder-lane" />
             </span>
           </div>
-        </div>
-        <div class="timeline-loading">
-          <PlatformStatePanel
-            :state="uiLoading()"
-            compact
-          />
         </div>
       </div>
       <table
@@ -645,6 +642,7 @@ const { height: headHeight } = useElementSize(head)
   </figure>
 </template>
 
+<style scoped src="@/shared/ui/wait/waitBreath.css"></style>
 <style scoped src="@/shared/ui/rowStates.css"></style>
 
 <style scoped src="@/shared/ui/timelineTracks.css"></style>

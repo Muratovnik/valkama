@@ -64,7 +64,7 @@ import { useReportPeriod } from '@/widgets/period-bar/composables/useReportPerio
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { Volumes } from '@/shared/api/volumesReadApi.ts'
-import { periodDays } from '@/shared/lib/periodDays.ts'
+import { periodDays, PERIODS } from '@/shared/lib/periodDays.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import FacetDrawer from '@/shared/ui/FacetDrawer.vue'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
@@ -110,11 +110,7 @@ const project = computed(() =>
   props.scope.kind === 'space' ? (props.scope.project_ref?.project_id ?? null) : null,
 )
 
-const { barWords, choosePeriod, now, order, periods, readDate, today } = useReportPeriod(
-  'volumes',
-  () => view.value,
-  change,
-)
+const { choosePeriod, now, order, readDate, today } = useReportPeriod(() => view.value, change)
 
 const read = useVolumesRead({
   // Every section stands on the one read, so choosing another asks for nothing.
@@ -274,10 +270,9 @@ defineExpose({
       :refused="refused"
       :order="order"
       :period="view.period"
-      :periods="periods"
+      :periods="PERIODS"
       :to="view.to"
       :today="today"
-      :words="barWords"
       @days="(next) => change(next)"
       @period="choosePeriod"
     >
@@ -301,7 +296,6 @@ defineExpose({
           <FilterTrigger
             v-model:open="filter.panel.open.value"
             :dirty="filter.panel.dirty.value"
-            compact
           />
         </template>
       </FacetFilter>
@@ -349,6 +343,7 @@ defineExpose({
           {{ attachNotice }}
         </p>
         <PlatformStatePanel
+          outline="report"
           :state="read.state.value"
           :empty-description="emptyDescription"
           @retry="read.refresh"
@@ -418,10 +413,12 @@ defineExpose({
     <FacetDrawer
       v-model:open="filter.panel.open.value"
       :source="filter.facets"
+      :empty="filter.draftEmpty.value"
       :refused="refused"
       @pick="filter.pick"
       @apply="filter.panel.apply"
       @cancel="filter.panel.cancel"
+      @reset="filter.resetDraft"
     />
     <DialogFrame
       placement="start"
@@ -502,6 +499,7 @@ defineExpose({
 .volumes-chips {
   --filter-chip-shrink: 1;
 
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);

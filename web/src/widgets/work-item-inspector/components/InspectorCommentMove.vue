@@ -7,6 +7,7 @@ import { useInspectorHistory } from '@/widgets/work-item-inspector/utils/inspect
 import type { ThreadMove } from '@/widgets/work-item-inspector/utils/threadRows.ts'
 
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import MetaLine from '@/shared/ui/MetaLine.vue'
@@ -15,14 +16,15 @@ import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = defineProps<{ move: ThreadMove }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 const day = usePutOffDay()
 const history = useInspectorHistory()
 const nameState = history?.name ?? stateNamer(undefined, useStateName())
 const author = computed(() => actorName(props.move.author))
 const session = computed(() => actorSession(props.move.author))
 const show = () => history?.show(props.move.eventId)
-const when = computed(() => d(new Date(props.move.at), 'activity'))
+const when = computed(() => moment(props.move.at))
 const moveText = computed(() => transitionParts(props.move.detail, nameState, t, day))
 </script>
 
@@ -36,8 +38,8 @@ const moveText = computed(() => transitionParts(props.move.detail, nameState, t,
       <MetaLine
         :session="session"
         :when="when"
-        >{{ author }}</MetaLine
-      >
+        :who="author"
+      />
       <RichText
         v-if="moveText.reason"
         :source="moveText.reason"

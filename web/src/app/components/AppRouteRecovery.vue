@@ -29,7 +29,7 @@ import BrandMark from '@/shared/ui/BrandMark.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import VButton from '@/shared/ui/VButton.vue'
-import WaitStatus from '@/shared/ui/WaitStatus.vue'
+import WaitStatus from '@/shared/ui/wait/WaitStatus.vue'
 
 const props = defineProps<{
   failure: string | TypedFailure | null
@@ -151,9 +151,7 @@ const unavailableState = computed(() =>
   display: grid;
   gap: var(--space-4);
   align-content: start;
-  width: min(var(--size-module-column), 100%);
-  padding: var(--space-6) var(--size-page-gutter) var(--space-12);
-  margin: 0 auto;
+  padding: var(--space-6) var(--space-page-end) var(--space-12) var(--space-page-start);
   outline: none;
 
   &:has(.route-start) {

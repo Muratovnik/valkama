@@ -1,0 +1,12 @@
+{
+  "interface_version": "valkama-planning-api",
+  "sessions": [
+    {
+      "session_id": "00000000-0000-4000-8000-000000000021",
+      "title": null,
+      "folder": "",
+      "client": "claude",
+      "started_at": "2026-01-02T03:04:05Z"
+    }
+  ]
+}

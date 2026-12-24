@@ -1,7 +1,4 @@
 .inspector-frame {
-  /* No line of a card's text runs past the reading line, whatever the card's width. */
-  --rich-line-limit: var(--size-reading-line);
-
   flex: 1 1 auto;
   min-height: 0;
 }

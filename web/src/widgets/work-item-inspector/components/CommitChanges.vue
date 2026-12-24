@@ -23,6 +23,7 @@ import ToggleChip from '@/shared/ui/ToggleChip.vue'
 import { useMarkWalk } from '@/shared/ui/useMarkWalk.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{ hash: string; item: WorkItem; repository: string; space?: string }>()
 const { t } = useI18n()
@@ -110,7 +111,7 @@ async function read() {
 onMounted(() => void read())
 
 const status = computed(() => {
-  if (held.value) return shown.value ? t('platform.states.loading') : ''
+  if (held.value) return ''
   if (failed.value) return t('commits.unavailable')
   if (listing.value?.truncated) return t('commits.limitedFiles')
   if (listing.value && !listing.value.files.length) return t('commits.empty')
@@ -168,6 +169,11 @@ function chooseFile(file: string) {
         >{{ t('commits.continuous') }}</ToggleChip
       >
     </div>
+    <WaitBlock
+      v-if="held"
+      form="rows"
+      :shown="shown"
+    />
     <p
       role="status"
       class="hint status"
@@ -289,6 +295,7 @@ function chooseFile(file: string) {
   min-height: 0;
 
   &.continuous {
+    position: relative;
     gap: var(--space-3);
     overflow: auto;
   }
@@ -308,6 +315,7 @@ function chooseFile(file: string) {
 }
 
 .files {
+  position: relative;
   align-self: start;
   min-width: 0;
   min-height: 0;

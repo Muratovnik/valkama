@@ -36,6 +36,8 @@ import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -95,6 +97,7 @@ const loading = ref(false)
 const PAGE_SIZE = 50
 let searchController: AbortController | null = null
 const pageState = ref<'loading' | 'failed' | 'added' | null>(null)
+const pageWaits = computed(() => pageState.value === 'loading')
 const resultsShifted = ref(false)
 /** Why the whole search failed, as a code; null while it has not. */
 const failure = ref<string | null>(null)
@@ -190,11 +193,11 @@ const opensOnEnter = (response: FinderResults | null) =>
 const { shown: waitShown, held: waitHeld } = useLoadingPresence(
   () => loading.value && result.value === null,
 )
-/** What the search says while its wait is held: nothing before the delay, then the word. */
-function waitFeedback() {
-  if (!waitShown.value) return ''
-  return t(pendingOpen.value ? 'finder.opening' : 'platform.states.loading')
-}
+/** A search told to open its first match says so; any other shows the outline of its rows. */
+const opening = computed(() => Boolean(pendingOpen.value))
+const waitsForRows = computed(() => waitHeld.value && !opening.value && !actions.value)
+const rowsShown = computed(() => waitShown.value && waitsForRows.value)
+const openingWords = computed(() => (waitShown.value && opening.value ? t('finder.opening') : ''))
 
 function missingFeedback(reference: string) {
   const mentions = Boolean(result.value?.items.length)
@@ -207,7 +210,7 @@ function missingFeedback(reference: string) {
 const feedback = computed(() => {
   if (actions.value) return note.value || (commands.value.length ? '' : t('finder.noActions'))
   if (queryTooLong.value) return t('finder.queryTooLong', { count: queryLength.value, limit: 200 })
-  if (waitHeld.value) return waitFeedback()
+  if (waitHeld.value) return openingWords.value
   if (failure.value !== null) {
     const known = FAILURES.has(failure.value) ? failure.value : 'request_failed'
     return t(`finder.failures.${known}`)
@@ -222,7 +225,7 @@ const feedback = computed(() => {
 const truncated = computed(() => !waitHeld.value && Boolean(result.value?.has_more))
 const canExpand = computed(() => truncated.value && Boolean(result.value?.next_cursor))
 const pageControl = computed(() => ({
-  busy: pageState.value === 'loading' || undefined,
+  busy: pageWaits.value || undefined,
   label: t(pageState.value === 'failed' ? 'finder.retryMore' : 'finder.expand'),
 }))
 const commandList = useTemplateRef<{ focusInput: () => void }>('command-list')
@@ -249,7 +252,7 @@ async function expand(event: MouseEvent) {
   const previous = result.value
   const after = previous?.next_cursor
   const signal = searchController?.signal
-  if (!previous || !after || !signal || pageState.value === 'loading') return
+  if (!previous || !after || !signal || pageWaits.value) return
   const button = event.currentTarget
   pageState.value = 'loading'
   try {
@@ -588,6 +591,11 @@ function select(target: PlanningTarget) {
           aria-live="polite"
         >
           <p v-if="feedback">{{ feedback }}</p>
+          <WaitBlock
+            v-if="waitsForRows"
+            form="rows"
+            :shown="rowsShown"
+          />
           <div
             v-if="!waitHeld && skipped.length"
             class="finder-skipped"
@@ -614,11 +622,15 @@ function select(target: PlanningTarget) {
             </ul>
           </div>
           <p v-if="truncated && !canExpand">{{ t('finder.truncated') }}</p>
-          <p v-if="pageState === 'loading'">{{ t('finder.loadingMore') }}</p>
-          <p v-else-if="pageState === 'failed'">{{ t('finder.moreFailed') }}</p>
-          <p v-else-if="pageState === 'added'">
-            {{ t('finder.matchesShown', { count: result?.items.length ?? 0 }) }}
-          </p>
+          <WaitPlace
+            form="options"
+            :waiting="pageWaits"
+          >
+            <p v-if="pageState === 'failed'">{{ t('finder.moreFailed') }}</p>
+            <p v-else-if="pageState === 'added'">
+              {{ t('finder.matchesShown', { count: result?.items.length ?? 0 }) }}
+            </p>
+          </WaitPlace>
           <p v-if="resultsShifted">{{ t('finder.resultsShifted') }}</p>
         </div>
         <VButton

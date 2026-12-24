@@ -3,7 +3,6 @@
  * the item's short address, which the desktop app has no address bar to give. Each
  * says beside the line, to a screen reader too, whether the copy happened.
  */
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -12,7 +11,7 @@ import InspectorIdentity from '@/widgets/work-item-inspector/components/Inspecto
 
 import { planningWorkItemRef } from '@/shared/api/platformPlanningRefs.ts'
 import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
 import { hintOf } from '../support/hint.ts'
@@ -28,13 +27,6 @@ function clipboard(writeText: (text: string) => Promise<void>) {
   return spy
 }
 
-/** The two date forms the line uses, so it has a date to give way. */
-const DAY = { month: 'short', day: '2-digit' } as const
-const DATES = {
-  en: { day: DAY, activity: { ...DAY, year: 'numeric' } },
-  ru: { day: DAY, activity: { ...DAY, year: 'numeric' } },
-} as const
-
 function identity(locale: 'en' | 'ru' = 'en') {
   return mount(InspectorIdentity, {
     props: {
@@ -43,7 +35,7 @@ function identity(locale: 'en' | 'ru' = 'en') {
       resourceRef: { kind: 'planning-space', resource_id: 'space' },
     },
     global: {
-      plugins: [createI18n({ legacy: false, locale, messages, datetimeFormats: DATES })],
+      plugins: [createAppI18n(locale)],
       stubs: { VIcon: true },
     },
   })
@@ -193,7 +185,9 @@ describe('activity on the identity line', () => {
     await wrapper.setProps({ timing: { last_activity_at: last, state_since: null } })
     const time = wrapper.get('button time')
     expect(time.attributes('datetime')).toBe(last)
-    expect(time.text()).toContain('Last activity')
+    // The line shows the age alone; what it is the age of is the control's name.
+    expect(time.text()).toMatch(/^\d+\s\w+\sago$/u)
+    expect(wrapper.get('button:has(time)').attributes('aria-label')).toContain('Last activity')
     expect(wrapper.findAll('time')).toHaveLength(1)
     wrapper.unmount()
   })

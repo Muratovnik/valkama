@@ -29,6 +29,7 @@ import { i18n, messages } from '@/shared/i18n/index.ts'
 
 import { getButton, workItemFixture } from '../fixtures/workItem.ts'
 import { answered, requestList } from '../support/inputRequests.ts'
+import { present } from '../support/present.ts'
 import { EVERY } from '../support/purposeQuestions.ts'
 import { keepsChoice } from '../support/requestsHost.ts'
 
@@ -126,7 +127,7 @@ describe('returning work from its review', () => {
   it('opens the field at the first press and sends nothing while it says nothing', async () => {
     const wrapper = await review()
     expect(part(wrapper).exists()).toBe(false)
-    await getButton(wrapper, 'Return to work…').trigger('click')
+    await getButton(wrapper, 'Return to work').trigger('click')
     await flushPromises()
     expect(part(wrapper).exists()).toBe(true)
     expect(document.activeElement).toBe(wrapper.get('[data-request-return] textarea').element)
@@ -144,13 +145,18 @@ describe('returning work from its review', () => {
 
   it('sends what to fix with the second press, and holds the acceptance meanwhile', async () => {
     const wrapper = await review()
-    await getButton(wrapper, 'Return to work…').trigger('click')
+    await getButton(wrapper, 'Return to work').trigger('click')
     expect(accept(wrapper).disabled).toBe(false)
     await wrapper.get('[data-request-return] textarea').setValue('The date is missing')
     expect(accept(wrapper).disabled).toBe(true)
     expect(wrapper.text()).toContain('clear the field to accept')
     // The press that opened the field does not close it over what is written.
-    await getButton(wrapper, 'Return to work…').trigger('click')
+    await present(
+      wrapper
+        .findAll('[data-request-answers] button')
+        .find((button) => button.text() === 'Return to work'),
+      'the answer that returns',
+    ).trigger('click')
     expect(part(wrapper).exists()).toBe(true)
     await sendBack(wrapper).trigger('click')
     await flushPromises()
@@ -165,7 +171,7 @@ describe('returning work from its review', () => {
     expect(wrapper.get('[data-line-notes]').text()).toBe(
       'Notes on lines: 1. They go only with a return to work.',
     )
-    await getButton(wrapper, 'Return to work…').trigger('click')
+    await getButton(wrapper, 'Return to work').trigger('click')
     expect(part(wrapper).text()).toContain('Name the field here')
     // A note on a line says what to fix, so it is a reason by itself.
     expect(sendBack(wrapper).element.disabled).toBe(false)
@@ -176,12 +182,17 @@ describe('returning work from its review', () => {
     expect(notesFor(key)).toEqual([])
   })
 
-  it('says over the answers, unopened, that the changes are not the ones marked read', async () => {
+  it('says over the answers that the changes are not the ones marked read', async () => {
     const space = planningSpaceEntity(entry.target.space_ref).resource_id
-    const card = workItemFixture('Export', 8)
+    const card = {
+      ...workItemFixture('Export', 8),
+      work_item_id: entry.request.work_item_id,
+    }
     vi.mocked(fetchWorkItem).mockResolvedValue(card)
     const before = await review()
     expect(before.find('[data-review-warning]').exists()).toBe(false)
+    // The task's content is on its card: with nothing marked read here, nothing of it is read.
+    expect(fetchWorkItem).not.toHaveBeenCalled()
     const read = { commits: ['["demo","an earlier commit"]'], complete: [], files: [] }
     localStorage.setItem(
       `valkama:review:1:${JSON.stringify([space, card.work_item_id])}`,

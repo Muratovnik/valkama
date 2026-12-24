@@ -19,6 +19,7 @@ import { i18n as appI18n, messages, pluralRules } from '@/shared/i18n/index.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
 import { boardItem } from '../fixtures/board.ts'
+import { waitSeen } from '../fixtures/waits.ts'
 import { present } from '../support/present.ts'
 
 const i18n = (locale: 'en' | 'ru') =>
@@ -91,7 +92,7 @@ describe('WorkItemPreview', () => {
     expect(wrapper.get('[data-facet="kind"]').text()).toBe('Bug')
     expect(wrapper.get('.preview-head').text()).toContain('In progress')
     expect(wrapper.get('.preview-title').text()).toBe('Show a short card on hover')
-    expect(wrapper.get('[data-facet="holder"]').text()).toBe('claude · f5f838f4-74fc')
+    expect(wrapper.get('[data-facet="holder"]').text()).toBe('claude')
     expect(wrapper.get('[data-facet="steps"]').text()).toBe('1/5')
     expect(wrapper.get('time').text()).toBe(day(UPDATED, 'en'))
     expect(wrapper.get('time').attributes('datetime')).toBe(UPDATED)
@@ -181,12 +182,12 @@ describe('WorkItemPreview', () => {
       // The read began 120 ms before the card opened: the word is due 180 ms after it.
       const wrapper = card({ since: Date.now() - 120 })
       await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS - 121)
-      expect(wrapper.get('.preview-note').text()).toBe('')
+      expect(waitSeen(wrapper.get('.preview-note'))).toBe(false)
       await vi.advanceTimersByTimeAsync(1)
-      expect(wrapper.get('.preview-note').text()).toBe('Loading')
+      expect(waitSeen(wrapper.get('.preview-note'))).toBe(true)
       await wrapper.setProps({ item: CLAIMED })
       // The item that answered just after the word waits until the word has been read.
-      expect(wrapper.get('.preview-note').text()).toBe('Loading')
+      expect(waitSeen(wrapper.get('.preview-note'))).toBe(true)
       expect(wrapper.find('.preview-title').exists()).toBe(false)
       await vi.advanceTimersByTimeAsync(LOADING_MIN_SHOWN_MS - 1)
       expect(wrapper.find('.preview-title').exists()).toBe(false)
@@ -237,7 +238,7 @@ describe('WorkItemPreview', () => {
 describe('what a screen reader hears', () => {
   it('reads the card as sentences, in the order it is drawn', () => {
     expect(spoken({ reference: 'MAIN-1394', item: CLAIMED })).toBe(
-      `Bug. In progress. Show a short card on hover. Held by claude · f5f838f4-74fc. Conditions: 1 of 5. Updated ${day(UPDATED, 'en')}.`,
+      `Bug. In progress. Show a short card on hover. Held by claude. Conditions: 1 of 5. Updated ${day(UPDATED, 'en')}.`,
     )
   })
 

@@ -37,6 +37,7 @@ export default defineConfig({
           include: ['tests/components/**/*.{test,spec}.ts'],
           setupFiles: [
             'tests/support/networkRefusal.ts',
+            'tests/support/absentMessages.ts',
             'tests/support/waitLimit.ts',
             'tests/components/setup.ts',
           ],

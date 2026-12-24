@@ -9,7 +9,9 @@ import type { ReviewNote } from '@/entities/work-item/utils/reviewNotes.ts'
 import { fetchCommitPatch } from '@/shared/api/api.ts'
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
+import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{ rows: ReviewNote[]; draft?: boolean; target?: PlanningTarget }>()
 const emit = defineEmits<{ remove: [index: number] }>()
@@ -116,10 +118,10 @@ const expanded = (index: number) => opened.value === index
         }}
         · <code>{{ revisionFor(row) }}</code></span
       >
-      <p class="message">{{ row.comment }}</p>
+      <RichText :source="row.comment" />
       <pre
         v-if="row.quote !== undefined"
-        class="message"
+        class="lines"
         >{{ row.quote }}</pre>
       <p
         v-if="historical(row)"
@@ -140,24 +142,22 @@ const expanded = (index: number) => opened.value === index
         >{{ t('reviewLines.remove') }}</VButton
       >
       <template v-if="opened === index">
-        <p
-          v-if="loading"
-          class="message"
-          role="status"
+        <WaitPlace
+          :waiting="loading"
+          announced
         >
-          {{ t('platform.states.loading') }}
-        </p>
-        <p
-          v-else-if="missing"
-          class="message"
-          role="status"
-        >
-          {{ t('reviewLines.unavailable') }}
-        </p>
-        <pre
-          v-else
-          class="message"
-          >{{ excerpt }}</pre>
+          <p
+            v-if="missing"
+            class="message"
+            role="status"
+          >
+            {{ t('reviewLines.unavailable') }}
+          </p>
+          <pre
+            v-else
+            class="lines"
+            >{{ excerpt }}</pre>
+        </WaitPlace>
       </template>
     </li>
   </ol>
@@ -174,6 +174,12 @@ const expanded = (index: number) => opened.value === index
 
 .message {
   margin: 0;
+}
+
+/* The file's own lines, as they stand in it. */
+.lines {
+  margin: 0;
+  font: var(--font-code);
   white-space: pre-wrap;
 }
 </style>

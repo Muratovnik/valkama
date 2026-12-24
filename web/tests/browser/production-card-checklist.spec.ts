@@ -45,7 +45,8 @@ const rows = (page: Page) =>
       const range = document.createRange()
       range.selectNodeContents(label as Node)
       const text = range.getClientRects()[0]
-      const holder = row.querySelector('.step-holder')
+      // The holder's name: a verb before it can be said for a screen reader alone.
+      const holder = row.querySelector('.step-holder')?.lastElementChild
       const holderRange = document.createRange()
       if (holder) holderRange.selectNodeContents(holder)
       const held = holder ? holderRange.getClientRects()[0] : null
@@ -55,6 +56,8 @@ const rows = (page: Page) =>
             ? Math.abs(mark.top + mark.height / 2 - (text.top + text.height / 2))
             : Number.POSITIVE_INFINITY,
         gap: held && text ? held.top - text.bottom : null,
+        top: text?.top ?? Number.NaN,
+        bottom: (held ?? text)?.bottom ?? Number.NaN,
         height: row.getBoundingClientRect().height,
       }
     }),
@@ -71,9 +74,10 @@ for (const width of [1440, 390]) {
     expect(open.height).toBe(28)
     expect(open.gap).toBeNull()
     expect(closed.gap).toBeGreaterThanOrEqual(0)
-    expect(closed.gap).toBeLessThanOrEqual(6)
+    // It reads as its own step's: nearer to it than the next step is.
+    expect(closed.gap).toBeLessThan(held.top - closed.bottom)
     expect(held.gap).toBeGreaterThanOrEqual(0)
-    expect(held.gap).toBeLessThanOrEqual(6)
+    expect(held.gap).toBeCloseTo(closed.gap ?? Number.NaN, 0)
   })
 }
 

@@ -21,6 +21,8 @@ import type { ReviewRow } from '@/features/input-requests/composables/useRecomme
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 
+import RichText from '@/shared/ui/RichText.vue'
+
 const props = defineProps<{
   /** The writes are out: no row is ticked or unticked meanwhile. */
   busy: boolean
@@ -77,11 +79,10 @@ function tick(event: Event) {
         />
         <span>{{ row.answer.approved.word }}</span>
         <span v-if="effect">{{ effect }}</span>
-        <span
+        <RichText
           v-if="note"
-          class="recommended-note"
-          >{{ t('requests.questionNoteSaid', { text: note }) }}</span
-        >
+          :source="t('requests.questionNoteSaid', { text: note })"
+        />
       </template>
       <RequestRecommendation
         v-else
@@ -142,10 +143,6 @@ function tick(event: Event) {
   display: grid;
   grid-column: 2;
   min-width: 0;
-}
-
-.recommended-note {
-  white-space: pre-wrap;
 }
 
 .recommended-why {

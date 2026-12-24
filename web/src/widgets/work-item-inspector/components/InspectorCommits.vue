@@ -3,9 +3,9 @@
  * The commits attached to an item, in «Связи» under its evidence, newest first as the record
  * lists them.
  *
- * A commit is named by its repository and its hash, the pair that finds it, and opens what git
- * says of it (`InspectorCommitPeek`). Under the subject stand the project the repository is
- * registered as, when it was committed, and a mark where it was attached by hand: the server
+ * A commit reads by its subject, which opens what git says of it (`InspectorCommitPeek`); under
+ * it stand its repository and hash, the pair that finds it, when it was committed, and a mark
+ * where it was attached by hand: the server
  * attaches a commit itself when an agent's session makes one, which is the norm and says
  * nothing; one attached by hand is a person's or an agent's claim, and reads as one.
  *
@@ -17,17 +17,14 @@ import { useCommitPeek } from '@/widgets/work-item-inspector/utils/commitPeek.ts
 import { commitName } from '@/widgets/work-item-inspector/utils/commitWords.ts'
 import type { AttachedCommit } from '@/widgets/work-item-inspector/utils/commitWords.ts'
 
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 defineProps<{ commits: readonly AttachedCommit[] }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
 const peek = useCommitPeek()
 
-function when(value: string | null): string {
-  if (!value) return ''
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? value : d(date, 'activity')
-}
+const when = useMoment()
 </script>
 
 <template>
@@ -45,29 +42,15 @@ function when(value: string | null): string {
           class="commit-name"
           variant="text"
           size="inline"
-          :aria-label="t('commits.show', { commit: commitName(commit) })"
           flush
           @click="peek(commit)"
         >
-          <span class="commit-name-words">{{ commitName(commit) }}</span>
+          <span class="commit-subject text-link">{{ commit.subject || commitName(commit) }}</span>
         </VButton>
-        <span
-          v-if="commit.subject"
-          class="commit-subject"
-          >{{ commit.subject }}</span
-        >
         <span class="commit-meta">
-          <span
-            v-if="commit.display_name"
-            class="commit-project"
-            >{{ commit.display_name }}</span
-          >
+          <span class="commit-hash">{{ commitName(commit) }}</span>
           <span v-if="commit.committed_at">{{ when(commit.committed_at) }}</span>
-          <span
-            v-if="commit.attached_by === 'manual'"
-            class="commit-manual"
-            >{{ t('commits.manual') }}</span
-          >
+          <span v-if="commit.attached_by === 'manual'">{{ t('commits.manual') }}</span>
         </span>
       </li>
     </ul>
@@ -106,32 +89,24 @@ function when(value: string | null): string {
   max-width: 100%;
 }
 
-.commit-name-words {
-  color: var(--color-accent);
-  font-family: var(--font-family-mono);
-  text-align: start;
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-  overflow-wrap: anywhere;
-}
-
 .commit-subject {
   color: var(--color-text);
   font: var(--font-line);
+  text-align: start;
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 
-/* The project, the time and the mark, each kept whole; the line wraps between them. */
+.commit-hash {
+  font-family: var(--font-family-mono);
+}
+
+/* The name, the time and the mark, each kept whole; the line wraps between them. */
 .commit-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-3);
   color: var(--color-text-tertiary);
   font: var(--font-detail);
-}
-
-.commit-manual {
-  color: var(--color-text-muted);
-  font-weight: 500;
 }
 </style>

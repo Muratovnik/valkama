@@ -29,31 +29,10 @@ export const shellScopeMessages = {
     },
     planning: {
       noSpaces: 'No spaces yet.',
-      noSpacesDetail: 'A space holds the work of one or more project folders.',
       registryUnavailable:
         'The project list could not be read. Open Settings to check the installation.',
       spaceMissing: 'Space {space} was not found. Choose a space below.',
       otherSpace: 'This address names work outside the space it opens.',
-      workItemCount: 'Own cards: {count}',
-      composition: 'Space contents',
-      openProject: 'Open {project} tasks in {space}',
-      projectWork: 'Project tasks',
-      countScope:
-        'Own cards include closed ones. The rows below count the space’s board, with cards from other spaces on its projects. Triage includes tasks, goals and stages; the other states count tasks only. Awaiting answer counts questions, results to accept and sessions waiting in their client.',
-      projects: 'Projects',
-      open: 'Open space',
-      openStatus: '{label} ({count}) · Open board for {space}',
-      waiting: 'Awaiting answer',
-      openWaiting: '{label} ({count}) · Open what waits for you in {space}',
-      changed: 'Changed {ago}',
-      allProjects: 'Projects in {space} ({count})',
-      closeProjects: 'Close project list',
-      noProjects: 'No projects',
-      numbers: 'Work by state',
-      numbersAbsent: {
-        old_store: 'No data: an earlier build wrote this space’s store.',
-        unreadable: 'The space could not be read.',
-      },
     },
   },
   ru: {
@@ -85,31 +64,10 @@ export const shellScopeMessages = {
     },
     planning: {
       noSpaces: 'Пространств пока нет.',
-      noSpacesDetail: 'В пространстве можно объединить задачи нескольких проектов.',
       registryUnavailable:
         'Список проектов не прочитан. Откройте «Настройки», чтобы проверить установку.',
       spaceMissing: 'Пространство {space} не найдено. Выберите пространство ниже.',
       otherSpace: 'Адрес называет работу вне пространства, которое открывает.',
-      workItemCount: 'Своих карточек: {count}',
-      composition: 'Состав пространства',
-      openProject: 'Открыть задачи проекта {project} в {space}',
-      projectWork: 'Задачи проекта',
-      countScope:
-        'В число своих карточек входят и закрытые. Строки ниже считают доску пространства, вместе с карточками других пространств по его проектам. В «Не разобрано» входят задачи, цели и этапы, в остальных состояниях — только задачи. «Ждут ответа» — это вопросы, результаты на приёмку и сессии, которые ждут в своём клиенте.',
-      projects: 'Проекты',
-      open: 'Открыть пространство',
-      openStatus: '{label} ({count}) · Открыть доску {space}',
-      waiting: 'Ждут ответа',
-      openWaiting: '{label} ({count}) · Открыть то, что ждёт вас в {space}',
-      changed: 'Изменено {ago}',
-      allProjects: 'Проекты в {space} ({count})',
-      closeProjects: 'Закрыть список проектов',
-      noProjects: 'Проектов нет',
-      numbers: 'Работа по состояниям',
-      numbersAbsent: {
-        old_store: 'Нет данных: хранилище пространства записано прежней сборкой.',
-        unreadable: 'Пространство не прочитано.',
-      },
     },
   },
 }

@@ -17,7 +17,10 @@ const LABELS = 'workItem.dividing.action'
 /**
  * What the card's «…» menu offers to change what the item is part of: only what the item's place
  * allows, as the server would take it, so nothing it offers is refused for what the card already
- * knows. Nothing for closed work.
+ * knows.
+ *
+ * - Any item, closed work included: «Move to a goal or stage», which opens the choice of one.
+ * The rest is for open work.
  *
  * - A task outside review, where the owner checks its conditions: «Split off a part…» while a
  *   condition is still open to take, and «Turn into a stage» under a goal or stage or «Turn
@@ -27,7 +30,8 @@ const LABELS = 'workItem.dividing.action'
  * - Work under a goal or a stage: «Move out of the goal…».
  */
 export function dividingActions(item: WorkItem, chain: WorkItemChain | null): DividingEntry[] {
-  if (!item.open) return []
+  const moveIn: DividingEntry = { action: 'move-in', label: 'workItem.parentEdit.action' }
+  if (!item.open) return [moveIn]
   const entries: DividingEntry[] = []
   const placed = item.parent_id !== null
   if (WORK_ITEM_TREE.isContainer(item)) {
@@ -38,6 +42,7 @@ export function dividingActions(item: WorkItem, chain: WorkItemChain | null): Di
       entries.push({ action: 'split', label: `${LABELS}.split` })
     entries.push({ action: 'convert', label: `${LABELS}.${placed ? 'toStage' : 'toGoal'}` })
   }
+  entries.push(moveIn)
   if (placed) entries.push({ action: 'move-out', label: `${LABELS}.moveOut` })
   return entries
 }

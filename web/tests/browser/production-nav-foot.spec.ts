@@ -1,5 +1,5 @@
 /**
- * Settings stands in the rail's foot, at its floor, wherever the list of work going on now
+ * Settings stands in the rail's foot, at its floor, wherever the list of conversations
  * ends: under an empty list and under one long enough to scroll it stands at the same place,
  * inside the navigation landmark, at the default width, at the narrowest the reader can
  * choose and on a phone's icon rail.
@@ -19,13 +19,13 @@ import {
 
 import { liveFrame, liveRow, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
-import { installLiveStreams } from './liveWorkPage.ts'
+import { conversationList, installLiveStreams } from './liveWorkPage.ts'
 import { globalScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 const SETTINGS = serializePlatformRoute({ module_id: 'settings', scope: globalScope })
 
-/** Forty items at work: more than any rail holds, so the list scrolls. */
+/** Forty items at work: more than any rail holds once all are shown, so the panel scrolls. */
 const longFrame = () =>
   liveFrame([
     liveSpace(
@@ -33,6 +33,13 @@ const longFrame = () =>
       Array.from({ length: 40 }, (_, index) => liveRow(`MAIN-${index + 1}`, { state: 'working' })),
     ),
   ])
+
+async function showAll(page: Page) {
+  const rows = page.locator('[data-nav-conversation]')
+  await expect(rows).toHaveCount(10)
+  await conversationList(page).getByRole('button', { name: '30 more', exact: true }).press('Enter')
+  await expect(rows).toHaveCount(40)
+}
 
 const settingsBox = (page: Page) =>
   page.locator('.nav-item.module-settings').evaluate((node) => {
@@ -75,7 +82,7 @@ for (const { name, viewport, chosen, rail } of widths) {
     await streams.live(liveFrame([]))
     const empty = await settingsBox(page)
     await streams.live(longFrame())
-    await expect(page.locator('.nav-row').first()).toBeAttached()
+    await showAll(page)
     const long = await settingsBox(page)
 
     // At the floor: under it only the foot's own padding, the same under either list.
@@ -95,12 +102,13 @@ test('a short window can scroll to a lower destination without moving Settings',
   await page.goto(SETTINGS)
   await expect.poll(() => streams.open()).toHaveLength(1)
   await streams.live(longFrame())
-  await expect(page.locator('.nav-row').first()).toBeAttached()
+  await showAll(page)
 
   const nav = page.getByRole('navigation')
   const work = nav.locator('.module-planning')
   const volumes = nav.locator('.module-volumes')
   const settings = nav.locator('.module-settings')
+  await work.scrollIntoViewIfNeeded()
   const fixed = await settingsBox(page)
   await expect(work).toBeInViewport({ ratio: 0.99 })
   await expect(settings).toBeInViewport({ ratio: 0.99 })

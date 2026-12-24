@@ -2,9 +2,9 @@
  * Done on the Volumes page leads to the Work list, at 1280px in English and at 390px in English
  * and in Russian. The oracle is DESIGN.md («Volumes»): Done counts what came to a close in the
  * page's period, so it opens the Work list of the same scope, ungrouped, with the category and the
- * filter's condition «Closed in a period» for the page's period, whose chip names the period. The
- * page stands at today, on 25 October at noon; of the space's finished cards only MAIN-422 came
- * to a close that day (`closedSpace`), and the page's read counts it alone.
+ * filter's condition «Closed in a period» for the page's period, which the filter's panel names.
+ * The page stands at today, on 25 October at noon; of the space's finished cards only MAIN-422
+ * came to a close that day (`closedSpace`), and the page's read counts it alone.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -13,15 +13,15 @@ import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platfor
 
 import { volumesAnswer } from '../support/volumesDouble.ts'
 import { installBackend } from './backend.ts'
-import { chips, closedSpace, serveSpace } from './filterPage.ts'
+import { closedSpace, expectFilters, openPanel, serveSpace } from './filterPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 const CASES = [
-  { width: 1280, height: 800, locale: 'en', done: 'Done', today: 'Closed today' },
-  { width: 390, height: 844, locale: 'en', done: 'Done', today: 'Closed today' },
-  { width: 390, height: 844, locale: 'ru', done: 'Выполнено', today: 'Закрыто сегодня' },
+  { width: 1280, height: 800, locale: 'en', done: 'Done', today: 'Today' },
+  { width: 390, height: 844, locale: 'en', done: 'Done', today: 'Today' },
+  { width: 390, height: 844, locale: 'ru', done: 'Выполнено', today: 'Сегодня' },
 ] as const
 
 /** The cards the list draws, by the reference each row's opener carries, in the order they stand. */
@@ -58,7 +58,7 @@ for (const day of [
     end: '2011-12-31T00:00:00+14:00',
     offset: -600,
     change: '22087320:840',
-    label: 'Dec 29, 2011',
+    label: 'Dec 29',
     width: 1280,
     height: 720,
   },
@@ -70,7 +70,7 @@ for (const day of [
     end: '2026-11-02T00:00:00-05:00',
     offset: -240,
     change: '29891880:-300',
-    label: 'Nov 1, 2026',
+    label: 'Nov 1',
     width: 1280,
     height: 720,
   },
@@ -82,7 +82,7 @@ for (const day of [
     end: '2026-04-06T00:00:00+10:30',
     offset: 660,
     change: '29588580:630',
-    label: 'Apr 5, 2026',
+    label: 'Apr 5',
     width: 390,
     height: 844,
   },
@@ -166,10 +166,12 @@ for (const { width, height, locale, done, today } of CASES) {
     // The list's cards are the one the number counts, and no other.
     await expect.poll(() => listRows(page)).toEqual(['MAIN-422'])
     expect(await listRows(page)).toHaveLength(counted)
-    // The condition's chip names the period, before the state's.
-    await expect(chips(page)).toHaveCount(2)
-    await expect(chips(page).first()).toHaveText(today)
+    // The condition and the state are on, and the panel names the period and the state.
+    await expectFilters(page, 2)
     await expectNoSilentClipping(page, `Done's list at ${width}px in ${locale}`)
     await page.screenshot({ path: testInfo.outputPath(`done-list-${width}-${locale}.png`) })
+    const panel = await openPanel(page)
+    await expect(panel.getByRole('combobox', { name: /^(?:Period|Период)$/u })).toHaveText(today)
+    await expect(panel.getByRole('button', { pressed: true })).toHaveText([done])
   })
 }

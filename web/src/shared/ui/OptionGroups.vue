@@ -35,6 +35,7 @@ import { optionGroupItemId } from '@/shared/ui/choiceControls.ts'
 import type { OptionGroup, OptionRow } from '@/shared/ui/choiceControls.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{
   groups: readonly OptionGroup<Row>[]
@@ -197,7 +198,16 @@ const NO_VALUE = undefined
         />
       </div>
       <div
-        v-if="row.group.note"
+        v-if="row.group.waits"
+        class="option-note"
+      >
+        <WaitBlock
+          form="options"
+          shown
+        />
+      </div>
+      <div
+        v-else-if="row.group.note"
         class="option-note"
       >
         {{ row.group.note }}
@@ -209,6 +219,7 @@ const NO_VALUE = undefined
 <style scoped>
 /* The choice list's surface: the overlay edge is the one line it draws. */
 .option-groups {
+  position: relative;
   max-height: var(--size-option-groups-max-height);
   padding: var(--space-1);
   border: 1px solid var(--color-rule-strong);
@@ -249,6 +260,11 @@ const NO_VALUE = undefined
 
   .option-group-head {
     bottom: calc(-1 * var(--space-1));
+  }
+
+  /* The air over a group goes with its box, so its head keeps it. The first group has none: the
+     choice comes with the second label picked, and moved every row down as it did. */
+  .option-group + & .option-group-head {
     margin-top: var(--space-1);
   }
 }

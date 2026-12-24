@@ -11,7 +11,8 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import desktopPlan from '../fixtures/server/open-plan-session-desktop.json' with { type: 'json' }
 import { installBackend } from './backend.ts'
-import { heldCard, IN_VSCODE, openPlanFor } from './openSessionFixtures.ts'
+import { heldCard, IN_VSCODE, openPlanFor, reviewNotes } from './openSessionFixtures.ts'
+import { keysToOpening, nameIn } from './openSessionPage.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -29,7 +30,7 @@ const answerToPress = {
   plan: desktopPlan,
 }
 
-/** The card, in an app whose bridge gives `answer` and records what it was asked. */
+/** The way into its client on the holder's card, reached by keys, in an app whose bridge gives `answer` and records what it was asked. */
 async function openInApp(page: Page, answer: unknown, locale: 'en' | 'ru' = 'en') {
   await page.setViewportSize({ width: 1280, height: 1000 })
   await page.addInitScript(
@@ -49,11 +50,13 @@ async function openInApp(page: Page, answer: unknown, locale: 'en' | 'ru' = 'en'
     },
     { answered: answer, language: locale },
   )
-  await installBackend(page, { card: heldCard, openPlan: openPlanFor })
+  await installBackend(page, {
+    card: heldCard,
+    openPlan: openPlanFor,
+    sessionNames: [reviewNotes],
+  })
   await page.goto(CARD)
-  const button = page.locator(`.drawer .card-holder button.open-action`)
-  await expect(button).toBeVisible()
-  return button
+  return await keysToOpening(page.locator('.drawer .card-holder'), IN_VSCODE)
 }
 
 interface StandIn {
@@ -151,7 +154,7 @@ test.describe('the notice of what a press did', () => {
     await notice(page).locator('.notice-dismiss').focus()
     await page.clock.runFor(60_000)
     await expect(notice(page)).toBeVisible()
-    await button.focus()
+    await nameIn(page.locator('.drawer .card-holder')).focus()
     await page.clock.runFor(5100)
     await expect(notice(page)).toHaveCount(0)
   })
@@ -242,17 +245,11 @@ test.describe('the notice of what a press did', () => {
       refused: (name: string) => `Сессия ${name}: Программа не запустилась.`,
     },
   ] as const) {
-    test(`it says which session, in the button's words and to a screen reader (${locale})`, async ({
+    test(`it says which session, by its name and to a screen reader (${locale})`, async ({
       page,
     }) => {
       const button = await openInApp(page, answerToPress, locale)
-      const holder = page.locator('[data-fact="holder"]')
-      const actor = await holder.locator('.open-action-name').textContent()
-      const id = await holder
-        .getByRole('button', { name: /Read transcript for|Читать переписку/u })
-        .locator('.holder-id')
-        .textContent()
-      const name = `${actor ?? ''} · ${id ?? ''}`
+      const name = 'Review notes'
       const region = page.locator('#app > [role="status"]')
 
       await button.click()

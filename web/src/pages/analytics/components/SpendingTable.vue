@@ -70,6 +70,7 @@ import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import FieldError from '@/shared/ui/FieldError.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitOutline from '@/shared/ui/wait/WaitOutline.vue'
 
 const props = defineProps<{
   /** The second dimension the section is split by; null for none. */
@@ -110,8 +111,6 @@ const reading = computed(() => waiting.value && props.cross.status !== 'failed')
 /** The wait's words, shown once it has lasted and held for the minimum (`useLoadingPresence`). */
 const { shown } = useLoadingPresence(() => reading.value)
 useReadWaitReport(shown)
-/** The word on screen, once the wait has lasted. */
-const waitWord = computed(() => (shown.value ? t('platform.states.loading') : ''))
 /** The table stays away while the wait is under way or shown, so the minimum keeps its words. */
 const held = computed(() => waiting.value || shown.value)
 const acrossWords = computed(() => (props.across ? t(`analytics.byDimension.${props.across}`) : ''))
@@ -299,7 +298,10 @@ defineExpose({ reveal })
           v-else
           class="spending-table-reading"
         >
-          {{ waitWord }}
+          <WaitOutline
+            form="rows"
+            :shown="shown"
+          />
         </p>
         <VButton
           v-if="cross.status === 'failed'"

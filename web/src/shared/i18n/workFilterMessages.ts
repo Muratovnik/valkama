@@ -1,11 +1,10 @@
 /**
- * The Work filter: one field of text and facet chips, the menu of conditions
- * and facet values it opens, and the counts that answer it.
+ * The Work filter: the field and its menu, the panel of every filter as chips, and
+ * the counts that answer it.
  *
  * The counts answer the filter instead of describing the population: «319
  * открытых из 1267» with nothing picked, «42 из 319 открытых» once something
- * is. The held count rides its condition in the menu, so the line does not
- * carry a third number.
+ * is.
  *
  * «Из 319 открытых» takes its form from the open count, so what matched is
  * `{matched}`, never `{count}`: vue-i18n picks the form from a numeric named
@@ -33,23 +32,23 @@ export const workFilterMessages = {
       labelsMatch: {
         all: {
           text: 'all',
-          name: 'Labels: all of those picked',
+          name: 'With all the labels',
           title: 'Work that carries every label picked',
           join: 'and',
         },
         any: {
           text: 'any',
-          name: 'Labels: any of those picked',
+          name: 'With any of the labels',
           title: 'Work that carries at least one of the labels picked',
-          join: 'or',
         },
       },
       // The filters ready-made, over «Filter by»: a condition is a point of a card's acceptance.
       conditions: 'Filters',
       pending: 'Unapplied filters',
       dismiss: 'Close and keep draft',
-      help: 'How filters combine',
-      // «Closed in a period»: its periods in the menu, its chip, and its days' fields.
+      conditionsOn: 'Filters, {count} on',
+      quick: 'Quick filters',
+      // «Closed in a period»: its periods in the menu and its days' fields.
       period: 'Period',
       none: 'Any time',
       apply: 'Apply',
@@ -57,20 +56,21 @@ export const workFilterMessages = {
       searchFor: 'Search · {name}',
       noMatches: 'No matching values',
       more: 'Show more',
-      rules:
-        'Match all fields. Within each field, match any value except excluded ones. For labels, choose all or any.',
+      pressExclude: 'Press again to exclude',
+      pressOut: 'Press again to take it out',
+      names: {
+        goal: 'Name of the goal',
+        holder: 'Name of the assignee',
+        labels: 'Name of the label',
+        project: 'Name of the project',
+        stage: 'Name of the stage',
+      },
       event: 'Date event',
       created: 'Created',
       createdCount: 'Created {count}',
       closedCount: 'Closed {count}',
       closed: 'Closed',
       createdIn: {
-        chip: {
-          today: 'Created today',
-          week: 'Created this week',
-          weeks4: 'Created in the past 4 weeks',
-          custom: 'Created in range',
-        },
         from: 'Created from',
         to: 'Created to',
       },
@@ -80,12 +80,6 @@ export const workFilterMessages = {
         week: 'This week',
         weeks4: 'Past 4 weeks',
         custom: 'Days of my own',
-        chip: {
-          today: 'Closed today',
-          week: 'Closed this week',
-          weeks4: 'Closed in the past 4 weeks',
-          custom: 'Closed in range',
-        },
         from: 'Closed from',
         to: 'Closed to',
         reversed: 'The last day comes before the first.',
@@ -101,9 +95,6 @@ export const workFilterMessages = {
         goal: 'Goal or stage',
       },
       noProject: 'No project',
-      chip: '{facet}: {value}',
-      chipNot: '{facet}: not {value}',
-      negate: 'Is not: {name}',
       excluded: '{value}, excluded',
       remove: 'Remove from filter: {name}',
       open: '{open} open of {total}',
@@ -113,11 +104,9 @@ export const workFilterMessages = {
       closedToo: '{closed} closed',
       elsewhere: 'and {count} from other spaces',
       reset: 'Reset',
-      resetView: 'Reset restored view',
       incomplete: 'The filter is too long for the address: a reload keeps only part of it.',
-      empty: 'No work matches this filter.',
-      emptyHint: 'Reset the filter to see all the work again.',
-      resetAll: 'Reset the filter',
+      empty: 'No tasks match these filters',
+      resetAll: 'Reset filters',
     },
   },
   ru: {
@@ -139,21 +128,21 @@ export const workFilterMessages = {
       labelsMatch: {
         all: {
           text: 'все',
-          name: 'Метки: все отмеченные',
+          name: 'Со всеми метками',
           title: 'Задачи, на которых есть каждая отмеченная метка',
           join: 'и',
         },
         any: {
           text: 'любая',
-          name: 'Метки: любая из отмеченных',
+          name: 'С любой меткой',
           title: 'Задачи, на которых есть хотя бы одна из отмеченных меток',
-          join: 'или',
         },
       },
       conditions: 'Фильтры',
       pending: 'Есть неприменённые фильтры',
       dismiss: 'Закрыть и сохранить черновик',
-      help: 'Как сочетаются фильтры',
+      conditionsOn: 'Фильтры, включено: {count}',
+      quick: 'Быстрые фильтры',
       period: 'Период',
       none: 'За всё время',
       apply: 'Применить',
@@ -161,20 +150,21 @@ export const workFilterMessages = {
       searchFor: 'Поиск · {name}',
       noMatches: 'Нет подходящих значений',
       more: 'Показать ещё',
-      rules:
-        'Между полями действует «И», внутри поля — «ИЛИ». Исключённые значения не проходят. Для меток можно выбрать все или любую.',
+      pressExclude: 'Ещё одно нажатие исключит',
+      pressOut: 'Ещё одно нажатие снимет выбор',
+      names: {
+        goal: 'Название цели',
+        holder: 'Имя исполнителя',
+        labels: 'Название метки',
+        project: 'Название проекта',
+        stage: 'Название этапа',
+      },
       event: 'Событие',
       created: 'Созданы',
       createdCount: 'Создано {count}',
       closedCount: 'Закрыто {count}',
       closed: 'Закрыты',
       createdIn: {
-        chip: {
-          today: 'Созданы сегодня',
-          week: 'Созданы на этой неделе',
-          weeks4: 'Созданы за 4 недели',
-          custom: 'Созданы за период',
-        },
         from: 'Созданы с',
         to: 'Созданы по',
       },
@@ -184,12 +174,6 @@ export const workFilterMessages = {
         week: 'Эта неделя',
         weeks4: '4 недели',
         custom: 'Свои дни',
-        chip: {
-          today: 'Закрыто сегодня',
-          week: 'Закрыто на этой неделе',
-          weeks4: 'Закрыто за 4 недели',
-          custom: 'Закрыто за период',
-        },
         from: 'Закрыто с',
         to: 'Закрыто по',
         reversed: 'Последний день стоит раньше первого.',
@@ -205,9 +189,6 @@ export const workFilterMessages = {
         goal: 'Цель или этап',
       },
       noProject: 'Без проекта',
-      chip: '{facet}: {value}',
-      chipNot: '{facet}: не {value}',
-      negate: 'Не равно: {name}',
       excluded: '{value}, исключено',
       remove: 'Убрать из фильтра: {name}',
       open: '{open}\u{A0}открытая из {total} | {open}\u{A0}открытые из {total} | {open}\u{A0}открытых из {total}',
@@ -220,12 +201,10 @@ export const workFilterMessages = {
       closedToo: '{closed}\u{A0}закрытая | {closed}\u{A0}закрытые | {closed}\u{A0}закрытых',
       elsewhere: 'и {count} из других пространств',
       reset: 'Сбросить',
-      resetView: 'Сбросить восстановленный вид',
       incomplete:
         'Фильтр не поместился в адрес целиком: после перезагрузки сохранится только часть.',
-      empty: 'Под этот фильтр не подходит ни одна работа.',
-      emptyHint: 'Сбросьте фильтр, чтобы снова увидеть всю работу.',
-      resetAll: 'Сбросить фильтр',
+      empty: 'По выбранным параметрам нет задач',
+      resetAll: 'Сбросить фильтры',
     },
   },
 } as const

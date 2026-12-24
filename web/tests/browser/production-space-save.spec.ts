@@ -10,13 +10,13 @@ import {
   spaceRefOf,
   spaceWindowWorld,
 } from './spaceWindowBackend.ts'
-import { openPortfolio, SIZES, WORDS } from './spaceWindowPage.ts'
+import { openHome, SIZES, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
 
 const words = WORDS.en
 
 async function configure(page: Page, key: string) {
-  await openPortfolio(page, { width: 390, height: 844 })
+  await openHome(page, { width: 390, height: 844 })
   await page.getByRole('button', { name: words.configure(key) }).click()
   const dialog = page.getByRole('dialog', { name: words.editTitle(key) })
   const name = dialog.getByLabel(words.name, { exact: true })
@@ -250,7 +250,7 @@ test.describe('project drafts', () => {
     await expect(row.getByRole('radio')).toBeChecked()
     await dialog.getByRole('button', { name: /Retry binding/u }).tap()
     await expect(dialog).toHaveCount(0)
-    await openPortfolio(page, { width: 390, height: 844 })
+    await openHome(page, { width: 390, height: 844 })
     await page.getByRole('button', { name: words.configure('ATL') }).tap()
     await expect(row.getByRole('radio')).toBeChecked()
     await expect(dialog.locator('[data-project="cobalt"]')).toHaveCount(1)
@@ -270,7 +270,7 @@ for (const size of SIZES) {
     }) => {
       await installSpaceWindowBackend(page, spaceWindowWorld())
       await page.emulateMedia({ colorScheme: 'light' })
-      await openPortfolio(page, size.width === 1280 ? { ...size, height: 720 } : size)
+      await openHome(page, size.width === 1280 ? { ...size, height: 720 } : size)
       await page.getByRole('button', { name: words.configure('ATL') }).click()
       const dialog = page.getByRole('dialog', { name: words.editTitle('ATL') })
       await dialog.getByRole('button', { name: words.add, exact: true }).click()

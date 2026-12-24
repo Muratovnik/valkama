@@ -19,6 +19,7 @@ interface Refusal {
   readonly test: string | undefined
 }
 
+const SESSION_NAMES = '/api/planning/sessions?'
 const refusals: Refusal[] = []
 
 function refuse(request: string): Error {
@@ -45,6 +46,9 @@ globalThis.fetch = ((input: unknown, init?: { method?: string }) => {
     (typeof input === 'object' && input !== null && 'method' in input
       ? String(input.method)
       : 'GET')
+  // Every surface that names a conversation asks for its name. A spec about something else leaves
+  // that question unanswered, as a slow server does, and the record's own words stand.
+  if (addressOf(input).startsWith(SESSION_NAMES)) return new Promise(() => {})
   return Promise.reject(refuse(`fetch ${method} ${addressOf(input)}`))
 }) as typeof fetch
 

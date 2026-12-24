@@ -126,18 +126,18 @@ test('the board names its columns as blocks', async ({ page }) => {
   ])
 })
 
-test('the compact portfolio names itself in the tab and retains a semantic heading', async ({
+test('the compact home page names itself in the tab and retains a semantic heading', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await installBackend(page)
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
-  await expect(page.locator('.portfolio-space').first()).toBeVisible()
+  await expect(page.locator('[data-part="open-space"]').first()).toBeVisible()
   const heading = page.getByRole('heading', { level: 1 })
   const tab = page.getByRole('tab', { selected: true })
   await expect(tab).toBeInViewport()
-  await expect(heading).toHaveText('Пространства')
-  await expect(tab).toContainText('Пространства')
+  await expect(heading).toHaveText('Главная')
+  await expect(tab).toContainText('Главная')
   await expect(heading).toHaveClass(/visually-hidden/u)
   await expect(page.locator('.context-bar')).toHaveCount(0)
   await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))

@@ -343,12 +343,29 @@ test('every colour that carries meaning reads as text on a card and as a mark on
   )
 })
 
-test('focus reads as a ring on every ground and as a field edge on its fill', () => {
+test('focus and the line under a link read on every ground they are drawn on', () => {
   // WCAG 1.4.11 on the lightest grounds; a field's one-pixel edge in it alone says focus.
-  for (const ground of ['surface', 'surface-sheet', 'surface-hover', 'control-surface']) {
-    const ratio = between('--color-focus-ring', `--color-${ground}`)
-    assert.ok(ratio >= 3, `focus on ${ground} is ${ratio.toFixed(2)}:1`)
+  for (const ground of ['surface', 'surface-sheet', 'surface-hover', 'control-surface'])
+    for (const mark of ['focus-ring', 'link-line']) {
+      const ratio = between(`--color-${mark}`, `--color-${ground}`)
+      assert.ok(ratio >= 3, `${mark} on ${ground} is ${ratio.toFixed(2)}:1`)
+    }
+})
+
+test('the hue of work under way says nothing else: what is chosen, focused or a link has none', () => {
+  // DESIGN.md, the tones: `info` is work moving. An accent of the same blue said four things.
+  const channels = (name: string) => {
+    const value = tokens.get(name)?.value
+    assert.ok(value, `${name} is not declared`)
+    return [1, 3, 5].map((at) => Number.parseInt(value.slice(at, at + 2), 16))
   }
+  const cast = (name: string) => {
+    const rgb = channels(name)
+    return Math.max(...rgb) - Math.min(...rgb)
+  }
+  assert.ok(cast('--color-info') > 60, 'the control has lost its hue')
+  for (const name of ['--color-accent', '--color-focus-ring', '--color-link-line'])
+    assert.equal(cast(name), 0, `${name} has a hue`)
 })
 
 /**
@@ -556,4 +573,12 @@ test('destructive actions use an action role instead of an operational status ro
   // The variant names its label colour as a value the state rules read.
   assert.match(dangerVariant[1], /--color-button-ink:\s*var\(--color-action-danger\);/)
   assert.doesNotMatch(dangerVariant[1], /var\(--color-danger\)/)
+})
+
+test('a field’s edge holds 3:1 to its well, the page and the card or drawer it is cut into', () => {
+  // WCAG 2.2, 1.4.11: what tells a control apart from what is around it.
+  for (const ground of ['--color-field-surface', '--color-canvas', '--color-surface']) {
+    const measured = between('--color-rule-field', ground)
+    assert.ok(measured >= 3, `a field's edge on ${ground} is ${measured.toFixed(2)}:1`)
+  }
 })

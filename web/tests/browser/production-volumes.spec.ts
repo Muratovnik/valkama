@@ -32,10 +32,9 @@ const WORDS = {
     empty: 'No work matches these filters',
     refreshing: 'Refreshing…',
     previous: 'Previous snapshot',
-    current: 'Current snapshot',
     retained: 'Showing previously loaded data',
     refreshFailed: 'Could not refresh.',
-    closed: '3 of 6',
+    closed: /^3 of 6\s+5 at acceptance$/u,
     left: '≈\u{A0}5\u{A0}h · 40K',
     basis: 'from 7 done tasks',
     sections: 'Show sections',
@@ -51,10 +50,9 @@ const WORDS = {
     empty: 'По этим условиям задач нет',
     refreshing: 'Обновление…',
     previous: 'Предыдущий срез',
-    current: 'Срез на сейчас',
     retained: 'Показаны ранее полученные данные',
     refreshFailed: 'Не удалось обновить.',
-    closed: '3 из 6',
+    closed: /^3 из 6\s+при принятии 5$/u,
     left: '≈\u{A0}5\u{A0}ч · 40\u{A0}тыс.',
     basis: 'по 7 выполненным задачам',
     sections: 'Показать разделы',
@@ -224,10 +222,10 @@ async function shoot(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: info.outputPath(`${name}.png`), animations: 'disabled' })
 }
 
-/** The tops of the numbers, each rounded to a pixel, in the order they stand. */
-const numberTops = (page: Page) =>
+/** The tops of the states' numbers, each rounded to a pixel, in the order they stand. */
+const stateTops = (page: Page) =>
   page
-    .locator('[data-number]')
+    .locator(':is([data-count-window="current"], [data-count-window="period"]) [data-number]')
     .evaluateAll((numbers) => numbers.map((one) => Math.round(one.getBoundingClientRect().top)))
 
 /** Where each number stands, to the pixel: its left, its top and its width. */
@@ -259,7 +257,8 @@ for (const size of SIZES) {
       await openPage(page, size, () => volumesAnswer({ ...READY, goals: goals() }))
       const numbers = page.locator('[data-number]')
       await expect(numbers).toHaveCount(11)
-      const tops = await numberTops(page)
+      const tops = await stateTops(page)
+      expect(tops).toHaveLength(8)
       // The current and period groups share a line where every name has room.
       expect(new Set(tops).size > 1, JSON.stringify(tops)).toBe(phone)
 
@@ -408,7 +407,6 @@ for (const size of SIZES) {
       await expect(page.getByText(words.refreshFailed)).toBeVisible()
       await expect(page.getByText(words.retained)).toBeVisible()
       await expect(page.getByRole('heading', { name: words.previous })).toBeVisible()
-      await expect(page.getByText(words.current)).toHaveCount(0)
       await expect(refresh).toBeEnabled()
       expect(requests).toBe(1)
       await expect(page.locator('[data-number]')).toHaveCount(11)
@@ -417,7 +415,9 @@ for (const size of SIZES) {
       await expect(page.getByText(words.retained)).toBeInViewport()
       expect(await overflow(page)).toBeLessThanOrEqual(0)
       await refresh.click()
-      await expect(page.getByRole('heading', { name: words.current })).toBeVisible()
+      // Only figures left behind are named: the current ones stand without a heading.
+      await expect(page.getByRole('heading', { name: words.previous })).toHaveCount(0)
+      await expect(page.locator('[data-number]')).toHaveCount(11)
       await expect(page.getByText(words.retained)).toHaveCount(0)
     })
 

@@ -7,7 +7,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { chainResponse } from '../fixtures/chain.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
-import { routeState, serve, showChain, smallChain } from './chainFixtures.ts'
+import { asGoal, contentsOf, routeState, serve, showChain, smallChain } from './chainFixtures.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -82,10 +82,7 @@ function contents() {
 }
 
 /** Answer each chain read by its scope, and record the scopes asked. */
-async function serveBoth(
-  page: Page,
-  tree: ReturnType<typeof contents> | ReturnType<typeof smallTree> = contents(),
-) {
+async function serveBoth(page: Page, tree: unknown = contents()) {
   const asked: string[] = []
   await page.route('**/api/planning/work-item/chain?*', (route) => {
     const scope = new URL(route.request().url()).searchParams.get('scope') ?? ''
@@ -96,18 +93,6 @@ async function serveBoth(
   })
   return asked
 }
-
-type Card = Exclude<Parameters<typeof installBackend>[1], undefined>['card']
-/** An accepted open goal: no state of its own, what it derives instead, and no holder. */
-const asGoal: Card = (read) => ({
-  ...read,
-  kind: 'goal',
-  state: null,
-  container_state: 'in_progress',
-  claim_ref: '',
-  claim_state: null,
-  claim: null,
-})
 
 for (const [width, height] of [
   [1440, 900],
@@ -133,7 +118,7 @@ for (const [width, height] of [
           state_unavailable: null,
         },
       ],
-    } as never)
+    })
     await page.goto(
       serializePlatformRoute({
         module_id: 'planning',
@@ -173,7 +158,12 @@ for (const [width, height] of [
     )
     const section = page.locator('.drawer section.chain')
     await expect(section).toBeFocused()
-    await expect(section.locator('.chain-summary-line')).toBeInViewport()
+    await expect(
+      section
+        .getByRole('treegrid', { name: `Contents of ${ROOT}` })
+        .locator('tbody tr')
+        .first(),
+    ).toBeInViewport()
   })
 }
 
@@ -233,8 +223,20 @@ for (const width of [1280, 390]) {
     await expect(tree.locator('tr[data-reference="MAIN-1505"]')).toBeVisible()
 
     // Nothing in the section runs past its edge, the long title included.
-    const overflow = await section.evaluate((node) => node.scrollWidth - node.clientWidth)
-    expect(overflow).toBeLessThanOrEqual(0)
+    // A row's ground alone goes past it, by its inset.
+    const past = await section.evaluate((node) => {
+      const edge = node.getBoundingClientRect().right
+      const words = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+      const found: string[] = []
+      while (words.nextNode()) {
+        const parent = words.currentNode.parentElement
+        if (!words.currentNode.textContent?.trim()) continue
+        if (!parent || parent.closest('.visually-hidden')) continue
+        if (parent.getBoundingClientRect().right > edge + 0.5) found.push(parent.outerHTML)
+      }
+      return found
+    })
+    expect(past).toEqual([])
     const title = tree.locator('tr[data-reference="MAIN-1506"] .contents-title')
     const [titleBox, rowBox] = await Promise.all([
       title.boundingBox(),
@@ -243,10 +245,13 @@ for (const width of [1280, 390]) {
     expect((titleBox?.x ?? 0) + (titleBox?.width ?? 0)).toBeLessThanOrEqual(
       (rowBox?.x ?? 0) + (rowBox?.width ?? 0),
     )
-    // At a phone's width the holder gives way; at a desk's it stands on its row.
-    await expect(tree.locator('tr[data-reference="MAIN-1502"] .contents-holder')).toBeVisible({
-      visible: width >= 1280,
-    })
+    // A row says the state and the client at work on it, as the list's row does.
+    const held = tree.locator('tr[data-reference="MAIN-1502"] .contents-state')
+    await expect(held).toContainText('Development')
+    await expect(held.locator('[data-facet="holder"]')).toBeVisible()
+    await expect(
+      tree.locator('tr[data-reference="MAIN-1506"] .contents-state [data-facet="holder"]'),
+    ).toHaveCount(0)
 
     // The toggle turns to the chain, which draws its map, and back.
     await section.getByRole('radio', { name: 'With discoveries' }).click()
@@ -258,34 +263,15 @@ for (const width of [1280, 390]) {
   })
 }
 
-// The list must resolve every tree member against the same space as the discoveries graph.
-function smallTree(chain: ReturnType<typeof smallChain>['chain']) {
-  const members = chain.members.filter((item) => item.parent_reference === ROOT)
-  const closed = members.filter((item) => !item.open).length
-  return {
-    ...chain,
-    scope: 'tree',
-    members,
-    total: members.length,
-    open: members.length - closed,
-    closed,
-    workable: members.filter((item) => item.workable).length,
-    edges: [],
-    origins: chain.origins.filter((origin) => origin.parent_reference === ROOT),
-    series: [],
-    recent: { days: 7, created: 0, closed: 0, trend: 'steady' },
-  }
-}
-
 for (const width of [1440, 390]) {
   test(`returning from discoveries restores the contents list at ${width}px`, async ({
     page,
   }, info) => {
     await page.setViewportSize({ width, height: 900 })
-    await installBackend(page)
+    await installBackend(page, { card: asGoal })
     const { chain, items, edges } = smallChain()
     await serve(page, chain, items, edges)
-    const asked = await serveBoth(page, smallTree(chain))
+    const asked = await serveBoth(page, contentsOf(chain as never))
     const state = { view: 'list', query: ROOT, chain: ROOT, chain_scope: 'tree', closed: true }
     await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope, state }))
     const row = page.locator(`.list-open[data-reference="${ROOT}"]`)

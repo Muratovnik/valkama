@@ -84,10 +84,12 @@ const hoverTitle = (reference: TextReference) =>
   previewFor(reference) ? undefined : titleFor(reference)
 const describedAs = (reference: TextReference) =>
   previewFor(reference) ? titleFor(reference) : undefined
+/** An id shown as itself; a caption is words, whatever it stands for. */
 const isId = ({ caption, code, reference }: ReferenceNode) =>
-  reference.kind === 'document'
-    ? code && !caption
-    : reference.kind !== 'work-item' && reference.kind !== 'scoped-item'
+  !caption &&
+  (reference.kind === 'document'
+    ? code
+    : reference.kind !== 'work-item' && reference.kind !== 'scoped-item')
 const isPath = ({ reference }: ReferenceNode) => reference.kind === 'document'
 /** What a control shows without a caption: the part of the run it covers. */
 const labelOf = (reference: TextReference) => resolve(reference)?.label ?? reference.value
@@ -106,24 +108,25 @@ function nameOf({ caption, reference }: ReferenceNode) {
  * Which sides of a code ground something is written against, with no space between. Its
  * inset read as a space before a comma there, so on such a side it narrows.
  */
-function tight(index: number, after = '') {
+function tight(index: number) {
   const previous = props.nodes[index - 1]
   const next = props.nodes[index + 1]
   return {
     'tight-start': previous?.kind === 'text' && /\S$/u.test(previous.text),
-    'tight-end': Boolean(after) || (next?.kind === 'text' && /^\S/u.test(next.text)),
+    'tight-end': next?.kind === 'text' && /^\S/u.test(next.text),
   }
 }
 /** A work item's reference written as itself, which is one word to a reader. */
 const isWhole = ({ caption, code, reference }: ReferenceNode) =>
   reference.kind === 'work-item' && !caption && !code
 /**
- * A reference written as code stands on the code's ground inside the control; a work item's
- * stands whole on its line.
+ * The face of a reference's words. As a link it is its words over the link's line, whatever it
+ * names and however it was written: a path stays monospaced and drops the code's ground. A path
+ * that opens nothing stands on that ground, as code does. A work item's stands whole on its line.
  */
-const groundOf = (node: ReferenceNode, index: number) => {
-  if (node.code) return ['rich-code', tight(index, afterOf(node))]
-  if (isPath(node) && !node.caption) return ['rich-code', 'rich-path']
+const faceOf = (node: ReferenceNode, opens = false) => {
+  if (isPath(node) && !node.caption) return opens ? 'rich-path' : ['rich-code', 'rich-path']
+  if (node.code) return 'rich-path'
   return isWhole(node) ? 'rich-whole' : undefined
 }
 /** Absent rather than false: a control that is not waiting makes no claim about it. */
@@ -178,7 +181,7 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
     <!-- eslint-disable-next-line vuejs-accessibility/anchor-has-content -->
     <a
       v-else-if="node.kind === 'link'"
-      class="rich-link"
+      class="rich-link text-link"
       target="_blank"
       rel="noopener noreferrer"
       :href="node.href"
@@ -198,7 +201,7 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
       ><a
         v-reference-preview="previewFor(node.reference)"
         v-tooltip.detail="hoverTitle(node.reference)"
-        class="rich-reference"
+        class="rich-reference text-link"
         :class="{ identifier: isId(node), copies: linkFor(node.reference)?.copies }"
         :href="hrefOf(node.reference)"
         :data-document-target="documentTarget(node.reference)"
@@ -212,7 +215,7 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
         @auxclick="press($event, node.reference)"
         @keydown="pressKey($event, node.reference)"
         @keyup="releaseKey($event, node.reference)"
-        ><span :class="groundOf(node, index)"
+        ><span :class="faceOf(node, true)"
           ><RichInlines
             v-if="node.caption"
             :nodes="node.caption" /><ReferenceWords
@@ -234,7 +237,7 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
       v-else-if="node.caption"
       :nodes="node.caption" /><span
       v-else
-      :class="groundOf(node, index)"
+      :class="faceOf(node)"
       ><ReferenceWords
         :path="isPath(node)"
         :text="node.reference.value" /></span
@@ -260,26 +263,27 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
   box-decoration-break: clone;
 }
 
-/* Cloning the inset at a line break can push the first directory off a line it fits.
-   A bare path keeps the code ground and breaks at the same places while it resolves. */
+/* A path in its own face, as large as code in the text. Cloning the inset at a line break can
+   push the first directory off a line it fits, so it has none, and it breaks at the same places
+   while it resolves. */
 .rich-path {
   padding-inline: 0;
   font-family: var(--font-family-mono);
+  font-size: var(--font-size-interface);
+  line-height: var(--line-height-line);
 }
 
-/* A link in prose is underlined as well as coloured, so it is not told apart by
-   colour alone. A path or an identifier breaks anywhere so that it never widens the
-   text, unless what holds it, a document's table, would rather widen. */
-.rich-link {
-  color: var(--color-accent);
-}
-
+/* A path or an identifier breaks anywhere so that it never widens the text, unless what holds
+   it, a document's table, would rather widen. Words written as code inside a link are the link's
+   words: its line says what they are, and the code's ground beside it said it twice. */
 .rich-link,
 .rich-reference {
-  text-decoration-line: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 0.2em;
   overflow-wrap: var(--rich-inline-wrap, anywhere);
+
+  .rich-code {
+    padding-inline: 0;
+    background: none;
+  }
 }
 
 /* The pointer target is the line and a little more (WCAG 2.5.8 asks 24px; a line of
@@ -290,25 +294,19 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
    is a little over 1.2em. Not below, because what a box overflows below lengthens what
    its scroller scrolls, and on a text's last line a pixel of it showed «Show all» a pixel
    short; above, nothing scrolls. Each line of a wrapped reference is drawn whole, with
-   its own padding and focus ring. Where a line under it holds words at once, as the time
-   under a session's start does, the host sets `--rich-reference-below` to 0, and the reach
-   ends at the words; its ring stands off them by `--rich-reference-ring`, as far as the line
-   under them leaves room for. Focus scrolls a reference only just into view, so it keeps that
-   ring's room and a hair for the scroll's whole pixel as its scroll margin, as a landing does
-   (`.focus-landing`): resting on a drawer's foot, a session's start took a key's ring with its
-   lower side cut. */
+   its own padding and focus ring. Focus scrolls a reference only just into view, so it keeps
+   its ring's room and a hair for the scroll's whole pixel as its scroll margin, as a landing
+   does (`.focus-landing`): resting on a drawer's foot, a session's name took a key's ring with
+   its lower side cut. */
 .rich-reference {
-  --reference-below: var(--rich-reference-below, var(--space-half));
-  --reference-ring: var(--rich-reference-ring, var(--reference-below));
-
-  padding-block: calc(1lh - 1.2em - 1px) calc(var(--reference-below));
-  color: var(--rich-reference-ink, var(--color-accent));
+  padding-block: calc(1lh - 1.2em - 1px) var(--space-half);
+  color: inherit;
   cursor: pointer;
   box-decoration-break: clone;
-  scroll-margin: calc(var(--reference-ring) + var(--size-focus-ring) + var(--space-hair));
+  scroll-margin: calc(var(--space-half) + var(--size-focus-ring) + var(--space-hair));
 
   &:focus-visible {
-    outline-offset: var(--reference-ring);
+    outline-offset: var(--space-half);
   }
 
   /* The metadata font sits lower in a line of the same leading and made it a pixel taller. */
@@ -323,16 +321,13 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
 
   /* Code is set in a one-line leading, so its reach is counted from the interface's own. */
   &.identifier,
-  .rich-code & {
+  .rich-code &,
+  &:has(> .rich-path) {
     padding-block-start: calc(var(--line-height-interface) * 1em - 1.2em);
   }
 
   &[aria-busy='true'] {
     cursor: progress;
-  }
-
-  &:hover {
-    text-decoration-thickness: 2px;
   }
 }
 

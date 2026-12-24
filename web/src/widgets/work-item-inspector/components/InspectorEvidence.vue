@@ -1,16 +1,9 @@
 <script setup lang="ts">
-/**
- * What is attached to the item as evidence of its work — sessions, memory records, links —
- * with the plan anchor it was raised from first, each with who attached it and when, then
- * its commits (`InspectorCommits`). The heading counts attachments separately from the plan anchor.
- */
 import { computed, onDeactivated, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import InspectorCommits from '@/widgets/work-item-inspector/components/InspectorCommits.vue'
 import InspectorMemoryLink from '@/widgets/work-item-inspector/components/InspectorMemoryLink.vue'
-
-import OpenAction from '@/features/session-open/OpenAction.vue'
 
 import { checkPlanSection, planSection } from '@/entities/project-document/planSection.ts'
 
@@ -19,13 +12,20 @@ import { actorName } from '@/shared/lib/actor.ts'
 import { safeHref } from '@/shared/lib/richText.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
 import { sourceDocument } from '@/shared/lib/textReferences.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
+/**
+ * What is attached to the item as evidence of its work — sessions, memory records, links —
+ * with the plan anchor it was raised from first, each with who attached it and when, then
+ * its commits (`InspectorCommits`). The heading counts attachments separately from the plan anchor.
+ */
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ item: WorkItem; space?: string; suspended?: boolean }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
 
 const commits = computed(() => props.item.commits ?? [])
 const count = computed(() => props.item.refs.length + commits.value.length)
@@ -96,10 +96,7 @@ async function checkSource() {
   }
 }
 
-function when(value: string): string {
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? value : d(date, 'activity')
-}
+const when = useMoment()
 const checking = computed(() => result.value === 'checking')
 const sectionStatus = computed(() =>
   result.value ? t(`documentLinks.sectionCheck.${result.value}`) : '',
@@ -147,12 +144,11 @@ const sectionStatus = computed(() =>
         class="ref-row"
       >
         <span class="ref-kind">{{ t(`reference.${reference.kind}`) }}</span>
-        <OpenAction
+        <SessionLink
           v-if="reference.kind === 'session'"
-          class="ref-session"
+          class="ref-value"
           :session="reference.value"
-          :name="reference.label || reference.value"
-          :detail="reference.value"
+          :fallback="reference.label"
         />
         <InspectorMemoryLink
           v-else-if="reference.kind === 'memory'"
@@ -221,12 +217,6 @@ const sectionStatus = computed(() =>
 
 .ref-meta:empty {
   display: none;
-}
-
-.ref-session {
-  --space-holder-read-inset: var(--space-fill-inset);
-
-  justify-self: start;
 }
 
 .ref-value {

@@ -7,6 +7,7 @@ import TimingReading from '@/entities/work-item/components/TimingReading.vue'
 import { useWorkTimingWords } from '@/entities/work-item/composables/useWorkTimingWords.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import InfoTip from '@/shared/ui/InfoTip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -22,19 +23,15 @@ const props = defineProps<{
   tabStop?: 0 | -1
   updatedAt?: string
 }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 const wordsOf = useWorkTimingWords()
 const words = computed(() => wordsOf(props.timing))
-const lastActivity = computed(() => d(new Date(props.timing.last_activity_at), 'activity'))
-const caption = computed(() => {
-  const date = new Date(props.timing.last_activity_at)
-  return t('workTiming.activityAt', {
-    date: date.getFullYear() === new Date().getFullYear() ? d(date, 'day') : lastActivity.value,
-  })
-})
+const lastActivity = computed(() => moment(props.timing.last_activity_at))
+const caption = computed(() => t('workTiming.activityAt', { date: lastActivity.value }))
 const stateSince = computed(() =>
   props.timing.state_since
-    ? t('workTiming.stateSince', { date: d(new Date(props.timing.state_since), 'activity') })
+    ? t('workTiming.stateSince', { date: moment(props.timing.state_since) })
     : '',
 )
 const statePrimary = computed(() => props.stateFirst && Boolean(props.timing.state_since))
@@ -45,7 +42,7 @@ const visible = computed(() => {
 })
 const updated = computed(() =>
   props.updatedAt && props.updatedAt !== props.timing.last_activity_at
-    ? t('workItem.head.updated', { date: d(new Date(props.updatedAt), 'activity') })
+    ? t('workItem.head.updated', { date: moment(props.updatedAt) })
     : '',
 )
 const primaryAt = computed(

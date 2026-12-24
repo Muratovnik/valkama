@@ -14,7 +14,7 @@
  * A reader hears the why with the words: it stands hidden beside them, so whatever names the
  * words as what describes it (an option's control does) hears both.
  */
-import { onBeforeUnmount, ref, useId } from 'vue'
+import { useId } from 'vue'
 
 import { plainText } from '@/shared/lib/richText.ts'
 import InfoTip from '@/shared/ui/InfoTip.vue'
@@ -32,28 +32,10 @@ withDefaults(
   { why: undefined, tabStop: undefined },
 )
 const whyId = `${useId()}-why`
-const tip = ref<InstanceType<typeof InfoTip> | null>(null)
-/** How long the why stays after the pointer leaves the words, for it to reach the why. */
-const LINGER_MS = 300
-let leaving: ReturnType<typeof setTimeout> | undefined
-
-function stay() {
-  clearTimeout(leaving)
-}
-function leave(event: PointerEvent) {
-  if (event.pointerType !== 'mouse') return
-  stay()
-  leaving = setTimeout(() => tip.value?.close(), LINGER_MS)
-}
 /** Opens the why unless it is open; a press or focus never closes it. */
 function show(open: boolean, toggle: (event?: Event) => void, event: Event) {
-  stay()
   if (!open) toggle(event)
 }
-function point(open: boolean, toggle: (event?: Event) => void, event: PointerEvent) {
-  if (event.pointerType === 'mouse') show(open, toggle, event)
-}
-onBeforeUnmount(stay)
 </script>
 
 <template>
@@ -62,26 +44,20 @@ onBeforeUnmount(stay)
   >
   <span v-else>
     <InfoTip
-      ref="tip"
       class="why-words-tip"
       :label="text"
     >
-      <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
-      <div
+      <RichText
         class="why-words-why"
-        @pointerenter="stay"
-        @pointerleave="leave"
-      >
-        <RichText :source="why" />
-      </div>
-      <template #trigger="{ toggle, popup }">
+        :source="why"
+      />
+      <template #trigger="{ toggle, popup, hover }">
         <button
           type="button"
           class="why-words"
           :tabindex="tabStop"
           :aria-describedby="whyId"
-          @pointerenter="point(popup.expanded === true, toggle, $event)"
-          @pointerleave="leave"
+          v-on="hover"
           @focus="show(popup.expanded === true, toggle, $event)"
           @click="show(popup.expanded === true, toggle, $event)"
         >

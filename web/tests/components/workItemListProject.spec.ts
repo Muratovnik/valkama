@@ -110,7 +110,7 @@ describe('the project column', () => {
 
   it('stands after «Goal and stage» and names what each row changes', async () => {
     await list({ projects: PROJECTS })
-    expect(heads().slice(0, 4)).toEqual(['Ref', 'Title', 'Goal and stage', 'Project'])
+    expect(heads().slice(0, 4)).toEqual(['Ref', 'Task', 'Goal and stage', 'Project'])
     expect(projectCells()).toEqual({
       'MAIN-1': '—',
       'MAIN-2': 'Alpha app',
@@ -137,7 +137,7 @@ describe('the project column', () => {
 
   it('stands in the tree by goal, which draws no «Goal and stage»', async () => {
     await list({ projects: PROJECTS, tree: { filtered: false, scope: space, space: 'm' } })
-    expect(heads().slice(0, 3)).toEqual(['Ref', 'Title', 'Project'])
+    expect(heads().slice(0, 3)).toEqual(['Ref', 'Task', 'Project'])
   })
 
   // A list of 1000px folds both columns alone; one of 700px folds the state, the

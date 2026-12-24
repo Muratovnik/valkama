@@ -33,6 +33,7 @@ const emit = defineEmits<{ close: [] }>()
 }
 
 .inspector-frame-body {
+  position: relative;
   min-height: 0;
   padding: var(--space-6);
   overflow-y: auto;

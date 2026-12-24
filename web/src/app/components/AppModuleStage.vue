@@ -233,7 +233,6 @@ defineExpose({
     @state="(state) => emit('state', state)"
     @notice="(message, kind) => emit('notice', message, kind)"
     @open-space="(space) => emit('open-space', space)"
-    @requests="(asked) => emit('requests', asked)"
   />
 
   <ModuleFrame
@@ -344,6 +343,6 @@ defineExpose({
   display: grid;
   gap: var(--space-4);
   justify-items: start;
-  padding: var(--space-4) var(--size-page-gutter) var(--space-4) var(--size-page-inset);
+  padding: var(--space-4) var(--space-page-end) var(--space-4) var(--space-page-start);
 }
 </style>

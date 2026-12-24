@@ -29,6 +29,7 @@ import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import DrawerFrame from '@/shared/ui/DrawerFrame.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
   /** The second dimension the section is split by, as the address holds it; null for none. */
@@ -124,26 +125,26 @@ const split = computed(() => cross.state.value.status !== 'off')
         :title="t('analytics.detail.empty')"
         inline
       />
-      <SpendingTable
-        v-else-if="usage"
-        :across="across"
-        :by="by"
-        :cross="cross.state.value"
-        :filters="filters"
-        :find="find"
-        :measure="measure"
-        :notice="notice"
-        :usage="usage"
-        two-line-names
-        @inspect="(value, label) => emit('inspect', value, label)"
-        @reread="cross.retry"
-      />
-      <p
+      <WaitPlace
         v-else
-        class="value-table-wait"
+        form="rows"
+        :waiting="!usage"
       >
-        {{ t('platform.states.loading') }}
-      </p>
+        <SpendingTable
+          v-if="usage"
+          :across="across"
+          :by="by"
+          :cross="cross.state.value"
+          :filters="filters"
+          :find="find"
+          :measure="measure"
+          :notice="notice"
+          :usage="usage"
+          two-line-names
+          @inspect="(value, label) => emit('inspect', value, label)"
+          @reread="cross.retry"
+        />
+      </WaitPlace>
     </div>
   </DrawerFrame>
 </template>
@@ -168,12 +169,5 @@ const split = computed(() => cross.state.value.status !== 'off')
 .value-table-find {
   flex: 1 1 12rem;
   max-inline-size: 24rem;
-}
-
-.value-table-wait {
-  min-block-size: 1lh;
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
 }
 </style>

@@ -47,12 +47,12 @@ export function useUsageWords() {
 
   const compact = (value: number) => n(value, 'compact')
   const money = (value: number) => n(value, 'usd')
-  const { span, preciseSpan, needsPrecision } = useUsageSpan()
+  const { span, preciseSpan } = useUsageSpan()
 
   /** A span of work, marked when it is an estimate; empty where no time was counted. */
-  function time(seconds: number, estimated = false, exact = false): string {
+  function time(seconds: number, estimated = false): string {
     if (seconds <= 0) return ''
-    return `${estimated ? ESTIMATE : ''}${exact ? preciseSpan(seconds) : span(seconds)}`
+    return `${estimated ? ESTIMATE : ''}${span(seconds)}`
   }
 
   /**
@@ -110,6 +110,7 @@ export function useUsageWords() {
       {
         key: 'tokens',
         text: tokens(line.tokens) || noData,
+        bare: tokenFigure(line.tokens) || undefined,
         missingLabel:
           tokensAnew(line.tokens) === null ? t('workItem.usage.tokensLabel') : undefined,
       },
@@ -124,20 +125,25 @@ export function useUsageWords() {
 
   /** The sum of the same intervals as on the card, including in Analytics. */
   function agentTime(usage: Pick<ItemUsage, 'agent_seconds' | 'elapsed_seconds' | 'quality'>) {
-    return time(
-      usage.agent_seconds,
-      isEstimated(usage),
-      needsPrecision(usage.elapsed_seconds, usage.agent_seconds),
-    )
+    return time(usage.agent_seconds, isEstimated(usage))
   }
 
-  /** Show a distinct sum once, including overlap hidden by compact notation. */
+  /**
+   * The agents' own sum only where it reads otherwise than the time that passed. Two under a
+   * minute that differ by a second or more are both said in seconds: «<1 min» twice would hide it.
+   */
   function durations(usage: ItemUsage) {
     const { elapsed_seconds: elapsed, agent_seconds: agents } = usage
-    const precise = needsPrecision(elapsed, agents)
+    const estimated = isEstimated(usage)
+    const both = elapsed > 0 && agents > 0
+    const [passed, worked] = [elapsed, agents].map((time) => Math.max(1, Math.round(time)))
+    if (both && Math.max(passed, worked) < 60 && passed !== worked) {
+      const mark = estimated ? ESTIMATE : ''
+      return { elapsed: mark + preciseSpan(passed), agents: mark + preciseSpan(worked) }
+    }
     return {
-      elapsed: time(elapsed, isEstimated(usage), precise),
-      agents: agents === elapsed ? '' : agentTime(usage),
+      elapsed: time(elapsed, estimated),
+      agents: both && span(agents) === span(elapsed) ? '' : agentTime(usage),
     }
   }
 
@@ -150,12 +156,10 @@ export function useUsageWords() {
     const { elapsed_seconds: elapsed, agent_seconds: total } = usage
     const agents = elapsed > 0 && total > elapsed ? [t('workItem.usage.parallel')] : []
     const work: string[] = []
-    if (!needsPrecision(elapsed, total)) {
-      if (elapsed > 0 && span(elapsed) !== preciseSpan(elapsed))
-        work.push(t('workItem.usage.fullElapsed', { time: preciseSpan(elapsed) }))
-      if (total > 0 && total !== elapsed && span(total) !== preciseSpan(total))
-        agents.push(t('workItem.usage.fullAgentTime', { time: preciseSpan(total) }))
-    }
+    if (elapsed > 0 && span(elapsed) !== preciseSpan(elapsed))
+      work.push(t('workItem.usage.fullElapsed', { time: preciseSpan(elapsed) }))
+    if (total > 0 && total !== elapsed && span(total) !== preciseSpan(total))
+      agents.push(t('workItem.usage.fullAgentTime', { time: preciseSpan(total) }))
     if (usage.quality === 'estimated') work.push(t('workItem.usage.estimated'))
     if (usage.quality === 'mixed')
       work.push(

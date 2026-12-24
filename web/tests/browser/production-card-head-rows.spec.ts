@@ -13,14 +13,23 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
-import { bottomOf, box } from './cardHeadPage.ts'
+import { bottomOf, box, wordsOf } from './cardHeadPage.ts'
 import { tokenInk } from './contrast.ts'
-import { finishedCard, heldCard, openPlanFor, shortHolderCard } from './openSessionFixtures.ts'
+import {
+  finishedCard,
+  heldCard,
+  heldSessions,
+  longTitle,
+  openPlanFor,
+  shortHolderCard,
+} from './openSessionFixtures.ts'
+import { nameIn } from './openSessionPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { blockedWorkItem, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { heldBy } from './served/cards.ts'
 import { test } from './test.ts'
+import { drawnLines } from './textLines.ts'
 import { visibleCard } from './workspacePage.ts'
 import { placeCardRight } from './workspacePlacement.ts'
 
@@ -30,15 +39,19 @@ const CARD = serializePlatformRoute({
   entity: planningWorkItemEntity(workItemRef),
 })
 
-const ROW_GAP = 8
-/** A rule with one row gap on either side separates properties from people. */
-const GROUP_GAP = 2 * ROW_GAP + 1
+/** A rule with 8px on either side separates properties from people. */
+const GROUP_GAP = 2 * 8 + 1
 /** The height of a compact control, which every fact of a row stands at. */
 const ROW_HEIGHT = 36
 const WIDE = 1280
 const PHONE = 390
+/** The rows stand close; under a finger they part by what its target needs past the row. */
+const ROW_GAP = { [WIDE]: 0, [PHONE]: 8 } as const
 /** Between the five facts, the holder's after the labels. */
-const GAPS = [ROW_GAP, ROW_GAP, GROUP_GAP, ROW_GAP]
+const gapsAt = (width: keyof typeof ROW_GAP) => {
+  const row = ROW_GAP[width]
+  return [row, row, GROUP_GAP, row]
+}
 const BLOCKED_ROWS = ['Состояние', 'Ответственный', 'Приоритет', 'Метки']
 
 interface Opened {
@@ -46,6 +59,8 @@ interface Opened {
   closed?: boolean
   goal?: boolean
   locale?: 'en' | 'ru'
+  /** The holder's conversation goes by a title longer than a phone's line. */
+  longName?: boolean
   longRead?: boolean
   width?: number
   card?: (read: Record<string, unknown>) => object
@@ -69,7 +84,7 @@ const ownCard = (read: Record<string, unknown>) => ({
 })
 
 async function openHead(page: Page, opened: Opened = {}) {
-  const { asking, card, closed, goal, locale = 'ru', longRead, width = WIDE } = opened
+  const { asking, card, closed, goal, locale = 'ru', longName, longRead, width = WIDE } = opened
   await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
   await page.setViewportSize({ width, height: 900 })
   await installBackend(page, {
@@ -82,6 +97,7 @@ async function openHead(page: Page, opened: Opened = {}) {
     closedWith: closed ? 'It is done.' : undefined,
     longRead,
     openPlan: openPlanFor,
+    sessionNames: heldSessions(longName ? longTitle : undefined),
     ...(goal ? { space: inGoal } : {}),
   })
   if (asking) await installQuestions(page, [asked()])
@@ -110,27 +126,19 @@ function row(drawer: Locator, name: string) {
   return { label: found.locator('.card-row-label'), value: found.locator('.card-row-value') }
 }
 
-/** Where the words of a holder's name stand, which a button's inset does not move. */
-const wordsOf = (name: Locator) =>
-  name.evaluate((node) => {
-    const range = document.createRange()
-    range.selectNodeContents(node)
-    const { left, right, top, bottom } = range.getBoundingClientRect()
-    return { left, right, top, bottom, middle: (top + bottom) / 2 }
-  })
-
 /** The card with the item it waits on under another title. */
 const waitingOn = (card: object, title: string) => ({
   ...card,
   links: workItem.links.map((link) => ({ ...link, title })),
 })
 
-async function expectWaitSpacing(drawer: Locator) {
+/** `gap` is the room between two rows at the page's width. */
+async function expectWaitSpacing(drawer: Locator, gap = 0) {
   const reason = await box(drawer.locator('[data-hindrance="link"]'))
   const state = await box(row(drawer, 'Состояние').value)
   const holder = await box(row(drawer, 'Ответственный').value)
-  expect(reason.y - state.bottom).toBeCloseTo(8, 0)
-  expect(holder.y - reason.bottom).toBeCloseTo(12, 0)
+  expect(reason.y - state.bottom).toBeCloseTo(gap, 0)
+  expect(holder.y - reason.bottom).toBeCloseTo(gap + 8, 0)
   // Under the state's value, on the edge the values share.
   expect(reason.x).toBeCloseTo(state.x, 0)
   return reason.height
@@ -177,7 +185,7 @@ for (const width of [WIDE, PHONE] as const) {
     await expect(reason).toContainText(`Ждёт ${blockedWorkItem.reference}`)
     await expect(reason).toContainText(blockedWorkItem.title)
     await expect(reason).toBeInViewport({ ratio: 1 })
-    await expectWaitSpacing(drawer)
+    await expectWaitSpacing(drawer, ROW_GAP[width])
     await expect(row(drawer, 'Ответственный').value).toBeInViewport()
     const priority = await box(row(drawer, 'Приоритет').label)
     expect(await bottomOf(reason)).toBeLessThanOrEqual(priority.y)
@@ -219,7 +227,7 @@ for (const width of [WIDE, PHONE] as const) {
       expect(value.x - labels[index].right, names[index]).toBeGreaterThanOrEqual(8)
     }
     const gaps = values.slice(1).map((value, index) => value.y - values[index].bottom)
-    expect(gaps.map((gap) => Math.round(gap))).toEqual(GAPS)
+    expect(gaps.map((gap) => Math.round(gap))).toEqual(gapsAt(width))
     // Each name stands on its value's line, in the quiet ink.
     const quiet = await tokenInk(page, '--color-text-muted')
     for (const name of names) {
@@ -246,7 +254,8 @@ test('the session link stands on the holder’s row without a takeover beside it
 
   // The name in the quiet ink, the holder's words on its line in the value's.
   await expect(holder.label).toHaveClass(/card-holder-label/u)
-  const name = holder.value.locator('.open-action-name')
+  const name = nameIn(holder.value)
+  await expect(name).toHaveText('Review notes')
   const labelWords = await wordsOf(holder.label)
   const nameWords = await wordsOf(name)
   expect(Math.abs(nameWords.middle - labelWords.middle)).toBeLessThanOrEqual(1.5)
@@ -254,11 +263,9 @@ test('the session link stands on the holder’s row without a takeover beside it
   expect(await inkOf(holder.label)).not.toBe(await inkOf(name))
 
   // A link and no plate: nothing under its words until the pointer is.
-  const link = holder.value.locator('button.open-action')
-  await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  // The whole holder is what a screen reader hears; the hover says only what a press does.
-  await expect(link).toHaveAttribute('aria-description', /claude \(session /u)
-  await expect(link).not.toHaveAttribute('data-tooltip', /claude/u)
+  await expect(name).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  // Its id and its client are on its card, and nothing beside the name says them.
+  await expect(holder.value).not.toContainText(/6f1c2a8e|claude/iu)
   // The label is on the screen, so nothing hidden says it again.
   const head = drawer.locator('.card-facts-block')
   await expect(head.locator('.visually-hidden').getByText('Ответственный')).toHaveCount(0)
@@ -330,7 +337,7 @@ for (const locale of ['ru', 'en'] as const) {
     await expect(label).toHaveText(locale === 'ru' ? 'Ранее отвечал' : 'Previously responsible')
     await expect(label).toHaveCSS('font-size', '13px')
     const value = drawer.locator('.card-holder-value')
-    await expect(value.locator('button.open-action')).toBeVisible()
+    await expect(nameIn(value)).toBeVisible()
     // Said once, with no colon left over from the sentence it was.
     await expect(value).not.toContainText(':')
     await expect(label).not.toContainText(':')
@@ -402,21 +409,14 @@ for (const width of [WIDE, PHONE]) {
   })
 }
 
-test('on a phone a long holder gives way with an ellipsis and stays whole in its tooltip', async ({
+test('on a phone a long holder takes the lines its title needs and stays whole', async ({
   page,
 }) => {
-  const drawer = await openHead(page, { card: heldCard, width: PHONE })
-  const holder = drawer.locator('.card-holder-value')
-  const name = holder.locator('.open-action-name')
-  await expect(name).toHaveCSS('text-overflow', 'ellipsis')
-  const cut = await name.evaluate((node) => node.scrollWidth > node.clientWidth)
-  expect(cut, 'a name wider than the line is cut').toBe(true)
-  await expect(holder.locator('button.open-action')).toHaveAttribute(
-    'aria-description',
-    /a-coordinator-with-a-name-long-enough-to-run-out/u,
-  )
-  const block = await box(drawer.locator('.card-facts-block'))
-  const link = await box(holder.locator('button.open-action'))
+  const drawer = await openHead(page, { card: heldCard, longName: true, width: PHONE })
+  const holder = nameIn(drawer.locator('.card-holder-value'))
+  await expect(holder).toHaveText(longTitle.title ?? '')
+  expect(await drawnLines(holder)).not.toHaveLength(1)
+  const [block, link] = await Promise.all([box(drawer.locator('.card-facts-block')), box(holder)])
   expect(link.right).toBeLessThanOrEqual(block.right)
   await expectNoSilentClipping(page, 'a long holder on a phone')
 })

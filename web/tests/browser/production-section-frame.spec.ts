@@ -1,6 +1,7 @@
 /**
  * What stands round a section, in the built application: its tab, as wide as its label asks; one
- * left edge for the content of every section; and, on a report, one bar, which holds the choice
+ * left edge for the content of every section, until the panel outgrows the section's column and
+ * the column stands in its middle; and, on a report, one bar, which holds the choice
  * of the space beside the periods. Nothing under that bar moves while the report is read again,
  * and the choice and the space's actions are reached by a pointer and by the keyboard on a phone
  * as on a desktop.
@@ -32,6 +33,17 @@ const SECTIONS = {
   settings: { module_id: 'settings', scope: globalScope },
 } as const
 
+/** How wide a section grows (DESIGN.md); one that is not named takes the whole panel. */
+const COLUMNS: Partial<Record<keyof typeof SECTIONS, number>> = {
+  overview: 1296,
+  // The list, the gap and the question beside it, which stand in the middle together.
+  requests: 320 + 24 + 688,
+  analytics: 1296,
+  decisions: 1296,
+  volumes: 1296,
+  settings: 800,
+}
+
 async function serveReport(page: Page, report: Report) {
   if (report === 'analytics') await serve(page)
   else await installBackend(page)
@@ -41,45 +53,51 @@ async function serveReport(page: Page, report: Report) {
     )
 }
 
-/** How far from its panel's corner the first thing a section draws stands. */
-const contentCorner = (page: Page) =>
-  visibleWorkspace(page).evaluate((panel) => {
-    const boxes = [
-      ...panel.querySelectorAll(
-        'button, input, article, h2, h3, [role=radiogroup], [role=tablist]',
-      ),
-    ].flatMap((part) => {
-      const box = part.getBoundingClientRect()
-      const seen =
-        part.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
-        // A board opens on the state at work, its earlier columns scrolled past its edge.
-        !part.closest('.visually-hidden, [data-column-track]') &&
-        box.width > 3 &&
-        box.top < innerHeight
-      return seen ? [box] : []
-    })
-    const { left, top } = panel.getBoundingClientRect()
-    return {
-      left: Math.round(Math.min(...boxes.map((box) => box.left)) - left),
-      top: Math.round(Math.min(...boxes.map((box) => box.top)) - top),
-    }
-  })
+/** How far the first thing a section draws stands from its column's left edge and its panel's top. */
+const contentCorner = (page: Page, column: number, inset: number) =>
+  visibleWorkspace(page).evaluate(
+    (panel, [column, inset]) => {
+      const boxes = [
+        ...panel.querySelectorAll(
+          'button, input, article, h2, h3, [role=radiogroup], [role=tablist]',
+        ),
+      ].flatMap((part) => {
+        const box = part.getBoundingClientRect()
+        const seen =
+          part.checkVisibility({ opacityProperty: true, visibilityProperty: true }) &&
+          // A board opens on the state at work, its earlier columns scrolled past its edge.
+          !part.closest('.visually-hidden, [data-column-track]') &&
+          box.width > 3 &&
+          box.top < innerHeight
+        return seen ? [box] : []
+      })
+      const { left, top, width } = panel.getBoundingClientRect()
+      const start = left + Math.max(inset, (width - column) / 2)
+      return {
+        left: Math.round(Math.min(...boxes.map((box) => box.left)) - start),
+        top: Math.round(Math.min(...boxes.map((box) => box.top)) - top),
+      }
+    },
+    [column, inset] as const,
+  )
 
 for (const { width, height, inset } of [
+  { width: 2200, height: 1200, inset: 20 },
   { width: 1600, height: 1000, inset: 20 },
   { width: 1440, height: 900, inset: 20 },
   { width: 1024, height: 768, inset: 20 },
   { width: 390, height: 844, inset: 12 },
 ])
   for (const [name, address] of Object.entries(SECTIONS))
-    test(`${name} starts ${inset}px from its panel's edge and 20px under its top at ${width}px`, async ({
+    test(`${name} starts on its column's edge and 20px under its panel's top at ${width}px`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height })
       await installBackend(page)
       await page.goto(serializePlatformRoute(address))
       await expect(visibleWorkspace(page).locator('button').first()).toBeVisible()
-      await expect.poll(() => contentCorner(page)).toEqual({ left: inset, top: 20 })
+      const column = COLUMNS[name as keyof typeof SECTIONS] ?? Infinity
+      await expect.poll(() => contentCorner(page, column, inset)).toEqual({ left: 0, top: 20 })
     })
 
 test('the kinds of questions start on that edge even where they scroll sideways', async ({

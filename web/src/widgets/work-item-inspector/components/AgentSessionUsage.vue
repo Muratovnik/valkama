@@ -7,7 +7,7 @@
  * here. What the background is, its figure says when pointed at, focused or pressed, as the
  * tab's figures above it do (`WhyWords`).
  *
- * Its three rows hold their room while the read runs, so that the agents under them do not move
+ * Its three rows and the line of its links hold their room while the read runs, so that the agents under them do not move
  * when it answers: a session that worked says its background even where there was none, «no
  * background», so the background's row is there whatever the answer. A session with no read has
  * no rows, and no zeros. Only a session with no work on no item answers with fewer rows than
@@ -119,7 +119,7 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
         :key="line"
         aria-hidden="true"
         class="session-placeholder usage-row"
-        :class="{ 'reading-placeholder': shown }"
+        :class="{ 'wait-breath': shown }"
       >
         <span
           v-for="cell in cells"
@@ -127,7 +127,7 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
           class="session-cell reading-cell"
         />
       </span>
-      <span class="session-reading">{{ t('workItem.usage.readingSession') }}</span>
+      <span class="visually-hidden">{{ t('platform.states.loading') }}</span>
     </div>
     <WorkUsageFailure
       v-else-if="failed"
@@ -148,24 +148,36 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
         paired
       />
     </p>
+  </div>
+  <p
+    v-if="held"
+    aria-hidden="true"
+    class="session-links"
+  >
+    <span class="session-links-place" />
+  </p>
+  <p
+    v-else-if="timeline || visibleSession?.mcp?.writes"
+    class="session-links"
+  >
     <ScreenLink
       v-if="timeline"
-      class="session-timeline"
       :href="timeline"
       >{{ t('workItem.usage.sessionTimeline') }}</ScreenLink
     >
-  </div>
-  <McpUsageNote
-    v-if="visibleSession?.mcp?.writes"
-    scope="session"
-    :counts="visibleSession.mcp"
-    :measured="saysAnything({ ...visibleSession, seconds: visibleSession.agent_seconds })"
-    :value="visibleSession.session_id"
-  />
+    <McpUsageNote
+      v-if="visibleSession?.mcp?.writes"
+      scope="session"
+      :counts="visibleSession.mcp"
+      :measured="saysAnything({ ...visibleSession, seconds: visibleSession.agent_seconds })"
+      :value="visibleSession.session_id"
+    />
+  </p>
 </template>
 
 <style scoped src="@/widgets/work-item-inspector/components/usageRows.css"></style>
 <style scoped src="@/widgets/work-item-inspector/components/agentLoading.css"></style>
+<style scoped src="@/shared/ui/wait/waitBreath.css"></style>
 
 <style scoped>
 /* The columns are the group's, so its figures stand over its agents' figures. */
@@ -176,13 +188,9 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
   font: var(--font-detail);
 }
 
-.session-progress,
-.session-reading {
-  grid-column: 1 / -1;
-}
-
 .session-progress {
   grid-template-columns: subgrid;
+  grid-column: 1 / -1;
 
   &[aria-hidden] {
     visibility: hidden;
@@ -203,9 +211,19 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
   color: var(--color-text-tertiary);
 }
 
-.session-timeline {
+.session-links {
+  display: flex;
+  flex-wrap: wrap;
   grid-column: 1 / -1;
-  justify-self: start;
+  gap: var(--space-2) var(--space-5);
+  align-items: baseline;
+  margin: 0;
+  font: var(--font-detail);
+}
+
+/* Every session that worked answers with its timeline: the line it stands on is kept for it. */
+.session-links-place {
+  block-size: 1lh;
 }
 
 @container drawer (width < 560px) {

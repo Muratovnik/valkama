@@ -7,6 +7,9 @@ import { test } from 'vitest'
 
 import { i18n, messages, resolveLocale } from '@/shared/i18n/index.ts'
 
+import { catalogValue } from './support/catalog.ts'
+import { sourceFiles } from './support/source.ts'
+
 const SRC = fileURLToPath(new URL('../src', import.meta.url))
 
 // A translation call whose key is written out: t('a.b'), te(...), $t(...).
@@ -28,27 +31,26 @@ function catalogKeys(value: unknown, prefix = ''): string[] {
         .sort()
 }
 
-function sourceFiles(): string[] {
-  return fs
-    .readdirSync(SRC, { recursive: true, encoding: 'utf8' })
-    .filter((name) => name.endsWith('.ts') || name.endsWith('.vue'))
-}
-
-function catalogValue(catalog: unknown, key: string): unknown {
-  let node: unknown = catalog
-  for (const part of key.split('.')) {
-    if (!node || typeof node !== 'object' || Array.isArray(node)) return undefined
-    node = (node as Record<string, unknown>)[part]
-  }
-  return node
-}
-
 function resolves(catalog: unknown, key: string): boolean {
   return typeof catalogValue(catalog, key) === 'string'
 }
 
 test('English and Russian catalogs have exactly the same keys', () => {
   assert.deepEqual(catalogKeys(messages.en), catalogKeys(messages.ru))
+})
+
+// «…» says that something is under way. After a command it meant «this asks for more», which no
+// reader was told, and read as words cut short.
+const UNDER_WAY =
+  /(?:loading|reading|checking|saving|sending|submitting|refreshing|running|searching|linking|waiting|attaching)\w*$|\.earlier$/iu
+test('only what is under way ends in an ellipsis', () => {
+  const trailing = Object.values(messages).flatMap((catalog) =>
+    catalogKeys(catalog).filter((key) => {
+      const caption = catalogValue(catalog, key)
+      return typeof caption === 'string' && caption.endsWith('…') && !UNDER_WAY.test(key)
+    }),
+  )
+  assert.deepEqual(trailing, [])
 })
 
 test('a trailing count after a dash stays with the word it measures', () => {
@@ -159,8 +161,6 @@ test('English and Russian catalogs translate checklist actors, activity, source 
     'status.live',
     'workItem.back',
     'graph.zoomIn',
-    'platform.actions.relation.remove',
-    'platform.actions.resource.open',
     'platform.coreWrites.primaryOwnerRequired',
   ]
   const counted = { 'graph.frontier': 2, 'graph.openOnly': 14, 'graph.showDone': 105 }

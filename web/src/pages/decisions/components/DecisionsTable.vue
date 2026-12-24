@@ -1,24 +1,25 @@
 <script setup lang="ts">
 /**
  * The decisions of the page's view as one table that fills the section (`SectionTable`): when,
- * the participation point, the card, the session that decided and what it decided, newest first.
+ * the card, what was decided and why, under its participation point, and the session that decided,
+ * newest first.
  * Its frame holds the rest of the window under the bar and scrolls inside itself, so a long
  * period of a thousand decisions is read in the table while the bar stays above it. Each
  * column's heading sorts by it: the moment newest first, words A to Z first.
  *
  * Where its columns do not fit the frame, at any width, a decision stands as a block of its own
- * (`stack`): when and the point on its first line, the card under them, then the session and what
- * it decided.
+ * (`stack`): when on its first line, the card under it, what was decided and the session.
  *
  * What was decided is in the point's name already where an agent cancelled work or closed a goal,
  * so the row says why instead, and that no reason was recorded where none was; a cancel made after
  * the owner's answer says so under it. A condition changed without a reason says that too.
  *
- * Over the table a line counts the decisions of the view, and while further pages are still being
- * read it says how many of how many are in (`reading`); where the view holds more than the page
- * reads, it says the newest are shown (`MOST`).
+ * A view of more than one page of the read says over the table how many of how many are in
+ * (`reading`), and then how many there are, the newest shown where they are more than the page
+ * reads (`MOST`). A view of one page is counted by its group in the bar, so the line is for a
+ * reader who hears the table change.
  *
- * The card number opens the card's overview. The event by the date opens that exact event.
+ * The card number opens the card's overview, and the moment opens that exact event.
  * A press with a modifier or the middle button is the browser's, as for any link. Each row carries
  * its event's id (`data-event`), the hook a reader of the page selects a row by.
  */
@@ -32,19 +33,21 @@ import { useColumnSort } from '@/widgets/section-table/composables/useColumnSort
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 
+import { DECISIONS_PAGE } from '@/shared/api/decisionsApi.ts'
 import type { Decision } from '@/shared/api/decisionsApi.ts'
 import { REASONED_POINTS } from '@/shared/api/planningDecisionPoints.ts'
 import type { DecisionPoint } from '@/shared/api/planningDecisionPoints.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
-import { actorSession, holderName, sessionStart } from '@/shared/lib/actor.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import { parseRichInline } from '@/shared/lib/richText.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import RichInlines from '@/shared/ui/RichInlines.vue'
-import SessionCopy from '@/shared/ui/SessionCopy.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -60,16 +63,18 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ go: [route: PlatformRoute] }>()
 
-const { d, locale, t } = useI18n()
+const { locale, t } = useI18n()
+
+const moment = useMoment()
+const { holderName } = useSessionNames()
 const resolve = useReferenceLinks()
 /** What was decided in the reader's language, from the key it was composed of. */
 const composed = useComposedText()
 
-const COLUMNS = ['at', 'point', 'item', 'session', 'what'] as const
+const COLUMNS = ['at', 'item', 'what', 'session'] as const
 type Column = (typeof COLUMNS)[number]
 const HEADINGS: Record<Column, string> = {
   at: 'decisions.table.when',
-  point: 'decisions.table.point',
   item: 'decisions.table.item',
   session: 'decisions.table.session',
   what: 'decisions.table.what',
@@ -104,7 +109,6 @@ const { sort, sortBy, lines, marks } = useColumnSort({
   locale: () => locale.value,
   value: (decision, column) => {
     if (column === 'at') return Date.parse(decision.at)
-    if (column === 'point') return pointWords(decision)
     if (column === 'item') return decision.item.reference
     if (column === 'session') return holderName(decision.session)
     return said(decision)
@@ -138,10 +142,8 @@ const rows = computed(() =>
     const link = resolve({ kind: 'work-item', value: decision.item.reference })
     return {
       decision,
-      at: d(new Date(decision.at), 'moment'),
+      at: moment(decision.at),
       point: pointWords(decision),
-      session: holderName(decision.session),
-      sessionId: decision.session_id ?? sessionStart(actorSession(decision.session)),
       what: decisionText(parseRichInline(said(decision)), link?.href),
       unexplained: unexplained(decision),
       byAnswer: byAnswer(decision),
@@ -162,6 +164,9 @@ const counts = computed(() => {
     ? `${count} · ${t('decisions.table.most', { count: Math.min(shown, MOST), total: props.total })}`
     : count
 })
+
+/** Counted by its group in the bar, a view of one page says no count of its own in sight. */
+const onePage = computed(() => props.total <= DECISIONS_PAGE)
 
 const chronological = computed(() => sort.value.column === 'at')
 
@@ -185,7 +190,6 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
     :label="t('decisions.table.label')"
     :marks="marks"
     :sort-words="sortWords"
-    :stack-sort-label="t('decisions.table.sort')"
     stack
     @sort="sortBy"
   >
@@ -193,6 +197,7 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
       <p
         class="decisions-table-count"
         role="status"
+        :class="{ 'visually-hidden': onePage }"
       >
         {{ counts }}
       </p>
@@ -206,20 +211,23 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
         :data-event="row.decision.event_id"
       >
         <td class="chart-cell chart-name decisions-at">
-          <time :datetime="row.decision.at">{{ row.at }}</time>
           <a
             v-if="row.eventHref"
-            class="chart-press decisions-event"
+            class="chart-press"
             :href="row.eventHref"
             :aria-label="
               t('decisions.table.eventFor', { reference: row.decision.item.reference, at: row.at })
             "
             @click="(event) => followEvent(row.eventRoute, event)"
             @auxclick="(event) => followEvent(row.eventRoute, event)"
-            >{{ t('decisions.table.event') }}</a
+            ><time :datetime="row.decision.at">{{ row.at }}</time></a
+          >
+          <time
+            v-else
+            :datetime="row.decision.at"
+            >{{ row.at }}</time
           >
         </td>
-        <td class="chart-cell decisions-point">{{ row.point }}</td>
         <th
           scope="row"
           class="chart-cell decisions-item"
@@ -239,15 +247,12 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
             class="chart-detail"
           />
         </th>
-        <td class="chart-cell decisions-session">
-          {{ row.session }}
-          <SessionCopy
-            v-if="row.sessionId"
-            :session="row.sessionId"
-            :visible-only="!row.decision.session_id"
-          />
-        </td>
         <td class="chart-cell decisions-what">
+          <span
+            class="chart-detail decisions-point"
+            data-part="point"
+            >{{ `${row.point} ` }}</span
+          >
           <RichInlines :nodes="row.what" />
           <span
             v-if="row.unexplained"
@@ -261,6 +266,12 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
             data-part="by-answer"
             >{{ ` ${t('decisions.table.byAnswer')}` }}</span
           >
+        </td>
+        <td class="chart-cell decisions-session">
+          <SessionLink
+            :session="row.decision.session_id"
+            :fallback="holderName(row.decision.session)"
+          />
         </td>
       </tr>
     </template>
@@ -288,16 +299,17 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
   font: var(--font-detail);
 }
 
-/* In columns, keep the moment and the session together. */
-.decisions-at,
-.decisions-session {
+.decisions-at {
   white-space: nowrap;
 }
 
-.decisions-event {
+/* The point stands over what was decided, on a line of its own. */
+.decisions-point {
   display: block;
-  width: fit-content;
-  font: var(--font-detail);
+}
+
+.decisions-session {
+  min-inline-size: 9rem;
 }
 
 /* A record's words wrap in every column. */
@@ -369,10 +381,8 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
   overflow-wrap: anywhere;
 }
 
-/* Stacked, where the columns do not fit (`SectionTable`'s `stack`): the moment and the point on the
-   first line, the point taking what the moment leaves and breaking between its words there rather
-   than going to a line of its own, as it did at 390 in Russian; the card and what was decided each
-   on a line of their own. */
+/* Stacked, where the columns do not fit (`SectionTable`'s `stack`): the moment, the card, what was
+   decided and the session, each on a line of its own. */
 .decisions-table[data-fit='stack'] {
   & .row-state.tabular {
     padding-inline-start: var(--space-6);
@@ -383,16 +393,11 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
     padding: 0;
   }
 
-  & .chart-cell.decisions-point {
-    flex: 1 1 0;
-    min-inline-size: min-content;
-  }
-
   /* An executor name can be one long identifier. Even one such cell used to set
      the width of every record and push the last sort buttons out of the frame. */
   & .decisions-session {
+    min-inline-size: 0;
     overflow-wrap: anywhere;
-    white-space: normal;
   }
 
   & :is(.decisions-item, .decisions-what) {

@@ -72,7 +72,7 @@ const mismatch = computed(() => {
 const figures = computed(() => {
   const goal = row.value
   if (!goal || mismatch.value) return []
-  const parts = words.summary(goal, tree.value?.elapsed_seconds)
+  const parts = words.summary(goal)
   if (parts.length === 1 && tree.value && !parts[0].figure.hint) return []
   return parts.map((part) => {
     const spent = part.key === 'spent' ? goal.spent : goal.spent_with_cancelled

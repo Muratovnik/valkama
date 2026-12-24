@@ -32,6 +32,9 @@ PAGE_BLOCKS = 30
 PREVIEW_LIMIT = 3072
 WINDOW = 512 * 1024
 MAX_LINE = MESSAGE_LIMIT
+#: A record with pictures in it is longer than a window and holds little else. It is read whole
+#: up to this size, by itself, and its pictures are dropped before it is parsed.
+LONGEST = 32 * 1024 * 1024
 MAX_ROWS = 1024
 #: How far back the beginning of a line longer than the window is looked for.
 _LINE_SCAN = 16 * WINDOW
@@ -186,7 +189,7 @@ class Window:
             raise StaleError
         return pos, part
 
-    def _blocks(self, raw: bytes, *, tools_only: bool = False) -> list[dict] | None:
+    def blocks(self, raw: bytes, *, tools_only: bool = False) -> list[dict] | None:
         # Only strip opaque image values inside the bounded window. Keep all JSON
         # delimiters for validation and sign the original bytes for later detail reads.
         if len(raw) > MAX_LINE:
@@ -205,6 +208,11 @@ class Window:
             )
         except KeyError, ValueError, TypeError, IndexError, RecursionError, OverflowError:
             return None
+
+    def place(self, offset: int, part: int) -> str:
+        """The cursor that opens the journal at one block, with what follows it."""
+
+        return self._token("after", offset, part)
 
     def _missed(self, line: bytes) -> int:
         """What a whole line that gave no record adds to `skipped`.
@@ -227,18 +235,22 @@ class Window:
         the place reached is still inside it.
         """
 
-        pos, floor = inside, max(0, inside - _LINE_SCAN)
+        pos, found = self._beginning(inside, _LINE_SCAN)
+        if not found:
+            return pos, 1
+        return pos, self._hides(self._read(pos, min(_LINE_HEAD, self.size - pos)))
+
+    def _beginning(self, inside: int, reach: int) -> tuple[int, bool]:
+        """Where the line around `inside` begins, or where a search of `reach` bytes stopped."""
+
+        pos, floor = inside, max(0, inside - reach)
         while pos > floor:
             low = max(floor, pos - WINDOW)
             found = self._read(low, pos - low).rfind(b"\n")
             if found >= 0:
-                pos = low + found + 1
-                break
+                return low + found + 1, True
             pos = low
-        else:
-            if pos:
-                return pos, 1
-        return pos, self._hides(self._read(pos, min(_LINE_HEAD, self.size - pos)))
+        return pos, not pos
 
     def progress(self) -> dict:
         """The latest calls of a live journal, at most three, without detail tokens or results."""
@@ -294,7 +306,7 @@ class Window:
             if high <= low:
                 return
             pos = max(low, data.rfind(b"\n", low, high) + 1)
-            yield from reversed(self._blocks(data[pos:high], tools_only=tools_only) or [])
+            yield from reversed(self.blocks(data[pos:high], tools_only=tools_only) or [])
             high = pos - 1
 
     def detail(self, token: str) -> dict:
@@ -306,11 +318,11 @@ class Window:
         kind = f"message:{cursor}:" if separator else "detail"
         pos, part = self._unpack(token, "detail")
         self.handle.seek(pos)
-        raw = self.handle.readline(min(WINDOW, self.size - pos))
+        raw = self.handle.readline(min(LONGEST, self.size - pos))
         stamp = ".".join(token.split(".")[2:4])
         if not hmac.compare_digest(token, self._token(kind, pos, part, raw, stamp=stamp)):
             raise StaleError
-        blocks = self._blocks(raw)
+        blocks = self.blocks(raw)
         if not blocks or part >= len(blocks):
             raise StaleError
         block = blocks[part]
@@ -407,6 +419,13 @@ class Window:
         if start and self._read(start - 1, 1) != b"\n":
             # The end of a line begun before the window is no record of its own.
             lower = data.find(b"\n") + 1 or len(data)
+            finished = data.endswith(b"\n") or (end == self.size and not self.source.live)
+            if lower == len(data) and finished:
+                # The window holds nothing but that line: it is read whole.
+                begins, found = self._beginning(end - 1, LONGEST)
+                if found:
+                    start, lower = begins, 0
+                    data = self._read(start, end - start)
         high = len(data)
         skipped = 0
         rows: list[dict] = []
@@ -426,7 +445,7 @@ class Window:
             low = data.rfind(b"\n", lower, max(lower, high - 1)) + 1
             low = max(low, lower)
             raw = data[low:high]
-            blocks = self._blocks(raw)
+            blocks = self.blocks(raw)
             if blocks is None:
                 skipped += self._missed(raw)
             elif blocks:
@@ -456,6 +475,11 @@ class Window:
             # Continuing beyond an overlong record must never expose a suffix
             # that happens to look like a separate JSON object.
             low = data.find(b"\n") + 1 or len(data)
+        elif len(data) == WINDOW and b"\n" not in data:
+            self.handle.seek(start)
+            line = self.handle.readline(min(LONGEST, self.size - start))
+            if line.endswith(b"\n"):
+                data, high = line, start + len(line)
         for _ in range(MAX_ROWS):
             if low >= len(data):
                 break
@@ -469,7 +493,7 @@ class Window:
                     break
                 end = len(data)
             raw = data[low:end]
-            blocks = self._blocks(raw)
+            blocks = self.blocks(raw)
             if blocks is None:
                 skipped += self._missed(raw)
             elif blocks:

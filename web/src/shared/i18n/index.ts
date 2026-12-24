@@ -55,8 +55,6 @@ const DATES = {
   clock: { hour: '2-digit', minute: '2-digit' },
   activity: { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' },
   day: { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' },
-  /** A moment with its date: «Nov 10, 2026, 14:05», «10 нояб. 2026 г., 14:05». */
-  moment: { dateStyle: 'medium', timeStyle: 'short' },
   /** A date alone, written out: «November 10, 2026». */
   longDate: { dateStyle: 'long' },
   /** A time of the day alone: «14:05». */

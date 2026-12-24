@@ -8,6 +8,9 @@
  * A figure with a `why` says what it counts when pointed at, focused or pressed (`WhyWords`), so
  * the keyboard and a finger reach it as the pointer does.
  *
+ * Under a column's heading a figure stands `bare`, without the unit the heading already names;
+ * on a line of its own it keeps the unit.
+ *
  * Each figure is marked by its key, `data-fact`, which is what a reader of it selects it by.
  */
 import WhyWords from '@/shared/ui/WhyWords.vue'
@@ -18,6 +21,8 @@ withDefaults(
     facts: readonly {
       key: string
       text: string
+      /** The figure alone, where the column's heading names its unit. */
+      bare?: string
       label?: string
       /** On a wrapped line a missing reading has no unit to identify it by. */
       missingLabel?: string
@@ -61,7 +66,12 @@ withDefaults(
       ><WhyWords
         :text="fact.text"
         :why="fact.why"
-    /></span>
+        ><template v-if="headings && fact.bare"
+          ><span class="usage-fact-bare">{{ fact.bare }}</span
+          ><span class="usage-fact-whole">{{ fact.text }}</span></template
+        ><template v-else>{{ fact.text }}</template></WhyWords
+      ></span
+    >
   </span>
 </template>
 
@@ -84,6 +94,10 @@ withDefaults(
   color: var(--color-text-tertiary);
 }
 
+.usage-fact-bare {
+  display: none;
+}
+
 @container drawer (width < 560px) {
   .usage-facts.paired {
     display: contents;
@@ -100,8 +114,13 @@ withDefaults(
 
     &.has-headings {
       .missing-label,
-      .time-label {
+      .time-label,
+      .usage-fact-whole {
         display: none;
+      }
+
+      .usage-fact-bare {
+        display: inline;
       }
     }
 

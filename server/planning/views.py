@@ -159,8 +159,20 @@ def stale_claims(
     return abandoned
 
 
-def activity_feed(conn: sqlite3.Connection, limit: int = 100) -> list[dict]:
-    """The newest events across every space, as one stream."""
+#: What a person who was away wants told: work that came to an end or stopped short of
+#: one, and the goals and stages filed meanwhile. The rest of the history is how the work
+#: went, which its card tells.
+_OUTCOMES = (
+    " WHERE (e.action = 'transitioned'"
+    " AND s.category IN ('review', 'completed', 'cancelled', 'blocked'))"
+    f" OR (e.action = 'created' AND i.kind = '{model.CONTAINER_KIND}')"
+)
+
+
+def activity_feed(
+    conn: sqlite3.Connection, limit: int = 100, *, outcomes: bool = False
+) -> list[dict]:
+    """The newest events across every space, as one stream; `outcomes` leaves the ends of work."""
 
     bounded = max(1, min(int(limit), 500))
     rows = conn.execute(
@@ -174,7 +186,7 @@ def activity_feed(conn: sqlite3.Connection, limit: int = 100) -> list[dict]:
         " LEFT JOIN workflow_states s"
         "  ON e.action IN ('created', 'transitioned')"
         "  AND s.workflow_id = i.workflow_id"
-        f"  AND s.key = {event_detail.STATE_KEY_SQL}"
+        f"  AND s.key = {event_detail.STATE_KEY_SQL}{_OUTCOMES if outcomes else ''}"
         " ORDER BY e.id DESC LIMIT ?",
         (bounded,),
     ).fetchall()

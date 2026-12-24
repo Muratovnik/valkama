@@ -260,6 +260,7 @@ defineExpose({ focusInput })
    one above it does. Reserve room for a short title even when one row has a
    long detail. */
 .command-results {
+  position: relative;
   display: grid;
   grid-template-columns: auto minmax(12ch, 1fr) auto;
   gap: var(--space-1) var(--space-3);

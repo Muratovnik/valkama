@@ -66,7 +66,7 @@ for (const name of ['Take it on', 'Put off']) {
   }) => {
     const { requests, show } = await openKinds(page, [ofPurpose('return')], 390)
     const day = await show('The return question')
-    await day.getByRole('button', { name: 'Put off again…', exact: true }).click()
+    await day.getByRole('button', { name: 'Put off again', exact: true }).click()
     await day.getByLabel('Until a day').fill('2099-03-01')
     const submit = day.getByRole('button', { name, exact: true })
     const buttons = day

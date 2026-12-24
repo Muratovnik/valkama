@@ -103,6 +103,7 @@ const fit = useTableFit(root, [parts, olderOpen], () => ({ steps: ['one'], other
     :data-fit="fit"
   >
     <PlatformStatePanel
+      outline="rows"
       :state="state"
       compact
       @retry="emit('retry')"
@@ -186,6 +187,7 @@ const fit = useTableFit(root, [parts, olderOpen], () => ({ steps: ['one'], other
 .volumes-unlanded {
   --color-chart-table-ground: var(--color-surface);
 
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-auto-rows: max-content;

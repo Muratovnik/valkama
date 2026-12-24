@@ -276,7 +276,7 @@ test('a header with every group in its counts stays whole and clear of its edge'
  * its own this space fits too near for the overview.
  */
 async function openFarField(page: Page) {
-  await openField(page, 1500, AMONG_MANY)
+  await openField(page, 1500, AMONG_MANY, 800)
   await page.getByRole('button', { name: 'Весь граф', exact: true }).click()
   await expect(page.locator('.graph-frame.far').first()).toBeVisible()
 }

@@ -10,15 +10,17 @@ import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
-import WaitOutline from '@/shared/ui/WaitOutline.vue'
-import WaitStatus from '@/shared/ui/WaitStatus.vue'
+import type { WaitForm } from '@/shared/ui/wait/waitForms.ts'
+import WaitOutline from '@/shared/ui/wait/WaitOutline.vue'
+import WaitStatus from '@/shared/ui/wait/WaitStatus.vue'
 
 const props = withDefaults(
   defineProps<{
     state: PlatformUiState<T>
     compact?: boolean
     emptyDescription?: string
-    outline?: 'card' | 'diagnostics'
+    /** The form of what is read, drawn in its place while it is waited for. */
+    outline?: WaitForm
     /** A short, complete error can serve as the entire heading. */
     reasonAsTitle?: boolean
     retryable?: boolean
@@ -28,14 +30,14 @@ const props = withDefaults(
      */
     since?: number
     /**
-     * How far a long wait has got, said under its word. Given, even empty, it holds its line
-     * from the wait's first moment, so its words arriving or changing move nothing; a line
-     * of its own over the panel pushed the panel down and was a second sign of the wait.
+     * How far a long wait has got, said over its outline. Given, even empty, it holds its line
+     * from the wait's first moment, so its words arriving or changing move nothing.
      */
     waitDetail?: string
   }>(),
   {
     compact: false,
+    outline: 'lines',
     reasonAsTitle: false,
     retryable: true,
   },
@@ -45,13 +47,11 @@ const { t, te } = useI18n()
 
 /**
  * A read that answers quickly shows nothing, and a wait once shown stays long enough to
- * be read: `loadingPresence` decides both. While the wait is not shown yet the panel
- * stands with its box and its busy mark and paints nothing, so the place it holds does
- * not collapse and grow back. Its status region (`WaitStatus`) stands, empty, for as long
- * as the panel does, whatever state it shows, and the word is written into it when the
- * wait is shown, so a screen reader hears the wait once and only when the eye sees it,
- * never for a read that answered first, and a wait that follows what was drawn is heard
- * as well as the first one. The region stands beside the panel's box, outside its busy
+ * be seen: `loadingPresence` decides both. The outline of what is read holds its place from the
+ * wait's first moment and is painted when the wait is shown. The panel's status region
+ * (`WaitStatus`) stands, empty, for as long as the panel does, whatever state it shows, and the
+ * word is written into it when the wait is shown, so a screen reader hears the wait once and
+ * only when the eye sees it. The region stands beside the panel's box, outside its busy
  * mark, so the panel has two roots and takes no class: a host places it from outside.
  * For the rest of the minimum after the wait ends, the panel goes on saying it is
  * loading in place of what it was handed. A screen that hands this panel a wait gets the delay whatever it does,
@@ -66,16 +66,15 @@ const LOADING = uiLoading<T>()
 const shownState = computed<PlatformUiState<T>>(() =>
   presence.held.value && props.state.status !== 'loading' ? LOADING : props.state,
 )
-const pictureWaits = computed(() => shownState.value.status === 'loading' && !presence.shown.value)
+const waiting = computed(() => shownState.value.status === 'loading')
 const stateBox = ref<HTMLElement | null>(null)
 useFocusThroughWait(
   () => stateBox.value,
-  () => shownState.value.status === 'loading',
+  () => waiting.value,
 )
 /** The wait is on screen, so its status region says it. */
-const waitShown = computed(() => shownState.value.status === 'loading' && presence.shown.value)
+const waitShown = computed(() => waiting.value && presence.shown.value)
 
-const outlineMark = computed(() => (waitShown.value ? 'wait-mark' : undefined))
 const reason = computed(() => ('reason' in shownState.value ? (shownState.value.reason ?? '') : ''))
 const reasonText = computed(() => (te(reason.value) ? t(reason.value) : reason.value))
 const useReason = computed(
@@ -86,9 +85,7 @@ const panelTitle = computed(() =>
 )
 /** The wait's own line, a space while it has no words yet; none for a host that gives none. */
 const waitLine = computed(() =>
-  shownState.value.status === 'loading' && props.waitDetail !== undefined
-    ? props.waitDetail || '\u{A0}'
-    : null,
+  props.waitDetail === undefined ? null : props.waitDetail || '\u{A0}',
 )
 
 /**
@@ -114,18 +111,11 @@ const payload = computed<T | undefined>(() =>
  */
 const refreshInFlight = computed(() => shownState.value.status === 'degraded' && !reason.value)
 
-/**
- * A read that failed demands attention; every other state is a report. A wait is no
- * region of its own: its status region says it, and a second one would say it twice.
- */
+/** A read that failed demands attention; every other state is a report. */
 const panelRole = computed(() => {
   const { status } = shownState.value
-  if (status === 'error' || status === 'permission-denied') return 'alert'
-  return status === 'loading' ? undefined : 'status'
+  return status === 'error' || status === 'permission-denied' ? 'alert' : 'status'
 })
-
-/** Absent rather than false, because `aria-busy="false"` is a claim and not a default. */
-const busyMark = computed(() => shownState.value.status === 'loading' || undefined)
 
 /** A refusal is understood rather than broken, so it is marked with a check and not a warning. */
 const panelIcon = computed(() =>
@@ -181,30 +171,36 @@ defineExpose({ waitHeld: presence.held })
       ><slot name="action"
     /></template>
   </DataEmptyState>
+  <!-- A wait is no message, so it has no box and no word to read: what is coming is drawn in the
+       place it will take. It is no region of its own either: the status region below says it. -->
+  <div
+    v-else-if="waiting"
+    ref="stateBox"
+    class="platform-state-panel platform-state-wait"
+    aria-busy="true"
+  >
+    <p
+      v-if="waitLine !== null"
+      class="platform-state-reason"
+      data-part="wait-detail"
+    >
+      {{ waitLine }}
+    </p>
+    <WaitOutline
+      :form="outline"
+      :shown="waitShown"
+    />
+  </div>
   <section
     v-else
     ref="stateBox"
     class="platform-state-panel"
-    :class="{ compact, waiting: pictureWaits && !outline }"
+    :class="{ compact }"
     :data-tone="statePresentation('platform-ui-state', shownState.status).tone"
     :role="panelRole"
-    :aria-busy="busyMark"
   >
-    <WaitOutline
-      v-if="outline && shownState.status === 'loading'"
-      :layout="outline"
-      :data-part="outlineMark"
-    />
-    <span
-      v-else-if="shownState.status === 'loading'"
-      class="work-dots"
-      data-part="wait-mark"
-      aria-hidden="true"
-      :class="{ pulsing: waitShown }"
-      ><i class="work-dot" /><i class="work-dot" /><i class="work-dot"
-    /></span>
     <i
-      v-else-if="failed"
+      v-if="failed"
       class="platform-state-mark"
       aria-hidden="true"
     />
@@ -213,14 +209,8 @@ defineExpose({ waitHeld: presence.held })
       :name="panelIcon"
       :size="22"
     />
-    <div
-      class="platform-state-copy"
-      :class="{ 'visually-hidden': outline && busyMark }"
-    >
-      <h2
-        v-if="!pictureWaits"
-        class="platform-state-title"
-      >
+    <div class="platform-state-copy">
+      <h2 class="platform-state-title">
         {{ panelTitle }}
       </h2>
       <p
@@ -228,13 +218,6 @@ defineExpose({ waitHeld: presence.held })
         class="platform-state-reason"
       >
         {{ reasonText }}
-      </p>
-      <p
-        v-else-if="waitLine !== null"
-        class="platform-state-reason"
-        data-part="wait-detail"
-      >
-        {{ waitLine }}
       </p>
     </div>
     <!-- The way out of the state belongs inside the panel that announces it.
@@ -279,19 +262,16 @@ defineExpose({ waitHeld: presence.held })
     min-height: 96px;
     padding: var(--space-4);
   }
+}
 
-  /* A read under way is no message to set apart: its dots stand on the ground at the
-     column the content will take. As a box of the ground's tone they stood a panel's
-     inset inside it, 24 px right of where everything else in the drawer starts. */
-  &[aria-busy='true'] {
-    padding-inline: 0;
-    background: transparent;
-  }
+.platform-state-wait {
+  display: block;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
 
-  /* A wait not long enough to be shown keeps its box and its status region, and paints
-     nothing; its word arrives when it is shown. */
-  &.waiting > * {
-    opacity: 0;
+  .platform-state-reason {
+    margin: 0 0 var(--space-3);
   }
 }
 
@@ -314,63 +294,6 @@ defineExpose({ waitHeld: presence.held })
   border-inline-start: 3px solid var(--color-danger);
   border-start-start-radius: 0;
   border-end-start-radius: 0;
-}
-
-/* A read under way: three dots at a fixed size, pulsing. A squashed pulse reads as a
-   rendering fault rather than as a narrower one, so they never give way. They are this
-   panel's alone: a session at work is drawn by its own sign (`SessionSign`), never by dots. */
-.work-dots {
-  display: inline-flex;
-  flex: 0 0 auto;
-  gap: var(--space-1);
-  align-items: center;
-  height: 10px;
-}
-
-.work-dot {
-  width: 5px;
-  height: 5px;
-  background: currentcolor;
-  border-radius: 50%;
-}
-
-/* An invisible reservation has no motion and the visible phase always starts
-   with the first dot. The static mark and status text are the same in either mode. */
-@media (prefers-reduced-motion: no-preference) {
-  .work-dots.pulsing .work-dot {
-    animation: work-pulse 1.15s var(--ease-out) infinite;
-
-    &:nth-child(2) {
-      animation-delay: 0.15s;
-    }
-
-    &:nth-child(3) {
-      animation-delay: 0.3s;
-    }
-  }
-}
-
-/* A forced palette clears every fill to its ground, and a dot is a fill, so it would
-   vanish. It is painted in the palette's own text colour instead. */
-@media (forced-colors: active) {
-  .work-dot {
-    background: CanvasText;
-    forced-color-adjust: none;
-  }
-}
-
-@keyframes work-pulse {
-  0%,
-  70%,
-  100% {
-    opacity: 0.72;
-    transform: translateY(0);
-  }
-
-  35% {
-    opacity: 1;
-    transform: translateY(-2px);
-  }
 }
 
 /* A filled danger disc in the icon's 22px column, so the title keeps the place an

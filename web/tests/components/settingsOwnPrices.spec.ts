@@ -59,7 +59,8 @@ function field(label: string, tier = '') {
   const named = [...(within?.querySelectorAll('label') ?? [])].find(
     (one) => one.textContent?.trim() === label,
   )
-  const control = document.querySelector<HTMLInputElement>(`#${CSS.escape(named?.htmlFor ?? '')}`)
+  const id = CSS.escape(named?.htmlFor ?? '')
+  const control = document.querySelector<HTMLInputElement>(`#${id}`)
   if (!control) throw new Error(`no field ${label}`)
   return control
 }

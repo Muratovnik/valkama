@@ -12,12 +12,11 @@
  * minimum keeps a read that only just outlasts the delay from flashing in its turn.
  * DESIGN.md states the rule and the measurements behind these two numbers.
  *
- * `PlatformStatePanel` follows it for every state it is handed, and `lazyView` for
- * every download, so a screen that shows a wait through either cannot get it wrong. A
- * screen whose own branch takes the panel away has to keep the branch while `held`, and
- * a wait said in a line of its own — a section of a card, a dialog's note, a search —
- * takes `shown` and `held` from here too, and says the panel's word,
- * `platform.states.loading`.
+ * `PlatformStatePanel` follows it for every state it is handed, `lazyView` for every
+ * download and `WaitPlace` for a section, so what shows a wait through one of them cannot get
+ * it wrong. A screen whose own branch takes the panel away keeps the branch while `held`, and
+ * one that has to know about its own wait takes `shown` and `held` from here and draws
+ * `WaitBlock`.
  *
  * A screen reader hears what the eye sees: a wait is announced once, when it is shown, by
  * writing its word into a status region that has stood empty since the wait began. A

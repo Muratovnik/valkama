@@ -58,7 +58,13 @@ function branches(parent: string | null, childCount: number) {
   return { child, children, mentions }
 }
 
-export async function transcriptFixture(page: Page, navigation = false, childCount = 0) {
+/** `replies` are the person's messages in the whole conversation, for the marks beside it. */
+export async function transcriptFixture(
+  page: Page,
+  navigation = false,
+  childCount = 0,
+  replies: object[] = [],
+) {
   const calls: URLSearchParams[] = []
   await page.route('**/api/modules/planning/search?*', (route) =>
     route.fulfill({
@@ -88,15 +94,21 @@ export async function transcriptFixture(page: Page, navigation = false, childCou
   )
   await page.route('**/api/session-transcript?**', async (route) => {
     const params = new URL(route.request().url()).searchParams
+    // The marks beside the column ask for the person's messages apart from the pages read.
+    if (params.has('replies')) return route.fulfill({ json: { state: 'ready', replies } })
     calls.push(params)
     if (params.get('progress') === 'tools') {
-      await route.fulfill({
+      return route.fulfill({
         json: {
           state: 'ready',
-          tools: [{ name: 'Inspect', description: 'Check the menu labels' }],
+          // Three, the most an answer holds and what an agent at work has nearly from its start.
+          tools: [
+            { name: 'Read', description: 'Read the menu' },
+            { name: 'Edit', description: 'Rename the entries' },
+            { name: 'Inspect', description: 'Check the menu labels' },
+          ],
         },
       })
-      return
     }
     const { child, children, mentions } = branches(params.get('session_id'), childCount)
     const messages = Array.from({ length: 27 }, (_, index) => ({
@@ -131,7 +143,7 @@ export async function transcriptFixture(page: Page, navigation = false, childCou
           text: `Final fictional message [Inspect card](http://127.0.0.1:8642/open/${workItemRef.reference})`,
         },
       ]
-    await route.fulfill({
+    return route.fulfill({
       json: params.has('detail')
         ? { text: sampleOutput, truncated: false }
         : {
@@ -162,7 +174,7 @@ export async function shortConversation(page: Page) {
   await transcriptFixture(page)
   await page.route('**/api/session-transcript?**', async (route) => {
     const query = new URL(route.request().url()).searchParams
-    if (query.has('progress')) {
+    if (query.has('progress') || query.has('replies')) {
       await route.fallback()
       return
     }

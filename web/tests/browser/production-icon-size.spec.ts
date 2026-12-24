@@ -1,7 +1,7 @@
 /**
  * Every icon is the size it is drawn at, and a one-line label stays on one line, in the built
- * application: on the board with the navigation's live work and its quiet work unfolded, on
- * the portfolio, on a card, its «…» menu, its Relations, its Chain and its `@` list, and on
+ * application: on the board with conversations at work in the navigation, on
+ * the home page, on a card, its «…» menu, its Relations, its Chain and its `@` list, and on
  * a question's review and on a card no fixture shows otherwise, which asks a question, has a
  * parent and holds a pasted picture, at a desktop width, at a phone's and with the navigation at
  * its narrowest, in both languages.
@@ -27,6 +27,7 @@ import { openBoard, serve } from './boardPage.ts'
 import { ASKING_HEAD, openHead } from './cardHeadPage.ts'
 import { serve as serveChain, smallChain } from './chainFixtures.ts'
 import { openMentionList } from './editorPage.ts'
+import { expectFilters } from './filterPage.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
 import { globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
 import { asked } from './questionBackend.ts'
@@ -47,7 +48,7 @@ const CARD = serializePlatformRoute({
   scope: spaceScope,
   entity: planningWorkItemEntity(workItemRef),
 })
-const PORTFOLIO = serializePlatformRoute({ module_id: 'planning', scope: globalScope })
+const HOME = serializePlatformRoute({ module_id: 'planning', scope: globalScope })
 
 /** The navigation's least width, which `Home` on its edge sets. */
 const NARROWEST = 200
@@ -70,8 +71,8 @@ async function narrowest(page: Page, width: Width) {
   await page.mouse.move(0, 0)
 }
 
-/** The navigation's live work, its groups, rows and pins, over a page `open` goes to. */
-async function withLiveWork(page: Page, open: () => Promise<void>) {
+/** The spaces and the conversations of the navigation, over a page `open` goes to. */
+async function withConversations(page: Page, open: () => Promise<void>) {
   const streams = await installLiveStreams(page)
   await open()
   // The frame first: a space's stream is sent it as it opens, and the stream the
@@ -80,23 +81,15 @@ async function withLiveWork(page: Page, open: () => Promise<void>) {
   await expect.poll(() => streams.open()).toHaveLength(1)
   // A phone keeps the navigation behind its menu; the frame is in it all the same.
   if ((page.viewportSize()?.width ?? 0) > VIEWPORTS.phone)
-    await expect(page.locator('.nav-work-list')).toBeVisible()
+    await expect(page.locator('[data-nav-conversation]').first()).toBeVisible()
 }
 
-/**
- * The board narrowed by two labels, so its filter draws its chips and their removes, and the
- * navigation's quiet work unfolded where the navigation stands.
- */
+/** The board narrowed by two labels, so its bar draws the filters' number and their reset. */
 async function board(page: Page) {
   await installBackend(page)
   await serve(page)
-  await withLiveWork(page, () => openBoard(page, { group: 'goal', labels: 'coordinator,ui' }))
-  await expect(page.locator('.workspace-chips .filter-chip').first()).toBeVisible()
-  const fold = page.locator('.nav-fold-toggle').first()
-  if (await fold.isVisible()) {
-    await fold.click()
-    await expect(fold).toHaveAttribute('aria-expanded', 'true')
-  }
+  await withConversations(page, () => openBoard(page, { group: 'goal', labels: 'coordinator,ui' }))
+  await expectFilters(page, 2)
 }
 
 /** The board showing one goal's chain, which its scope chip says and leaves. */
@@ -107,12 +100,12 @@ async function chain(page: Page) {
   await expect(page.locator('.scope-chip')).toBeVisible()
 }
 
-async function portfolio(page: Page) {
+async function home(page: Page) {
   await installBackend(page)
-  await withLiveWork(page, async () => {
-    await page.goto(PORTFOLIO)
+  await withConversations(page, async () => {
+    await page.goto(HOME)
   })
-  await expect(page.locator('.portfolio-space').first()).toBeVisible()
+  await expect(page.locator('[data-part="open-space"]')).toBeVisible()
 }
 
 async function card(page: Page, before?: () => Promise<unknown>) {
@@ -183,7 +176,7 @@ async function asking(page: Page) {
 const SCENES = {
   board,
   chain,
-  portfolio,
+  'home page': home,
   card,
   links,
   'card chain': chainTab,

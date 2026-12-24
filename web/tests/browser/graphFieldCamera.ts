@@ -148,3 +148,27 @@ export async function zoomUnder(page: Page, ceiling: number) {
     .toBe(true)
   return settledZoom(page)
 }
+
+interface Place {
+  x: number
+  y: number
+}
+
+/**
+ * The first point of the field's bare ground on the way from `start` by `step`: a header and a
+ * card keep a press for themselves (`nopan`), so a drag that is to pan starts between them, and a
+ * finger's no nearer than `room` to either side of one, whose reach would take it.
+ */
+export const groundFrom = (page: Page, start: Place, step: Place, room = 0) =>
+  page.evaluate(
+    ([{ x, y }, by, aside]) => {
+      for (let count = 0; count < 200; count += 1) {
+        const at = { x: x + by.x * count, y: y + by.y * count }
+        const under = [-aside, 0, aside].map((off) => document.elementFromPoint(at.x + off, at.y))
+        if (under.every((node) => node?.closest('.graph-flow') && !node.closest('.nopan')))
+          return at
+      }
+      throw new Error('no ground on the field')
+    },
+    [start, step, room] as const,
+  )

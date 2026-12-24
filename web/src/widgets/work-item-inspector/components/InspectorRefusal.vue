@@ -88,7 +88,6 @@ function force() {
     <CollapsibleText
       v-if="!said.complete"
       class="refusal-reason"
-      format="plain"
       :text="t('workItem.refusal.reason', { reason: notice.reason })"
       :lines="3"
     />

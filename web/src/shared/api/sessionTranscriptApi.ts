@@ -43,21 +43,33 @@ const lastSign = strictObject({
   at: key.nullable(),
   /** The latest call's tool; null when the journal's end holds none. */
   tool: key.nullable(),
-  /** Too long ago for work to be going on, by the limit the live queue uses. */
+  /** Too long ago for work to be going on, by the limit the panel uses. */
   silent: z.boolean(),
 })
 const page = strictObject({
   state: z.enum(['ready', 'unavailable', 'reset']),
   entries: z.array(entry),
   children: z.array(child).optional(),
-  // What the session goes by now. A subagent has no name of its own here.
-  name: strictObject({ title: z.string().nullable(), folder: z.string() }).optional(),
   visibility: z.literal('verified_thread_only').optional(),
   before: key.nullable(),
   after: z.string(),
   live: z.boolean(),
   has_newer: z.boolean().default(false),
   skipped: z.number().int().nonnegative(),
+})
+const replies = strictObject({
+  state: z.enum(['ready', 'unavailable']),
+  replies: z.array(
+    strictObject({
+      id: key,
+      /** How the person's message begins, and the answer it got. */
+      text: z.string(),
+      answer: z.string(),
+      at: z.string().optional(),
+      /** The cursor that opens the conversation at it. */
+      from: key,
+    }),
+  ),
 })
 const detail = strictObject({
   text: z.string(),
@@ -69,7 +81,8 @@ export type TranscriptTarget = z.infer<typeof target>
 export type TranscriptEntry = z.infer<typeof entry>
 export type SessionSignal = z.infer<typeof lastSign>
 export type TranscriptChild = z.infer<typeof child>
-type Cursor = { before: string } | { after: string } | { detail: string }
+export type TranscriptReply = z.infer<typeof replies>['replies'][number]
+type Cursor = { before: string } | { after: string } | { detail: string } | { replies: '1' }
 
 async function read(
   target: TranscriptTarget,
@@ -84,7 +97,7 @@ async function read(
   if (cursor) for (const [name, value] of Object.entries(cursor)) params.set(name, value)
   const { payload, response } = await readJsonResponse(`/api/session-transcript?${params}`, {
     cache: 'no-store',
-    headers: { 'X-Valkama-Transcript-Continuation': '3' },
+    headers: { 'X-Valkama-Transcript-Continuation': '2' },
     signal,
   })
   if (!response.ok) throw new Error('Transcript unavailable')
@@ -102,9 +115,14 @@ export async function sessionSignal(target: TranscriptTarget, signal: AbortSigna
   return lastSign.parse(await read(target, { progress: 'signal' }, signal))
 }
 
+/** Where the person spoke in the whole conversation, whatever part of it is loaded. */
+export async function conversationReplies(target: TranscriptTarget, signal: AbortSignal) {
+  return replies.parse(await read(target, { replies: '1' }, signal))
+}
+
 export async function transcriptPage(
   target: TranscriptTarget,
-  cursor: Exclude<Cursor, { detail: string }> | null,
+  cursor: Exclude<Cursor, { detail: string } | { replies: '1' }> | null,
   signal: AbortSignal,
 ) {
   return page.parse(await read(target, cursor, signal))

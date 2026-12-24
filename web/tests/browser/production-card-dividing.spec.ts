@@ -106,9 +106,10 @@ for (const width of [1280, 390]) {
       .click()
     const menu = page.getByRole('menu')
     await expect(menu.getByRole('menuitem')).toHaveText([
-      'Split off a part…',
+      'Split off a part',
       'Turn into a stage',
-      'Move out of the goal…',
+      'Move to goal or stage',
+      'Move out of the goal',
       'Prepare handoff text',
     ])
     await fitsWindow(page, menu)
@@ -125,7 +126,7 @@ for (const width of [1280, 620, 390]) {
       before: placedCard,
       after: splitCard,
     })
-    await choose(page, drawer, 'Split off a part…')
+    await choose(page, drawer, 'Split off a part')
     const dialog = page.getByRole('dialog', { name: 'Split off a part' })
     // Only the open conditions are offered: the done one stays with the task.
     await expect(dialog.locator('[data-step]')).toHaveText([CONDITIONS[1].text, CONDITIONS[2].text])
@@ -136,7 +137,7 @@ for (const width of [1280, 620, 390]) {
     await dialog.locator(`[data-step="${CONDITIONS[2].id}"]`).getByRole('checkbox').click()
     await page.keyboard.press('Escape')
     await expect(dialog).toBeHidden()
-    await choose(page, drawer, 'Split off a part…')
+    await choose(page, drawer, 'Split off a part')
     await expect(create).toBeEnabled()
     await fitsWindow(page, dialog)
     // Each box stands on its condition's first line, the wrapped one included.
@@ -220,7 +221,7 @@ for (const width of [1280, 390]) {
       spaceAfter: leftSpace,
     })
     await expect(drawer.locator('[data-fact="parent"]')).toContainText(GOAL.reference)
-    await choose(page, drawer, 'Move out of the goal…')
+    await choose(page, drawer, 'Move out of the goal')
     const strip = drawer.locator('[data-dividing="move-out"]')
     await expect(strip.getByRole('textbox')).toBeFocused()
     await expect(strip).toContainText(

@@ -51,7 +51,6 @@ export const analyticsTimelineMessages = {
       'Drag across the overview to zoom in. Drag its edges to change the interval or drag the ruler to move it. Double-click to reset. With the overview focused, W and S zoom, A and D pan.',
     partial: 'Partial data',
     extraTracks: '{count} more track | {count} more tracks',
-    agentTrack: 'Subagent {id}',
     sessionTrack: '{client} session {id}',
     looks: {
       model: 'Model',
@@ -113,7 +112,6 @@ export const analyticsTimelineMessages = {
       label: 'The whole span',
       frame: 'Shown: {span}',
     },
-    loading: 'Loading the tracks…',
     empty: 'No work in this scope',
     counted: '{share} of runs read again',
     strip: {
@@ -176,7 +174,6 @@ export const analyticsTimelineMessages = {
       'Выделите интервал на обзоре. Потяните за края рамки, чтобы изменить интервал, или сдвиньте шкалу за линейку времени. Двойной щелчок вернёт весь период. В фокусе обзора W и S меняют масштаб, A и D сдвигают интервал.',
     partial: 'Неполные данные',
     extraTracks: 'Ещё {count} дорожка | Ещё {count} дорожки | Ещё {count} дорожек',
-    agentTrack: 'Субагент {id}',
     sessionTrack: 'Сессия {client} {id}',
     looks: {
       model: 'Модель',
@@ -238,7 +235,6 @@ export const analyticsTimelineMessages = {
       label: 'Весь охват',
       frame: 'Видно: {span}',
     },
-    loading: 'Дорожки загружаются…',
     empty: 'Работы в охвате нет',
     counted: 'Перечитано {share} прогонов',
     strip: {

@@ -7,7 +7,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { requestList } from '../support/inputRequests.ts'
 import { installBackend } from './backend.ts'
 import { chooseInMenu, firstOnShow, inboxMenu, requestsRow, requestsSection } from './inboxPage.ts'
-import { IN_VSCODE } from './openSessionFixtures.ts'
+import { IN_VSCODE, reviewNotes } from './openSessionFixtures.ts'
 import { globalScope, planningReadyFor, shellSpaceFor, spaceRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { test } from './test.ts'
@@ -18,11 +18,11 @@ async function openDirectory(page: Page) {
     ...shellSpaceFor(space),
     name: space.space_key,
   }))
-  await installBackend(page, { contextSpaces: spaces })
+  await installBackend(page, { contextSpaces: spaces, sessionNames: [reviewNotes] })
   const main = asked({
     prompt: 'Main decision?',
     session_id: IN_VSCODE,
-    author_session: { client: 'claude', session_id: IN_VSCODE, title: 'Review notes' },
+    author_session: { client: 'claude', session_id: IN_VSCODE },
   })
   const next = asked({
     prompt: 'Next decision?',
@@ -46,7 +46,7 @@ async function openDirectory(page: Page) {
     directory.spaces = spaces.map(({ space_key, name }) => {
       const [row] = planningReadyFor({ ...spaceRef, space_key }).spaces
       if (!row) throw new Error('Missing space')
-      return { ...row, title: name, numbers: { ...row.numbers, waiting_owner: 1 } }
+      return { ...row, title: name }
     })
     return route.fulfill({
       json: {
@@ -89,14 +89,14 @@ for (const sample of [
   {
     locale: 'ru',
     width: 390,
-    home: 'Пространства',
+    home: 'Главная',
     back: 'Вернуться к вопросам',
     send: 'Отправить',
   },
   {
     locale: 'en',
     width: 1280,
-    home: 'Spaces',
+    home: 'Home',
     back: 'Back to questions',
     send: 'Send',
   },
@@ -114,7 +114,7 @@ for (const sample of [
       await inboxMenu(hub).press('Enter')
       await page.getByRole('menuitemcheckbox').press('Enter')
     }
-    const author = hub.getByRole('button', { name: /Review notes/u })
+    const author = hub.locator('.request-session').getByRole('button', { name: /Review notes/u })
     const draft = hub.getByRole('radio', { name: 'Keep the comments', exact: true })
     await questions('MAIN')
     await firstOnShow(hub)

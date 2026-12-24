@@ -1,9 +1,8 @@
 /**
  * The words of the Volumes page's figures, in the one way it says them.
  *
- * A figure the read has no data for is «—» with a hint saying why, never a zero: a count at
- * acceptance the row does not give (`baseline_absent`), spending of tasks begun before usage was
- * first counted to a card (`partly_measured`, `measured_from`), an estimate of open tasks none of
+ * A figure the read has no data for is «—» with a hint saying why, never a zero: spending of tasks
+ * begun before usage was first counted to a card (`partly_measured`, `measured_from`), an estimate of open tasks none of
  * which has one. Work that was counted and spent nothing says so in words. Spending is agent
  * time, the sum of the stretches, the tokens processed anew and their cost at API prices, marked as
  * the card marks it: an estimate, and partial where some tokens have no price or some of the work
@@ -49,25 +48,37 @@ export function useVolumesWords() {
     }
   }
 
-  /** Volumes alone knows when the store first counted work towards a card. */
-  function spendOf(goal: VolumesGoal, measuredFrom: string | null) {
+  /**
+   * What a goal's work spent, its cancelled tasks left out, with the total they make in its hint
+   * where the two read differently. Volumes alone knows when the store first counted work.
+   */
+  function spendOf(goal: VolumesGoal, measuredFrom: string | null): Figure {
     const measured = measuredFrom !== null
     const { base, all } = comparison(goal, measured)
-    return measured
-      ? { base: priced(base, goal.spent), all: priced(all, goal.spent_with_cancelled) }
-      : { base, all }
+    if (!measured) return base
+    const own = priced(base, goal.spent)
+    const whole = priced(all, goal.spent_with_cancelled).text
+    if (own.text === whole) return own
+    const total = t('volumes.goals.withCancelled', { amount: whole })
+    return { text: own.text, hint: [total, own.hint].filter(Boolean).join(' ') }
   }
 
   /**
-   * The inclusive dates pictured by the read, in the caller's calendar. Its own formatter
-   * rather than a named format: a range is written by `formatRange`, which `d()` cannot write.
+   * The inclusive dates pictured by the read, in the caller's calendar, their year only where it
+   * is not this one, as a moment's (`useMoment`). Its own formatter rather than a named format: a
+   * range is written by `formatRange`, which `d()` cannot write.
    */
   function dateRange(period: Volumes['period']): string {
-    const format = new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' })
     // Both dates are already in the reader's calendar. Their offsets can differ.
     const from = dayFrom(period.from.slice(0, 10))
-    const end = dayFrom(period.to.slice(0, 10))
-    return format.formatRange(from, new Date(end.getTime() - 1))
+    const last = new Date(dayFrom(period.to.slice(0, 10)).getTime() - 1)
+    const now = new Date().getFullYear()
+    const thisYear = from.getFullYear() === now && last.getFullYear() === now
+    return new Intl.DateTimeFormat(locale.value, {
+      day: 'numeric',
+      month: 'short',
+      year: thisYear ? undefined : 'numeric',
+    }).formatRange(from, last)
   }
 
   /** How long ago a moment was, in its largest unit: «74 d», «5 h», «12 min». */
@@ -80,17 +91,12 @@ export function useVolumesWords() {
   const closed = (row: VolumesGoal) =>
     t('volumes.goals.closedOf', { closed: n(row.tasks.closed), total: n(row.tasks.total) })
 
-  /** How many tasks stood under it at acceptance, or «—» with why the row gives none. */
-  function baseline(row: VolumesGoal): Figure {
-    if (row.baseline === null)
-      return {
-        text: UNKNOWN,
-        hint: row.baseline_absent ? t(`volumes.goals.absent.${row.baseline_absent}`) : '',
-      }
-    const text = n(row.baseline.tasks)
-    return row.baseline.basis === 'started'
-      ? { text, hint: t('volumes.goals.started') }
-      : { text, hint: '' }
+  /** How many tasks stood under it at acceptance, or as work began, where the count moved since. */
+  function accepted(row: VolumesGoal): string {
+    const { baseline } = row
+    if (!baseline || baseline.tasks === row.tasks.total) return ''
+    const from = baseline.basis === 'started' ? 'volumes.goals.started' : 'volumes.goals.accepted'
+    return t(from, { count: n(baseline.tasks) })
   }
 
   /**
@@ -129,5 +135,5 @@ export function useVolumesWords() {
     return space === null ? name : `${space} · ${name}`
   }
 
-  return { age, baseline, closed, compact, dateRange, projectName, remaining, span, spendOf }
+  return { accepted, age, closed, compact, dateRange, projectName, remaining, span, spendOf }
 }

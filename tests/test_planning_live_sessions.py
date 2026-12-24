@@ -19,7 +19,7 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
-from server.planning import executors, live_frame, live_sessions
+from server.planning import api, executors, live_frame, live_sessions
 from server.projects import project_registry
 from tests.registry_fixtures import registry_bytes
 from tests.test_planning_live_work import LiveWorkCase, ago, second
@@ -70,6 +70,40 @@ class SessionsCase(LiveWorkCase):
         with open(path, "ab") as handle:
             for record in records:
                 handle.write(json.dumps(record).encode("utf-8") + b"\n")
+
+
+class NamedTests(SessionsCase):
+    """`/api/planning/sessions`: what a page calls the conversations it draws."""
+
+    def read(self, *sessions: str) -> list[dict]:
+        answer = api.handle_get(self.conn, "/api/planning/sessions", {"session_id": list(sessions)})
+        assert answer is not None
+        self.assertEqual(200, answer[0])
+        return answer[1]["sessions"]
+
+    def test_each_known_session_is_named_in_the_order_asked(self) -> None:
+        folder = os.path.join(self.directory, "orchard")
+        titled = self.opened(transcript=self.transcript({"type": "ai-title", "aiTitle": "Demo"}))
+        bare = self.opened(folder=folder)
+        rows = self.read(bare, str(uuid.uuid4()), titled, bare)
+        self.assertEqual([bare, titled], [row["session_id"] for row in rows])
+        self.assertEqual(
+            {
+                "session_id": bare,
+                "title": None,
+                "folder": "orchard",
+                "client": "claude",
+                "started_at": second(minutes=30),
+            },
+            rows[0],
+        )
+        self.assertEqual("Demo", rows[1]["title"])
+
+    def test_a_read_of_nothing_and_of_too_many_is_refused(self) -> None:
+        for sessions in ([], [str(uuid.uuid4()) for _ in range(201)]):
+            with self.subTest(asked=len(sessions)), self.assertRaises(api.PlanningHttpError) as no:
+                self.read(*sessions)
+            self.assertEqual(400, no.exception.status)
 
 
 class ListedTests(SessionsCase):

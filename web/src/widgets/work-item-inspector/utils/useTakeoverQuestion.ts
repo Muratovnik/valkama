@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { isWebAuthor } from '@/shared/api/webAuthor.ts'
-import { holderName } from '@/shared/lib/actor.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 
 /**
@@ -19,6 +19,7 @@ export function useTakeoverQuestion(
   takeOver: (revision: number) => void,
 ) {
   const { t } = useI18n()
+  const { holderName } = useSessionNames()
   const asked = ref<number | null>(null)
   const keep = () => {
     asked.value = null

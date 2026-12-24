@@ -12,6 +12,9 @@ import assert from 'node:assert/strict'
 
 import type { Page } from '@playwright/test'
 
+import type { Outcome } from '@/shared/api/activityApi.ts'
+import type { NamedSession } from '@/shared/api/sessionNamesApi.ts'
+
 import { chainResponse, emptyChain } from '../fixtures/chain.ts'
 import { noSessionUsage, noUsage, usageAnswer } from '../fixtures/usage.ts'
 import { decisionsDouble } from '../support/decisionsDouble.ts'
@@ -39,7 +42,6 @@ import {
   doneState,
   emptySpaceRef,
   globalScope,
-  now,
   planningReadModel,
   planningReadyFor,
   shellSpaceFor,
@@ -49,14 +51,13 @@ import {
 } from './planningFixtures.ts'
 import { planningReadFor, scopeOf } from './planningReadFixture.ts'
 import { improvementProfile, signalSummary } from './platformFixtures.ts'
-import { itemAnswer, withoutPlace } from './servedAnswers.ts'
+import { itemAnswer, OPEN_PLACES, withoutPlace } from './servedAnswers.ts'
 import { accountNamesDouble, modelPricesDouble } from './settingsDoubles.ts'
 import { skillMatrixPayload, skillsPayload } from './skillsFixtures.ts'
 
 export type BackendOptions = {
   /** The names Valkama keeps for accounts, by organization id, before the page writes any. */
   accountNames?: Record<string, string>
-  activity?: 'bound' | 'unbound'
   /** The card's item stands in the terminal state, with this outcome. */
   closedWith?: string
   /** The discussion the card's item has. */
@@ -73,6 +74,10 @@ export type BackendOptions = {
    * own body is not.
    */
   longRead?: boolean
+  /** What came to an end lately in the main store, the newest first; nothing by default. */
+  outcomes?: readonly Outcome[]
+  /** The conversations the server knows by name; none by default, so the record's words stand. */
+  sessionNames?: readonly NamedSession[]
   /** The card's item points here instead of at the plan the fixture has. */
   source?: string
   /** The text of the card's first checklist step, where a test needs markdown in it. */
@@ -111,29 +116,6 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
   ])
   const { accountNames, accountNameWrites, ...names } = accountNamesDouble(options.accountNames)
   const priceRoutes = modelPricesDouble()
-  /**
-   * The activity feed, as a reference and a presentation.
-   *
-   * `unbound` names a space no mapped project answers to, which is the case the
-   * shell must refuse rather than guess at: the row is readable and leads
-   * nowhere.
-   */
-  const activityRows = () =>
-    options.activity
-      ? [
-          {
-            event_id: 1,
-            work_item_id: workItem.work_item_id,
-            reference: options.activity === 'bound' ? workItemRef.reference : 'OTHER-42',
-            title: workItem.title,
-            action: 'claimed',
-            detail: '',
-            state_category: null,
-            author: 'codex',
-            at: now,
-          },
-        ]
-      : []
   await installBrowserDoubles(page)
   const attachCommands: { session_id: string; work_item: string }[] = []
   await page.route(
@@ -216,8 +198,18 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
         // Nobody's work has reached these items unless a test says so.
         '/api/planning/work-item/usage': () => fulfill(usageAnswer(noUsage())),
         '/api/planning/session/usage': () => fulfill(usageAnswer(noSessionUsage())),
+        '/api/planning/sessions': () => {
+          const asked = url.searchParams.getAll('session_id')
+          return fulfill({
+            interface_version: 'valkama-planning-api',
+            sessions: (options.sessionNames ?? []).filter((one) => asked.includes(one.session_id)),
+          })
+        },
         '/api/planning/activity': () =>
-          fulfill({ interface_version: 'valkama-planning-api', activity: activityRows() }),
+          fulfill({
+            interface_version: 'valkama-planning-api',
+            activity: options.outcomes ?? [],
+          }),
         '/api/sessions': () => fulfill({ sessions: structuredClone(monitorSessions), inbox: [] }),
         '/api/session': () => fulfill(sessionContextFor(url.searchParams.get('id'))),
         '/api/open-plan': () => fulfill(options.openPlan?.(url.searchParams) ?? {}),
@@ -225,18 +217,7 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
           fulfill(
             options.decisions?.(url.searchParams) ?? decisionsDouble([]).read(url.searchParams),
           ),
-        '/api/open-places': () =>
-          fulfill({
-            places: {
-              'vscode': true,
-              'vscode-insiders': false,
-              'cursor': false,
-              'windsurf': false,
-              'terminal': true,
-              'claude-desktop': true,
-              'codex-app': true,
-            },
-          }),
+        '/api/open-places': () => fulfill(OPEN_PLACES),
         '/api/execution/capabilities': () => fulfill(structuredClone(executionCapabilities)),
         '/api/memory/search': () => fulfill(structuredClone(memorySearch)),
         '/api/memory/providers': () => fulfill(structuredClone(memoryProviders)),
@@ -423,8 +404,6 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
             markdown: `# ${selected.name}`,
           })
         },
-
-        '/api/activity': () => fulfill({ activity: activityRows() }),
 
         '/api/documents/resolve': () =>
           fulfill({ paths: resolvedPaths(url.searchParams.getAll('path')) }),

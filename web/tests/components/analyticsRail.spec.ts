@@ -5,8 +5,7 @@
  * real value with that value's share and the shares of its first few. A dimension is one read of
  * its own; a change of period or filter reads every one again, a change of measure or section
  * none. A tile whose read holds nothing says there is no data, never a zero, and one whose read
- * failed says so while the others show their figures. The figures below are worked out by hand
- * from the stretches.
+ * failed says so while the others show their figures, worked out here by hand.
  */
 import { flushPromises } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
@@ -17,6 +16,7 @@ import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPrese
 
 import { noTask, seatValue, serveUsage, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
+import { waitSeen } from '../fixtures/waits.ts'
 import { mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
 import { saidBy } from '../support/liveRegion.ts'
 
@@ -208,11 +208,11 @@ describe('the reads', () => {
     const said = saidBy(page.get('.analytics-read-wait').element)
     // Nothing is said or shown before the delay; the tile keeps its place until then.
     expect(said).toEqual([''])
-    expect(lead(page, 'model')).toBe('')
+    expect(waitSeen(tile(page, 'model'))).toBe(false)
     expect(tile(page, 'model').get('.rail-tile').attributes('aria-busy')).toBe('true')
     vi.advanceTimersByTime(LOADING_DELAY_MS)
     await page.vm.$nextTick()
-    expect(lead(page, 'model')).toBe('Loading')
+    expect(waitSeen(tile(page, 'model'))).toBe(true)
     expect(said).toEqual(['', 'Loading'])
 
     // The tiles are read a few at a time: those not asked yet are answered as they are asked.
@@ -220,10 +220,9 @@ describe('the reads', () => {
     for (const held of reads.held) held.release(serveUsage(WORLD, held.query))
     await flushPromises()
     // The figures wait for the minimum the wait was shown for, then take its place.
-    expect(lead(page, 'model')).toBe('Loading')
     vi.advanceTimersByTime(LOADING_MIN_SHOWN_MS - 1)
     await page.vm.$nextTick()
-    expect(lead(page, 'model')).toBe('Loading')
+    expect(waitSeen(tile(page, 'model'))).toBe(true)
     vi.advanceTimersByTime(1)
     await page.vm.$nextTick()
     expect(lead(page, 'model')).toBe('model-a')

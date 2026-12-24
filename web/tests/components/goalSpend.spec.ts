@@ -116,14 +116,16 @@ describe('a goal’s row of the Work list', () => {
       { other: goalVolumes },
     )
     await flushPromises()
-    const onPage = {
-      spent: figure(page, 'MAIN-1', 'spent').text(),
-      all: figure(page, 'MAIN-1', 'spent-all').text(),
-    }
-    // The page says the cost after the time and the tokens, which the list leaves to the card.
+    const spent = figure(page, 'MAIN-1', 'spent')
+    const onPage = { spent: spent.text(), all: spent.attributes('aria-description') }
+    // The page says the cost after the time and the tokens, which the list leaves to the card,
+    // and the total with cancelled work in the figure's hint.
     const cost = { spent: ' · ≈\u{A0}$0.03', all: ' · ≈\u{A0}$0.05' }
     const said = { spent: '2\u{A0}h · 30K tokens', all: '4\u{A0}h · 50K tokens' }
-    expect(onPage).toEqual({ spent: said.spent + cost.spent, all: said.all + cost.all })
+    expect(onPage).toEqual({
+      spent: said.spent + cost.spent,
+      all: `Including cancelled: ${said.all}${cost.all}.`,
+    })
 
     await list()
     expect(spendOfRows()).toEqual({
@@ -166,7 +168,7 @@ describe('a goal’s row of the Work list', () => {
     ])
   })
 
-  it('shows exact token counts when the two compact totals read alike', async () => {
+  it('says one figure where the total with cancelled work reads the same', async () => {
     const close = {
       ...goal,
       spent: spentOf(7200, 10_200_000),
@@ -174,34 +176,28 @@ describe('a goal’s row of the Work list', () => {
     }
     const page = mountPage(volumesDouble(() => volumesAnswer({ goals: [close] })))
     await flushPromises()
-    expect(figure(page, 'MAIN-1', 'spent').text()).toBe(
-      '2\u{A0}h · 10,200,000 tokens · ≈\u{A0}$10.20',
-    )
-    expect(figure(page, 'MAIN-1', 'spent-all').text()).toBe(
-      '2\u{A0}h · 10,201,000 tokens · ≈\u{A0}$10.20',
-    )
+    const spent = figure(page, 'MAIN-1', 'spent')
+    expect(spent.text()).toBe('2\u{A0}h · 10.2M tokens · ≈\u{A0}$10.20')
+    expect(spent.attributes('aria-description') ?? '').not.toContain('Including cancelled')
     page.unmount()
     serveGoalVolumes([close])
     await list('ru')
+    // A row of the list says the second number only where it reads differently.
     expect(spendOfRows()['MAIN-1']).toEqual([
-      ['spent', 'Потрачено 2\u{A0}ч · 10\u{A0}200\u{A0}000 токенов'],
-      ['spent-all', 'С отменёнными 2\u{A0}ч · 10\u{A0}201\u{A0}000 токенов'],
+      ['spent', 'Потрачено 2\u{A0}ч · 10,2\u{A0}млн токенов'],
     ])
   })
 
-  it('distinguishes time totals that round to the same minute or day', async () => {
+  it('names a second time only where its two largest units differ', async () => {
     serveGoalVolumes([
       { ...goal, spent: spentOf(20, 12), spent_with_cancelled: spentOf(22.5, 12) },
-      { ...stage, spent: spentOf(86_400, 50), spent_with_cancelled: spentOf(86_460, 50) },
+      { ...stage, spent: spentOf(86_400, 50), spent_with_cancelled: spentOf(90_000, 50) },
     ])
     await list()
-    expect(spendOfRows()['MAIN-1']).toEqual([
-      ['spent', 'Spent 20\u{A0}s · 12 tokens'],
-      ['spent-all', 'Including cancelled 22.5\u{A0}s · 12 tokens'],
-    ])
+    expect(spendOfRows()['MAIN-1']).toEqual([['spent', 'Spent <1\u{A0}min · 12 tokens']])
     expect(spendOfRows()['MAIN-2']).toEqual([
       ['spent', 'Spent 1\u{A0}d · 50 tokens'],
-      ['spent-all', 'Including cancelled 1\u{A0}d\u{A0}1\u{A0}min · 50 tokens'],
+      ['spent-all', 'Including cancelled 1\u{A0}d\u{A0}1\u{A0}h · 50 tokens'],
     ])
   })
 })
@@ -239,7 +235,7 @@ describe('a goal’s card', () => {
     expect(card.text().split('4\u{A0}ч')).toHaveLength(2)
   })
 
-  it('keeps the duration difference when a breakdown replaces the agent total', async () => {
+  it('writes both totals in two units when a breakdown replaces the agent total', async () => {
     const all = spentOf(3601, 50_000)
     serveGoalVolumes([{ ...goal, spent: spentOf(1800, 30_000), spent_with_cancelled: all }])
     const card = mountSummary(tree(all), { container: true, part: InspectorCardUsage })
@@ -247,12 +243,12 @@ describe('a goal’s card', () => {
     expect(card.get('[data-fact="time"]').text()).toContain('1\u{A0}h')
     expect(figures()).toEqual([
       ['spent', 'Excluding cancelled 30\u{A0}min · 30K tokens'],
-      ['spent-all', 'Including cancelled 1\u{A0}h\u{A0}1\u{A0}s · 50K tokens'],
+      ['spent-all', 'Including cancelled 1\u{A0}h · 50K tokens'],
     ])
     expect(card.get('.usage-line').attributes('aria-description')).toContain('in parallel')
   })
 
-  it('compares measured seconds even below one minute and without a breakdown', async () => {
+  it('writes a measured time below one minute in the one form, never as nothing', async () => {
     const all = spentOf(23.125, 12)
     serveGoalVolumes([{ ...goal, spent: all, spent_with_cancelled: all }])
     const card = mountSummary(
@@ -264,8 +260,8 @@ describe('a goal’s card', () => {
       },
     )
     await flushPromises()
-    expect(card.get('[data-fact="time"]').text()).toContain('23\u{A0}с')
-    expect(card.get('[data-fact="agents"]').text()).toContain('23,125\u{A0}с')
+    expect(card.get('[data-fact="time"]').text()).toContain('<1\u{A0}мин')
+    expect(card.text()).not.toMatch(/23|—/u)
     expect(figures()).toEqual([])
   })
 

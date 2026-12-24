@@ -159,9 +159,6 @@ test('planning accepts only sparse exact work-item summaries', () => {
             space_ref: spaceRef,
             title: 'Main',
             work_item_count: 1,
-            numbers: { triage: 1, ready: 0, active: 0, review: 0, blocked: 0, waiting_owner: 0 },
-            numbers_absent: null,
-            changed_at: null,
             default_project: 'example-project',
             projects: [{ project_id: 'example-project', display_name: 'Example Project' }],
           },
@@ -235,7 +232,7 @@ test('GET helpers serialize only canonical scope and exact space parameters', as
     // into a key and a number the server would have to put back together.
     assert.deepEqual(requested, [
       '/api/platform/context?scope_kind=global',
-      '/api/platform/planning?scope_kind=global&directory_only=true',
+      '/api/platform/planning?scope_kind=global&directory_only=true&without_numbers=true',
       `/api/modules/planning/work-item?scope_kind=space&data_scope_id=${attachedSpaceRef.data_scope_id}&space_key=MAIN&reference=MAIN-264`,
     ])
     // A card read answered in another space than its own is refused.

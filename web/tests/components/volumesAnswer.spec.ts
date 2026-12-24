@@ -108,20 +108,28 @@ describe('a goal’s cost', () => {
               spent: unknown,
               spentWithCancelled: spentOf(3600, 2_000_000, 1),
             }),
+            goalRow({ reference: 'MAIN-3', spent: unpriced, spentWithCancelled: unpriced }),
           ],
         }),
       ),
     )
     await flushPromises()
-    const said = (reference: string, key: string) => figure(page, reference, key).text()
-    expect(said('MAIN-1', 'spent')).toBe('1\u{A0}h · 2M tokens · ≈\u{A0}$2.00')
-    expect(said('MAIN-1', 'spent-all')).toBe('1\u{A0}h · 2M tokens · ≈\u{A0}$2.00 (partial)')
-    expect(figure(page, 'MAIN-1', 'spent-all').attributes('aria-description')).toBe(
+    const priced = figure(page, 'MAIN-1', 'spent')
+    expect(priced.text()).toBe('1\u{A0}h · 2M tokens · ≈\u{A0}$2.00')
+    expect(priced.attributes('aria-description')).toBe(
+      'Including cancelled: 1\u{A0}h · 2M tokens · ≈\u{A0}$2.00 (partial).',
+    )
+    const free = figure(page, 'MAIN-2', 'spent')
+    expect(free.text()).toBe('1\u{A0}h · 2M tokens · no price')
+    // A task begun before usage was counted leaves its cost out as it does its tokens.
+    expect(free.attributes('aria-description')).toContain(
+      'Including cancelled: 1\u{A0}h · 2M tokens+ · ≈\u{A0}$2.00 (partial).',
+    )
+    const partly = figure(page, 'MAIN-3', 'spent')
+    expect(partly.text()).toBe('1\u{A0}h · 2M tokens · ≈\u{A0}$2.00 (partial)')
+    expect(partly.attributes('aria-description')).toBe(
       'Without a price · 500K tokens including cache reads',
     )
-    expect(said('MAIN-2', 'spent')).toBe('1\u{A0}h · 2M tokens · no price')
-    // A task begun before usage was counted leaves its cost out as it does its tokens.
-    expect(said('MAIN-2', 'spent-all')).toBe('1\u{A0}h · 2M tokens+ · ≈\u{A0}$2.00 (partial)')
   })
 })
 

@@ -163,9 +163,8 @@ test('in the forced palette the board keeps the bounds its grounds drew', async 
   await serve(page)
 
   // The flat board: its columns, its tiles and the stage they lie on. Its bar holds no
-  // chip at rest since the presets became conditions of the filter's menu; the one
-  // toggle chip left, a filter chip's operator, is read in the forced palette by
-  // production-toggle-chip.spec.ts.
+  // chip, since the filters stand in their panel, whose chips are read in the forced
+  // palette by production-toggle-chip.spec.ts.
   await openBoard(page, {})
   const flat = await sweep(page)
   for (const kind of ['work-item-column', 'work-item-tile', 'module-stage'])
@@ -183,19 +182,21 @@ test('in the forced palette the board keeps the bounds its grounds drew', async 
   const laneSurfaces = ['module-stage', 'lane-cell:not(.bare)', 'work-item-tile']
   expect.soft(await drawnEdges(page, laneSurfaces), 'edges drawn by goal').toEqual([])
 
-  // A label picked in the filter, and the menu's choice between all and any of them.
+  // Two labels picked in the filter, and the menu's choice between all and any of them.
   await page.emulateMedia({ forcedColors: 'none' })
-  await openBoard(page, { labels: 'coordinator' })
+  await openBoard(page, { labels: 'coordinator,ui' })
   await page.getByRole('combobox', { name: 'Filter work' }).press('ArrowDown')
   // The menu opens on the facets; the labels' choice stands in their own step.
   await page.getByRole('option', { name: 'Label', exact: true }).click()
   await expect(page.locator('.option-choices')).toBeVisible()
   const filtered = await sweep(page)
-  for (const kind of ['filter-chip', 'option-choices'])
-    expect(filtered.kinds.join(' '), `${kind} is told apart by its ground`).toContain(kind)
+  expect(filtered.kinds.join(' '), 'the choice is told apart by its ground').toContain(
+    'option-choices',
+  )
   expect.soft(filtered.lost, 'the filtered board').toEqual([])
-  const picked = ['filter-chip', 'option-choices']
-  expect.soft(await drawnEdges(page, picked), 'edges drawn on the filtered board').toEqual([])
+  expect
+    .soft(await drawnEdges(page, ['option-choices']), 'edges drawn on the filtered board')
+    .toEqual([])
 
   // The chain the board is narrowed to.
   await page.emulateMedia({ forcedColors: 'none' })

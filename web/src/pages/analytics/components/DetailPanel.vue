@@ -38,7 +38,7 @@ import {
   DRAWER_MIN_WIDTH,
 } from '@/shared/lib/shellLayout.ts'
 import ResizableInspector from '@/shared/ui/ResizableInspector.vue'
-import WaitStatus from '@/shared/ui/WaitStatus.vue'
+import WaitStatus from '@/shared/ui/wait/WaitStatus.vue'
 
 const props = defineProps<{
   /** The second dimension the section on show is split by; null for none. */

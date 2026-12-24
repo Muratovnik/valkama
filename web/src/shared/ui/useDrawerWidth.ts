@@ -42,8 +42,8 @@ export function useDrawerWidth(options: {
     return edge === 'end' ? 1 : -1
   })
   let resizeStartX = 0
-  const resizeStartWidth = ref(options.defaultWidth())
-  let priorWidth = resizeStartWidth.value
+  let resizeStartWidth = options.defaultWidth()
+  let priorWidth = resizeStartWidth
   let handle: HTMLElement | null = null
   let priorFolded = false
   let pointer = 0
@@ -115,7 +115,7 @@ export function useDrawerWidth(options: {
     pointer = event.pointerId
     if (!options.foldedWidth) collapsed.value = false
     resizeStartX = event.clientX
-    resizeStartWidth.value = drawerWidth.value
+    resizeStartWidth = drawerWidth.value
     if (options.foldedWidth && event.currentTarget instanceof HTMLElement) {
       handle = event.currentTarget
       handle.setPointerCapture?.(pointer)
@@ -124,7 +124,7 @@ export function useDrawerWidth(options: {
   }
 
   function resizeFromPointer(event: PointerEvent) {
-    const width = resizeStartWidth.value + outward.value * (event.clientX - resizeStartX)
+    const width = resizeStartWidth + outward.value * (event.clientX - resizeStartX)
     if (options.foldedWidth) {
       // A slight overshoot still lands on the normal minimum. Pulling past
       // it deliberately folds the rail without replacing the open width.
@@ -228,7 +228,6 @@ export function useDrawerWidth(options: {
     measureViewport,
     preferredDrawerWidth: readonly(preferredDrawerWidth),
     resizeFromKeyboard,
-    resizeStartWidth: readonly(resizeStartWidth),
     resizing,
     restoreDrawerWidth,
     toggleCollapsed,

@@ -263,7 +263,7 @@ for (const width of [1280, 390]) {
       '1',
       '0 s',
       '0 s',
-      '0 s · Nov 11, 2026, 12:30 PM',
+      '0 s · Nov 11, 12:30 PM',
     ])
     await expect(page.locator('[data-part="waits-coverage"]')).toHaveText(
       'Measured runs in scope: 1 of 2, before filtering time and calls.',
@@ -275,7 +275,7 @@ for (const width of [1280, 390]) {
       '2 of 3 measured',
       '5 s',
       '7 s',
-      '7 s · Nov 11, 2026, 12:30 PM',
+      '7 s · Nov 11, 12:30 PM',
     ])
     const units = page.getByRole('radiogroup', { name: 'Duration format' })
     await units.getByRole('radio', { name: 'Compact', exact: true }).focus()
@@ -294,9 +294,7 @@ for (const width of [1280, 390]) {
     await longest.focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('heading', { name: 'Timeline', exact: true })).toBeVisible()
-    await expect(page.locator('[data-part="timeline-moment"]')).toContainText(
-      'Nov 11, 2026, 12:30 PM',
-    )
+    await expect(page.locator('[data-part="timeline-moment"]')).toContainText('Nov 11, 12:30 PM')
     await expect(page.locator('[data-part="timeline-moment"]')).toContainText('Selected call: read')
     await expect(page.locator('[data-part="chosen-moment"]')).toBeVisible()
     const selectedCall = page.getByRole('img', {

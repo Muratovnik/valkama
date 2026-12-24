@@ -25,6 +25,9 @@ function language(tool: string, text: string): Language | null {
   }
 }
 
+/** Whether what a tool was given is a command, to stand behind a prompt. */
+export const isCommand = (tool = '') => Boolean(language(tool, ''))
+
 function quoted(text: string, start: number, shell: Language, escape: string) {
   const quote = text[start]
   let i = start + 1

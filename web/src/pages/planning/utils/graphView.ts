@@ -12,7 +12,9 @@ import { lazyView } from '@/shared/ui/lazyView.ts'
  * worker loads ELK, a download of its own the first layout would otherwise
  * wait for after the space was read.
  */
-const view = lazyView(() => import('@/widgets/work-item-graph/components/GraphView.vue'))
+const view = lazyView(() => import('@/widgets/work-item-graph/components/GraphView.vue'), {
+  outline: 'graph',
+})
 
 export const graphView: typeof view = {
   ...view,

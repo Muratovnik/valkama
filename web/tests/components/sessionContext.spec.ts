@@ -5,6 +5,7 @@
  * follows a link.
  */
 import { createPinia } from 'pinia'
+import { h } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
@@ -14,6 +15,8 @@ import SessionContext from '@/features/session-open/SessionContext.vue'
 
 import { messages } from '@/shared/i18n/index.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
+
+import { inShell } from '../support/openActionHarness.ts'
 
 const SESSION = '6f1c2a8e-0000-4000-8000-000000000001'
 const FOLDER_LINK = 'vscode://file/C:/work/example-project'
@@ -53,17 +56,12 @@ function answer(body: unknown) {
   )
 }
 
-function mountDialog(
-  shown: ResolvedRef = context,
-  locale: 'en' | 'ru' = 'en',
-  transcriptAllowed = false,
-) {
+function mountDialog(shown: ResolvedRef = context, locale: 'en' | 'ru' = 'en') {
   const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages })
-  return mount(SessionContext, {
-    props: { context: shown, transcriptAllowed },
-    attachTo: document.body,
-    global: { plugins: [createPinia(), i18n] },
-  })
+  return mount(
+    inShell(() => h(SessionContext, { context: shown })),
+    { attachTo: document.body, global: { plugins: [createPinia(), i18n] } },
+  )
 }
 
 /**
@@ -102,41 +100,6 @@ describe('SessionContext', () => {
     vi.restoreAllMocks()
     Reflect.deleteProperty(window, 'valkamaDesktop')
   })
-
-  it.each([true, false])(
-    'opens the conversation directly only in its readable scope: %s',
-    async (allowed) => {
-      const read = vi.fn(async (url: string) => {
-        if (!url.startsWith('/api/session-transcript?')) return Response.json(planned)
-        return Response.json({
-          state: 'ready',
-          entries: [{ id: 'one', kind: 'assistant', text: 'A **checked** result.' }],
-          before: null,
-          after: '',
-          live: false,
-          skipped: 0,
-        })
-      })
-      vi.stubGlobal('fetch', read)
-      const wrapper = mountDialog(context, 'en', allowed)
-      try {
-        await flushPromises()
-        expect(
-          read.mock.calls.filter(([url]) => url.startsWith('/api/session-transcript?')),
-        ).toHaveLength(allowed ? 1 : 0)
-        const names = [...document.querySelectorAll('[role="region"]')].map((node) =>
-          node.getAttribute('aria-label'),
-        )
-        expect(names).toEqual(allowed ? ['Conversation'] : [])
-        expect(document.body.textContent?.includes('A checked result.')).toBe(allowed)
-        expect(document.querySelector('button.open-action')?.getAttribute('aria-label')).toBe(
-          allowed ? 'Open in VS Code' : 'Open session in VS Code',
-        )
-      } finally {
-        wrapper.unmount()
-      }
-    },
-  )
 
   it('says the session in its own words, never the server’s detail', () => {
     answer(planned)
@@ -207,9 +170,7 @@ describe('SessionContext', () => {
     answer(planned)
     const wrapper = mountDialog()
     await flushPromises()
-    expect(document.querySelector('button.open-action')?.getAttribute('aria-label')).toBe(
-      'Open session in VS Code',
-    )
+    expect(document.querySelector('button.open-action')?.textContent).toBe('Open in VS Code')
     ;(document.querySelector('button.open-action') as HTMLElement).click()
     await flushPromises()
     expect(opened).not.toHaveBeenCalled()

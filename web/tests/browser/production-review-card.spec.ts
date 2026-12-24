@@ -1,9 +1,9 @@
 /**
  * A task waiting for its review, on its card and in «Needs my answer».
  *
- * The owner's rules: the card begins with what to check, the outcome, the conditions with what
- * stands behind them and the answers, in that order; how many conditions a run checked is read
- * without opening anything, over the answers; and a return is written in place and goes with its
+ * The owner's rules: the card begins with the review, what to check and the answers to it, and
+ * says the evidence once, among the card's own facts; the question says nothing of its task but
+ * what its asker wrote; and a return is written in place and goes with its
  * second press. The conditions of a task with no outcome start on the first screen.
  */
 import { expect } from '@playwright/test'
@@ -39,8 +39,8 @@ const verification = {
   incomplete: false,
 }
 const LINES = {
-  en: 'Conditions 3: checked by a run 0, on the agent’s word 3',
-  ru: 'Условий 3: проверено запуском 0, со слов агента 3',
+  en: '0 of 3 checked by a run',
+  ru: 'Проверено запуском 0 из 3',
 }
 const summary = { done: 'The export names each field. '.repeat(20), next: 'Nothing' }
 
@@ -68,7 +68,7 @@ for (const [width, height, locale] of [
   test.describe(`at ${width}px in ${locale}`, () => {
     test.use({ locale, viewport: { width, height } })
 
-    test('the card of a task in review begins with the review, its evidence read unopened', async ({
+    test('the card of a task in review begins with the review, and says its evidence once under it', async ({
       page,
     }) => {
       const { drawer, card } = await openQuestion(
@@ -79,21 +79,18 @@ for (const [width, height, locale] of [
       const lead = drawer.locator('[data-review-lead]')
       await expect(lead.locator('.request-card')).toHaveCount(1)
       await expect(card).toHaveCount(1)
-      const line = lead.locator('[data-evidence-line]')
+      const line = drawer.locator('[data-evidence-line]')
       await expect(line).toHaveText(LINES[locale])
       await expect(line).toBeVisible()
       const inOrder = await Promise.all(
         [
           lead.getByText(PROMPT, { exact: true }),
-          lead.locator('[data-kind-part="outcome"]'),
-          line,
           lead.locator('[data-request-answers]'),
           drawer.getByText('Deliver it.', { exact: true }),
+          line,
         ].map((one) => top(one)),
       )
       expect(inOrder).toEqual([...inOrder].sort((a, b) => a - b))
-      // The outcome and the evidence are said once on the card while the review waits.
-      await expect(drawer.locator('[data-evidence-line]')).toHaveCount(1)
       expect(await fits(page)).toBe(true)
     })
 
@@ -114,7 +111,8 @@ for (const [width, height, locale] of [
       await expect(first).toBeVisible()
       await expect(drawer.locator('[data-unnamed-files]')).toHaveCount(0)
       const conditions = await top(first)
-      expect(conditions).toBeLessThan(await top(drawer.locator('[data-evidence-line]')))
+      // How many of them a run checked is said once, in their heading.
+      expect(conditions).toBeGreaterThan(await top(drawer.locator('[data-evidence-line]')))
       // A phone holds less: there the conditions follow the held description at once.
       expect(conditions).toBeLessThan(width > 390 ? height : 1.5 * height)
     })
@@ -122,7 +120,7 @@ for (const [width, height, locale] of [
 }
 
 for (const width of [1280, 390] as const)
-  test(`at ${width}px the list says the evidence over the answers, and a return says what to fix`, async ({
+  test(`at ${width}px the list says only what was asked, and a return says what to fix`, async ({
     page,
   }) => {
     const { section, requests, show } = await openKinds(page, [ofPurpose(null), review()], width, {
@@ -130,15 +128,18 @@ for (const width of [1280, 390] as const)
     })
     await inboxTab(section, 'accept').click()
     const one = await show(PROMPT)
-    const line = one.locator('[data-evidence-line]')
-    await expect(line).toHaveText(LINES.en)
-    expect(await top(line)).toBeLessThan(await top(one.locator('[data-request-answers]')))
-    await expect(one.locator('[data-evidence]').first()).toBeHidden()
+    await expect(one.locator('[data-request-answers]')).toBeVisible()
+    await expect(one.getByText('The export names each field.')).toHaveCount(0)
+    await expect(one.locator('[data-evidence-line]')).toHaveCount(0)
 
-    await one.getByRole('button', { name: 'Return to work…', exact: true }).click()
+    await one
+      .locator('[data-request-answers]')
+      .getByRole('button', { name: 'Return to work', exact: true })
+      .click()
     const field = one.getByRole('textbox', { name: 'What to fix', exact: true })
     await expect(field).toBeFocused()
-    const send = one.getByRole('button', { name: 'Return to work', exact: true })
+    const send = one.locator('.request-return-press').getByRole('button')
+    await expect(send).toHaveText('Return to work')
     await expect(send).toBeDisabled()
     await expect(send).toHaveAccessibleDescription('Write what to fix.')
     const before = await top(send)

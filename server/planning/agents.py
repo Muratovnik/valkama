@@ -256,6 +256,20 @@ def _writers(conn: sqlite3.Connection, session_id: str) -> set[str]:
     }
 
 
+def _client_ran_it(agent: _Agent) -> bool:
+    """An agent the client ran for itself: all that is known of it is the moment it stopped.
+
+    Nobody launched it, it has no name, and its journal is not kept, so there is nothing to
+    read or to open. They were three of every four agents listed under a long conversation.
+    """
+
+    return (
+        not (agent.started or agent.label or agent.agent_type)
+        and bool(agent.ended_at)
+        and agent.started_at == agent.ended_at
+    )
+
+
 def session_children(conn: sqlite3.Connection, parent: str, client: str) -> list[dict]:
     """Children linked by a session row or a confirmed call, independent of card attribution."""
 
@@ -268,7 +282,7 @@ def session_children(conn: sqlite3.Connection, parent: str, client: str) -> list
             "ended_at": _stamp(agent.ended_at),
         }
         for agent in children.values()
-        if sessions.client_family(agent.client) == client
+        if sessions.client_family(agent.client) == client and not _client_ran_it(agent)
     ]
 
 

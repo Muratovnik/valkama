@@ -98,7 +98,7 @@ afterEach(() => {
 
 describe('attached memory in the inspector', () => {
   it.each(['Memory', 'Relations', 'Text'] as const)(
-    'reads only on opening from %s and renders markup literally',
+    'reads only on opening from %s, draws its Markdown and leaves HTML as words',
     async (origin) => {
       mounted = card(origin)
       const { fetch, memory } = mounted
@@ -117,7 +117,10 @@ describe('attached memory in the inspector', () => {
         id: MEMORY,
       })
       expect(options?.cache).toBe('no-store')
-      expect(dialog().textContent).toContain(content)
+      expect(dialog().textContent).toContain('<img src=x onerror=alert(1)>')
+      expect(dialog().querySelector('img')).toBeNull()
+      expect(dialog().querySelector('a')?.getAttribute('href')).toBe('https://example.test/')
+      expect(dialog().textContent).not.toContain('](')
       expect(dialog().textContent).toContain('Release decision')
     },
   )

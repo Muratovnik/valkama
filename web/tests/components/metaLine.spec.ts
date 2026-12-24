@@ -1,38 +1,82 @@
-import { mount } from '@vue/test-utils'
-import { expect, it } from 'vitest'
+import { defineComponent, h } from 'vue'
 
-import { i18n } from '@/shared/i18n/index.ts'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, expect, it, vi } from 'vitest'
+
+import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
+import { provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
 import MetaLine from '@/shared/ui/MetaLine.vue'
 
-import { hintOf } from '../support/hint.ts'
+import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
+import { openedTranscript } from '../support/transcriptOpening.ts'
 
-const line = (session?: string) =>
-  mount(MetaLine, {
-    global: { plugins: [i18n] },
-    props: { when: 'Aug 13', session },
-    slots: { default: 'worker-b' },
+const SESSION = '019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b'
+const TITLE = 'Review the export'
+
+afterEach(() => vi.unstubAllGlobals())
+
+async function who(props: { identity?: TranscriptTarget; phrase?: boolean; session?: string }) {
+  vi.stubGlobal('fetch', async () => sessionNamesAnswer([namedSession(SESSION, { title: TITLE })]))
+  const wrapper = mount(MetaLine, {
+    global: { plugins: [createAppI18n('en')] },
+    props: { when: 'Aug 13', who: 'worker-b', ...props },
   })
+  await flushPromises()
+  const said = wrapper.get('.meta-who').text()
+  // The id stands on the conversation's card alone.
+  expect(wrapper.text()).not.toContain(SESSION.slice(0, 8))
+  wrapper.unmount()
+  return said
+}
 
-// The id is one token the line may not break inside, set apart from the name by a no-break
-// space: a reader hears two words, and the line does not break between them, which stood the
-// start alone under the name. Where the pair goes is the browser's (`production-meta-line-unit`).
-it('sets the session apart from the name by a no-break space, as a token of its own', () => {
-  const who = line('019a2b3c-4d5e').get('.meta-who')
-  expect(who.element.textContent).toBe('worker-b\u{A0}019a2b3c-4d5e')
-  expect(who.get('.meta-session').text()).toBe('019a2b3c-4d5e')
+it('names a confirmed author by its conversation', async () => {
+  expect(await who({ identity: { session_id: SESSION, client: 'claude' } })).toBe(TITLE)
 })
 
-// Every surface prints the first two groups of a session; the whole UUID is 36 characters,
-// wider than a head's column on a phone. With no layer that knows the session it is no link.
-it('prints the start of a whole session id, the whole of it in its tooltip', () => {
-  const session = line('019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b').get('.meta-session')
-  expect(session.text()).toBe('019a2b3c-4d5e')
-  expect(hintOf(session)).toBe('019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b')
-  expect(session.find('a').exists()).toBe(false)
+it.each([
+  ['a subagent, whose conversation is its parent’s', { agent_id: 'w1' }, {}],
+  ['a head that says who in a phrase', {}, { phrase: true }],
+])('keeps the words it signed with: %s', async (_case, by, props) => {
+  const identity = { session_id: SESSION, client: 'claude', ...by }
+  expect(await who({ identity, ...props })).toBe('worker-b')
 })
 
-it('names no session where the entry has none', () => {
-  const who = line().get('.meta-who')
-  expect(who.element.textContent).toBe('worker-b')
-  expect(who.find('.meta-session').exists()).toBe(false)
+it('keeps the signature where no call confirms the session it names, or it names none', async () => {
+  expect(await who({ session: SESSION })).toBe('worker-b')
+  expect(await who({})).toBe('worker-b')
+})
+
+const AUTHOR = { session_id: SESSION, client: 'claude' }
+
+/** An entry of this page's own store, or of another's, with the reader beside it. */
+async function entry(local: boolean) {
+  vi.stubGlobal('fetch', async () => sessionNamesAnswer([namedSession(SESSION, { title: TITLE })]))
+  const wrapper = mount(
+    defineComponent({
+      setup() {
+        const target = openedTranscript()
+        provideTranscriptScope(() => local)
+        return () => [
+          h(MetaLine, { when: 'now', who: 'worker-b', identity: AUTHOR }),
+          h('output', JSON.stringify(target.value)),
+        ]
+      },
+    }),
+    { global: { plugins: [createAppI18n('en')] } },
+  )
+  await flushPromises()
+  return wrapper
+}
+
+it('opens the conversation of a confirmed author, in the primary store alone', async () => {
+  const own = await entry(true)
+  await own.get('.meta-who [role="button"]').trigger('click')
+  expect(JSON.parse(own.get('output').text())).toEqual(AUTHOR)
+  own.unmount()
+
+  const attached = await entry(false)
+  expect(attached.get('.meta-who').text()).not.toBe('')
+  expect(attached.find('.meta-who [role="button"]').exists()).toBe(false)
+  attached.unmount()
 })

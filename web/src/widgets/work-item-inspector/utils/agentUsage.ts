@@ -1,8 +1,7 @@
-import { agentIdStart, agentsByParent } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
+import { agentsByParent } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 
-import type { WorkItem, WorkItemAgent } from '@/shared/api/planningModel.ts'
+import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
 import type { UsageAgent } from '@/shared/api/planningUsageApi.ts'
-import { actorSession, distinctIdLabels, sessionLabels, sessionStart } from '@/shared/lib/actor.ts'
 
 /**
  * The agents a card's record names and the runs its usage read counts are two lists of the same
@@ -35,27 +34,6 @@ export function sessionRoster<Row extends AgentRow>(rows: Row[], analytics: bool
   }
 }
 
-/** One scope for every tab and the holder that stays above them. Match what can be
- * seen, including names with no executor and runs that only the usage read knows. */
-export function cardSessionLabels(item: WorkItem | null, spent: readonly UsageAgent[]) {
-  if (!item) return sessionStart
-  const ids = new Set([
-    actorSession(item.claim_ref ?? item.last_claim_ref ?? ''),
-    item.claim?.executor?.session ?? item.last_claim_executor?.session ?? '',
-    ...item.checklist.map(
-      (step) =>
-        step.executor?.session || actorSession((step.done ? step.done_by : step.claimed_by) ?? ''),
-    ),
-    ...(item.participants ?? []).map((person) => person.session),
-    ...(item.subscribers ?? []).map((person) => person.session || actorSession(person.label)),
-    ...item.refs.filter((ref) => ref.kind === 'session').map((ref) => ref.value),
-    ...(item.agents ?? []).map((agent) => agent.executor?.session || agent.session_id),
-    ...spent.map((run) => run.session_id),
-  ])
-  const label = sessionLabels(ids)
-  return (id: string) => (ids.has(id) ? label(id) : sessionStart(id))
-}
-
 /** How many agents the tab lists: each once, whichever list names it. */
 export function agentCount(agents: readonly WorkItemAgent[], spent: readonly UsageAgent[]): number {
   return new Set([
@@ -71,11 +49,7 @@ export function agentCount(agents: readonly WorkItemAgent[], spent: readonly Usa
  * the one the usage read knows it by. A session the record names nobody under stands after those
  * it does.
  */
-export function agentRowGroups(
-  agents: readonly WorkItemAgent[],
-  spent: readonly UsageAgent[],
-  cardLabel?: ((id: string) => string) | null,
-) {
+export function agentRowGroups(agents: readonly WorkItemAgent[], spent: readonly UsageAgent[]) {
   const named = new Map(agents.map((agent) => [rowKey(agent.session_id, agent.agent_id), agent]))
   const groups = agentsByParent(agents).map((group) => ({
     ...group,
@@ -108,20 +82,8 @@ export function agentRowGroups(
       if (!counted.has(key)) group.rows.push({ agent, key, spent: null })
     }
   }
-  // Only after the join do we know every id that will appear in the same list.
-  const sessionLabel = cardLabel ?? sessionLabels(groups.map((group) => group.session))
-  const agentLabel = distinctIdLabels(
-    groups.flatMap((group) => group.rows.map((row) => childId(row))),
-    agentIdStart,
-    5,
-  )
   return groups.map((group) => ({
     ...group,
-    shortSession: sessionLabel(group.session),
-    rows: group.rows.map((row) => ({
-      ...row,
-      childId: childId(row),
-      shortId: agentLabel(childId(row)),
-    })),
+    rows: group.rows.map((row) => ({ ...row, childId: childId(row) })),
   }))
 }

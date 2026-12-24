@@ -263,7 +263,7 @@ test('a new period read for 3 s dims the panel and the tiles until its answer, m
     overviewTile: await opacityOf(page, '.analytics-rail [data-section="overview"] .rail-tile'),
     shown: await shown(page),
     frame: await frame(page),
-    waits: await analytics.locator('.platform-state-panel, .work-dots').count(),
+    waits: await analytics.locator('.platform-state-panel, .wait-outline').count(),
   }
   expect(pending.overviewTile).toBeLessThan(1)
   expect(pending.shown).toEqual(week.shown)

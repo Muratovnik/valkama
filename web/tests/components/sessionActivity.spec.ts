@@ -7,15 +7,16 @@ import TranscriptConversation from '@/features/session-open/TranscriptConversati
 
 import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
 import { i18n } from '@/shared/i18n/index.ts'
-import { provideTranscriptOpening, provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
+import { provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
 import SessionSign from '@/shared/ui/SessionSign.vue'
+
+import { openedTranscript } from '../support/transcriptOpening.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
 
-const openLabel = () => 'Open session'
 const identity = { client: 'claude', session_id: 'fiction-session', agent_id: 'fiction-review' }
 
 it('only describes a fresh tool in a confirmed turn and clears the action on a wait or end', async () => {
@@ -53,7 +54,7 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
   const wrapper = mount(
     defineComponent({
       setup() {
-        provideTranscriptOpening(vi.fn(), openLabel, () => turn.value)
+        openedTranscript(() => turn.value)
         provideTranscriptScope(() => local.value)
       },
       render() {
@@ -73,7 +74,8 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
     turn.value = { state: 'working', since }
     await nextTick()
     expect(status().text()).toBe('Running a command')
-    expect(activity()).toContain(call.text)
+    // Its own line in the journal says which command; the words under it do not repeat that.
+    expect(activity()).not.toContain(call.text)
     expect(requests.some((url) => url.includes('detail='))).toBe(false)
     child.value = { agent_id: identity.agent_id }
     await nextTick()
@@ -113,7 +115,7 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
     skipped = 1
     await vi.advanceTimersByTimeAsync(3000)
     skipped = 0
-    expect(notice().text()).toBe('Skipped records: 1')
+    expect(notice().text()).toBe('1 entry is not shown: it is damaged or too large')
     expect(status().text()).toBe('Working on the request')
     turn.value = { state: 'waiting', since }
     await nextTick()
@@ -123,7 +125,7 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
     live = false
     await vi.advanceTimersByTimeAsync(3000)
     expect(status().exists()).toBe(false)
-    expect(notice().text()).toBe('Skipped records: 1')
+    expect(notice().text()).toBe('1 entry is not shown: it is damaged or too large')
   } finally {
     wrapper.unmount()
   }

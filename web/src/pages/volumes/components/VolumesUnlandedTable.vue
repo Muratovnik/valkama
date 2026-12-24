@@ -19,6 +19,7 @@ import type { UnlandedWork } from '@/shared/api/unlandedWorkApi.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import type { ReferenceLink } from '@/shared/lib/referenceLinks.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 
 type Item = UnlandedWork['items'][number] | UnlandedWork['still_open']['items'][number]
@@ -35,7 +36,8 @@ const props = withDefaults(
   { words: () => ({ empty: '' }) },
 )
 
-const { d, n, t } = useI18n()
+const { n, t } = useI18n()
+const moment = useMoment()
 const resolve = useReferenceLinks()
 
 /** How much of a hash a row shows. */
@@ -56,8 +58,8 @@ const rows = computed(() =>
     link: resolve({ kind: 'work-item', value: item.reference }),
     since:
       'closed_at' in item
-        ? t('volumes.unlanded.closed', { time: d(new Date(item.closed_at), 'moment') })
-        : t('volumes.unlanded.stillOpen.touched', { time: d(new Date(item.touched_at), 'moment') }),
+        ? t('volumes.unlanded.closed', { time: moment(item.closed_at) })
+        : t('volumes.unlanded.stillOpen.touched', { time: moment(item.touched_at) }),
     commits: item.commits.map((commit) => ({
       hash: commit.hash,
       short: commit.hash.slice(0, SHORT),

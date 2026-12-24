@@ -112,7 +112,7 @@ test('Settings has nothing to switch modules with and nothing the registry used 
   await expect(
     page
       .getByRole('navigation', { name: 'Sections' })
-      .getByRole('button', { name: 'Spaces', exact: true })
+      .getByRole('button', { name: 'Home', exact: true })
       .and(page.locator('.module-planning')),
   ).toBeVisible()
 })

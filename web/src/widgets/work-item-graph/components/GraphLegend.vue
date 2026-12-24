@@ -1,50 +1,21 @@
 <script setup lang="ts">
 /**
- * The key to the field: which place in the chain each marker colour is, and
- * which line is a block and which only context.
+ * The key to the field, behind the bar's «i»: which place in the chain each marker colour is,
+ * which line is a block and which only context, and what each session's sign means.
  *
- * It stands in the field's strip above the flow rather than in the bar. In the
- * bar it shared one row with the chip, the switch and the frontier count, and at
- * any width under a wide monitor it wrapped — and wrapped again when the closed
- * members brought «Done» into it, pushing the whole field down under the
- * operator's pointer. Off the flow, no node is ever drawn under it.
+ * It names only what the field draws now, each beside the mark as the field draws it: the same
+ * dot, line, chevron or glyph at the same size, held still. A line live work runs along is named
+ * only while something on the field is worked on, and a session's sign (`SessionSign`) only while
+ * a card on the field draws it. The card's own word is short, and «asks» and «waits» are two waits
+ * a reader has to tell apart.
  *
- * It names only what the field draws. «Done» is the one entry the closed switch
- * adds, so while the chain has closed members its place is kept, unseen, before
- * the others: the switch never moves a word of the key. A fold hides cards, and with
- * them groups, signs and lines, so the places of those the field would draw were every
- * frame open are kept unseen too (`kept`, `keptSigns`, `keepEdges`), and a fold moves no
- * word of the key and no row of its strip either. Zoomed out past reading a block draws the
- * sign its card draws, so a zoom changes no word of the key either. Each group's entry is a
- * `SemanticState` of the `work-item-chain-group` dimension, and says its group in
- * `data-state`.
+ * Out past the zoom where a block's fill says work going on (`useGraphWorkFills`), a held block
+ * with none goes muted (`GraphNodeBlock`), and the key names that fill; past it the field draws no
+ * dot and no chevron (`useGraphCameraRest`), and the key does not name them. A forced palette
+ * clears a held block to its ground as it clears any other, so there the key has no muted fill.
  *
- * A line live work runs along is named only while something on the field is worked on,
- * and a session's sign (`SessionSign`) only while a card on the field draws it:
- * the same glyph at the same size, held still, with what it means — at work, asking
- * a person in the middle of a turn, waiting with the turn over, holding the item
- * while at work on others, silent for over a day. The card's own word is short, and
- * «спрашивает» and «ждёт» are two waits a reader has to tell apart. Each sign's entry says
- * which sign it names in `data-sign`.
- *
- * Out past the zoom where a block's fill says work going on (`useGraphWorkFills`), a held
- * block with none goes muted (`GraphNodeBlock`), and the key names that fill while a block on
- * the field draws it. Nearer in the word's place is kept, unseen, while one would, so a zoom
- * moves no word of the key: at the key's head, which the key, flush with the strip's end,
- * leaves empty anyway, so the unseen place pulls no word back from that end. Only the key
- * reads that zoom, and changes once, where it crosses. A forced palette clears a held block to
- * its ground as it clears any other, so there the key has no muted fill to name.
- *
- * The dots that run along a live line are named beside it, and the chevrons that say which
- * way every line runs beside the lines: each sample is the mark as the field draws it, a dot on
- * a live line and a chevron on a block's. Out past the zoom at which a block's fill says work
- * going on, the field draws neither (`useGraphCameraRest`), and their words keep their places
- * unseen, so that zoom moves no word of the key either.
- *
- * A link whose far end lies in a space the read could not read is not drawn, and the key
- * says so, by the space's key where the link names it (`unread`). That entry is a fact
- * about the field rather than a key to a mark, so a screen reader hears it, as it hears
- * none of the others.
+ * Each group's entry says its group in `data-state`, and each sign's which sign it names in
+ * `data-sign`.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -61,183 +32,148 @@ const props = defineProps<{
   /** The chain groups the field draws. */
   groups: readonly ChainGroup[]
   hasEdges: boolean
-  /** The chain has closed members, so «Done» may come and go: its place is kept. */
-  keepDone: boolean
+  /** A drawn card goes muted far out. */
+  holds: boolean
+  /** Some live work on the field goes on now, so its line is drawn live. */
+  moving: boolean
   /**
    * The one state a group's members share, said in the group's place as the
    * card's chain section and the board's column say it; null keeps the group's word.
    */
   names: Readonly<Record<ChainGroup, string | null>>
-  /** A drawn card would go muted far out. */
-  holds?: boolean
-  /** A link the field would draw were every frame open: the lines' place is kept. */
-  keepEdges?: boolean
-  /** The groups whose place is kept beside those drawn, in the order the key runs. */
-  kept?: readonly ChainGroup[]
-  /** A card the field would draw were every frame open would: the word's place is kept. */
-  keptHolds?: boolean
-  /** The signs whose place is kept beside those drawn, in the order the key names them. */
-  keptSigns?: readonly LiveSign[]
-  /** Some live work on the field goes on now, so its line is drawn live. */
-  moving?: boolean
+  /** The numbers in the bar count items of other spaces too. */
+  shared: boolean
   /** The sessions' signs the cards on the field draw, in the order the key names them. */
-  signs?: readonly LiveSign[]
-  /** The spaces whose links the read could not read, by key; `''` for one nothing names. */
-  unread?: readonly string[]
+  signs: readonly LiveSign[]
 }>()
 const { t } = useI18n()
 const fills = useGraphWorkFills()
 /** The camera stands so far out that the field draws no dot and no chevron. */
 const { far } = useGraphCameraRest()
 
-const unreadWords = computed(() =>
-  (props.unread ?? []).map((key) =>
-    key ? t('graph.frame.unread', { key }) : t('graph.frame.unreadUnnamed'),
-  ),
-)
-
 /** Done leads, as on the card's map: what is finished, then what is under way, then ahead. */
-const entries = computed(() => {
-  const shown = new Set(props.groups)
-  const places = props.kept ?? props.groups
-  const open = places.filter((group) => group !== 'done')
-  const done =
-    shown.has('done') || places.includes('done') || props.keepDone
-      ? [{ group: 'done' as const, shown: shown.has('done') }]
-      : []
-  return [...done, ...open.map((group) => ({ group, shown: shown.has(group) }))]
-})
-
-/** The signs named, each with whether a drawn card shows it or only its place is kept. */
-const signEntries = computed(() => {
-  const shown = new Set(props.signs ?? [])
-  return (props.keptSigns ?? props.signs ?? []).map((sign) => ({ sign, shown: shown.has(sign) }))
-})
-/** The lines' place is kept while a fold hides every line the field would draw. */
-const edgesHeld = computed(() => !props.hasEdges && Boolean(props.keepEdges))
-/** The muted fill's word: named while a block draws it, its place kept while one would. */
-const holdEntry = computed(() =>
-  props.holds || props.keptHolds ? { shown: Boolean(props.holds) && fills.value } : null,
-)
+const entries = computed(() => [
+  ...props.groups.filter((group) => group === 'done'),
+  ...props.groups.filter((group) => group !== 'done'),
+])
 </script>
 
 <template>
-  <div
-    v-if="
-      entries.length ||
-      hasEdges ||
-      edgesHeld ||
-      moving ||
-      signEntries.length ||
-      holdEntry ||
-      unreadWords.length
-    "
-    class="graph-legend"
-  >
-    <span
-      v-if="holdEntry"
-      class="graph-legend-item graph-legend-hold"
-      aria-hidden="true"
-      :class="{ held: !holdEntry.shown }"
-      ><i class="fill muted" />{{ t('graph.legendHeldFill') }}</span
+  <div class="graph-legend">
+    <ul
+      v-if="entries.length || (holds && fills)"
+      class="graph-legend-group"
     >
-    <span
-      v-for="words in unreadWords"
-      :key="words"
-      class="graph-legend-item graph-legend-unread"
-      >{{ words }}</span
-    >
-    <SemanticState
-      v-for="entry in entries"
-      :key="entry.group"
-      aria-hidden="true"
-      class="graph-legend-state"
-      dimension="work-item-chain-group"
-      :class="{ held: !entry.shown }"
-      :state="entry.group"
-      :label="names[entry.group] ?? t(`workItem.chain.group.${entry.group}`)"
-    />
-    <template v-if="hasEdges || edgesHeld">
-      <span
-        class="graph-legend-item"
-        aria-hidden="true"
-        :class="{ held: edgesHeld }"
-        ><i class="stroke solid" />{{ t('graph.edgeBlocks') }}</span
+      <li
+        v-for="group in entries"
+        :key="group"
       >
-      <span
-        class="graph-legend-item"
-        aria-hidden="true"
-        :class="{ held: edgesHeld }"
-        ><i class="stroke dashed" />{{ t('graph.edgeDiscovered') }}</span
+        <SemanticState
+          class="graph-legend-state"
+          dimension="work-item-chain-group"
+          :state="group"
+          :label="names[group] ?? t(`workItem.chain.group.${group}`)"
+        />
+      </li>
+      <li
+        v-if="holds && fills"
+        class="graph-legend-item graph-legend-hold"
       >
-    </template>
-    <span
-      v-if="moving"
-      aria-hidden="true"
-      class="graph-legend-item"
-      ><i class="stroke live" />{{ t('graph.edgeLive') }}</span
+        <i class="fill muted" />{{ t('graph.legendHeldFill') }}
+      </li>
+    </ul>
+    <ul
+      v-if="hasEdges || moving"
+      class="graph-legend-group"
     >
-    <span
-      v-if="moving"
-      aria-hidden="true"
-      class="graph-legend-item graph-legend-flow"
-      :class="{ held: far }"
-      ><i class="stroke live flow"><b class="flow-dot" /></i>{{ t('graph.edgeFlow') }}</span
+      <template v-if="hasEdges">
+        <li
+          class="graph-legend-item"
+          data-line="solid"
+        >
+          <i class="stroke solid" />{{ t('graph.edgeBlocks') }}
+        </li>
+        <li
+          class="graph-legend-item"
+          data-line="dashed"
+        >
+          <i class="stroke dashed" />{{ t('graph.edgeDiscovered') }}
+        </li>
+        <li
+          v-if="!far"
+          class="graph-legend-item"
+          data-line="chevron"
+        >
+          <i class="stroke solid chevron" />{{ t('graph.edgeChevron') }}
+        </li>
+      </template>
+      <template v-if="moving">
+        <li
+          class="graph-legend-item"
+          data-line="live"
+        >
+          <i class="stroke live" />{{ t('graph.edgeLive') }}
+        </li>
+        <li
+          v-if="!far"
+          class="graph-legend-item"
+          data-line="flow"
+        >
+          <i class="stroke live flow"><b class="flow-dot" /></i>{{ t('graph.edgeFlow') }}
+        </li>
+      </template>
+    </ul>
+    <ul
+      v-if="signs.length"
+      class="graph-legend-group"
     >
-    <span
-      v-if="hasEdges || edgesHeld"
-      aria-hidden="true"
-      class="graph-legend-item graph-legend-chevron"
-      :class="{ held: edgesHeld || far }"
-      ><i class="stroke solid chevron" />{{ t('graph.edgeChevron') }}</span
+      <li
+        v-for="sign in signs"
+        :key="sign"
+        class="graph-legend-item"
+        :data-sign="sign"
+      >
+        <SessionSign
+          :sign="sign"
+          still
+        />{{ t(`graph.legendSign.${sign}`) }}
+      </li>
+    </ul>
+    <p
+      v-if="shared"
+      class="graph-legend-note"
     >
-    <span
-      v-for="entry in signEntries"
-      :key="entry.sign"
-      class="graph-legend-item graph-legend-sign"
-      aria-hidden="true"
-      :class="{ held: !entry.shown }"
-      :data-sign="entry.sign"
-      ><SessionSign
-        :sign="entry.sign"
-        still
-      />{{ t(`graph.legendSign.${entry.sign}`) }}</span
-    >
+      {{ t('graph.countPopulation') }}
+    </p>
   </div>
 </template>
 
 <style scoped>
-/* The key sets no ground or inset of its own: on the field's strip its last word ends where
-   the strip's content does, as the layout's status at the strip's start begins there, and
-   the options under a phone-wide bar give it the ground it stands on there (`GraphBar`). */
 .graph-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-4);
-  justify-content: flex-end;
-  align-items: center;
-  color: var(--color-text-muted);
+  display: grid;
+  gap: var(--space-4);
   font: var(--font-line);
 }
 
-/* Kept, not drawn: the place «Done» takes when the closed members are shown, and
-   the place of what a fold hides. */
-.held {
-  visibility: hidden;
+.graph-legend-group {
+  display: grid;
+  padding: 0;
+  margin: 0;
+  list-style: none;
 }
 
+/* A mark's room is the widest mark's, a line's sample, so the words start at one edge. */
 .graph-legend-item {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
   gap: var(--space-2);
   align-items: center;
   min-height: 24px;
-  white-space: nowrap;
 }
 
-/* What the field could not draw, said in the text's ink and allowed to wrap on a phone. */
-.graph-legend-unread {
-  color: var(--color-text);
-  white-space: normal;
+.graph-legend-note {
+  margin: 0;
+  color: var(--color-text-muted);
 }
 
 /* Each sample in its line's colour (`GraphField`): a block's, and a context line's quieter one. */

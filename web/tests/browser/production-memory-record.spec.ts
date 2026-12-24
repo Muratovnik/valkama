@@ -6,7 +6,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { deferred } from '../fixtures/workItem.ts'
 import { installBackend } from './backend.ts'
-import { serve, smallChain } from './chainFixtures.ts'
+import { serve, smallChain, withDiscoveries } from './chainFixtures.ts'
 import { requestedShot } from './keptShots.ts'
 import { watchLoading } from './loadingWatch.ts'
 import { memorySearch } from './memoryFixtures.ts'
@@ -50,7 +50,10 @@ for (const width of [390, 1440]) {
       .toBeGreaterThan(0)
     release.resolve()
     const body = panel.locator('[data-part="dialog-body"]')
-    await expect(body).toContainText(memoryRecord.text)
+    await expect(
+      body.getByText('Keep the previous copy until verification finishes.', { exact: true }),
+    ).toBeVisible()
+    await expect(body.getByText(/^Paragraph \d+\.$/u)).toHaveCount(39)
     const bounds = await body.evaluate((node) => ({
       across: node.scrollWidth - node.clientWidth,
       down: node.scrollHeight - node.clientHeight,
@@ -63,7 +66,7 @@ for (const width of [390, 1440]) {
       node.scrollTop = node.scrollHeight
     })
     await expect(body.getByText(/attached by writer/u)).toBeInViewport({ ratio: 1 })
-    const text = body.getByText(memoryRecord.text, { exact: true })
+    const text = body.getByText(/x{240}/u)
     const lastLineReached = await text.evaluate((copy) => {
       const range = document.createRange()
       range.selectNodeContents(copy)
@@ -126,6 +129,9 @@ for (const words of readings) {
       const document = memorySearch.results[0]
       const entry = { author: 'writer', at: workItem.updated_at }
       const card = cardAnswer({
+        kind: 'goal',
+        state: null,
+        container_state: 'in_progress',
         description: PARAGRAPHS,
         refs: [
           { ...entry, kind: 'memory', value: memoryRecord.id, label: 'Release decision' },
@@ -152,6 +158,7 @@ for (const words of readings) {
       const tab = (name: string) => page.getByRole('tab', { name, exact: true }).click()
       const heading = (name: string) => page.getByRole('heading', { name, exact: true })
       await tab(words.relations)
+      await withDiscoveries(page)
       await expect(page.getByRole('slider')).toHaveCount(2)
       await page.getByRole('button', { name: words.lane }).click()
       const selected = page.getByRole('button', { name: words.selected })

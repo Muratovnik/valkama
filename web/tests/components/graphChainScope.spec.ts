@@ -9,7 +9,6 @@ import ELK from 'elkjs/lib/elk.bundled.js'
 import { describe, expect, it, vi } from 'vitest'
 
 import GraphFrame from '@/widgets/work-item-graph/components/GraphFrame.vue'
-import GraphLegend from '@/widgets/work-item-graph/components/GraphLegend.vue'
 import GraphNodeCard from '@/widgets/work-item-graph/components/GraphNodeCard.vue'
 
 import type { PlanningEdge } from '@/shared/api/planningModel.ts'
@@ -21,9 +20,11 @@ import {
   flowLines,
   id,
   items,
+  keyedGroups,
   known,
   OPEN,
   openGraph,
+  openKey,
   openTaskChain,
   taskEdges,
   taskItems,
@@ -45,6 +46,11 @@ vi.mock('@/widgets/work-item-graph/utils/graphLayoutEngine.ts', () => ({
   },
 }))
 
+const namesLive = async (graph: ReturnType<typeof openGraph>) => {
+  const key = await openKey(graph)
+  return key.find('[data-line="live"]').exists()
+}
+
 describe('the whole-space graph and the items no link touches', () => {
   it('draws every open item in its frame, with no switch to leave the unlinked out', async () => {
     const graph = openGraph()
@@ -59,17 +65,43 @@ describe('the whole-space graph and the items no link touches', () => {
     expect(graph.find('.flow-node-root').exists()).toBe(false)
   })
 
-  it('names live work in both keys, the strip’s and the narrow bar’s, only while a drawn card shows it', async () => {
-    const keys = (graph: ReturnType<typeof openGraph>) =>
-      graph
-        .findAllComponents(GraphLegend)
-        .map((key) => ({ signs: key.props('signs'), moving: key.props('moving') }))
-    const quiet = openGraph()
-    await drawn(quiet)
-    expect(keys(quiet)).toEqual([
-      { signs: [], moving: false },
-      { signs: [], moving: false },
-    ])
+  it('keeps its key behind one sign beside the count, closed until asked', async () => {
+    const graph = openGraph()
+    await drawn(graph)
+    const sign = graph.get('.graph-frontier-count button')
+    expect(sign.attributes()).toMatchObject({
+      'aria-expanded': 'false',
+      'aria-label': 'Marks on the graph',
+    })
+    expect(document.querySelector('.graph-legend')).toBeNull()
+    await openKey(graph)
+    expect(sign.attributes('aria-expanded')).toBe('true')
+    expect(document.querySelectorAll('.graph-legend')).toHaveLength(1)
+  })
+
+  it('names in its key neither a dot nor a chevron out past where the field draws them', async () => {
+    const graph = openGraph({ live: { [id(6)]: { state: 'working' } } })
+    await drawn(graph)
+    const key = await openKey(graph)
+    const lines = () => key.findAll('[data-line]').map((entry) => entry.attributes('data-line'))
+    expect(lines()).toEqual(['solid', 'dashed', 'chevron', 'live', 'flow'])
+    viewport.value = { x: 0, y: 0, zoom: 0.1 }
+    await flushPromises()
+    expect(lines()).toEqual(['solid', 'dashed', 'live'])
+    viewport.value = { x: 0, y: 0, zoom: 1 }
+    await flushPromises()
+  })
+
+  it('names live work in its key only while a drawn card shows it', async () => {
+    const said = async (graph: ReturnType<typeof openGraph>) => {
+      await drawn(graph)
+      const key = await openKey(graph)
+      return {
+        signs: key.findAll('[data-sign]').map((entry) => entry.attributes('data-sign')),
+        moving: key.find('[data-line="live"]').exists(),
+      }
+    }
+    expect(await said(openGraph())).toEqual({ signs: [], moving: false })
     // Each sign a drawn card shows, once, in the key's order: an asking session apart from one
     // whose turn is over.
     const live = openGraph({
@@ -81,18 +113,17 @@ describe('the whole-space graph and the items no link touches', () => {
         [id(3)]: { state: 'held' },
       },
     })
-    await drawn(live)
-    const named = { signs: ['working', 'asks', 'waiting', 'held'], moving: true }
-    expect(keys(live)).toEqual([named, named])
+    expect(await said(live)).toEqual({
+      signs: ['working', 'asks', 'waiting', 'held'],
+      moving: true,
+    })
     // Held work hidden with the closed items is not on the field, so the key says nothing of it.
     const hidden = openGraph({ live: { [id(2)]: { state: 'held' } } })
-    await drawn(hidden)
-    expect(keys(hidden).map((key) => key.signs)).toEqual([[], []])
+    expect(await said(hidden)).toEqual({ signs: [], moving: false })
     // Work moving under a drawn frame moves on the field, card or no card: the
     // frame counts it.
     const underFrame = openGraph({ live: { [id(2)]: { state: 'working' } } })
-    await drawn(underFrame)
-    expect(keys(underFrame).map((key) => key.moving)).toEqual([true, true])
+    expect(await said(underFrame)).toEqual({ signs: [], moving: true })
   })
 
   it('names no live line for work the chain leaves off the field', async () => {
@@ -111,16 +142,10 @@ describe('the whole-space graph and the items no link touches', () => {
       })
     const outside = moving(7)
     expect(await drawn(outside)).not.toContain('MAIN-7')
-    expect(outside.findAllComponents(GraphLegend).map((key) => key.props('moving'))).toEqual([
-      false,
-      false,
-    ])
+    expect(await namesLive(outside)).toBe(false)
     const inside = moving(3)
     await drawn(inside)
-    expect(inside.findAllComponents(GraphLegend).map((key) => key.props('moving'))).toEqual([
-      true,
-      true,
-    ])
+    expect(await namesLive(inside)).toBe(true)
   })
 })
 
@@ -208,32 +233,15 @@ describe('a chain grown from a task, drawn flat', () => {
     ])
   })
 
-  it('names in its legend the groups it draws, and keeps the place of the one the switch adds', async () => {
+  it('names in its legend the groups it draws, and the closed one once the switch adds it', async () => {
     const graph = openTaskChain()
     await drawn(graph)
-    const key = '.graph-canvas .graph-legend-state'
-    const named = () => graph.findAll(`${key}:not(.held)`).map((entry) => entry.text())
-    const places = () => graph.findAll(key).map((entry) => entry.text())
     // Every open member is in the one queued state, so the key says its name,
     // as the board's column and the card's chain section do.
-    expect(named()).toEqual(['Ready'])
-    // «Done» is not drawn, so it is not named; its place is kept, marked held, so
-    // throwing the switch moves no word of the key. The held mark is what this
-    // reads: that it leaves the place unseen is the stylesheet's, which this DOM
-    // does not apply.
-    expect(places()).toEqual(['Done', 'Ready'])
-    expect(graph.get(`${key}.held`).text()).toBe('Done')
+    expect(keyedGroups(await openKey(graph))).toEqual(['Ready'])
     await graph.get('[role="switch"]').trigger('click')
     await drawn(graph)
-    expect(named()).toEqual(['Done', 'Ready'])
-    expect(places()).toEqual(['Done', 'Ready'])
-    // The key lies on the field. The bar's options hold the same key for a
-    // narrow workspace only, where the field's corner gives way to the count;
-    // which one shows is the container's call (the browser spec at 390).
-    expect(graph.find('.graph-canvas .graph-legend').exists()).toBe(true)
-    expect(graph.get('.graph-bar .graph-options .graph-legend').text()).toBe(
-      graph.get('.graph-canvas .graph-legend').text(),
-    )
+    expect(keyedGroups(await openKey(graph))).toEqual(['Done', 'Ready'])
   })
 
   it('keeps the group’s own word in its legend where the members span several states', async () => {
@@ -245,9 +253,7 @@ describe('a chain grown from a task, drawn flat', () => {
       )
       const graph = openTaskChain({ items: staged })
       await drawn(graph)
-      return graph
-        .findAll('.graph-canvas .graph-legend-state:not(.held)')
-        .map((entry) => entry.text())
+      return keyedGroups(await openKey(graph))
     }
     // Two ready states among the members: neither names the group.
     expect(await legendOf({ [id(3)]: waiting, [id(4)]: queued })).toEqual(['Ready'])
@@ -270,9 +276,8 @@ describe('a chain grown from a task, drawn flat', () => {
     })
     const graph = openTaskChain({ items: staged })
     await drawn(graph)
-    const named = graph.findAll('.graph-canvas .graph-legend-state:not(.held)')
     // The root's card is the ready one.
-    expect(named.map((entry) => entry.text())).toEqual(['Review', 'In progress', 'Ready'])
+    expect(keyedGroups(await openKey(graph))).toEqual(['Review', 'In progress', 'Ready'])
   })
 })
 

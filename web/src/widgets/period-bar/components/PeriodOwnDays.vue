@@ -5,9 +5,10 @@
  * name in their place, «13 нояб., 10:00–13:00». No field edits a span: a preset chosen in the bar
  * leaves it. The name is one line no taller than the periods, so the bar keeps its height with it,
  * and whole until the bar's line has given up all else (`cut`); then it is cut at its end, and its
- * hint says it whole. The fields' names and the words of a reversed period are the host's.
+ * hint says it whole.
  */
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -23,14 +24,13 @@ const props = defineProps<{
   to: string
   /** The day the read was asked on, the last a field can name. */
   today: string
-  /** The fields' names, and what a last day before the first says. */
-  words: { from: string; reversed: string; to: string }
 }>()
 /** A day of the period set anew. */
 const emit = defineEmits<{ days: [next: { from: string } | { to: string }] }>()
 
+const { t } = useI18n()
 const rangeError = computed(() =>
-  props.from && props.to && props.to < props.from ? props.words.reversed : '',
+  props.from && props.to && props.to < props.from ? t('period.reversed') : '',
 )
 </script>
 
@@ -51,7 +51,7 @@ const rangeError = computed(() =>
       class="period-bar-day"
       type="date"
       size="compact"
-      :label="words.from"
+      :label="t('period.from')"
       :model-value="from"
       :max="today"
       hide-label
@@ -66,7 +66,7 @@ const rangeError = computed(() =>
       class="period-bar-day"
       type="date"
       size="compact"
-      :label="words.to"
+      :label="t('period.to')"
       :model-value="to"
       :max="today"
       :error="rangeError"

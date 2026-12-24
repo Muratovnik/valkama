@@ -12,13 +12,15 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import { actorName } from '@/shared/lib/actor.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import RichText from '@/shared/ui/RichText.vue'
 
 const props = defineProps<{ itemId: string; record: WorkItem['refs'][number] }>()
 const emit = defineEmits<{ close: [] }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 const attempt = ref(0)
 const state = shallowRef<PlatformUiState<MemoryRecord>>(uiLoading())
 const reason = {
@@ -45,10 +47,9 @@ watch(
 )
 
 const attached = computed(() => {
-  const date = new Date(props.record.at)
   return t('workItem.refAttached', {
     author: actorName(props.record.author),
-    at: Number.isNaN(date.valueOf()) ? props.record.at : d(date, 'activity'),
+    at: moment(props.record.at),
   })
 })
 </script>
@@ -77,7 +78,10 @@ const attached = computed(() => {
         compact
         @retry="attempt++"
       >
-        <p class="peek-text">{{ payload.text }}</p>
+        <RichText
+          class="peek-text"
+          :source="payload.text"
+        />
         <p
           v-if="payload.truncated"
           class="peek-meta"
@@ -102,11 +106,7 @@ const attached = computed(() => {
 }
 
 .peek-text {
-  min-width: 0;
-  margin: 0;
-  font: var(--font-line);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
+  font: var(--font-reading);
 }
 
 .peek-meta {

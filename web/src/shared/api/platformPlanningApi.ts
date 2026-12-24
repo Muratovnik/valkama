@@ -15,11 +15,15 @@ import type {
 } from '@/shared/api/platformPlanningTypes.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
 
-/** The directory at global scope: every space with its projects, and none of their items. */
+/**
+ * The directory at global scope: every space with its projects, and none of their items. The
+ * shell waits for it before it draws a page, so it asks for no count of any board.
+ */
 export async function fetchPlatformPlanning(): Promise<PlatformPlanningPayload> {
   const scope: OperatingScope = { kind: 'global' }
   const query = scopeQuery(scope)
   query.set('directory_only', 'true')
+  query.set('without_numbers', 'true')
   const payload = validatePlatformPlanningPayload(
     await requestUnknown(`/api/platform/planning?${query}`),
   )

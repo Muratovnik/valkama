@@ -19,14 +19,17 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { branchedChain, smallBranchedChain } from '../fixtures/chainMap.ts'
 import { installBackend } from './backend.ts'
 import {
+  asGoal,
   graphRoute,
   largeChainHere,
   longChainHere,
   openChainCard,
+  openGoalChain,
   pointAtWorkUnderWay,
   rootFramed,
   routeState,
   serve,
+  showOnGraph,
   smallChain,
 } from './chainFixtures.ts'
 import { drawnColours, tokenInk } from './contrast.ts'
@@ -42,18 +45,16 @@ function shot(info: TestInfo, name: string) {
 for (const width of [1440, 390]) {
   test(`the card reads a MAIN-384-shaped chain at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 1000 })
-    await installBackend(page)
+    await installBackend(page, { card: asGoal })
     await serve(page, largeChainHere())
-    const section = await openChainCard(page)
-    // The map leads; one line of totals and the verdict follow it, and what the
-    // verdict rests on is one action away.
-    const map = await section.locator('.branch-map').boundingBox()
-    const line = await section.locator('.chain-summary-line').boundingBox()
-    expect((map?.y ?? Infinity) < (line?.y ?? 0)).toBe(true)
+    const section = await openGoalChain(page)
+    // The heading counts the work, the map leads it, and where it is heading follows the list.
+    await expect(section.getByRole('heading').first()).toHaveText(/^Chain\s*616$/u)
+    const topOf = async (part: string) =>
+      await section.locator(part).evaluate((node) => node.getBoundingClientRect().top)
+    expect(await topOf('.branch-map')).toBeLessThan(await topOf('.chain-members'))
+    expect(await topOf('.chain-members')).toBeLessThan(await topOf('.chain-forecast'))
     await expect(section.locator('.branch-key-entry').first()).toHaveText(/Done\s*483/u)
-    await expect(section.locator('.chain-summary-line')).toContainText(
-      'Child and discovered work items',
-    )
     await expect(section.locator('.chain-forecast')).toHaveText(
       'New work arrives faster than it closes: to converge, more than 7.6 a day must close',
     )
@@ -129,9 +130,9 @@ async function mapReading(page: Page) {
 for (const width of [1440, 390]) {
   test(`the branch map draws a chain of six lanes at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 1400 })
-    await installBackend(page)
+    await installBackend(page, { card: asGoal })
     await serve(page, branchedChain(mapRoot, 'MAIN'))
-    const section = await openChainCard(page)
+    const section = await openGoalChain(page)
     expect(await mapReading(page)).toEqual({
       labels: ['MAIN-264', 'MAIN-7001', 'MAIN-4000', 'MAIN-7002', 'MAIN-4001', 'no parent'],
       lanes: 6,
@@ -202,9 +203,9 @@ for (const width of [1440, 390]) {
 
 test('the readout of the first lane stays inside a panel scrolled to the map', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await installBackend(page)
+  await installBackend(page, { card: asGoal })
   await serve(page, branchedChain(mapRoot, 'MAIN'))
-  const section = await openChainCard(page)
+  const section = await openGoalChain(page)
   const lane = section.getByRole('slider').first()
   // Hovering waits for the card to finish sliding in; then the pointer leaves.
   await lane.hover()
@@ -232,9 +233,9 @@ test('the readout of the first lane stays inside a panel scrolled to the map', a
 
 test('the tip the map shows names a state in ink that reads on its ground', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1400 })
-  await installBackend(page)
+  await installBackend(page, { card: asGoal })
   await serve(page, branchedChain(mapRoot, 'MAIN'))
-  const section = await openChainCard(page)
+  const section = await openGoalChain(page)
   const word = section.locator('.branch-tip .semantic-state[data-state="active"] .state-label')
   await pointAtWorkUnderWay(page, section, word)
   await expect(word).toBeVisible()
@@ -246,9 +247,9 @@ test('the branch map gives a small chain a segment, a dot and a name per task', 
   page,
 }, info) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await installBackend(page)
+  await installBackend(page, { card: asGoal })
   await serve(page, smallBranchedChain(mapRoot, 'MAIN'))
-  const section = await openChainCard(page)
+  const section = await openGoalChain(page)
   const small = { labels: ['MAIN-264', 'no parent'], lanes: 2, measured: 4, outside: 0 }
   expect(await mapReading(page)).toEqual(small)
   await expect(section.locator('.branch-map-dot')).not.toHaveCount(0)
@@ -272,8 +273,8 @@ test('Show on graph draws the open part of the chain, its root marked, and the r
   await installBackend(page)
   const { chain, items, edges } = smallChain()
   await serve(page, chain, items, edges)
-  const section = await openChainCard(page)
-  await section.getByRole('button', { name: 'Show on graph' }).click()
+  await openChainCard(page)
+  await showOnGraph(page)
   const chip = page.locator('.graph-chip')
   // The chip counts the whole chain; the field draws the root and the 9 open members.
   await expect(chip).toHaveText('With discoveries · MAIN-264 · 17')
@@ -320,8 +321,8 @@ test('the chain is held in the address: a reload keeps it, and leaving removes i
   await installBackend(page)
   const { chain, items, edges } = smallChain()
   await serve(page, chain, items, edges)
-  const section = await openChainCard(page)
-  await section.getByRole('button', { name: 'Show on graph' }).click()
+  await openChainCard(page)
+  await showOnGraph(page)
   const chip = page.locator('.graph-chip')
   await expect(chip).toHaveText('With discoveries · MAIN-264 · 17')
   await expect
@@ -392,7 +393,7 @@ test('Back and Forward land on the field the address names', async ({ page }) =>
   await serve(page, chain, items, edges)
   const section = await openChainCard(page)
   const cardAddress = page.url()
-  await section.getByRole('button', { name: 'Show on graph' }).click()
+  await showOnGraph(page)
   const chip = page.locator('.graph-chip')
   await expect(chip).toHaveText('With discoveries · MAIN-264 · 17')
   await expectGraphTab(page)

@@ -20,7 +20,6 @@ export const workItemFacetMessages = {
       outcome:
         'The task is open, but its outcome is already written: the work may be done. Read “Task outcome” on its card first',
       elsewhere: 'From another space',
-      notElsewhere: 'Not from another space',
       heldBy: 'Held by {holder}',
       heldStale: 'Held by {holder} — the claim is stale',
       heldWorking: 'Held by {holder} · work detected on this card',
@@ -91,7 +90,6 @@ export const workItemFacetMessages = {
       outcome:
         'Задача открыта, но итог уже записан: возможно, работа сделана. Сначала прочитайте «Итог задачи» в карточке',
       elsewhere: 'Из другого пространства',
-      notElsewhere: 'Не из другого пространства',
       heldBy: 'Держит {holder}',
       heldStale: 'Держит {holder} — захват устарел',
       heldWorking: 'Держит {holder} · по задаче идёт работа',

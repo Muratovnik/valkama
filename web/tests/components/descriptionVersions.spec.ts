@@ -51,7 +51,7 @@ it('lists the first text of an item, replaced at revision 0, and opens it', asyn
   const versions = wrapper.findAll('button[aria-expanded]')
   expect(versions).toHaveLength(2)
   await versions[1]?.trigger('click')
-  expect(wrapper.findAll('pre').map((text) => text.text())).toEqual([
+  expect(wrapper.findAll('.version-text').map((text) => text.text())).toEqual([
     'The text now',
     'The first text',
   ])

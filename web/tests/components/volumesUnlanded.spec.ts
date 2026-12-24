@@ -78,7 +78,7 @@ describe('closed cards whose code is not merged on the Volumes page', () => {
   it('lists each card with its missing commits and their branches', async () => {
     const { page } = pageWith([WORK])
     await flushPromises()
-    expect(number(page, 'unlanded').text()).toBe('Closed in 30\u{A0}days, code not merged2')
+    expect(number(page, 'unlanded').text()).toBe('Closed, code not merged2')
     expect(number(page, 'unlanded').attributes('aria-expanded')).toBe('false')
     await openList(page)
     expect(number(page, 'unlanded').attributes('aria-expanded')).toBe('true')
@@ -156,7 +156,7 @@ describe('closed cards whose code is not merged on the Volumes page', () => {
   it('says that all compared code is merged beside what could not be compared', async () => {
     const { page } = pageWith([unlandedAnswer([], [{ reason: 'gone', items: 5 }])], SPACE, 'ru')
     await flushPromises()
-    expect(number(page, 'unlanded').text()).toBe('Закрыты за 30\u{A0}дней, код не слит0')
+    expect(number(page, 'unlanded').text()).toBe('Закрыты, код не слит0')
     await openList(page)
     expect(list(page).text()).toContain('Весь сверенный код слит')
     expect(list(page).get('[data-reason="gone"]').text()).toBe(

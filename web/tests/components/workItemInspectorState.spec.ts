@@ -119,9 +119,7 @@ describe('WorkItemInspector resource state', () => {
     const initial = deferred<WorkItem>()
     vi.mocked(fetchWorkItem).mockReturnValueOnce(initial.promise)
     const wrapper = mountInspector()
-    expect(wrapper.find('.platform-state-panel[data-tone="info"][aria-busy="true"]').exists()).toBe(
-      true,
-    )
+    expect(wrapper.find('.platform-state-panel[aria-busy="true"]').exists()).toBe(true)
 
     initial.reject(
       Object.assign(new Error('private planning response'), {

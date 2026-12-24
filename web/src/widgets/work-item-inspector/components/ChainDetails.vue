@@ -4,8 +4,8 @@
  * chart of its whole history.
  *
  * The card's first screen answers how much there is and whether it closes; this
- * answers why anyone should believe that, which is a second question. With no
- * history to chart there is nothing to fold, and the pace stands as its one line.
+ * answers why anyone should believe that, which is a second question. The card shows it once
+ * there is a history to chart, of more days than one.
  */
 import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -16,7 +16,7 @@ import type { ChainDay } from '@/shared/api/planningChainApi.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
-const props = defineProps<{
+defineProps<{
   /** The chain's last days in one line. */
   pace: string
   series: readonly ChainDay[]
@@ -27,8 +27,6 @@ const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 const bodyId = useId()
 
-/** One day is no history: nothing to draw, and so nothing to fold. */
-const charted = computed(() => props.series.length > 1)
 const chevron = computed(() => (open.value ? 'disclosure-open' : 'disclosure-closed'))
 /** Absent while the body is not drawn, since it would name nothing. */
 const controls = computed(() => (open.value ? bodyId : undefined))
@@ -37,7 +35,6 @@ const controls = computed(() => (open.value ? bodyId : undefined))
 <template>
   <div class="chain-details">
     <VButton
-      v-if="charted"
       class="chain-details-toggle"
       variant="text"
       size="inline"
@@ -52,15 +49,12 @@ const controls = computed(() => (open.value ? bodyId : undefined))
       {{ t('workItem.chain.details') }}
     </VButton>
     <div
-      v-if="open || !charted"
+      v-if="open"
       :id="bodyId"
       class="chain-details-body"
     >
       <p class="chain-pace">{{ pace }}</p>
-      <ChainScopeChart
-        v-if="charted"
-        :series="series"
-      />
+      <ChainScopeChart :series="series" />
     </div>
   </div>
 </template>

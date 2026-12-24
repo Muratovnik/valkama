@@ -31,13 +31,14 @@ afterEach(() => {
   sessionStorage.clear()
 })
 
-const fieldName = 'Comment: Proceed'
+const fieldName = 'Comment or an answer of your own: Proceed'
 const names = {
   reply: 'Your reply',
   list: 'Comment on the marks',
   point: 'Comment: P9 Units in a table row and a filter by unit',
   steps: 'Comment: Steps',
-  change: fieldName,
+  // An answer already chosen takes a comment beside it.
+  change: 'Comment: Proceed',
   answer: fieldName,
 }
 const draftSpace = () => 'MAIN'

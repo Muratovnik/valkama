@@ -174,17 +174,6 @@ export function useWindowRows<Row>({
     const offset = point - (edges.value.margin + element.clientHeight) / 2
     return Math.max(0, Math.min(offset, element.scrollHeight - element.clientHeight))
   }
-  // The window's own 'center' centres in the whole scrolled box less its padding, which put
-  // a row half the head below the middle of the room under it. The window reads this method
-  // again on each frame until the row's measured place settles, so the room's middle is
-  // what the scroll settles on, to within the whole pixels the window measures rows in.
-  const instance = virtualizer.value
-  const offsetFor = instance.getOffsetForIndex
-  instance.getOffsetForIndex = (index, align) => {
-    const item = align === 'center' ? instance.measurementsCache[index] : undefined
-    return item ? [centring(item.start + item.size / 2), 'center'] : offsetFor(index, align)
-  }
-
   const held = computed(() =>
     windowed.value ? (widestRows(rows(), columns) ?? new Set<Row>()) : new Set<Row>(),
   )
@@ -305,7 +294,11 @@ export function useWindowRows<Row>({
      */
     center(index: number) {
       if (windowed.value) {
-        virtualizer.value.scrollToIndex(index, { align: 'center' })
+        // The window's own 'center' takes the whole scrolled box for the room, which put a row
+        // half the head below the middle, and it goes back there after its caller has set the
+        // row right. So it is sent to a place, which it keeps as the rows above are measured.
+        const item = virtualizer.value.measurementsCache[index]
+        if (item) virtualizer.value.scrollToOffset(centring(item.start + item.size / 2))
         return
       }
       const element = root.value

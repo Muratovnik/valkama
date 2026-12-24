@@ -3,11 +3,16 @@ import type { InjectionKey } from 'vue'
 
 import { fetchItemUsage } from '@/shared/api/planningUsageApi.ts'
 import type { ItemUsage, UsageScope } from '@/shared/api/planningUsageApi.ts'
+import { createLastReads } from '@/shared/lib/lastReads.ts'
 
 /** The collector moves about once a minute, so a read sooner than that says nothing new. */
 const FRESH_MS = 60_000
 /** How long a card's head waits for the line it would otherwise be pushed down by. */
 const HEAD_WAIT_MS = 800
+
+/** The last answer to each target, shown while the same is read again. */
+const reads = createLastReads<ItemUsage>()
+const keyOf = (asked: UsageTarget) => `${asked.scope}:${asked.id}`
 
 export interface UsageTarget {
   id: string
@@ -79,6 +84,7 @@ export function useWorkItemUsage(target: () => UsageTarget | null, news: () => u
     try {
       const next = await fetchItemUsage(asked.id, asked.scope, signal)
       if (reading !== generation) return
+      reads.keep(keyOf(asked), next)
       usage.value = next
       failed.value = false
       version.value += 1
@@ -120,7 +126,8 @@ export function useWorkItemUsage(target: () => UsageTarget | null, news: () => u
   watch(
     () => JSON.stringify(target()),
     () => {
-      usage.value = null
+      const asked = target()
+      usage.value = asked && reads.last(keyOf(asked))
       failed.value = false
       read()
     },

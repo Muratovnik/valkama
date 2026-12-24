@@ -2,11 +2,14 @@
 /**
  * A session's own turn, on its card and in the conversation. The latter can narrow the
  * action to a fresh tool category. The words never contain tool names or arguments.
- * A request for the person also says how long ago the client reported it, in the live queue's
+ * A request for the person also says how long ago the client reported it, in the panel's
  * words. data-session-activity names the state whose sign and words stand together.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { toolKind } from '@/features/session-open/toolWords.ts'
+import type { ToolKind } from '@/features/session-open/toolWords.ts'
 
 import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
 import { liveSign } from '@/shared/lib/liveSign.ts'
@@ -22,38 +25,18 @@ const { t } = useI18n()
 const now = useMinuteClock()
 const reason = computed(() => (props.turn.state === 'waiting' ? props.turn.wait_reason : undefined))
 const sign = computed(() => liveSign(props.turn.state, Boolean(reason.value)))
-/** Since the client's notice; nothing under a minute, as in the live queue. */
+/** Since the client's notice; nothing under a minute, as in the panel. */
 const asked = computed(() => {
   const elapsed = reason.value ? now.value - Date.parse(props.turn.since) : 0
   return elapsed >= MINUTE ? spanWords(elapsed, spanWordsOf(t), 1) : ''
 })
 const turnComplete = computed(() => props.turn.state === 'waiting' && !reason.value)
 
+/** The kinds of action the words name; any other tool is a tool. */
+const NAMED = new Set<ToolKind>(['command', 'edit', 'read', 'search'])
 function category(name: string) {
-  switch (name) {
-    case 'Bash':
-    case 'PowerShell':
-    case 'local_shell':
-    case 'exec_command': {
-      return 'command'
-    }
-    case 'Read': {
-      return 'read'
-    }
-    case 'Edit':
-    case 'Write':
-    case 'apply_patch': {
-      return 'edit'
-    }
-    case 'Glob':
-    case 'Grep':
-    case 'WebSearch': {
-      return 'search'
-    }
-    default: {
-      return 'tool'
-    }
-  }
+  const kind = toolKind(name)
+  return NAMED.has(kind) ? kind : 'tool'
 }
 
 const words = computed(() => {

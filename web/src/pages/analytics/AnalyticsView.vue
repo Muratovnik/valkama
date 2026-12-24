@@ -100,10 +100,11 @@ import {
 } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsSection, AnalyticsView } from '@/shared/api/analyticsAddress.ts'
 import { USAGE_DIMENSIONS } from '@/shared/api/analyticsApi.ts'
-import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
+import type { Usage, UsageDimension } from '@/shared/api/analyticsApi.ts'
 import { unsupportedMcpFilters } from '@/shared/api/analyticsMcpApi.ts'
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
+import { uiLoading } from '@/shared/api/platformUiState.ts'
 import { moveFocus, showFocusedRow } from '@/shared/lib/moveFocus.ts'
 import { localDay } from '@/shared/lib/periodDays.ts'
 import { scrollable, scrollBox } from '@/shared/lib/scrollBox.ts'
@@ -112,7 +113,7 @@ import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import ReportRoom from '@/shared/ui/ReportRoom.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
-import WaitStatus from '@/shared/ui/WaitStatus.vue'
+import WaitStatus from '@/shared/ui/wait/WaitStatus.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -146,7 +147,8 @@ const { t } = useI18n()
 reportAnalyticsUse('page_open')
 // The names Valkama keeps for accounts, read again at each opening; until they answer, and if
 // they fail, an account is named by the start of its id as it would be with no name.
-void useAccountNamesStore().read()
+const accountNames = useAccountNamesStore()
+void accountNames.read()
 const words = useSpendingWords()
 
 const view = computed(() => readAddress(props.routeState))
@@ -190,6 +192,13 @@ const places = provideColourPlaces({ shared, view: () => view.value, scope })
 /** The page's one status region for its read waits: it says the word while any of them shows. */
 const { shown: readWaitShown } = provideReadWaits()
 const read = useUsageRead({ places, shared, view: () => view.value, scope })
+/**
+ * The report as its panel takes it: it waits for the accounts' names too, which are read beside it
+ * and answer in moments, or an account drawn by the start of its id changed its name in sight.
+ */
+const report = computed(() =>
+  accountNames.state === 'loading' ? uiLoading<Usage>() : read.state.value,
+)
 
 // The retained answer belongs to another request. Its actions would change the new address.
 // Lock it immediately, independently of the delayed dimming, leaving navigation and retry live.
@@ -204,7 +213,7 @@ const filterValues = computed(() => {
   return {
     ...values,
     executor: choices.executors.map((id) => ({
-      group: { executor: { id, title: id, unknown: false } },
+      group: { executor: { id, unknown: false } },
     })),
     work_item: choices.items.map(({ id, reference }) => ({
       group: { work_item: { id, reference, unknown: false } },
@@ -658,7 +667,8 @@ defineExpose({ refresh, scopeTarget: computed(() => bar.value?.scopeTarget ?? nu
           />
           <PlatformStatePanel
             v-else
-            :state="read.state.value"
+            outline="report"
+            :state="report"
             :empty-description="emptyDescription"
             reason-as-title
             @retry="read.retry"
@@ -667,8 +677,8 @@ defineExpose({ refresh, scopeTarget: computed(() => bar.value?.scopeTarget ?? nu
               v-if="
                 overview &&
                 mcpReadable &&
-                read.state.value.status === 'empty' &&
-                read.state.value.reason === 'analytics.empty.title'
+                report.status === 'empty' &&
+                report.reason === 'analytics.empty.title'
               "
               #action
             >
@@ -781,7 +791,7 @@ defineExpose({ refresh, scopeTarget: computed(() => bar.value?.scopeTarget ?? nu
   align-content: start;
   min-width: 0;
   min-height: 0;
-  padding: var(--space-3) calc(var(--size-page-gutter) - var(--size-scrollbar)) var(--space-6)
+  padding: var(--space-3) calc(var(--space-page-end) - var(--size-scrollbar)) var(--space-6)
     var(--size-page-gutter);
   overflow-y: auto;
   overscroll-behavior: contain;

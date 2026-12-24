@@ -17,6 +17,7 @@ import { broadSpace, liveWorkFor } from '../fixtures/graphSpaces.ts'
 import { liveFrame } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { graphRoute } from './chainFixtures.ts'
+import { keyedLines } from './graphKey.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
 import { broadRead, twoItems } from './served/graphs.ts'
 import { spaceAnswer } from './servedAnswers.ts'
@@ -92,7 +93,7 @@ test('a stream lost past an ordinary break takes the live marks off and says why
   await expect(said).toBeVisible()
   await expect(signs).toHaveCount(0)
   await expect(liveLines).toHaveCount(0)
-  // The words stand whole beside the key, and the field under them has not moved.
+  // The words stand whole on the strip, and the field over them has not moved.
   expect(await said.evaluate((words) => words.scrollWidth - words.clientWidth)).toBeLessThanOrEqual(
     0,
   )
@@ -102,6 +103,23 @@ test('a stream lost past an ordinary break takes the live marks off and says why
   await expect(signs).toHaveCount(drawn)
   await expect(liveLines).toHaveCount(lines)
   await expect(said).toHaveCount(0)
+})
+
+test('the board takes the live marks off its tiles with the stream too', async ({ page }) => {
+  const { model } = broadSpace()
+  await page.clock.install()
+  await page.setViewportSize({ width: 1500, height: 900 })
+  await serveSpace(page, () => liveWorkFor(model))
+  const streams = await installLiveStreams(page)
+  await page.goto(graphRoute({ view: 'kanban' }))
+  const working = page.locator('[data-facet="holder"]').filter({ hasText: 'work detected' })
+  await expect(working.first()).toBeAttached()
+
+  await streams.drop()
+  await page.clock.runFor(5500)
+  await expect(working).toHaveCount(0)
+  await streams.live(liveFrame([]))
+  await expect(working.first()).toBeAttached()
 })
 
 /** The field narrowed by a search to the lone item, with one item working. */
@@ -122,12 +140,12 @@ test('work moving where the filter leaves it out offers no key to its line', asy
   await expect(page.locator('.graph-flow .graph-live')).toHaveCount(0)
   // A frame's count of its moving work, shown present in production-graph-frame-working.spec.ts.
   await expect(page.locator('.graph-frame-working')).toHaveCount(0)
-  await expect(page.locator('.graph-legend-on-field')).not.toContainText('work going on')
+  expect(await keyedLines(page)).not.toContain('live')
 })
 
 test('the same work moving on the field brings the key to its line', async ({ page }) => {
   const { lone } = twoItems()
   await searchWith(page, lone.work_item_id, lone.reference)
   await expect(page.locator('.graph-flow .graph-live[data-live="working"]')).toHaveCount(1)
-  await expect(page.locator('.graph-legend-on-field')).toContainText('work going on')
+  expect(await keyedLines(page)).toContain('live')
 })

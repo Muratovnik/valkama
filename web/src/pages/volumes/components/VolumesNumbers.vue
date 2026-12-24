@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * The current inventory and the work closed in the selected period have separate headings.
- * The snapshot heading explains the short ages present below it, once for each kind of wait.
+ * The current inventory, the work closed in the selected period and what asks for an action, the
+ * questions, the commits and the code not merged, have separate headings.
+ * An age under a number is how long its oldest card or question has waited, and its hint says so.
  *
  * «Не разобрано» says under its figure how many of its cards are new, those no triage review has
  * marked, and its hint what the word means, in the words of the Work bar (`useWorkBarLine`).
@@ -10,13 +11,13 @@
  * shows together; under a filter only tasks match, and the number counts them alone. A number
  * opens the place that shows exactly what it counts (`volumesTargets`): an open category the board
  * with the page's filter, Done and Cancelled the Work list with the page's filter and the
- * condition «Closed in a period» for its period, «Waiting for me» the questions section. A number
+ * condition «Closed in a period» for its period, «Needs my answer» the questions section. A number
  * that opens nothing is a figure whose hint says why: every space has no board.
  * «Commits on no card» counts the commits on no card of the scope's projects and shows or hides
  * their list over the report (`commitsOpen`); where their list cannot be read for
  * the scope, or could not be read when it was opened (`commitsUnread`), its number is «—».
  *
- * «Closed in 30 days, code not merged» counts the cards of the same scope closed in the last
+ * «Closed, code not merged» counts the cards of the same scope closed in the last
  * thirty days, over a day ago, whose code is not on the main branch, whatever the page's period,
  * and shows or hides their list (`unlandedOpen`), which holds the older ones too. It is read apart
  * from the rest (`unlanded`), so it stands as «…» until its answer lands, and as «—» where the
@@ -87,14 +88,17 @@ function opensWords(target: VolumesTarget): string {
 
 interface VolumesNumber {
   figure: string
+  /**
+   * Where it stands: a state as it is now, a closed one in the selected dates, or what asks for an
+   * action of its own.
+   */
+  group: 'attention' | 'current' | 'period'
   hint: string
   key: string
   label: string
   /** What its press opens. */
   target: VolumesTarget
   under: string
-  /** A closed category counts entries in the selected dates and stands in their group. */
-  inPeriod?: boolean
 }
 
 /** What the number of closed cards without their code says before it has a figure. */
@@ -120,6 +124,7 @@ const unlandedNumber = computed<VolumesNumber>(() => {
       .filter(Boolean)
       .join(' · '),
     target: UNLANDED_TARGET,
+    group: 'attention',
   }
 })
 
@@ -142,7 +147,7 @@ const counted = computed<VolumesNumber[]>(() => {
       key: row.category,
       label: t(`workItem.category.${row.category}`),
       figure: n(row.tasks + (row.goals ?? 0) + (row.stages ?? 0)),
-      under: [fresh, age].filter(Boolean).join(' · '),
+      under: [fresh, age && t('volumes.numbers.upTo', { age })].filter(Boolean).join(' · '),
       hint: [
         parts,
         fresh && t('volumes.numbers.newMeans'),
@@ -152,7 +157,7 @@ const counted = computed<VolumesNumber[]>(() => {
         .filter(Boolean)
         .join(' · '),
       target,
-      inPeriod: CLOSED.includes(row.category),
+      group: CLOSED.includes(row.category) ? ('period' as const) : ('current' as const),
     }
   })
   const waiting = props.counts.waiting_owner
@@ -164,7 +169,7 @@ const counted = computed<VolumesNumber[]>(() => {
       key: 'waiting',
       label: t('volumes.numbers.waiting'),
       figure: n(waiting.count),
-      under: waitingAge,
+      under: waitingAge && t('volumes.numbers.upTo', { age: waitingAge }),
       hint: [
         waiting.sessions > 0 && t('volumes.numbers.waitingSessions', { n: n(waiting.sessions) }),
         waitingAge && t('volumes.numbers.oldestQuestion', { age: waitingAge }),
@@ -173,6 +178,7 @@ const counted = computed<VolumesNumber[]>(() => {
         .filter(Boolean)
         .join(' · '),
       target: WAITING_TARGET,
+      group: 'attention',
     },
     {
       key: 'commits',
@@ -186,6 +192,7 @@ const counted = computed<VolumesNumber[]>(() => {
         .filter(Boolean)
         .join(' · '),
       target: COMMITS_TARGET,
+      group: 'attention',
     },
     unlandedNumber.value,
   ]
@@ -211,35 +218,23 @@ const numbers = computed(() =>
     expanded: lists.value[number.target.kind],
   })),
 )
-const snapshotLabel = computed(() =>
-  t(props.previous ? 'volumes.numbers.previous' : 'volumes.numbers.current'),
-)
-const snapshotHeading = computed(() =>
-  [
-    snapshotLabel.value,
-    props.counts.categories.some((row) => row.oldest) && t('volumes.numbers.timeInState'),
-    props.counts.waiting_owner.oldest && t('volumes.numbers.questionAge'),
-  ]
-    .filter(Boolean)
-    .join(' · '),
-)
-const groups = computed(() => {
-  const period = t('volumes.numbers.period', { range: words.dateRange(props.period) })
-  return [
-    {
-      key: 'current',
-      label: snapshotLabel.value,
-      heading: snapshotHeading.value,
-      numbers: numbers.value.filter((number) => !number.inPeriod),
-    },
-    {
-      key: 'period',
-      label: period,
-      heading: period,
-      numbers: numbers.value.filter((number) => number.inPeriod),
-    },
-  ]
-})
+const groups = computed(() => [
+  {
+    key: 'current',
+    label: t(props.previous ? 'volumes.numbers.previous' : 'volumes.numbers.current'),
+    numbers: numbers.value.filter((number) => number.group === 'current'),
+  },
+  {
+    key: 'period',
+    label: t('volumes.numbers.period', { range: words.dateRange(props.period) }),
+    numbers: numbers.value.filter((number) => number.group === 'period'),
+  },
+  {
+    key: 'attention',
+    label: t('volumes.numbers.attention'),
+    numbers: numbers.value.filter((number) => number.group === 'attention'),
+  },
+])
 
 function press(number: VolumesNumber) {
   if (number.target.kind !== 'none') emit('open', number.target)
@@ -258,7 +253,7 @@ function press(number: VolumesNumber) {
       :data-count-window="group.key"
       :aria-label="group.label"
     >
-      <h2 class="volumes-number-group-title">{{ group.heading }}</h2>
+      <h2 class="volumes-number-group-title">{{ group.label }}</h2>
       <ul class="volumes-number-list">
         <li
           v-for="number in group.numbers"
@@ -300,20 +295,20 @@ function press(number: VolumesNumber) {
 </template>
 
 <style scoped>
-/* The numbers stand in one row while the page has room for every name, and in as many rows as
-   the names need where it has not, a row sharing its width among its numbers. A number is never
-   narrower than its longest word, which is never broken, and the numbers never scroll sideways:
-   in a frame of their own they did on a phone, and opening the commits' list under them scrolled
-   the frame to the pressed number, moving every other one. */
-
-/* Both groups borrow the same flexible rows, so a wrapped name sizes every cell. */
+/* The states stand first, in the order work moves through them, and the closed ones of the period
+   after them; what asks for an action of its own, a question, a commit or a merge, stands on a
+   line under both. All eleven in one row left each a hundred pixels, so a name took three lines
+   and every tile the height of the longest. A number is never narrower than its longest word,
+   which is never broken, and the numbers never scroll sideways: in a frame of their own they did
+   on a phone, and opening the commits' list under them scrolled the frame to the pressed number,
+   moving every other one. */
 .volumes-numbers {
   display: grid;
-  grid-template-rows: auto 1fr;
-  grid-template-columns: minmax(min-content, 4fr) minmax(min-content, 1fr);
+  grid-template-columns: minmax(min-content, 3fr) minmax(min-content, 1fr);
   gap: var(--space-2) var(--space-4);
 }
 
+/* The title and the tiles of the two groups stand on the same rows. */
 .volumes-number-group {
   display: grid;
   grid-template-rows: subgrid;
@@ -329,9 +324,7 @@ function press(number: VolumesNumber) {
 
 .volumes-number-list {
   display: grid;
-  grid-template-rows: subgrid;
-  grid-template-columns: repeat(9, minmax(min-content, 1fr));
-  grid-row: 2 / -1;
+  grid-template-columns: repeat(6, minmax(min-content, 1fr));
   gap: var(--space-2);
   padding: 0;
   margin: 0;
@@ -342,46 +335,45 @@ function press(number: VolumesNumber) {
   }
 }
 
-@container volumes-panel (width < 56rem) {
-  .volumes-numbers {
-    grid-template-rows: auto repeat(2, 1fr) auto 1fr;
-    grid-template-columns: minmax(0, 1fr);
-  }
+.volumes-number-group[data-count-window='attention'] {
+  display: flex;
+  flex-wrap: wrap;
+  grid-row: auto;
+  grid-column: 1 / -1;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  margin-block-start: var(--space-2);
 
-  .volumes-number-group:first-child {
-    grid-row: span 3;
-  }
-
-  .volumes-number-list {
-    grid-template-columns: repeat(5, minmax(min-content, 1fr));
+  & .volumes-number-list {
+    display: flex;
+    flex-wrap: wrap;
   }
 }
 
-@container volumes-panel (width < 44rem) {
+@container volumes-panel (width < 56rem) {
   .volumes-numbers {
-    grid-template-rows: auto repeat(3, 1fr) auto 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
-  .volumes-number-group:first-child {
-    grid-row: span 4;
-  }
-
-  .volumes-number-list {
+  .volumes-number-list,
+  .volumes-number-group[data-count-window='period'] .volumes-number-list {
     grid-template-columns: repeat(3, minmax(min-content, 1fr));
+  }
+
+  .volumes-number-group + .volumes-number-group {
+    margin-block-start: var(--space-2);
   }
 }
 
 @container volumes-panel (width < 32rem) {
-  .volumes-numbers {
-    grid-template-rows: auto repeat(5, 1fr) auto 1fr;
-  }
-
-  .volumes-number-group:first-child {
-    grid-row: span 6;
-  }
-
-  .volumes-number-list {
+  .volumes-number-list,
+  .volumes-number-group[data-count-window='period'] .volumes-number-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .volumes-number-group[data-count-window='attention'] .volumes-number-list {
+    flex-direction: column;
+    inline-size: 100%;
   }
 }
 
@@ -451,6 +443,19 @@ function press(number: VolumesNumber) {
 
   &:empty {
     display: none;
+  }
+}
+
+/* What asks for an action is a line: the figure, the name and what stands under it elsewhere. */
+.volumes-number-group[data-count-window='attention'] .volumes-number {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+  align-items: baseline;
+  padding-inline: var(--space-3);
+
+  & .volumes-number-figure {
+    order: -1;
   }
 }
 </style>

@@ -82,6 +82,7 @@ const chevron = computed(() => {
               :aria-controls="bodyId"
             >
               <VIcon
+                class="disclosure-chevron"
                 :name="chevron"
                 :size="16"
               />
@@ -133,11 +134,19 @@ const chevron = computed(() => {
   }
 }
 
+/* The mark belongs to the words' first line: centred on a summary of several, it pointed at
+   the middle of a paragraph. Its middle stands on the middle of the line's capitals. */
+.disclosure-chevron {
+  align-self: baseline;
+  margin-block-end: calc(var(--size-text-middle) - 8px);
+}
+
 .disclosure-summary {
   display: inline-flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
+  align-self: baseline;
   min-width: 0;
   font: var(--font-disclosure);
   text-align: start;

@@ -7,6 +7,7 @@ import { CARD } from './agentsUsagePage.ts'
 import { installBackend } from './backend.ts'
 import { largeChainHere, serve, showChain } from './chainFixtures.ts'
 import { clickDrawerScrim, framesOfLeaving, openDetail, scrim, xOf } from './drawerScrim.ts'
+import { framesOfHead, placesOf } from './headFrames.ts'
 import { blockedWorkItem, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { paneCommand, visibleCard } from './workspacePage.ts'
@@ -290,68 +291,6 @@ test('a route out of Work keeps its card hidden and releases the page', async ({
   await expect(drawer.locator('.head-reference')).toHaveText(workItemRef.reference)
 })
 
-/** What stood where on each frame `act` took, and for a few frames after it. */
-async function framesOfHead(
-  page: Page,
-  act: (waitForPaint: () => Promise<void>) => Promise<unknown>,
-) {
-  const sampler = await page.evaluateHandle(() => {
-    const frames: {
-      facts: boolean
-      name: string | null
-      reference: number | null
-      tabs: number | null
-      waiting: boolean
-    }[] = []
-    let running = true
-    const sample = () => {
-      if (!running) return
-      // What was painted: a part held at no opacity stands nowhere to the reader.
-      // eslint-disable-next-line unicorn/consistent-function-scoping -- this runs in the page
-      const shown = (selector: string) => {
-        const node = document.querySelector(`[data-workspace-card]:not([inert] *) ${selector}`)
-        return node?.checkVisibility({ opacityProperty: true }) ? node : null
-      }
-      frames.push({
-        facts: shown('.card-facts-block') !== null,
-        name: shown('.drawer-frame-name')?.textContent ?? null,
-        reference: shown('.head-reference')?.getBoundingClientRect().x ?? null,
-        tabs: shown('.drawer-frame-tabs')?.getBoundingClientRect().y ?? null,
-        waiting: shown('[data-part="wait-mark"]') !== null,
-      })
-      requestAnimationFrame(sample)
-    }
-    requestAnimationFrame(sample)
-    return {
-      paintedWaits: () => frames.filter((frame) => frame.waiting).length,
-      stop: () =>
-        new Promise<typeof frames>((done) => {
-          let left = 12
-          const count = () => {
-            left -= 1
-            if (left > 0) {
-              requestAnimationFrame(count)
-              return
-            }
-            running = false
-            done(frames)
-          }
-          requestAnimationFrame(count)
-        }),
-    }
-  })
-  await act(async () => {
-    await expect
-      .poll(() => sampler.evaluate((running) => running.paintedWaits()))
-      .toBeGreaterThan(5)
-  })
-  return sampler.evaluate((running) => running.stop())
-}
-
-const placesOf = (values: (number | null)[]) => [
-  ...new Set(values.filter((value) => value !== null).map((value) => Math.round(value))),
-]
-
 async function framesOfLink(page: Page, slow: boolean) {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page)
@@ -390,21 +329,24 @@ for (const slow of [false, true]) {
   }) => {
     const frames = await framesOfLink(page, slow)
     expect(frames.length).toBeGreaterThan(0)
-    expect(frames.filter(({ name, facts }) => name !== null && !facts)).toEqual([])
+    // The title the space knows stands from the first frame; what the record adds comes once.
+    expect([...new Set(frames.map(({ name }) => name))]).toEqual([blockedWorkItem.title])
+    const facts = frames.map((frame) => frame.facts)
+    expect(facts.slice(facts.indexOf(true))).not.toContain(false)
     expect(placesOf(frames.map(({ tabs }) => tabs))).toHaveLength(1)
     expect(placesOf(frames.map(({ reference }) => reference))).toHaveLength(1)
     expect(frames.some(({ waiting }) => waiting)).toBe(slow)
   })
 }
 
-test('a slow read shows only the waiting mark until the linked card arrives', async ({ page }) => {
+test('a slow read shows the linked card’s number over the outline of the rest', async ({
+  page,
+}) => {
   const frames = await framesOfLink(page, true)
   const waiting = frames.filter((frame) => frame.waiting)
   expect(waiting.length).toBeGreaterThan(5)
   expect(
-    waiting.every(
-      ({ name, tabs, reference, facts }) => !name && tabs === null && reference === null && !facts,
-    ),
+    waiting.every(({ tabs, reference, facts }) => tabs === null && reference !== null && !facts),
   ).toBe(true)
 })
 

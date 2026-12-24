@@ -5,6 +5,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { graphRoute, longChainHere, routeState, serve, smallChain } from './chainFixtures.ts'
+import { closeKey, openKey } from './graphKey.ts'
 import { blockedWorkItem, doneState, spaceScope } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
 import { test } from './test.ts'
@@ -311,48 +312,43 @@ for (const width of [1440, 1024]) {
       bar: await bar.boundingBox(),
       field: await page.locator('.graph-flow').boundingBox(),
     }
-    const fieldKey = page.locator('.graph-canvas .graph-legend')
-    await expect(fieldKey).toBeVisible()
     // The first framing, at reading zoom on a field far larger than the screen:
-    // the key and the controls stand beside the flow, so no card is under them.
-    expect(await flowMeets(page, '.graph-canvas .graph-legend')).toBe(false)
+    // the controls stand beside the flow, so no card is under them.
     expect(await flowMeets(page, '.graph-controls')).toBe(false)
     expect(await cardsUnder(page, '.graph-controls')).toBe(0)
-    expect(await cardsUnder(page, '.graph-canvas .graph-legend')).toBe(0)
-    // The bar keeps a key only for a narrow workspace, out of sight at this width.
-    await expect(page.locator('.graph-bar .graph-legend')).toBeHidden()
-    await expect(page.locator('.graph-options-toggle')).toBeHidden()
-    const key = await fieldKey.boundingBox()
+    // The key is out of sight until its sign is pressed, and opening it moves nothing.
+    await expect(page.locator('.graph-legend')).toHaveCount(0)
+    await openKey(page)
+    expect(await bar.boundingBox()).toEqual(before.bar)
+    expect(await page.locator('.graph-flow').boundingBox()).toEqual(before.field)
+    await closeKey(page)
 
     const closed = page.getByRole('switch', { name: 'Draw the closed members of the chain' })
     await closed.click()
     await expect(page.locator('.flow-node-card')).toHaveCount(610, { timeout: 60_000 })
     await expect(page.locator('.graph-canvas')).toHaveClass(/settled/u, { timeout: 60_000 })
-    // Throwing the switch moves nothing: not the bar, not the field, not the key.
+    // Throwing the switch moves nothing: not the bar, not the field.
     expect(await bar.boundingBox()).toEqual(before.bar)
     expect(await page.locator('.graph-flow').boundingBox()).toEqual(before.field)
-    expect(await fieldKey.boundingBox()).toEqual(key)
-    await expect(fieldKey.locator('.graph-legend-state:not(.held)').first()).toHaveText('Done')
+    const key = await openKey(page)
+    await expect(key.locator('.graph-legend-state').first()).toHaveText('Done')
+    await closeKey(page)
     expect(await cardsUnder(page, '.graph-controls')).toBe(0)
-    expect(await cardsUnder(page, '.graph-canvas .graph-legend')).toBe(0)
 
     // The whole of it, zoomed out past reading: an overview by state, framed
-    // clear of the key and the controls.
+    // clear of the controls.
     await page.getByRole('button', { name: 'Fit whole graph', exact: true }).click()
     await expect(page.locator('.flow-node-card.overview')).toHaveCount(610)
     await expect(page.locator('.flow-node-overview').first()).toBeVisible()
     expect(await cardsUnder(page, '.graph-controls')).toBe(0)
-    expect(await cardsUnder(page, '.graph-canvas .graph-legend')).toBe(0)
     await page.getByRole('button', { name: 'Zoom in', exact: true }).click()
     await expect(page.locator('.flow-node-card.overview')).toHaveCount(610)
   })
 }
 
-test('the key keeps «Done»’s place unseen until the switch draws the closed members', async ({
-  page,
-}) => {
+test('the key names «Done» only once the switch draws the closed members', async ({ page }) => {
   // The long chain above draws a closed member that holds open work, so «Done» is named there
-  // before the switch. Here no closed member holds any: none is drawn, and «Done» is only kept.
+  // before the switch. Here no closed member holds any: none is drawn.
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page)
   const { chain, items, edges } = smallChain()
@@ -369,58 +365,48 @@ test('the key keeps «Done»’s place unseen until the switch draws the closed 
   await expect(card('MAIN-1005')).toHaveCount(1)
   for (const reference of closedMembers) await expect(card(reference)).toHaveCount(0)
 
-  // The key names the open members' two groups, under way and in triage, and keeps «Done»'s place
-  // before them, unseen (DESIGN.md: the graph's key names only the states its drawing holds and
-  // keeps the place of a state a switch can add).
-  const fieldKey = page.locator('.graph-canvas .graph-legend')
-  const groups = fieldKey.locator('[data-dimension="work-item-chain-group"]')
-  const done = groups.and(fieldKey.locator('[data-state="done"]'))
-  await expect(groups).toHaveCount(3)
-  await expect(done).toHaveCount(1)
-  await expect(done).toHaveText('Done')
-  await expect(done).toBeHidden()
-  for (const group of ['active', 'triage'])
-    await expect(groups.and(fieldKey.locator(`[data-state="${group}"]`))).toBeVisible()
-  const key = await fieldKey.boundingBox()
-  const kept = await done.boundingBox()
-  expect(kept?.width).toBeGreaterThan(0)
+  // The key names only the states its drawing holds: the open members' two groups, under way
+  // and in triage.
+  const groupsOf = async () => {
+    const key = await openKey(page)
+    const groups = await key
+      .locator('[data-dimension="work-item-chain-group"]')
+      .evaluateAll((entries) => entries.map((entry) => (entry as HTMLElement).dataset.state))
+    await closeKey(page)
+    return groups
+  }
+  const open = await groupsOf()
+  expect(open).toHaveLength(2)
+  expect(new Set(open)).toEqual(new Set(['active', 'triage']))
 
-  // The switch draws the closed members, and «Done» in the place kept for it: the key moves not.
+  // The switch draws the closed members, and the key names their group before the others.
   await page.getByRole('switch', { name: 'Draw the closed members of the chain' }).click()
   for (const reference of closedMembers) await expect(card(reference)).toHaveCount(1)
-  await expect(groups).toHaveCount(3)
-  await expect(done).toBeVisible()
-  expect(await done.boundingBox()).toEqual(kept)
-  expect(await fieldKey.boundingBox()).toEqual(key)
+  expect(await groupsOf()).toEqual(['done', ...open])
 })
 
-test('at a phone width the bar is one row and its options open under it', async ({ page }) => {
+test('at a phone width the count and the key’s sign take a line under the chip', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await installBackend(page)
   const { chain, items, edges } = smallChain()
   await serve(page, chain, items, edges)
   await page.goto(graphRoute({ chain: 'MAIN-264', chain_scope: 'chain' }))
   await expect(page.locator('.graph-canvas')).toHaveClass(/settled/u)
-  const bar = page.locator('.graph-bar')
-  const toggle = page.getByRole('button', { name: 'Graph options and key' })
-  const closed = page.getByRole('switch', { name: 'Draw the closed members of the chain' })
-
-  // One row: the chip and the options button, nothing stacked under them.
   const chip = await page.locator('.graph-chip').boundingBox()
-  const button = await toggle.boundingBox()
+  const count = page.locator('.graph-frontier-count')
+  await expect(count).toBeInViewport({ ratio: 1 })
+  const line = await count.boundingBox()
+  const sign = await count.getByRole('button', { name: 'Marks on the graph' }).boundingBox()
+  expect(chip && line && line.y - (chip.y + chip.height)).toBeGreaterThanOrEqual(0)
+  // The count and its sign share that line.
   expect(
-    chip && button && Math.abs(chip.y + chip.height / 2 - (button.y + button.height / 2)),
+    line && sign && Math.abs(line.y + line.height / 2 - (sign.y + sign.height / 2)),
   ).toBeLessThan(4)
-  const row = await bar.boundingBox()
-  expect(row?.height).toBeLessThanOrEqual(60)
-  await expect(closed).toBeHidden()
-  await expect(page.locator('.graph-frontier-count')).toBeHidden()
-  // The count stays in sight, on the field's corner where the key was.
-  await expect(page.locator('.graph-frontier-on-field')).toBeVisible()
-  await expect(page.locator('.graph-canvas .graph-legend')).toBeHidden()
 
   // Every camera control stands inside the field, none is cut off, and the four
-  // keep one row; neither they nor the count stand on the flow.
+  // keep one row, off the flow.
   const field = await page.locator('.graph-canvas').boundingBox()
   const tops = new Set<number>()
   for (const control of await page.locator('.graph-controls button').all()) {
@@ -435,21 +421,21 @@ test('at a phone width the bar is one row and its options open under it', async 
   }
   expect(tops.size).toBe(1)
   expect(await flowMeets(page, '.graph-controls')).toBe(false)
-  expect(await flowMeets(page, '.graph-frontier-on-field')).toBe(false)
 
-  // By keyboard: the button opens the switch and the key under the row.
-  await toggle.focus()
-  await page.keyboard.press('Enter')
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  await expect(closed).toBeVisible()
-  await expect(page.locator('.graph-bar .graph-legend')).toBeVisible()
-  await page.keyboard.press('Tab')
-  await expect(closed).toBeFocused()
+  // By keyboard: the switch, then the key, which stands whole inside the window.
+  const closed = page.getByRole('switch', { name: 'Draw the closed members of the chain' })
+  const closedMembers = items.filter((item) => item.state.is_terminal)
+  const open = await page.locator('.flow-node-card').count()
+  await closed.focus()
   await page.keyboard.press('Space')
   await expect(closed).toHaveAttribute('aria-checked', 'true')
-  await toggle.click()
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await expect(closed).toBeHidden()
-  const closedRow = await bar.boundingBox()
-  expect(closedRow?.height).toBeLessThanOrEqual(60)
+  // The sign stands while there is a drawing to explain: the new one has landed.
+  await expect(page.locator('.flow-node-card')).toHaveCount(open + closedMembers.length)
+  await expect(page.locator('.graph')).not.toHaveAttribute('aria-busy')
+  await page.keyboard.press('Tab')
+  await expect(count.getByRole('button', { name: 'Marks on the graph' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.graph-legend')).toBeInViewport({ ratio: 1 })
+  await closeKey(page)
+  await expect(count.getByRole('button', { name: 'Marks on the graph' })).toBeFocused()
 })

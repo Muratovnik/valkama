@@ -131,7 +131,7 @@ test('the setting turns the tab on without a reload, and it stays on after one',
 
   await page
     .getByRole('navigation', { name: 'Sections' })
-    .getByRole('button', { name: 'Spaces', exact: true })
+    .getByRole('button', { name: 'Home', exact: true })
     .and(page.locator('.module-planning'))
     .click()
   await page

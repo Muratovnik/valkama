@@ -12,17 +12,15 @@ import { useI18n } from 'vue-i18n'
 
 import RequestHeader from '@/features/input-requests/components/RequestHeader.vue'
 import RequestNoteToggle from '@/features/input-requests/components/RequestNoteToggle.vue'
-import { askerName } from '@/features/input-requests/utils/askerName.ts'
 import type { QuestionRecord } from '@/features/input-requests/utils/questionRecord.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
-import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import EntryAction from '@/shared/ui/EntryAction.vue'
 import EntryHead from '@/shared/ui/EntryHead.vue'
 import MetaLine from '@/shared/ui/MetaLine.vue'
-import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = defineProps<{
   /** The answer can be changed from here. */
@@ -46,32 +44,20 @@ const emit = defineEmits<{
   'note': []
   'select': [target: PlanningTarget]
 }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 const header = ref<InstanceType<typeof RequestHeader> | null>(null)
 /** How much of the panel's top the head that sticks covers; none where no head sticks. */
 const height = computed(() => header.value?.height ?? 0)
 const request = computed(() => props.entry.request)
 const saved = computed(() => request.value.status === 'answered' && !props.changing)
-const asked = computed(() => d(new Date(request.value.created_at), 'activity'))
+const asked = computed(() => moment(request.value.created_at))
 /** An agent asks, whatever name it signs with: this interface asks nothing. */
-const authorName = computed(() =>
-  props.entry.target.writable ? askerName(request.value) : actorName(request.value.author),
-)
+const authorName = computed(() => actorName(request.value.author))
 const authorSession = computed(() => actorSession(request.value.author))
 const authorIdentity = computed(() =>
   props.entry.target.writable ? request.value.author_session : null,
 )
-const reader = useTranscriptOpening()
-const preview = computed(() => {
-  const identity = authorIdentity.value
-  const show = reader.author?.preview
-  return props.standalone &&
-    identity &&
-    show &&
-    reader.available(identity.session_id, identity.client)
-    ? () => show(identity)
-    : undefined
-})
 defineExpose({ height })
 </script>
 
@@ -108,9 +94,8 @@ defineExpose({ height })
       :when="asked"
       :session="authorSession"
       :identity="authorIdentity"
-      :author-label="authorName"
-      >{{ authorName }}</MetaLine
-    >
+      :who="authorName"
+    />
     <template #actions>
       <RequestNoteToggle
         v-if="noteToggle && !standalone"
@@ -129,19 +114,6 @@ defineExpose({ height })
         :class="{ 'is-away': changing }"
         :label="t('requests.changeAnswer')"
         @click="emit('change-answer')"
-      />
-      <VMenu
-        v-if="preview"
-        :label="t('transcript.actions')"
-        :entries="[
-          {
-            key: 'preview',
-            kind: 'action',
-            label: t('transcript.preview'),
-            opens: true,
-            select: preview,
-          },
-        ]"
       />
       <slot name="actions" />
     </template>

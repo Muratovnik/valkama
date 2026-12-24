@@ -97,10 +97,15 @@ description, so this preference does not switch it off.
 The viewer reads bounded windows of the original JSONL file. It does not
 import the journal into the planning store or log message bodies. A page
 carries the opening of each message and the text of an answer that ended a
-turn, up to 120 KiB. The existing transcript archive and its retention policy
-are separate. Visible messages and tool output are private, untrusted text
-and can still include secrets. Same-origin checks do not protect against
-another process running as the same operating system user.
+turn, up to 120 KiB. A call carries its description. A call of a client's own
+tool that takes none carries what it was about instead: a file's path from the
+session's folder, the words looked for or an address without its query. Commands,
+other arguments and output are read only when the call is opened. With
+`replies=1` the answer lists where the person spoke in the whole journal, with
+the opening of each message and of the answer to it. The existing transcript
+archive and its retention policy are separate. Visible messages and tool output
+are private, untrusted text and can still include secrets. Same-origin checks do
+not protect against another process running as the same operating system user.
 
 ## Sharing a reproduction
 

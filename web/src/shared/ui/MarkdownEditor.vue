@@ -41,6 +41,7 @@ import { editorImagePositions } from '@/shared/ui/editorImagePositions.ts'
 import MarkdownFoot from '@/shared/ui/MarkdownFoot.vue'
 import MarkdownSuggestions from '@/shared/ui/MarkdownSuggestions.vue'
 import MarkdownToolbar from '@/shared/ui/MarkdownToolbar.vue'
+import RequiredMark from '@/shared/ui/RequiredMark.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
 import TabPanel from '@/shared/ui/TabPanel.vue'
@@ -88,6 +89,8 @@ const props = withDefaults(
      * description says it there: an alert as well would say it twice.
      */
     quietError?: boolean
+    /** It has to be filled: its label wears the star. */
+    required?: boolean
     /** How many lines the field starts at; it grows with its text from there. */
     rows?: number
     suggest?: (query: string, signal: AbortSignal) => Promise<readonly EditorSuggestion[]>
@@ -100,6 +103,7 @@ const props = withDefaults(
     maxlength: undefined,
     placeholder: '',
     quietError: false,
+    required: false,
     rows: 3,
     suggest: undefined,
   },
@@ -119,6 +123,10 @@ const { t } = useI18n()
 
 /** What may stand right before an `@` for it to start a word. */
 const WORD_START = /(?:^|[\s([{])$/u
+/** The star is drawn for the eye; the field's own name says it in a word. */
+const heardLabel = computed(() =>
+  props.required ? `${props.label}, ${t('editor.required')}` : props.label,
+)
 const inputId = useId()
 const errorId = useId()
 const listId = useId()
@@ -354,8 +362,8 @@ defineExpose({
         class="markdown-label"
         aria-hidden="true"
         :for="inputId"
-        >{{ label }}</label
-      >
+        >{{ label }}<RequiredMark v-if="required"
+      /></label>
       <slot name="label-action" />
     </div>
     <div
@@ -388,7 +396,7 @@ defineExpose({
           <VTextInput
             ref="input"
             :control-id="inputId"
-            :label="label"
+            :label="heardLabel"
             :model-value="modelValue"
             :rows="rows"
             :placeholder="placeholder"
@@ -486,7 +494,7 @@ defineExpose({
 .markdown-surface {
   display: grid;
   min-width: 0;
-  border: 1px solid var(--color-rule-strong);
+  border: 1px solid var(--color-rule-field);
   background: var(--color-surface-sheet);
   overflow: clip;
   border-radius: var(--radius-control);
@@ -521,7 +529,7 @@ defineExpose({
 .markdown-body {
   position: relative;
   min-width: 0;
-  background: var(--color-control-surface);
+  background: var(--color-field-surface);
 }
 
 .markdown-input[inert] {

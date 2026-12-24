@@ -57,6 +57,7 @@
    the main track. Let the whole column scroll, including the context. */
 @media (height <= 480px) {
   .app-main {
+    position: relative;
     overflow: hidden auto;
   }
 

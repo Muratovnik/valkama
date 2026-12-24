@@ -35,12 +35,14 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { overLimit } from '@/shared/lib/textLimit.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
   item: WorkItem
@@ -54,7 +56,7 @@ const emit = defineEmits<{
   attach: [value: { label: string; value: string }]
 }>()
 
-const { t, d } = useI18n()
+const { t } = useI18n()
 
 /** The longest search, in code points. */
 const LONGEST_QUERY = 120
@@ -170,10 +172,7 @@ async function search() {
   }
 }
 
-function when(value: string): string {
-  const date = new Date(value)
-  return Number.isNaN(date.valueOf()) ? value : d(date, 'activity')
-}
+const when = useMoment()
 </script>
 
 <template>
@@ -286,64 +285,65 @@ function when(value: string): string {
         >
       </form>
 
-      <p
-        v-if="busy"
-        class="quiet memory-searching"
-        role="status"
+      <WaitPlace
+        form="rows"
+        :waiting="busy"
+        announced
       >
-        {{ t('memory.searching') }}
-      </p>
-      <p
-        v-if="failure"
-        class="memory-error"
-        role="alert"
-      >
-        {{ failure }}
-      </p>
-
-      <SectionHeader
-        v-if="results.length"
-        :title="t('memory.matches')"
-        :count="results.length"
-      />
-      <p
-        v-if="answer?.truncated"
-        class="quiet"
-        role="status"
-      >
-        {{ t('memory.limit') }}
-      </p>
-      <ul
-        v-if="results.length"
-        class="memory-results"
-      >
-        <li
-          v-for="entry in results"
-          :key="entry.external_id"
-          class="memory-result"
+        <p
+          v-if="failure"
+          class="memory-error"
+          role="alert"
         >
-          <InspectorMemoryLink
-            :label="entry.label"
-            :value="entry.external_id"
-          />
-          <span
-            v-if="entry.snippet"
-            class="memory-snippet"
-            >{{ entry.snippet }}</span
+          {{ failure }}
+        </p>
+
+        <SectionHeader
+          v-if="results.length"
+          :title="t('memory.matches')"
+          :count="results.length"
+        />
+        <p
+          v-if="answer?.truncated"
+          class="quiet"
+          role="status"
+        >
+          {{ t('memory.limit') }}
+        </p>
+        <ul
+          v-if="results.length"
+          class="memory-results"
+        >
+          <li
+            v-for="entry in results"
+            :key="entry.external_id"
+            class="memory-result"
           >
-          <VButton
-            :disabled="saving || !canOpen || alreadyAttached(entry)"
-            @click="emit('attach', { value: entry.external_id, label: entry.label })"
-          >
-            {{ attachLabel(entry) }}
-          </VButton>
-        </li>
-      </ul>
-      <DataEmptyState
-        v-else-if="answer?.health === 'ready' && !unsupported && !answer.truncated && !sourceEmpty"
-        :title="t('memory.noResults')"
-        inline
-      />
+            <InspectorMemoryLink
+              :label="entry.label"
+              :value="entry.external_id"
+            />
+            <span
+              v-if="entry.snippet"
+              class="memory-snippet"
+              >{{ entry.snippet }}</span
+            >
+            <VButton
+              :disabled="saving || !canOpen || alreadyAttached(entry)"
+              @click="emit('attach', { value: entry.external_id, label: entry.label })"
+            >
+              {{ attachLabel(entry) }}
+            </VButton>
+          </li>
+        </ul>
+        <DataEmptyState
+          v-else-if="
+            answer?.health === 'ready' && !unsupported && !answer.truncated && !sourceEmpty
+          "
+          :title="t('memory.noResults')"
+          inline
+        />
+      </WaitPlace>
       <VDisclosure
         v-if="source"
         class="quiet"

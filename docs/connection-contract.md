@@ -1037,7 +1037,8 @@ only `registry_owner` writes, here as for `valkama projects`:
 `space` is `null` or absent for a creation. `projects` is the whole set the space is
 to hold, exactly one of them its default when there is any; a project in
 `new_projects` is registered first, from an existing folder, and is one of them.
-`key` is optional on a creation, which then derives it from the name, and on an
+`key` is optional on a creation, which then derives it from the name (a Russian name by
+the Latin letters it sounds by), and on an
 edit changes the key only while the space has issued no number. `{"space": …,
 "remove": true}` removes a space that holds no work item; its projects stay
 registered, with no space.
@@ -1110,7 +1111,7 @@ tried, so a missing folder refuses the whole save. The answer is `operation`
 lists it with its `space_ref` (both `null` once removed), and `registry`, whose `status` is `written`, `unchanged` or `refused`.
 
 A refusal changes nothing and carries a `code`: `name_taken`, `key_taken`,
-`key_invalid`, `key_underivable` (a name with no Latin letter), `key_issued`,
+`key_invalid`, `key_underivable` (a name with no Latin or Russian letter), `key_issued`,
 `space_not_empty`, `space_missing`, `space_changed`, `not_main_store` (an attached store is
 read-only), `invalid_request`, and `registry` with the registry's own `reason`:
 `busy` while another command writes it, `key_bound`, `registry_incomplete`, `root_missing`, `root_taken`,
@@ -3322,9 +3323,11 @@ tasks, without the work of its goals and stages, and carries no count at accepta
 
 #### A space's card in the portfolio
 
-The directory of spaces, `GET /api/platform/planning` at global scope, which «All
-spaces» reads with `directory_only=true`, lists each space with `numbers`, those of its
-card, and `changed_at`. The category counts open the corresponding board filters.
+The directory of spaces, `GET /api/platform/planning` at global scope, lists each space
+with `numbers`, those of its card, and `changed_at`. With `directory_only=true` it names no
+work items; with `without_numbers=true` it leaves out `numbers`, `numbers_absent` and
+`changed_at`, which count every space's board, and the interface reads it with both. Either
+option takes `true` alone and asks for global scope, or the read is refused with status 400.
 Like the unfiltered Volumes read, they include cards from other spaces that name a
 project bound to this space. The categories cover only part of the board, so their
 sum can be above or below `work_item_count`. The count of what waits for the owner is of the
@@ -4199,8 +4202,14 @@ so it is computed for the frame and kept nowhere: it never enters the store, a l
 or a diagnostic. Nothing else of a transcript's content is read for the frame. Codex keeps
 its thread names in an index beside its rollouts, which is read the same way; another client's
 files are not read. A session with no such name goes by the label the store has for it, else
-has `title: null`. Turn results, a question's `author_session` and an open transcript name a
-session from the same place.
+has `title: null`. Turn results name a session from the same place.
+
+`GET /api/planning/sessions?session_id=<id>&session_id=<id>` gives that name for up to 200
+sessions at once, and it is where a page learns what to call a conversation it draws. Each entry
+of `sessions` has `session_id`, `title` (`null` where the client gave it none), `folder`, the last
+part of the folder it works in and never a path, `client` (`claude`, `codex` or `other`) and
+`started_at`. The entries follow the order asked. A session the store has no record of is left
+out. A read with no `session_id`, or with more than 200, is refused with `invalid_request`.
 
 **Order.** Spaces by key. In a space, a row that is another row's parent is a
 group: the groups come first, by the place of their state in its workflow and
@@ -4990,6 +4999,15 @@ its cursor. Send both on the next request. If deletion or restoration invalidate
 that position, the response has `reset=true`, an empty list and a zero cursor.
 Restart from zero to avoid skipping events. Older readers using only a numeric
 position cannot detect a reused event ID.
+
+### What came to an end
+
+`GET /api/planning/activity?outcomes=1` gives the newest events of the primary store's
+spaces that say how work ended: a transition into a review, completed, cancelled or
+blocked state, and a goal or stage filed. Without `outcomes` it gives every event. Each
+has its `event_id`, the item's `reference` and `title`, the `action` with its `detail`,
+the `state_category` a transition led to, the `author` and the time `at`. `limit` is at
+most 500, 100 by default; the newest comes first.
 
 ### Claims are leases
 

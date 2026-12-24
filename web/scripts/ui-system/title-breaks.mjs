@@ -72,6 +72,18 @@ export const OTHER_TITLES = new Map([
     "a question's title",
   ],
   [
+    'features/session-open/AgentsPane.vue {{ title }} in h3.agents-title.one-line',
+    `the pane's heading: the interface's words, or an agent's name ${ONE_LINE}`,
+  ],
+  [
+    'features/session-open/ConversationAgents.vue {{ shelf.title }} in h4.agent-shelf-title',
+    `a shelf's heading: ${NOT_A_WORK_ITEM}`,
+  ],
+  [
+    'features/session-open/SessionCard.vue v-slash-breaks="said.title" in p.session-card-name',
+    "a conversation's title, as its client named it",
+  ],
+  [
     'pages/analytics/components/PanelLevel.vue v-slash-breaks="title" in component.level-heading',
     `a level's heading while it takes the room of the others it takes in turn: ${NOT_A_WORK_ITEM}`,
   ],
@@ -80,7 +92,11 @@ export const OTHER_TITLES = new Map([
     `a level's heading: ${NOT_A_WORK_ITEM}`,
   ],
   [
-    'pages/planning/PlanningPortfolio.vue {{ space.title }} in strong.space-title',
+    'pages/planning/home/HomeBlock.vue {{ title }} in header.block-head > SectionHeading',
+    "a home page block's heading",
+  ],
+  [
+    'pages/planning/home/HomeSpaces.vue v-slash-breaks="card.title" in a.card-link > span',
     "a planning space's name",
   ],
   [
@@ -129,12 +145,12 @@ export const OTHER_TITLES = new Map([
     "the module's name on one line",
   ],
   [
-    'widgets/app-nav/components/NavWorkLink.vue v-slash-breaks="title" in span.nav-row-title',
-    'the session glyph marks a session without a task. The other branch draws a task through v-work-item-title',
-  ],
-  [
     'widgets/work-item-inspector/components/InspectorActivity.vue {{ title(entry) }} in span.entry-title',
     'what happened, in the history',
+  ],
+  [
+    `widgets/work-item-inspector/components/InspectorAgents.vue v-slash-breaks="title || t('workItem.usage.ownRun')" in span.agent-title`,
+    "a run's name: what its launch was called, or the interface's words for the session's own",
   ],
   [
     'widgets/work-item-inspector/components/InspectorOutcomeForm.vue {{ title }} in div.closing-head > SectionHeading',

@@ -67,7 +67,7 @@ describe('the pin in a card’s «…»', () => {
     useLiveWorkStore().accept(busyFrame())
     await flushPromises()
     expect(wrapper.getComponent(MenuStub).props('label')).toBe('More')
-    expect(pin()).toMatchObject({ label: 'Pin to the live queue', icon: 'pin', checked: false })
+    expect(pin()).toMatchObject({ label: 'Pin to the top', icon: 'pin', checked: false })
   })
 
   it('reads a pinned item as checked, and choosing it takes the pin off', async () => {

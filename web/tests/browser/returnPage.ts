@@ -12,15 +12,17 @@ import { answerUsage } from '../fixtures/analytics.ts'
 import { quotaAnswer, quotaAt } from '../fixtures/quota.ts'
 import { decisionsBack, decisionsDouble } from '../support/decisionsDouble.ts'
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
+import { namedSession } from '../support/sessionNames.ts'
 import { goalRow, volumesAnswer } from '../support/volumesDouble.ts'
 import { NOW, WORLD } from './analyticsPage.ts'
 import { requestsRow } from './inboxPage.ts'
-import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
+import { installLiveStreams, rowName, sessionRow } from './liveWorkPage.ts'
 import type { LiveStreams } from './liveWorkPage.ts'
 import { identity, planningReadModel, spaceRef, spaceScope, workItem } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { itemAnswer } from './servedAnswers.ts'
+import { serveSessionNames } from './sessionNamesRoute.ts'
 import { serveTwoSpaces } from './twoSpaces.ts'
 import { visibleWorkspace } from './workspacePage.ts'
 
@@ -39,7 +41,6 @@ export const openTabs = (page: Page) =>
   page.getByRole('tablist', { name: 'Open tabs' }).getByRole('tab')
 export const destination = (page: Page, module: ModuleId) =>
   module === 'requests' ? requestsRow(page) : page.locator(`.nav-item.module-${module}`)
-const conversationRow = (page: Page) => page.locator(`[data-nav-session="${SESSION}"]`)
 
 export async function choose(page: Page, name: RegExp | string) {
   const choice = visibleWorkspace(page).getByRole('radio', { name, exact: true })
@@ -112,6 +113,7 @@ export async function serveSections(page: Page) {
   await page.route('**/api/analytics/usage?*', (route) =>
     route.fulfill({ json: answerUsage(WORLD, new URL(route.request().url()).searchParams) }),
   )
+  await serveSessionNames(page, [namedSession(SESSION, { title: CONVERSATION })])
   await page.route('**/api/session-transcript?*', (route) =>
     route.fulfill({
       json: {
@@ -131,15 +133,23 @@ export async function serveSections(page: Page) {
   return installLiveStreams(page)
 }
 
-/** The rail lists the conversation once a frame has named it, and a press opens it. */
-export async function openConversation(page: Page, streams: LiveStreams, name = CONVERSATION) {
+/** Where the conversation runs, which the panel calls it by while nobody has named it. */
+export const FOLDER = 'example-project'
+
+/** The panel lists the conversation by its title, or by its folder, and a press opens it. */
+export async function openConversation(
+  page: Page,
+  streams: LiveStreams,
+  title: string | null = CONVERSATION,
+) {
   await streams.live(
     liveFrame([
-      liveSpace(spaceRef.space_key, [], { sessions: [liveSession(SESSION, { title: name })] }),
+      liveSpace(spaceRef.space_key, [], {
+        sessions: [liveSession(SESSION, { title, folder: FOLDER })],
+      }),
     ]),
   )
-  await unfoldConversations(page, spaceRef.space_key)
-  await conversationRow(page).click()
+  await rowName(sessionRow(page, SESSION), title ?? FOLDER).click()
   await expect(page.locator('.transcript-feed')).toBeVisible()
 }
 

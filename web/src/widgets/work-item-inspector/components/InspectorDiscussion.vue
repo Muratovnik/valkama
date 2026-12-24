@@ -54,6 +54,7 @@ import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { usePlanningIntent } from '@/shared/lib/usePlanningIntent.ts'
 import { provideEditorUploads } from '@/shared/ui/editorUploads.ts'
 import MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
+import RichText from '@/shared/ui/RichText.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -78,7 +79,6 @@ const props = withDefaults(
 )
 const emit = defineEmits<{
   'answered': [entry: InputRequestEntry]
-  'condition': [id: string]
   'read-questions': []
   'refresh': []
   'resume': [move: StateMove]
@@ -351,7 +351,10 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
           </VButton>
         </div>
         <blockquote class="step-quote">
-          <p class="discussion-body">{{ anchor.text }}</p>
+          <RichText
+            class="discussion-body"
+            :source="anchor.text"
+          />
         </blockquote>
         <p
           v-if="anchorHint"
@@ -423,12 +426,10 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
       :pending="pending"
       :questions="questions"
       :answer-reads="answerReads"
-      :questions-partial="questionsCut || questionsUnread"
       :reread="reread"
       :suggest="mentions.suggest"
       :writable="writable"
       @answered="emit('answered', $event)"
-      @condition="emit('condition', $event)"
       @refresh="emit('refresh')"
       @select="select"
     />
@@ -442,10 +443,7 @@ defineExpose({ askOutcome, discussStep, revealQuestion })
 }
 
 .discussion-body {
-  margin: 0;
   font: var(--font-reading);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
 }
 
 .discussion-empty {

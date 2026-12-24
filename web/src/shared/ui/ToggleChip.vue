@@ -4,20 +4,22 @@
  *
  * Not a segment. A segmented control is one choice among exclusive options;
  * these are independent switches a reader presses in any combination, such as
- * the Work filter's presets. Pressed is the chosen segment's ground, the full
- * ink and a non-colour cue, so it reads as on without a colour that
- * means something else and with more than a change of tone.
+ * the Work filter's values. Pressed is the chosen segment's ground, the full
+ * ink and an outline, so it reads as on without a colour that means something
+ * else and with more than a change of tone. A value that is shut out keeps the
+ * outline and has a line through its words.
  *
- * A press changes no box. A check set beside the words made the chip 18px wider,
- * and everything along the row moved to make that room, and back.
+ * A press changes no box: the outline is drawn inside the chip. A check set
+ * beside the words made the chip 18px wider, and everything along the row
+ * moved to make that room, and back.
  */
-import { computed } from 'vue'
-
-const props = withDefaults(
+withDefaults(
   defineProps<{
     pressed: boolean
-    /** Filter choices reserve a mark, unless the content itself changes (e.g. = and ≠). */
-    indicator?: 'check' | 'minus' | 'content' | 'bar'
+    /** Pressed the other way: what is chosen is shut out. */
+    excluded?: boolean
+    /** Its words say that it is on, as = and ≠ do, and it draws no outline. */
+    plain?: boolean
     /**
      * The target an icon button has, for a toggle a narrow host shows as its sign alone:
      * under a finger or on a phone-wide screen it answers a press across
@@ -25,41 +27,25 @@ const props = withDefaults(
      */
     reach?: boolean
   }>(),
-  { reach: false, indicator: 'bar' },
+  { excluded: false, plain: false, reach: false },
 )
 
 const emit = defineEmits<{ toggle: [] }>()
-const bar = computed(() => props.indicator === 'bar')
-const mark = computed(() => {
-  if (props.indicator === 'content' || bar.value) return null
-  if (!props.pressed) return ''
-  return props.indicator === 'minus' ? '−' : '✓'
-})
 </script>
 
 <template>
   <button
     class="toggle-chip"
     type="button"
-    :class="{ reach, bar }"
+    :class="{ excluded, plain, reach }"
     :aria-pressed="pressed"
     @click="emit('toggle')"
   >
-    <span
-      v-if="mark !== null"
-      class="toggle-mark"
-      aria-hidden="true"
-      >{{ mark }}</span
-    >
     <slot />
   </button>
 </template>
 
 <style scoped>
-.toggle-mark {
-  width: 1em;
-}
-
 /* A compact control, the height of the segmented control beside it. */
 .toggle-chip {
   position: relative;
@@ -92,12 +78,17 @@ const mark = computed(() => {
   &[aria-pressed='true'] {
     background: var(--color-surface-active);
 
+    /* Said again as an outline, inside the box, so that a press moves nothing; the keyboard's
+       ring takes its place while the chip has focus. */
+    &:not(.plain, :focus-visible) {
+      outline: 1px solid var(--color-accent);
+      outline-offset: -1px;
+    }
+
     /*
-     * A forced palette clears that ground and repaints the word, and it would clear the bar
-     * too. Kept out of its reach the bar held the ink the chip was given, as light as the
-     * palette's page in a light one. So the chip takes the palette's own pair and all of it
-     * stays out of reach, or a plate in the page's colour goes behind the word as well, the
-     * colour of the word. What is out of reach chooses its own ring.
+     * A forced palette clears that ground and repaints the word. So the chip takes the
+     * palette's own pair and all of it stays out of reach, or a plate in the page's colour goes
+     * behind the word as well, the colour of the word. What is out of reach chooses its own ring.
      */
     @media (forced-colors: active) {
       color: HighlightText;
@@ -108,15 +99,10 @@ const mark = computed(() => {
         outline-color: Highlight;
       }
     }
+  }
 
-    &.bar::after {
-      content: '';
-      position: absolute;
-      inset-block-end: var(--space-1);
-      inset-inline: var(--space-3);
-      block-size: var(--space-half);
-      background: currentcolor;
-    }
+  &.excluded {
+    text-decoration: line-through;
   }
 
   &:focus-visible {

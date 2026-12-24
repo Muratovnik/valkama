@@ -12,7 +12,7 @@ const RETRY_MS = 10_000
  * the shell's first seconds.
  *
  * A space's stream carries the frame beside the space, and while one is open this opens
- * nothing. Every other page of the shell — Settings, the portfolio, a route the shell could
+ * nothing. Every other page of the shell — Settings, the home, a route the shell could
  * not open — has none, and `view=live` is opened for it. The decision is the shell's, from
  * what it knows is on show.
  *

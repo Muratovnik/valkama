@@ -1,4 +1,26 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import { useIntervalFn, useTimestamp } from '@vueuse/core'
+
+import AgentProgress from '@/widgets/work-item-inspector/components/AgentProgress.vue'
+import AgentSessionUsage from '@/widgets/work-item-inspector/components/AgentSessionUsage.vue'
+import AgentsUsageSummary from '@/widgets/work-item-inspector/components/AgentsUsageSummary.vue'
+import InspectorTreeSessions from '@/widgets/work-item-inspector/components/InspectorTreeSessions.vue'
+import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
+import { agentFacts } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
+import type { TimeWords } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
+import { agentRowGroups, sessionRoster } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
+import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
+import { useSessionUsage } from '@/widgets/work-item-inspector/utils/useSessionUsage.ts'
+import { isEstimated, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
+
+import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
+import { inlineWords, parseRichInline } from '@/shared/lib/richText.ts'
+import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { spanWordsOf } from '@/shared/lib/timeSpan.ts'
+import RichText from '@/shared/ui/RichText.vue'
 /**
  * Who stands on this item: each agent, what it was started for, the step it holds,
  * what the record shows of its time, and how it is known to be here.
@@ -14,31 +36,8 @@
  * The same grouping keeps names and transcript links stable across Agents and Analytics.
  * Only Analytics reads whole sessions. Direct shares and tree shares are separate scopes.
  */
-import { computed, ref, watch } from 'vue'
-import { useI18n } from 'vue-i18n'
-
-import { useIntervalFn, useTimestamp } from '@vueuse/core'
-
-import AgentProgress from '@/widgets/work-item-inspector/components/AgentProgress.vue'
-import AgentSessionLink from '@/widgets/work-item-inspector/components/AgentSessionLink.vue'
-import AgentSessionUsage from '@/widgets/work-item-inspector/components/AgentSessionUsage.vue'
-import AgentsUsageSummary from '@/widgets/work-item-inspector/components/AgentsUsageSummary.vue'
-import InspectorTreeSessions from '@/widgets/work-item-inspector/components/InspectorTreeSessions.vue'
-import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
-import { agentFacts } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
-import type { TimeWords } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
-import { agentRowGroups, sessionRoster } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
-import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
-import { useSessionUsage } from '@/widgets/work-item-inspector/utils/useSessionUsage.ts'
-import { isEstimated, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
-
-import OpenAction from '@/features/session-open/OpenAction.vue'
-import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
-
-import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
-import { useSessionLabel, useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
-import { spanWordsOf } from '@/shared/lib/timeSpan.ts'
-import RichText from '@/shared/ui/RichText.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
+import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
 const props = defineProps<{ agents: readonly WorkItemAgent[]; analytics?: boolean }>()
@@ -99,8 +98,7 @@ function elapsedLabel({ ended, elapsed }: ReturnType<typeof agentFacts>) {
   return t(key, { time: elapsed })
 }
 
-const sessionLabel = useSessionLabel()
-const direct = computed(() => agentRowGroups(props.agents, spent.value?.agents ?? [], sessionLabel))
+const direct = computed(() => agentRowGroups(props.agents, spent.value?.agents ?? []))
 const groups = computed(() =>
   direct.value.map((group) => {
     const roster = sessionRoster(group.rows, props.analytics)
@@ -109,21 +107,18 @@ const groups = computed(() =>
       ...group,
       heading: t(roster.heading),
       shareLabel: props.analytics && spends ? t('workItem.usage.directScope') : undefined,
-      rows: roster.rows.map(({ agent, key, spent: run, childId, shortId }) => {
+      rows: roster.rows.map(({ agent, key, spent: run, childId }) => {
         const name = agent?.label === agent?.agent_type ? '' : agent?.label
         const type = agent?.agent_type ? t('workItem.agents.type', { type: agent.agent_type }) : ''
         const link = agent ? linkWords(agent) : ''
-        const hiddenId = name || type || shortId === childId ? '' : childId
         return {
           key,
           agent,
-          shortId,
           name,
           type,
+          title: name ? inlineWords(parseRichInline(name)) : type,
           link,
-          readLabel: [name || type, shortId, group.shortSession].filter(Boolean).join(', '),
           childId,
-          hint: hiddenId || undefined,
           figures: run ? figures({ ...run }, estimated.value) : [],
           facts: agent ? agentFacts(agent, now.value, words.value) : null,
         }
@@ -178,20 +173,11 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
         class="agent-group-head"
         :class="{ 'session-summary': analytics }"
       >
-        <AgentSessionLink
-          :heading="group.heading"
-          :session="group.session"
+        <span class="agent-group-heading">{{ group.heading }}</span>
+        <SessionLink
+          :session="group.executor?.session ?? group.session"
           :client="group.executor?.family"
-          :short-id="group.shortSession"
-        />
-        <OpenAction
-          v-if="group.executor?.session"
-          :session="group.executor.session"
-          :executor="group.executor"
-          :action="t('open.action.parent')"
-          :transcript="false"
-          :detail="t('open.hint.parent')"
-          activity
+          live
         />
       </div>
       <AgentSessionUsage
@@ -228,52 +214,33 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
             childId,
             facts,
             figures: spentFigures,
-            hint,
             key,
             link,
             name,
-            readLabel,
-            shortId,
+            title,
             type,
           } in group.rows"
           :key="key"
           class="agent"
-          :aria-description="hint"
         >
-          <!-- The name carries the hint, not the row: the row holds links of its own. -->
           <div class="agent-name">
             <span
               v-if="!analytics && childId"
               class="agent-role"
               >{{ t('workItem.usage.role.subagent') }}</span
             >
-            <RichText
-              v-if="name"
+            <SessionLink
+              v-if="childId"
               class="agent-title"
-              :source="name"
-              inline
+              :session="agent?.session_id || group.usageSession"
+              :agent="childId"
+              :client="agent?.executor?.family"
+              :name="title || t('transcript.subagent')"
             />
             <span
-              v-else-if="agent"
-              v-tooltip.detail="hint"
-              class="agent-title"
-              :class="{ 'agent-id': !type }"
-              >{{ type || shortId }}</span
-            >
-            <span
               v-else
-              v-tooltip.detail="hint"
+              v-slash-breaks="title || t('workItem.usage.ownRun')"
               class="agent-title"
-              :class="{ 'agent-id': shortId }"
-              >{{ shortId || t('workItem.usage.ownRun') }}</span
-            >
-            <TranscriptAction
-              v-if="childId"
-              :session="agent?.session_id || group.usageSession"
-              :client="agent?.executor?.family"
-              :agent="childId"
-              :label="readLabel"
-              :session-title="name || type"
             />
           </div>
           <UsageFacts
@@ -356,15 +323,6 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
                 class="agent-fact"
                 >{{ type }}</span
               >
-              <span
-                v-if="name || type"
-                class="agent-fact"
-                ><span
-                  v-tooltip.detail="agent.agent_id"
-                  class="agent-id"
-                  >{{ shortId }}</span
-                ></span
-              >
               <span class="agent-fact">{{ link }}</span>
             </p>
           </template>
@@ -380,9 +338,8 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 .agents {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3) var(--size-column-gutter);
+  gap: var(--space-section-part) var(--size-column-gutter);
   min-width: 0;
-  max-inline-size: 46rem;
 
   > * {
     grid-column: 1 / -1;
@@ -390,13 +347,9 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
   }
 }
 
-/* Separate sessions without interrupting the rows of agents within one session. */
-.agent-group + .agent-group {
-  margin-block-start: var(--space-3);
-
-  &:has(.session-summary) {
-    margin-block-start: var(--space-9);
-  }
+/* A session with its figures is a section of the tab, a section's room from what stands over it. */
+.agent-group:has(.session-summary) {
+  margin-block-start: calc(var(--space-section) - var(--space-section-part));
 }
 
 /* Use one set of column widths through the session, run and totals rows. */
@@ -430,8 +383,13 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
   border-radius: var(--radius-control);
 }
 
+.agent-group-heading {
+  color: var(--color-text);
+  font: var(--font-name);
+}
+
 .agent-share {
-  margin: 0;
+  margin: var(--space-3) 0 0;
   color: var(--color-text-muted);
   font: var(--font-name);
 }
@@ -521,7 +479,6 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 }
 
 .agent-step {
-  max-inline-size: var(--size-reading-line);
   margin: 0;
   color: var(--color-text);
   font: var(--font-detail);
@@ -537,18 +494,5 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
 
 .agent-source {
   color: var(--color-text-tertiary);
-}
-
-.agent-id {
-  font-family: var(--font-family-mono);
-  overflow-wrap: anywhere;
-}
-
-/* Set solid among the facts, so their line's own leading decides its height. At 13px the
-   browser rounds the metadata font's ascent to 12px against the interface font's 13, and with
-   the line's leading the id's box reached a pixel past the facts' and made the line holding
-   it a pixel taller than the line of the times. Its letters keep the facts' baseline. */
-.agent-fact .agent-id {
-  line-height: var(--line-height-flat);
 }
 </style>

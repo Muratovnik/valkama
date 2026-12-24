@@ -11,6 +11,7 @@ import InspectorTreeSessions from '@/widgets/work-item-inspector/components/Insp
 import { fetchSessionUsage } from '@/shared/api/planningUsageApi.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 
 import { PARENT_SESSION, richUsage, sessionUsage } from '../fixtures/usage.ts'
 import { mountSummary } from './usageSummaryHost.ts'
@@ -50,11 +51,11 @@ describe('the parent conversation on Agents', () => {
   it.each([
     ['ru', 'Основной агент'],
     ['en', 'Main agent'],
-  ] as const)('shows a lone main agent with its own session actions in %s', (locale, title) => {
+  ] as const)('shows a lone main agent as its own conversation in %s', (locale, title) => {
     const view = roster([main], locale)
     const parent = view.get('.agent-group-head')
     expect(parent.text()).toContain(title)
-    expect(parent.get('.session-copy').attributes('aria-description')).toBe(PARENT_SESSION)
+    expect(view.getComponent(SessionLink).props('session')).toBe(PARENT_SESSION)
     expect(view.text().split(title)).toHaveLength(2)
     expect(view.find('ul').exists()).toBe(false)
   })
@@ -65,7 +66,7 @@ describe('the parent conversation on Agents', () => {
     const children = view.get('ul').findAll('li')
     expect(children).toHaveLength(1)
     expect(children[0].text()).toContain('Subagent')
-    expect(children[0].text()).toContain('agent000')
+    expect(children[0].getComponent(SessionLink).props('agent')).toBe(child.agent_id)
     const onlyChild = roster([child])
     expect(onlyChild.get('.agent-group-head').text()).toContain('Session')
     expect(onlyChild.text()).not.toContain('Main agent')
@@ -78,9 +79,15 @@ describe('the parent conversation on Agents', () => {
     })
     const parent = view.get('li')
     expect(parent.text()).toContain('Main agent')
-    expect(parent.get('.session-copy').attributes('aria-description')).toBe(PARENT_SESSION)
     expect(parent.findAll('.tree-agent')).toHaveLength(1)
-    expect(parent.get('.tree-agent').text()).toContain('agent000')
+    expect(
+      view
+        .findAllComponents(SessionLink)
+        .map((link) => [link.props('session'), link.props('agent')]),
+    ).toEqual([
+      [PARENT_SESSION, undefined],
+      [PARENT_SESSION, child.agent_id],
+    ])
   })
 })
 
@@ -119,15 +126,17 @@ describe('the first read of a session and its replacements', () => {
     const row = reading()
     await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)
     expect(row.get('.session-progress').attributes('aria-hidden')).toBeUndefined()
-    expect(row.text()).toContain('Loading session usage')
+    expect(row.text()).toContain('Loading')
     await row.setProps({ waiting: false, session: sessionUsage() })
     await vi.advanceTimersByTimeAsync(LOADING_MIN_SHOWN_MS - 1)
     expect(row.find('.session-usage-row').exists()).toBe(false)
-    expect(row.find('.session-timeline').exists()).toBe(false)
+    // The line of its links is kept, and says nothing.
+    expect(row.get('.session-links').attributes('aria-hidden')).toBe('true')
+    expect(row.find('.session-links a').exists()).toBe(false)
     expect(row.get('.session-usage').attributes('aria-busy')).toBe('true')
     await vi.advanceTimersByTimeAsync(1)
     expect(row.find('.session-progress').exists()).toBe(false)
-    expect(row.find('.session-timeline').exists()).toBe(true)
+    expect(row.find('.session-links a').exists()).toBe(true)
     const totals = row.get('.session-usage-row').text()
     await row.setProps({ waiting: true })
     await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)

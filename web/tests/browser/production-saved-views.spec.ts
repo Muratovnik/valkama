@@ -15,7 +15,7 @@ import type { Page } from '@playwright/test'
 
 import { boardSpace } from './boardFixtures.ts'
 import { routeState } from './boardPage.ts'
-import { openSpace as openFilteredSpace } from './filterPage.ts'
+import { expectFilters, openSpace as openFilteredSpace, resetFilters } from './filterPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { attachedSpaceRef, planningReadModel, spaceRef } from './planningFixtures.ts'
 import {
@@ -232,9 +232,9 @@ async function pickByKeys(page: Page, role: 'menuitem' | 'menuitemradio', name: 
   await page.keyboard.press('Enter')
 }
 
-for (const { locale, facet, reset, resetAll } of [
-  { locale: 'ru', facet: 'Метка', reset: 'Сбросить', resetAll: 'Сбросить фильтр' },
-  { locale: 'en', facet: 'Label', reset: 'Reset', resetAll: 'Reset the filter' },
+for (const { locale, facet } of [
+  { locale: 'ru', facet: 'Метка' },
+  { locale: 'en', facet: 'Label' },
 ] as const)
   for (const width of [390, 1280])
     test(`a saved view restores a query and labels beyond the address limits (${locale}, ${width}px)`, async ({
@@ -257,10 +257,7 @@ for (const { locale, facet, reset, resetAll } of [
         await page.getByRole('option', { name: label, exact: true }).click()
       await page.keyboard.press('Escape')
       await field.fill(query)
-      const chips = page
-        .locator('[data-filter-chip]')
-        .getByRole('button', { name: /^(?:Remove from filter|Убрать из фильтра):/u })
-      await expect(chips).toHaveText(labels)
+      await expectFilters(page, labels.length)
       await expect(field).toHaveValue(query)
       await expect.poll(() => routeState(page)).toMatchObject({ query: query.slice(0, 240) })
       await choose(page, locale, 'menuitem', words.save)
@@ -272,22 +269,22 @@ for (const { locale, facet, reset, resetAll } of [
       await expect(field).toHaveValue(query.slice(0, 240))
       await choose(page, locale, 'menuitemradio', 'Portfolio')
       await expect(field).toHaveValue(query)
-      await expect(chips).toHaveText(labels)
-      const resetButton = page.getByRole('button', { name: reset, exact: true })
-      await expect(resetButton).toHaveAccessibleDescription(resetAll)
-      await expect(resetButton).toBeInViewport({ ratio: 1 })
+      await expectFilters(page, labels.length)
+      await expect(resetFilters(page)).toBeInViewport({ ratio: 1 })
       await page.setViewportSize({ width: 844, height: 390 })
-      await expect(resetButton).toBeInViewport({ ratio: 1 })
-      await field.click()
-      await page.keyboard.press('Home')
-      await page.keyboard.press('ArrowLeft')
-      await expect(chips.last()).toBeFocused()
-      await expect(chips.last()).toBeInViewport({ ratio: 1 })
-      await page.keyboard.press('Delete')
-      await expect(chips).toHaveText(labels.slice(0, -1))
-      await resetButton.click()
-      await expect(field).toHaveValue('')
-      await expect(chips).toHaveCount(0)
+      await expect(resetFilters(page)).toBeInViewport({ ratio: 1 })
+      // The labels themselves, as the menu marks them once the text is out of the way.
+      await field.fill('')
+      await field.press('ArrowDown')
+      await page.getByRole('option', { name: facet, exact: true }).click()
+      await expect(page.locator('.option-row[aria-selected="true"]')).toHaveText(labels)
+      await page.keyboard.press('Escape')
+      await field.fill(query)
+      await field.press('Escape')
+      // The cross takes every filter out and leaves the text.
+      await resetFilters(page).click()
+      await expectFilters(page, 0)
+      await expect(field).toHaveValue(query)
     })
 
 test('the keyboard alone saves a view, cancels a save, applies a view and deletes it', async ({

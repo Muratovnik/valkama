@@ -5,15 +5,17 @@ import { planningSpaceEntity, planningWorkItemEntity } from '@/shared/api/platfo
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
+import { namedSession } from '../support/sessionNames.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute, cell, drag, shot } from './boardPage.ts'
 import { conversations, openFirstConversation } from './conversationReading.ts'
 import { installDocuments } from './documentBackend.ts'
 import { box } from './editorPage.ts'
-import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
+import { installLiveStreams, rowName, sessionRow } from './liveWorkPage.ts'
 import { openCard } from './openSessionPage.ts'
 import { blockedWorkItem, identity, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
+import { serveSessionNames } from './sessionNamesRoute.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
@@ -27,6 +29,7 @@ const filter = (page: Page) => page.getByRole('combobox', { name: 'Filter work' 
 async function start(page: Page, previous = 0) {
   await page.setViewportSize({ width: 1440, height: 900 })
   await serveTwoSpaces(page)
+  await serveSessionNames(page, [namedSession(session, { title })])
   const streams = await installLiveStreams(page)
   await page.route('**/api/session-transcript?*', (route) =>
     route.fulfill({
@@ -57,11 +60,10 @@ async function start(page: Page, previous = 0) {
   await streams.live(
     liveFrame([liveSpace(spaceRef.space_key, [], { sessions: [liveSession(session, { title })] })]),
   )
-  await unfoldConversations(page, spaceRef.space_key)
-  return page.locator(`[data-nav-session="${session}"]`)
+  return rowName(sessionRow(page, session), title)
 }
 
-test('a session keeps its distinguishing digits and its close button as the strip narrows', async ({
+test('a conversation keeps its tab and its close button in sight as the strip narrows', async ({
   page,
 }) => {
   const setup = conversations[0]
@@ -69,16 +71,12 @@ test('a session keeps its distinguishing digits and its close button as the stri
   await transcriptFixture(page)
   await openFirstConversation(page, setup)
   const tabs = page.locator('[data-workspace-tabs]')
-  const reader = strip(page).getByRole('tab', { name: /6f1c2a8e…0001/u })
-  const close = tabs.getByRole('button', { name: /6f1c2a8e…0001/u })
-  const ending = reader.getByText('…0001', { exact: true })
+  const reader = strip(page).getByRole('tab', { name: /Review notes/u })
+  const close = tabs.getByRole('button', { name: /Review notes/u })
   for (const width of [390, 320, 360, 340]) {
     await page.setViewportSize({ width, height: 810 })
     await expect(reader).toBeInViewport({ ratio: 0.99 })
     await expect(close).toBeInViewport({ ratio: 0.99 })
-    await expect
-      .poll(() => ending.evaluate((el) => el.scrollWidth - el.clientWidth))
-      .toBeLessThanOrEqual(1)
   }
   await close.click()
   await expect(reader).toHaveCount(0)
@@ -91,23 +89,18 @@ test('spaces, conversation and a filtered board share one resizable workspace', 
   const chat = page.getByText('Which fields should we import?')
   const board = strip(page).getByRole('tab', { name: /MAIN/ })
   const reader = strip(page).getByRole('tab', { name: title })
-  const main = page.locator('[data-nav-space="MAIN"]')
-  const fold = main.getByRole('button', { name: /Conversations in/ })
+  const fold = page.getByRole('button', { name: 'Conversations', exact: true })
   await expect(conversation).toBeVisible()
   await fold.click()
   await expect(conversation).toBeHidden()
   await expect(board).toHaveAttribute('aria-selected', 'true')
   await fold.click()
   await filter(page).fill(workItemRef.reference)
-  const live = page
-    .locator('.nav-row')
-    .filter({ hasText: title })
-    .getByRole('button', { name: /Read transcript/u })
-  await live.click()
+  await conversation.click()
   await expect(chat).toBeVisible()
   await expect(reader).toHaveAttribute('aria-selected', 'true')
+  // Pressed again, it is the tab already open.
   await conversation.click()
-  await live.click()
   await expect(reader).toHaveAttribute('aria-selected', 'true')
   await expect(strip(page).getByRole('tab')).toHaveCount(2)
   await board.click()
@@ -120,7 +113,7 @@ test('spaces, conversation and a filtered board share one resizable workspace', 
   const initial = Number(await edge.getAttribute('aria-valuenow'))
   await edge.press('ArrowRight')
   await expect(edge).toHaveAttribute('aria-valuenow', String(initial + 16))
-  // The board keeps to its own controls: the space is chosen on the page of spaces.
+  // The board keeps to its own controls: the space is chosen in the panel or on the home page.
   await expect(page.locator('[data-scope-choice]')).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'Work', level: 1, exact: true })).toBeHidden()
   await page.screenshot(shot(info, 'board-and-conversation.png'))

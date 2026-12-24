@@ -1,0 +1,53 @@
+/** The words of the home page: its blocks, what each says while it is empty or was not read. */
+export const homeMessages = {
+  en: {
+    home: {
+      waiting: 'Waiting for you',
+      waitingAll: 'Show all {n}',
+      waitingEmpty: 'Nothing waits for your answer',
+      waitingFailed: 'What waits for you could not be read.',
+      waits: { answer: 'Question', accept: 'Result to accept' },
+      tab: {
+        label: 'What to show',
+        all: 'All {n}',
+        answer: 'Questions {n}',
+        accept: 'To accept {n}',
+      },
+      recent: 'Opened recently',
+      recentEmpty: 'Tasks and conversations you open will be here',
+      conversation: 'Conversation',
+      spaces: 'Spaces',
+      spacesEmpty: 'No spaces yet',
+      spacesFailed: 'The spaces could not be read.',
+      events: 'Latest events',
+      eventsEmpty: 'No task has come to an end yet',
+      eventsFailed: 'The events could not be read.',
+      filed: 'New goal',
+    },
+  },
+  ru: {
+    home: {
+      waiting: 'Ждут вас',
+      waitingAll: 'Показать все {n}',
+      waitingEmpty: 'Ничего не ждёт вашего ответа',
+      waitingFailed: 'Не удалось прочитать, что ждёт вас.',
+      waits: { answer: 'Вопрос', accept: 'Приёмка' },
+      tab: {
+        label: 'Что показать',
+        all: 'Все {n}',
+        answer: 'Вопросы {n}',
+        accept: 'Приёмка {n}',
+      },
+      recent: 'Недавно открытые',
+      recentEmpty: 'Здесь будут задачи и беседы, которые вы откроете',
+      conversation: 'Беседа',
+      spaces: 'Пространства',
+      spacesEmpty: 'Пространств пока нет',
+      spacesFailed: 'Не удалось прочитать пространства.',
+      events: 'Последние события',
+      eventsEmpty: 'Законченных задач пока нет',
+      eventsFailed: 'Не удалось прочитать события.',
+      filed: 'Новая цель',
+    },
+  },
+}

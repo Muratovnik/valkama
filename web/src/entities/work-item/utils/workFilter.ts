@@ -131,9 +131,7 @@ const LIST_FACETS: readonly ListFacet[] = [
 const FLAG_FACETS: readonly FlagFacet[] = ['ready', 'held', 'asked', 'triage', 'summarized']
 
 /** A condition that is on or off, with no value: startable, held, asked, awaiting triage, summarized. */
-export const isFlag = (
-  token: WorkFilterToken,
-): token is Extract<WorkFilterToken, { facet: FlagFacet }> =>
+const isFlag = (token: WorkFilterToken): token is Extract<WorkFilterToken, { facet: FlagFacet }> =>
   (FLAG_FACETS as readonly string[]).includes(token.facet)
 
 /**
@@ -341,6 +339,9 @@ export function toggleToken(filter: WorkFilter, token: WorkFilterToken): WorkFil
 export function negateToken(filter: WorkFilter, token: ValueToken): WorkFilter {
   return addToken(filter, { ...token, not: token.not ? undefined : true } as ValueToken)
 }
+
+/** The text alone, every value and condition taken out. */
+export const withoutTokens = ({ text }: WorkFilter): WorkFilter => ({ text })
 
 /** A new filter that reads its labels this way; all is the absence of the field. */
 export function setLabelsMatch(filter: WorkFilter, match: LabelsMatch): WorkFilter {

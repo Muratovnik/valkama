@@ -250,6 +250,13 @@ const breakdownTitle = computed(() =>
         :expanded="expanded"
         @details="expanded = !expanded"
       >
+        <McpUsageNote
+          v-if="usage && recorded?.mcp?.writes"
+          :counts="recorded.mcp"
+          :scope="recorded.scope"
+          :value="recorded.work_item_id"
+          measured
+        />
         <p
           v-if="usage"
           class="work-usage-figures"
@@ -387,9 +394,9 @@ const breakdownTitle = computed(() =>
     {{ t('workItem.usage.noWork') }}
   </p>
   <McpUsageNote
-    v-if="recorded?.mcp?.writes"
+    v-if="!usage && recorded?.mcp?.writes"
     :counts="recorded.mcp"
-    :measured="Boolean(usage)"
+    :measured="false"
     :scope="recorded.scope"
     :value="recorded.work_item_id"
   />
@@ -410,7 +417,7 @@ const breakdownTitle = computed(() =>
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(3, auto);
   grid-column: 1 / -1;
-  gap: var(--space-2) var(--size-column-gutter);
+  gap: var(--space-4) var(--size-column-gutter);
   min-width: 0;
 }
 
@@ -426,7 +433,7 @@ const breakdownTitle = computed(() =>
 .work-usage-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
+  gap: var(--space-section-part);
 }
 
 /* Figures with their words, a row that wraps between them and keeps each amount whole, as the chain's

@@ -379,6 +379,8 @@ export function useInbox(host: {
     starts: reactive(starts),
     startStands,
     tab,
+    /** Every space's questions and sessions, whatever the section is narrowed to. */
+    total: computed(() => everywhere),
     waiting,
   })
 }

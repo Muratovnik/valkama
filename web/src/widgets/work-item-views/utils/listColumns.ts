@@ -12,7 +12,6 @@
  * a fact and its sort into the title's heading, so the row still says it and
  * the list can still be ordered by it.
  */
-import { holderRef } from '@/entities/work-item/utils/facets.ts'
 import { goalPath } from '@/entities/work-item/utils/workTree.ts'
 
 import { PRIORITIES } from '@/shared/api/planningModel.ts'
@@ -21,19 +20,11 @@ import { collatorOf } from '@/shared/lib/collator.ts'
 import type { StandingItem } from '@/shared/lib/standing.ts'
 
 export type SortKey =
-  | 'reference'
-  | 'title'
-  | 'goal'
-  | 'project'
-  | 'state'
-  | 'priority'
-  | 'claim'
-  | 'checklist'
-  | 'updated'
+  'reference' | 'title' | 'goal' | 'project' | 'state' | 'priority' | 'checklist' | 'updated'
 
 /**
  * How much of the table the list's width holds: every column; all but «Goal and
- * stage» and «Project»; all but the five that read as a line under the title; or the
+ * stage» and «Project»; all but the four that read as a line under the title; or the
  * reference and the title.
  */
 export type Fit = 'full' | 'wide' | 'medium' | 'narrow'
@@ -41,7 +32,6 @@ export type Fit = 'full' | 'wide' | 'medium' | 'narrow'
 export interface ListColumn {
   key: SortKey
   label: string
-  numeric?: boolean
 }
 
 export const LIST_COLUMNS: readonly ListColumn[] = [
@@ -52,16 +42,15 @@ export const LIST_COLUMNS: readonly ListColumn[] = [
   { key: 'project', label: 'workItem.list.project' },
   { key: 'state', label: 'workItem.list.state' },
   { key: 'priority', label: 'workItem.list.priority' },
-  { key: 'claim', label: 'workItem.list.claim' },
-  { key: 'checklist', label: 'workItem.list.checklist', numeric: true },
+  { key: 'checklist', label: 'workItem.list.checklist' },
   { key: 'updated', label: 'workItem.list.updated' },
 ]
 
 /**
  * The columns each fit folds under the title. The steps and the date stay
  * columns longest, because they are compared down the list; the goal and stage, the
- * project, the state, the priority and the holder read as well as a line under the
- * title, the state still marked by its dot, and leave a long title its second line.
+ * project, the state and the priority read as well as a line under the title, the state
+ * still marked by its dot, and leave a long title its second line.
  * «Goal and stage» and «Project» give way first: beside every other column in a list
  * 900px wide, «Goal and stage» alone left the title 20 characters and pushed the
  * table past the list's edge.
@@ -69,8 +58,8 @@ export const LIST_COLUMNS: readonly ListColumn[] = [
 const FOLDED: Record<Fit, ReadonlySet<SortKey>> = {
   full: new Set(),
   wide: new Set(['goal', 'project']),
-  medium: new Set(['goal', 'project', 'state', 'priority', 'claim']),
-  narrow: new Set(['goal', 'project', 'state', 'priority', 'claim', 'checklist', 'updated']),
+  medium: new Set(['goal', 'project', 'state', 'priority']),
+  narrow: new Set(['goal', 'project', 'state', 'priority', 'checklist', 'updated']),
 }
 
 export function isFolded(fit: Fit, key: SortKey): boolean {
@@ -82,7 +71,7 @@ export const labelsUnder = (fit: Fit): boolean => fit === 'full' || fit === 'wid
 
 /**
  * Whether the title's heading offers the folded columns' sorts as one choice rather than as a
- * run of buttons after its own: wherever the state, the priority and the holder fold, so the
+ * run of buttons after its own: wherever the state and the priority fold, so the
  * head folds before it wraps. The run of «Goal and stage» and «Project» is short; that of the
  * five took a second line of a list 703px wide in English and a third of one 585px wide in
  * Russian once «Steps» became «Conditions».
@@ -177,7 +166,6 @@ function sortValue(
   if (key === 'project') return projectsValue(item, collator)
   if (key === 'state') return stateName(item).toLocaleLowerCase()
   if (key === 'priority') return urgency.get(item.priority) ?? 0
-  if (key === 'claim') return holderRef(item).toLocaleLowerCase()
   if (key === 'checklist') {
     const { done, total } = stepsOf(item)
     return total ? done / total : -1

@@ -145,7 +145,7 @@ describe('the questions their recommendation answers', () => {
 describe('what one answer of a kind sends', () => {
   const answers: KindAnswer[] = [
     kindAnswer('Do', { decision: 'do' }),
-    kindAnswer('Later…', { decision: 'later' }, { later: { field: 'until' } }),
+    kindAnswer('Later', { decision: 'later' }, { later: { field: 'until' } }),
   ]
   const held: RequestDraft = {
     ...EMPTY_DRAFT,
@@ -169,7 +169,7 @@ describe('the answers of a group of findings', () => {
   const ticks = { field: 'items', initial: ['main-1', 'main-2', 'main-3'], total: 3 }
   const group: KindAnswer[] = [
     kindAnswer('Do', { answer: 'do' }, { ticks }),
-    kindAnswer('Later…', { answer: 'later' }, { ticks, later: { field: 'until' } }),
+    kindAnswer('Later', { answer: 'later' }, { ticks, later: { field: 'until' } }),
     kindAnswer('Don’t do', { answer: 'drop' }, { ticks, cancels: { field: 'cancels' } }),
   ]
   const unticked: RequestDraft = { ...EMPTY_DRAFT, answers: { items: ['main-1', 'main-3'] } }

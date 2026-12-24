@@ -178,6 +178,22 @@ class FeedCategoryTests(HistoryCase):
         }
         self.assertEqual(entries, {event: feed[event] for event in entries})
 
+    def test_the_outcomes_leave_the_ends_of_work_and_the_goals_filed(self) -> None:
+        self.tree.add("G", kind="goal", state="container")
+        self.tree.add("a", state="review")
+        self.event("a", "created", "triage")
+        filed = self.event("G", "created", "container")
+        self.event("a", "transitioned", "ready")
+        looked = self.event("a", "transitioned", "review: ready to look at")
+        # A step whose text is a state's key moves nothing.
+        self.event("a", "checklist_completed", "done")
+        ended = self.event("a", "transitioned", "done")
+        feed = views.activity_feed(self.conn, outcomes=True)
+        self.assertEqual([ended, looked, filed], [entry["event_id"] for entry in feed])
+        self.assertEqual(
+            [ended], [e["event_id"] for e in views.activity_feed(self.conn, 1, outcomes=True)]
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

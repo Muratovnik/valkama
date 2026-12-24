@@ -18,13 +18,15 @@ import { isReview } from '@/features/input-requests/utils/reviewForm.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { plainText } from '@/shared/lib/richText.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import MetaLine from '@/shared/ui/MetaLine.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 type Request = InputRequestEntry['request']
 
 const props = defineProps<{ request: Request }>()
-const { t, d } = useI18n()
+const { t } = useI18n()
+const moment = useMoment()
 const open = ref(false)
 const review = computed(() => isReview(props.request.fields))
 /** The answer in force, as the last side a version is compared with. */
@@ -51,7 +53,7 @@ const versions = computed(() =>
       ...version,
       lines: linesOf(index),
       who: who(version),
-      when: d(new Date(version.answered_at), 'activity'),
+      when: moment(version.answered_at),
     }))
     .reverse(),
 )
@@ -85,8 +87,8 @@ function who({ by_person: person, answered_by: by }: Request['history'][number])
         <MetaLine
           class="request-history-meta"
           :when="version.when"
-          >{{ version.who }}</MetaLine
-        >
+          :who="version.who"
+        />
         <p
           v-for="line in version.lines"
           :key="line.id"

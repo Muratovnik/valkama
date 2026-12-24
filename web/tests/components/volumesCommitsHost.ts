@@ -7,6 +7,7 @@ import PeriodBar from '@/widgets/period-bar/components/PeriodBar.vue'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 
 import { requestUrl } from '../support/request.ts'
+import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
 import { VOLUMES_STORE, volumesAnswer, volumesDouble } from '../support/volumesDouble.ts'
 import { json, mountPage, SPACE } from './volumesPageHost.ts'
 import type { Page, Route } from './volumesPageHost.ts'
@@ -45,13 +46,15 @@ export async function chooseCard(page: Page, hash: string, words: string, refere
   return offered
 }
 
+const SESSION = 'c0ffee00-1111-4222-8333-444455556666'
+
 const commit = (hash: string, subject: string, repository: string | null = 'alpha') => ({
   repository,
   display_name: repository === null ? null : 'Alpha',
   hash,
   subject,
   committed_at: '2026-03-02T10:00:00Z',
-  session: 'c0ffee00-1111-4222-8333-444455556666',
+  session: SESSION,
   agent: null,
   client: 'claude',
   reported_at: '2026-03-02T10:00:05Z',
@@ -124,6 +127,8 @@ export function commitsServer(
   const lists: URLSearchParams[] = []
   const attaches: unknown[] = []
   const route: Route = (url, init) => {
+    if (url.pathname === '/api/planning/sessions')
+      return sessionNamesAnswer([namedSession(SESSION, { title: 'Repair the parser' })])
     if (options.failPeriod && url.pathname === '/api/planning/volumes')
       return json({ error: { code: 'unavailable', message: 'busy' } }, 503)
     if (url.pathname === '/api/planning/commits/unattached') {

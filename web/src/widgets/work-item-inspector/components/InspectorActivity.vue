@@ -26,10 +26,11 @@ import { useStateName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
-import SessionStart from '@/shared/ui/SessionStart.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -144,6 +145,7 @@ const groups = computed(() => {
 })
 const source = ref<ActivityEntry | null>(null)
 const sourceStatus = ref<'loading' | 'ready' | 'missing' | 'readOnly' | 'failed'>('loading')
+const sourceWaits = computed(() => sourceStatus.value === 'loading')
 const sourceHead = ref<HTMLElement | null>(null)
 const retry = ref(0)
 watch(
@@ -198,7 +200,7 @@ function referenceValue(entry: ActivityEntry) {
   return value && value !== entry.detail ? value : ''
 }
 const sourceMessages = {
-  loading: 'requests.hub.changesLoading',
+  loading: '',
   ready: '',
   missing: 'requests.hub.originGone',
   readOnly: 'history.eventReadOnly',
@@ -247,10 +249,9 @@ const sourceMessages = {
         v-if="entry.author"
         class="entry-author"
       >
-        {{ actorName(entry.author) }}
-        <SessionStart
-          v-if="actorSession(entry.author)"
+        <SessionLink
           :session="actorSession(entry.author)"
+          :fallback="actorName(entry.author)"
         />
       </p>
     </li>
@@ -270,18 +271,24 @@ const sourceMessages = {
       >
         {{ t('requests.hub.origin', { id: eventId }) }}
       </h3>
-      <ol
-        v-if="source"
-        class="feed"
+      <WaitPlace
+        form="options"
+        :waiting="sourceWaits"
+        announced
       >
-        <DrawRecord :entry="source" />
-      </ol>
-      <p
-        v-else
-        role="status"
-      >
-        {{ t(sourceMessages[sourceStatus]) }}
-      </p>
+        <ol
+          v-if="source"
+          class="feed"
+        >
+          <DrawRecord :entry="source" />
+        </ol>
+        <p
+          v-else-if="sourceStatus !== 'loading'"
+          role="status"
+        >
+          {{ t(sourceMessages[sourceStatus]) }}
+        </p>
+      </WaitPlace>
       <VButton
         v-if="sourceStatus === 'failed'"
         size="inline"

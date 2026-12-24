@@ -126,7 +126,7 @@
   --color-gray-50: #f2f2f2;
   --color-gray-0: #fff;
 
-  /* The quiet blue that carries selection, focus and links. */
+  /* The quiet blue of work under way. */
   --color-blue-500: #7cacf8;
 
   /* The mark's accent and nothing else's: a saturated teal the interface does
@@ -255,6 +255,15 @@
   --space-9: 36px;
   --space-12: 48px;
   --space-24: 96px;
+
+  /* The rhythm of a text drawn from Markdown, in every place that draws one: between its
+     blocks, before a heading, between a heading and what it heads, and between the items of a
+     list. One step for all of them set a heading as far from its own text as from the text
+     before it, and a long answer read as one grey block. */
+  --space-text-block: var(--space-3);
+  --space-text-heading: var(--space-5);
+  --space-text-headed: var(--space-2);
+  --space-text-item: var(--space-1);
 
   /* Motion, in two durations and one curve.
      The values are Open Props' (MIT, open-props.style), copied rather than
@@ -399,7 +408,10 @@
      green that used to mark ordinary backlog as workable was exactly that.
      `uiSystem.ts` assigns these; nothing else does. A kind is not among them: it
      has its own four below, which say what an item is. */
-  --color-accent: var(--color-blue-500);
+
+  /* What is chosen, focused or a link is the full ink, never a hue: blue is work under way
+     and nothing else, and one blue for all four said none of them. */
+  --color-accent: var(--color-gray-100);
   --color-action-primary: var(--color-gray-100);
 
   /* The primary hovered: the same light fill one step further from the dark
@@ -411,7 +423,10 @@
   --color-success: var(--color-green-500);
   --color-info: var(--color-blue-500);
   --color-warning: var(--color-amber-500);
-  --color-focus-ring: var(--color-blue-500);
+  --color-focus-ring: var(--color-gray-100);
+
+  /* The line under a link in a text: 3:1 to every ground a text stands on. */
+  --color-link-line: var(--color-gray-350);
   --color-text-on-action: var(--color-gray-1000);
 
   /* What a kind's glyph and word are drawn in, and nothing else: never a card, a
@@ -430,6 +445,12 @@
      stands on instead of rising above the resting fill.
      tests/designTokens.test.ts holds the relation. */
   --color-control-surface: var(--color-gray-700);
+
+  /* A field is a well with an edge, where a button and a chip are plates: on one ground and with
+     one fill, a search over a list of chips read as one more chip. The edge holds 3:1 to the
+     well and to the card and the drawer it is cut into (WCAG 1.4.11). */
+  --color-field-surface: var(--color-surface-recess);
+  --color-rule-field: var(--color-gray-450);
   --color-control-disabled-surface: var(--color-gray-800);
 
   /* A label chip's face is a percentage of white, like a rule, because a chip
@@ -562,24 +583,34 @@
   --color-series-apart: var(--color-gray-150);
   --color-series-other: var(--color-gray-350);
 
-  /* The margin a module keeps from the panel edge, and how wide its content
-     column grows before it stops. Five files had written one or the other out
-     longhand and no two agreed: the column existed at 1360, 1120, 1180 and
-     1440, and the gutter as two different clamps. A reader moving between
-     modules saw the text start in a different place each time. */
+  /* The margin a module keeps from the panel edge. */
   --size-page-gutter: clamp(20px, 2.5vw, 32px);
 
   /* The left edge every section and every card starts at, from the edge of the panel it
      stands on. `.module-stage` steps it nearer in a narrow panel, once for all of them. */
   --size-page-inset: var(--space-5);
-  --size-module-column: 1360px;
 
-  /* The longest line of text a person reads: at most 80 characters of the interface's face,
-     whose `0` is wider than its average letter. Counted in the font of the words it holds, so
-     a smaller text gets a narrower line of the same length. A host asks for it by
-     `--rich-line-limit`, which `RichBlocks` gives to its words alone: a table and a code
-     sample keep the width of their column. */
-  --size-reading-line: 64ch;
+  /* How wide what is read grows before it stops: a page of figures and lists; the settings, a
+     name and its value to a row; and a thing read from the top down, a card, a conversation or a
+     question, whose line then holds about 80 characters. In a wider panel the column stands in
+     its middle. The board, the list and the graph take the whole panel. */
+  --size-page-column: 1296px;
+  --size-form-column: 800px;
+  --size-reading-column: 688px;
+
+  /* The room at each side of that column: the page's own edge until the panel outgrows the
+     column, then half of what is left. It is counted from the nearest container, which is the
+     panel or the drawer the page fills, and it is padding rather than a width, so a scroller
+     keeps its scrollbar at the panel's edge. `.module-stage` steps the start nearer with the
+     inset. */
+  --space-page-start: max(var(--size-page-inset), calc((100cqi - var(--size-page-column)) / 2));
+  --space-page-end: max(var(--size-page-gutter), calc((100cqi - var(--size-page-column)) / 2));
+  --space-form-start: max(var(--size-page-inset), calc((100cqi - var(--size-form-column)) / 2));
+  --space-form-end: max(var(--size-page-gutter), calc((100cqi - var(--size-form-column)) / 2));
+  --space-reading-start: max(
+    var(--size-page-inset),
+    calc((100cqi - var(--size-reading-column)) / 2)
+  );
 
   /* How far apart two columns of one record stand. A real `<table>` spends half
      of it inside each cell and a grid spends all of it as the gap, which is why

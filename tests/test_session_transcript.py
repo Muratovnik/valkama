@@ -12,7 +12,14 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import urlencode
 
-from server import http_security, http_surface, session_transcript, sessions, store
+from server import (
+    http_security,
+    http_surface,
+    session_transcript,
+    sessions,
+    store,
+    transcript_window,
+)
 from server.hooks import ingest, normalize
 from server.planning import leases
 from server.transcript_window import MAX_ANCESTORS, WINDOW
@@ -115,15 +122,6 @@ class TranscriptTests(unittest.TestCase):
             self.assertEqual(404, self.request(detail=first, continuation="1")[0])
         self.path.unlink()
         self.assertEqual(404, self.request(detail=first, continuation="1")[0])
-
-    def test_only_a_tab_that_asks_for_it_gets_the_sessions_name(self) -> None:
-        self.path.write_bytes(
-            encoded(message("Hello"), {"type": "ai-title", "aiTitle": "Build the demo"})
-        )
-        page = self.request(continuation="3")[1]
-        self.assertEqual("Build the demo", page["name"]["title"])
-        self.assertIn("name", self.request(continuation="3", after=page["after"])[1])
-        self.assertNotIn("name", self.request(continuation="2")[1])
 
     def test_final_answer_arrives_whole_only_in_a_tab_that_names_it(self) -> None:
         answer = "ответ " * 5000 + "Конец!"
@@ -449,6 +447,147 @@ class TranscriptTests(unittest.TestCase):
         ended = [c["target"]["agent_id"] for c in changed["children"] if c["ended_at"]]
         self.assertEqual(["worker"], ended)
 
+    def test_replies_lead_into_the_journal_and_grow_with_it(self) -> None:
+        def answer(text: str, stop: str = "tool_use") -> dict:
+            row = message(text, role="assistant")
+            row["message"] |= {"content": [{"type": "text", "text": text}], "stop_reason": stop}
+            return row
+
+        def called(size: int) -> dict:
+            row = message("")
+            part = {"type": "tool_result", "tool_use_id": "one", "content": "x" * size}
+            row["message"]["content"] = [part]
+            return row
+
+        self.path.write_bytes(
+            encoded(
+                message("First"),
+                answer("Looking"),
+                answer("Done", "end_turn"),
+                answer("Aside"),
+                *(called(WINDOW // 4) for _ in range(6)),
+                message("Second " + "word " * 100),
+                answer("On it"),
+            )
+        )
+        replies = self.read(replies="1")["replies"]
+        self.assertEqual(["Done", "On it"], [row["answer"] for row in replies])
+        self.assertEqual("First", replies[0]["text"])
+        self.assertTrue(replies[1]["text"].endswith("…"))
+        first, latest = self.read(after=replies[0]["from"]), self.read()
+        self.assertEqual(replies[0]["id"], first["entries"][0]["id"])
+        self.assertTrue(first["has_newer"])
+        self.assertIn(replies[1]["id"], [row["id"] for row in latest["entries"]])
+        with self.path.open("ab") as journal:
+            journal.write(encoded(message("Third")) + b'{"half":')
+        grown = self.read(replies="1")["replies"]
+        self.assertEqual([row["id"] for row in replies], [row["id"] for row in grown[:2]])
+        self.assertEqual("Third", grown[2]["text"])
+        self.path.write_bytes(encoded(message("Another journal")))
+        self.assertEqual(
+            ["Another journal"], [row["text"] for row in self.read(replies="1")["replies"]]
+        )
+        for other in ({"after": "1"}, {"children": "1"}, {"progress": "signal"}):
+            with self.assertRaises(session_transcript.InvalidQueryError):
+                self.read(replies="1", **other)
+
+    def test_a_message_sent_while_a_turn_runs_is_the_persons_reply(self) -> None:
+        def queued(prompt: object, kind: str, **more: object) -> dict:
+            sent = {"type": "queued_command", "prompt": prompt, "origin": {"kind": kind}, **more}
+            return {
+                "sessionId": SID,
+                "type": "attachment",
+                "attachment": sent,
+                "timestamp": "2026-11-01T10:23:51Z",
+            }
+
+        self.path.write_bytes(
+            encoded(
+                queued(
+                    [{"type": "image", "source": {}}, {"type": "text", "text": "Also"}], "human"
+                ),
+                queued("And this", "human"),
+                queued("<task-notification>Finished", "task-notification"),
+                queued("From another agent", "peer", isMeta=True),
+            )
+        )
+        said = [(row["kind"], row["text"]) for row in self.read()["entries"]]
+        self.assertEqual([("user", "Also"), ("user", "And this")], said)
+        self.assertEqual(
+            ["Also", "And this"], [row["text"] for row in self.read(replies="1")["replies"]]
+        )
+
+    def test_a_message_holds_only_what_the_person_wrote(self) -> None:
+        said = {
+            "<browser_instruction># Tools\nUse them</browser_instruction>": None,
+            "<local-command-stdout>Set model</local-command-stdout>": None,
+            "<system-reminder>Note</system-reminder>\nAnd my words": "And my words",
+            '<pasted_content id="1a">\n> Quoted\n</pasted_content>\nWhy?': "> Quoted\n\nWhy?",
+            "<command-name>/model</command-name>\n <command-message>model</command-message>\n"
+            " <command-args>opus</command-args>": "/model opus",
+            "<command-name>/compact</command-name>\n<command-args></command-args>": "/compact",
+            "Keep <b>this</b> as written": "Keep <b>this</b> as written",
+        }
+        self.path.write_bytes(encoded(*map(message, said)))
+        self.assertEqual(
+            [text for text in said.values() if text],
+            [row["text"] for row in self.read()["entries"]],
+        )
+
+    def test_a_call_with_no_description_says_what_it_was_about(self) -> None:
+        folder = "C:\\work\\product"
+        about = [
+            ("Read", {"file_path": f"{folder}\\web\\page.ts", "limit": 5}, "web/page.ts"),
+            ("Write", {"file_path": "/srv/other/notes/plan.md", "content": "x"}, "notes/plan.md"),
+            ("Grep", {"pattern": "say  this", "path": "private"}, "say this"),
+            ("WebFetch", {"url": "https://example.com/a?token=private#b"}, "https://example.com/a"),
+            ("Bash", {"command": "private"}, None),
+            ("mcp__tracker__find", {"query": "private"}, None),
+            ("Read", {"description": "Own words", "file_path": "private"}, "Own words"),
+        ]
+        rows = []
+        for name, arguments, _ in about:
+            call = {"type": "tool_use", "name": name, "input": arguments}
+            row = message("", role="assistant")
+            row["message"]["content"] = [call]
+            rows.append(row | {"cwd": folder})
+        self.path.write_bytes(encoded(*rows))
+        page = self.read()
+        self.assertEqual([words for _, _, words in about], [e.get("text") for e in page["entries"]])
+        self.assertNotIn("private", json.dumps(page))
+
+    def test_an_agents_report_is_the_answer_it_ended_with(self) -> None:
+        row = message("", role="assistant")
+        report = {"message": "**Done**: two files"}
+        row["message"]["content"] = [
+            {"type": "tool_use", "id": "one", "name": "SubagentHandback", "input": report}
+        ]
+        self.path.write_bytes(encoded(message("Do it"), row))
+        entries = self.read()["entries"]
+        self.assertEqual(["user", "tool", "assistant"], [entry["kind"] for entry in entries])
+        self.assertEqual("**Done**: two files", entries[2]["text"])
+
+    def test_an_agent_the_client_ran_for_itself_is_not_listed(self) -> None:
+        self.child_row("worker")
+        for index, (kind, agent) in enumerate(
+            (
+                ("subagent-stop", "suggestion"),
+                ("subagent-start", "nameless"),
+                ("subagent-stop", "nameless"),
+            )
+        ):
+            event = normalize.lifecycle_event(
+                "claude",
+                kind,
+                {"session_id": SID, "transcript_path": str(self.path), "agent_id": agent},
+                event_uid=f"00000000-0000-4000-8000-{index:012d}",
+                occurred_at="2026-11-01T10:12:10.000Z",
+            )
+            assert event is not None
+            self.assertTrue(ingest.record(self.conn, event, delivery="direct"))
+        listed = {c["target"]["agent_id"] for c in self.read(children="1")["children"]}
+        self.assertEqual({"worker", "nameless"}, listed)
+
     def test_progress_requires_a_known_live_child_and_projects_only_tool_names_and_descriptions(
         self,
     ) -> None:
@@ -731,20 +870,26 @@ class TranscriptTests(unittest.TestCase):
                 ),
                 ("damaged", b'{"type" "compacted"' + text.encode() + b"\n", 1),
             ):
-                with self.subTest(name, size=size):
-                    self.codex_journal()
-                    start = self.read(session_id=OTHER)["after"]
-                    self.codex_journal(said("first"), line, said("last"))
-                    want = (["first", "last"], count)
-                    self.assertEqual(want, self.walk("before", self.read(session_id=OTHER)))
-                    self.assertEqual(
-                        want, self.walk("after", self.read(session_id=OTHER, after=start))
-                    )
+                # A record is read whole up to a limit and passed over beyond it.
+                for longest in (transcript_window.LONGEST, WINDOW):
+                    with (
+                        self.subTest(name, size=size, longest=longest),
+                        mock.patch.object(transcript_window, "LONGEST", longest),
+                    ):
+                        self.codex_journal()
+                        start = self.read(session_id=OTHER)["after"]
+                        self.codex_journal(said("first"), line, said("last"))
+                        want = (["first", "last"], count)
+                        self.assertEqual(want, self.walk("before", self.read(session_id=OTHER)))
+                        self.assertEqual(
+                            want, self.walk("after", self.read(session_id=OTHER, after=start))
+                        )
 
     def test_a_beginning_past_the_search_counts_once_whatever_the_record_is(self) -> None:
         line = encoded({"type": "compacted", "payload": "x" * (35 * WINDOW)})
         self.codex_journal(line)
-        self.assertEqual(([], 1), self.walk("before", self.read(session_id=OTHER)))
+        with mock.patch.object(transcript_window, "LONGEST", WINDOW):
+            self.assertEqual(([], 1), self.walk("before", self.read(session_id=OTHER)))
 
     def test_an_unfinished_overlong_line_counts_once_and_then_the_next_record_is_read(self) -> None:
         for kind, count in (("compacted", 0), ("response_item", 1)):
@@ -1175,6 +1320,36 @@ class TranscriptTests(unittest.TestCase):
         # Words as long as the picture are no picture: the record stays skipped.
         self.path.write_bytes(encoded(asked, {**row, "note": "слово " * 50000}))
         self.assertEqual(1, self.read()["skipped"])
+
+    def test_a_record_longer_than_a_window_is_read_when_pictures_make_it_long(self) -> None:
+        def seen(words: str) -> dict:
+            row = message("")
+            picture = {"type": "image", "source": {"type": "base64", "data": "AAAA" * WINDOW}}
+            row["message"]["content"] = [{"type": "text", "text": words}, picture]
+            return row
+
+        said = ["Before", "First picture", "Second picture", "After"]
+        rows = [message(said[0]), seen(said[1]), seen(said[2]), message(said[3])]
+        self.path.write_bytes(encoded(*rows))
+        back: list[dict] = []
+        page = self.read()
+        while True:
+            self.assertEqual(0, page["skipped"])
+            back = [*page["entries"], *back]
+            if not page["before"]:
+                break
+            page = self.read(before=page["before"])
+        self.assertEqual(said, [entry["text"] for entry in back])
+        replies = self.read(replies="1")["replies"]
+        self.assertEqual(said, [reply["text"] for reply in replies])
+        forward, page = [], self.read(after=replies[1]["from"])
+        while True:
+            self.assertEqual(0, page["skipped"])
+            forward += page["entries"]
+            if not page["has_newer"]:
+                break
+            page = self.read(after=page["after"])
+        self.assertEqual(said[1:], [entry["text"] for entry in forward])
 
     def test_codex_image_fits_a_page_even_when_split_across_live_reads(self) -> None:
         path = self.root / f"rollout-2026-11-01T10-10-10-{OTHER}.jsonl"

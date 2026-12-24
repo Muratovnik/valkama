@@ -14,11 +14,12 @@ import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
 import { fetchMcpActivity, unsupportedMcpFilters } from '@/shared/api/analyticsMcpApi.ts'
 import type { McpActivity } from '@/shared/api/analyticsMcpApi.ts'
 import { uiDegraded, uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import RichInlines from '@/shared/ui/RichInlines.vue'
-import SessionStart from '@/shared/ui/SessionStart.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
@@ -29,7 +30,7 @@ const props = defineProps<{
   space?: string | null
 }>()
 const emit = defineEmits<{ 'clear-unsupported': [] }>()
-const { t, n, d } = useI18n()
+const { t, n } = useI18n()
 const words = useSpendingWords()
 const filters = computed(() => ({
   ...props.view.filters,
@@ -116,9 +117,11 @@ const measures = [
   ['partial_sessions', 'partialCount'],
 ] as const
 const isNumeric = (column: string) => column === 'writes' || column === 'tunnel'
-const stamp = (at: string) => d(new Date(at), 'activity')
+const stamp = useMoment()
 type ActivityRow = McpActivity['rows'][number]
 const keyOf = (row: ActivityRow) => JSON.stringify([row.session_id, row.work_item_id])
+/** A conversation this store keeps no record of: the start of its id tells it from another. */
+const strangeSession = (id: string) => `${t('session.plain')} · ${id.slice(0, 8)}`
 const missingTask = (row: ActivityRow) =>
   t(row.work_item_id ? 'mcpActivity.gone' : 'mcpActivity.noItem')
 function measurement(row: ActivityRow) {
@@ -187,6 +190,7 @@ defineExpose({ choices: computed(() => data.value?.choices) })
     </div>
     <PlatformStatePanel
       v-else
+      outline="report"
       :state="state"
       @retry="reload++"
     >
@@ -337,9 +341,10 @@ defineExpose({ choices: computed(() => data.value?.choices) })
                     role="rowheader"
                     :data-label="t('mcpActivity.session')"
                   >
-                    <SessionStart
+                    <SessionLink
                       v-if="row.session_id"
                       :session="row.session_id"
+                      :fallback="strangeSession(row.session_id)"
                     /><template v-else>{{ t('mcpActivity.noSession') }}</template>
                   </th>
                   <td

@@ -1,0 +1,10 @@
+/* A list of the home page: rows on one ground, each reaching the ground's inset. */
+.home-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--space-1);
+  margin: 0;
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+  list-style: none;
+}

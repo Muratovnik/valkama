@@ -24,16 +24,17 @@ import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { graphEdgeLabelMessages } from '@/shared/i18n/graphEdgeLabelMessages.ts'
 import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
 import { graphZoomMessages } from '@/shared/i18n/graphZoomMessages.ts'
+import { homeMessages } from '@/shared/i18n/homeMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
 import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
 import { mcpActivityMessages } from '@/shared/i18n/mcpActivityMessages.ts'
 import { memoryMessages } from '@/shared/i18n/memoryMessages.ts'
-import { memoryProviderMessages } from '@/shared/i18n/memoryProviderMessages.ts'
 import { mentionMessages } from '@/shared/i18n/mentionMessages.ts'
 import { noticeDeliveryMessages } from '@/shared/i18n/noticeDeliveryMessages.ts'
 import { openMessages } from '@/shared/i18n/openMessages.ts'
 import { pastedImageMessages } from '@/shared/i18n/pastedImageMessages.ts'
+import { periodMessages } from '@/shared/i18n/periodMessages.ts'
 /* English copy; tests/i18n.test.ts enforces parity with Russian keys. */
 import { platformMessages } from '@/shared/i18n/platformMessages.ts'
 import { refusalGuardMessages } from '@/shared/i18n/refusalGuardMessages.ts'
@@ -73,7 +74,7 @@ export const en = {
   },
   buildNotice: {
     available: 'A new version is available. This window: {loaded}. Server: {available}.',
-    reload: 'Reload window…',
+    reload: 'Reload window',
     drafts: 'Save your drafts before reloading this window.',
     confirm: 'Drafts saved, reload',
     later: 'Keep working',
@@ -152,11 +153,13 @@ export const en = {
   ...connectionMessages.en,
   workspace: liveWorkMessages.en.workspace,
   liveWork: liveWorkMessages.en.liveWork,
+  home: homeMessages.en.home,
   reviewLines: workItemFactMessages.en.reviewLines,
   commits: workItemFactMessages.en.commits,
   mcpActivity: mcpActivityMessages.en,
   analytics: analyticsMessages.en.analytics,
   decisions: decisionsMessages.en,
+  period: periodMessages.en,
   decisionPoints: decisionPointMessages.en,
   composed: composedTextMessages.en,
   volumes: volumesMessages.en,
@@ -167,14 +170,6 @@ export const en = {
     label: 'Sections',
     compactLabel: 'Sections',
     planning: 'Work',
-    sessions: 'Sessions',
-    improvements: 'Improvements',
-    analytics: 'Analytics',
-    settings: 'Settings',
-    skills: 'Skills',
-    memory: 'Memory',
-    unavailable:
-      'The Valkama module registry is unavailable. Refresh after the local service reconnects.',
   },
   platform: platformMessages.en,
   accessibility: {
@@ -184,7 +179,7 @@ export const en = {
     dismiss: 'Dismiss the notice',
   },
   navigation: {
-    home: 'Go to Spaces',
+    home: 'Go to the home page',
     diagnosticsNew: 'New remarks in diagnostics: {count}',
     resize: 'Navigation width',
   },
@@ -207,9 +202,6 @@ export const en = {
     },
     surfaceFailed:
       'Workspace context refreshed. The report could not be refreshed. Use Refresh on the report to retry.',
-  },
-  composer: {
-    cancel: 'Cancel',
   },
   graph: {
     claimedBy: 'Assigned to',
@@ -244,7 +236,7 @@ export const en = {
       quiet: 'silent for over a day',
     },
     ...graphZoomMessages.en,
-    options: 'Graph options and key',
+    key: 'Marks on the graph',
     chainChip: '{scope} · {reference} · {count}',
     returnView: 'Back to {view}',
     returnFilter: 'Restore filter · {view}',
@@ -574,57 +566,7 @@ export const en = {
       },
     },
   },
-  memoryPage: {
-    providers: memoryProviderMessages.en,
-    search: {
-      heading: 'Search',
-      label: 'Search this project',
-      placeholder: 'A word in the text or the file name',
-      action: 'Search',
-      failed: 'Memory search could not be completed.',
-      noResults: 'Nothing matched',
-      noResultsDetail: 'Substring matching across file names and text, unranked.',
-      truncated: 'More matched than this page shows.',
-    },
-    links: {
-      heading: 'Attached',
-      none: 'Nothing is attached yet',
-      noneDetail: 'A pointer attached to a work item shows up here.',
-      truncated: 'More are attached than this page shows.',
-    },
-  },
   memory: memoryMessages.en,
-  usage: {
-    heading: 'Usage',
-    noAdapter: 'no local source',
-    none: 'Nothing has been run for this item yet.',
-    unknown: '—',
-    unsupported: 'not reported by this source',
-    token: {
-      input: 'Input',
-      cached_read: 'Cache read',
-      cache_write: 'Cache write',
-      output: 'Output',
-      reasoning: 'Reasoning',
-      total: 'Total',
-    },
-    wall: 'Wall time',
-    models: 'Models',
-    seconds: '{seconds}s',
-    minutes: '{minutes} min',
-    coverage: 'Tokens {tokens} · tools {tools}',
-    coverageState: {
-      confirmed: 'complete',
-      partial: 'partial',
-      unknown: 'not observed',
-    },
-    silentSession: 'A {client} session reported nothing: {reason}',
-    tools: 'Tools',
-    noTools: 'No tool call was reported for this attempt.',
-    tool: 'Tool',
-    calls: 'Calls',
-    errors: 'Errors',
-  },
   execution: {
     heading: 'Executions',
     launch: 'Start an attempt',
@@ -652,25 +594,17 @@ export const en = {
       resumed: 'resumed session',
       attached: 'attached session',
     },
-    attach: 'Attach to a work item',
-    attachHint: 'a reference such as MAIN-12',
-    attachConfirm: 'Attach',
-    attachFailed: 'Could not attach the session: {message}',
     launchFailed: 'The launch was refused: {message}',
     stopUnconfirmed:
       'The stop is not confirmed: the launch is still being watched, and you can stop it again.',
     stopRefused: 'The stop was refused: {message}',
     historyStale: 'Could not refresh attempts. Showing the last known history.',
   },
-  scope: {
-    all: 'All work',
-  },
-  work: {
-    active: 'In work',
-  },
   settings: settingsMessages.en.settings,
   session: {
     open: 'Open session',
+    plain: 'Conversation',
+    since: 'since {date}',
   },
   drawer: {
     close: 'Close',
@@ -747,7 +681,6 @@ export const en = {
       incoming: 'To this task',
     },
     chain: workItemChainMessages.en.chain,
-    inspector: 'Work item',
     openedBeside: 'Open in next pane',
     resize: 'Resize the work item',
     sections: 'Work item sections',
@@ -867,8 +800,6 @@ export const en = {
       },
     },
     noClaim: 'Unassigned',
-    moveTo: 'Move to',
-    updated: 'Updated',
     source: 'Source anchor',
     title: 'Title',
     description: 'Description',
@@ -877,12 +808,6 @@ export const en = {
     create: 'New task',
     cancel: 'Cancel',
     checklist: 'Conditions',
-    reviewDescription: 'Task description',
-    reviewQuestions: 'Other questions on this task',
-    reviewPartial: 'Only some questions could be read.',
-    reviewThreads: 'Discussions ({n})',
-    reviewReworded: 'Changed conditions',
-    reviewMoved: 'Moved to {to}: {n}',
     checkEvidence: 'Condition checks',
     checkRuns: 'Recent runs ({n})',
     checkIncomplete: 'Some changes could not be read.',
@@ -898,19 +823,13 @@ export const en = {
     checklistProgress: '{done}/{total} done',
     stepHeldBy: 'in work',
     stepDoneBy: 'completed by',
-    summary: 'Closing summary',
-    summaryIntro: 'What the next agent reads instead of re-deriving this work.',
     summaryDone: 'What was done',
     summaryNext: 'What comes next',
     summaryWhy: 'Why this way',
     summaryFriction: 'Flow friction',
-    summarySave: 'Save summary',
-    summaryUpdate: 'Update summary',
     links: 'Related work',
     noLinks: 'Nothing is linked to this item.',
-    linkKind: 'Relationship',
     linkOther: 'Work item',
-    linkOtherHint: 'a reference such as MAIN-12',
     linkAdd: 'Link',
     unlink: 'Unlink',
     link: {
@@ -945,31 +864,19 @@ export const en = {
     noRefs: 'No evidence has been attached.',
     refAttached: 'attached by {author} · {at}',
     noActivity: 'No activity has been recorded.',
-    note: 'Note',
-    noteHint: 'Outcome, blocker reason, or what comes next.',
     noteSend: 'Add note',
-    reserved: 'Reserved sections',
-    reservedIntro: 'Valkama fixes the section list; these arrive with their own layer.',
     section: {
       execution: 'Execution',
-      usage: 'Usage',
-      tools: 'Tools',
       memory: 'Memory',
-    },
-    sectionOwner: {
-      usage: 'Telemetry layer',
-      tools: 'Telemetry layer',
-      memory: 'Memory layer',
     },
     list: {
       caption: 'Work items in this space, sortable by every column.',
       reference: 'Ref',
-      title: 'Title',
+      title: 'Task',
       goal: 'Goal and stage',
       project: 'Project',
       state: 'State',
       priority: 'Priority',
-      claim: 'Assignee',
       checklist: 'Conditions',
       updated: 'Updated',
       sortBy: 'Sort by',

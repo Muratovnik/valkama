@@ -1,20 +1,26 @@
 <script setup lang="ts">
-import { computed, nextTick, shallowReactive, shallowRef, useTemplateRef, watch } from 'vue'
+/**
+ * The reader of one session's conversation, in a tab. What its head offers is about this
+ * conversation; its agents and what they said open in a pane beside it, or over it
+ * where there is no room beside.
+ */
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import AgentsPane from '@/features/session-open/AgentsPane.vue'
 import OpenAction from '@/features/session-open/OpenAction.vue'
+import { useSessionFacts } from '@/features/session-open/sessionFacts.ts'
+import { branchKey } from '@/features/session-open/transcriptBranches.ts'
+import type { TranscriptBranch } from '@/features/session-open/transcriptBranches.ts'
 import TranscriptConversation from '@/features/session-open/TranscriptConversation.vue'
-import TranscriptInlineFrame from '@/features/session-open/TranscriptInlineFrame.vue'
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
-import { sessionStart } from '@/shared/lib/actor.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
-import { DIALOG_ROOM_BESIDE_DOCUMENT } from '@/shared/lib/shellLayout.ts'
-import DialogFrame from '@/shared/ui/DialogFrame.vue'
-import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
+import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -23,134 +29,120 @@ const props = withDefaults(
   defineProps<{
     target: TranscriptSelection
     active?: boolean
-    inline?: boolean
-    pane?: OverlayPaneNames | null
   }>(),
   {
     active: true,
   },
 )
 const emit = defineEmits<{
-  'close': []
   /** What the session behind `target` goes by, once its journal was read, and when it changes. */
-  'named': [name: string]
-  'pane-close': []
-  'pane-fit': [fit: PaneFit | null]
+  named: [name: string, known: boolean]
 }>()
 const { t } = useI18n()
-const frame = computed(() => (props.inline ? TranscriptInlineFrame : DialogFrame))
-const heading = computed(() => ({ title: t('transcript.title') }))
-const trail = shallowRef([props.target])
-const activePage = (index: number) => index === trail.value.length - 1
-const selected = computed(() => trail.value.at(-1) ?? props.target)
-const context = computed(() => {
-  const { client, session_id, agent_id } = selected.value
-  const label = session_id === props.target.session_id ? props.target.sessionLabel : undefined
-  return [client, props.inline ? session_id : (label ?? sessionStart(session_id)), agent_id]
-    .filter(Boolean)
-    .join(' · ')
-})
-const copyDetail = computed(() => (props.inline ? context.value : undefined))
-const actionLabel = computed(() => (selected.value.agent_id ? t('open.action.parent') : undefined))
+const factsOf = useSessionFacts()
+const { nameOf } = useSessionNames()
+/** The name of the conversation the reader was opened on, for the tab that holds it. */
+const facts = computed(() => factsOf(props.target))
+watch(
+  [() => facts.value.title, () => facts.value.known],
+  ([name, known]) => emit('named', name, known),
+  { immediate: true },
+)
+const actionLabel = computed(() => (props.target.agent_id ? t('open.action.parent') : undefined))
 const family = computed(() => {
-  const { client } = selected.value
+  const { client } = props.target
   return client ? sessionFamilyOf(client) : undefined
 })
-const panel = useTemplateRef<HTMLElement>('panel')
-type Conversation = InstanceType<typeof TranscriptConversation>
-const pages = shallowReactive<Record<number, Conversation | null>>({})
-const path = computed(() =>
-  trail.value.map((at, index) => {
-    if (!index) return (at.agent_id && at.sessionTitle) || t('transcript.history')
-    const name = pages[index - 1]?.labelFor(at)
-    return (
-      name || [t('transcript.subagent'), sessionStart(at.agent_id ?? at.session_id)].join(' · ')
-    )
-  }),
-)
-const jumps = computed(() => (props.active ? (pages[trail.value.length - 1]?.jumps ?? []) : []))
-const triggers: (HTMLElement | null)[] = []
+const main = useTemplateRef('main')
+const pane = useTemplateRef<InstanceType<typeof AgentsPane>>('pane')
+const agentsButton = useTemplateRef<HTMLElement>('agentsButton')
+const jumps = computed(() => (props.active ? (main.value?.jumps ?? []) : []))
+/** A page keeps the conversation it was opened on, so another one is another page. */
+const mainKey = computed(() => branchKey(props.target))
+/** The conversation an agent opened by itself belongs to. */
+const owner = computed(() => (props.target.agent_id ? nameOf(props.target.session_id) : ''))
+
+const agentsOpen = ref(false)
+let trigger: HTMLElement | null = null
+const branches = computed(() => main.value?.branches ?? new Map<string, TranscriptBranch>())
+const running = computed(() => [...branches.value.values()].filter((row) => row.running).length)
+const agentsLabel = computed(() => {
+  const count = branches.value.size
+  return running.value
+    ? t('transcript.agentsRunning', { count, running: running.value })
+    : t('transcript.children', { count })
+})
 watch(
   () => props.target,
-  (target) => {
-    trail.value = [target]
-    triggers.length = 0
+  () => {
+    agentsOpen.value = false
   },
 )
-function same(a: TranscriptTarget, b: TranscriptTarget) {
-  return (
-    a.session_id === b.session_id &&
-    a.agent_id === b.agent_id &&
-    a.via === b.via &&
-    (!a.client || !b.client || a.client === b.client)
-  )
-}
-async function go(target: TranscriptTarget, trigger: HTMLElement) {
-  const prior = trail.value.findIndex((row) => same(target, row))
-  if (prior >= 0) {
-    await back(prior)
+async function toggleAgents() {
+  if (agentsOpen.value) {
+    await closeAgents()
     return
   }
-  triggers.push(trigger)
-  trail.value = [...trail.value, target]
+  trigger = null
+  agentsOpen.value = true
   await nextTick()
-  if (!props.active) return
-  moveFocus(
-    panel.value?.querySelector<HTMLElement>('[data-transcript-active="true"] [role="region"]'),
-  )
+  pane.value?.focusList()
 }
-async function back(index: number) {
-  const trigger = triggers[index]
-  trail.value = trail.value.slice(0, index + 1)
-  triggers.splice(index)
+async function openAgent(target: TranscriptTarget, from: HTMLElement) {
+  trigger = from
+  agentsOpen.value = true
   await nextTick()
-  // A hidden page can reflow. Let focus reveal an offscreen trigger without moving a visible one.
-  if (props.active && trigger?.isConnected) moveFocus(trigger)
+  await pane.value?.open(target)
+}
+async function closeAgents() {
+  agentsOpen.value = false
+  await nextTick()
+  // The line of the journal it was opened from, or the button where there is none.
+  const to = trigger?.isConnected
+    ? trigger
+    : agentsButton.value?.querySelector<HTMLElement>('button')
+  if (props.active) moveFocus(to)
 }
 </script>
 <template>
-  <component
-    :is="frame"
-    :open="true"
-    v-bind="heading"
-    :context="context"
-    :close-label="t('drawer.close')"
-    :pane="pane"
-    :pane-room="DIALOG_ROOM_BESIDE_DOCUMENT"
-    reader
-    single-line-title
-    @pane-close="emit('pane-close')"
-    @pane-fit="(fit: PaneFit | null) => emit('pane-fit', fit)"
-    @close="emit('close')"
+  <section
+    class="workspace-conversation"
+    :aria-label="t('transcript.title')"
   >
-    <template #pane><slot name="pane" /></template>
-    <template
-      v-if="inline && trail.length > 1"
-      #start
-    >
-      <VButton
-        v-tooltip.name="t('transcript.parent')"
-        class="conversation-back"
-        variant="ghost"
-        size="compact"
-        :aria-label="t('transcript.parent')"
-        icon
-        @click="back(trail.length - 2)"
-        ><VIcon
-          name="arrow-left"
-          :size="16"
-      /></VButton>
-    </template>
-    <template #actions>
+    <div class="conversation-tools reach-compact-row">
       <slot name="reader-actions" />
-      <slot
-        v-if="trail.length === 1"
-        name="actions"
-      />
+      <slot name="actions" />
+      <span
+        v-if="branches.size"
+        ref="agentsButton"
+        class="agents-button"
+      >
+        <VButton
+          v-tooltip.name="agentsLabel"
+          variant="text"
+          size="compact"
+          :aria-label="agentsLabel"
+          :aria-expanded="agentsOpen"
+          data-conversation-agents
+          @click="toggleAgents"
+        >
+          <SessionSign
+            v-if="running"
+            sign="working"
+            :size="16"
+          />
+          <VIcon
+            v-else
+            name="agent"
+            :size="16"
+          />
+          {{ branches.size }}
+        </VButton>
+      </span>
       <SessionCopy
         size="compact"
-        :session="selected.session_id"
-        :detail="copyDetail"
+        :session="target.session_id"
+        :agent="target.agent_id"
       />
       <VMenu
         v-if="jumps.length"
@@ -161,124 +153,138 @@ async function back(index: number) {
       />
       <OpenAction
         size="compact"
-        variant="ghost"
         :action="actionLabel"
-        :session="selected.session_id"
+        :session="target.session_id"
         :family="family"
-        :transcript="false"
-        destination
-      />
-    </template>
-    <div
-      ref="panel"
-      class="transcript-pages"
-      :class="{ 'dialog-pages': !inline }"
-    >
-      <nav
-        v-if="path.length > 1 || (target.agent_id && target.sessionTitle)"
-        class="transcript-path"
-        :aria-label="t('transcript.branchPath')"
-      >
-        <template
-          v-for="(label, index) in path"
-          :key="index"
-        >
-          <VIcon
-            v-if="index"
-            name="chevron-right"
-            :size="16"
-          />
-          <span
-            v-if="activePage(index)"
-            v-tooltip.clipped="label"
-            class="current-branch one-line"
-            aria-current="page"
-            >{{ label }}</span
-          >
-          <VButton
-            v-else
-            size="compact"
-            variant="text"
-            class="parent-branch"
-            @click="back(index)"
-            ><span
-              v-tooltip.clipped="label"
-              class="one-line"
-              >{{ label }}</span
-            ></VButton
-          >
-        </template>
-      </nav>
-      <TranscriptConversation
-        v-for="(at, index) in trail"
-        v-show="activePage(index)"
-        :ref="(page) => (pages[index] = page as Conversation | null)"
-        :key="index"
-        class="transcript-page"
-        :data-transcript-active="activePage(index)"
-        :target="at"
-        :active="active && activePage(index)"
-        @child="go"
-        @named="(name) => !index && emit('named', name)"
+        icon
       />
     </div>
-    <template
-      v-if="!inline && trail.length > 1"
-      #footer
-    >
-      <VButton
-        variant="text"
-        size="compact"
-        @click="back(trail.length - 2)"
-        >{{ t('transcript.parent') }}</VButton
+    <div class="transcript-pages">
+      <div
+        class="transcript-split"
+        :class="{ 'with-agents': agentsOpen }"
       >
-    </template>
-  </component>
+        <div class="transcript-main">
+          <p
+            v-if="owner"
+            v-tooltip.clipped="owner"
+            class="transcript-owner one-line"
+          >
+            {{ owner }}
+          </p>
+          <TranscriptConversation
+            :key="mainKey"
+            ref="main"
+            class="transcript-page"
+            :target="target"
+            :active="active"
+            @child="openAgent"
+          />
+        </div>
+        <AgentsPane
+          v-if="agentsOpen"
+          ref="pane"
+          class="transcript-agents"
+          :active="active"
+          :live="main?.active ?? false"
+          :branches="branches"
+          @close="closeAgents"
+        />
+      </div>
+    </div>
+  </section>
 </template>
+
 <style scoped>
-.conversation-back {
-  margin-inline-end: auto;
+.workspace-conversation {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  container-type: inline-size;
+}
+
+.conversation-tools {
+  --size-control-height: var(--size-control-target);
+
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: var(--size-control-target);
+  padding-inline: var(--space-dialog-inset);
+}
+
+.agents-button {
+  display: contents;
 }
 
 .transcript-pages {
-  --space-transcript-inset: max(var(--space-3), 50cqi - 26rem);
+  --space-owner-inset: max(var(--size-page-inset), calc((100cqi - var(--size-reading-column)) / 2));
 
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+}
+
+.transcript-split {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+  block-size: 100%;
+}
+
+.transcript-main {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
-  container-type: inline-size;
 }
 
 .transcript-page {
   grid-row: 2;
 }
 
-.transcript-path {
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-  min-width: 0;
-  padding-inline: var(--space-transcript-inset);
+.transcript-owner {
+  padding-inline: var(--space-owner-inset);
+  margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
-  overflow: auto;
 }
 
-.parent-branch {
-  flex: 0 0 auto;
-  max-width: 30ch;
+/* With no room beside it, the pane covers the conversation, which keeps its place under it and
+   leaves the way of Tab and of a screen reader. */
+.with-agents {
+  & > .transcript-main {
+    visibility: hidden;
+  }
+
+  & > .transcript-agents {
+    position: absolute;
+    inset: 0;
+    border: 0;
+  }
 }
 
-.current-branch {
-  flex: 0 0 auto;
-  max-width: 36ch;
-  color: var(--color-text);
-  font: var(--font-name);
-}
+@container (width >= 1040px) {
+  .with-agents {
+    grid-template-columns: minmax(0, 1fr) clamp(24rem, 36cqi, var(--size-reading-column));
 
-.dialog-pages {
-  margin: calc(-1 * var(--space-dialog-inset));
+    & > .transcript-main {
+      visibility: visible;
+    }
+
+    & > .transcript-agents {
+      position: static;
+      border-inline-start: 1px solid var(--color-rule);
+    }
+  }
 }
 </style>
+
+<style scoped src="@/shared/ui/reach.css"></style>

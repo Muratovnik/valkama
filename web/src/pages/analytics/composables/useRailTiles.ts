@@ -34,6 +34,7 @@ import { OVERVIEW, TOKEN_KINDS_SECTION } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsSection, AnalyticsView, Measure } from '@/shared/api/analyticsAddress.ts'
 import type { Usage, UsageDimension } from '@/shared/api/analyticsApi.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
+import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import type { SharePart } from '@/shared/ui/MiniShareBar.vue'
 import type { TrendPoint } from '@/shared/ui/MiniTrend.vue'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
@@ -83,6 +84,9 @@ export const standing = (state: RailTileModel['state'], lead: string): RailTileM
 /** A first read's tile: no words of its own, the wait is said by the tile once it has lasted. */
 export const reading = () => standing('loading', '')
 
+/** The dimensions whose values go by the names the owner gave them, read apart. */
+const NAMED_BY_OWNER: ReadonlySet<UsageDimension> = new Set(['account', 'seat'])
+
 export function useRailTiles(options: {
   /** The page's colour keys, which a tile's shares are drawn in and its reads give rows to. */
   places: ColourPlaces
@@ -98,6 +102,7 @@ export function useRailTiles(options: {
   view: () => AnalyticsView
 }) {
   const { t } = useI18n()
+  const accountNames = useAccountNamesStore()
   const kindWords = useKindWords()
   const rail = useRailReads(options)
   const words = useSpendingWords(() => {
@@ -149,6 +154,8 @@ export function useRailTiles(options: {
 
   function dimensionTile(dimension: UsageDimension, read: RailRead | undefined, measure: Measure) {
     if (!read || read.status === 'loading') return reading()
+    // Named once: by the start of its id until the names came, a tile changed its words in sight.
+    if (NAMED_BY_OWNER.has(dimension) && accountNames.state === 'loading') return reading()
     if (read.status === 'failed') return failed()
     if (read.status === 'unasked') return noData()
     const figures = dimensionFigures(read.usage.rows, dimension, measure)

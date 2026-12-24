@@ -118,7 +118,7 @@ describe('InspectorMemory source identity', () => {
     const answer = deferred<MemorySearch>()
     vi.mocked(searchMemory).mockReturnValueOnce(answer.promise)
     await form.trigger('submit')
-    expect(wrapper.get('.memory-searching[role="status"]').text()).toContain('Searching')
+    expect(wrapper.find('.wait-block [role="status"]').exists()).toBe(true)
     expect(wrapper.find('.memory-result').exists()).toBe(false)
     answer.resolve({ ...memorySearch, results: [] } as MemorySearch)
     await flushPromises()

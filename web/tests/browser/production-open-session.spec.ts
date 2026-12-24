@@ -22,60 +22,50 @@ import {
   IN_DESKTOP,
   IN_TERMINAL,
   IN_VSCODE,
-  markNames,
+  LOST,
   openPlanFor,
   UNLINKED_SESSION,
 } from './openSessionFixtures.ts'
-import { openCard, openedLinks } from './openSessionPage.ts'
+import {
+  cardOf,
+  keysToOpening,
+  nameIn,
+  openCard,
+  openedLinks,
+  restOn,
+  tabTo,
+} from './openSessionPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { globalScope } from './planningFixtures.ts'
-import { separatorRoom } from './separators.ts'
 import { test } from './test.ts'
 
 const DESKTOP_LINK = 'claude://code/continue?session=local_1'
 
-/** Tab until the control has focus, as a reader does, failing if the pass runs out. */
-async function tabTo(page: Page, control: Locator, limit = 60) {
-  for (let presses = 0; presses < limit; presses += 1) {
-    await page.keyboard.press('Tab')
-    if (await control.evaluate((node) => node === document.activeElement)) return presses + 1
-  }
-  throw new Error('the control was not reached from the keyboard')
-}
-
-test('the keyboard reaches the holder, the steps and the agents, in reading order', async ({
+test('the keyboard goes from a name through its card and on, in reading order', async ({
   page,
 }) => {
   await openCard(page)
-  const head = page.locator('.drawer .card-holder button.open-action')
-  await tabTo(page, head)
-  const step = page.locator('.step-holder button.open-action').first()
-  await tabTo(page, step)
+  await tabTo(page, nameIn(page.locator('.drawer .card-holder')))
+  await tabTo(page, nameIn(page.locator('.step-holder')))
   // The agents stand on their own tab, and the keyboard goes on from it into the panel.
   await page.locator('.drawer .inspector-tabs').getByRole('tab', { name: 'Agents 3' }).click()
-  const agents = page.locator('.drawer .agents button.open-action')
-  await expect(agents).toHaveCount(2)
-  // Read the session in place before opening it in its own application.
-  const first = page.locator('.drawer .agents .agent-group-head').first()
-  const id = first.locator('button.agent-group-id')
-  await expect(id).toHaveAccessibleName(/Read transcript for/)
-  const copy = first.getByRole('button', { name: 'Copy session ID', exact: true })
-  await tabTo(page, id)
+  const heads = page.locator('.drawer .agents .agent-group-head')
+  await expect(heads).toHaveCount(3)
+  const parent = heads.first()
+  const opening = await keysToOpening(parent, IN_VSCODE)
+  // The card stands apart from the page, and the way out of it is on from the name.
   await page.keyboard.press('Tab')
-  await expect(copy).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(agents.first()).toBeFocused()
-  // The id opens its transcript. The copy button is the only stop between the two ways to open it.
+  const child = nameIn(page.locator('.drawer .agents .agent-name'))
+  await expect(child).toBeFocused()
   await page.keyboard.press('Shift+Tab')
-  await expect(copy).toBeFocused()
+  await expect(nameIn(parent)).toBeFocused()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  await expect(opening).toBeFocused()
   await page.keyboard.press('Shift+Tab')
-  await expect(id).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(copy).toBeFocused()
-  await page.keyboard.press('Tab')
-  await expect(agents.first()).toBeFocused()
-  await tabTo(page, agents.nth(1))
-  await expect(agents.nth(1)).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await expect(nameIn(parent)).toBeFocused()
+  await tabTo(page, nameIn(heads.nth(1)))
 })
 
 test('a session with one action opens on Enter or Space, and the result is said', async ({
@@ -83,12 +73,14 @@ test('a session with one action opens on Enter or Space, and the result is said'
 }) => {
   await openCard(page)
   await page.locator('.drawer .inspector-tabs').getByRole('tab', { name: 'Agents 3' }).click()
-  const desktop = page.locator('.drawer .agents button.open-action').nth(1)
-  await desktop.focus()
+  const desktop = page.locator('.drawer .agents .agent-group-head').nth(1)
+  const opening = await keysToOpening(desktop, IN_DESKTOP)
   await page.keyboard.press('Enter')
   await expect.poll(() => openedLinks(page)).toEqual([DESKTOP_LINK])
-  await expect(page.getByRole('status').getByText(/opened in Claude Desktop$/)).toBeVisible()
-  await expect(desktop).toBeFocused()
+  await expect(
+    page.getByRole('status').getByText('Session First draft opened in Claude Desktop'),
+  ).toBeVisible()
+  await expect(opening).toBeFocused()
 
   await page.keyboard.press('Space')
   await expect.poll(() => openedLinks(page)).toEqual([DESKTOP_LINK, DESKTOP_LINK])
@@ -98,7 +90,9 @@ test('two steps stand in order, the second after the first, and focus goes with 
   page,
 }) => {
   await openCard(page)
-  await page.locator('.drawer .card-holder button.open-action').click()
+  const holder = page.locator('.drawer .card-holder')
+  await keysToOpening(holder, IN_VSCODE)
+  await page.keyboard.press('Enter')
   const panel = page.getByRole('dialog', { name: 'Open session' })
   const first = panel.getByRole('button', { name: 'Open the project window in VS Code' })
   const second = panel.getByRole('button', { name: 'Open the session in VS Code' })
@@ -117,7 +111,8 @@ test('two steps stand in order, the second after the first, and focus goes with 
     .poll(() => openedLinks(page))
     .toEqual([FOLDER_LINK, `vscode://anthropic.claude-code/open?session=${IN_VSCODE}`])
   await expect(page.getByRole('status').filter({ hasText: /opened in VS Code$/ })).toHaveCount(1)
-  await expect(page.locator('.drawer .card-holder button.open-action')).toBeFocused()
+  // The button went with its card, so focus is back on the name that brought the card up.
+  await expect(nameIn(holder)).toBeFocused()
 })
 
 for (const [always, editor, scheme] of [
@@ -134,9 +129,8 @@ for (const [always, editor, scheme] of [
       const row = page
         .getByRole('listitem')
         .filter({ has: page.getByRole('checkbox', { name: label, exact: true }) })
-      const open = row.getByRole('button', { name: /^(?:(?:Open session|Session) )?claude,/u })
-      await expect(open).toHaveAttribute('aria-description', new RegExp(id, 'u'))
-      await open.click()
+      const card = await restOn(row, id)
+      await card.locator('button.open-action').click()
       const panel = page.getByRole('dialog', {
         name: /^(Open session|The session is running|Session status unknown)$/u,
       })
@@ -156,15 +150,13 @@ for (const [always, editor, scheme] of [
   })
 }
 
-test('Escape closes the panel of a running session and gives focus back to its button', async ({
+test('Escape closes the panel of a running session and gives focus back to its name', async ({
   page,
 }) => {
   await openCard(page)
-  const button = page
-    .locator('.step-holder')
-    .getByRole('button', { name: /running in a terminal/u })
-    .first()
-  await tabTo(page, button)
+  const row = page.locator('.step-holder').filter({ hasText: 'Terminal run' })
+  const opening = await keysToOpening(row, IN_TERMINAL)
+  await expect(opening).toHaveText('Show what can be done')
   await page.keyboard.press('Enter')
   const panel = page.getByRole('dialog', { name: 'The session is running' })
   await expect(panel).toContainText('a second copy would write to the same session')
@@ -179,57 +171,44 @@ test('Escape closes the panel of a running session and gives focus back to its b
   }
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
-  await expect(button).toBeFocused()
+  await expect(nameIn(row)).toBeFocused()
   // The card it stood over is still there, and nothing ran.
   await expect(page.locator('.drawer .card-holder')).toBeVisible()
   expect(await openedLinks(page)).toEqual([])
 })
 
-test('a reason with nothing to press is reachable from the keyboard', async ({ page }) => {
+test('the card of a session its client lost says so, whole and with nothing to press', async ({
+  page,
+}) => {
   await openCard(page)
-  const why = page.locator('.step-holder .open-action-why').first()
-  await tabTo(page, why)
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('tooltip')).toContainText('The client no longer has this session.')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('tooltip')).toBeHidden()
-  await expect(why).toBeFocused()
+  const row = page.locator('.step-holder').filter({ hasText: 'Lost work' })
+  await tabTo(page, nameIn(row))
+  const card = cardOf(page, LOST)
+  await expect(card.locator('.open-action-still')).toHaveText(
+    /^The client no longer has this session\. /u,
+  )
+  await expect(card.locator('.open-action, .info-tip-trigger')).toHaveCount(0)
 })
 
-test('with "always open in" on, the head says where and that the setting chose it', async ({
+test('with "always open in" on, the card says where and that the setting chose it', async ({
   page,
 }) => {
   await openCard(page, { always: 'cursor' })
-  const head = page.locator('.drawer .card-holder-value button.open-action')
-  await expect
-    .poll(() => markNames(head))
-    .toEqual(['Claude Code', 'Session open · current activity unknown', 'by your setting'])
-  await expect(head).toHaveAttribute('aria-label', /in Cursor — by your setting/u)
+  const card = await restOn(page.locator('.drawer .card-holder'), IN_VSCODE)
+  const opening = card.locator('button.open-action')
+  await expect(opening).toHaveText('Open in Cursor')
+  await expect(opening).toHaveAccessibleDescription(/by your setting/u)
 })
 
 test('on finished work whoever last held it is the way back to the session', async ({ page }) => {
   await openCard(page, { closed: true })
   const past = page.locator('.drawer .card-holder')
   await expect(past).toContainText('Previously responsible')
-  await expect(past.locator('button.open-action')).toHaveAccessibleName(
-    new RegExp(`${IN_DESKTOP.slice(0, 8)}…${IN_DESKTOP.slice(-4)}`, 'u'),
-  )
+  await expect(nameIn(past)).toHaveText('First draft')
+  const card = await restOn(past, IN_DESKTOP)
+  await card.locator('button.open-action').click()
+  await expect.poll(() => openedLinks(page)).toEqual([DESKTOP_LINK])
 })
-
-for (const locale of ['en', 'ru'] as const)
-  test(`a holder stands as far from its separator as the words before it, in ${locale}`, async ({
-    page,
-  }) => {
-    await openCard(page, { locale })
-    const holders = page.locator('.drawer .step-holder')
-    await expect(holders).toHaveCount(8)
-    for (const line of await holders.all()) {
-      const room = await separatorRoom(line)
-      // «завершил ·» stood 3.6px from its dot and the holder 12px after it.
-      expect(room?.separator).toBe('·')
-      expect(Math.abs((room?.before ?? 0) - (room?.after ?? 99))).toBeLessThanOrEqual(0.5)
-    }
-  })
 
 /** Where the words of a target stand, which a button's inset does not move. */
 const wordsOf = (target: Locator) =>
@@ -247,7 +226,7 @@ for (const locale of ['en', 'ru'] as const)
     await openCard(page, { closed: true, locale })
     // The drawer has stopped sliding in, so the two readings below share one place.
     await expect(page.locator('.drawer')).toHaveCSS('transform', 'none')
-    const name = await wordsOf(page.locator('.drawer .card-holder-value .open-action-name'))
+    const name = await wordsOf(nameIn(page.locator('.drawer .card-holder-value')))
     const state = await page.locator('.drawer .card-facts .card-row-value').boundingBox()
     expect(name.left).toBeCloseTo(state?.x ?? 0, 0)
   })
@@ -257,11 +236,17 @@ test('the card with its holders passes the accessibility rules, panel open or no
 }) => {
   await openCard(page)
   const rules = ['color-contrast', 'button-name', 'aria-allowed-attr']
-  const closed = await new AxeBuilder({ page }).include('.drawer').withRules(rules).analyze()
-  expect(closed.violations).toEqual([])
-  await page.locator('.drawer .card-holder button.open-action').click()
-  await expect(page.locator('.open-panel')).toBeVisible()
+  const card = await restOn(page.locator('.drawer .card-holder'), IN_VSCODE)
   // Contrast is read off what stands, and a fade is on its way there.
+  await settled(page)
+  const closed = await new AxeBuilder({ page })
+    .include('.drawer')
+    .include('.reference-preview')
+    .withRules(rules)
+    .analyze()
+  expect(closed.violations).toEqual([])
+  await card.locator('button.open-action').click()
+  await expect(page.locator('.open-panel')).toBeVisible()
   await settled(page)
   const open = await new AxeBuilder({ page }).include('.open-panel').withRules(rules).analyze()
   expect(open.violations).toEqual([])
@@ -274,19 +259,25 @@ for (const { locale, panel } of conversations)
       await expectNoSilentClipping(page, `card at ${width}px in ${locale}`)
       await page.screenshot(shot(info, `card-${locale}-${width}.png`))
 
-      await page.locator('.drawer .card-holder button.open-action').click()
+      const holder = await restOn(page.locator('.drawer .card-holder'), IN_VSCODE)
+      await expectNoSilentClipping(page, `session card at ${width}px in ${locale}`)
+      await page.screenshot(shot(info, `session-card-${locale}-${width}.png`))
+      await holder.locator('button.open-action').click()
       await expect(page.locator('.open-panel')).toBeVisible()
       await settled(page)
       await page.screenshot(shot(info, `panel-${locale}-${width}.png`))
       await page.keyboard.press('Escape')
 
-      await page.locator('.step-holder button.open-action').nth(1).click()
+      const steps = page.locator('.step-holder')
+      const running = await restOn(steps.filter({ hasText: 'Terminal run' }), IN_TERMINAL)
+      await running.locator('button.open-action').click()
       await expect(page.locator('.open-panel-why').first()).toBeVisible()
       await settled(page)
       await page.screenshot(shot(info, `running-${locale}-${width}.png`))
       await page.keyboard.press('Escape')
 
-      await page.locator(`.step-holder button.open-action[aria-description*="${CRASHED}"]`).click()
+      const silent = await restOn(steps.filter({ hasText: 'Long silence' }), CRASHED)
+      await silent.locator('button.open-action').click()
       await expect(page.locator('.open-panel-offer')).toBeVisible()
       await expectNoSilentClipping(page, `silent panel at ${width}px in ${locale}`)
       await settled(page)
@@ -295,21 +286,21 @@ for (const { locale, panel } of conversations)
 
       const drawer = page.locator('.drawer')
       await drawer.getByRole('tab', { name: /^(Execution|Исполнение)$/u }).click()
-      await expect(page.locator('.drawer .attempt-sessions button.open-action')).toBeVisible()
+      await expect(page.locator('.drawer .attempt-sessions .session-link')).toBeVisible()
       await expectNoSilentClipping(page, `attempts at ${width}px in ${locale}`)
       await page.screenshot(shot(info, `attempts-${locale}-${width}.png`))
       await drawer.getByRole('tab', { name: /^(Relations|Связи)$/u }).click()
-      await expect(page.locator('.drawer .ref-session button.open-action')).toBeVisible()
+      await expect(page.locator('.drawer .ref-value.session-link')).toBeVisible()
       await expectNoSilentClipping(page, `links at ${width}px in ${locale}`)
       await page.screenshot(shot(info, `links-${locale}-${width}.png`))
     })
 
     test(`"always open in" reads whole at ${width}px in ${locale}`, async ({ page }, info) => {
       await openCard(page, { always: 'vscode-insiders', locale, width })
-      const head = page.locator('.drawer .card-holder-value button.open-action')
-      await expect
-        .poll(() => markNames(head))
-        .toContain(locale === 'en' ? 'by your setting' : 'по настройке')
+      const card = await restOn(page.locator('.drawer .card-holder'), IN_VSCODE)
+      await expect(card.locator('button.open-action')).toHaveText(
+        locale === 'en' ? 'Open in VS Code Insiders' : 'Открыть в VS Code Insiders',
+      )
       await expectNoSilentClipping(page, `always at ${width}px in ${locale}`)
       await page.screenshot(shot(info, `always-${locale}-${width}.png`))
     })
@@ -351,17 +342,20 @@ for (const colorScheme of ['dark', 'light'] as const)
       await page.emulateMedia({ colorScheme, forcedColors: 'active' })
       await openCard(page, { width })
       await page.screenshot(shot(info, `forced-${colorScheme}-${width}.png`))
-      for (const control of [
-        page.locator('.drawer .card-holder button.open-action'),
-        page.locator('.step-holder .open-action-still').first(),
-      ])
+      const steps = page.locator('.step-holder')
+      const holder = page.locator('.drawer .card-holder')
+      for (const control of [nameIn(holder), nameIn(steps.filter({ hasText: 'Lost work' }))])
         expect(await paintedPixels(page, control)).toBeGreaterThan(40)
-      await page.locator('.drawer .card-holder button.open-action').click()
+      const card = await restOn(holder, IN_VSCODE)
+      const opening = card.locator('button.open-action')
+      expect(await paintedPixels(page, opening)).toBeGreaterThan(40)
+      await opening.click()
       await expect(page.locator('.open-panel')).toBeVisible()
       await settled(page)
       await page.screenshot(shot(info, `forced-panel-${colorScheme}-${width}.png`))
       await page.keyboard.press('Escape')
-      await page.locator(`.step-holder button.open-action[aria-description*="${CRASHED}"]`).click()
+      const silent = await restOn(steps.filter({ hasText: 'Long silence' }), CRASHED)
+      await silent.locator('button.open-action').click()
       const resume = page.locator('.open-panel-resume')
       await expect(resume).toBeVisible()
       await settled(page)

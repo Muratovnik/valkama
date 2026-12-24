@@ -1,9 +1,9 @@
 /**
  * The triage reminder in «Needs my answer», at the widths its layout changes at and at
  * a phone's in both languages: one per space the read says is due, under «Findings»,
- * each whole inside the section and starting at the questions' left edge, with how many of the
- * stack's cards wait unmarked and how long the oldest has waited. Its «Show findings», pressed
- * over «All spaces», opens the board of the line's own space filtered by «Awaiting triage»: the cards the line counts, and no other.
+ * each whole inside the section and starting at the left edge of the questions' list, with how many of the
+ * stack's cards wait unmarked and how long the oldest has waited. The whole line is one link, which
+ * over «All spaces» opens the board of the line's own space filtered by «Awaiting triage»: the cards the line counts, and no other.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -14,7 +14,7 @@ import { requestList } from '../support/inputRequests.ts'
 import { volumesAnswer } from '../support/volumesDouble.ts'
 import { installBackend } from './backend.ts'
 import { boardSpace } from './boardFixtures.ts'
-import { addressState, chips, serveSpace, shownTiles } from './filterPage.ts'
+import { addressState, expectFilters, openPanel, serveSpace, shownTiles } from './filterPage.ts'
 import { firstOnShow, inboxTab, requestsRow, requestsSection } from './inboxPage.ts'
 import { globalScope, spaceRef, spaceScope } from './planningFixtures.ts'
 import { installQuestions } from './questionBackend.ts'
@@ -41,24 +41,22 @@ const DUE = [
 ]
 const WORDS = {
   en: [
-    `Main · 120 awaiting triage, the oldest for 3${NBSP}d${NBSP}4${NBSP}h`,
-    `Alpha · 1 awaiting triage for 2${NBSP}h${NBSP}5${NBSP}min`,
+    `120 awaiting triage, the oldest for 3${NBSP}d${NBSP}4${NBSP}h`,
+    `1 awaiting triage for 2${NBSP}h${NBSP}5${NBSP}min`,
   ],
   ru: [
-    `Main · ждут разбора 120, старшая${NBSP}— 3${NBSP}дн.${NBSP}4${NBSP}ч`,
-    `Alpha · 1 карточка ждёт разбора 2${NBSP}ч${NBSP}5${NBSP}мин`,
+    `Находок: 120, старшая ждёт 3${NBSP}дн.${NBSP}4${NBSP}ч`,
+    `1 находка ждёт разбора 2${NBSP}ч${NBSP}5${NBSP}мин`,
   ],
 } as const
-/** What the line's action and the condition it opens the board with are called. */
-const SHOW = { en: 'Show findings', ru: 'Показать находки' } as const
+/** What the condition the line opens the board with is called. */
 const AWAITING = { en: 'Awaiting triage', ru: 'Ждёт разбора' } as const
-/** Where the line's action stands: beside its words, or, at a phone's width, under them. */
 const CASES = [
-  { width: 1280, locale: 'en', under: false },
-  { width: 620, locale: 'en', under: false },
-  { width: 720, locale: 'ru', under: false },
-  { width: 390, locale: 'en', under: true },
-  { width: 390, locale: 'ru', under: true },
+  { width: 1280, locale: 'en' },
+  { width: 620, locale: 'en' },
+  { width: 720, locale: 'ru' },
+  { width: 390, locale: 'en' },
+  { width: 390, locale: 'ru' },
 ] as const
 
 /** Where an element stands on the screen; it must be there. */
@@ -66,16 +64,6 @@ async function box(locator: Locator) {
   const found = await locator.boundingBox()
   if (!found) throw new Error('Not on screen')
   return found
-}
-
-/** Where an element's text stands: the box of its text alone, without the element's padding. */
-function textEdge(locator: Locator) {
-  return locator.evaluate((element) => {
-    const range = document.createRange()
-    range.selectNodeContents(element)
-    const { left, top, bottom } = range.getBoundingClientRect()
-    return { left, top, bottom }
-  })
 }
 
 /** The read of everything waiting carries these lines; every other read is the backend's. */
@@ -94,7 +82,7 @@ async function serveLines(page: Page, entries: Parameters<typeof requestList>[0]
   })
 }
 
-for (const { width, locale, under } of CASES) {
+for (const { width, locale } of CASES) {
   test(`at ${width}px in ${locale} a due space's line stands in its own tab, whole in the section`, async ({
     page,
   }, testInfo) => {
@@ -110,6 +98,7 @@ for (const { width, locale, under } of CASES) {
     await expect(records).toHaveCount(2)
     const questions = inboxTab(section, 'answer')
     const first = await box(records.first())
+    const sheet = await box(section.locator('.request-index-sheet').first())
     // The first question stands right under the row of tabs.
     const bar = await box(section.getByRole('tablist'))
     expect(first.y - bar.y - bar.height).toBeGreaterThanOrEqual(8)
@@ -127,11 +116,11 @@ for (const { width, locale, under } of CASES) {
     await expect(findings).toHaveAttribute('aria-selected', 'true')
     await expect(records.first()).toBeHidden()
     await expect(lines.locator('[data-triage-due-words]')).toHaveText([...WORDS[locale]])
-    await expect(lines.getByRole('button')).toHaveText([SHOW[locale], SHOW[locale]])
+    await expect(lines.locator('.request-due-space')).toHaveText(['Main', 'Alpha'])
     await expect(lines).toHaveCount(2)
     for (const line of await lines.all()) {
       const { x, y, width: wide, height } = await box(line)
-      expect(Math.abs(x - first.x), 'the line starts at the questions’ edge').toBeLessThanOrEqual(1)
+      expect(Math.abs(x - sheet.x), 'the line starts at the list’s edge').toBeLessThanOrEqual(1)
       expect(x).toBeGreaterThanOrEqual(column.x - 0.5)
       expect(x + wide).toBeLessThanOrEqual(column.x + column.width + 0.5)
       expect(y).toBeGreaterThanOrEqual(column.y)
@@ -139,13 +128,11 @@ for (const { width, locale, under } of CASES) {
       expect(await line.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
         true,
       )
-      // The action stands beside the words, or under them with its words starting on theirs.
-      const [words, show] = await Promise.all([
-        textEdge(line.locator('[data-triage-due-words]')),
-        textEdge(line.getByRole('button')),
-      ])
-      expect(show.top >= words.bottom, 'the action stands under the words').toBe(under)
-      expect(Math.abs(show.left - words.left) <= 1, 'the action starts on the words').toBe(under)
+      // A press anywhere along it goes there.
+      const link = await box(line.getByRole('link'))
+      expect(Math.abs(link.width - wide)).toBeLessThanOrEqual(1)
+      expect(Math.abs(link.height - height)).toBeLessThanOrEqual(1)
+      await expect(line.getByRole('button')).toHaveCount(0)
     }
     await section.screenshot({ path: testInfo.outputPath(`triage-due-${width}-${locale}.png`) })
     await questions.click()
@@ -233,7 +220,7 @@ test('a filtered report offers the whole stack and opens exactly those cards', a
     'Находки всего пространства: фильтры по проекту, виду и меткам здесь не действуют.',
   )
   await section.screenshot({ path: info.outputPath('findings-from-filtered-volumes-390.png') })
-  await section.getByRole('button', { name: /Показать находки пространства Main/u }).click()
+  await section.getByRole('link', { name: /^Main\s*Находок: 2/u }).click()
   await expect.poll(() => addressState(page)).toEqual({ triage: true })
   await expect.poll(() => shownTiles(page)).toEqual(['MAIN-402', 'MAIN-403'])
 })
@@ -243,7 +230,7 @@ for (const { width, locale } of [
   { width: 390, locale: 'en' },
   { width: 390, locale: 'ru' },
 ] as const) {
-  test(`at ${width}px in ${locale} «Show findings» over «All spaces» opens the line's space filtered by its cards`, async ({
+  test(`at ${width}px in ${locale} a press on the line over «All spaces» opens its space filtered by its cards`, async ({
     page,
   }, testInfo) => {
     await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
@@ -263,10 +250,10 @@ for (const { width, locale } of [
     const section = requestsSection(page)
     await inboxTab(section, 'findings').click()
     const main = section.locator('[data-triage-due="MAIN"]')
-    await expect(main.getByRole('button')).toHaveText(SHOW[locale])
+    await expect(main.locator('.request-due-space')).toHaveText('Main')
     await section.screenshot({ path: testInfo.outputPath(`triage-show-${width}-${locale}.png`) })
 
-    await main.getByRole('button', { name: SHOW[locale] }).click()
+    await main.getByRole('link').click()
     await expect(section).toHaveCount(0)
     await expect.poll(() => addressState(page)).toEqual({ triage: true })
     const url = new URL(page.url())
@@ -274,10 +261,12 @@ for (const { width, locale } of [
       kind: 'space',
       space_ref: spaceRef,
     })
-    await expect(chips(page)).toHaveText([AWAITING[locale]])
+    await expectFilters(page, 1)
     // The board shows the cards the line counts, as many as it says, and no other.
     await expect.poll(() => shownTiles(page)).toEqual(['MAIN-402', 'MAIN-403'])
     expect(line.count).toBe(2)
     await page.screenshot({ path: testInfo.outputPath(`triage-board-${width}-${locale}.png`) })
+    const panel = await openPanel(page)
+    await expect(panel.getByRole('button', { pressed: true })).toHaveText([AWAITING[locale]])
   })
 }

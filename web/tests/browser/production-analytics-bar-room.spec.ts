@@ -92,10 +92,7 @@ function expectWholeAge(drawn: Awaited<ReturnType<typeof agePlace>>) {
   }
 }
 
-/**
- * Newest records of an earlier day: last evening, 18 h 30 min before now, the longest age a day
- * gives, and three days back.
- */
+/** Newest records of an earlier day: last evening, 18 h 30 min before now, and three days back. */
 const EARLIER_RECORDS = [
   { back: 'yesterday', earlier: new Date(NOW.getTime() - (18 * 60 + 30) * 60_000) },
   { back: 'days ago', earlier: new Date(NOW.getTime() - (3 * 24 + 2) * 3_600_000) },
@@ -104,12 +101,12 @@ const EARLIER_RECORDS = [
 /** The freshness of each: the day by its date with the month, short, then the clock and the age. */
 const EARLIER_WORDS = {
   en: {
-    'yesterday': /^Newest record Nov\s10,\s20:00 · 18\sh\s30\smin\sago$/u,
-    'days ago': /^Newest record Nov\s8,\s12:30 · 3\sd\s2\sh\sago$/u,
+    'yesterday': /^Newest record Nov\s10,\s20:00 · 18\sh\sago$/u,
+    'days ago': /^Newest record Nov\s8,\s12:30 · 3\sd\sago$/u,
   },
   ru: {
-    'yesterday': /^Последняя запись 10\sнояб\.,\s20:00 · 18\sч\s30\sмин\sназад$/u,
-    'days ago': /^Последняя запись 8\sнояб\.,\s12:30 · 3\sдн\.\s2\sч\sназад$/u,
+    'yesterday': /^Последняя запись 10\sнояб\.,\s20:00 · 18\sч\sназад$/u,
+    'days ago': /^Последняя запись 8\sнояб\.,\s12:30 · 3\sдн\.\sназад$/u,
   },
 } as const
 

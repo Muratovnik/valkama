@@ -64,6 +64,7 @@ export function useFileReview(item: () => Card, space: () => string = () => '') 
   } catch {
     return {
       fileIds: computed(() => new Set<string>()),
+      marked: computed(() => false),
       toggle: () => false,
       warning: shallowRef<undefined>(),
     }
@@ -83,6 +84,8 @@ export function useFileReview(item: () => Card, space: () => string = () => '') 
 
   /** The files marked read, by identifier. */
   const fileIds = computed(() => new Set(saved.value?.files))
+  /** The reader has marked something of this card, so there is a reading that can grow old. */
+  const marked = computed(() => saved.value !== null)
   const warning = computed(() => warningOf(item(), saved.value))
 
   /**
@@ -120,5 +123,5 @@ export function useFileReview(item: () => Card, space: () => string = () => '') 
     return false
   }
 
-  return { fileIds, toggle, warning }
+  return { fileIds, marked, toggle, warning }
 }
