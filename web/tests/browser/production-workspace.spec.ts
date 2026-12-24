@@ -5,6 +5,7 @@ import { planningSpaceEntity, planningWorkItemEntity } from '@/shared/api/platfo
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
+import { namedSession } from '../support/sessionNames.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute, cell, drag, shot } from './boardPage.ts'
 import { conversations, openFirstConversation } from './conversationReading.ts'
@@ -14,6 +15,7 @@ import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
 import { openCard } from './openSessionPage.ts'
 import { blockedWorkItem, identity, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
+import { serveSessionNames } from './sessionNamesRoute.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
@@ -27,6 +29,7 @@ const filter = (page: Page) => page.getByRole('combobox', { name: 'Filter work' 
 async function start(page: Page, previous = 0) {
   await page.setViewportSize({ width: 1440, height: 900 })
   await serveTwoSpaces(page)
+  await serveSessionNames(page, [namedSession(session, { title })])
   const streams = await installLiveStreams(page)
   await page.route('**/api/session-transcript?*', (route) =>
     route.fulfill({
@@ -61,7 +64,7 @@ async function start(page: Page, previous = 0) {
   return page.locator(`[data-nav-session="${session}"]`)
 }
 
-test('a session keeps its distinguishing digits and its close button as the strip narrows', async ({
+test('a conversation keeps its tab and its close button in sight as the strip narrows', async ({
   page,
 }) => {
   const setup = conversations[0]
@@ -69,16 +72,12 @@ test('a session keeps its distinguishing digits and its close button as the stri
   await transcriptFixture(page)
   await openFirstConversation(page, setup)
   const tabs = page.locator('[data-workspace-tabs]')
-  const reader = strip(page).getByRole('tab', { name: /6f1c2a8e…0001/u })
-  const close = tabs.getByRole('button', { name: /6f1c2a8e…0001/u })
-  const ending = reader.getByText('…0001', { exact: true })
+  const reader = strip(page).getByRole('tab', { name: /Review notes/u })
+  const close = tabs.getByRole('button', { name: /Review notes/u })
   for (const width of [390, 320, 360, 340]) {
     await page.setViewportSize({ width, height: 810 })
     await expect(reader).toBeInViewport({ ratio: 0.99 })
     await expect(close).toBeInViewport({ ratio: 0.99 })
-    await expect
-      .poll(() => ending.evaluate((el) => el.scrollWidth - el.clientWidth))
-      .toBeLessThanOrEqual(1)
   }
   await close.click()
   await expect(reader).toHaveCount(0)

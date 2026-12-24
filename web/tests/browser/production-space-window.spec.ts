@@ -72,7 +72,7 @@ for (const size of SIZES) {
 
   const exclude = size.lang === 'ru' ? 'Исключить' : 'Exclude'
   const keep = size.lang === 'ru' ? 'Оставить' : 'Keep'
-  const addProject = size.lang === 'ru' ? 'Добавить проект…' : 'Add project'
+  const addProject = size.lang === 'ru' ? 'Добавить проект' : 'Add project'
 
   test.describe(`the space window, ${size.lang} at ${size.width}px`, () => {
     test.use({ locale: size.lang === 'ru' ? 'ru-RU' : 'en-US' })

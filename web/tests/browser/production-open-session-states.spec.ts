@@ -1,8 +1,7 @@
 /**
- * A session's buttons as its state changes under them, in the real app with the plan's
- * route answered: what each agent row is called in every state its parent session can be
- * in, every button of one session learning together what a press found out, and a holder
- * that reads whole where the card has room for it.
+ * A session's card as its state changes under it, in the real app with the plan's route
+ * answered: what its button says in every state the session can be in, and every card of one
+ * session telling what a press on one of them found out.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -14,11 +13,14 @@ import { installBackend } from './backend.ts'
 import {
   agentsInEveryState,
   CRASHED,
+  heldSessions,
+  IN_DESKTOP,
+  IN_TERMINAL,
   IN_VSCODE,
-  markNames,
   openPlanFor,
   shortHolderCard,
 } from './openSessionFixtures.ts'
+import { cardOf, keysToOpening, nameIn, restOn } from './openSessionPage.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -70,6 +72,7 @@ async function openCard(
   await installBackend(page, {
     agents: agentsInEveryState,
     card: shortHolderCard,
+    sessionNames: heldSessions(),
     openPlan: (query) => {
       const planned = openPlanFor(query) as Record<string, unknown>
       const answer = missing ? lacking(planned, missing) : planned
@@ -86,8 +89,7 @@ async function openCard(
   })
   if (clock) await page.clock.install({ time: new Date(clock) })
   await page.goto(CARD)
-  const holder = page.locator('.drawer .card-holder')
-  await expect(holder.locator(missing ? '.open-action-still' : 'button.open-action')).toBeVisible()
+  await expect(nameIn(page.locator('.drawer .card-holder'))).toBeVisible()
   return { lost }
 }
 
@@ -100,124 +102,75 @@ async function showAgents(page: Page) {
   await expect(page.locator('.drawer .agents')).toBeVisible()
 }
 
-/**
- * What the head of each parent's rows is: its button's name, or the words that stand instead
- * of one. Each agent here has a parent of its own, so there is a head for each.
- */
-const agentHeads = (page: Page) =>
-  page.locator('.drawer .agents .agent-group').evaluateAll((groups) =>
-    groups.map((group) => {
-      const button = group.querySelector('button.open-action')
-      return button
-        ? button.getAttribute('aria-label')
-        : (group.querySelector('.open-action-still')?.textContent?.trim() ?? '')
-    }),
-  )
+/** The states a parent can be in, by its name, and what its card's button says in each. */
+const STATES = [
+  ['Review notes', 'Open in VS Code', 'Открыть в VS Code'],
+  ['First draft', 'Open in Claude Desktop', 'Открыть в Claude Desktop'],
+  ['Terminal run', 'Show what can be done', 'Показать, что можно сделать'],
+  ['Lost work', 'not in client', 'нет в клиенте'],
+  ['Night attempt', 'No window · open', 'Без окна · открыта'],
+  ['Codex pass', 'Open in Codex', 'Открыть в Codex'],
+  ['Moved folder', 'session folder unknown', 'неизвестна папка сессии'],
+  ['Long silence', 'Show what can be done', 'Показать, что можно сделать'],
+] as const
 
-test('every parent’s head is called by its action and its session’s state', async ({ page }) => {
-  await openCard(page)
-  await showAgents(page)
-  await expect(page.locator('.drawer .agents .agent')).toHaveCount(8)
-  await expect(page.locator('.drawer .agents .agent button.open-action')).toHaveCount(0)
-  await expect
-    .poll(() => agentHeads(page))
-    .toEqual([
-      'Open the parent session in VS Code',
-      'Open the parent session in Claude Desktop',
-      'Open the parent session — it is running in a terminal: what can be done',
-      'not in client',
-      'No window · open',
-      'Open the parent session in Codex',
-      'session folder unknown',
-      'Open the parent session — may still be running in a terminal. Show what can be done',
-    ])
-})
+for (const locale of ['en', 'ru'] as const)
+  test(`a session’s card says what its button does in each of its states, in ${locale}`, async ({
+    page,
+  }) => {
+    await openCard(page, { locale })
+    await showAgents(page)
+    const heads = page.locator('.drawer .agents .agent-group-head')
+    const agents = agentsInEveryState()
+    await expect(heads).toHaveCount(STATES.length)
+    for (const [index, [name, en, ru]] of STATES.entries()) {
+      const head = heads.nth(index)
+      await expect(nameIn(head)).toHaveText(name)
+      const card = await restOn(head, agents[index].session_id)
+      // What opens is a button, and what does not is words with their why.
+      await expect(card.locator('button.open-action, .open-action-still')).toHaveText([
+        locale === 'en' ? en : ru,
+      ])
+    }
+  })
 
-test('in Russian a parent’s head is called by its action too, running or set', async ({ page }) => {
-  await openCard(page, { locale: 'ru' })
-  await showAgents(page)
-  await expect
-    .poll(() => agentHeads(page))
-    .toContain('Открыть родительскую сессию — она идёт в терминале: что можно сделать')
-  await expect
-    .poll(() => agentHeads(page))
-    .toContain(
-      'Открыть родительскую сессию — возможно, ещё идёт в терминале. Показать, что можно сделать',
-    )
-  for (const name of await agentHeads(page)) expect(name).not.toMatch(/Сессия Открыть/u)
-})
+for (const [locale, always, words] of [
+  ['en', undefined, 'Open the parent session in VS Code'],
+  ['ru', 'cursor', 'Открыть родительскую сессию в Cursor'],
+] as const)
+  test(`an agent’s card opens its parent and says so, in ${locale}`, async ({ page }) => {
+    await openCard(page, { always, locale })
+    await showAgents(page)
+    const [agent] = agentsInEveryState()
+    const card = await restOn(page.locator('.drawer .agents .agent-name').first(), agent.agent_id)
+    await expect(card.locator('button.open-action')).toHaveText(words)
+  })
 
-test('under "always open in" a parent’s head says the setting chose the place', async ({
-  page,
-}) => {
-  await openCard(page, { locale: 'ru', always: 'cursor' })
-  await showAgents(page)
-  await expect(page.locator('.drawer .agents button.open-action').first()).toHaveAttribute(
-    'aria-label',
-    'Открыть родительскую сессию в Cursor — по настройке',
-  )
-})
-
-test('a press that finds the session gone tells every button of it, and keeps focus', async ({
+test('a press that finds the session gone tells every card of it, and keeps focus', async ({
   page,
 }) => {
   const { lost } = await openCard(page)
-  await showAgents(page)
-  const head = page.locator('.drawer .card-holder')
-  const firstAgent = page.locator('.drawer .agents .agent-group').first()
-  await expect
-    .poll(() => markNames(firstAgent.locator('button.open-action')))
-    .toEqual(['Claude Code', 'Session open · current activity unknown'])
-  await expect(firstAgent.locator('button.open-action')).toHaveAttribute('aria-label', /VS Code/u)
+  const opening = await keysToOpening(page.locator('.drawer .card-holder'), IN_VSCODE)
+  await expect(opening).toHaveText('Open in VS Code')
   lost.add(IN_VSCODE)
-
-  await head.locator('button.open-action').focus()
   await page.keyboard.press('Enter')
   await expect(
     page.getByRole('status').filter({ hasText: 'The client no longer has this session.' }),
   ).toHaveCount(1)
-  // The holder and the agent whose parent is the same session say it at once.
-  await expect(head.locator('.open-action-still')).toContainText('not in client')
-  await expect(firstAgent.locator('.open-action-still')).toContainText('not in client')
-  await expect(firstAgent.locator('button.open-action')).toHaveCount(0)
-  // Another session's row is left as it was.
-  await expect(
-    page.locator('.drawer .agents .agent-group').nth(1).locator('button.open-action'),
-  ).toHaveAttribute('aria-label', /Claude Desktop/u)
-  // Focus stays on the holder, now on the way to why it opens nothing.
-  await expect(head.locator('.open-action-why')).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('tooltip')).toContainText('The client no longer has this session.')
+  const card = cardOf(page, IN_VSCODE)
+  await expect(card.locator('.open-action-still')).toHaveText('not in client')
+  // Focus stays on the card, now on the way to why it opens nothing.
+  await expect(card.locator('.info-tip-trigger')).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(card).toHaveCount(0)
+  await showAgents(page)
+  const groups = page.locator('.drawer .agents .agent-group-head')
+  // The agents' parent is the same session, and its card says so; another's is as it was.
+  const parent = await restOn(groups.first(), IN_VSCODE)
+  await expect(parent.locator('.open-action-still')).toHaveText('not in client')
+  const other = await restOn(groups.nth(1), IN_DESKTOP)
+  await expect(other.locator('button.open-action')).toHaveText('Open in Claude Desktop')
 })
-
-for (const locale of ['en', 'ru'] as const)
-  for (const width of [1500, 390])
-    test(`the holder reads whole beside a place the setting chose, ${width}px in ${locale}`, async ({
-      page,
-    }) => {
-      await openCard(page, { always: 'claude-desktop', locale, width })
-      const head = page.locator('.drawer .card-holder-value button.open-action')
-      await expect
-        .poll(() => markNames(head))
-        .toContain(locale === 'en' ? 'by your setting' : 'по настройке')
-      const name = page.locator('.drawer .card-holder-value .open-action-name')
-      await expect(name).toHaveText('claude')
-      const id = page.locator('.drawer .card-holder-value').getByRole('button', {
-        name:
-          locale === 'en'
-            ? 'Read transcript for claude, 6f1c2a8e…0001'
-            : 'Читать переписку, claude, 6f1c2a8e…0001',
-      })
-      await expect(id.locator('.holder-id')).toHaveText('6f1c2a8e…0001')
-      const cut = await name.evaluate((node) => node.scrollWidth > node.clientWidth)
-      expect(cut, 'the holder’s name is cut').toBe(false)
-      // Nothing of the card reaches past the drawer's edge on a phone either.
-      const edges = await head.evaluate((node) => {
-        const drawer = node.closest('.drawer')?.getBoundingClientRect()
-        return { right: node.getBoundingClientRect().right, edge: drawer?.right ?? 0 }
-      })
-      expect(edges.right).toBeLessThanOrEqual(edges.edge)
-    })
 
 // The session fell silent at 09:15 on the 10th: 2 days 23 hours before the clock's 08:30
 // on the 13th, which is 2.97 days and no «2 days».
@@ -237,7 +190,9 @@ for (const [locale, heading, silent] of [
     page,
   }) => {
     await openCard(page, { clock: '2026-08-13T08:30:00Z', locale })
-    await page.locator(`.step-holder button.open-action[aria-description*="${CRASHED}"]`).click()
+    const row = page.locator('.step-holder').filter({ hasText: 'Long silence' })
+    const card = await restOn(row, CRASHED)
+    await card.locator('button.open-action').click()
     await expect(page.getByRole('dialog', { name: heading })).toContainText(silent)
   })
 
@@ -276,7 +231,9 @@ for (const [locale, agentSpan, silentSpan] of [
       expect(await linesOf(agent, agentSpan)).toBe(1)
 
       await page.locator('.drawer .inspector-tabs').getByRole('tab').first().click()
-      await page.locator(`.step-holder button.open-action[aria-description*="${CRASHED}"]`).click()
+      const row = page.locator('.step-holder').filter({ hasText: 'Long silence' })
+      const card = await restOn(row, CRASHED)
+      await card.locator('button.open-action').click()
       const panel = page.locator('.open-panel')
       await expect(panel).toContainText(silentSpan)
       expect(await linesOf(panel, silentSpan)).toBe(1)
@@ -290,127 +247,44 @@ for (const [locale, look, first, second] of [
     page,
   }) => {
     await openCard(page, { locale })
-    await page.locator('.step-holder button.open-action').nth(1).click()
+    const row = page.locator('.step-holder').filter({ hasText: 'Terminal run' })
+    const card = await restOn(row, IN_TERMINAL)
+    await card.locator('button.open-action').click()
     const panel = page.locator('.open-panel')
     await expect(panel).toContainText(look)
     await expect(panel.getByRole('button')).toHaveText([first, second])
     await expect(page.getByRole('button', { name: first, exact: true })).toBeFocused()
   })
 
-// VS Code missing from this computer is one reason for every session that would open in
-// it. It was said beside the holder, every agent and every step; it is said once, and each
-// session it stops is marked, the reason in the mark's name.
-for (const [locale, said, parent] of [
-  ['en', 'VS Code is not installed', 'Open the parent session'],
-  ['ru', 'VS Code не установлен', 'Открыть родительскую сессию'],
+// Nothing on the card itself says it: the session's own card does, with its why beside it.
+for (const [locale, said] of [
+  ['en', 'VS Code is not installed'],
+  ['ru', 'VS Code не установлен'],
 ] as const)
-  test(`a program this computer lacks is said once and marked on each session, in ${locale}`, async ({
-    page,
-  }) => {
-    await openCard(page, { locale, missing: 'vscode', width: 1500 })
-    await showAgents(page)
-    const drawer = page.locator('.drawer')
-    await expect(drawer.getByText(said, { exact: false })).toHaveCount(1)
-    // The holder, six agents and five steps whose sessions have not ended for good.
-    await expect(
-      drawer.locator(`.open-action-still .open-action-why[aria-label="${said}."]`),
-    ).toHaveCount(12)
-    // What a session alone is stays said in its row.
-    expect(await agentHeads(page)).toEqual([
-      parent,
-      parent,
-      parent,
-      locale === 'en' ? 'not in client' : 'нет в клиенте',
-      locale === 'en' ? 'No window · open' : 'Без окна · открыта',
-      parent,
-      parent,
-      parent,
-    ])
-  })
-
-/**
- * How far the glyph of each session's why stands from the end of the words before it, or,
- * where those words leave it no room, from the start of the line it begins. Only what the
- * section on show holds: Overview keeps its place in the page while another is up.
- */
-const whyGaps = (page: Page) =>
-  page
-    .locator('.drawer .open-action-root:visible')
-    .filter({ has: page.locator('.open-action-still') })
-    .evaluateAll((all) =>
-      all.map((still) => {
-        const glyph = still.querySelector('.open-action-why svg')?.getBoundingClientRect()
-        const walker = document.createTreeWalker(still, NodeFilter.SHOW_TEXT)
-        let last: DOMRect | undefined
-        for (let at = walker.nextNode(); at; at = walker.nextNode()) {
-          if (!at.textContent?.trim() || at.parentElement?.closest('.info-tip')) continue
-          const range = document.createRange()
-          range.selectNodeContents(at)
-          last = [...range.getClientRects()].at(-1) ?? last
-        }
-        if (!glyph || !last) return Number.NaN
-        const level = Math.abs(glyph.top + glyph.height / 2 - (last.top + last.height / 2)) <= 4
-        if (level) return Math.round(glyph.left - last.right)
-        const below = glyph.top >= last.bottom - 1
-        return below ? Math.round(glyph.left - still.getBoundingClientRect().left) : Number.NaN
-      }),
-    )
-
-for (const locale of ['en', 'ru'] as const)
   for (const width of [1500, 390])
-    test(`the why of a session that opens nothing stands after its words, ${width}px in ${locale}`, async ({
+    test(`a session whose program is missing says so on its card, ${width}px in ${locale}`, async ({
       page,
     }) => {
       await openCard(page, { locale, missing: 'vscode', width })
-      const onOverview = await whyGaps(page)
-      await showAgents(page)
-      const onAgents = await whyGaps(page)
-      // The holder and five steps, then the holder again and six parents.
-      expect(onOverview.length).toBeGreaterThan(5)
-      expect(onAgents.length).toBeGreaterThan(5)
-      const gaps = [...onOverview, ...onAgents]
-      expect(gaps.filter((gap) => !(gap >= 0 && gap <= 12))).toEqual([])
-    })
-
-test('a holder’s name and what keeps it from opening are told apart', async ({ page }) => {
-  await openCard(page)
-  const lost = page
-    .locator('.drawer .step-holder .open-action-root')
-    .filter({ hasText: 'not in client' })
-  const inks = await lost.evaluate((still) =>
-    ['.open-action-name', '.open-action-place'].map(
-      (part) => getComputedStyle(still.querySelector(part) ?? still).color,
-    ),
-  )
-  expect(inks[0]).not.toBe(inks[1])
-})
-
-// A holder too long for the facts beside the action wrapped under it and kept the width it
-// had before: air stood to the right of its first line. It takes the line under them.
-for (const locale of ['en', 'ru'] as const)
-  test(`the holder is as wide as its words at 1500px, in ${locale}`, async ({ page }) => {
-    await openCard(page, { always: 'claude-desktop', locale, width: 1500 })
-    const holder = page.locator('.drawer .card-holder-value')
-    for (const head of [holder.locator('.holder-read'), holder.locator('button.open-action')]) {
-      const fit = await head.evaluate((button) => {
-        const rects: DOMRect[] = []
-        const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT)
-        for (let at = walker.nextNode(); at; at = walker.nextNode()) {
-          const range = document.createRange()
-          range.selectNodeContents(at)
-          if (at.textContent?.trim()) rects.push(...range.getClientRects())
-        }
-        // The place and the rest stand as glyphs, which are the words' end as much as a letter.
-        for (const mark of button.querySelectorAll('.open-action-mark'))
-          rects.push(mark.getBoundingClientRect())
-        const box = button.getBoundingClientRect()
-        const middles = rects.map((rect) => rect.top + rect.height / 2)
+      const card = await restOn(page.locator('.drawer .card-holder'), IN_VSCODE)
+      const still = card.locator('.open-action-still')
+      await expect(still).toHaveText(said)
+      // Its glyph stands on the line of the last word, right after it.
+      const place = await still.evaluate((node) => {
+        const glyph = node.querySelector('.info-tip-trigger svg')?.getBoundingClientRect()
+        const range = document.createRange()
+        range.selectNodeContents(node.firstChild ?? node)
+        const last = [...range.getClientRects()].at(-1)
+        if (!glyph || !last) return null
         return {
-          lines: Math.max(...middles) - Math.min(...middles) > 4 ? 2 : 1,
-          air: Math.round(box.right - Math.max(...rects.map((rect) => rect.right))),
+          gap: glyph.left - last.right,
+          off: Math.abs(glyph.top + glyph.height / 2 - (last.top + last.height / 2)),
         }
       })
-      expect(fit.lines).toBe(1)
-      expect(fit.air).toBeLessThanOrEqual(12)
-    }
-  })
+      expect(place?.off).toBeLessThanOrEqual(4)
+      expect(place?.gap).toBeGreaterThanOrEqual(0)
+      expect(place?.gap).toBeLessThanOrEqual(12)
+      const ink = (part: string) =>
+        card.locator(part).evaluate((node) => getComputedStyle(node).color)
+      expect(await ink('.session-card-name')).not.toBe(await ink('.open-action-still'))
+    })

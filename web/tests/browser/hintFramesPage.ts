@@ -134,16 +134,6 @@ export const wholeTextOnTop = (page: Page) =>
   })
 
 /**
- * Once every hint up has faded in: a hint shown after the pointer's rest fades in on the page's
- * own timeline, which a test's clock does not run, and its ink read before then is paler.
- */
-export const hintsFadedIn = (page: Page) =>
-  page.evaluate(async () => {
-    const hints = [...document.querySelectorAll('.tooltip-hint, .whole-text')]
-    await Promise.all(hints.flatMap((hint) => hint.getAnimations().map((one) => one.finished)))
-  })
-
-/**
  * The page's time passing, `ms` long, while its frames are noted: run by the test on a clock that
  * stands (`standClock`), and real time otherwise.
  */

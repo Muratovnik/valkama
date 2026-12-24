@@ -299,7 +299,7 @@ test('focus leaving its question ends the step, and focus moving inside it does 
   // then the comment of its one field, at the end of the field's label.
   await expect(page.locator(':focus')).toHaveAccessibleName('Reply')
   await page.keyboard.press('Tab')
-  await expect(page.locator(':focus')).toHaveAccessibleName(/^Comment: /u)
+  await expect(page.locator(':focus')).toHaveAccessibleName(/^Comment or an answer of your own: /u)
   await page.keyboard.press('Tab')
   await expect(next.getByRole('radio').first()).toBeFocused()
   expect(writesTo(requests)).toEqual([])

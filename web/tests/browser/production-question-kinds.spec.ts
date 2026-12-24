@@ -17,24 +17,31 @@ import { chooseInMenu, firstOnShow, inboxTab, offeredInMenu, rowOf, showList } f
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { WORDS } from './questionGroupsPage.ts'
 import { everyKind, ofPurpose, openKinds } from './questionKindsPage.ts'
+import { answersOf } from './requestRow.ts'
 import { held } from './served/preview.ts'
 import { briefAnswer, itemAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
-import { eitherUnderTheCount, placesIn, stayedPut, untilFields } from './untilChoice.ts'
+import {
+  eitherUnderTheCount,
+  placesIn,
+  putOffPress,
+  stayedPut,
+  untilFields,
+} from './untilChoice.ts'
 
 const WIDTHS = [1280, 620, 390] as const
 const POLL = 30_000
 
 /**
  * What each kind's buttons say, in order, and a line of its content: the kinds table. The menu a
- * fourth answer stands in has no words of its own (''). A return says all it needs in its own
- * words, so its content is empty.
+ * fourth answer stands in has no words of its own (''). A review and a return say all they need in
+ * their own words, so their content is empty.
  */
 const KINDS = [
   {
     prompt: 'The review question',
     answers: ['Accept the result', 'Return to work'],
-    shows: 'The task has no outcome written.',
+    shows: '',
   },
   {
     prompt: 'The triage question',
@@ -87,11 +94,15 @@ for (const width of WIDTHS) {
       await inboxTab(section, kind.prompt === 'The review question' ? 'accept' : 'answer').click()
       const one = await show(kind.prompt)
       await expect(one.getByRole('radio')).toHaveCount(0)
-      await expect(one.locator('.request-pair').getByRole('button')).toHaveText(kind.answers)
+      await expect(answersOf(one)).toHaveText(kind.answers)
       await expect(one.locator('[data-kind-subject]')).toContainText(kind.shows)
     }
-    const back = await show('The return question')
-    await expect(back.locator('[data-kind-subject]')).toHaveText('')
+    for (const prompt of ['The review question', 'The return question']) {
+      await showList(section)
+      await inboxTab(section, prompt === 'The review question' ? 'accept' : 'answer').click()
+      const bare = await show(prompt)
+      await expect(bare.locator('[data-kind-subject]')).toHaveText('')
+    }
     // A condition says what each rewritten step was and becomes, and why.
     const asksCondition = await show('The condition question')
     const condition = asksCondition.locator('[data-kind-subject]')
@@ -103,7 +114,9 @@ for (const width of WIDTHS) {
     // A cancel names who holds what closes, and what the sessions at work answered.
     const asksCancel = await show('The cancel question')
     const subject = asksCancel.locator('[data-kind-subject]')
-    await expect(subject.locator('[data-kind-part="closes"]')).toContainText('codex · 71aa0000')
+    await expect(subject.locator('[data-kind-part="closes"]')).toContainText(
+      'Rail notice line · codex',
+    )
     await expect(subject.locator('[data-kind-part="consent"]')).toContainText(
       'objects: Two thirds are done.',
     )
@@ -157,7 +170,7 @@ for (const width of WIDTHS) {
     await expect(options).toHaveText(['MAIN-320 Tray delivery adapter'])
     await options.first().click()
     await expect(combo).toHaveValue('MAIN-320 Tray delivery adapter')
-    await card.getByRole('button', { name: 'Put off', exact: true }).click()
+    await putOffPress(card).click()
 
     const both = await show('Put off by comments')
     await both.getByRole('button', { name: 'Put off again', exact: true }).click()
@@ -182,57 +195,6 @@ for (const width of WIDTHS) {
         { answer: 'later', until: 'MAIN-320' },
         { answer: 'later', until: '2099-03-01 or 3 comments' },
       ])
-  })
-
-  test(`at ${width}px a long review outcome keeps the question and its decision in view`, async ({
-    page,
-  }) => {
-    const prompt = 'Can the export be accepted?'
-    const last = 'The final check confirmed recovery from a failed export.'
-    const done = [
-      ...Array.from(
-        { length: 16 },
-        (_, index) => `Check ${index + 1} compared the exported fields with the selected source.`,
-      ),
-      last,
-    ].join('\n\n')
-    const choice = ofPurpose(null)
-    const { section, requests, show } = await openKinds(
-      page,
-      [choice, ofPurpose('review', { prompt, prompt_message: null })],
-      width,
-      {
-        prepare: () =>
-          page.route('**/api/modules/planning/work-item?*', (route) => {
-            const query = new URL(route.request().url()).searchParams
-            if (query.get('reference') !== workItemRef.reference || query.get('brief') === 'true')
-              return route.fallback()
-            return route.fulfill({
-              json: itemAnswer(spaceScope, workItemRef, {
-                ...workItem,
-                summary: { done, next: '' },
-              }),
-            })
-          }),
-      },
-    )
-    const queue = section.locator('[data-request-waiting]')
-    await inboxTab(section, 'accept').click()
-    await expect(queue).toHaveCount(1)
-    await expect(queue.first().getByText(prompt, { exact: true })).toBeVisible()
-
-    const review = await show(prompt)
-    const outcome = review.getByRole('button', { name: 'Task outcome', exact: true })
-    await expect(outcome).toHaveAttribute('aria-expanded', 'false')
-    await expect(review.getByText(prompt, { exact: true })).toBeInViewport()
-    await expect(
-      review.getByRole('button', { name: 'Accept the result', exact: true }),
-    ).toBeInViewport()
-    await expect(review.getByText(last, { exact: true })).toBeHidden()
-
-    await outcome.click()
-    await expect(review.getByText(last, { exact: true })).toBeVisible()
-    expect(requests.writes).toHaveLength(0)
   })
 
   test(`at ${width}px a question its card's close withdrew says why, with what was left unsent`, async ({
@@ -442,7 +404,7 @@ for (const { width, locale } of [
     await expect(subject.locator('[data-kind-part="description"]')).toContainText(
       'Deliver the exact project vertical slice.',
     )
-    await expect(one.locator('.request-pair').getByRole('button')).toHaveText(words.answers)
+    await expect(answersOf(one)).toHaveText(words.answers)
     // A list with no marks starts where its label does, on the column's edge: indented, the
     // conditions stood 20px in from their label, a third edge beside the findings' boxes.
     const edges = await subject.evaluate((element) =>

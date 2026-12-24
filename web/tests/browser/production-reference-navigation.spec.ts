@@ -5,6 +5,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { decisionsBack, decisionsDouble } from '../support/decisionsDouble.ts'
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
+import { namedSession } from '../support/sessionNames.ts'
 import { serveTask } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
@@ -23,7 +24,10 @@ async function start(page: Page) {
       what: 'Check the import',
     })),
   )
-  await installBackend(page, { decisions: (query) => decisions.read(query) })
+  await installBackend(page, {
+    decisions: (query) => decisions.read(query),
+    sessionNames: [namedSession(session, { title })],
+  })
   await serveTask(page)
   const streams = await installLiveStreams(page)
   await page.route('**/api/session-transcript?*', (route) =>

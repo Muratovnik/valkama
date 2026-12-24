@@ -5,7 +5,7 @@ import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
 import { openFirstConversation } from './conversationReading.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
-import { heldCard, openPlanFor, threeAgents } from './openSessionFixtures.ts'
+import { heldCard, heldSessions, openPlanFor, threeAgents } from './openSessionFixtures.ts'
 import { openedLinks } from './openSessionPage.ts'
 import { workItem } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
@@ -15,7 +15,12 @@ import { currentWorkspaceTab, viewButton } from './workspacePage.ts'
 async function returnToBoard(page: Page, width: number) {
   await page.setViewportSize({ width, height: 844 })
   await enableExecutionTab(page)
-  await installBackend(page, { agents: threeAgents, card: heldCard, openPlan: openPlanFor })
+  await installBackend(page, {
+    agents: threeAgents,
+    card: heldCard,
+    openPlan: openPlanFor,
+    sessionNames: heldSessions(),
+  })
   await transcriptFixture(page)
   await page.goto(boardRoute())
   const tile = page.locator(`li[data-reference="${workItem.reference}"]`)

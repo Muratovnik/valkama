@@ -12,11 +12,11 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { chainOf, mapMember } from '../fixtures/chainMap.ts'
+import { namedSession } from '../support/sessionNames.ts'
 import { serve, showChain } from './chainFixtures.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
 import { frames } from './frames.ts'
 import { openMeasuredCard } from './measuredCard.ts'
-import { openPlanFor } from './openSessionFixtures.ts'
 import { workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { wordsLeft } from './wordsLeft.ts'
@@ -299,13 +299,7 @@ test("a chain's chevrons stay inside their press, its ring and the palette's ink
 const KNOWN = '6f1c2a8e-0000-4000-8000-000000000201'
 const UNKNOWN = '6f1c2a8e-0000-4000-8000-000000000202'
 
-/** One session a press can open and one nothing can, which stands as words. */
-function plans(query: URLSearchParams): object {
-  const answered = openPlanFor(query) as Record<string, unknown>
-  return query.get('session') === UNKNOWN
-    ? { ...answered, opens: null, steps: [{ kind: 'explain', reason: 'no-folder' }] }
-    : answered
-}
+/** One session the server knows, which a press opens, and one it does not, which stands as words. */
 
 const withSessions = (read: Record<string, unknown>) => ({
   ...read,
@@ -320,14 +314,19 @@ const withSessions = (read: Record<string, unknown>) => ({
 
 for (const width of [1280, 390]) {
   test(`a session in Relations starts where its label does at ${width}px`, async ({ page }) => {
-    await openMeasuredCard(page, { width, height: 1000 }, { card: withSessions, openPlan: plans })
+    await openMeasuredCard(
+      page,
+      { width, height: 1000 },
+      { card: withSessions, sessionNames: [namedSession(KNOWN, { title: 'First draft' })] },
+    )
     await page.getByRole('tab', { name: /Relations|Связи/u }).click()
-    const rows = page.locator('.ref-row').filter({ has: page.locator('.ref-session') })
+    const rows = page.locator('.ref-row').filter({ has: page.locator('.session-link') })
     await expect(rows).toHaveCount(2)
-    const pressable = rows.nth(0).locator('.holder-read')
-    const still = rows.nth(1).locator('.holder-read')
-    await expect(pressable).toBeVisible()
+    const pressable = rows.nth(0).locator('.session-link [role="button"]')
+    const still = rows.nth(1).locator('.session-link')
+    await expect(pressable).toHaveText('First draft')
     await expect(still).toBeVisible()
+    await expect(still.getByRole('button')).toHaveCount(0)
     const [first = Number.NaN, second = Number.NaN] = await wordsLeft(rows.locator('.ref-kind'))
 
     expectOneEdge(await wordsLeft(pressable), first)

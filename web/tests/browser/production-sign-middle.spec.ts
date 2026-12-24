@@ -99,7 +99,7 @@ for (const locale of ['ru', 'en'] as const) {
       expectOnTheMiddle(blockedBy, 1)
     })
 
-    test(`a tile draws its executor as the client and its session, on the middle of its words, ${at}`, async ({
+    test(`a tile draws its executor as the client and its session's sign, on the middle of its words, ${at}`, async ({
       page,
     }) => {
       await prepare(page, locale, width)
@@ -129,16 +129,16 @@ for (const locale of ['ru', 'en'] as const) {
       await expect(holder(492).locator('svg.facet-glyph')).toHaveClass(/lucide-codex/u)
       // The dots a wait draws, shown present in a drawer in production-card-surface.spec.ts.
       await expect(page.locator('.work-item-tile .work-dots')).toHaveCount(0)
-      // The hover and a screen reader say who and what the session is doing.
+      // The hover and a screen reader say who and what the session is doing, and no id.
       await expect(holder(492).locator('.facet-word-hidden')).toHaveText(
         locale === 'ru'
-          ? 'Держит codex · 019a2b3c-4d5e — нет признаков работы'
-          : 'Held by codex · 019a2b3c-4d5e — no work detected',
+          ? 'Держит codex — нет признаков работы'
+          : 'Held by codex — no work detected',
       )
       await expect(holder(495).locator('.facet-word-hidden')).toHaveText(
         locale === 'ru'
-          ? 'Держит claude · 3c4d5e6f-7081 · по задаче нужно разрешение или ответ'
-          : 'Held by claude · 3c4d5e6f-7081 · permission or an answer requested on this card',
+          ? 'Держит claude · по задаче нужно разрешение или ответ'
+          : 'Held by claude · permission or an answer requested on this card',
       )
       // A claim no session proved, with no session at work on it, is no executor.
       await expect(holder(493)).toHaveCount(0)

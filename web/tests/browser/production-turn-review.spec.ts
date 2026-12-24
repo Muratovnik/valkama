@@ -1,11 +1,11 @@
 import { expect } from '@playwright/test'
 
 import { inboxTab } from './inboxPage.ts'
-import { IN_DESKTOP, openPlanFor } from './openSessionFixtures.ts'
-import { openedLinks } from './openSessionPage.ts'
-import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
+import { heldSessions, IN_DESKTOP, openPlanFor } from './openSessionFixtures.ts'
+import { openedLinks, restOn } from './openSessionPage.ts'
+import { workItemRef } from './planningFixtures.ts'
 import { ofPurpose, openKinds } from './questionKindsPage.ts'
-import { itemAnswer } from './servedAnswers.ts'
+import { serveSessionNames } from './sessionNamesRoute.ts'
 import { test } from './test.ts'
 
 test('opening a turn retries only its receipt and leaves manual acceptance to the reviewer', async ({
@@ -24,14 +24,9 @@ test('opening a turn retries only its receipt and leaves manual acceptance to th
     folder: 'sample',
     message: 'Both channels are kept.',
   }
-  const done = 'The delivery log now keeps both channels.'
   const { section, requests, show } = await openKinds(page, [review], 390, {
     prepare: async () => {
-      await page.route('**/api/modules/planning/work-item?*', (route) =>
-        route.fulfill({
-          json: itemAnswer(spaceScope, workItemRef, { ...workItem, summary: { done, next: '' } }),
-        }),
-      )
+      await serveSessionNames(page, heldSessions())
       await page.route('**/api/open-plan*', (route) =>
         route.fulfill({ json: openPlanFor(new URL(route.request().url()).searchParams) }),
       )
@@ -47,16 +42,14 @@ test('opening a turn retries only its receipt and leaves manual acceptance to th
   await page.setViewportSize({ width: 390, height: 844 })
   await inboxTab(section, 'news').click()
   expect(receipts).toHaveLength(0)
-  await section
-    .getByRole('listitem')
-    .filter({ hasText: 'Keep both channels' })
-    .getByRole('button', { name: /^Open /u })
-    .click()
+  const row = section.getByRole('listitem').filter({ hasText: 'Both channels are kept.' })
+  const session = await restOn(row, IN_DESKTOP)
+  await session.locator('button.open-action').click()
   await expect.poll(() => openedLinks(page)).toEqual(['claude://code/continue?session=local_1'])
   expect(receipts).toHaveLength(0)
   await section.getByRole('button', { name: 'Mark as read' }).click()
   await expect(section.getByText('The read mark could not be saved.')).toBeVisible()
-  await expect(section.getByText('Turn results without a read mark', { exact: true })).toBeVisible()
+  await expect(section.getByText('Results you have not opened', { exact: true })).toBeVisible()
   await section.getByRole('button', { name: 'Retry', exact: true }).click()
   await expect(section.getByText('No unopened turn results.')).toBeVisible()
   const receipt = { event_id: 57, session: IN_DESKTOP }
@@ -64,7 +57,7 @@ test('opening a turn retries only its receipt and leaves manual acceptance to th
   expect(await openedLinks(page)).toEqual(['claude://code/continue?session=local_1'])
   await inboxTab(section, 'accept').click()
   const question = await show('The review question')
-  await expect(question.getByText(done).filter({ visible: true })).toBeInViewport()
+  await expect(question.locator('[data-request-answers]')).toBeInViewport()
   expect(requests.writes).toHaveLength(0)
   await question.getByRole('button', { name: 'Accept the result', exact: true }).press('Enter')
   await expect(question.locator('.request-state')).toContainText('You answered')

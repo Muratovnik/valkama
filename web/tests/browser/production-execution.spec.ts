@@ -9,10 +9,12 @@ import { expect } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { namedSession } from '../support/sessionNames.ts'
 import { installBackend } from './backend.ts'
 import { workspaceConversation } from './conversationReading.ts'
 import { enableExecutionTab, launchedSessionId } from './executionFixtures.ts'
 import { heldWrites } from './heldWrite.ts'
+import { restOn } from './openSessionPage.ts'
 import { globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
@@ -114,6 +116,7 @@ test('an old exact session link resolves its work, and its attempt opens the ses
   page,
 }) => {
   await installBackend(page, {
+    sessionNames: [namedSession(launchedSessionId, { title: 'Launched run', client: 'codex' })],
     openPlan: () => ({
       target: { kind: 'session', session: launchedSessionId, agent: '' },
       surface: 'browser',
@@ -136,7 +139,12 @@ test('an old exact session link resolves its work, and its attempt opens the ses
   await expect(drawer).toBeVisible()
   await expect(drawer).toContainText(workItemRef.reference)
   await drawer.getByRole('tab', { name: /^Execution$/i }).click()
-  await drawer.getByRole('button', { name: /launched session.* in Codex/i }).click()
+  const attempt = drawer
+    .getByRole('listitem')
+    .filter({ hasText: /launched session/iu })
+    .last()
+  const session = await restOn(attempt, launchedSessionId)
+  await session.getByRole('button', { name: /in Codex/u }).click()
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { __opened?: string[] }).__opened))
     .toEqual([`codex://threads/${launchedSessionId}`])

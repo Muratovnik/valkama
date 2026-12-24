@@ -12,6 +12,7 @@ import { answerUsage } from '../fixtures/analytics.ts'
 import { quotaAnswer, quotaAt } from '../fixtures/quota.ts'
 import { decisionsBack, decisionsDouble } from '../support/decisionsDouble.ts'
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
+import { namedSession } from '../support/sessionNames.ts'
 import { goalRow, volumesAnswer } from '../support/volumesDouble.ts'
 import { NOW, WORLD } from './analyticsPage.ts'
 import { requestsRow } from './inboxPage.ts'
@@ -21,6 +22,7 @@ import { identity, planningReadModel, spaceRef, spaceScope, workItem } from './p
 import { planningReadFor } from './planningReadFixture.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { itemAnswer } from './servedAnswers.ts'
+import { serveSessionNames } from './sessionNamesRoute.ts'
 import { serveTwoSpaces } from './twoSpaces.ts'
 import { visibleWorkspace } from './workspacePage.ts'
 
@@ -112,6 +114,7 @@ export async function serveSections(page: Page) {
   await page.route('**/api/analytics/usage?*', (route) =>
     route.fulfill({ json: answerUsage(WORLD, new URL(route.request().url()).searchParams) }),
   )
+  await serveSessionNames(page, [namedSession(SESSION, { title: CONVERSATION })])
   await page.route('**/api/session-transcript?*', (route) =>
     route.fulfill({
       json: {

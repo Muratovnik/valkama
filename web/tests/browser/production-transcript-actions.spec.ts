@@ -267,7 +267,8 @@ test('two sibling branches and an unnamed nested task keep their exact ancestry 
   await expect(panel.getByText('Nested review complete.')).toBeInViewport()
   const path = panel.getByRole('navigation', { name: 'Conversation path' })
   await expect(path).toContainText('Review labels')
-  await expect(path.locator('[aria-current="page"]')).toContainText('nested')
+  // Nobody named it, and its id is no name.
+  await expect(path.locator('[aria-current="page"]')).toHaveText('Subagent')
   const requests = reads.filter((query) => query.get('agent_id') === 'nested')
   expect(requests).toHaveLength(1)
   expect(requests[0]?.get('via')).toBe(root)

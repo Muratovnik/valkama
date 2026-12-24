@@ -18,12 +18,11 @@ import { installBackend } from './backend.ts'
 import { openBoard, serve } from './boardPage.ts'
 import { ASKING_HEAD, openHead, PICTURE } from './cardHeadPage.ts'
 import { serve as serveChain, smallChain } from './chainFixtures.ts'
-import { drawnColours } from './contrast.ts'
 import { LONG_PATH } from './documentBackend.ts'
 import { openMentionList } from './editorPage.ts'
-import { hintsFadedIn } from './hintFramesPage.ts'
 import { installLiveStreams } from './liveWorkPage.ts'
-import { heldCard, openPlanFor } from './openSessionFixtures.ts'
+import { heldCard, heldSessions, IN_VSCODE, openPlanFor } from './openSessionFixtures.ts'
+import { cardOf, nameIn } from './openSessionPage.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -36,10 +35,8 @@ const CARD = serializePlatformRoute({
 type Locale = 'en' | 'ru'
 
 const WORDS = {
-  en: { action: 'Open in VS Code', picture: 'Open the picture full size', state: 'open' },
-  ru: { action: 'Открыть в VS Code', picture: 'Открыть картинку целиком', state: 'открыта' },
-  // The signs beside a session button's name say whose client it is (DESIGN.md «Hints»).
-  client: 'Claude Code',
+  en: { picture: 'Open the picture full size' },
+  ru: { picture: 'Открыть картинку целиком' },
 } as const
 
 async function prepare(page: Page, locale: Locale, width: number) {
@@ -69,7 +66,11 @@ async function board(page: Page, locale: Locale, width = 1280) {
 
 async function card(page: Page, locale: Locale, width = 1280, before?: () => Promise<unknown>) {
   await prepare(page, locale, width)
-  await installBackend(page, { card: heldCard, openPlan: openPlanFor })
+  await installBackend(page, {
+    card: heldCard,
+    openPlan: openPlanFor,
+    sessionNames: heldSessions(),
+  })
   await before?.()
   await page.route('**/api/planning/work-item/usage?*', (route) =>
     route.fulfill({
@@ -301,65 +302,15 @@ for (const width of [1280, 390] as const)
       await expect(hint(page)).toHaveCount(0)
     })
 
-    test(`the executor hints one action over a quiet state, and the usage line none, at ${width}px, ${locale}`, async ({
+    test(`the holder's name brings up its card and no hint, and the usage line none, at ${width}px, ${locale}`, async ({
       page,
     }) => {
       const drawer = await card(page, locale, width)
-      const button = drawer.locator('.card-holder button.open-action')
-      const shown = await drawer.locator('.card-holder .open-action-name').textContent()
-      const name = shown?.trim() ?? ''
-      expect(name).not.toBe('')
-      // The client sign at the centre has a separate hint. Point at the external action.
-      await pointAt(page, button.locator('.open-action-words > .v-icon'))
-      await expect(hint(page)).toBeVisible()
-      const note = hint(page).locator('.tooltip-note')
-      // The fixture registers a session but sends no active turn for it.
-      await expect(note).toHaveText(`${WORDS.client} · ${WORDS[locale].state}`)
-      const lines = await hint(page).evaluate((node) => {
-        const text = [...node.childNodes].find(
-          (child) => child.nodeType === Node.TEXT_NODE && child.textContent?.trim(),
-        )
-        const range = document.createRange()
-        range.selectNodeContents(text ?? node)
-        const action = range.getClientRects()
-        const below = node.querySelector('.tooltip-note')?.getBoundingClientRect()
-        return {
-          action: text?.textContent?.trim() ?? '',
-          actionLines: new Set([...action].map((rect) => Math.round(rect.top))).size,
-          actionBottom: Math.max(...[...action].map((rect) => rect.bottom)),
-          noteLines: Math.round(
-            (below?.height ?? 0) / Number.parseFloat(getComputedStyle(node).lineHeight),
-          ),
-          noteTop: below?.top ?? 0,
-        }
-      })
-      // One line for what a press does, the state on its own line under it.
-      expect(lines.action).toBe(WORDS[locale].action)
-      expect(lines.actionLines).toBe(1)
-      expect(lines.noteLines).toBe(1)
-      expect(lines.noteTop).toBeGreaterThanOrEqual(lines.actionBottom - 1)
-      await expect(hint(page).locator('.tooltip-words')).toHaveCount(0)
-      expect(lines.action).not.toContain(name)
-      expect(lines.action).not.toContain('coordinator')
-      await expect(note).not.toContainText('coordinator')
-      // The state is in the quiet ink, still legible on the hint's ground.
-      const [quiet, main] = await Promise.all([
-        note.evaluate((node) => getComputedStyle(node).color),
-        hint(page).evaluate((node) => getComputedStyle(node).color),
-      ])
-      expect(quiet).not.toBe(main)
-      await hintsFadedIn(page)
-      const drawn = await note.evaluate(drawnColours, 'own' as const)
-      expect(drawn.contrast).toBeGreaterThanOrEqual(4.5)
-
-      const read = drawer.locator('.card-holder .holder-read')
-      const cut = await read
-        .locator('.open-action-name')
-        .evaluate((word) => word.scrollWidth > word.clientWidth)
-      expect(width > 390 || cut, 'the phone fixture must clip the holder name').toBe(true)
-      await pointAt(page, read)
-      const id = await read.locator('.holder-id').textContent()
-      await expect(hint(page).locator('.tooltip-words')).toHaveText(cut ? [`${name} · ${id}`] : [])
+      const name = nameIn(drawer.locator('.card-holder'))
+      await expect(name).toHaveText('Review notes')
+      await pointAt(page, name)
+      await expect(cardOf(page, IN_VSCODE)).toBeVisible()
+      await expect(hint(page)).toHaveCount(0)
       await drawer.getByRole('tab', { name: /^(?:Analytics|Аналитика)$/u }).click()
       await pointAt(page, drawer.locator('.usage-line'))
       await expect(hint(page)).toHaveCount(0)

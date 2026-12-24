@@ -2,8 +2,8 @@
  * The triage reminder in «Needs my answer»: one per space the read says is due, with how
  * many of its stack's cards wait unmarked and how long the oldest has waited; none when the read
  * says none is due; in Findings, separate from the questions of each kind; no question, so it
- * holds nothing to answer and focus does not go to it after an answer; and its «Show findings»,
- * which asks for the board of the line's own space narrowed to the cards it counts.
+ * holds nothing to answer and focus does not go to it after an answer; and its link, which asks
+ * for the board of the line's own space narrowed to the cards it counts.
  */
 import { createI18n } from 'vue-i18n'
 

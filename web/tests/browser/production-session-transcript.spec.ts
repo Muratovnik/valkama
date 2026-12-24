@@ -6,11 +6,12 @@ import {
   conversations,
   expectCallHeading,
   expectExpandedMeasurement,
+  firstConversation,
   openFirstConversation,
   workspaceConversation,
 } from './conversationReading.ts'
 import { settledBox } from './editorPage.ts'
-import { openCard, openedLinks } from './openSessionPage.ts'
+import { nameIn, openCard, openedLinks } from './openSessionPage.ts'
 import { workItemRef } from './planningFixtures.ts'
 import {
   sampleOutput,
@@ -61,11 +62,7 @@ for (const setup of conversations.flatMap((labels) =>
     await page.getByRole('tab', { name: setup.agents }).click()
     await expect(page.getByText('Check the menu labels').first()).toBeInViewport()
     await page.screenshot(shot(info, `tools-${setup.locale}-${setup.width}.png`))
-    await page
-      .getByRole('tabpanel', { name: setup.agents })
-      .getByRole('button', { name: setup.read })
-      .first()
-      .click()
+    await firstConversation(page, setup).click()
     const panel = workspaceConversation(page, setup.panel)
     await expect(page.getByRole('dialog', { name: setup.panel })).toHaveCount(0)
     const branches = panel.getByRole('button', { name: setup.children })
@@ -106,12 +103,12 @@ for (const setup of conversations.flatMap((labels) =>
     await chosen.press('Enter')
     await expect(panel.getByText('All labels reviewed')).toBeInViewport()
     await expect(panel.locator('[aria-current="page"]')).toContainText('Review labels')
-    await expect(currentWorkspaceTab(page)).toContainText('6f1c2a8e…0001')
+    await expect(currentWorkspaceTab(page)).toContainText('Review notes')
     const childReads = calls.filter((query) => query.has('agent_id') && !query.has('progress'))
     expect(childReads.map((query) => query.get('agent_id'))).toEqual(['another-child'])
     await panel.getByRole('button', { name: setup.parent }).click()
     await expect(chosen).toBeFocused()
-    await expect(currentWorkspaceTab(page)).toContainText('6f1c2a8e…0001')
+    await expect(currentWorkspaceTab(page)).toContainText('Review notes')
     const after = await settledBox(line)
     expect(Math.abs(after.y - before.y)).toBeLessThan(2)
     await panel.getByRole('button', { name: setup.children }).click()
@@ -261,13 +258,11 @@ for (const setup of conversations.flatMap((labels) =>
     const calls = await transcriptFixture(page)
     await page.clock.install()
     await page.getByRole('tab', { name: setup.agents }).click()
-    const entry = page.locator('.drawer .agents').getByRole('button', { name: setup.read }).first()
-    await expect(entry).toHaveClass(/agent-group-id/u)
-    await expect(entry).not.toHaveText('')
+    const entry = firstConversation(page, setup)
     await entry.click()
     const panel = workspaceConversation(page, setup.panel)
     const tabs = page.locator('[data-workspace-tabs]')
-    const reader = tabs.getByRole('tab', { name: /6f1c2a8e…0001/u })
+    const reader = tabs.getByRole('tab', { name: /Review notes/u })
     await expect(reader).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('dialog', { name: setup.panel })).toHaveCount(0)
     await expect(panel.getByRole('region', { name: setup.feed, exact: true })).toBeFocused()
@@ -283,7 +278,7 @@ for (const setup of conversations.flatMap((labels) =>
     await expect(navigate).toBeFocused()
     const open = panel.getByRole('button', { name: setup.destination, exact: true })
     await expect(open).toHaveText('')
-    const close = tabs.getByRole('button', { name: /6f1c2a8e…0001/u })
+    const close = tabs.getByRole('button', { name: /Review notes/u })
     const copy = panel.locator('.session-copy')
     const surfaces = []
     await expectReadable(close)
@@ -396,7 +391,7 @@ for (const setup of conversations.flatMap((labels) =>
     await page.keyboard.press('Escape')
     await expect(panel).toBeHidden()
     await expect(entry).toBeFocused()
-    await expect(page.locator('.drawer .card-holder button.open-action')).toBeVisible()
+    await expect(nameIn(page.locator('.drawer .card-holder'))).toBeVisible()
     expect(popups).toHaveLength(0)
     expect(await openedLinks(page)).toEqual([])
   })

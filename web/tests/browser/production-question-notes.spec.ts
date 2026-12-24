@@ -12,10 +12,13 @@ import { asked, mixedField, routeField, send } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
 import { test } from './test.ts'
 
-const ON_FIELD = 'Comment: Route'
+/** The press while nothing is chosen, when its words are the answer. */
+const UNCHOSEN = 'Comment or an answer of your own'
+const ON_FIELD = `${UNCHOSEN}: Route`
+const ON_CHOSEN = 'Comment: Route'
 /** The comment on the whole block: its press is named by the block's title as well. */
 const ON_QUESTION = 'Comment on the block of questions'
-const ON_SECOND = 'Comment: Option'
+const ON_SECOND = `${UNCHOSEN}: Option`
 const SEVERAL = { fields: [routeField, mixedField] }
 const ONE = { fields: [routeField] }
 const middle = (bounds: { height: number; y: number }) => bounds.y + bounds.height / 2
@@ -44,7 +47,7 @@ for (const [width, target, finger] of [
     // Named by the block it is on, which a list of several blocks needs to tell them apart.
     await expect(onQuestion).toHaveAccessibleName(`${ON_QUESTION}: ${workItem.title}`)
     for (const [press, title] of [
-      [onField, 'Comment'],
+      [onField, UNCHOSEN],
       [onQuestion, ON_QUESTION],
     ] as const) {
       await expect(press).toHaveText('')
@@ -112,7 +115,7 @@ test('a comment written says so in its words and its shape, and stays open', asy
       named(card, 'button', ON_FIELD),
       named(card, 'button', `${ON_FIELD}: written`),
       ON_FIELD,
-      'Comment: written',
+      `${UNCHOSEN}: written`,
     ],
     [blockPress(card), blockPress(card, true), ON_QUESTION, `${ON_QUESTION}: written`],
   ] as const) {
@@ -161,9 +164,9 @@ test('a comment an older answer has on its one field stays to read and to change
     'Threads serve the digest too.',
   )
   await card.getByRole('button', { name: 'Change answer', exact: true }).click()
-  const text = named(card, 'textbox', ON_FIELD)
+  const text = named(card, 'textbox', ON_CHOSEN)
   await expect(text).toHaveValue('Threads serve the digest too.')
-  await expect(named(card, 'button', `${ON_FIELD}: written`)).toBeVisible()
+  await expect(named(card, 'button', `${ON_CHOSEN}: written`)).toBeVisible()
   // Emptied, it stays where it is being written, and only then its press can close it.
   await text.fill('')
   await expect(text).toBeVisible()

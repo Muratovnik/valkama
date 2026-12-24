@@ -1,6 +1,6 @@
 /**
  * The agents on a card, in the real app: a tab of their own that the card offers only
- * while it has some, a list grouped by the parent session its rows open, and news of an
+ * while it has some, a list grouped by the parent session its rows were started by, and news of an
  * agent reaching an open card through the stream it already has.
  */
 import AxeBuilder from '@axe-core/playwright'
@@ -12,7 +12,8 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
-import { openPlanFor } from './openSessionFixtures.ts'
+import { IN_VSCODE, openPlanFor } from './openSessionFixtures.ts'
+import { nameIn, restOn } from './openSessionPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { blockedWorkItem, spaceScope, workItemRef } from './planningFixtures.ts'
 import {
@@ -21,13 +22,13 @@ import {
   LIVE_PARENT,
   LONG_LABEL,
   NO_PARENT,
+  PARENT_NAMES,
   rowsOf,
   twentySeven,
   underOneParent,
 } from './served/agents.ts'
 import { installStreamDouble } from './streamDouble.ts'
 import { test } from './test.ts'
-import { drawnLines } from './textLines.ts'
 import { visibleCard } from './workspacePage.ts'
 
 const CARD = serializePlatformRoute({
@@ -51,7 +52,7 @@ for (const width of [1440, 390]) {
   test(`a long list of agents stands whole on its tab at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 900 })
     const agents = Array.from({ length: 94 }, (_, index) => agent(index))
-    await installBackend(page, { agents: () => agents })
+    await installBackend(page, { agents: () => agents, sessionNames: PARENT_NAMES })
     await page.goto(CARD)
     await expect(tabs(page).last()).toHaveText('Agents 94')
 
@@ -59,20 +60,8 @@ for (const width of [1440, 390]) {
     // Every row at once, in the order the read gives them, with no fold and no toggle.
     await expect(section.locator('.agent')).toHaveCount(94)
     await expect(section.locator('.agent').first()).toContainText(LONG_LABEL)
-    const firstName = section.locator('.agent-name').first()
-    const open = firstName.getByRole('button')
-    await expect(open).toBeVisible()
-    const staysWithName = await open.evaluate((button) => {
-      const name = button.previousElementSibling
-      if (!name) return false
-      const title = name.getBoundingClientRect()
-      const action = button.getBoundingClientRect()
-      const style = getComputedStyle(name)
-      const firstLine =
-        title.top + Number.parseFloat(style.paddingTop) + Number.parseFloat(style.lineHeight) / 2
-      return Math.abs(action.top + action.height / 2 - firstLine) <= 1 && action.left >= title.right
-    })
-    expect(staysWithName, 'the transcript opens beside the first line of the name').toBe(true)
+    // An agent's own name is the way into its conversation, whole however long.
+    await expect(nameIn(section.locator('.agent-name').first())).toHaveText(LONG_LABEL)
     await expect(
       section.getByRole('listitem').filter({ hasText: 'ambiguous: the coordinator held 19 items' }),
     ).toHaveCount(94)
@@ -113,25 +102,29 @@ for (const width of [1440, 390]) {
   }
 }
 
-test('a parent’s way back stands once, over its rows, and in no row', async ({ page }) => {
+test('a parent stands once, over its rows, and its card opens it', async ({ page }) => {
   const agents = rowsOf(LIVE_PARENT, LIVE_PARENT, LIVE_PARENT)
-  await installBackend(page, { agents: () => agents, openPlan: openPlanFor })
+  await installBackend(page, {
+    agents: () => agents,
+    openPlan: openPlanFor,
+    sessionNames: PARENT_NAMES,
+  })
   await page.goto(CARD)
   const section = await openAgents(page)
   await expect(section.locator('.agent')).toHaveCount(3)
-  const open = section.getByRole('button', { name: 'Open the parent session in VS Code' })
-  await expect(open).toHaveCount(1)
-  await expect(section.locator('.agent button.open-action')).toHaveCount(0)
   await expect(section.locator('.agent-group')).toHaveCount(1)
-  // The parent stands over its rows. Its identifier opens the in-app reader.
+  const head = section.locator('.agent-group-head')
+  await expect(nameIn(head)).toHaveText('Review notes')
+  await expect(section.locator('.agent').filter({ hasText: 'Review notes' })).toHaveCount(0)
   const below = await section.evaluate((node) => {
-    const button = node.querySelector('button.open-action')?.getBoundingClientRect()
+    const parent = node.querySelector('.agent-group-head')?.getBoundingClientRect()
     const row = node.querySelector('.agent')?.getBoundingClientRect()
-    return (row?.top ?? 0) - (button?.bottom ?? 0)
+    return (row?.top ?? 0) - (parent?.bottom ?? 0)
   })
   expect(below).toBeGreaterThan(0)
-  await expect(section.locator('button.agent-group-id')).toHaveCount(1)
-  await section.locator('button.agent-group-id').click()
+  const parent = await restOn(head, IN_VSCODE)
+  await expect(parent.getByRole('button', { name: /^Open in VS Code/u })).toBeVisible()
+  await nameIn(head).click()
   await expect(page.locator('.transcript-pages')).toBeVisible()
 })
 
@@ -139,7 +132,7 @@ test('rows of two parents stand under two heads, the parent of the newest first'
   page,
 }) => {
   const agents = rowsOf(ENDED_PARENT, LIVE_PARENT, ENDED_PARENT)
-  await installBackend(page, { agents: () => agents, openPlan: openPlanFor })
+  await installBackend(page, { agents: () => agents, sessionNames: PARENT_NAMES })
   await page.goto(CARD)
   const section = await openAgents(page)
   const groups = section.locator('.agent-group')
@@ -148,15 +141,14 @@ test('rows of two parents stand under two heads, the parent of the newest first'
   await expect(groups.first().locator('.agent').first()).toContainText('Agent number 0')
   await expect(groups.first().locator('.agent').nth(1)).toContainText('Agent number 2')
   await expect(groups.nth(1).locator('.agent')).toHaveCount(1)
-  await expect(section.getByRole('button', { name: /^Open the parent session/u })).toHaveCount(2)
-  // Two heads can read alike, so each says whose it is, by its start as every surface prints it.
-  await expect(groups.locator('.agent-group-id')).toHaveText([
-    ENDED_PARENT.session.slice(0, 13),
-    LIVE_PARENT.session.slice(0, 13),
+  // Each head says whose rows it is over, by the name its conversation goes by.
+  await expect(groups.locator('.agent-group-head .session-link')).toHaveText([
+    'First draft',
+    'Review notes',
   ])
 })
 
-test('rows with no session to open have no head and no button, and their facts stay', async ({
+test('rows of a parent nothing is known of have nothing to press over them, and their facts stay', async ({
   page,
 }) => {
   const agents = [agent(0, { executor: NO_PARENT })]
@@ -164,7 +156,8 @@ test('rows with no session to open have no head and no button, and their facts s
   await page.goto(CARD)
   const section = await openAgents(page)
   await expect(section.locator('.agent')).toHaveCount(1)
-  await expect(section.locator('button.open-action')).toHaveCount(0)
+  await expect(section.locator('.agent-group-head')).toHaveText(/^Session/u)
+  await expect(section.locator('.agent-group-head').getByRole('button')).toHaveCount(0)
   await expect(section.getByRole('listitem')).toContainText(
     'ambiguous: the coordinator held 19 items',
   )
@@ -233,21 +226,21 @@ test('a card that stops offering the tab steps to Overview on the read that says
 })
 
 /**
- * A card with an agent whose name is a way to another card, the one with no agents, which
- * leaves from the tab with the section as it stands. Coming back is what `then` decides.
+ * A card left from its Agents tab, with the section as it stands, for the one it waits on, which
+ * has no agents. Coming back is what `then` decides.
  */
 async function leftFromTheTab(page: Page, then: { agentsOnReturn: number }) {
   let left = false
-  const agents = [agent(0, { label: `See ${blockedWorkItem.reference}` })]
+  const agents = [agent(0)]
   await installBackend(page, {
     agents: () => (left ? agents.slice(0, then.agentsOnReturn) : agents),
     card: (read) => (read.reference === blockedWorkItem.reference ? { ...read, agents: [] } : read),
   })
   const stream = await installStreamDouble(page)
   await page.goto(CARD)
-  const section = await openAgents(page)
+  await openAgents(page)
   const drawer = visibleCard(page)
-  await section.getByRole('link', { name: blockedWorkItem.reference }).click()
+  await drawer.locator('[data-hindrance="link"]').getByRole('link').first().click()
   await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
   left = true
   return { drawer, stream }
@@ -299,9 +292,10 @@ test('news of an agent reaches an open card, with no frame of the model and no p
   const reads: string[] = []
   page.on('request', (request) => {
     const { pathname } = new URL(request.url())
-    if (pathname === '/api/modules/planning/work-item' || pathname.startsWith('/api/planning')) {
+    // The names of the sessions on show are asked for as they are drawn, apart from the news.
+    if (pathname === '/api/planning/sessions') return
+    if (pathname === '/api/modules/planning/work-item' || pathname.startsWith('/api/planning'))
       reads.push(pathname)
-    }
   })
   await page.clock.fastForward('05:00')
   expect(reads).toEqual([])
@@ -314,33 +308,4 @@ test('news of an agent reaches an open card, with no frame of the model and no p
   expect(reads.filter((path) => !path.endsWith('/usage'))).toEqual([
     '/api/modules/planning/work-item',
   ])
-})
-
-// The agent's id is set in the metadata font, whose ascent the browser rounds to 12px at 13px
-// against the interface font's 13: its line stood 17.9px against the times' 16.9px.
-test("a row's line with its agent's id stands as tall as the line of its times", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await installBackend(page, { agents: () => rowsOf(LIVE_PARENT) })
-  await page.goto(CARD)
-  const section = await openAgents(page)
-  const row = section.locator('.agent').first()
-  await expect(row.locator('.agent-source .agent-id')).toBeVisible()
-  await page.evaluate(() => document.fonts.ready)
-  const perLine = []
-  for (const line of ['.agent-times', '.agent-source']) {
-    const node = row.locator(line)
-    const { height, gap } = await node.evaluate((box) => ({
-      height: box.getBoundingClientRect().height,
-      gap: Number.parseFloat(getComputedStyle(box).rowGap),
-    }))
-    const drawn = await drawnLines(node)
-    expect(drawn.length).toBeGreaterThan(0)
-    expect(gap).toBeGreaterThanOrEqual(4)
-    // Measure the lines themselves. Only a wrapped row also has a gap between them.
-    perLine.push((height - gap * (drawn.length - 1)) / drawn.length)
-  }
-  const [times = 0, source = 0] = perLine
-  expect(Math.abs(source - times), `${source}px a line against ${times}px`).toBeLessThanOrEqual(0.1)
 })

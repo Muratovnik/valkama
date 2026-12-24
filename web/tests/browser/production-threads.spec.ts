@@ -35,9 +35,6 @@ for (const width of [1280, 390]) {
     const thread = threadOf(drawer, 'Should the second report')
     await thread.focus()
     await page.keyboard.press('Tab')
-    await expect(focused(page)).toHaveAccessibleName('Copy session ID')
-    await expect(focused(page)).toHaveAttribute('aria-description', '019a2b3c-4d5e')
-    await page.keyboard.press('Tab')
     await expect(focused(page)).toHaveAccessibleName('Reply')
     await expect(drawer.getByRole('button', { name: /^(Resolve|Reopen)$/u })).toHaveCount(0)
     await expect(drawer.getByLabel('Threads to show', { exact: true })).toHaveCount(0)
@@ -166,7 +163,7 @@ for (const width of [1500, 390]) {
     const thread = threadOf(drawer, 'Who wrote this?')
     await expect(thread.locator('.reply')).toHaveCount(1)
     await expect(drawer).toHaveCSS('transform', 'none')
-    // No head has the room for the whole name and its start beside the date.
+    // No head has the room for the whole name beside the date.
     expect(await expectDateHeld(thread.locator('.thread-meta'), 'the root')).toBe('own line')
     expect(await expectDateHeld(thread.locator('.reply-meta'), 'the reply')).toBe('own line')
   })

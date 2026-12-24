@@ -5,6 +5,7 @@ import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { shot } from './boardPage.ts'
 import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
 import { identity, spaceRef } from './planningFixtures.ts'
+import { serveTitles } from './sessionNamesRoute.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
@@ -16,6 +17,7 @@ async function openTabs(page: Page) {
   await page.goto(firstSpace())
   const titles = ['Notes', 'Plans', 'Charts']
   const sessions = titles.map((title, i) => liveSession(identity(101 + i), { title }))
+  await serveTitles(page, titles, (i) => identity(101 + i))
   await streams.live(liveFrame([liveSpace(spaceRef.space_key, [], { sessions })]))
   await unfoldConversations(page, spaceRef.space_key)
   const strip = page.locator('[data-workspace-tabs]')

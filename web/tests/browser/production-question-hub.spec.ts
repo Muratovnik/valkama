@@ -330,7 +330,7 @@ test('a question the keyboard is in stays when answered elsewhere, even with not
     listed(TOUCHED, 'The touched question', '2026-10-24T10:02:00Z'),
   ])
   const touched = card('The touched question')
-  await touched.getByRole('button', { name: /^Comment: /u }).focus()
+  await touched.getByRole('button', { name: /^Comment or an answer of your own: /u }).focus()
   requests.settle(TOUCHED, answeredThere)
   await page.clock.runFor(POLL)
   await expect(touched).toBeFocused()

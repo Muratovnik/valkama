@@ -12,7 +12,7 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
-import { openPlanFor, shortHolderCard } from './openSessionFixtures.ts'
+import { heldSessions, openPlanFor, shortHolderCard } from './openSessionFixtures.ts'
 import { blockedWorkItem, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 
@@ -103,8 +103,8 @@ export interface Head {
   description?: string
   /** The reference of the item's parent, which is a link among the facts. */
   goal?: string
-  /** A session of Claude's holds it, opening in VS Code: the holder is that session's button. The
-   * name it goes by, where the card is about that name. */
+  /** A session of Claude's holds it, opening in VS Code: the holder is that session's name. How
+   * the record is signed, where the card is about that. */
   held?: boolean | string
   kind?: string
   /** The parent's own kind, which its sign is drawn by; the fixture's is a plain task. */
@@ -177,6 +177,7 @@ export async function openHead(page: Page, head: Head = {}) {
   const holder = typeof held === 'string' ? held : undefined
   await installBackend(page, {
     openPlan: openPlanFor,
+    sessionNames: held ? heldSessions() : [],
     card: (read) => ({
       ...(held ? shortHolderCard(read, holder) : read),
       ...(head.unblocked ? { links: [] } : {}),

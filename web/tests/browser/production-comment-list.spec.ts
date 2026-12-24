@@ -84,7 +84,7 @@ test('a list stands under its comment, ticks only tick, and one press sends them
   await expect(list.getByText(LIST_LABEL, { exact: true })).toBeVisible()
   await expect(boxes(list)).toHaveCount(OPTIONS)
   // Nobody waits on it, so it is not declined; the comment's own head names who wrote it, a
-  // `.meta-line` the list does not repeat (`production-meta-line-unit.spec.ts` reads the heads).
+  // `.meta-line` the list does not repeat (`production-thread-reply.spec.ts` reads the heads).
   await expect(button(list, "Don't answer")).toHaveCount(0)
   await expect(list.locator('.meta-line')).toHaveCount(0)
   await expect(list.locator('.request-option').first()).toContainText('recommended')

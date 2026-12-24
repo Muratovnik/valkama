@@ -3,8 +3,8 @@
  * inside its record at the row's end, at the widths its layout changes at and in both languages,
  * wrapping inside the row where they are wider than its line, the menu beside the last answer, and
  * an answer of the menu asks in the same boxes. On a group an agent proposes to put off or to drop, the main button approves the
- * agent's own day or its drop, named with its day or its count, and what comes of it is said over
- * the answers; doing the work against that proposal takes one press as well, and a drop asks first
+ * agent's own day or its drop, named with its day or its count, and what comes of it is said by
+ * the sign before the answers; doing the work against that proposal takes one press as well, and a drop asks first
  * even approved. Where the first answer takes a goal on, the box that leaves its start to the
  * person's word stands on the buttons' line or over it, and marking it moves nothing.
  */
@@ -14,7 +14,7 @@ import type { Locator } from '@playwright/test'
 import { motionsEnded } from './frames.ts'
 import { inboxTab, showList, showQuestion } from './inboxPage.ts'
 import { everyKind, groupProposing, ofPurpose, openKinds } from './questionKindsPage.ts'
-import { expectInside } from './requestRow.ts'
+import { expectFirstEffect, expectInside } from './requestRow.ts'
 import { test } from './test.ts'
 
 const WIDTHS = [1280, 620, 390] as const
@@ -85,7 +85,7 @@ for (const locale of ['ru', 'en'] as const)
         /(?:moving this task into|перенести эту задачу в) MAIN-3\b/u,
       )
       await moved.getByRole('button', { name: MENU }).click()
-      await page.getByRole('menuitem', { name: /^(?:Отменить задачу…|Cancel the task…)$/u }).click()
+      await page.getByRole('menuitem', { name: /^(?:Отменить задачу|Cancel the task)$/u }).click()
       await expect(moved.getByRole('alert')).toBeVisible()
       await endsRow(moved, `${locale} ${width}px, asking`)
     })
@@ -122,7 +122,7 @@ for (const locale of ['ru', 'en'] as const)
       const before = await places()
       await group.getByText(words.mark, { exact: true }).click()
       await expect(mark).toBeChecked()
-      await expect(group.locator('[data-request-effect]')).toHaveText(words.waits)
+      await expectFirstEffect(group, words.waits)
       expect(await places()).toEqual(before)
       await endsRow(group, `${locale} ${width}px, marked`)
       await approve.click()
@@ -139,7 +139,7 @@ const PROPOSED = {
     do: 'Do',
     otherDay: 'Another date',
     dropNow: 'Don’t do (3)',
-    waits: 'The goal waits with the ticked findings until February 1, 2099.',
+    waits: /: the goal waits with the ticked findings until February 1, 2099\.$/u,
   },
   ru: {
     later: 'Одобрить: отложить до 1 февраля 2099',
@@ -147,7 +147,7 @@ const PROPOSED = {
     do: 'Делать',
     otherDay: 'Другой срок',
     dropNow: 'Не делать (3)',
-    waits: 'Цель с отмеченными находками будет ждать до 1 февраля 2099.',
+    waits: /: цель с отмеченными находками будет ждать до 1 февраля 2099\.$/u,
   },
 } as const
 
@@ -169,10 +169,10 @@ for (const locale of ['ru', 'en'] as const)
       const answer = (prompt: string, name: string) =>
         record(prompt).getByRole('button', { name, exact: true })
 
-      // The day the agent named stands on the button and under it, and goes with one press: the
+      // The day the agent named stands on the button and in its effect, and goes with one press: the
       // server takes the agent's own where the answer names none.
       const putOff = await show('To put off')
-      await expect(putOff.locator('[data-request-effect]')).toHaveText(words.waits)
+      await expectFirstEffect(putOff, words.waits)
       await expect(answer('To put off', words.otherDay)).toBeVisible()
       await answer('To put off', words.later).click()
       // Against the proposal in one press too, with nothing more asked.

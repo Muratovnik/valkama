@@ -281,7 +281,7 @@ for (const width of WIDTHS) {
     expect(drift(await boxesOf(marks), boxes)).toBeLessThanOrEqual(STILL)
     const legendAfter = await box(legend)
     expect(Math.abs(legendAfter.height - legendBefore.height)).toBeLessThanOrEqual(STILL)
-    await expect(said).toHaveText('Where · Required')
+    await expect(said).toHaveText('Where*, required')
   })
 
   test(`the thread's rule runs from under the point to the end of its last field, at ${width}`, async ({

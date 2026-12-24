@@ -8,6 +8,7 @@ import { box as bounds } from './editorPage.ts'
 import { frames } from './frames.ts'
 import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
 import { identity, spaceRef, workItem } from './planningFixtures.ts'
+import { serveTitles } from './sessionNamesRoute.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 import { firstSpace, serveTwoSpaces } from './twoSpaces.ts'
@@ -49,6 +50,7 @@ test('a long tab keeps both the shared beginning and its own words as the strip 
       `Check how the filters and scope are restored when returning from ${part} in the project workspace`,
   )
   const sessions = titles.map((title, i) => liveSession(identity(101 + i), { title }))
+  await serveTitles(page, titles, (i) => identity(101 + i))
   await streams.live(liveFrame([liveSpace(spaceRef.space_key, [], { sessions })]))
   await unfoldConversations(page, spaceRef.space_key)
   for (const [i, title] of titles.entries()) {
@@ -79,7 +81,7 @@ test('a long tab keeps both the shared beginning and its own words as the strip 
   for (const copy of [tab, ghost]) {
     const parts = copy.locator('.workspace-label .one-line')
     await expect(parts).toHaveCount(2)
-    await expectTabStart(parts.first(), identity(105).slice(-8))
+    await expectTabStart(parts.first(), 'Chec')
     await expect(parts.last()).toContainText('messages')
     await expectTabStart(parts.last(), 'mess')
     // Both sides need room for a few letters plus the ellipsis.
@@ -87,10 +89,11 @@ test('a long tab keeps both the shared beginning and its own words as the strip 
       elements.map((node) => node.clientWidth / Number.parseFloat(getComputedStyle(node).fontSize)),
     )
     expect(Math.min(...widths)).toBeGreaterThanOrEqual(3)
-    const label = copy.locator('.workspace-label')
-    expect(await label.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(
-      1,
-    )
+    expect(
+      await copy
+        .locator('.workspace-label')
+        .evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1)
   }
   await page.keyboard.press('Escape')
   await page.mouse.up()

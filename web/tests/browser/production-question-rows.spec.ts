@@ -294,7 +294,6 @@ function expectPromptStill(
 
 for (const width of WIDTHS) {
   for (const [state, change] of [
-    ['waiting', { prompt: LONG_PROMPT }],
     ['answered', { prompt: LONG_PROMPT, ...answered([routeField], { route: 'keep' }) }],
   ] as [string, Asked][]) {
     test(`a question's text opens and closes with all of it in view, ${state}, at ${width}`, async ({
@@ -336,6 +335,14 @@ for (const width of WIDTHS) {
   }
 }
 
+test('the words of a question that waits stand whole, with nothing to open', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { card } = await openQuestion(page, [asked({ prompt: LONG_PROMPT })])
+  const prompt = card.locator('.request-prompt')
+  await expect(prompt.getByText('Line 24')).toBeVisible()
+  await expect(prompt.getByRole('button')).toHaveCount(0)
+})
+
 /** The section on one question, in a window its pane exactly fits while folded. */
 async function openHub(page: Page, change: Asked, width: number) {
   await page.setViewportSize({ width, height: 1600 })
@@ -344,7 +351,6 @@ async function openHub(page: Page, change: Asked, width: number) {
   const section = await firstOnShow(await openRequests(page))
   const scroller = section.locator('.request-reader')
   await expect(section.locator('.request-option').first()).toBeVisible()
-  await expect(section.locator('[data-context-part]').first()).toBeVisible()
   // Tight, so that it is what opens that brings the scrollbar, on top of what stands.
   const spare = await scroller.evaluate(
     (node) =>
@@ -375,22 +381,5 @@ for (const width of WIDTHS) {
     expectRowStill(await readRow(row, scroller), before)
     await expectContinues(detail, line, room)
     expectNear(await topOf(section), top, 'the section')
-  })
-
-  test(`opening a question's text in that list moves nothing above it, at ${width}`, async ({
-    page,
-  }) => {
-    const change = { prompt: LONG_PROMPT, fields: [mixedField] }
-    const { scroller, section } = await openHub(page, change, width)
-    const text = section.locator('.collapsible-text').first()
-    const title = section.locator('.request-title')
-    const held = await firstLine(text)
-    const titleTop = await topOf(title)
-    await press(page, section.locator('.collapsible-toggle').first())
-    await expect(text).toContainText('Line 24')
-    await settledBox(scroller)
-    expectSameLine(await firstLine(text), held, 'first line of the question')
-    expectNear(await topOf(title), titleTop, 'its title')
-    expect(await scrollTop(scroller)).toBe(0)
   })
 }

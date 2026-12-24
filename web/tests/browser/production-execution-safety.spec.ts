@@ -2,7 +2,7 @@ import { expect } from '@playwright/test'
 import type { Locator } from '@playwright/test'
 
 import { noUsage, PARENT_SESSION, richUsage, usageAnswer } from '../fixtures/usage.ts'
-import { CARD } from './agentsUsagePage.ts'
+import { CARD, PARENTS } from './agentsUsagePage.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { workspaceConversation } from './conversationReading.ts'
@@ -33,7 +33,11 @@ for (const kind of ['goal', 'stage'] as const) {
     }, info) => {
       await prepare(page)
       await page.setViewportSize({ width: kind === 'goal' ? 1280 : 390, height: 900 })
-      await installBackend(page, { agents: () => [], card: (read) => ({ ...read, kind }) })
+      await installBackend(page, {
+        agents: () => [],
+        card: (read) => ({ ...read, kind }),
+        sessionNames: PARENTS,
+      })
       await page.route('**/api/planning/work-item/usage?*', (route) => {
         const scope = new URL(route.request().url()).searchParams.get('scope')
         return route.fulfill({
@@ -51,14 +55,10 @@ for (const kind of ['goal', 'stage'] as const) {
         'true',
       )
       await expect(card.getByText('Agents in this work tree', { exact: true })).toBeVisible()
-      const child = card.getByRole('button', {
-        name: 'Read transcript for agent00000000000',
-        exact: true,
-      })
-      await expect(child).toBeVisible()
-      await expect(
-        card.getByRole('button', { name: `Read transcript for ${PARENT_SESSION}`, exact: true }),
-      ).toBeVisible()
+      // The one run that is a subagent's opens; the main one is its parent's own.
+      const child = card.locator('.tree-agent').getByRole('button')
+      await expect(child).toHaveText('Subagent')
+      await expect(card.getByRole('button', { name: 'Export session', exact: true })).toBeVisible()
       await child.focus()
       await page.screenshot(shot(info, `${kind}-tree-agents-${String(enabled)}.png`))
       await child.press('Enter')

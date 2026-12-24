@@ -114,7 +114,7 @@ for (const sample of [
       await inboxMenu(hub).press('Enter')
       await page.getByRole('menuitemcheckbox').press('Enter')
     }
-    const author = hub.getByRole('button', { name: /Review notes/u })
+    const author = hub.locator('.request-session').getByRole('button', { name: /Review notes/u })
     const draft = hub.getByRole('radio', { name: 'Keep the comments', exact: true })
     await questions('MAIN')
     await firstOnShow(hub)

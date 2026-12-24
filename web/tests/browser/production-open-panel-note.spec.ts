@@ -12,7 +12,14 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
 import { frames } from './frames.ts'
-import { heldCard, openPlanFor, threeAgents } from './openSessionFixtures.ts'
+import {
+  heldCard,
+  heldSessions,
+  IN_VSCODE,
+  openPlanFor,
+  threeAgents,
+} from './openSessionFixtures.ts'
+import { restOn } from './openSessionPage.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { drawnLines } from './textLines.ts'
@@ -33,9 +40,15 @@ async function firstStepTaken(page: Page, locale: 'en' | 'ru', width: number) {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.addInitScript((language) => localStorage.setItem('valkama-locale', language), locale)
   await enableExecutionTab(page)
-  await installBackend(page, { agents: threeAgents, card: heldCard, openPlan: openPlanFor })
+  await installBackend(page, {
+    agents: threeAgents,
+    card: heldCard,
+    openPlan: openPlanFor,
+    sessionNames: heldSessions(),
+  })
   await page.goto(CARD)
-  await page.locator('.drawer .card-holder button.open-action').click()
+  const holder = await restOn(page.locator('.drawer .card-holder'), IN_VSCODE)
+  await holder.locator('button.open-action').click()
   const panel = page.getByRole('dialog', { name: WORDS[locale].title })
   await panel.getByRole('button', { name: WORDS[locale].first }).click()
   const note = panel.locator('.open-panel-note')

@@ -106,7 +106,7 @@ async function breaches(page: Page, locale: Locale, section: CaveatSection, minu
   const long = blocks
     .flatMap((block) => sentencesOf(block))
     .filter((sentence) => sentence.length > LONGEST)
-  const press = page.locator('.analytics-panel .level-about-press')
+  const press = page.locator('.analytics-panel .level-about .info-tip-trigger')
   const presses = await press.count()
   await press.first().click()
   const tip = page.locator('.info-tip-panel')

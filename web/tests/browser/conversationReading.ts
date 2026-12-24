@@ -21,7 +21,6 @@ export async function expectCallHeading(page: Page, entry: string, name: string)
 export const conversations = [
   {
     locale: 'en',
-    read: /Read transcript for/,
     panel: 'Session transcript',
     destination: 'Open in VS Code',
     feed: 'Conversation',
@@ -43,7 +42,6 @@ export const conversations = [
   },
   {
     locale: 'ru',
-    read: /Читать переписку, /,
     panel: 'Переписка сессии',
     destination: 'Открыть в VS Code',
     feed: 'Разговор',
@@ -65,16 +63,23 @@ export const conversations = [
   },
 ] as const
 
+/** The first conversation the card's Agents tab names: the parent over the first agents. */
+export const firstConversation = (
+  page: Page,
+  labels: (typeof conversations)[number] = conversations[0],
+) =>
+  page
+    .getByRole('tabpanel', { name: labels.agents })
+    .locator('.session-link')
+    .getByRole('button')
+    .first()
+
 export async function openFirstConversation(
   page: Page,
   labels: (typeof conversations)[number] = conversations[0],
 ) {
   await page.getByRole('tab', { name: labels.agents }).click()
-  await page
-    .getByRole('tabpanel', { name: labels.agents })
-    .getByRole('button', { name: labels.read })
-    .first()
-    .click()
+  await firstConversation(page, labels).click()
   return workspaceConversation(page, labels.panel)
 }
 
