@@ -17,8 +17,11 @@ import { afterEach, beforeEach, describe, test, vi } from 'vitest'
 import { createSharedUsage } from '@/pages/analytics/composables/useSharedUsage.ts'
 
 import type { UsageDimension, UsageQuery } from '@/shared/api/analyticsApi.ts'
+import { knownSession } from '@/shared/lib/sessionNames.ts'
 
 import { usageAnswer } from './fixtures/analytics.ts'
+import { deferred } from './fixtures/workItem.ts'
+import { namedSession, sessionNamesAnswer } from './support/sessionNames.ts'
 
 /** A request the stand-in holds until the test answers it, with the signal it was asked with. */
 interface Asked {
@@ -328,6 +331,34 @@ describe('the shared reads of the Analytics page', () => {
     assert.equal(shared.peek(current), fresh)
     assert.equal(await shared.read(current), fresh)
     assert.equal(asked.length, 2)
+  })
+
+  test('an answer that tells sessions apart is handed on with their names in hand', async () => {
+    const session = '01a29a4e-67c5-7000-8000-000000000031'
+    const usage = usageAnswer({
+      before: null,
+      days: 1,
+      first: new Date(2026, 10, 9),
+      groupBy: ['executor'],
+      stretches: [
+        { day: 0, group: { executor: { id: session, unknown: false } }, spend: { seconds: 60 } },
+      ],
+    })
+    const named = deferred<undefined>()
+    vi.stubGlobal('fetch', async (url: string) => {
+      if (!url.startsWith('/api/planning/sessions')) return Response.json(usage)
+      await named.promise
+      return sessionNamesAnswer([namedSession(session, { title: 'Harvest plan' })])
+    })
+    let handed = false
+    const answer = createSharedUsage(() => 'week').read(query('executor'))
+    void answer.then(() => (handed = true))
+    await settle()
+    await settle()
+    assert.equal(handed, false)
+    named.resolve(undefined)
+    await answer
+    assert.equal(knownSession(session)?.title, 'Harvest plan')
   })
 
   test('do not ask for the failed period again after refresh', async () => {
