@@ -40,7 +40,16 @@ from unittest import mock
 from server import housekeeping, http_surface, mcp_surface, store
 from server.hooks import ingest, normalize
 from server.ops import tray
-from server.planning import calls, leases, participation, requests, service, sweep, views
+from server.planning import (
+    calls,
+    leases,
+    participation,
+    read_model,
+    requests,
+    service,
+    sweep,
+    views,
+)
 from server.planning.stream import PlanningStream
 
 PROTOCOL = {"io.modelcontextprotocol/protocolVersion": mcp_surface.MODERN_PROTOCOL}
@@ -1282,7 +1291,10 @@ class StepHoldTests(SweepTestCase):
         self.assertEqual(("", [label, "", ""], "dev"), self.holders(), "held under the digest")
         # The item is quiet past the lease term, which lapses only a hold no session proved.
         self.quiet_item(self.reference, QUIET + MINUTE)
-        self.assertEqual(0, self.sweep(), "the session is alive, so its step stays")
+        row = read_model.item_row(self.conn, self.reference)
+        with self.at_now():
+            lease = leases.of_step(self.conn, row, label, settings=participation.load(self.conn))
+        self.assertEqual("live", lease.state, "the session is alive, so its step is held")
         self.assertEqual(("", [label, "", ""], "dev"), self.holders())
         self.silent(LONG, QUIET + MINUTE)
         self.assertEqual(1, self.sweep(), "and lapses with the session")

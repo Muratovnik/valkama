@@ -16,11 +16,12 @@ import contextlib
 import os
 import tempfile
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import timedelta
 from unittest import mock
 
 from server import mcp_surface
+from server.hooks import notify
 from server.planning import calls, landings, leases, requests, service, views
 from server.planning.stream import PlanningStream
 from server.projects import project_registry
@@ -285,6 +286,70 @@ class OwnersCasesTests(TaskWorkCase):
             ],
         )
 
+    def test_a_resumed_session_finds_what_went_not_back_and_hears_of_what_did(self) -> None:
+        kept, given_back = self.item(), self.item()
+        self.take(0, kept, given_back)
+        self.committed(1, kept, MISSING)
+        self.ends(1)
+        self.conn.commit()
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as state:
+            notify.collect(self.conn, state, self.session, None)
+            self.assertEqual(1, self.sweep(25.1))
+            self.hook(self.session, "session-start", stamp(26), source="resume")
+            self.conn.commit()
+            news = {
+                reference: [(entry["kind"], entry["text"]) for entry in entries]
+                for reference, _title, entries in notify.collect(
+                    self.conn, state, self.session, None
+                )
+            }
+        self.assertEqual(
+            [holder(self.session), ""], [self.claim_of(each) for each in (kept, given_back)]
+        )
+        self.assertIn(("released", f"claim-idle: {holder(self.session)}"), news[given_back])
+        self.assertNotIn(kept, news)
+        self.take(26, given_back)
+        self.assertEqual(holder(self.session), self.claim_of(given_back), "back in one call")
+
+    def test_a_task_with_no_commits_is_idle_and_goes_back_after_a_day(self) -> None:
+        task = self.item()
+        self.take(0, task)
+        self.note(1, task)
+        self.ends(1)
+        self.assertEqual(["idle"], self.waits(2, task))
+        self.assertEqual(0, self.sweep(24.9))
+        self.assertEqual(1, self.sweep(25.1))
+        self.assertEqual(0, self.sweep(25.1), "a second pass changes nothing")
+        item = service.get_work_item(self.conn, task, work=True)
+        self.assertEqual(("", "ready"), (item["claim_ref"], item["state"]["key"]))
+        self.assertEqual(
+            {
+                "holder": holder(self.session),
+                "reason": "claim-idle",
+                "at": "2030-01-02T13:06:00.000Z",
+            },
+            item["lapsed_claim"],
+        )
+        self.assertEqual(
+            [
+                ("released", f"claim-idle: {holder(self.session)}"),
+                ("transitioned", "ready: claim-idle"),
+            ],
+            [
+                (event["action"], event["detail"])
+                for event in item["events"]
+                if event["author"] == "valkama"
+            ],
+        )
+
+    def test_a_repository_with_no_main_branch_gives_no_reason(self) -> None:
+        task = self.item()
+        self.take(0, task)
+        self.committed(1, task, NONE)
+        self.ends(1)
+        self.assertEqual(["idle"], self.waits(2, task))
+        self.assertEqual(1, self.sweep(25.1))
+
 
 class ReasonTests(TaskWorkCase):
     def test_the_first_reason_that_holds_is_named(self) -> None:
@@ -349,6 +414,19 @@ class ReasonTests(TaskWorkCase):
         self.hook(self.session, "subagent-stop", stamp(3.1), agent="a1")
         self.assertEqual(["working", "not_started"], self.waits(3.4, first, last))
 
+    def test_a_step_follows_the_rule_of_a_claim(self) -> None:
+        task = self.item(["one"])
+        with self.at(0):
+            self.hold_step(task, self.session)
+        self.ends(0)
+        self.launch(0, "a1")
+        self.hook(self.session, "subagent-stop", stamp(0.1), agent="a1")
+        self.assertEqual(["idle"], self.waits(2, task), "its session's one hold")
+        self.assertEqual(0, self.sweep(23))
+        self.assertEqual(1, self.sweep(25))
+        item = service.get_work_item(self.conn, task)
+        self.assertEqual(("", "ready"), (item["checklist"][0]["claimed_by"], item["state"]["key"]))
+
     def test_a_subagent_on_no_known_task_is_counted_in_its_sessions_space(self) -> None:
         tasks = [self.item(), self.item()]
         self.take(0, *tasks)
@@ -379,6 +457,107 @@ class ReasonTests(TaskWorkCase):
                     ]
                     listed = self.call("list_work_items", self.session)["unplaced_agents"]
         self.assertEqual(([1, 0], 1), (counts, listed))
+
+
+class RequeueTests(TaskWorkCase):
+    def test_what_waits_for_something_stays_and_gets_a_day_when_the_wait_ends(self) -> None:
+        def question(task: str) -> Callable[[], object]:
+            with self.at(1):
+                requests.create(self.conn, task, kind="question", prompt="Which?", fields=[FIELD])
+
+            def answer() -> None:
+                with calls.bind(calls.browser(), "answer"):
+                    [asked] = requests.list_requests(self.conn, reference=task)
+                    requests.resolve(
+                        self.conn,
+                        asked["request_id"],
+                        status="answered",
+                        expected_revision=asked["revision"],
+                        answers={"answer": "this"},
+                    )
+
+            return answer
+
+        def blocker(task: str) -> Callable[[], object]:
+            other = self.item()
+            with self.at(1):
+                service.link_work_items(self.conn, other, task, "blocks")
+            return lambda: service.transition_work_item(
+                self.conn, other, "cancelled", force=True, reason="not needed"
+            )
+
+        def unmerged(task: str) -> Callable[[], object]:
+            commit = self.committed(1, task, MISSING)
+            return lambda: self.said(40, commit, LANDED)
+
+        for build in (question, blocker, unmerged):
+            with self.subTest(build.__name__):
+                self.session = self.opened()
+                task = self.item()
+                self.take(0, task)
+                self.ends(1)
+                end = build(task)
+                self.assertEqual(0, self.sweep(39))
+                with self.at(40):
+                    end()
+                self.assertEqual(0, self.sweep(41), "its holder has a day from here")
+                self.assertEqual(holder(self.session), self.claim_of(task))
+                self.assertEqual(1, self.sweep(64.5))
+                self.assertEqual("", self.claim_of(task))
+
+    def test_a_subagent_on_no_known_task_keeps_every_task_of_its_session(self) -> None:
+        tasks = [self.item(), self.item()]
+        self.take(0, *tasks)
+        self.ends(0)
+        self.launch(24, "a1")
+        self.assertEqual(0, self.sweep(25))
+        self.hook(self.session, "subagent-stop", stamp(25), agent="a1")
+        self.assertEqual(2, self.sweep(25.1))
+
+    def test_a_silent_session_keeps_what_waits_for_three_days(self) -> None:
+        left, waiting = self.item(), self.item()
+        self.take(0, left, waiting)
+        self.committed(0, waiting, MISSING)
+        self.ends(0)
+        self.assertEqual(1, self.sweep(25))
+        self.assertEqual(
+            ["", holder(self.session)], [self.claim_of(one) for one in (left, waiting)]
+        )
+        self.assertEqual(0, self.sweep(71))
+        self.assertEqual(1, self.sweep(73))
+
+    def test_nothing_is_written_while_a_task_only_pauses(self) -> None:
+        task = self.item()
+        self.take(0, task)
+        self.note(1, task)
+        self.ends(1)
+        before = service.get_work_item(self.conn, task)
+        for hour in (1.2, 2, 20):
+            self.work(hour, task)
+            self.sweep(hour)
+        after = service.get_work_item(self.conn, task)
+        self.assertEqual(
+            (before["revision"], before["events"]), (after["revision"], after["events"])
+        )
+
+
+class ReadTests(TaskWorkCase):
+    def test_a_page_that_does_not_ask_gets_no_field_and_no_reason_it_does_not_know(self) -> None:
+        left, held = self.item(), self.item()
+        self.take(0, left)
+        self.ends(0)
+        self.sweep(25)
+        self.take(25, held)
+        plain = views.planning_payload(self.conn, space=SPACE)
+        self.assertNotIn("unplaced_agents", plain)
+        items = {item["reference"]: item for item in plain["work_items"]}
+        self.assertNotIn("work", items[held])
+        self.assertEqual("lease-expired", items[left]["lapsed_claim"]["reason"])
+        full = service.get_work_item(self.conn, held)
+        self.assertNotIn("work", full)
+        asked = views.planning_payload(self.conn, space=SPACE, work=True)
+        reasons = [item["lapsed_claim"] for item in asked["work_items"] if item["lapsed_claim"]]
+        self.assertEqual(["claim-idle"], [lapsed["reason"] for lapsed in reasons])
 
     def test_the_stream_sends_a_frame_when_a_task_begins_to_wait(self) -> None:
         task = self.item()

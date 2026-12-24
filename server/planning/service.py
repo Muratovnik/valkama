@@ -4406,7 +4406,9 @@ def expire_leases(
     A hold is an item's claim or a claimed step of it, and each lapses by its
     lease (`leases.lapsed`): a session's after its silence or past the grace of
     its end, one no session proved after its item's quiet. An open question to
-    the owner on the item stops the count of silence for every hold there. A
+    the owner on the item stops the count of silence for every hold there. A live
+    session's holds go too on a task nobody worked on for a day and that waits for
+    nothing (`task_work.to_requeue`). A
     lease in its grace waits for its session to come back, since nobody asked
     for that item in particular. A hold of the session making the call stays, as
     `claim_work_item` keeps it: the call is that session's heartbeat, though
@@ -4435,7 +4437,9 @@ def lapsed_holds(
 
     `settings` is the caller's snapshot of the participation setting, which gives
     each item the quiet period of its space. The claim is the lapsed lease to
-    release, or None when only steps lapsed. It
+    release, or None when only steps lapsed. Beside those that lapsed stand the holds on
+    a task nobody worked on for a day (`task_work.to_requeue`), the calling session's
+    left out as its lapsed ones are. It
     only reads, so a caller that asks whether there is anything to release takes
     no write lock; an item whose release would leave it at work unheld for good
     (`_strands`) is not one.
@@ -4451,27 +4455,59 @@ def lapsed_holds(
         clauses.append("i.planning_space_id = ?")
         parameters.append(space_id)
     query = with_clauses(
-        "SELECT i.* FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id", clauses
+        "SELECT i.*, s.category AS state_category FROM work_items i"
+        " JOIN workflow_states s ON s.state_id = i.state_id",
+        clauses,
     )
     mine = calls.confirmed_session()
     rows = conn.execute(query + " ORDER BY i.number", parameters).fetchall()
     standing = leases.questions_standing(conn, rows)
+    left = _left_alone(conn, rows, settings, standing)
     for row in rows:
         asked = row["work_item_id"] in standing
         lease = leases.lease(conn, row, settings=settings, asked=asked)
         lapsed = lease is not None and leases.lapsed(lease) and not _calling(lease, mine)
         claim = lease if lapsed else None
         steps = _lapsed_steps(conn, row, claim, settings=settings, asked=asked)
+        idle = left.get(str(row["work_item_id"]))
+        if idle is not None:
+            if idle.claim is not None and not _calling(idle.claim, mine):
+                claim = idle.claim
+            steps |= {step: held for step, held in idle.steps.items() if not _calling(held, mine)}
         if claim is None and not steps:
             continue
-        left = model.checklist(row["checklist"])
-        for step in left:
+        after = model.checklist(row["checklist"])
+        for step in after:
             if step["id"] in steps:
                 step["claimed_by"] = ""
-        if _strands(conn, row, "" if claim is not None else str(row["claim_ref"]), left):
+        if _strands(conn, row, "" if claim is not None else str(row["claim_ref"]), after):
             # Its release would leave it at work unheld: the hold stays until it moves.
             continue
         yield row, claim, steps
+
+
+def _left_alone(
+    conn: sqlite3.Connection,
+    rows: Sequence[sqlite3.Row],
+    settings: participation.Settings,
+    asked: frozenset[str],
+) -> dict[str, task_work.TaskWork]:
+    """The tasks at work among `rows` that nobody worked on for a day (`task_work`)."""
+
+    at_work = [row for row in rows if row["state_category"] == "active"]
+    if not at_work:
+        return {}
+    waits = item_tree.blockers(conn, [str(row["work_item_id"]) for row in at_work])
+    records = [
+        {
+            "work_item_id": str(row["work_item_id"]),
+            "claim_ref": str(row["claim_ref"]),
+            "checklist": model.checklist(row["checklist"]),
+            "waits_for": waits.get(str(row["work_item_id"]), ()),
+        }
+        for row in at_work
+    ]
+    return task_work.to_requeue(conn, records, settings=settings, asked=asked)
 
 
 def _lapsed_steps(
@@ -4570,7 +4606,9 @@ def _expire(
     Every step a lapsed holder ticked is marked `by_previous_holder` in the same
     write, whatever state the item stands in: nobody is left to stand behind
     that tick, so a later holder confirms it before review or a close. A tick
-    someone else made is theirs and stays as it is.
+    someone else made is theirs and stays as it is. A live session that left the task alone
+    (`leases.CLAIM_IDLE`) still stands behind its ticks, so nothing is marked here: the
+    claim of another session marks them (`_inherited`).
 
     What a person said over the work after a lapsed session's last call reached
     nobody, so the same call leaves it for the next session (`waiting.recover`),
@@ -4587,7 +4625,8 @@ def _expire(
     flagged = [
         step
         for step in checklist
-        if not step[model.PREVIOUS_HOLDER] and any(_ticked_by(step, lease) for lease in gone)
+        if not step[model.PREVIOUS_HOLDER]
+        and any(lease.reason != leases.CLAIM_IDLE and _ticked_by(step, lease) for lease in gone)
     ]
     for step in flagged:
         step[model.PREVIOUS_HOLDER] = True
