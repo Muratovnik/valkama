@@ -73,7 +73,7 @@ test('an item a session holds without working on it stands still, and the key sa
 }) => {
   await page.goto(surface())
   await settled(page)
-  await expect(page.locator('.graph-legend-sign[data-sign="held"]')).toHaveCount(0)
+  await expect(page.locator('.graph-legend [data-sign="held"]')).toHaveCount(0)
   await page.goto(surface('held'))
   await settled(page)
   const held = page.locator('.graph-live[data-live="held"]')
@@ -99,12 +99,12 @@ test('an item a session holds without working on it stands still, and the key sa
       [...new Set(nodes.map((node) => (node as HTMLElement).dataset.live ?? ''))].toSorted(),
     )
   expect(drawnSigns).toEqual(['held', 'working'])
-  const key = page.locator('.graph-legend-on-field [data-sign]')
+  const key = page.locator('.graph-legend [data-sign]')
   const keySigns = await key.evaluateAll((entries) =>
     entries.map((entry) => (entry as HTMLElement).dataset.sign ?? '').toSorted(),
   )
   expect(keySigns).toEqual(drawnSigns)
-  const entryOf = (sign: string) => page.locator(`.graph-legend-on-field [data-sign="${sign}"]`)
+  const entryOf = (sign: string) => page.locator(`.graph-legend [data-sign="${sign}"]`)
   await expect(entryOf('working')).toHaveText('a session working on it')
   await expect(entryOf('held')).toHaveText('held, no work detected on this item')
   // The key's samples stand still: they say what a sign means, not that work goes on. Each
@@ -295,7 +295,7 @@ for (const colorScheme of ['dark', 'light'] as const)
     const paint = await page.evaluate(() => {
       const ground = getComputedStyle(document.body).backgroundColor
       const signs = [
-        ...document.querySelectorAll('.graph-live .session-sign, .graph-legend-sign .session-sign'),
+        ...document.querySelectorAll('.graph-live .session-sign, .graph-legend .session-sign'),
       ]
       // A sign is a stroke in its colour, so its colour is what stays drawn.
       return { ground, signs: signs.map((sign) => getComputedStyle(sign).color) }

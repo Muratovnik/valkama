@@ -28,8 +28,6 @@ import { selectView } from './workspacePage.ts'
 const ZOOM_IN = 'Zoom in'
 const WHOLE = 'Fit whole graph'
 const START = 'Go to graph start'
-const PHONE_FIT = 'The whole graph is too large to show with readable cards. Drag to see the rest.'
-const OVERVIEW_FIT = 'Fitting the whole graph shrinks card text. Zoom in to read titles.'
 
 async function wheelOut(page: Page, control: boolean) {
   const flow = await page.locator('.graph-flow').boundingBox()
@@ -129,7 +127,7 @@ async function shoot(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: info.outputPath(`${name}.png`) })
 }
 
-test('at 390px the camera stops where a card’s smallest text reads, and «Go to graph start» says why and goes there', async ({
+test('at 390px the camera stops where a card’s smallest text reads, and «Go to graph start» goes there', async ({
   page,
 }, info) => {
   await openBroadField(page, 390)
@@ -146,13 +144,10 @@ test('at 390px the camera stops where a card’s smallest text reads, and «Go t
   expect(smallest).toBeLessThan(floor + 0.5)
   await expect(zoomOutButton(page)).toBeDisabled()
   await expect(fit).toBeEnabled()
-  await expect(fit).toHaveAccessibleDescription(PHONE_FIT)
-  await expect(page.getByText(PHONE_FIT, { exact: true })).toBeVisible()
   await fit.focus()
   await fit.press('Enter')
   expect(await settledZoom(page)).toBe(whole)
-  await expect(page.getByText(PHONE_FIT, { exact: true })).toBeVisible()
-  await shoot(page, info, 'graph-390-zoom-floor-visible-status')
+  await shoot(page, info, 'graph-390-zoom-floor-start')
 
   // The fit shows the drawing from its beginning: nothing drawn lies above or left of the
   // field, and the rest is a pan away to the right and below.
@@ -198,9 +193,8 @@ test('at 1280px the fit is the whole field, as before: further out than a phone�
   const { smallest, floor } = await cardText(page, whole)
   expect(smallest).toBeLessThan(floor)
   const fit = page.getByRole('button', { name: WHOLE, exact: true })
-  await expect(fit).toHaveAccessibleDescription(OVERVIEW_FIT)
+  await expect(fit).toBeEnabled()
   await expect(page.getByRole('button', { name: START, exact: true })).toHaveCount(0)
-  await expect(page.getByText(OVERVIEW_FIT, { exact: true })).toBeVisible()
   const field = await fieldBox(page)
   for (const node of await nodeBoxes(page)) {
     expect(node.left).toBeGreaterThanOrEqual(field.left - 0.5)
@@ -403,13 +397,14 @@ test('the whole view follows the window in both directions, and a camera past th
 test('the whole view is centred again when the field returns at the same zoom', async ({
   page,
 }) => {
-  await openBroadField(page, 1024)
+  // Low enough at both widths for the field's height to set the zoom.
+  await openBroadField(page, 1180, 620)
   await fitWhole(page)
   const before = await settledCamera(page)
   await selectView(page, 'Kanban')
   await expect(page.locator('.graph-canvas')).toHaveCount(0)
 
-  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.setViewportSize({ width: 1280, height: 620 })
   await selectView(page, 'Graph')
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
   const returned = await settledCamera(page)

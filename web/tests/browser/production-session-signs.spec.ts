@@ -8,6 +8,7 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import { openKey } from './graphKey.ts'
 import {
   expectOnTheMiddle,
   MIDDLE_ROOM,
@@ -127,8 +128,7 @@ test("the graph's key names each sign a node shows, with the node's own glyph at
   await prepare(page, 'en', 1280)
   await openView(page, 'graph', withExecutors)
   const nodes = await liveNodes(page)
-  const key = page.locator('.graph-legend-on-field')
-  await expect(key).toBeVisible()
+  const key = await openKey(page)
   const keyed = await keyEntries(key)
   const onNodes = await nodeSigns(nodes)
   // Every sign the nodes draw, each named once with what it means, in whatever order.

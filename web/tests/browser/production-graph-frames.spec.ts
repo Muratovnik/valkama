@@ -14,6 +14,7 @@ import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 import { broadSpace } from '../fixtures/graphSpaces.ts'
 import { installBackend } from './backend.ts'
 import { graphRoute } from './chainFixtures.ts'
+import { groundFrom } from './graphFieldCamera.ts'
 import { broadRead } from './served/graphs.ts'
 import { spaceAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
@@ -226,14 +227,17 @@ async function tabIntoField(page: Page) {
   return focused(page)
 }
 
-/** Drag the field by `dx`, `dy` from near its bottom-right corner, where it is empty. */
+/** Drag the field by `dx`, `dy` from the ground nearest its right edge, near the bottom. */
 async function dragField(page: Page, dx: number, dy: number) {
   const flow = await page.locator('.graph-flow').boundingBox()
-  // On the ground at the field's right edge, past a card: a press on a card is no pan.
-  const from = {
-    x: (flow?.x ?? 0) + (flow?.width ?? 0) - 6,
-    y: (flow?.y ?? 0) + (flow?.height ?? 0) - 120,
-  }
+  const from = await groundFrom(
+    page,
+    {
+      x: (flow?.x ?? 0) + (flow?.width ?? 0) - 6,
+      y: (flow?.y ?? 0) + (flow?.height ?? 0) - 120,
+    },
+    { x: -2, y: 0 },
+  )
   await page.mouse.move(from.x, from.y)
   await page.mouse.down()
   await page.mouse.move(from.x + dx, from.y + dy, { steps: 12 })

@@ -23,6 +23,7 @@ import type { Page, TestInfo } from '@playwright/test'
 import { installBackend } from './backend.ts'
 import { graphRoute } from './chainFixtures.ts'
 import { settledZoom } from './graphFieldCamera.ts'
+import { closeKey, openKey } from './graphKey.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import {
   AWAITING,
@@ -85,19 +86,13 @@ async function shoot(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: info.outputPath(`${name}.png`) })
 }
 
-/** The key, where this width shows it: in the bar on a desktop, under its options on a phone. */
-async function key(page: Page, width: number, optionsName: string) {
-  if (width < 600) await page.getByRole('button', { name: optionsName, exact: true }).click()
-  return page.locator('.graph-legend').filter({ visible: true })
-}
-
 const russianWords = {
   awaiting: 'Ждёт подтверждения',
   noGoal: 'Без цели',
   alpha: 'Пространство ALPHA · Alpha',
   beta: 'Пространство BETA · Beta',
   unread: 'Связи с GAMMA не прочитаны',
-  options: 'Параметры и легенда графа',
+  key: 'Обозначения на графе',
   zoomOut: 'Отдалить',
   elsewhere: 'и 2 из других пространств',
   local: '8 открытых из 9',
@@ -131,7 +126,7 @@ for (const { width, locale, fit, words } of [
       alpha: 'Space ALPHA · Alpha',
       beta: 'Space BETA · Beta',
       unread: 'Links with GAMMA were not read',
-      options: 'Graph options and key',
+      key: 'Marks on the graph',
       zoomOut: 'Zoom out',
       elsewhere: 'and 2 from other spaces',
       local: '8 open of 9',
@@ -261,8 +256,9 @@ for (const { width, locale, fit, words } of [
       await expect(page.locator(`.vue-flow__edges [data-id^="${UNREAD_SOURCE}"]`)).toHaveCount(0)
       await expect(page.locator('.vue-flow__edges [data-id]')).toHaveCount(3)
 
-      const legend = await key(page, width, words.options)
-      await expect(legend).toContainText(words.unread)
+      // The strip under the field says which links were not read.
+      const strip = page.locator('.graph-camera-strip')
+      await expect(strip.getByText(words.unread)).toBeVisible()
       await shoot(page, info, `graph-${width}-space-frame-${locale}`)
     })
 
@@ -280,8 +276,8 @@ for (const { width, locale, fit, words } of [
       // BETA-7 is a link end, never another card in the population.
       await expect(totals).toHaveText([`${words.open} · 10`, `${words.all} · 11`])
       await expect(ready).toHaveText(`${words.workable} · 1`)
-      const graphPopulation = page.getByText(words.graphPopulation, { exact: true })
-      await expect(graphPopulation).toBeVisible()
+      const shared = await openKey(page, words.key)
+      await expect(shared.getByText(words.graphPopulation, { exact: true })).toBeVisible()
       await shoot(page, info, `graph-${width}-counts-elsewhere-${locale}`)
 
       // «≠ From another space», as its chip writes it into the route.
@@ -289,7 +285,10 @@ for (const { width, locale, fit, words } of [
       await expect(counts).not.toContainText(words.elsewhere)
       await expect(totals).toHaveText([`${words.open} · 8`, `${words.all} · 9`])
       await expect(ready).toHaveText(`${words.workable} · 0`)
-      await expect(graphPopulation).toHaveCount(0)
+      const local = await openKey(page, words.key)
+      await expect(local.locator('.graph-legend-state').first()).toBeVisible()
+      await expect(local.getByText(words.graphPopulation, { exact: true })).toHaveCount(0)
+      await closeKey(page)
       const ids = await frameIds(page)
       expect(ids).not.toContain(ALPHA_FRAME)
       expect(ids).not.toContain(BETA_FRAME)

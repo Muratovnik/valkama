@@ -87,8 +87,8 @@ function clearGround(frame: Locator) {
 }
 
 /** Far out on the whole field, with the frame inside a frame open round its work. */
-async function farField(page: Page, width = 1500) {
-  await openBroadField(page, width)
+async function farField(page: Page, width = 1500, height = 900) {
+  await openBroadField(page, width, height)
   await fitWhole(page)
   await expect(page.locator('.graph-frame.far').first()).toBeVisible()
   expect(await settledZoom(page)).toBeLessThan(0.25)
@@ -278,7 +278,7 @@ test.describe('under a finger', () => {
   test('a tap on the ground opens the goal at a narrow window’s width, with a card in the finger’s reach', async ({
     page,
   }) => {
-    await farField(page, 700)
+    await farField(page, 700, 840)
     const { frame, id } = await groundInSight(openGround(page))
     const point = await clearGround(frame)
     expect(point).not.toBeNull()

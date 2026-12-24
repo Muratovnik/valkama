@@ -22,8 +22,8 @@ import { useVueFlow } from '@vue-flow/core'
 
 import GraphEdge from '@/widgets/work-item-graph/components/GraphEdge.vue'
 import GraphField from '@/widgets/work-item-graph/components/GraphField.vue'
-import GraphFieldCorner from '@/widgets/work-item-graph/components/GraphFieldCorner.vue'
 import GraphFrame from '@/widgets/work-item-graph/components/GraphFrame.vue'
+import GraphLegend from '@/widgets/work-item-graph/components/GraphLegend.vue'
 import GraphNodeCard from '@/widgets/work-item-graph/components/GraphNodeCard.vue'
 import { useGraphFlowElements } from '@/widgets/work-item-graph/composables/useGraphFlowElements.ts'
 import type { LiveWork } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
@@ -94,12 +94,12 @@ export const GraphSurface = defineComponent({
       h('main', { 'class': 'graph-harness', 'data-harness': 'graph' }, [
         h('div', { class: 'graph-harness-canvas' }, [
           h('div', { class: 'graph-harness-strip' }, [
-            h(GraphFieldCorner, {
+            h(GraphLegend, {
               groups: [],
               names: NO_NAMES,
               hasEdges: true,
-              keepDone: false,
-              readyCount: 3,
+              holds: false,
+              shared: false,
               moving: moving.value.size > 0,
               // The signs the drawn cards show, as the graph's key names them.
               signs: signsOf(
