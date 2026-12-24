@@ -286,12 +286,12 @@ describe('a work event in the history', () => {
     expect(said('en', 'returned', 'comments many')).toBe('comments many')
   })
 
-  it('has a title for every event the service records', () => {
-    const words = createI18n({ legacy: false, locale: 'ru', messages, pluralRules }).global
-    for (const locale of ['en', 'ru'] as const)
-      for (const action of EVENT_ACTIONS)
-        expect(words.te(`activity.${action}`, locale), `${locale} activity.${action}`).toBe(true)
-  })
+  it.each(['en', 'ru'] as const)(
+    'has a title for every event the service records, and for nothing else: %s',
+    (locale) => {
+      expect(Object.keys(messages[locale].activity).sort()).toEqual([...EVENT_ACTIONS].sort())
+    },
+  )
 
   it('says each service line of the server’s own answers in the reader’s words', () => {
     const { t } = createI18n({ legacy: false, locale: 'ru', messages, pluralRules }).global

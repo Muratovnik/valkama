@@ -156,7 +156,7 @@ test('English and Russian catalogs translate checklist actors, activity, source 
     'mcpActivity.usage',
     'mcpActivity.noUsage',
     'activity.claimed',
-    'activity.checklistClaimed',
+    'activity.checklist_claimed',
     'workItem.noClaim',
     'workItem.claim',
     'refresh.title',
