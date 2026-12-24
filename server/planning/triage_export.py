@@ -5,7 +5,7 @@ from __future__ import annotations
 import sqlite3
 from functools import cache
 
-from . import read_model, service, triage, words
+from . import model, read_model, service, triage, triage_check, words
 
 DESCRIPTION_CHARS = 600
 _CARD_FIELDS = (
@@ -54,6 +54,7 @@ def read(conn: sqlite3.Connection, space: str) -> list[dict]:
                 "parent_source": parent_source,
                 "description": description[:DESCRIPTION_CHARS],
                 "description_chars": len(description),
+                "points": triage_check.points(description, model.checklist(row["checklist"])),
                 "links": read_model.links(conn, identity),
                 "similar": words.similar(conn, identity),
             }
