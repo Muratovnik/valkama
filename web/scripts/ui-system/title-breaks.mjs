@@ -96,7 +96,7 @@ export const OTHER_TITLES = new Map([
     "a home page block's heading",
   ],
   [
-    'pages/planning/home/HomeSpaces.vue v-slash-breaks="card.title" in h3.card-name > span',
+    'pages/planning/home/HomeSpaces.vue v-slash-breaks="card.title" in a.card-link > span',
     "a planning space's name",
   ],
   [

@@ -23,8 +23,10 @@ const props = defineProps<{
   size: 'default' | 'inline' | 'compact'
   drag?: { bucket: string; index: number; sequence: string; move: (to: number) => void }
 }>()
-const icon = computed(() => (props.drag ? 'grip-vertical' : 'more'))
-const glyphSize = computed(() => (props.size === 'default' ? 20 : 16))
+const touch = computed(() => props.size === 'default')
+/** A finger opens the menu first, so at its size the button reads as one, though it drags too. */
+const icon = computed(() => (props.drag && !touch.value ? 'grip-vertical' : 'more'))
+const glyphSize = computed(() => (touch.value ? 20 : 16))
 let press:
   | {
       box: DOMRect

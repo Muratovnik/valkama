@@ -992,13 +992,13 @@ which the panel beside it already shows.
   device. A subagent's page belongs to its conversation. Narrower than 900px the two blocks
   stand one under another.
 - «Spaces» holds a card for every space, in the directory's order, four to a row at the page's
-  full width and 20px apart. A card is the space's name and key in one title, «Example / MAIN»,
-  4px on each side of the slash, and one action, 46px tall, which opens the
-  board or resumes its tab; its accessible name includes the key. What stands in a space is its
-  board's to say, so the card counts nothing and names no project. The gear comes up on the card
-  under the pointer and the keyboard, only on a space of the main store. «New space» stands once,
-  in the block's heading. The grid cards used to hold eight state counts, a list of projects and a
-  digest each, and nine spaces filled two screens with numbers nobody compared.
+  full width and 16px apart. A card is the space's name and key in one title, «Example / MAIN»,
+  4px on each side of the slash, and the card whole is the link that opens the board or resumes
+  its tab: nine buttons «Open space» under nine names said one thing nine times. What stands in a
+  space is its board's to say, so the card counts nothing and names no project. The gear comes up
+  on the card under the pointer and the keyboard, only on a space of the main store. «New space»
+  stands once, in the block's heading. The grid cards used to hold eight state counts, a list of
+  projects and a digest each, and nine spaces filled two screens with numbers nobody compared.
 - «Latest events» lists the newest seven ends of work in the main store: a task done, cancelled,
   blocked or handed over for a check, and a goal filed. A task is told once, by its newest event.
   How the work went is its card's to tell.
@@ -1058,8 +1058,9 @@ The window holds the name, the key, the space's projects and its workflow, which
 does not change, and keeps its scrollbar's room from the start, so a list that grows past the
 window narrows nothing. A new space's key is the server's for the name until the reader types
 one; a Russian name gives the Latin letters it sounds by. A name the server derives none from,
-one of digits or in another script, leaves the field empty and
-says why under it, once: the reason states the key's form, and no hint says it again. The key's
+one of digits or in another script, leaves the field empty, and so does a server that did not
+answer: the hint under it states the key's form. It is no error, since the reader has typed no key
+yet, and the field said so in red before it was touched. The key's
 field holds the room of every hint and reason it can come to say from the start, the hint that
 names the key as wide as the widest key, so a reason appearing or another taking its place
 moves nothing under the field; given room only while it stood, a reason a line longer than the
@@ -1130,7 +1131,8 @@ from edge to edge. Settings stays in the footer.
 
 Drag a grip to move a destination, either section or a space
 within its list. Release over a peer to take its position. Escape or release
-outside the list cancels the move. Press the same grip to open its menu.
+outside the list cancels the move. Press the same grip to open its menu. Under a finger the
+button opens the menu first, so there it is drawn as «…», though it drags too.
 
 Under the destinations the panel holds two sections, «Spaces» and «Conversations», as the
 clients agents run in do. The first is where work lies, the second is who is at it. They

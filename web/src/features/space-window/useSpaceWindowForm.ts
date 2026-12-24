@@ -65,8 +65,6 @@ export function useSpaceWindowForm(
   const draft = ref<SpaceDraft>(emptyDraft())
   const registered = shallowRef<RegisteredProject[]>([])
   const registryKnown = ref(true)
-  /** Why the server gives the name no key: a code of `spaceWindow.reasons`. */
-  const keyRefusal = ref<string | null>(null)
   /** The store can learn of a competing creation before the shell's directory does. */
   const rejectedKey = ref<string | null>(null)
   const saving = ref(false)
@@ -92,7 +90,6 @@ export function useSpaceWindowForm(
     needsReview.value = false
     error.value = ''
     notice.value = ''
-    keyRefusal.value = null
     rejectedKey.value = null
     const key = next.kind === 'edit' ? next.space.space_key : null
     try {
@@ -140,9 +137,10 @@ export function useSpaceWindowForm(
     ],
     ([name, typed, edited, state, open], _previous, onCleanup) => {
       if (!open || edited !== null || typed || state !== 'ready') return
-      // The previous name's key must not be submitted while this lookup is pending.
+      // The previous name's key must not be submitted while this lookup is pending. A name that
+      // gives no key, or a server that did not answer, leaves the field empty: its hint says what
+      // to type, and nothing is said in red before the reader has typed anything.
       draft.value.key = ''
-      keyRefusal.value = null
       if (!name) return
       const controller = new AbortController()
       // Invalidate results and abort immediately. Only the next read waits for typing to stop.
@@ -151,11 +149,8 @@ export function useSpaceWindowForm(
           .then((answer) => {
             if (controller.signal.aborted || draft.value.keyTyped) return
             draft.value.key = answer.key ?? ''
-            keyRefusal.value = answer.refusal?.code ?? null
           })
-          .catch(() => {
-            if (!controller.signal.aborted) keyRefusal.value = 'request_failed'
-          })
+          .catch(() => {})
       }, KEY_PAUSE_MS)
       onCleanup(() => {
         stop()
@@ -170,7 +165,6 @@ export function useSpaceWindowForm(
     const key = value.toUpperCase().replaceAll(/\s+/gu, '')
     draft.value.key = key
     draft.value.keyTyped = key !== ''
-    keyRefusal.value = null
   }
 
   watch(
@@ -183,12 +177,8 @@ export function useSpaceWindowForm(
     },
   )
 
-  /** Why the key cannot be sent as it stands, in the reader's words; empty when it can. */
+  /** Why the key as it stands cannot be sent, in the reader's words; empty with none. */
   const keyError = computed(() => {
-    if (keyRefusal.value !== null && !draft.value.keyTyped) {
-      const key = `spaceWindow.reasons.${keyRefusal.value}`
-      return te(key) ? t(key) : t('spaceWindow.reasons.key_invalid')
-    }
     const { key } = draft.value
     if (!key || key === origin.value?.key) return ''
     if (!SPACE_KEY_FORM.test(key)) return t('spaceWindow.reasons.key_invalid')
@@ -198,18 +188,11 @@ export function useSpaceWindowForm(
     return taken ? t('spaceWindow.reasons.key_taken') : ''
   })
 
-  /**
-   * Every reason `keyError` can come to say, for the room the key's field holds for them: a
-   * typed key's form, and for a new space why the server gives its name no key, or the form
-   * where a reason has no words of its own.
-   */
+  /** Every reason `keyError` can come to say, for the room the key's field holds for them. */
   const keyReasons = computed(() => [
     t('spaceWindow.reasons.key_invalid'),
     t('spaceWindow.reasons.key_taken'),
     t('spaceWindow.replaceKey'),
-    ...(origin.value === null
-      ? [t('spaceWindow.reasons.key_underivable'), t('spaceWindow.reasons.request_failed')]
-      : []),
   ])
 
   const gap = computed(() => draftGap(draft.value))

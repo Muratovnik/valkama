@@ -6,7 +6,6 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import ResultNotice from '@/features/session-open/ResultNotice.vue'
 import { useResultFocus } from '@/features/session-open/useResultFocus.ts'
 
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
@@ -18,6 +17,7 @@ import { plainText } from '@/shared/lib/richText.ts'
 import { useBackgroundRefresh } from '@/shared/lib/useBackgroundRefresh.ts'
 import EntryAction from '@/shared/ui/EntryAction.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import SessionLink from '@/shared/ui/SessionLink.vue'

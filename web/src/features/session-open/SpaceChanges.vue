@@ -8,7 +8,6 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import ResultNotice from '@/features/session-open/ResultNotice.vue'
 import { useResultFocus } from '@/features/session-open/useResultFocus.ts'
 
 import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
@@ -16,6 +15,7 @@ import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { fetchSpaceChanges, historyEventRoute } from '@/shared/api/turnResultApi.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
+import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'

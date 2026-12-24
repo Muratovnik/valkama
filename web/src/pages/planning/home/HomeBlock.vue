@@ -7,10 +7,9 @@
  */
 import { computed, useId } from 'vue'
 
-import ResultNotice from '@/features/session-open/ResultNotice.vue'
-
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 import type { WaitForm } from '@/shared/ui/wait/waitForms.ts'

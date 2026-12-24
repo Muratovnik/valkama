@@ -33,7 +33,6 @@ export const shellScopeMessages = {
         'The project list could not be read. Open Settings to check the installation.',
       spaceMissing: 'Space {space} was not found. Choose a space below.',
       otherSpace: 'This address names work outside the space it opens.',
-      open: 'Open space',
     },
   },
   ru: {
@@ -69,7 +68,6 @@ export const shellScopeMessages = {
         'Список проектов не прочитан. Откройте «Настройки», чтобы проверить установку.',
       spaceMissing: 'Пространство {space} не найдено. Выберите пространство ниже.',
       otherSpace: 'Адрес называет работу вне пространства, которое открывает.',
-      open: 'Открыть пространство',
     },
   },
 }

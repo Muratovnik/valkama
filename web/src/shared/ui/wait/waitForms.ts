@@ -103,7 +103,7 @@ export const WAIT_FORMS = {
   card: [title('82%'), ...cardBody],
   cardBody,
   /** Cards side by side. */
-  cards: [grid('16rem', ...times(8, block('7.5rem')))],
+  cards: [grid('16rem', ...times(8, block('3.25rem')))],
   /** Questions: whom they are from, and one opened beside them. */
   questions: [
     row(

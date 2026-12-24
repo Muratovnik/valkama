@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
- * Every space this workstation has, each a card with its name and the way in. What stands in a
- * space is its board's to say, so the card says none of it. «Configure space» comes up on the
- * card under the pointer and the keyboard; a space of an attached store has none, as that store
- * is opened read-only. Under the cards stand the projects no space holds, while there are any.
+ * Every space this workstation has, each a card that is the link to its board whole. What stands
+ * in a space is its board's to say, so the card says none of it. «Configure space» comes up on
+ * the card under the pointer and the keyboard; a space of an attached store has none, as that
+ * store is opened read-only. Under the cards stand the projects no space holds, while there are
+ * any.
  *
  * With no space at all the block offers to create the first one, where the main store can be
  * written (`data-part="create-first"`).
@@ -16,9 +17,12 @@ import HomeBlock from '@/pages/planning/home/HomeBlock.vue'
 import { useSpaceWindow } from '@/features/space-window/spaceWindowHost.ts'
 import UnplacedProjects from '@/features/space-window/UnplacedProjects.vue'
 
+import { planningSpaceRoute } from '@/shared/api/planningTarget.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformPlanningReady } from '@/shared/api/platformPlanningTypes.ts'
+import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
+import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import { spaceKeyLabel } from '@/shared/lib/spaceNames.ts'
 import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -42,7 +46,7 @@ const cards = computed(() => {
       configurable: spaceWindow?.editable(space_ref) ?? false,
       configureName: t('spaceWindow.configureNamed', { key }),
       key,
-      openName: t('workItemLink.openSpace', { space: key }),
+      href: serializePlatformRoute(planningSpaceRoute(space_ref)),
       space_ref,
       title,
     }
@@ -65,6 +69,9 @@ const creation = computed(() => {
 })
 const create = () => spaceWindow?.create()
 const configure = (space: PlanningSpaceRef) => spaceWindow?.edit(space)
+function press(event: MouseEvent, space: PlanningSpaceRef) {
+  if (takeLinkPress(event)) emit('open-space', space)
+}
 </script>
 
 <template>
@@ -97,39 +104,37 @@ const configure = (space: PlanningSpaceRef) => spaceWindow?.edit(space)
         class="space-card reveal-row"
         :data-space="card.key"
       >
-        <header class="card-head">
-          <h3 class="card-name">
+        <h3 class="card-name">
+          <a
+            class="card-link"
+            data-part="open-space"
+            :href="card.href"
+            @click="press($event, card.space_ref)"
+            @auxclick="press($event, card.space_ref)"
+          >
             <span v-slash-breaks="card.title" />
             <span
               class="card-key"
               data-part="key"
               >/ {{ card.key }}</span
             >
-          </h3>
-          <VButton
-            v-if="card.configurable"
-            v-tooltip.name="card.configureName"
-            class="reveal"
-            variant="ghost"
-            size="inline"
-            data-part="configure"
-            :aria-label="card.configureName"
-            icon
-            @click="configure(card.space_ref)"
-          >
-            <VIcon
-              name="settings"
-              :size="16"
-            />
-          </VButton>
-        </header>
+          </a>
+        </h3>
         <VButton
-          class="card-open"
-          data-part="open-space"
-          :aria-label="card.openName"
-          @click="emit('open-space', card.space_ref)"
+          v-if="card.configurable"
+          v-tooltip.name="card.configureName"
+          class="card-action reveal"
+          variant="ghost"
+          size="inline"
+          data-part="configure"
+          :aria-label="card.configureName"
+          icon
+          @click="configure(card.space_ref)"
         >
-          {{ t('platform.planning.open') }}
+          <VIcon
+            name="settings"
+            :size="16"
+          />
         </VButton>
       </article>
     </div>
@@ -143,31 +148,54 @@ const configure = (space: PlanningSpaceRef) => spaceWindow?.edit(space)
 .space-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
-  gap: var(--space-5);
+  gap: var(--space-4);
 }
 
 .space-card {
-  display: grid;
-  grid-template-rows: 1fr auto;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-  padding: var(--space-4);
-  background: var(--color-surface);
-  border-radius: var(--radius-card);
-}
-
-.card-head {
+  position: relative;
   display: flex;
   gap: var(--space-2);
   justify-content: space-between;
   align-items: start;
+  padding: var(--space-4);
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+
+  &:hover {
+    background: var(--color-surface-hover);
+  }
+}
+
+/* The name is the link, and its reach and its ring are the card's. */
+.card-link {
+  color: inherit;
+  text-decoration: none;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-card);
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  &:focus-visible::after {
+    outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  }
+}
+
+.card-action {
+  position: relative;
 }
 
 /* The name and its key are one line while both fit; a long name keeps the key at its end. */
 .card-name {
   min-width: 0;
   margin: 0;
-  font: var(--font-title);
+  font: var(--font-name);
   overflow-wrap: anywhere;
 }
 
@@ -177,9 +205,5 @@ const configure = (space: PlanningSpaceRef) => spaceWindow?.edit(space)
   font-weight: 400;
   word-spacing: calc(var(--space-1) - 1ch / 2);
   white-space: nowrap;
-}
-
-.card-open {
-  min-height: var(--size-card-action);
 }
 </style>
