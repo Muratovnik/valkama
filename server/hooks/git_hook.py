@@ -75,8 +75,10 @@ MAX_STDIN = 1024 * 1024
 #: Ends the command in the shell Git started when no client session is in the
 #: environment, so a commit nobody's agent made never starts Python.
 GUARD = '[ -n "${CLAUDE_CODE_SESSION_ID:-}${CODEX_SESSION_ID:-}${CODEX_THREAD_ID:-}" ] || exit 0'
-#: The most the hook's own Git calls take together.
-GIT_SECONDS = 5.0
+#: The most the hook's own Git calls take together. Past it the commit goes unrecorded, or
+#: an amended one stays on its card beside the new one, so the limit is for a Git that hangs
+#: and not for a machine busy with test runs.
+GIT_SECONDS = 15.0
 
 _REV_PARSE = (
     "rev-parse",
