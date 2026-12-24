@@ -290,6 +290,8 @@ HTTP_READS: dict[str, list[Args]] = {
         lambda case: _exact_read(case, **VOLUMES_PERIOD),
     ],
     "/api/planning/goal-volumes": [_q(_ids(id=name)) for name in ("G", "S")],
+    "/api/planning/plan-fact": [_q(lambda _case: {"scope_kind": "global"})],
+    "/api/planning/work-item/plan-fact": [_q(_ids(id=name)) for name in ("G", "y")],
     "/api/planning/projects": [_none],
     "/api/planning/space/key": [_q(lambda _case: {"name": "Other work"})],
     "/api/planning/space/form": [_none, _q(lambda _case: {"space": KEY})],
