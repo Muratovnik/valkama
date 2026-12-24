@@ -746,7 +746,7 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `steps_asked` | `reference`, `kind`, `title`, `removed` (texts), `rewritten` (`[{from, to}]`), `reason` |
 | `group_asked` | `count`, `title` |
 | `watch_fired` | `reference`, `condition` (the watch's `condition_message`): a watch set to ask the owner fired |
-| `script_asked` | `reference`, `every` (minutes), `timeout` (seconds), `until`, `shown` (the block with the script's whole text), `files` (how many it fixes), `contents` (their blocks, `null` when they do not fit), `before` (`refused`, `revoked` or `null`): a watch waits on a [script](#scripts-of-watches) |
+| `script_asked` | `reference`, `every` (minutes), `timeout` (seconds), `until`, `shown` (the block with the script's whole text), `known` (whether Valkama can tell which file the program runs), `files` (how many it fixes), `contents` (their blocks, `null` when there are none), `before` (`refused`, `revoked` or `null`): a watch waits on a [script](#scripts-of-watches) |
 
 | Key of an option's action | Values |
 | --- | --- |
@@ -4418,24 +4418,40 @@ and the listener do not load the module that does, which an import contract in
 `pyproject.toml` holds. `valkama watch-runner`, a process of its own and one per store,
 passes every minute and runs what is due.
 
-The text of a script is its program's absolute path, its arguments, its folder resolved through
-links, and the digests of the files in the folders its arguments name. Its SHA-256 is the
-`hash` the owner approves, and a row of `watch_scripts` keeps the text and the word on it:
+The text of a script is its program's own path, with links and short names followed, the
+digest of the program's file, its arguments, its folder, and the content of every file in that
+folder and in the folder of each file an argument names, however the argument carries the path.
+Its SHA-256 is the `hash` the owner approves, and a row of `watch_scripts` keeps the text and
+the word on it:
+
+- An interpreter Valkama knows is given a file of the project first. A program known to start
+  others or to read a project's settings is refused. About a program on neither list the
+  question says that Valkama cannot tell which files it runs.
+- The question shows every file whole, from the stored text. A file that is no UTF-8 text, a
+  compiled one, and a text longer than a question holds are refused when the watch is set.
+  For a Python, `__pycache__` is passed over, and the run looks for compiled files in an empty
+  folder instead.
 
 - Setting the watch puts a question to the owner, `script_asked`, that the server writes from
   the text. Characters that do not print or that reorder a line stand by their codes.
 - Only an answer given in the browser approves. A run needs the approval's call in
   `execution_events` to be the browser's, so neither an agent's answer, with `force` or
   without, nor a state written by itself approves anything.
+- Each approval raises a Windows toast that names the script and how to take the approval back,
+  whatever the alert settings and the open pages: an agent that drives the owner's browser
+  answers with the same call as the owner.
+- One text starts at most once in five minutes, however many watches wait on it.
 - The text is read from the disk again at the answer, and again before each run. Another
   hash does not run; its watches wait on a question about the new text.
 - `POST /api/planning/work-item/watch/revoke-script` takes the browser's credential and
   `{"id": "MAIN-20", "watch_id": "…"}`, takes back the approval of that watch's script and
   ends every watch on it. `script_not_approved` (409) says no approval stands.
-  `valkama watch-runner revoke HASH` does it from a terminal.
+  `valkama watch-runner revoke HASH` does it from a terminal, by the hash or its first 12 signs.
 
 The boundary holds against what an agent asks Valkama to do. It does not hold against a process
-that already runs with the owner's rights, which can write the store or the script's files.
+that already runs with the owner's rights, which can write the store or the script's files. Not
+fixed are the libraries a program loads from elsewhere, the programs it starts, and the moment
+between the last reading of the files and the program's own.
 
 The item's record carries such a watch's `run`: `hash`, `state` (`asked`, `approved`, `refused`
 or `revoked`), `request_id`, `every_minutes`, `ran_at`, `result` (`code` and `failure`, or

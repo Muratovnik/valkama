@@ -44,17 +44,22 @@ day or a quota window has its own condition above, and a process you can edit se
 signal. Each new script costs the owner a reading, and it runs with the owner's rights.
 
 ```json
-{"id": "MAIN-12", "watch": {"on": "script", "argv": ["python", "tools/checks/site/check.py"],
-  "cwd": "C:/work/site", "every_minutes": 30}}
+{"id": "MAIN-12", "watch": {"on": "script", "argv": ["python", "check.py"],
+  "cwd": "C:/work/site/tools/checks/site", "every_minutes": 30}}
 ```
 
-- `argv` is the program and its arguments as a list. No shell reads it, so `|`, `>` and
-  `$NAME` mean nothing, and a `.bat` or `.cmd` is refused. `cwd` is a folder in a project
-  the item changes. `every_minutes` is 5 to 1440, 10 by default; `timeout_seconds` is 1 to
-  120, 60 by default.
-- Name the script by its file, not `python -m name` or `-c`, and give it a small folder of its
-  own. The approval fixes every file in the folder of each file you name, at most 40 files
-  and 1 MB, and any change there asks the owner again.
+- `argv` is an interpreter, the script's file and its arguments, as a list. No shell reads
+  it, so `|`, `>` and `$NAME` mean nothing. An option or code before the file, such as `-m` or
+  `-c`, is refused; a PowerShell takes `-NoProfile -File script.ps1`. So are `.bat`, `.cmd`, a
+  program in the project or in a virtual environment, and one that starts others or reads a
+  project's settings: `npm`, `uv`, `make`, `git`, `py`. Call those from the script.
+- `cwd` is a folder in a project the item changes. Give the script a small folder of its own
+  and run it there: the approval fixes the program's file and every file in `cwd` and in the
+  folder of each file you name. The owner reads them all in the question, which holds about
+  7,000 characters, so they are short UTF-8 text. Any change asks the owner again: keep state
+  and output elsewhere.
+- `every_minutes` is 5 to 1440, 10 by default; `timeout_seconds` is 1 to 120, 60 by default.
+  One text starts at most once in 5 minutes, however many watches wait on it.
 - Exit 0 when the condition holds, 1 when it does not yet, anything else on an error. An
   uncaught exception in Python exits 1, which reads as "not yet" forever: catch it and
   exit 2. Three errors in a row, a timeout among them, end the watch as broken and wake you.

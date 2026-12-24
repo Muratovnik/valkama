@@ -73,7 +73,8 @@ valkama watch-runner revoke HASH
 `enable` starts it at each Windows login and now; `disable` takes the login entry away, and
 the runner ends within a minute. On another system start `valkama watch-runner` yourself; one
 runs per store. `scripts` prints each approved script with its hash. `revoke` takes that
-approval back and ends every watch that waits on the script, as the card's own action does.
+approval back and ends every watch that waits on the script, as the card's own action does; it
+also takes the first 12 signs of the hash, which the toast about each approval gives.
 [The connection contract](../connection-contract.md#scripts-of-watches) says what an approval fixes.
 
 ## `item`
