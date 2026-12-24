@@ -23,6 +23,7 @@ import type { Page, TestInfo } from '@playwright/test'
 import { installBackend } from './backend.ts'
 import { graphRoute } from './chainFixtures.ts'
 import { settledZoom } from './graphFieldCamera.ts'
+import { expectFolded } from './graphFrames.ts'
 import { closeKey, openKey } from './graphKey.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import {
@@ -214,7 +215,7 @@ for (const { width, locale, fit, words } of [
     }, info) => {
       await openField(page, width)
       const awaiting = frame(page, identity(AWAITING))
-      await expect(awaiting).toHaveClass(/folded/u)
+      await expectFolded(awaiting)
       const state = awaiting.locator('[data-state="awaiting_confirmation"]')
       await expect(state).toHaveText(words.awaiting)
       const room = await state.evaluate((element) => {

@@ -13,6 +13,7 @@ import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 import { ratioOf } from './contrast.ts'
+import { framesThat } from './graphFrames.ts'
 import { test } from './test.ts'
 
 const surface = (live = '') => {
@@ -65,7 +66,9 @@ test('only a line that reaches work being done now is held wider, its arrowhead 
     { live: true, wide: true, headFollows: true },
     { live: true, wide: true, headFollows: true },
   ])
-  await expect(page.locator('.graph-frame.folded .graph-frame-working').first()).toContainText('1')
+  await expect(page.locator(`${framesThat('folded')} .graph-frame-working`).first()).toContainText(
+    '1',
+  )
 })
 
 test('an item a session holds without working on it stands still, and the key says so', async ({

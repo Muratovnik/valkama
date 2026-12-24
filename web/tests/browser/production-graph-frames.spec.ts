@@ -15,6 +15,7 @@ import { broadSpace } from '../fixtures/graphSpaces.ts'
 import { installBackend } from './backend.ts'
 import { graphRoute } from './chainFixtures.ts'
 import { groundFrom } from './graphFieldCamera.ts'
+import { framesThat } from './graphFrames.ts'
 import { broadRead } from './served/graphs.ts'
 import { spaceAnswer } from './servedAnswers.ts'
 import { test } from './test.ts'
@@ -140,7 +141,7 @@ test('a header’s counts, wrapped to a second line, stay clear of its edge', as
   await serveBroadSpace(page)
   await page.goto(graphRoute({}))
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
-  const gaps = await page.locator('.graph-frame:not(.folded)').evaluateAll((frames) =>
+  const gaps = await page.locator(framesThat('open')).evaluateAll((frames) =>
     frames.map((frame) => {
       const texts = [...frame.querySelectorAll('.graph-frame-head .graph-frame-count')]
       const edge = frame.querySelector('.frame-progress')?.getBoundingClientRect()
