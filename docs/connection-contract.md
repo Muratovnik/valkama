@@ -3288,6 +3288,8 @@ as well. The wait counts as `human.question` when that question is the only call
 open, and as `human.permission` otherwise.
 
 Both GETs read saved history and return the normal Analytics interface version.
+A long period is read by several processes at once. Each run is whole in the answer,
+but while the store is being written to, one run may be a moment newer than another.
 Times in the reports are in seconds. See [the CLI commands](guides/commands.md#usage-timeline).
 
 ### MCP activity and journal coverage
