@@ -125,25 +125,26 @@ const split = computed(() => cross.state.value.status !== 'off')
         :title="t('analytics.detail.empty')"
         inline
       />
-      <SpendingTable
-        v-else-if="usage"
-        :across="across"
-        :by="by"
-        :cross="cross.state.value"
-        :filters="filters"
-        :find="find"
-        :measure="measure"
-        :notice="notice"
-        :usage="usage"
-        two-line-names
-        @inspect="(value, label) => emit('inspect', value, label)"
-        @reread="cross.retry"
-      />
       <WaitPlace
         v-else
         form="rows"
-        waiting
-      />
+        :waiting="!usage"
+      >
+        <SpendingTable
+          v-if="usage"
+          :across="across"
+          :by="by"
+          :cross="cross.state.value"
+          :filters="filters"
+          :find="find"
+          :measure="measure"
+          :notice="notice"
+          :usage="usage"
+          two-line-names
+          @inspect="(value, label) => emit('inspect', value, label)"
+          @reread="cross.retry"
+        />
+      </WaitPlace>
     </div>
   </DrawerFrame>
 </template>

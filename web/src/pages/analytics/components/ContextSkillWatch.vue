@@ -179,11 +179,6 @@ function figure(key: (typeof measures)[number], skill: ObservedSkill) {
           </ul>
         </InfoTip>
       </div>
-      <WaitPlace
-        v-if="reading"
-        form="rows"
-        waiting
-      />
       <div role="status">
         <p
           v-if="storageFailed"
@@ -216,59 +211,64 @@ function figure(key: (typeof measures)[number], skill: ObservedSkill) {
           {{ say('noMatches') }}
         </p>
       </div>
-      <ul
-        v-if="shown.length"
-        ref="results"
-        class="skill-watch-list"
-        :aria-label="say('results')"
+      <WaitPlace
+        form="rows"
+        :waiting="reading"
       >
-        <li
-          v-for="{ name, skill, figures, action, actionLabel } in shown"
-          :key="name"
-          class="skill-watch-row"
+        <ul
+          v-if="shown.length"
+          ref="results"
+          class="skill-watch-list"
+          :aria-label="say('results')"
         >
-          <div class="skill-watch-row-head">
-            <strong
-              class="skill-watch-name"
-              data-part="skill-name"
-              >{{ name }}</strong
-            >
-            <VButton
-              variant="ghost"
-              size="compact"
-              :aria-label="actionLabel"
-              @click="togglePin(name, $event)"
-            >
-              {{ action }}
-            </VButton>
-          </div>
-          <AnalyticsMetricGroup
-            v-if="skill"
-            :figures="figures"
-          />
-          <p
-            v-else-if="usage"
-            class="skill-watch-note"
+          <li
+            v-for="{ name, skill, figures, action, actionLabel } in shown"
+            :key="name"
+            class="skill-watch-row"
           >
-            {{ say('notInView') }}
-          </p>
-          <p
-            v-if="skill?.listing?.running || skill?.load?.running"
-            class="skill-watch-note"
-          >
-            {{ say('running') }}
-          </p>
-        </li>
-      </ul>
-      <VButton
-        v-if="nextPage"
-        variant="secondary"
-        size="compact"
-        class="skill-watch-more"
-        @click="showMore"
-      >
-        {{ say('more') }}
-      </VButton>
+            <div class="skill-watch-row-head">
+              <strong
+                class="skill-watch-name"
+                data-part="skill-name"
+                >{{ name }}</strong
+              >
+              <VButton
+                variant="ghost"
+                size="compact"
+                :aria-label="actionLabel"
+                @click="togglePin(name, $event)"
+              >
+                {{ action }}
+              </VButton>
+            </div>
+            <AnalyticsMetricGroup
+              v-if="skill"
+              :figures="figures"
+            />
+            <p
+              v-else-if="usage"
+              class="skill-watch-note"
+            >
+              {{ say('notInView') }}
+            </p>
+            <p
+              v-if="skill?.listing?.running || skill?.load?.running"
+              class="skill-watch-note"
+            >
+              {{ say('running') }}
+            </p>
+          </li>
+        </ul>
+        <VButton
+          v-if="nextPage"
+          variant="secondary"
+          size="compact"
+          class="skill-watch-more"
+          @click="showMore"
+        >
+          {{ say('more') }}
+        </VButton>
+      </WaitPlace>
     </div>
   </VDisclosure>
 </template>

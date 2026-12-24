@@ -304,7 +304,9 @@ test('the finder top edge crosses no label behind it at 1440, 1024 and 390 wide'
       .poll(async () => {
         const first = JSON.stringify(await dialog.boundingBox())
         await frames(page.locator(':root'))
-        const animations = await page.evaluate(() => document.getAnimations().length)
+        const animations = await dialog.evaluate(
+          (node) => node.getAnimations({ subtree: true }).length,
+        )
         return animations === 0 && first === JSON.stringify(await dialog.boundingBox())
       })
       .toBe(true)

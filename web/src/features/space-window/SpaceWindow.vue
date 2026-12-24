@@ -83,6 +83,7 @@ watch(target, () => {
 })
 
 const ready = computed(() => phase.value === 'ready')
+const reading = computed(() => phase.value === 'reading')
 /** The step of a creation the reader is on; an edit shows both parts at once. */
 const step = ref<1 | 2>(1)
 const making = computed(() => ready.value && origin.value === null)
@@ -197,7 +198,7 @@ const registryLine = computed(() =>
 const closeLabel = computed(() =>
   notice.value || needsReview.value ? t('spaceWindow.close') : t('spaceWindow.cancel'),
 )
-const busy = computed(() => saving.value || phase.value === 'reading')
+const busy = computed(() => saving.value || reading.value)
 /**
  * What a new name changes, said over the foot while the name differs from the space's, and
  * nothing before: the form above stays where it stood, and the foot moves down by its height.
@@ -262,72 +263,72 @@ const submitLabel = computed(() => {
       {{ notice }}
     </p>
     <WaitPlace
-      v-if="phase === 'reading'"
       form="fields"
+      :waiting="reading"
       announced
-      waiting
-    />
-    <div
-      v-else-if="phase === 'failed'"
-      class="space-failed"
-      role="alert"
     >
-      <p class="space-failed-text">{{ t('spaceWindow.readFailed') }}</p>
-      <VButton @click="retry">{{ t('spaceWindow.retry') }}</VButton>
-    </div>
-    <template v-else>
-      <template v-if="named && !addingProjects">
-        <VTextInput
-          ref="nameField"
-          v-model="draft.name"
-          autocomplete="off"
-          :disabled="saving"
-          :label="t('spaceWindow.name')"
-          :maxlength="TEXT_LIMITS.title"
-          :describedby="nameDescribedBy"
-          :detail="renameDetail"
+      <div
+        v-if="phase === 'failed'"
+        class="space-failed"
+        role="alert"
+      >
+        <p class="space-failed-text">{{ t('spaceWindow.readFailed') }}</p>
+        <VButton @click="retry">{{ t('spaceWindow.retry') }}</VButton>
+      </div>
+      <template v-else>
+        <template v-if="named && !addingProjects">
+          <VTextInput
+            ref="nameField"
+            v-model="draft.name"
+            autocomplete="off"
+            :disabled="saving"
+            :label="t('spaceWindow.name')"
+            :maxlength="TEXT_LIMITS.title"
+            :describedby="nameDescribedBy"
+            :detail="renameDetail"
+          />
+          <VTextInput
+            v-if="!keyLocked"
+            autocomplete="off"
+            :model-value="draft.key"
+            :disabled="saving"
+            :label="t('spaceWindow.key')"
+            :spellcheck="false"
+            :hint="keyHint"
+            :error="keyError"
+            :held-words="keyWords"
+            @update:model-value="typeKey"
+          />
+        </template>
+        <SpaceProjects
+          v-if="placed && registryKnown"
+          v-model="draft"
+          v-model:excluding="excluding"
+          v-model:folder-open="folderOpen"
+          :saved-ids="origin?.projects"
+          :focus-add="searchReady"
+          :choices="choices"
+          :disabled="saving || asking"
+          :taken-ids="takenIds"
         />
-        <VTextInput
-          v-if="!keyLocked"
-          autocomplete="off"
-          :model-value="draft.key"
-          :disabled="saving"
-          :label="t('spaceWindow.key')"
-          :spellcheck="false"
-          :hint="keyHint"
-          :error="keyError"
-          :held-words="keyWords"
-          @update:model-value="typeKey"
+        <p
+          v-if="!registryKnown"
+          class="space-registry-unread"
+          role="status"
+        >
+          {{ registryLine }}
+        </p>
+        <ConfirmStrip
+          v-if="asking && origin && !needsReview"
+          tone="danger"
+          :message="t('spaceWindow.removeAsk', { key: origin.key })"
+          :cancel-label="t('spaceWindow.removeKeep')"
+          :confirm-label="t('spaceWindow.removeGo')"
+          @cancel="asking = false"
+          @confirm="remove"
         />
       </template>
-      <SpaceProjects
-        v-if="placed && registryKnown"
-        v-model="draft"
-        v-model:excluding="excluding"
-        v-model:folder-open="folderOpen"
-        :saved-ids="origin?.projects"
-        :focus-add="searchReady"
-        :choices="choices"
-        :disabled="saving || asking"
-        :taken-ids="takenIds"
-      />
-      <p
-        v-if="!registryKnown"
-        class="space-registry-unread"
-        role="status"
-      >
-        {{ registryLine }}
-      </p>
-      <ConfirmStrip
-        v-if="asking && origin && !needsReview"
-        tone="danger"
-        :message="t('spaceWindow.removeAsk', { key: origin.key })"
-        :cancel-label="t('spaceWindow.removeKeep')"
-        :confirm-label="t('spaceWindow.removeGo')"
-        @cancel="asking = false"
-        @confirm="remove"
-      />
-    </template>
+    </WaitPlace>
     <template #footer>
       <VButton
         v-if="ready && removable && !asking && !folderOpen && !excluding"

@@ -20,9 +20,9 @@ describe('InstallationHealth resource state', () => {
   it('keeps a canonical doctor path out of the generic panel payload and rendered copy', async () => {
     vi.mocked(fetchDoctorReport).mockResolvedValueOnce(report)
     const wrapper = mountHealth()
-    expect(wrapper.get('[data-outline="diagnostics"]').attributes('aria-hidden')).toBe('true')
+    expect(wrapper.get('[data-form="settings"]').attributes('aria-hidden')).toBe('true')
     await flushPromises()
-    expect(wrapper.find('[data-outline="diagnostics"]').exists()).toBe(false)
+    expect(wrapper.find('[data-form="settings"]').exists()).toBe(false)
 
     expect(wrapper.find('.health-summary').exists()).toBe(true)
     expect(wrapper.text()).not.toContain('C:\\private\\valkama.sqlite3')

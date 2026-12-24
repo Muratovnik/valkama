@@ -158,50 +158,51 @@ defineExpose({
       {{ t('requests.hub.changesFailed') }}
     </ResultNotice>
     <WaitPlace
-      v-else-if="!page"
+      v-else
       form="rows"
+      :waiting="!page"
       announced
-      waiting
-    />
-    <ResultNotice
-      v-else-if="page.reset"
-      :action="t('requests.hub.changesRestart')"
-      @retry="mark"
     >
-      {{ t('requests.hub.changesMoved') }}
-    </ResultNotice>
-    <p
-      v-else-if="!page.items.length"
-      role="status"
-    >
-      {{ t('requests.hub.noChanges') }}
-    </p>
-    <template v-else>
-      <VDisclosure v-model:open="expanded">
-        <template #summary>{{ summary }}</template>
-        <ul class="change-list">
-          <li
-            v-for="entry in links"
-            :key="entry.event_id"
-          >
-            <a
-              :href="entry.href"
-              @click="takeLinkPress($event) && emit('open', entry.route)"
-              @auxclick="takeLinkPress($event) && emit('open', entry.route)"
-            >
-              {{ entry.reference }} · {{ t(`requests.hub.event.${entry.action}`) }}
-            </a>
-            · <time :datetime="entry.at">{{ entry.date }}</time>
-          </li>
-        </ul>
-      </VDisclosure>
-      <VButton
-        size="compact"
-        :disabled="pending"
-        @click="mark"
-        >{{ markLabel }}</VButton
+      <ResultNotice
+        v-if="page?.reset"
+        :action="t('requests.hub.changesRestart')"
+        @retry="mark"
       >
-    </template>
+        {{ t('requests.hub.changesMoved') }}
+      </ResultNotice>
+      <p
+        v-else-if="!page?.items.length"
+        role="status"
+      >
+        {{ t('requests.hub.noChanges') }}
+      </p>
+      <template v-else>
+        <VDisclosure v-model:open="expanded">
+          <template #summary>{{ summary }}</template>
+          <ul class="change-list">
+            <li
+              v-for="entry in links"
+              :key="entry.event_id"
+            >
+              <a
+                :href="entry.href"
+                @click="takeLinkPress($event) && emit('open', entry.route)"
+                @auxclick="takeLinkPress($event) && emit('open', entry.route)"
+              >
+                {{ entry.reference }} · {{ t(`requests.hub.event.${entry.action}`) }}
+              </a>
+              · <time :datetime="entry.at">{{ entry.date }}</time>
+            </li>
+          </ul>
+        </VDisclosure>
+        <VButton
+          size="compact"
+          :disabled="pending"
+          @click="mark"
+          >{{ markLabel }}</VButton
+        >
+      </template>
+    </WaitPlace>
   </section>
 </template>
 

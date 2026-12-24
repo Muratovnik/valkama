@@ -13,6 +13,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { WAIT_MARK } from '../fixtures/waits.ts'
 import { pageAt, record, serve } from './analyticsPage.ts'
 import { centre, shot } from './boardPage.ts'
 import { hint } from './hintFramesPage.ts'
@@ -64,12 +65,7 @@ function countReads(page: Page) {
  */
 const settled = async (page: Page) => {
   await expect(page.locator('.analytics-rail-entry').first()).toBeVisible()
-  await expect
-    .poll(async () => {
-      const words = await leads(page)
-      return words.includes('Loading')
-    })
-    .toBe(false)
+  await expect(page.locator('.analytics-rail .wait-outline')).toHaveCount(0)
   await expect(page.locator('.analytics-rail [aria-busy="true"]')).toHaveCount(0)
 }
 
@@ -81,7 +77,7 @@ for (const width of [1440, 1024, 390])
     const release = await holdReads(page)
     await page.setViewportSize({ width, height: 900 })
     await page.goto(pageAt())
-    await expect(page.locator('.analytics-rail .rail-tile-lead').first()).toHaveText('Loading')
+    await expect(page.locator(`.analytics-rail .rail-tile-lead ${WAIT_MARK}`).first()).toBeVisible()
     await page.evaluate(() => document.fonts.ready)
     const reading = await tiles(page)
 
@@ -90,7 +86,7 @@ for (const width of [1440, 1024, 390])
     const arrived = await tiles(page)
     expect(arrived, 'the figures arrived').toEqual(reading)
     const words = await leads(page)
-    expect(words.filter((lead) => lead === 'Loading')).toEqual([])
+    expect(words.filter((lead) => lead === '')).toEqual([])
 
     // A new period: the tiles say other figures in the same boxes.
     await page.getByRole('radio', { name: 'Past 4 weeks' }).click()

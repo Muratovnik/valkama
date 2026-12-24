@@ -4,8 +4,9 @@
  * and with the filters it was read with, so a card adds up to the figures above it.
  *
  * A dimension the answer itself was read by takes the answer's rows and asks nothing. The rest
- * are asked again for each new answer. A card clears with the read it belongs to and waits
- * for its own answer unless the next one is already cached.
+ * are asked again for each new answer. Read again for the same view, a card keeps its rows until
+ * its own next answer; another period or other filters clear it, since its rows would stand under
+ * figures they do not add up to, and it waits unless the next answer is already cached.
  * They go through the page's shared reads (`useSharedUsage`), so a card asks nothing a tile of the
  * rail asked already, and one already answered is taken at once (`peek`). Each dimension's whole
  * answer is kept beside its rows (`answers`), for a chart that stacks the period by it: the
@@ -21,6 +22,26 @@ import type { Usage, UsageDimension, UsageFilters, UsageRow } from '@/shared/api
 
 /** What a card has to show: the dimension's rows, or that they are being read or could not be. */
 export type TopRead = UsageRow[] | 'failed' | 'loading'
+
+/** What the rows on show were read for. */
+interface Asked {
+  filters: UsageFilters
+  period: PeriodBounds
+}
+
+/**
+ * Whether `next` is the view `last` was, read again: a live period moves on by the time between
+ * two reads, while a period chosen anew starts or ends at least half its own length away.
+ */
+function sameView(last: Asked | null, next: Asked) {
+  if (!last || JSON.stringify(last.filters) !== JSON.stringify(next.filters)) return false
+  const [from, to, nextFrom, nextTo] = [last.period, next.period].flatMap((bounds) => [
+    Date.parse(bounds.from),
+    Date.parse(bounds.to),
+  ])
+  const half = Math.min(to - from, nextTo - nextFrom) / 2
+  return Math.abs(nextFrom - from) < half && Math.abs(nextTo - to) < half
+}
 
 export function useTopValues(options: {
   dimensions: () => readonly UsageDimension[]
@@ -40,6 +61,20 @@ export function useTopValues(options: {
     reads.value[dimension] = answer.rows
   }
   let reading: AbortController | null = null
+  let last: Asked | null = null
+
+  /** Rows read for the view on show stand until the next answer; those of another one go. */
+  function clearFor(next: Asked | null) {
+    if (next && sameView(last, next)) {
+      reads.value = Object.fromEntries(
+        Object.entries(reads.value).filter(([, read]) => Array.isArray(read)),
+      )
+    } else {
+      answers.value = {}
+      reads.value = {}
+    }
+    last = next
+  }
 
   async function readOne(
     dimension: UsageDimension,
@@ -60,14 +95,16 @@ export function useTopValues(options: {
       keep(dimension, ready)
       return
     }
-    reads.value[dimension] = 'loading'
+    reads.value[dimension] ??= 'loading'
     try {
       const answer = await shared.read(query, signal)
       if (signal.aborted) return
       places.take([dimension], answer, filters)
       keep(dimension, answer)
     } catch {
-      if (!signal.aborted) reads.value[dimension] = 'failed'
+      if (signal.aborted) return
+      reads.value[dimension] = 'failed'
+      answers.value = { ...answers.value, [dimension]: undefined }
     }
   }
 
@@ -76,9 +113,8 @@ export function useTopValues(options: {
     const controller = new AbortController()
     reading = controller
     const usage = options.usage()
-    answers.value = {}
-    reads.value = {}
     const period = options.period()
+    clearFor(period && { filters: options.filters(), period })
     const asked = options.dimensions().filter((dimension) => {
       if (usage.group_by[0] !== dimension) return true
       keep(dimension, usage)
@@ -90,7 +126,9 @@ export function useTopValues(options: {
     )
   }
 
-  watch([options.usage, options.dimensions, options.period, options.filters], () => void read(), {
+  // The answer is what a card belongs to: a period chosen moves ahead of its own answer, and the
+  // cards stay with the figures over them until that lands.
+  watch([options.usage, () => options.dimensions().join(' ')], () => void read(), {
     immediate: true,
   })
   onScopeDispose(() => reading?.abort())

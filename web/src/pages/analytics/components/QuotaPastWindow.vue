@@ -72,6 +72,7 @@ const past = usePastWindow({
   window: () => props.window,
 })
 const { shown: pastShown, status } = past
+const reading = computed(() => status.value === 'reading')
 const lineButton = useTemplateRef<InstanceType<typeof VButton>>('lineButton')
 const currentButton = useTemplateRef<InstanceType<typeof VButton>>('currentButton')
 
@@ -231,32 +232,32 @@ async function close() {
         {{ lead }}
       </p>
       <WaitPlace
-        v-if="status === 'reading'"
+        :waiting="reading"
         announced
-        waiting
-      />
-      <p
-        v-else-if="status === 'failed'"
-        class="quota-past-quiet"
-        role="alert"
-        data-past="status"
       >
-        {{ t('analytics.quota.past.failed') }}
-        <VButton
-          size="inline"
-          variant="text"
-          @click="past.retry"
+        <p
+          v-if="status === 'failed'"
+          class="quota-past-quiet"
+          role="alert"
+          data-past="status"
         >
-          {{ t('analytics.quota.past.retry') }}
-        </VButton>
-      </p>
-      <p
-        v-else-if="status === 'gone'"
-        class="quota-past-quiet"
-        data-past="status"
-      >
-        {{ t('analytics.quota.past.gone') }}
-      </p>
+          {{ t('analytics.quota.past.failed') }}
+          <VButton
+            size="inline"
+            variant="text"
+            @click="past.retry"
+          >
+            {{ t('analytics.quota.past.retry') }}
+          </VButton>
+        </p>
+        <p
+          v-else-if="status === 'gone'"
+          class="quota-past-quiet"
+          data-past="status"
+        >
+          {{ t('analytics.quota.past.gone') }}
+        </p>
+      </WaitPlace>
     </div>
     <template v-if="plot && stepWords">
       <StepLine

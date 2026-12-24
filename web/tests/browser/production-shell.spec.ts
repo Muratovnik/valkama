@@ -388,10 +388,6 @@ for (const width of [1280, 900]) {
       // Settle on what the module reports about itself. `networkidle` waits for
       // the network to go quiet, which is timing-dependent by Playwright's own
       // guidance and says nothing about whether the stage has finished painting.
-      //
-      // `aria-busy` only. `.work-dots` looks like a loading indicator and is one
-      // inside a state panel, but on a tile it means an agent is working on that
-      // item — which stays true for as long as someone holds it.
       await expect(page.locator('.module-stage [aria-busy="true"]')).toHaveCount(0)
       await expectNoSilentClipping(page, `${moduleId} at ${width}px`)
     }

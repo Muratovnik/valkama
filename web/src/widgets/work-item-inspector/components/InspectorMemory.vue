@@ -288,62 +288,64 @@ function when(value: string): string {
       </form>
 
       <WaitPlace
-        v-if="busy"
         form="rows"
+        :waiting="busy"
         announced
-        waiting
-      />
-      <p
-        v-if="failure"
-        class="memory-error"
-        role="alert"
       >
-        {{ failure }}
-      </p>
-
-      <SectionHeader
-        v-if="results.length"
-        :title="t('memory.matches')"
-        :count="results.length"
-      />
-      <p
-        v-if="answer?.truncated"
-        class="quiet"
-        role="status"
-      >
-        {{ t('memory.limit') }}
-      </p>
-      <ul
-        v-if="results.length"
-        class="memory-results"
-      >
-        <li
-          v-for="entry in results"
-          :key="entry.external_id"
-          class="memory-result"
+        <p
+          v-if="failure"
+          class="memory-error"
+          role="alert"
         >
-          <InspectorMemoryLink
-            :label="entry.label"
-            :value="entry.external_id"
-          />
-          <span
-            v-if="entry.snippet"
-            class="memory-snippet"
-            >{{ entry.snippet }}</span
+          {{ failure }}
+        </p>
+
+        <SectionHeader
+          v-if="results.length"
+          :title="t('memory.matches')"
+          :count="results.length"
+        />
+        <p
+          v-if="answer?.truncated"
+          class="quiet"
+          role="status"
+        >
+          {{ t('memory.limit') }}
+        </p>
+        <ul
+          v-if="results.length"
+          class="memory-results"
+        >
+          <li
+            v-for="entry in results"
+            :key="entry.external_id"
+            class="memory-result"
           >
-          <VButton
-            :disabled="saving || !canOpen || alreadyAttached(entry)"
-            @click="emit('attach', { value: entry.external_id, label: entry.label })"
-          >
-            {{ attachLabel(entry) }}
-          </VButton>
-        </li>
-      </ul>
-      <DataEmptyState
-        v-else-if="answer?.health === 'ready' && !unsupported && !answer.truncated && !sourceEmpty"
-        :title="t('memory.noResults')"
-        inline
-      />
+            <InspectorMemoryLink
+              :label="entry.label"
+              :value="entry.external_id"
+            />
+            <span
+              v-if="entry.snippet"
+              class="memory-snippet"
+              >{{ entry.snippet }}</span
+            >
+            <VButton
+              :disabled="saving || !canOpen || alreadyAttached(entry)"
+              @click="emit('attach', { value: entry.external_id, label: entry.label })"
+            >
+              {{ attachLabel(entry) }}
+            </VButton>
+          </li>
+        </ul>
+        <DataEmptyState
+          v-else-if="
+            answer?.health === 'ready' && !unsupported && !answer.truncated && !sourceEmpty
+          "
+          :title="t('memory.noResults')"
+          inline
+        />
+      </WaitPlace>
       <VDisclosure
         v-if="source"
         class="quiet"

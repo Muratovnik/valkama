@@ -152,7 +152,6 @@ export const ANALYTICS_WORDS: Record<string, WordKind> = {
   'analytics.timeline.call.unnamed': 'value',
   'analytics.timeline.fold': 'value',
   'analytics.timeline.overview.frame': 'value',
-  'analytics.timeline.loading': 'value',
   'analytics.timeline.empty': 'value',
   'analytics.timeline.counted': 'value',
   'analytics.timeline.strip.inState': 'value',

@@ -27,9 +27,15 @@ const SENTENCE =
 /** The word itself, where every message of the platform stands. */
 const WORD_FILE = 'shared/i18n/platformMessages.ts'
 
+/** `WaitPlace` told to wait for good: it goes the moment its host's own condition does. */
+const PLACE = /<WaitPlace\b[^>]*>/gu
+const FOR_GOOD = /\swaiting(?=[\s/>])/u
+
 /** What a file does that only the shared wait may do, or nothing. */
 function ownWait({ file, source }) {
   if (file.startsWith(OWNER)) return ''
+  if ([...source.matchAll(PLACE)].some(([tag]) => FOR_GOOD.test(tag)))
+    return 'takes WaitPlace away itself, so a wait just shown flashes: bind `waiting` and stand the content inside'
   if (WORD.test(source.replaceAll(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gmu, '')))
     return 'says the waiting word itself'
   if (file !== WORD_FILE && file.includes('i18n/') && SENTENCE.test(source))

@@ -19,6 +19,7 @@ import type { Page } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
+import { WAIT_MARK } from '../fixtures/waits.ts'
 import { installBackend } from './backend.ts'
 import { CARD_CHUNK, cardCodeResident } from './cardCode.ts'
 import { watchLoading } from './loadingWatch.ts'
@@ -34,8 +35,11 @@ const QUICK_READ_MS = 150
 /** A read that answers only just after the block came up. */
 const JUST_PAST_MS = LOADING_DELAY_MS + 40
 const SLOW_READ_MS = 1000
-/** One frame and a little: what the watch's sampling can take off a span's ends. */
-const FRAME_MS = 25
+/**
+ * Two frames and a little: what the watch's sampling can take off a span's ends, and the first
+ * frame of an outline that comes in softly, which is painted at no opacity yet.
+ */
+const FRAME_MS = 40
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
@@ -236,16 +240,19 @@ for (const [locale, reducedMotion, label] of [
     })
     await page.goto(firstSpace())
     const panel = page.locator('.platform-state-panel[aria-busy="true"]')
-    const mark = panel.locator('[data-part="wait-mark"]')
+    const mark = panel.locator('.wait-outline')
     await expect(mark).toHaveCount(1)
     const height = () => panel.evaluate((node) => node.getBoundingClientRect().height)
     const reserved = await height()
     const active = () => mark.evaluate((node) => node.getAnimations({ subtree: true }).length)
     expect(await active()).toBe(0)
     await page.clock.runFor(600)
-    await expect(panel.getByRole('heading', { name: label, exact: true })).toBeVisible()
+    await expect(panel.locator(WAIT_MARK)).toBeVisible()
+    // The word is said and not written: the outline alone stands before the eye.
+    await expect(page.getByRole('status').filter({ hasText: label })).toHaveCount(1)
+    await expect(panel).toHaveText('')
     expect(await height()).toBe(reserved)
-    await expect.poll(active).toBe(reducedMotion === 'reduce' ? 0 : 3)
+    await expect.poll(active).toBe(reducedMotion === 'reduce' ? 0 : 1)
     hold.resume?.()
     await page.clock.runFor(250)
     await expect(page.locator('[data-reference]').first()).toBeVisible()

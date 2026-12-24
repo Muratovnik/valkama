@@ -143,21 +143,21 @@ const expanded = (index: number) => opened.value === index
       >
       <template v-if="opened === index">
         <WaitPlace
-          v-if="loading"
+          :waiting="loading"
           announced
-          waiting
-        />
-        <p
-          v-else-if="missing"
-          class="message"
-          role="status"
         >
-          {{ t('reviewLines.unavailable') }}
-        </p>
-        <pre
-          v-else
-          class="lines"
-          >{{ excerpt }}</pre>
+          <p
+            v-if="missing"
+            class="message"
+            role="status"
+          >
+            {{ t('reviewLines.unavailable') }}
+          </p>
+          <pre
+            v-else
+            class="lines"
+            >{{ excerpt }}</pre>
+        </WaitPlace>
       </template>
     </li>
   </ol>

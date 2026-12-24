@@ -19,6 +19,7 @@ import { i18n as appI18n, messages, pluralRules } from '@/shared/i18n/index.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
 import { boardItem } from '../fixtures/board.ts'
+import { waitSeen } from '../fixtures/waits.ts'
 import { present } from '../support/present.ts'
 
 const i18n = (locale: 'en' | 'ru') =>
@@ -181,12 +182,12 @@ describe('WorkItemPreview', () => {
       // The read began 120 ms before the card opened: the word is due 180 ms after it.
       const wrapper = card({ since: Date.now() - 120 })
       await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS - 121)
-      expect(wrapper.get('.preview-note').text()).toBe('')
+      expect(waitSeen(wrapper.get('.preview-note'))).toBe(false)
       await vi.advanceTimersByTimeAsync(1)
-      expect(wrapper.get('.preview-note').text()).toBe('Loading')
+      expect(waitSeen(wrapper.get('.preview-note'))).toBe(true)
       await wrapper.setProps({ item: CLAIMED })
       // The item that answered just after the word waits until the word has been read.
-      expect(wrapper.get('.preview-note').text()).toBe('Loading')
+      expect(waitSeen(wrapper.get('.preview-note'))).toBe(true)
       expect(wrapper.find('.preview-title').exists()).toBe(false)
       await vi.advanceTimersByTimeAsync(LOADING_MIN_SHOWN_MS - 1)
       expect(wrapper.find('.preview-title').exists()).toBe(false)

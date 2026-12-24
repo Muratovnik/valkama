@@ -22,7 +22,8 @@ const query = ref('')
 const refreshes = ref(0)
 const profile = shallowRef<Awaited<ReturnType<typeof fetchSkillProfile>>>(null)
 const status = ref<'failed' | 'loading' | 'missing' | 'ready' | 'refreshing' | 'stale'>('loading')
-const pending = computed(() => status.value === 'loading' || status.value === 'refreshing')
+const firstRead = computed(() => status.value === 'loading')
+const pending = computed(() => firstRead.value || status.value === 'refreshing')
 const current = computed(() => status.value === 'ready' || status.value === 'refreshing')
 
 const observed = computed(() => {
@@ -98,26 +99,26 @@ watch([open, () => props.project, refreshes], async ([show, project], _, onClean
           >
         </div>
         <WaitPlace
-          v-if="status === 'loading'"
           form="rows"
+          :waiting="firstRead"
           announced
-          waiting
-        />
-        <p
-          v-else-if="!current"
-          role="status"
-          class="profile-note"
         >
-          {{ say(status) }}
-        </p>
-        <SkillClientList
-          v-for="client in profile?.clients"
-          :key="client.client"
-          :client="client"
-          :query="query"
-          :observed="observed"
-          :current="current"
-        />
+          <p
+            v-if="!current"
+            role="status"
+            class="profile-note"
+          >
+            {{ say(status) }}
+          </p>
+          <SkillClientList
+            v-for="client in profile?.clients"
+            :key="client.client"
+            :client="client"
+            :query="query"
+            :observed="observed"
+            :current="current"
+          />
+        </WaitPlace>
       </template>
     </div>
   </VDisclosure>

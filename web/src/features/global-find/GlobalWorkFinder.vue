@@ -97,6 +97,7 @@ const loading = ref(false)
 const PAGE_SIZE = 50
 let searchController: AbortController | null = null
 const pageState = ref<'loading' | 'failed' | 'added' | null>(null)
+const pageWaits = computed(() => pageState.value === 'loading')
 const resultsShifted = ref(false)
 /** Why the whole search failed, as a code; null while it has not. */
 const failure = ref<string | null>(null)
@@ -224,7 +225,7 @@ const feedback = computed(() => {
 const truncated = computed(() => !waitHeld.value && Boolean(result.value?.has_more))
 const canExpand = computed(() => truncated.value && Boolean(result.value?.next_cursor))
 const pageControl = computed(() => ({
-  busy: pageState.value === 'loading' || undefined,
+  busy: pageWaits.value || undefined,
   label: t(pageState.value === 'failed' ? 'finder.retryMore' : 'finder.expand'),
 }))
 const commandList = useTemplateRef<{ focusInput: () => void }>('command-list')
@@ -251,7 +252,7 @@ async function expand(event: MouseEvent) {
   const previous = result.value
   const after = previous?.next_cursor
   const signal = searchController?.signal
-  if (!previous || !after || !signal || pageState.value === 'loading') return
+  if (!previous || !after || !signal || pageWaits.value) return
   const button = event.currentTarget
   pageState.value = 'loading'
   try {
@@ -622,14 +623,14 @@ function select(target: PlanningTarget) {
           </div>
           <p v-if="truncated && !canExpand">{{ t('finder.truncated') }}</p>
           <WaitPlace
-            v-if="pageState === 'loading'"
             form="options"
-            waiting
-          />
-          <p v-else-if="pageState === 'failed'">{{ t('finder.moreFailed') }}</p>
-          <p v-else-if="pageState === 'added'">
-            {{ t('finder.matchesShown', { count: result?.items.length ?? 0 }) }}
-          </p>
+            :waiting="pageWaits"
+          >
+            <p v-if="pageState === 'failed'">{{ t('finder.moreFailed') }}</p>
+            <p v-else-if="pageState === 'added'">
+              {{ t('finder.matchesShown', { count: result?.items.length ?? 0 }) }}
+            </p>
+          </WaitPlace>
           <p v-if="resultsShifted">{{ t('finder.resultsShifted') }}</p>
         </div>
         <VButton

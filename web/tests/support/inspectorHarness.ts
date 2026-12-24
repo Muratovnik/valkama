@@ -16,7 +16,7 @@ import type { InspectorReturn } from '@/widgets/work-item-inspector/utils/inspec
 
 import { fetchExecutionHistory } from '@/shared/api/executionApi.ts'
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
-import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
+import type { PlanningReadModel, PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
@@ -89,6 +89,8 @@ export function mountInspector(
     read,
     ...overrides
   }: {
+    /** What the space is known to hold before the card's record is read. */
+    board?: PlanningReadModel
     neighbours?: {
       changed: boolean
       next: string | null

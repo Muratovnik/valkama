@@ -37,9 +37,10 @@ import { enterCommits } from '@/shared/lib/enterCommits.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { overLimit } from '@/shared/lib/textLimit.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
+import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
-import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const { t, n, locale } = useI18n()
 const namesStore = useAccountNamesStore()
@@ -200,9 +201,8 @@ function retry() {
   if (namesState.value === 'failed') void namesStore.read()
 }
 
-const reading = computed(
-  () => state.value !== 'failed' && (state.value === 'loading' || !known.value),
-)
+const reading = computed(() => !retryable.value && (state.value === 'loading' || !known.value))
+const { held: waitHeld, shown: waitShown } = useLoadingPresence(() => reading.value)
 const status = computed(() => {
   if (state.value === 'failed') {
     const details = readFailures.value.map(({ source, failure, detail }) => {
@@ -229,67 +229,69 @@ onMounted(() => void namesStore.read())
 <template>
   <SettingsGroup :title="t('settings.accountAliases.title')">
     <div
-      v-if="reading"
+      v-if="waitHeld"
       class="accounts-wait"
     >
-      <WaitPlace
+      <WaitBlock
         form="fields"
+        :shown="waitShown"
         announced
-        waiting
       />
     </div>
-    <SettingsRow
-      v-for="row in rows"
-      :key="row.id"
-      :set-in="row.underOrganization"
-      :data-account-row="row.kind"
-      :label="row.label"
-      :hint="row.hint"
-      :failure="row.failure"
-    >
-      <template #label>
-        <span
-          v-if="row.profile"
-          class="account-profile"
-          >{{ t('settings.accountAliases.profile', { name: row.profile }) }}</span
-        >
-        <span :class="{ 'account-id': row.isId }">{{ row.label }}</span>
-      </template>
-      <div class="account-field">
-        <VTextInput
-          class="account-input"
-          autocomplete="off"
-          size="compact"
-          :detail="t('settings.accountAliases.kept')"
-          :control-id="row.fieldId"
-          :model-value="row.text"
-          :label="row.fieldLabel"
-          :maxlength="MAX_ACCOUNT_ALIAS_LENGTH"
-          :placeholder="row.placeholder"
-          hide-label
-          @focusout="commit(row.id)"
-          @keydown="press(row.id, $event)"
-          @update:model-value="type(row.id, $event)"
-        />
-        <VButton
-          variant="ghost"
-          size="compact"
-          :disabled="!row.clearable"
-          :aria-label="row.clearLabel"
-          @click="clear(row.id)"
-        >
-          {{ t('settings.accountAliases.clear') }}
-        </VButton>
-      </div>
-      <VButton
-        v-if="row.failure"
-        size="compact"
-        :aria-label="t('settings.accountAliases.retryName', { short: row.short })"
-        @click="commit(row.id, true)"
+    <template v-else>
+      <SettingsRow
+        v-for="row in rows"
+        :key="row.id"
+        :set-in="row.underOrganization"
+        :data-account-row="row.kind"
+        :label="row.label"
+        :hint="row.hint"
+        :failure="row.failure"
       >
-        {{ t('platform.actions.retry') }}
-      </VButton>
-    </SettingsRow>
+        <template #label>
+          <span
+            v-if="row.profile"
+            class="account-profile"
+            >{{ t('settings.accountAliases.profile', { name: row.profile }) }}</span
+          >
+          <span :class="{ 'account-id': row.isId }">{{ row.label }}</span>
+        </template>
+        <div class="account-field">
+          <VTextInput
+            class="account-input"
+            autocomplete="off"
+            size="compact"
+            :detail="t('settings.accountAliases.kept')"
+            :control-id="row.fieldId"
+            :model-value="row.text"
+            :label="row.fieldLabel"
+            :maxlength="MAX_ACCOUNT_ALIAS_LENGTH"
+            :placeholder="row.placeholder"
+            hide-label
+            @focusout="commit(row.id)"
+            @keydown="press(row.id, $event)"
+            @update:model-value="type(row.id, $event)"
+          />
+          <VButton
+            variant="ghost"
+            size="compact"
+            :disabled="!row.clearable"
+            :aria-label="row.clearLabel"
+            @click="clear(row.id)"
+          >
+            {{ t('settings.accountAliases.clear') }}
+          </VButton>
+        </div>
+        <VButton
+          v-if="row.failure"
+          size="compact"
+          :aria-label="t('settings.accountAliases.retryName', { short: row.short })"
+          @click="commit(row.id, true)"
+        >
+          {{ t('platform.actions.retry') }}
+        </VButton>
+      </SettingsRow>
+    </template>
     <div
       v-if="status"
       class="accounts-status"

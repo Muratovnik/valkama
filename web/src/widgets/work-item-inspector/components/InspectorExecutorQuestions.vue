@@ -342,44 +342,44 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
       >
     </div>
     <WaitPlace
-      v-if="readBusy && !entries.length"
       form="rows"
+      :waiting="readBusy && !entries.length"
       announced
-      waiting
-    />
-    <ul
-      v-if="historyOpen && entries.length"
-      class="executor-questions-list"
     >
-      <li
-        v-for="{ request } in entries"
-        :key="request.request_id"
-        class="executor-questions-entry"
+      <ul
+        v-if="historyOpen && entries.length"
+        class="executor-questions-list"
       >
-        <p class="executor-questions-meta">
-          {{
-            t('workItem.executorQuestions.recipient', {
-              name: request.addressee,
-            })
-          }}
-          · {{ status(request) }}
-        </p>
-        <dl class="executor-exchange">
-          <dt class="executor-exchange-label">{{ message('prompt') }}</dt>
-          <dd class="executor-questions-text"><RichText :source="request.prompt" /></dd>
-          <template v-if="request.status === 'answered'">
-            <dt class="executor-exchange-label">{{ message('reply') }}</dt>
-            <dd class="executor-questions-text">
-              <RichText :source="String(request.answers?.answer ?? '')" />
-            </dd>
-            <template v-if="request.note">
-              <dt class="executor-exchange-label">{{ message('note') }}</dt>
-              <dd class="executor-questions-text"><RichText :source="request.note" /></dd>
+        <li
+          v-for="{ request } in entries"
+          :key="request.request_id"
+          class="executor-questions-entry"
+        >
+          <p class="executor-questions-meta">
+            {{
+              t('workItem.executorQuestions.recipient', {
+                name: request.addressee,
+              })
+            }}
+            · {{ status(request) }}
+          </p>
+          <dl class="executor-exchange">
+            <dt class="executor-exchange-label">{{ message('prompt') }}</dt>
+            <dd class="executor-questions-text"><RichText :source="request.prompt" /></dd>
+            <template v-if="request.status === 'answered'">
+              <dt class="executor-exchange-label">{{ message('reply') }}</dt>
+              <dd class="executor-questions-text">
+                <RichText :source="String(request.answers?.answer ?? '')" />
+              </dd>
+              <template v-if="request.note">
+                <dt class="executor-exchange-label">{{ message('note') }}</dt>
+                <dd class="executor-questions-text"><RichText :source="request.note" /></dd>
+              </template>
             </template>
-          </template>
-        </dl>
-      </li>
-    </ul>
+          </dl>
+        </li>
+      </ul>
+    </WaitPlace>
     <VButton
       v-if="historyOpen && nextOffset !== null"
       type="button"

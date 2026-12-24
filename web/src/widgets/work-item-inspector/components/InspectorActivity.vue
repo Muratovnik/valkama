@@ -145,6 +145,7 @@ const groups = computed(() => {
 })
 const source = ref<ActivityEntry | null>(null)
 const sourceStatus = ref<'loading' | 'ready' | 'missing' | 'readOnly' | 'failed'>('loading')
+const sourceWaits = computed(() => sourceStatus.value === 'loading')
 const sourceHead = ref<HTMLElement | null>(null)
 const retry = ref(0)
 watch(
@@ -270,24 +271,24 @@ const sourceMessages = {
       >
         {{ t('requests.hub.origin', { id: eventId }) }}
       </h3>
-      <ol
-        v-if="source"
-        class="feed"
-      >
-        <DrawRecord :entry="source" />
-      </ol>
       <WaitPlace
-        v-else-if="sourceStatus === 'loading'"
         form="options"
+        :waiting="sourceWaits"
         announced
-        waiting
-      />
-      <p
-        v-else
-        role="status"
       >
-        {{ t(sourceMessages[sourceStatus]) }}
-      </p>
+        <ol
+          v-if="source"
+          class="feed"
+        >
+          <DrawRecord :entry="source" />
+        </ol>
+        <p
+          v-else-if="sourceStatus !== 'loading'"
+          role="status"
+        >
+          {{ t(sourceMessages[sourceStatus]) }}
+        </p>
+      </WaitPlace>
       <VButton
         v-if="sourceStatus === 'failed'"
         size="inline"

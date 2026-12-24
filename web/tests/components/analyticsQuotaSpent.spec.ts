@@ -39,6 +39,7 @@ import {
   WORK,
   SPENT_WORLD as WORLD,
 } from '../fixtures/quotaSpent.ts'
+import { waitSeen } from '../fixtures/waits.ts'
 import { mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
 import { seriesEntries } from '../support/legend.ts'
 
@@ -353,15 +354,15 @@ describe('the states of what used a window', () => {
     const reads = stubAnalyticsReads((query) => (isSpend(query) ? 'hold' : usage(query)), quota)
     const page = await openFiveHours()
     await openSpend(page, 'Work')
-    expect(blockIn(page).get('.window-spend-body').text()).toBe('')
+    expect(waitSeen(blockIn(page))).toBe(false)
     vi.advanceTimersByTime(LOADING_DELAY_MS - 1)
     await page.vm.$nextTick()
-    expect(blockIn(page).get('.window-spend-body').text()).toBe('')
+    expect(waitSeen(blockIn(page))).toBe(false)
     vi.advanceTimersByTime(1)
     await page.vm.$nextTick()
     const waiting = blockIn(page)
     expect(waiting.attributes('data-state')).toBe('loading')
-    expect(waiting.get('.window-spend-body').text()).toBe('Loading')
+    expect(waitSeen(waiting.get('.window-spend-body'))).toBe(true)
     // The panel's own figures stand meanwhile.
     expect(accountNamed(page, 'Work').get('.quota-window-lead').text()).toBe(
       '62% used · up to date',

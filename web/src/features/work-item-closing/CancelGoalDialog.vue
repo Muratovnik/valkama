@@ -255,98 +255,98 @@ function submit() {
       {{ t('workItem.closeActions.cancelGoal.changed') }}
     </p>
     <WaitPlace
-      v-if="!list && !readFailed"
       form="rows"
+      :waiting="!list && !readFailed"
       announced
-      waiting
-    />
-    <div
-      v-else-if="readFailed"
-      class="cancel-failed"
     >
-      <p class="cancel-note">
-        {{ t('workItem.closeActions.cancelGoal.readFailed') }} {{ readFailed }}
-      </p>
-      <VButton @click="readList">{{ t('workItem.closeActions.cancelGoal.retry') }}</VButton>
-    </div>
-    <template v-if="list">
-      <section
-        v-if="count"
-        class="cancel-part"
+      <div
+        v-if="readFailed"
+        class="cancel-failed"
       >
-        <h3 class="cancel-heading">
-          {{ intro }}
-        </h3>
-        <ul class="cancel-rows">
-          <li
-            v-for="row in list.cancels"
-            :key="row.reference"
-            class="cancel-row"
-            :data-reference="row.reference"
-            :data-change="change(row)"
-          >
-            <span class="cancel-reference">{{ row.reference }}</span>
-            <span
-              v-work-item-title="row.title"
-              class="cancel-title"
-            />
-            <span class="cancel-facts">
-              <SemanticState
-                dimension="work-item-state"
-                :state="stateMark(row)"
-                :label="stateWord(row)"
-              />
-              <span class="cancel-holder">{{ holders(row) }}</span>
+        <p class="cancel-note">
+          {{ t('workItem.closeActions.cancelGoal.readFailed') }} {{ readFailed }}
+        </p>
+        <VButton @click="readList">{{ t('workItem.closeActions.cancelGoal.retry') }}</VButton>
+      </div>
+      <template v-if="list">
+        <section
+          v-if="count"
+          class="cancel-part"
+        >
+          <h3 class="cancel-heading">
+            {{ intro }}
+          </h3>
+          <ul class="cancel-rows">
+            <li
+              v-for="row in list.cancels"
+              :key="row.reference"
+              class="cancel-row"
+              :data-reference="row.reference"
+              :data-change="change(row)"
+            >
+              <span class="cancel-reference">{{ row.reference }}</span>
               <span
-                v-if="change(row)"
-                class="cancel-mark"
-                >{{ t(`workItem.closeActions.cancelGoal.${change(row)}Row`) }}</span
-              >
-            </span>
-          </li>
-        </ul>
-      </section>
-      <p
-        v-else
-        class="cancel-note"
-      >
-        {{ emptyLabel }}
-      </p>
-      <section
-        v-if="list.dependents.length"
-        class="cancel-part"
-      >
-        <h3 class="cancel-heading">{{ t('workItem.closeActions.cancelGoal.dependents') }}</h3>
-        <ul class="cancel-rows">
-          <li
-            v-for="row in list.dependents"
-            :key="`${row.reference}:${row.waits_on}:${row.how}`"
-            class="cancel-row"
-            :data-reference="row.reference"
-          >
-            <span class="cancel-reference">{{ row.reference }}</span>
-            <span
-              v-work-item-title="row.title"
-              class="cancel-title"
-            />
-            <span class="cancel-facts">{{ waits(row) }}</span>
-          </li>
-        </ul>
-      </section>
-      <VTextInput
-        ref="field"
-        v-model="reason"
-        class="cancel-reason"
-        :label="t('workItem.closeActions.cancelGoal.reason')"
-        :rows="2"
-        :maxlength="TEXT_LIMITS.reason"
-        :disabled="busy"
-      />
-      <ClosingReport
-        :item="item"
-        :summary="summary"
-      />
-    </template>
+                v-work-item-title="row.title"
+                class="cancel-title"
+              />
+              <span class="cancel-facts">
+                <SemanticState
+                  dimension="work-item-state"
+                  :state="stateMark(row)"
+                  :label="stateWord(row)"
+                />
+                <span class="cancel-holder">{{ holders(row) }}</span>
+                <span
+                  v-if="change(row)"
+                  class="cancel-mark"
+                  >{{ t(`workItem.closeActions.cancelGoal.${change(row)}Row`) }}</span
+                >
+              </span>
+            </li>
+          </ul>
+        </section>
+        <p
+          v-else
+          class="cancel-note"
+        >
+          {{ emptyLabel }}
+        </p>
+        <section
+          v-if="list.dependents.length"
+          class="cancel-part"
+        >
+          <h3 class="cancel-heading">{{ t('workItem.closeActions.cancelGoal.dependents') }}</h3>
+          <ul class="cancel-rows">
+            <li
+              v-for="row in list.dependents"
+              :key="`${row.reference}:${row.waits_on}:${row.how}`"
+              class="cancel-row"
+              :data-reference="row.reference"
+            >
+              <span class="cancel-reference">{{ row.reference }}</span>
+              <span
+                v-work-item-title="row.title"
+                class="cancel-title"
+              />
+              <span class="cancel-facts">{{ waits(row) }}</span>
+            </li>
+          </ul>
+        </section>
+        <VTextInput
+          ref="field"
+          v-model="reason"
+          class="cancel-reason"
+          :label="t('workItem.closeActions.cancelGoal.reason')"
+          :rows="2"
+          :maxlength="TEXT_LIMITS.reason"
+          :disabled="busy"
+        />
+        <ClosingReport
+          :item="item"
+          :summary="summary"
+        />
+      </template>
+    </WaitPlace>
     <template #footer>
       <VButton
         :disabled="submitting"

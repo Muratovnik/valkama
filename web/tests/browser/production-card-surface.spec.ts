@@ -390,21 +390,22 @@ for (const slow of [false, true]) {
   }) => {
     const frames = await framesOfLink(page, slow)
     expect(frames.length).toBeGreaterThan(0)
-    expect(frames.filter(({ name, facts }) => name !== null && !facts)).toEqual([])
+    // The title the space knows stands from the first frame; what the record adds comes once.
+    expect([...new Set(frames.map(({ name }) => name))]).toEqual([blockedWorkItem.title])
+    const facts = frames.map((frame) => frame.facts)
+    expect(facts.slice(facts.indexOf(true))).not.toContain(false)
     expect(placesOf(frames.map(({ tabs }) => tabs))).toHaveLength(1)
     expect(placesOf(frames.map(({ reference }) => reference))).toHaveLength(1)
     expect(frames.some(({ waiting }) => waiting)).toBe(slow)
   })
 }
 
-test('a slow read shows only the waiting mark until the linked card arrives', async ({ page }) => {
+test('a slow read shows the linked card’s number over the outline of the rest', async ({ page }) => {
   const frames = await framesOfLink(page, true)
   const waiting = frames.filter((frame) => frame.waiting)
   expect(waiting.length).toBeGreaterThan(5)
   expect(
-    waiting.every(
-      ({ name, tabs, reference, facts }) => !name && tabs === null && reference === null && !facts,
-    ),
+    waiting.every(({ tabs, reference, facts }) => tabs === null && reference !== null && !facts),
   ).toBe(true)
 })
 

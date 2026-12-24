@@ -16,6 +16,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { task } from '../fixtures/analytics.ts'
 import { nightName, workName } from '../fixtures/quota.ts'
+import { WAIT_MARK } from '../fixtures/waits.ts'
 import { filterParts } from './analyticsFilter.ts'
 import {
   bars,
@@ -265,15 +266,16 @@ for (const ru of [false, true])
 /** What stands for the report while it has none to show: a state's panel, or the empty one. */
 const STAND_IN = '.analytics-page :is(.platform-state-panel, .data-empty)'
 
-/** The stand-in and what it says. */
+/** The stand-in and what it says; a wait says nothing before the eye and has no title. */
 async function standIn(page: Page) {
   const panel = page.locator(STAND_IN)
   await expect(panel).toBeVisible()
   const [box] = await boxes(page, STAND_IN)
+  const title = panel.locator(':is(.platform-state-title, .empty-title)')
   return {
     busy: await panel.getAttribute('aria-busy'),
     role: await panel.getAttribute('role'),
-    title: await panel.locator(':is(.platform-state-title, .empty-title)').textContent(),
+    title: (await title.count()) > 0 ? await title.textContent() : null,
     actions: await panel.getByRole('button').allTextContents(),
     box,
     pageScroll: await pageScroll(page),
@@ -286,9 +288,9 @@ const STATES: {
   answer: Answer
   busy: string | null
   name: string
-  title: string
+  title: string | null
 }[] = [
-  { name: 'waiting', answer: 'hold', busy: 'true', title: 'Loading', actions: [] },
+  { name: 'waiting', answer: 'hold', busy: 'true', title: null, actions: [] },
   {
     name: 'failed',
     answer: 'failed',
@@ -311,9 +313,11 @@ for (const width of [1440, 390])
       await serve(page, answer)
       await page.setViewportSize({ width, height: 1000 })
       await page.goto(pageAt(width < NARROW_FRAME ? { open: 'section' } : {}))
+      const mark = page.locator(`${STAND_IN} ${WAIT_MARK}`)
+      await expect(mark).toHaveCount(name === 'waiting' ? 1 : 0)
       const shown = await standIn(page)
       await record(info, `analytics ${name} ${width}`, shown)
-      expect(shown.title?.trim()).toBe(title)
+      expect(shown.title?.trim() ?? null).toBe(title)
       expect(shown.busy).toBe(busy)
       expect(shown.actions.map((action) => action.trim())).toEqual(actions)
       expect(shown.pageScroll).toBe(0)

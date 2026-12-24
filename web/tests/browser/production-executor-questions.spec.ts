@@ -153,7 +153,7 @@ test('question history distinguishes loading and failure from an empty read', as
   )
   await page.goto(route)
   const panel = page.getByRole('region', { name: words.en.history })
-  await expect(panel.getByRole('status')).toHaveText('Loading questions…')
+  await expect(panel.getByRole('status')).toHaveText('Loading')
   delayed.release(undefined)
   await expect(panel.getByRole('status')).toHaveText('Could not load questions.')
   await panel.getByRole('button', { name: 'Refresh answers' }).click()

@@ -127,8 +127,6 @@ for (const locale of ['ru', 'en'] as const) {
       }
       await expect(holder(490).locator('svg.facet-glyph')).toHaveClass(/lucide-asterisk/u)
       await expect(holder(492).locator('svg.facet-glyph')).toHaveClass(/lucide-codex/u)
-      // The dots a wait draws, shown present in a drawer in production-card-surface.spec.ts.
-      await expect(page.locator('.work-item-tile .work-dots')).toHaveCount(0)
       // The hover and a screen reader say who and what the session is doing, and no id.
       await expect(holder(492).locator('.facet-word-hidden')).toHaveText(
         locale === 'ru'

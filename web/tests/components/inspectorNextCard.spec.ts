@@ -8,8 +8,9 @@ import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
-import type { WorkItem } from '@/shared/api/planningModel.ts'
+import type { PlanningReadModel, WorkItem } from '@/shared/api/planningModel.ts'
 
+import { boardWorkflow } from '../fixtures/board.ts'
 import { deferred, workItemFixture } from '../fixtures/workItem.ts'
 import { mountInspector, serveWrites, useInspectorHarness } from '../support/inspectorHarness.ts'
 
@@ -34,6 +35,17 @@ const card = (number: number, title: string): WorkItem => ({
 })
 const FIRST = card(320, 'The first of the list')
 const SECOND = card(321, 'The second of the list')
+
+/** What the space holds: the rows its board was drawn from. */
+const SPACE: PlanningReadModel = {
+  interface_version: 'valkama-planning-read-model',
+  planning_spaces: [],
+  planning_space: null,
+  workflow: boardWorkflow,
+  work_items: [FIRST, SECOND],
+  links: [],
+  stale_claims: [],
+}
 
 const read = () => vi.mocked(fetchWorkItem).mock.calls.map(([reference]) => reference)
 /** The card's title, which the harness's frame carries as the drawer is handed it. */
@@ -110,5 +122,19 @@ describe('the next card of a list', () => {
     late.resolve(SECOND)
     await flushPromises()
     expect(headed(next, SECOND.title)).toBe(true)
+  })
+
+  it('stands under the title its space knows while its record is read', async () => {
+    const late = deferred<WorkItem>()
+    const known = mountInspector(SECOND, { board: SPACE, read: late.promise })
+    const more = () => known.get(`button[aria-label="More"]`)
+    await flushPromises()
+    expect(headed(known, SECOND.title)).toBe(true)
+    expect(more().attributes('disabled')).toBeDefined()
+    expect(known.find('[data-form="cardBody"]').exists()).toBe(true)
+    late.resolve(SECOND)
+    await flushPromises()
+    expect(known.find('[data-form="cardBody"]').exists()).toBe(false)
+    expect(more().attributes('disabled')).toBeUndefined()
   })
 })

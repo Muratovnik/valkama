@@ -24,7 +24,7 @@ it('says there is no such card only once the search has answered so', async () =
   const scope = effectScope()
   const cards = scope.run(() => useCardSearch(() => ({ own: 'own', space: undefined })))
   if (!cards) throw new Error('no scope')
-  const says = () => cards.waiting.value || cards.emptyLabel.value
+  const says = () => (cards.waiting.value ? 'waits' : cards.emptyLabel.value)
   const rest = async () => {
     await vi.advanceTimersByTimeAsync(200)
     await flushPromises()
@@ -32,13 +32,13 @@ it('says there is no such card only once the search has answered so', async () =
 
   search.mockRejectedValueOnce(new Error('busy'))
   cards.search('api')
-  expect(says()).toBe('platform.states.loading')
+  expect(says()).toBe('waits')
   await rest()
   expect(says()).toBe('finder.failures.request_failed')
 
   search.mockResolvedValueOnce({ items: [] })
   cards.search('api')
-  expect(says()).toBe('platform.states.loading')
+  expect(says()).toBe('waits')
   await rest()
   expect(says()).toBe('requests.kinds.noCards')
   cards.search('')

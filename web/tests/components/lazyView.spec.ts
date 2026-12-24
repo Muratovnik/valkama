@@ -10,6 +10,8 @@ import { lazyView } from '@/shared/ui/lazyView.ts'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 import { provideContentReplaced } from '@/shared/ui/useOverlayFocus.ts'
 
+import { waitSeen } from '../fixtures/waits.ts'
+
 const i18n = createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages })
 
 /**
@@ -132,14 +134,14 @@ describe('a lazy view downloads on demand without blanking or flickering', () =>
     expect(wrapper.find('[aria-busy="true"]').exists()).toBe(false)
     vi.advanceTimersByTime(1)
     await flushPromises()
-    expect(wrapper.get('[aria-busy="true"]').text()).toContain('Loading')
+    expect(waitSeen(wrapper)).toBe(true)
 
     // Shown, it stays long enough to be read, however soon the download lands after it.
     calls[0]?.resolve()
     await flushPromises()
     vi.advanceTimersByTime(LOADING_MIN_SHOWN_MS - 1)
     await flushPromises()
-    expect(wrapper.get('[aria-busy="true"]').text()).toContain('Loading')
+    expect(waitSeen(wrapper)).toBe(true)
     expect(wrapper.find('.downloaded').exists()).toBe(false)
     vi.advanceTimersByTime(1)
     await flushPromises()
@@ -152,7 +154,7 @@ describe('a lazy view downloads on demand without blanking or flickering', () =>
     const wrapper = mountView(lazyView(loader).component)
     vi.advanceTimersByTime(LOADING_DELAY_MS + LOADING_MIN_SHOWN_MS)
     await flushPromises()
-    expect(wrapper.get('[aria-busy="true"]').text()).toContain('Loading')
+    expect(waitSeen(wrapper)).toBe(true)
     calls[0]?.resolve()
     await flushPromises()
     expect(wrapper.find('[aria-busy="true"]').exists()).toBe(false)
@@ -167,7 +169,7 @@ describe('a lazy view downloads on demand without blanking or flickering', () =>
     late.prefetch()
     vi.advanceTimersByTime(LOADING_DELAY_MS)
     const wrapper = mountView(late.component)
-    expect(wrapper.get('[aria-busy="true"]').text()).toContain('Loading')
+    expect(waitSeen(wrapper)).toBe(true)
     calls[0]?.resolve()
     await flushPromises()
     vi.advanceTimersByTime(LOADING_MIN_SHOWN_MS)
@@ -186,7 +188,7 @@ describe('a lazy view downloads on demand without blanking or flickering', () =>
     expect(partway.find('[aria-busy="true"]').exists()).toBe(false)
     vi.advanceTimersByTime(1)
     await flushPromises()
-    expect(partway.get('[aria-busy="true"]').text()).toContain('Loading')
+    expect(waitSeen(partway)).toBe(true)
   })
 
   it('reports a failed download with Retry, and Retry asks the network again', async () => {
@@ -344,7 +346,7 @@ describe('a lazy view downloads on demand without blanking or flickering', () =>
     expect(onPick).toHaveBeenCalledWith('frame')
     vi.advanceTimersByTime(LOADING_DELAY_MS)
     await flushPromises()
-    expect(wrapper.get('.frame [aria-busy="true"]').text()).toContain('Loading')
+    expect(waitSeen(wrapper.get('.frame'))).toBe(true)
 
     calls[0]?.resolve()
     await flushPromises()

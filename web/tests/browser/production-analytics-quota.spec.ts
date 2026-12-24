@@ -86,9 +86,7 @@ async function choose(page: Page, section: string) {
 
 /** Settled: no tile still waits, and the quota panel has its accounts. */
 async function settled(page: Page) {
-  await expect(page.locator('.analytics-rail .rail-tile-lead', { hasText: 'Loading' })).toHaveCount(
-    0,
-  )
+  await expect(page.locator('.analytics-rail .wait-outline')).toHaveCount(0)
   await expect(page.locator('.quota-account')).toHaveCount(4)
   await page.evaluate(() => document.fonts.ready)
 }

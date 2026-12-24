@@ -60,13 +60,14 @@ watch(
 </script>
 <template>
   <div class="transcript-detail">
-    <pre
-      v-if="detail"
-      class="transcript-output"
-      role="region"
-      tabindex="0"
-      :aria-label="label"
-    ><span
+    <WaitPlace :waiting="!detail && !failed">
+      <pre
+        v-if="detail"
+        class="transcript-output"
+        role="region"
+        tabindex="0"
+        :aria-label="label"
+      ><span
         v-if="prompted"
         class="transcript-prompt"
         aria-hidden="true"
@@ -75,31 +76,32 @@ watch(
         :key="index"
         :data-syntax="part.kind"
       >{{ part.text }}</span></pre>
-    <VButton
-      v-if="detail"
-      v-tooltip.name="note || copyLabel"
-      class="transcript-copy"
-      size="compact"
-      variant="ghost"
-      :aria-label="copyLabel"
-      icon
-      @click="copyVisible"
-    >
-      <VIcon
-        :name="icon"
-        :size="16"
-      />
-      <span
-        class="visually-hidden"
-        role="status"
-        >{{ note }}</span
+      <VButton
+        v-if="detail"
+        v-tooltip.name="note || copyLabel"
+        class="transcript-copy"
+        size="compact"
+        variant="ghost"
+        :aria-label="copyLabel"
+        icon
+        @click="copyVisible"
       >
-    </VButton>
-    <small
-      v-if="clipped || detail?.truncated"
-      class="transcript-aside"
-      >{{ t('transcript.clipped') }}</small
-    >
+        <VIcon
+          :name="icon"
+          :size="16"
+        />
+        <span
+          class="visually-hidden"
+          role="status"
+          >{{ note }}</span
+        >
+      </VButton>
+      <small
+        v-if="clipped || detail?.truncated"
+        class="transcript-aside"
+        >{{ t('transcript.clipped') }}</small
+      >
+    </WaitPlace>
     <p
       v-if="failed"
       class="transcript-aside"
@@ -115,10 +117,6 @@ watch(
       @click="retry++"
       >{{ t('transcript.retry') }}</VButton
     >
-    <WaitPlace
-      v-else-if="!detail"
-      waiting
-    />
   </div>
 </template>
 <style scoped>

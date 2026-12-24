@@ -46,6 +46,7 @@ const { t } = useI18n()
 const words = useQuotaWords()
 
 const quota = computed(() => (props.read.status === 'ready' ? props.read.quota : null))
+const reading = computed(() => !quota.value && props.read.status !== 'failed')
 
 /** The account and its window, once the quota names them; null while it does not. */
 const found = computed(() => {
@@ -101,28 +102,28 @@ function choose(value: Shown) {
       class="window-detail"
       data-detail="window"
     >
-      <QuotaWindowSpend
-        v-if="found && quota"
-        :account="found.account"
-        :window="found.window"
-        :today="answerMoment(quota)"
-        :shown="shown"
-      />
-      <DataEmptyState
-        v-else-if="quota"
-        :title="t('analytics.detail.window.missing')"
-        inline
-      />
-      <DataEmptyState
-        v-else-if="read.status === 'failed'"
-        :title="t('analytics.quota.panel.failed')"
-        inline
-      />
       <WaitPlace
-        v-else
         form="report"
-        waiting
-      />
+        :waiting="reading"
+      >
+        <QuotaWindowSpend
+          v-if="found && quota"
+          :account="found.account"
+          :window="found.window"
+          :today="answerMoment(quota)"
+          :shown="shown"
+        />
+        <DataEmptyState
+          v-else-if="quota"
+          :title="t('analytics.detail.window.missing')"
+          inline
+        />
+        <DataEmptyState
+          v-else
+          :title="t('analytics.quota.panel.failed')"
+          inline
+        />
+      </WaitPlace>
     </div>
   </DrawerFrame>
 </template>

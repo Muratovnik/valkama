@@ -149,6 +149,8 @@ const rankings = computed(() => RANKINGS.map((key) => t(key)))
 const byWork = computed(() =>
   grouping.value === 'work' && data.value?.by === 'work' ? data.value : null,
 )
+/** Nothing of the chosen grouping stands: its first read, or the first under another one. */
+const firstRead = computed(() => reading.value && data.value?.by !== grouping.value)
 const measuredCount = (group: WaitReport['groups'][number]) =>
   group.holding_measured === group.count
     ? n(group.count)
@@ -235,102 +237,102 @@ const exampleLink = (example: WaitExample) => ({
             @update:model-value="chooseGroup"
           />
         </template>
-        <WaitsByWork
-          v-if="byWork"
-          :key="identity"
-          :example="exampleLink"
-          :groups="byWork.groups"
-          :label="ranking"
-          :span="elapsedWords"
-          :state-name="stateName"
-          :empty-words="emptyRanking"
-        />
-        <ChartTable
-          v-else-if="data && data.by === grouping"
-          :empty="!data.groups.length"
-          :label="ranking"
-          :words="emptyRanking"
-        >
-          <thead>
-            <tr>
-              <th
-                v-for="column in columns"
-                :key="column"
-                scope="col"
-                class="chart-cell chart-heading"
-                :data-numeric="displaysNumber(column)"
-              >
-                {{ t(`analytics.waits.${column}`) }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="group in data.groups"
-              :key="group.group"
-            >
-              <th
-                scope="row"
-                class="chart-cell chart-name"
-              >
-                {{ groupName(group.group) }}
-              </th>
-              <td
-                class="chart-cell"
-                data-numeric="true"
-              >
-                {{ elapsedWords(group.held) }}
-              </td>
-              <td
-                class="chart-cell"
-                data-numeric="true"
-              >
-                {{ elapsedWords(group.held_background) }}
-              </td>
-              <td
-                class="chart-cell"
-                data-numeric="true"
-              >
-                {{ elapsedWords(group.ran) }}
-              </td>
-              <td
-                class="chart-cell"
-                data-numeric="true"
-              >
-                {{ measuredCount(group) }}
-              </td>
-              <td
-                class="chart-cell"
-                data-numeric="true"
-              >
-                {{ elapsedWords(group.median) }}
-              </td>
-              <td
-                class="chart-cell"
-                data-numeric="true"
-              >
-                {{ elapsedWords(group.p90) }}
-              </td>
-              <td
-                class="chart-cell"
-                data-numeric="true"
-              >
-                <ScreenLink
-                  v-if="group.longest[0]"
-                  :href="exampleHref(group.longest[0])"
-                >
-                  {{ exampleLabel(group.longest[0]) }}
-                </ScreenLink>
-                <span v-else>—</span>
-              </td>
-            </tr>
-          </tbody>
-        </ChartTable>
         <WaitPlace
-          v-else-if="reading"
           form="rows"
-          waiting
-        />
+          :waiting="firstRead"
+        >
+          <WaitsByWork
+            v-if="byWork"
+            :key="identity"
+            :example="exampleLink"
+            :groups="byWork.groups"
+            :label="ranking"
+            :span="elapsedWords"
+            :state-name="stateName"
+            :empty-words="emptyRanking"
+          />
+          <ChartTable
+            v-else-if="data && data.by === grouping"
+            :empty="!data.groups.length"
+            :label="ranking"
+            :words="emptyRanking"
+          >
+            <thead>
+              <tr>
+                <th
+                  v-for="column in columns"
+                  :key="column"
+                  scope="col"
+                  class="chart-cell chart-heading"
+                  :data-numeric="displaysNumber(column)"
+                >
+                  {{ t(`analytics.waits.${column}`) }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="group in data.groups"
+                :key="group.group"
+              >
+                <th
+                  scope="row"
+                  class="chart-cell chart-name"
+                >
+                  {{ groupName(group.group) }}
+                </th>
+                <td
+                  class="chart-cell"
+                  data-numeric="true"
+                >
+                  {{ elapsedWords(group.held) }}
+                </td>
+                <td
+                  class="chart-cell"
+                  data-numeric="true"
+                >
+                  {{ elapsedWords(group.held_background) }}
+                </td>
+                <td
+                  class="chart-cell"
+                  data-numeric="true"
+                >
+                  {{ elapsedWords(group.ran) }}
+                </td>
+                <td
+                  class="chart-cell"
+                  data-numeric="true"
+                >
+                  {{ measuredCount(group) }}
+                </td>
+                <td
+                  class="chart-cell"
+                  data-numeric="true"
+                >
+                  {{ elapsedWords(group.median) }}
+                </td>
+                <td
+                  class="chart-cell"
+                  data-numeric="true"
+                >
+                  {{ elapsedWords(group.p90) }}
+                </td>
+                <td
+                  class="chart-cell"
+                  data-numeric="true"
+                >
+                  <ScreenLink
+                    v-if="group.longest[0]"
+                    :href="exampleHref(group.longest[0])"
+                  >
+                    {{ exampleLabel(group.longest[0]) }}
+                  </ScreenLink>
+                  <span v-else>—</span>
+                </td>
+              </tr>
+            </tbody>
+          </ChartTable>
+        </WaitPlace>
         <p
           v-if="data"
           class="waits-note"

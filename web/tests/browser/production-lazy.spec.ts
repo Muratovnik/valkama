@@ -4,6 +4,7 @@ import type { Page, Route, TestInfo } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { LOADING_DELAY_MS } from '@/shared/ui/loadingPresence.ts'
 
+import { WAIT_MARK } from '../fixtures/waits.ts'
 import { installBackend } from './backend.ts'
 import { CARD_CHUNK } from './cardCode.ts'
 import { openRequests } from './inboxPage.ts'
@@ -125,7 +126,7 @@ test('a slow graph download keeps the board until the loading panel takes its pl
   // The stage's state panel, the one the other tests here find absent.
   const loading = page.locator('.workspace-stage .platform-state-panel[aria-busy="true"]')
   await expect(loading).toBeVisible()
-  await expect(loading).toContainText('Loading')
+  await expect(loading.locator(WAIT_MARK)).toBeVisible()
   expect(await panelSeen()).toBe(true)
   await expect(page.locator('.work-item-tile')).toHaveCount(0)
   expect(await page.locator('.workspace-head').boundingBox()).toEqual(header)
@@ -220,7 +221,7 @@ async function placeInDrawer(page: Page, selector: string) {
   })
 }
 
-interface DotsPlace {
+interface OutlinePlace {
   /** Drawn by the card's own wait for its record, rather than by the wait for its code. */
   card: boolean
   left: number
@@ -228,23 +229,20 @@ interface DotsPlace {
 }
 
 /**
- * Runs in the page: from now on, note each place in the drawer where a wait's dots were
+ * Runs in the page: from now on, note each place in the drawer where a wait's outline was
  * painted, on every mutation and every frame, so a place held for one frame is caught.
- * The dots' row is measured, not a dot, whose pulse lifts it by two pixels.
  */
-async function watchDrawerDots(page: Page) {
+async function watchDrawerOutlines(page: Page) {
   await page.evaluate(() => {
-    const places: DotsPlace[] = []
-    ;(window as unknown as { drawerDots?: DotsPlace[] }).drawerDots = places
+    const places: OutlinePlace[] = []
+    ;(window as unknown as { drawerOutlines?: OutlinePlace[] }).drawerOutlines = places
     const sample = () => {
-      for (const dots of document.querySelectorAll(
-        '.drawer [aria-busy="true"] [data-outline="card"]',
-      )) {
-        if (!dots.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
-        const box = dots.getBoundingClientRect()
-        const drawer = dots.closest('.drawer')?.getBoundingClientRect()
+      for (const outline of document.querySelectorAll('.drawer .wait-outline')) {
+        if (!outline.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue
+        const box = outline.getBoundingClientRect()
+        const drawer = outline.closest('.drawer')?.getBoundingClientRect()
         const place = {
-          card: dots.closest('.inspector-scope') !== null,
+          card: outline.closest('.inspector-scope') !== null,
           left: Math.round((box.left - (drawer?.left ?? 0)) * 10) / 10,
           top: Math.round((box.top - (drawer?.top ?? 0)) * 10) / 10,
         }
@@ -265,13 +263,14 @@ async function watchDrawerDots(page: Page) {
   })
   return () =>
     page.evaluate(() =>
-      structuredClone((window as unknown as { drawerDots?: DotsPlace[] }).drawerDots ?? []),
+      structuredClone((window as unknown as { drawerOutlines?: OutlinePlace[] }).drawerOutlines ?? []),
     )
 }
 
 // The card draws its frame from its first frame and waits for its record inside it, in
-// the drawer's column. The wait for its code stood on the drawer's bare ground, a frame's
-// inset to the left of that column, and jumped there when the card took over.
+// the drawer's column, under the number and the title its space knows. The wait for its code
+// stood on the drawer's bare ground, a frame's inset to the left of that column, and jumped
+// there when the card took over.
 test('a card opened before its code arrives waits where the card will wait, then shows the card', async ({
   page,
 }, info) => {
@@ -284,19 +283,19 @@ test('a card opened before its code arrives waits where the card will wait, then
   await page.route(CARD_READ, (route) => {
     reads.push(route)
   })
-  const places = await watchDrawerDots(page)
+  const places = await watchDrawerOutlines(page)
   await openTile(page)
 
   const drawer = page.locator('.drawer')
   const loading = drawer.locator('[aria-busy="true"]')
-  await expect(loading).toContainText('Loading')
+  await expect(loading.locator(WAIT_MARK)).toBeVisible()
   await expect(page.getByRole('heading', { name: workItem.title })).toHaveCount(0)
   await drawer.screenshot(shot(info, 'w-bundle-card-loading.png'))
 
   await expect.poll(() => held !== undefined).toBe(true)
   await held?.continue()
   // The card takes over and waits for its record in the same drawer.
-  await expect(drawer.locator('.inspector-scope [aria-busy="true"]')).toContainText('Loading')
+  await expect(drawer.locator(`.inspector-scope ${WAIT_MARK}`)).toBeVisible()
   await drawer.screenshot(shot(info, 'w-bundle-card-own-wait.png'))
   for (const read of reads) await read.fallback()
   await page.unroute(CARD_READ)
@@ -310,7 +309,8 @@ test('a card opened before its code arrives waits where the card will wait, then
   expect(waits.length).toBeGreaterThan(0)
   for (const wait of waits) {
     expect(Math.abs(wait.left - (own?.left ?? Number.NaN))).toBeLessThanOrEqual(1)
-    expect(Math.abs(wait.top - (own?.top ?? Number.NaN))).toBeLessThanOrEqual(1)
+    // The code's wait draws the head too, which the card then has.
+    expect(wait.top).toBeLessThan(own?.top ?? Number.NaN)
   }
 })
 
@@ -339,10 +339,10 @@ test('a card whose code fails to download says so where the card will wait, and 
   await failure.getByRole('button', { name: 'Retry', exact: true }).click()
   await page.clock.resume()
   // The card's own wait for its record stands in the column the failure had to stand in.
-  await expect(drawer.locator('.inspector-scope [aria-busy="true"]')).toContainText('Loading')
+  await expect(drawer.locator(`.inspector-scope ${WAIT_MARK}`)).toBeVisible()
   const own = await placeInDrawer(page, '.drawer .inspector-scope [aria-busy="true"]')
   expect(Math.abs(failed.left - own.left)).toBeLessThanOrEqual(1)
-  expect(Math.abs(failed.top - own.top)).toBeLessThanOrEqual(1)
+  expect(failed.top).toBeLessThan(own.top)
   expect(Math.abs(failed.width - own.width)).toBeLessThanOrEqual(1)
 
   for (const read of reads) await read.fallback()
@@ -359,12 +359,12 @@ test('a card waiting for its code closes from its tab and with Escape', async ({
   const loading = drawer.locator('[aria-busy="true"]')
 
   await openTile(page)
-  await expect(loading).toContainText('Loading')
+  await expect(loading.locator(WAIT_MARK)).toBeVisible()
   await cardTabClose(page).click()
   await expect(drawer).toHaveCount(0)
 
   await openTile(page)
-  await expect(loading).toContainText('Loading')
+  await expect(loading.locator(WAIT_MARK)).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(drawer).toHaveCount(0)
 })
@@ -379,7 +379,7 @@ test('the questions opened before their code arrives say so in their tab, then s
   await openBoard(page, () => installQuestions(page, [asked()]))
   const section = await openRequests(page)
   const loading = section.locator('.platform-state-panel[aria-busy="true"]')
-  await expect(loading).toContainText('Loading')
+  await expect(loading.locator(WAIT_MARK)).toBeVisible()
   await expect(section.locator('.request-card')).toHaveCount(0)
   await section.screenshot(shot(info, 'w-bundle-questions-loading.png'))
 
@@ -402,7 +402,7 @@ test('a link to Settings whose code fails to download offers Retry in the module
   await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
 
   const loading = page.locator('.module-frame [aria-busy="true"]')
-  await expect(loading).toContainText('Loading')
+  await expect(loading.locator(WAIT_MARK)).toBeVisible()
   await page.locator('.module-frame').screenshot(shot(info, 'w-bundle-settings-loading.png'))
 
   await held?.abort('failed')
