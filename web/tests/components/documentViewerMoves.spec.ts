@@ -5,7 +5,7 @@
 import { nextTick, ref } from 'vue'
 
 import { flushPromises } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { i18n } from '@/shared/i18n/index.ts'
 
@@ -230,6 +230,28 @@ describe('moving between documents', () => {
     await flushPromises()
     expect(copied).toHaveBeenCalledWith('docs/plan.md')
     expect(status()).toBe('Path copied')
+  })
+
+  // Gone in five seconds with the rest, a refusal went while it was read.
+  it.each([
+    ['what was done goes by itself', () => Promise.resolve(), 'Path copied', ''],
+    [
+      'why it was not stays',
+      () => Promise.reject(new Error('no clipboard')),
+      'Could not copy. Select the path by hand',
+      'Could not copy. Select the path by hand',
+    ],
+  ] as const)('of what a press says, %s', async (_, clipboard, said, later) => {
+    copied.mockImplementationOnce(clipboard)
+    disk['docs/plan.md'] = file('docs/plan.md', PLAN)
+    await opened()
+    onTestFinished(() => void vi.useRealTimers())
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    control('Copy the path docs/plan.md')?.click()
+    await flushPromises()
+    expect(status()).toBe(said)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(status()).toBe(later)
   })
 
   it('a work item in the text closes the document first, since it opens under it', async () => {

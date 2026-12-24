@@ -126,6 +126,7 @@ test('a hue on a work item means one thing, and ordinary work carries none', () 
     assert.equal(statePresentation('work-item-chain-group', group).tone, tone(category), group)
   }
   assert.equal(statePresentation('work-item-node-marker', 'claimed').tone, tone('active'))
+  assert.equal(statePresentation('work-item-node-marker', 'review').tone, tone('review'))
 })
 
 test('a dimension with more than one state tells its states apart', () => {

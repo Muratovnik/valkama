@@ -28,7 +28,7 @@ export function useComposedText() {
     what: (decision: { what: string; what_message?: WhatMessage | null }) =>
       whatShown(decision, say),
     watch: (condition: WatchCondition) => watchConditionText(condition, say, state, moment),
-    action: (line: OptionActionLine) => actionLine(line, say, state),
+    action: (line: OptionActionLine) => actionLine(line, say, state, moment),
     until: (value: string) => untilText(value, say, moment),
     state,
   }

@@ -317,6 +317,16 @@ class AccountTests(_Quota):
         self.assertFalse(current["no_source"])
         self.assertEqual(12.0, self.window(current, "week")["latest"]["used_percent"])
 
+    def test_an_account_whose_week_moved_is_one_with_the_week_running(self) -> None:
+        # A named account whose week was reset early and now resets at another time of week.
+        self.poll(ago(days=2), week(98), organization=ORG_C, account="acct-c")
+        moved = week(3, OTHER_RESET)
+        self.poll(ago(hours=1), moved, organization=ORG_C, account="acct-c", seat=OTHER_SEAT)
+        [entry] = self.quota()["accounts"]
+        self.assertEqual(("org-c/acct-c", "5T19:00Z"), (entry["account"], entry["weekly_reset"]))
+        self.assertEqual(["week"], [one["kind"] for one in entry["windows"]])
+        self.assertEqual(3.0, self.window(entry, "week")["latest"]["used_percent"])
+
     def test_two_counters_under_one_seat_are_one_weekly_account_marked_shared(self) -> None:
         # Two sessions of one organization read the same seat at once and disagree, and the
         # first one's next reading still does: two accounts' counters, told apart by nothing.

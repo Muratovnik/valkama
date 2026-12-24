@@ -2102,8 +2102,7 @@ a stage is never kept, so the read lists what `counts.waiting_owner` counts unde
 filter. They go with `scope_kind=global` and with a space, read as a source or as its
 board holds it, and not with `reference`. A kind that is no task's, an empty value or
 `reference` beside them is refused with `invalid_request` (400). A label no card
-carries keeps nothing and is not refused, since a read of every source reads several
-stores, while the Volumes read refuses a label no store it counts holds.
+carries keeps nothing and is not refused, here and in the Volumes read alike.
 
 `answered_after`, an ISO 8601 time with an offset, goes with `status=answered` alone and
 keeps the questions whose answer in force was given after it, whenever they were asked;
@@ -3119,7 +3118,6 @@ refused rather than counted short.
 | `no planning space <KEY>` | the store holds no such space, or the `data_scope_id` is no store this service knows |
 | `no project <id>` | neither the projects registry nor any item of the store names the project |
 | `kind filters tasks: task, bug or improvement` | a `kind` that is no kind of a task, `goal` and `stage` among them |
-| `no work item carries label <label>` | a `label` no item of the store carries, or for `global` no item of any store it counts; a label they hold but the scope does not gives an empty answer instead |
 | the period's refusals of [What agent work spent in a period](#what-agent-work-spent-in-a-period), in its words: `from must be a date or a time with its offset` (and the same of `to`), `to must be later than from`, `from and to must lie between 1970 and 9999, …`, `the period holds more than 2400 steps of one day`, `utc_offset must be from -840 to 840 minutes` | the period |
 | `utc_offset must be a whole number of minutes`, `<name> is required`, `<name> must occur at most once`, `<name> is not a parameter` | a parameter missing, repeated or not one of these |
 | `day_offsets …` | malformed or out-of-range pairs, too many entries, missing minute zero, unordered or duplicate changes, timestamps in place of dates, an absent boundary date, or disagreement with `utc_offset` at `from` |

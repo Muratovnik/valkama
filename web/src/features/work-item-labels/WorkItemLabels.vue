@@ -123,6 +123,7 @@ function focusout(event: FocusEvent) {
         size="inline"
         :aria-label="t('workItem.head.addLabel')"
         icon
+        reach
         @click="openPicker"
       >
         <VIcon

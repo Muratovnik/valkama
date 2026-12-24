@@ -1,15 +1,22 @@
 /**
  * The line under an option that carries a Valkama write, said in the reader's language from
  * the key and values the server composed it of (`optionActionModel.ts`): what choosing the
- * option does, and to which card. The words are `composed.action.*`; a card's title, a reason,
- * a summary and a condition are the agent's own words and stand as written.
+ * option does, and to which card. The words are `composed.action.*`; a card's title, a reason and
+ * a summary are the agent's own words and stand as written, and what put-off work waits for is
+ * said as everywhere (`untilText`).
  */
 import type { OptionActionLine } from '@/shared/api/optionActionModel.ts'
-import type { Say, StateWords } from '@/shared/lib/composedText.ts'
+import { untilText } from '@/shared/lib/composedText.ts'
+import type { MomentWords, Say, StateWords } from '@/shared/lib/composedText.ts'
 
 const A = 'composed.action'
 
-export function actionLine(line: OptionActionLine, say: Say, state: StateWords): string {
+export function actionLine(
+  line: OptionActionLine,
+  say: Say,
+  state: StateWords,
+  moment: MomentWords,
+): string {
   const named = say(`${A}.named`, { reference: line.values.reference, title: line.values.title })
   switch (line.key) {
     case 'transition': {
@@ -25,7 +32,8 @@ export function actionLine(line: OptionActionLine, say: Say, state: StateWords):
       return say(`${A}.tick`, { named, step: line.values.step })
     }
     case 'defer': {
-      return say(`${A}.defer`, { named, until: line.values.until, reason: line.values.reason })
+      const { reason, until } = line.values
+      return say(`${A}.defer`, { named, until: untilText(until, say, moment), reason })
     }
     case 'link':
     case 'unlink': {

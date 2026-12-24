@@ -4,7 +4,8 @@
  *
  * In the text it stands no wider than the text and no taller than a few lines of it, so
  * a screenshot does not push the rest of a comment out of sight; it is a button that opens
- * it at its own size, in the product's dialog. Not a link to the file in a new tab: the
+ * it at its own size, in the product's dialog, which is as wide as the picture where the window
+ * has the room. Not a link to the file in a new tab: the
  * server hands a picture only to this page (`Sec-Fetch-Site: same-origin`), and the
  * desktop app opens every new window in the system browser, where it would be refused.
  *
@@ -53,6 +54,7 @@ const failed = ref(false)
     :open="viewing"
     :title="name"
     :close-label="t('pastedImages.close')"
+    fitted
     @close="viewing = false"
   >
     <!-- Scrolled by keys as well as by a wheel: a picture wider than the dialog is read

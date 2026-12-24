@@ -5,140 +5,33 @@
  * order leaves the address and is spent, and an address that does not ask moves nothing.
  */
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
-import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { asRoot } from '../support/threads.ts'
-import { installDiscussionBackend } from './discussionBackend.ts'
-import { frames } from './frames.ts'
 import { openRequests } from './inboxPage.ts'
+import { identity, now, spaceScope } from './planningFixtures.ts'
+import { asked, QUESTION_ID } from './questionBackend.ts'
 import {
-  blockedWorkItem,
-  identity,
-  now,
-  spaceRef,
-  spaceScope,
-  workItemRef,
-} from './planningFixtures.ts'
-import { asked, installQuestions, QUESTION_ID } from './questionBackend.ts'
+  afterPaint,
+  answerLater,
+  asDesktop,
+  ASKED,
+  askingRoute,
+  cardOf,
+  cardRoute,
+  expectBroughtToQuestion,
+  expectLeftAtItsTop,
+  goTo,
+  installLongCard,
+  OTHER,
+  scrolled,
+  scrollerOf,
+  toastAddress,
+} from './questionRevealPage.ts'
 import { test } from './test.ts'
 import { cardTabClose, visibleCard as drawerOf } from './workspacePage.ts'
-
-const ASKED = workItemRef.reference
-const OTHER = blockedWorkItem.reference
-const REVEAL = 'reveal=question'
-
-const cardRoute = (reference: string) =>
-  serializePlatformRoute({
-    module_id: 'planning',
-    scope: spaceScope,
-    entity: planningWorkItemEntity({ space_ref: spaceRef, reference }),
-  })
-const askingRoute = (reference: string) => `${cardRoute(reference)}&${REVEAL}`
-const toastAddress = (reference: string) => `/open/${reference}?in=browser&${REVEAL}`
-
-/** A card whose question stands well below its first screen, on a backend under the test. */
-async function installLongCard(page: Page, entries: InputRequestEntry[]) {
-  const backend = await installDiscussionBackend(page)
-  backend.item.checklist = Array.from({ length: 40 }, (_, index) => ({
-    id: identity(400 + index),
-    text: `Step ${index + 1}`,
-    done: false,
-    claimed_by: '',
-    done_by: '',
-    by_previous_holder: false,
-  }))
-  const requests = await installQuestions(page, entries)
-  // What the listener does with the short address: it keeps this one order and nothing else.
-  await page.route(
-    (url) => url.pathname.startsWith('/open/'),
-    (route) => {
-      const url = new URL(route.request().url())
-      const reference = url.pathname.slice('/open/'.length)
-      const asks = url.searchParams.getAll('reveal').join(',') === 'question'
-      const order = url.searchParams.get('request_id')
-      const exact = order ? `&request_id=${order}` : ''
-      return route.fulfill({
-        status: 302,
-        headers: { Location: asks ? askingRoute(reference) + exact : cardRoute(reference) },
-      })
-    },
-  )
-  return { backend, requests }
-}
-
-/** The page side of the desktop bridge, and a way to act as the main process handing over. */
-async function asDesktop(page: Page) {
-  await page.addInitScript(() => {
-    const desktop = window as unknown as Window & { handOver: (route: string) => void }
-    window.valkamaDesktop = {
-      onOpenRoute(listener: (route: string) => void) {
-        desktop.handOver = listener
-      },
-    } as unknown as typeof window.valkamaDesktop
-  })
-  const documents: string[] = []
-  page.on('request', (request) => {
-    if (request.resourceType() === 'document') documents.push(request.url())
-  })
-  return {
-    documents,
-    handOver: (route: string) =>
-      page.evaluate((target) => {
-        ;(window as unknown as { handOver: (route: string) => void }).handOver(target)
-      }, route),
-  }
-}
-
-const cardOf = (page: Page) => drawerOf(page).locator('.request-card')
-const scrollerOf = (page: Page) => drawerOf(page).locator('.drawer-frame-body')
-const goTo = (page: Page, y = 0) => scrollerOf(page).evaluate((node, at) => node.scrollTo(0, at), y)
-const scrolled = (page: Page) => scrollerOf(page).evaluate((element) => element.scrollTop)
-
-/** A read the server answers when the test says so. */
-function answerLater() {
-  const later: { promise?: Promise<void>; resolve?: () => void } = {}
-  later.promise = new Promise<void>((done) => (later.resolve = done))
-  return later
-}
-
-/** Whatever a read that has answered was going to do has been done and painted. */
-const afterPaint = (page: Page) => frames(page.locator(':root'))
-
-/** The first line of the question stands in view, under the tabs, with the keyboard on its field. */
-async function expectBroughtToQuestion(page: Page) {
-  await expect(cardOf(page).getByRole('radio').first()).toBeFocused()
-  await expect
-    .poll(async () => {
-      const [card, tabs, body] = await Promise.all([
-        cardOf(page).evaluate((element) => element.getBoundingClientRect().toJSON()),
-        drawerOf(page)
-          .locator('.drawer-frame-tabs')
-          .evaluate((element) => element.getBoundingClientRect().toJSON()),
-        scrollerOf(page).evaluate((element) => element.getBoundingClientRect().toJSON()),
-      ])
-      return card.top >= tabs.bottom - 1 && card.top + 40 <= body.bottom
-    })
-    .toBe(true)
-  await expect(cardOf(page).locator('.request-meta')).toBeInViewport({ ratio: 1 })
-  expect(await scrolled(page)).toBeGreaterThan(0)
-  // Scrolled while it slid in, the drawer must still end up where it belongs.
-  await expect(drawerOf(page)).toHaveCSS('transform', 'none')
-  const right = await drawerOf(page).evaluate((element) => element.getBoundingClientRect().right)
-  expect(right).toBe(page.viewportSize()?.width)
-}
-
-/** The card is open at its top, with its question read and nothing done about it. */
-async function expectLeftAtItsTop(page: Page) {
-  await expect(cardOf(page)).toBeAttached()
-  await afterPaint(page)
-  expect(await scrolled(page)).toBe(0)
-  await expect(cardOf(page)).not.toBeInViewport()
-  expect(await cardOf(page).evaluate((card) => card.contains(document.activeElement))).toBe(false)
-}
 
 for (const [width, height] of [
   [1280, 720],
@@ -252,6 +145,46 @@ test.describe('a page that is up', () => {
     await expectBroughtToQuestion(page)
     await expect(page).toHaveURL(cardRoute(ASKED))
     expect(app.documents).toHaveLength(1)
+  })
+
+  test('a dialog over the card closes before the toast goes to the question', async ({ page }) => {
+    const app = await asDesktop(page)
+    await installLongCard(page, [asked()])
+    await page.goto(cardRoute(ASKED))
+    await expectLeftAtItsTop(page)
+    await drawerOf(page).getByRole('button', { name: 'More', exact: true }).click()
+    await page.getByRole('menuitem', { name: 'Move to goal or stage', exact: true }).click()
+    const dialog = page.getByRole('dialog', { name: 'Move to goal or stage' })
+    await expect(dialog).toBeVisible()
+
+    await app.handOver(toastAddress(ASKED))
+    await expect(dialog).toHaveCount(0)
+    await expectBroughtToQuestion(page)
+  })
+
+  test('a refused read of the questions is asked again, and the toast still lands', async ({
+    page,
+  }) => {
+    const app = await asDesktop(page)
+    await installLongCard(page, [asked()])
+    await page.goto(cardRoute(ASKED))
+    await expectLeftAtItsTop(page)
+    // A listener starting again: the first read after the click is refused, the next one answers.
+    let refused = 0
+    await page.route(
+      (url) =>
+        url.pathname === '/api/modules/planning/requests' &&
+        url.searchParams.get('reference') === ASKED,
+      (route) => {
+        refused += 1
+        return route.fulfill({ status: 503, json: { error: { code: 'busy', message: 'busy' } } })
+      },
+      { times: 1 },
+    )
+
+    await app.handOver(toastAddress(ASKED))
+    await expect.poll(() => refused).toBe(1)
+    await expectBroughtToQuestion(page)
   })
 
   test('with another section chosen, the toast comes back to the discussion', async ({ page }) => {

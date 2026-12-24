@@ -6,10 +6,8 @@
  * Where only a few columns fold, their sorts follow the title's as a run of
  * buttons set apart by dots. Where most of them fold, that run took three lines
  * of a phone's width and a dot began two of them, so the folded sorts become one
- * compact choice beside the title's sort. A chosen order is turned over from the
- * same choice, as a second click on a heading turns its order over: a button of
- * its own cost the width the order's name needed, and the name came out cut.
- * Every order the wide list offers stays one choice away. A name never ends in an
+ * compact choice beside the title's sort (`SortChoice`), which turns the order in
+ * force over too. Every order the wide list offers stays one choice away. A name never ends in an
  * ellipsis while a line of its own would hold it whole.
  *
  * The choice stays in the title's heading at every level, hidden where it is not offered.
@@ -19,7 +17,7 @@
  * The head's controls are out of the Tab order: the rows are the list's one Tab
  * stop, and the keys reach the head from them (`useListKeys.ts`).
  */
-import { computed, useId } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { fitOf, sortsChosen } from '@/widgets/work-item-views/utils/listColumns.ts'
@@ -27,7 +25,7 @@ import type { Level, ListColumn, SortKey } from '@/widgets/work-item-views/utils
 import { directionLabel, nextSort } from '@/widgets/work-item-views/utils/workOrder.ts'
 import type { ViewSort, ViewSortKey } from '@/widgets/work-item-views/utils/workOrder.ts'
 
-import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import SortChoice from '@/shared/ui/SortChoice.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
@@ -88,28 +86,15 @@ function sortClass(sort: ListColumn, column: ListColumn) {
   return { folded: sort.key !== column.key }
 }
 
-/** Not a column's key, so it can never be the chosen order. */
-const TURN = 'turn'
-
 const chosen = computed(() =>
   props.folded.some((column) => column.key === sortKey.value) ? sortKey.value : '',
 )
-const directionId = useId()
 const direction = computed(() => t(directionLabel(sortKey.value, descending.value)))
-const describedBy = computed(() => (chosen.value ? directionId : undefined))
-const arrow = computed(() => (descending.value ? 'arrow-down' : 'arrow-up'))
-const choices = computed(() => {
-  const columns = props.folded.map((column) => ({ label: t(column.label), value: column.key }))
-  if (!chosen.value) return columns
-  const turn = descending.value ? 'workItem.list.sortAscending' : 'workItem.list.sortDescending'
-  return [...columns, { label: t(turn), value: TURN }]
-})
+const choices = computed(() =>
+  props.folded.map((column) => ({ label: t(column.label), value: column.key })),
+)
 
 function choose(value: string) {
-  if (value === TURN) {
-    sortBy(sortKey.value)
-    return
-  }
   const column = props.folded.find((each) => each.key === value)
   if (column) sortBy(column.key)
 }
@@ -149,36 +134,18 @@ function choose(value: string) {
               :size="14"
             />
           </button>
-          <ChoiceSelect
+          <SortChoice
             v-if="holdsTitle(column)"
             class="list-sort-choice"
-            size="heading"
             :hidden="!choiceShown"
-            :label="t('workItem.list.sortBy')"
-            :placeholder="t('workItem.list.sortOther')"
-            :model-value="chosen"
+            :chosen="chosen"
+            :descending="descending"
+            :direction="direction"
             :options="choices"
-            :bare="bare && !chosen"
-            :describedby="describedBy"
+            :bare="bare"
             keyed
-            @update:model-value="choose"
-          >
-            <template #value="{ selected }">
-              <strong class="list-order"
-                >{{ selected?.label || t('workItem.list.sortOther')
-                }}<VIcon
-                  v-if="chosen"
-                  :name="arrow"
-                  :size="14"
-              /></strong>
-            </template>
-          </ChoiceSelect>
-          <span
-            v-if="holdsTitle(column) && chosen"
-            :id="directionId"
-            class="visually-hidden"
-            >{{ direction }}</span
-          >
+            @sort="choose"
+          />
         </span>
       </th>
     </tr>
@@ -277,13 +244,6 @@ function choose(value: string) {
 
 /* An order's name is never cut: a heading too narrow for the choice pushes the table past the
    list, which gives way to a level where it stands, at the last bare (`useListFit.ts`). */
-.list-order {
-  display: flex;
-  gap: var(--space-1);
-  align-items: center;
-  font: var(--font-name);
-}
-
 .list-sort-choice {
   flex: none;
   min-width: max-content;

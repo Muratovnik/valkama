@@ -331,6 +331,12 @@ defineExpose({ focusSelected, revealSelected })
   cursor: pointer;
 }
 
+/* A section with no figures is as tall as its handle needs for a finger: with the list's gap a
+   press on one handle never lands on the next (`reach.css`). */
+.analytics-rail-whole .analytics-rail-entry {
+  min-height: calc(var(--size-control-target) - var(--space-1));
+}
+
 /* The figures take the name's column without deciding its width. */
 .analytics-rail-figures {
   display: grid;

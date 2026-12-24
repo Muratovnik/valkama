@@ -83,6 +83,25 @@ describe('a question has a thread too', () => {
       'Replies to an entry this card could not read',
     )
   })
+
+  // Such a thread took no reply, so what it asked could not be answered. The answer names the
+  // reply it is to: the server knows the thread.
+  it('takes a reply under an entry it could not read', async () => {
+    vi.mocked(replyInThread).mockResolvedValue(written(3, 7))
+    const item = card([root(2, { reply_to_request: 'unread-question', body: 'Which docs?' })])
+    const wrapper = open(item, { questionsUnread: true })
+    const row = wrapper.get('.thread-row')
+    await getButton(wrapper, 'Reply').trigger('click')
+    await row.get('.reply-composer textarea').setValue('The guide')
+    await row.get('.reply-composer').trigger('submit')
+    await flushPromises()
+    expect(replyInThread).toHaveBeenCalledWith({
+      intent_id: expect.any(String),
+      id: item.work_item_id,
+      body: 'The guide',
+      reply_to: 2,
+    })
+  })
 })
 
 describe('the history tab', () => {

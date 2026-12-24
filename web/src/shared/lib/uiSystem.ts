@@ -148,7 +148,7 @@ export const STATE_PRESENTATION = {
   },
   // A held node is work moving, so it takes the hue of work under way. It was
   // green, which on the zoomed-out graph painted held work the colour of
-  // finished work.
+  // finished work. Review waits for a decision, and is amber here as on a chain.
   'work-item-node-marker': {
     workable: { tone: 'neutral', emphasis: 'quiet' },
     claimed: { tone: 'info', emphasis: 'quiet' },
@@ -156,7 +156,7 @@ export const STATE_PRESENTATION = {
     deferred: { tone: 'neutral', emphasis: 'quiet' },
     ready: { tone: 'neutral', emphasis: 'quiet' },
     active: { tone: 'neutral', emphasis: 'quiet' },
-    review: { tone: 'neutral', emphasis: 'quiet' },
+    review: { tone: 'warning', emphasis: 'quiet' },
     completed: { tone: 'neutral', emphasis: 'quiet' },
     cancelled: { tone: 'neutral', emphasis: 'quiet' },
     blocked: { tone: 'danger', emphasis: 'strong' },

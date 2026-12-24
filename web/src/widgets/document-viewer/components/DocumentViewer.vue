@@ -91,7 +91,7 @@ provideDocumentOpener({
     go({ path, project, suffix })
     return true
   },
-  say: (message) => void say(message),
+  say: (message, kind) => void say(message, kind),
 })
 
 // A page is the window, whose tab takes the document's title.
@@ -240,7 +240,7 @@ watch(placement, async (aim) => {
       if (!aim.link) land(null)
       else if (!focusLink(aim.link)) {
         land(null)
-        void say(t('documentLinks.viewer.linkGone'))
+        void say(t('documentLinks.viewer.linkGone'), 'refused')
       }
     })
   }
@@ -289,9 +289,8 @@ function leaveForLink() {
 }
 
 async function copyPath() {
-  await say(
-    t((await toClipboard(path.value)) ? 'documentLinks.copied' : 'documentLinks.copyFailed'),
-  )
+  if (await toClipboard(path.value)) await say(t('documentLinks.copied'), 'done')
+  else await say(t('documentLinks.copyFailed'), 'refused')
 }
 </script>
 
@@ -360,7 +359,7 @@ async function copyPath() {
           :block-at="blockAt"
           :body="scroller"
           :view="view"
-          @sent="say"
+          @sent="(message) => say(message, 'done')"
         />
         <DocumentEditorButton
           :view="view"
@@ -372,7 +371,7 @@ async function copyPath() {
           :revision="shownFile.revision"
           :suffix="windowSuffix"
           @opened="close"
-          @unconfirmed="say(t('documentLinks.viewer.unconfirmed'))"
+          @unconfirmed="say(t('documentLinks.viewer.unconfirmed'), 'refused')"
         />
       </template>
     </OverlayHeader>

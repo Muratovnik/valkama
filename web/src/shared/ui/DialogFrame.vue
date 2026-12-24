@@ -43,6 +43,8 @@ const props = withDefaults(
     context?: string | readonly TextRun[]
     /** Why the last submit did not go through. */
     error?: FailureWords
+    /** The dialog is as wide as what it holds, such as a picture, where the window has the room. */
+    fitted?: boolean
     /**
      * What the form says over the foot while it stands, such as what a change will mean when it
      * is saved; `noteId` is its id, for the field it describes.
@@ -221,6 +223,7 @@ function keepClear() {
     :title="title"
     :aria-label="title"
     :surface-class="surfaceClass"
+    :fitted="fitted"
     :reader="reader"
     :placement="placement"
     :pane="pane"

@@ -94,6 +94,17 @@ describe('the waits by task and session', () => {
     expect(said(none)).toEqual(['—', '—', '90 s', '2', '—'])
   })
 
+  // Three waits taken from their sum leave a residue of a fraction, not a wait.
+  it.each([
+    ['what subtraction leaves', [0.1, 0.2, 0.1 + 0.2 + 1e-9], ['—', '—', '—']],
+    ['a wait under a second', [0.9, 0, 60.9], ['—', '—', '60 s']],
+    ['a wait of one second', [1, 0, 2], ['1 s', '—', '1 s']],
+  ] as const)('say %s as it was waited', (_, seconds, figures) => {
+    const [row] = rows(mountWaits([waits(noTask, [...seconds], 'human.question')]))
+    if (!row) throw new Error('one group drew no row')
+    expect(said(row).slice(0, 3)).toEqual([...figures])
+  })
+
   it('open on the first twenty in the order given, and show the rest when asked', async () => {
     const page = mountWaits(
       Array.from({ length: 25 }, (_, index) =>

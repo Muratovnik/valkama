@@ -28,7 +28,7 @@ from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
 from tests.planning_tree import Tree
 from tests.registry_fixtures import project_entry, registry_bytes
-from tests.test_planning_volumes import PERIOD, VolumesCase
+from tests.test_planning_volumes import VolumesCase
 
 
 class SpaceQuestionsTests(VolumesCase):
@@ -518,18 +518,9 @@ class AttachedStoreQuestionsTests(VolumesCase):
         self.assertEqual(1, counts["waiting_owner"]["count"])
         self.assertEqual(1, self.triage_tasks(counts))
         # A label only the attached store carries is no label of MAIN's store.
-        self.assertEqual(
-            "no work item carries label api",
-            self.refused(
-                {
-                    **PERIOD,
-                    "scope_kind": "space",
-                    "data_scope_id": self.scope_id,
-                    "space_key": "MAIN",
-                    "label": "api",
-                }
-            ),
-        )
+        labelled = self.volumes("MAIN", label=["api"])["counts"]
+        self.assertEqual(0, labelled["waiting_owner"]["count"])
+        self.assertEqual(0, self.triage_tasks(labelled))
 
     def test_without_an_attached_store_the_top_counts_the_primary_alone(self) -> None:
         for kinds, labels in (([], []), (["bug"], []), ([], ["ui"])):
