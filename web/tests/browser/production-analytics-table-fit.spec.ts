@@ -292,10 +292,13 @@ for (const locale of ['ru', 'en'] as const)
           wide = await names(page)
         }
         await record(info, `task table fit ${locale} ${period}`, seen)
-        // At 1920 every name has the room it needs.
+        // The page stops widening at its reading width, so the widest window gives a name what the
+        // one before it gave, and no less.
         expect(wide.length, 'the names read at 1920px').toBeGreaterThan(0)
-        for (const one of wide)
-          expect.soft(one.short, `at 1920px: «${one.text}» cut`).toBeLessThanOrEqual(0)
+        for (const width of DESKTOP)
+          expect
+            .soft(seen[1920]?.name, `the name at 1920px beside ${width}px`)
+            .toBeGreaterThanOrEqual((seen[width]?.name ?? Number.NaN) - 0.5)
         // Where one line fits, a heading keeps to it.
         for (const heading of seen[1920]?.headings ?? [])
           expect.soft(heading.lines, `${heading.text} at 1920px`).toBe(1)

@@ -51,13 +51,19 @@ for (const width of [1440, 1280, 1024, 390])
         const line = window.querySelector('[data-chart="steps"]')?.getBoundingClientRect()
         const words = document.createRange()
         if (title) words.selectNodeContents(title)
-        const lines = new Set([...words.getClientRects()].map(({ top }) => Math.round(top)))
+        // The share is larger than the words after it, on one baseline: two boxes that overlap by
+        // more than half the lower one's height stand on one line.
+        const lines: DOMRect[] = []
+        // Words only a screen reader hears are cut to a box of a pixel.
+        for (const box of [...words.getClientRects()].filter(({ height }) => height > 1))
+          if (!lines.some((one) => box.top < one.bottom - box.height / 2 && box.bottom > one.top))
+            lines.push(box)
         const text = words.getBoundingClientRect()
         const nan = Number.NaN
         return {
           name: title?.textContent ?? '',
           spends: window.querySelectorAll('[data-spend]').length,
-          lines: lines.size,
+          lines: lines.length,
           cut: (title?.scrollWidth ?? 0) > (title?.clientWidth ?? 0),
           title: {
             top: text.top,

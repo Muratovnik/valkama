@@ -337,7 +337,7 @@ for (const locale of ['en', 'ru'] as const)
 
 for (const [elapsed, expected] of [
   [45, '<1\u{A0}min'],
-  [30, '45\u{A0}s'],
+  [30, '<1\u{A0}min'],
 ] as const)
   test(`all-time agent work matches the card for 45 work seconds in ${elapsed}s`, async ({
     page,

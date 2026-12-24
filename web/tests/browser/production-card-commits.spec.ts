@@ -179,7 +179,7 @@ async function openChanges(
   )
   const drawer = page.locator('.drawer')
   await drawer.getByRole('tab', { name: relations, exact: true }).click()
-  await drawer.getByRole('button', { name: /demo · ffffffff/u }).click()
+  await drawer.getByRole('button', { name: revision.subject }).click()
   const dialog = page.getByRole('dialog', { name: revision.subject })
   await settled(dialog)
   return dialog

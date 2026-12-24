@@ -78,14 +78,14 @@ for (const locale of ['en', 'ru'] as const) {
  * time takes its own line, and it starts where the name does rather than standing in the middle
  * of the head under nothing.
  */
-test('ru: beside two icons at 390 the time takes its own line where the name starts', async ({
+test('ru: beside two icons at 320 the time takes its own line where the name starts', async ({
   page,
 }) => {
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
-  await page.setViewportSize({ width: 390, height: 900 })
+  await page.setViewportSize({ width: 320, height: 900 })
   const { card } = await openQuestion(page, [
     asked({
-      author: 'questions-agent',
+      author: 'release-questions-and-notes-agent',
       status: 'answered',
       answers: { route: 'move' },
       answered_by: 'worker-agent',
@@ -95,5 +95,5 @@ test('ru: beside two icons at 390 the time takes its own line where the name sta
   ])
   await expect(card.getByRole('button', { name: 'Изменить ответ', exact: true })).toBeVisible()
   await expect(card.getByRole('button', { name: 'Ответить', exact: true })).toBeVisible()
-  expect(await expectDateHeld(card.locator('.request-meta'), 'ru at 390')).toBe('own line')
+  expect(await expectDateHeld(card.locator('.request-meta'), 'ru at 320')).toBe('own line')
 })

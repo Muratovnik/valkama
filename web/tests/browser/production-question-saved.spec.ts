@@ -24,7 +24,7 @@ async function checkSaved(record: Locator, decision: string) {
   const reply = record.locator('.request-fold')
   await expect(reply).toContainText('Group of 4 items')
   await expect(record.getByText(title, { exact: true })).toHaveCount(1)
-  await expect(reply.getByRole('status')).toContainText(/You answered.*2026/u)
+  await expect(reply.getByRole('status')).toContainText(/You answered.*Oct\s24/u)
   // How it was decided stands in place of the answer's own field, over the findings it took.
   await expect(reply.locator('[data-request-decision]')).toHaveText(decision)
   const selected = reply.getByRole('listitem')

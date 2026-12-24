@@ -43,8 +43,8 @@ export const pageAt = (state: Record<string, string> = {}) =>
 /** The section of sessions, whose rows `SESSIONS` fills. */
 export const SESSION_REPORT = pageAt({ by: 'executor' })
 
-/** What a session's row says in its hint: its client and the start of its id, on a line of its own. */
-export const SESSION_PLACE = /^claude · \d{8}$/mu
+/** What a session's row says in its hint: the client it ran in, on a line of its own. */
+export const SESSION_PLACE = /^claude$/mu
 
 /** What the double answers: the work it holds, or a read that never answers, or one that fails. */
 export type Answer = 'failed' | 'hold' | readonly TimedStretch[]

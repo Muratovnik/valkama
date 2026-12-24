@@ -30,7 +30,7 @@ const DAYS = { cat: 'completed', period: 'custom', from: '2026-10-21', to: '2026
 const WORDS = {
   en: {
     apply: 'Apply',
-    from: 'Closed from',
+    from: 'From',
     own: 'Days of my own',
     range: 'Period',
     row: 'Closed in a period',
@@ -40,7 +40,7 @@ const WORDS = {
   },
   ru: {
     apply: 'Применить',
-    from: 'Закрыто с',
+    from: 'С',
     own: 'Свои дни',
     range: 'Период',
     row: 'Закрыто за период',
@@ -142,8 +142,8 @@ for (const width of [1280, 390]) {
     await expectFilters(page, 2)
     await menu(page).getByRole('option', { name: 'Days of my own' }).click()
     const panel = page.getByRole('dialog', { name: 'Filters' })
-    const from = panel.getByLabel('Closed from', { exact: true })
-    const to = panel.getByLabel('Closed to', { exact: true })
+    const from = panel.getByLabel('From', { exact: true })
+    const to = panel.getByLabel('To', { exact: true })
     await expect(menu(page)).toBeHidden()
     await expect(from).toBeInViewport({ ratio: 1 })
     await expect(to).toBeInViewport({ ratio: 1 })

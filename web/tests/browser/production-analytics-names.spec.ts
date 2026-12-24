@@ -163,15 +163,15 @@ async function texts(labels: Locator) {
   return said.map((text) => text.trim()).filter(Boolean)
 }
 
-test('a session is named by its title, its id in the hint, and an account by the owner’s name', async ({
+test('a session is named by its title, its client in the hint, and an account by the owner’s name', async ({
   page,
 }) => {
   await serve(page, { [MAIN_ID]: 'Main account' })
   const analytics = await open(page)
 
-  // The rail: the first value of each, by its name; a session's id in the hint, an account's not.
+  // The rail: the first value of each, by its name; a session's client in the hint and no id.
   await expect(lead(analytics, 'executor')).toHaveText('Fix the rail')
-  await expect(lead(analytics, 'executor')).toHaveAttribute('data-tooltip', /claude · 1a2b3c4d/u)
+  await expect(lead(analytics, 'executor')).toHaveAttribute('data-tooltip', 'claude')
   await expect(lead(analytics, 'account')).toHaveText('Main account')
   await expect(lead(analytics, 'account')).not.toHaveAttribute(
     'data-tooltip',
@@ -186,14 +186,14 @@ test('a session is named by its title, its id in the hint, and an account by the
   const executors = await open(page, { by: 'executor' })
   const bars = await texts(executors.locator('.ranked-label'))
   expect(bars).toEqual(['Fix the rail', 'Review the overview', 'codex · 9f8e7d6c'])
-  // The id is in the hint of the bar's row, the mark the name stands in.
+  // The client is in the hint of the bar's row, the mark the name stands in.
   await expect(executors.locator('.ranked-line').first()).toHaveAttribute(
     'data-tooltip',
-    /claude · 1a2b3c4d/u,
+    /^claude$/mu,
   )
   const names = await texts(executors.locator('.table-name'))
   expect(names[0]).toContain('Fix the rail')
-  expect(names[0]).toContain('claude · 1a2b3c4d')
+  expect(names[0]).toMatch(/claude$/u)
   for (const name of names) expect(name.split(' ')[0]).not.toMatch(HEX_ONLY)
 
   // The organizations' section: the named one by its name, the other by the start of its id, and
@@ -218,12 +218,12 @@ test('a session is named by its title, its id in the hint, and an account by the
     )
 })
 
-test('a session’s cut name with its id after it says itself whole under the keyboard as under the pointer', async ({
+test('a session’s cut name with its client after it says itself whole under the keyboard as under the pointer', async ({
   page,
 }) => {
   // The longest session leads the table, its title too long for the name's column, so the line
-  // of its title and its client with the id's start is cut. The line holds the hint, since the id
-  // stands outside the press, and the keyboard's focus lands on the press inside the line.
+  // of its title and its client is cut. The line holds the hint, since the client stands outside
+  // the press, and the keyboard's focus lands on the press inside the line.
   const title = 'Rework how the overview reads every long title a session was given by its client'
   const long = session('2c3d4e5f-0000-4000-8000-000000000004', 'claude', title)
   const world: TimedStretch[] = [
@@ -241,7 +241,7 @@ test('a session’s cut name with its id after it says itself whole under the ke
   await expect(line).toContainText(title)
   const cut = await line.evaluate((name) => name.scrollWidth - name.clientWidth)
   expect(cut, 'the line is cut').toBeGreaterThan(0)
-  const whole = `${title} claude · 2c3d4e5f`
+  const whole = `${title} claude`
   const hint = wholeText(page)
 
   await page.mouse.move(0, 0)

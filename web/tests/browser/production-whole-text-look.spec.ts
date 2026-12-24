@@ -37,7 +37,8 @@ const AFTER_CODE =
 
 /**
  * The look of the whole words over the marked cut text, of the cut text's line, and of the run
- * its first letter stands in: the type and the ink each sets, and the ground under it. The
+ * its first letter stands in: the type, the ink and the underline each sets, and the ground
+ * under it. A link stands in the ink of its text and is told by its underline alone. The
  * ground under an element is the first one from it up that is not see-through, every one between
  * being none: the whole words lay any see-through one over it, which this reading does not, so
  * one in between reads as itself and fails the comparison. The code in the cut text and in the
@@ -58,6 +59,7 @@ const lookAgainstLine = (page: Page) =>
     const look = (element: Element, ground: string) => ({
       family: getComputedStyle(element).fontFamily,
       ink: getComputedStyle(element).color,
+      underline: getComputedStyle(element).textDecorationLine,
       ground,
     })
     const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT)
@@ -97,7 +99,7 @@ for (const width of [1440, 390])
     expect(code.laid, 'the code in the whole words').toBe(code.cut)
   })
 
-// A preview whose words start inside a piece of code, or inside a link in the accent's ink
+// A preview whose words start inside a piece of code, or inside a link
 // (`RichInlines`).
 for (const [start, done, words] of [
   ['code', `\`${CODE}\` ${OUTCOME}`, `${CODE} ${OUTCOME_WORDS}`],
