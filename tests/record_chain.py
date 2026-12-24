@@ -268,12 +268,14 @@ _CLIPBOARD_SPEC = re.compile(r"^  '([\w.-]+\.spec\.ts)',$", re.MULTILINE)
 _SERVER_SPEC = re.compile(r"server-[a-z0-9-]+\.spec\.ts")
 _SERVER_RAN = re.compile(r"^(?:\[\d+/\d+\] )?\[server\] \u203a ", re.MULTILINE)
 #: What the browser run loads whatever specs it runs: the configuration Playwright loads, the
-#: suite's runner and the harness page. A file of `web/tests` they name is loaded with them.
+#: suite's runner. A file of `web/tests` they name is loaded with them.
 BROWSER_ROOTS = (
     "web/playwright.config.ts",
     "web/tests/browser/allowedRun.ts",
-    "web/tests/browser/harness.html",
 )
+#: The page the specs of the `harness` project open. The configuration names its address only to
+#: learn that the page's server answers, so what the page loads is read by the specs that open it.
+HARNESS_PAGE = "web/tests/browser/harness.html"
 #: The settings of the linters and of Vitest in `web/`, which a browser run reads only if
 #: what it loads names one (`SpecReach.settings_reader`).
 TOOL_SETTINGS = re.compile(
@@ -1116,10 +1118,12 @@ def _words(text: str) -> str:
 
 def _named_files(text: str, modules: Sequence[str] = SPEC_MODULES) -> set[str]:
     """The file names the strings of a web source end in, and the words of those with a space; a
-    relative one without an extension is each of `modules` of that name."""
+    relative one without an extension is each of `modules` of that name, and one with a query, as
+    a page's address has, is the file before it."""
 
     naming = affected._Naming(f"{text}\n{_words(text)}")
     found = set(naming.tails)
+    found.update(tail.split("?", 1)[0] for tail in naming.tails if "?" in tail)
     for string in naming.strings:
         tail = string.rsplit("/", 1)[-1]
         if string.startswith(("./", "../")) and "." not in tail:
@@ -1135,7 +1139,8 @@ class SpecReach:
     for a module, a relative one without its extension. A mention in a comment or a sentence
     (`web_mentions.readable`) is none. Every import names its module so, and so
     does a read of a file by its name. A spec is an input of itself alone: what names a spec, as
-    the runner's lists do, does not read it.
+    the runner's lists do, does not read it. The harness page is an input of the specs that open
+    it, by their own words or a helper's.
     """
 
     def __init__(self, top: str) -> None:
@@ -1215,7 +1220,10 @@ class SpecReach:
                     "changed" if current == path else f"reaches {path}, which changed"
                 )
                 continue
-            for namer in sorted(self.namers(current)):
+            namers = self.namers(current)
+            if current == HARNESS_PAGE:
+                namers.difference_update(BROWSER_ROOTS)
+            for namer in sorted(namers):
                 if namer not in seen:
                     seen.add(namer)
                     pending.append(namer)
