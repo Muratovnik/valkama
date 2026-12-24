@@ -390,8 +390,9 @@ explicitly authorizes that hook mutation and its rollback:
   (`.venv`, `.venv-semgrep`) whose requirements file matches byte for byte.
   Before changing pins, remove only that link and build a private environment.
   Remove the worktree with `python tests/worktree.py remove`, which takes
-  the links out first and moves the records made at main's
-  head into the main checkout's `tmp/records/`. It refuses while `tmp/` holds
+  the links out first and moves the records a chain for main's head can rest on,
+  those of the merged branch's earlier commits among them, into the main checkout's
+  `tmp/records/`, where each stays 14 days. It refuses while `tmp/` holds
   other files: open tasks may name them by the path inside the worktree. Move
   what is needed, then add `--discard-tmp`. `npm ci` runs only in a package
   with no link: through one it empties the modules of every checkout sharing
