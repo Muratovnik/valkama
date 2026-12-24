@@ -22,6 +22,7 @@ from pathlib import Path
 from unittest import mock
 
 from server import store, store_lock, store_shape, store_steps
+from server.hooks import light
 from server.planning import calls, decisions, model, service, words
 from server.planning import store as planning_store
 
@@ -345,10 +346,18 @@ class JournalLimitTests(Harness):
         # Ordinary writes, some of which start it over again, leave the file as it is.
         self.assertEqual({limit}, set(write(10, self.MB)))
 
-    def test_an_opened_store_limits_its_journal(self) -> None:
-        with contextlib.closing(store.connect()) as conn:
-            limit = conn.execute("PRAGMA journal_size_limit").fetchone()[0]
-        self.assertEqual(64 * self.MB, limit)
+    def test_every_connection_that_writes_limits_its_journal(self) -> None:
+        store.connect().close()
+        for name, opener in (
+            ("the full open", store.connect),
+            (
+                "the light open of a hook",
+                lambda: light.open_light(self.path, store.STORE_SCHEMA_VERSION),
+            ),
+        ):
+            with self.subTest(name), contextlib.closing(opener()) as conn:
+                limit = conn.execute("PRAGMA journal_size_limit").fetchone()[0]
+                self.assertEqual(64 * self.MB, limit)
 
 
 class SlowOpenTests(Harness):
