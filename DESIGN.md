@@ -3181,7 +3181,9 @@ puts it, so on Dvorak the key in QWERTY's F place is Ctrl+U and stays the
 browser's; only where that key types no Latin letter, as «а» on a Russian layout,
 is it read by its place. The bar floats over the list's top end corner under the
 sticky head and clear of the scroll bar, so the sorts stay in reach and opening
-it moves nothing; it is a named search landmark,
+it moves nothing; where the row it found lies there, it steps 8px under that row,
+whose state and date it would cover, and no scroll clears the first rows of a list.
+It is a named search landmark,
 and its count, «3 of 12» or «No matches», is a polite status that describes the
 field and is as wide as its widest form, so a step moves no button. The find
 reads the words each row prints, at the list's width and in its language, and
