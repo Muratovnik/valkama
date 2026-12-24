@@ -1,0 +1,45 @@
+/* How what a press opens comes in: one motion for every part, asked for by `data-arrive`
+   (`useArrival`, `shared/ui/arrival.ts`). Its value says which way the part comes from:
+
+   - `side`: off the control it hangs from, on the side Reka put it (`data-side`): a menu, a
+     choice list, a reference's card;
+   - `under`: from the line over it: what a disclosure opens;
+   - `foot`: from the window's foot: the shell's notice;
+   - `still`: where it lies, its words standing on the ones they repeat: a hint.
+
+   Only opacity and `translate` move, so nothing is laid out again on the way, and the part
+   takes a press and the focus from its first frame. It goes at once: the reader has already
+   turned to what they pressed next. Without the motion the part simply stands there, so a
+   preference for less motion leaves nothing to undo. */
+@keyframes arrive {
+  from {
+    opacity: 0;
+    translate: var(--arrive-from, none);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Closing takes the motion off with the state: Reka keeps what goes for as long as a motion it
+     has not yet seen begin, so a menu closed in its first frame stood there for the whole of it. */
+  [data-arrive]:not([hidden], [data-state='closed']) {
+    animation: arrive var(--duration-quick) var(--ease-out);
+  }
+
+  [data-arrive='under'],
+  [data-arrive='side'][data-side='bottom'] {
+    --arrive-from: 0 calc(-1 * var(--space-1));
+  }
+
+  [data-arrive='foot'],
+  [data-arrive='side'][data-side='top'] {
+    --arrive-from: 0 var(--space-1);
+  }
+
+  [data-arrive='side'][data-side='right'] {
+    --arrive-from: calc(-1 * var(--space-1)) 0;
+  }
+
+  [data-arrive='side'][data-side='left'] {
+    --arrive-from: var(--space-1) 0;
+  }
+}

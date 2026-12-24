@@ -2635,6 +2635,58 @@ owning primitive, or a new primitive with an owner — never a utility framework
 which is a second styling system wearing the costume of a shortcut and makes
 the one-off cheaper than the shared thing.
 
+## Motion
+
+Motion says where something came from or where it went, after what the reader did. A place
+where nobody would ask that stands still. The tokens are `--duration-quick` for a part of the
+screen, `--duration-surface` for what covers the page or crosses it, and one curve, `--ease-out`;
+a script reads the same three (`motionOf`).
+
+- **It never makes the reader wait.** A part takes a press and the focus from its first frame,
+  and a second press goes on from what is on the screen. Only opacity and a transform move, so
+  nothing around is laid out again. The board's column is the one width that eases.
+- **A key brings a part at once.** A reader on the keys opens the same menu over and over; a
+  press of the pointer brings it in by the motion (`useArrival`). What covers the page, a drawer
+  or a dialog, comes by its motion either way: without it the page is another page.
+- **It comes slower than it goes.** An overlay arrives in the surface time and leaves in the
+  quick one. A menu, a hint and what a disclosure held go at once.
+- **What a read brings never moves**, nor what the reader does many times an hour and awaits at
+  once: a tab, a section, letters, arrows down a list, a fold in a tree.
+- **Under a preference for less motion** every part stands where it ends in the frame that first
+  draws it, and a wait's sign stands still.
+
+No component writes how it comes in or moves over. What opens carries `data-arrive`, whose value
+says which way it comes (`motion.css`); what stands in another place than the reader last saw it
+is carried there by `useGlide`. A value that changes in every frame of a motion is not inherited
+past what reads it: the folding column's width once styled every tile of the board again.
+
+| Where | Motion |
+| --- | --- |
+| Menu, submenu, choice list | Fades in one step of 4px off the control it hangs from |
+| Reference's card, hint, a cut text's whole words, an `InfoTip`'s panel | Fades in, the card off its reference, the others where they lie |
+| What a disclosure opens (`VDisclosure`) | Fades in from under its line; the room for it is given at once |
+| The shell's notice | Fades in from the window's foot |
+| Drawer, dialog | From its edge, or from just below; the page dims with it |
+| Pane beside a dialog or a drawer | The surface moves over by the room the pane takes |
+| Dropped tile | Carried from where it was let go to its place in the column, and on to the place the order of work gives it |
+| Folded column | Its width eases, on a press alone |
+| Switch, a choice's chevron, a row's actions, a figure read anew | Its own colour, turn or opacity, in the quick time |
+| Work going on: a dot along a line, a session's sign, a wait's outline | A slow rhythm of its own, still under less motion |
+
+These stay without motion, each for its reason:
+
+| Where | Why nothing is added |
+| --- | --- |
+| A section, a tab, a card opened in a tab | Dozens of times an hour, and the strip of tabs already says where the reader is. A view transition would also take the presses made while it runs: the browser leaves what it moves out of hit testing |
+| A menu that opens as letters are typed: filters, mentions, a searched choice | It would lag behind the letters |
+| Lanes, frames, tree rows, sections of the rail | Folded one after another, and many of them by ← and → |
+| The rest of a long text or list | It goes on where the reader stopped; nothing came from elsewhere |
+| A tile or a row a read adds, takes or reorders | The reader did nothing, and may be reading it |
+| A tile whose move was refused | It never left; the notice says why |
+| An answered question, a ticked step | It changes in place, and nothing under the reader's eyes may move |
+| The rail folding to its icons | The whole page would be laid out on every frame |
+| The graph's camera | It jumps, so the reader never loses the line they follow |
+
 ## Module composition
 
 ### Work
@@ -2965,6 +3017,10 @@ valid column moves the tile to that state. It stands last until the board
 reads the space again, except on Done, where it closes and stands on top.
 Escape, system cancellation or releasing outside a valid target leaves
 the card in its original state.
+The tile is carried down or up its column to that place, and from there to its own once the
+board has read the space (`useTileLanding`), so a long column never swallows what was just
+dropped: from no further than the edge of what the column shows, and never from another column,
+whose edge would cut it.
 Graph nodes allocate separate rows for status, title, and relationship
 metadata so labels cannot collide.
 A list of fewer than 300 rows paints what fills its height first and draws every

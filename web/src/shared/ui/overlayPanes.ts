@@ -2,8 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import type { Ref, WatchSource } from 'vue'
 
-import { usePreferredReducedMotion } from '@vueuse/core'
-
+import { useGlide } from '@/shared/lib/glide.ts'
+import type { Spot } from '@/shared/lib/glide.ts'
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { DIALOG_WIDTH, documentFitsBeside, documentPaneRoom } from '@/shared/lib/shellLayout.ts'
@@ -64,26 +64,19 @@ export function usePaneFit(options: {
  * What a surface does as a pane comes or goes: it moves over by the room that took, the two
  * as one object, by a transform so that nothing in them is laid out again. It stood where it
  * ended at once, so a card jumped from under a reader who had just pressed a link in it.
- * Under reduced motion it still does, since a script's animation is not the stylesheet's.
  */
 export function useSurfaceGlide(surface: Ref<HTMLElement | null>, change: WatchSource<boolean>) {
-  const motion = usePreferredReducedMotion()
-  let leftBefore = 0
+  const glide = useGlide()
+  let before: Spot | undefined
   watch(change, () => {
-    leftBefore = surface.value?.getBoundingClientRect().left ?? 0
+    before = surface.value?.getBoundingClientRect()
   })
   watch(
     change,
     () => {
-      const moving = surface.value
-      if (!moving?.animate || motion.value === 'reduce') return
-      const style = getComputedStyle(moving)
-      const across = leftBefore - moving.getBoundingClientRect().left
-      if (across !== 0)
-        moving.animate([{ transform: `translateX(${across}px)` }, { transform: 'none' }], {
-          duration: Number.parseFloat(style.getPropertyValue('--duration-surface')) * 1000,
-          easing: style.getPropertyValue('--ease-out'),
-        })
+      const left = before?.left
+      const top = surface.value?.getBoundingClientRect().top
+      if (left !== undefined && top !== undefined) glide(surface.value, { left, top })
     },
     { flush: 'post' },
   )
