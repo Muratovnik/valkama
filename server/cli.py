@@ -519,13 +519,22 @@ def _launcher_parser(commands: argparse._SubParsersAction) -> None:
         action.add_argument("--directory", default=None)
         if name == "enable":
             action.add_argument("--port", type=int, default=None)
+            action.add_argument(
+                "--collect",
+                action=argparse.BooleanOptionalAction,
+                default=None,
+                help="load the server at login, so usage and quota are collected with nothing"
+                " open; without either word the entry keeps its mode",
+            )
         if name != "status":
             action.add_argument("--force", action="store_true")
 
 
 def _autostart_main(options: argparse.Namespace) -> dict[str, object]:
     if options.autostart_action == "enable":
-        return launcher.enable_autostart(options.directory, port=options.port, force=options.force)
+        return launcher.enable_autostart(
+            options.directory, port=options.port, force=options.force, collect=options.collect
+        )
     if options.autostart_action == "disable":
         return launcher.disable_autostart(options.directory, force=options.force)
     return launcher.autostart_status(options.directory)
@@ -1628,6 +1637,11 @@ def _parser() -> argparse.ArgumentParser:
         help="hold the port and load the server on the first connection",
     )
     serve.add_argument(
+        "--collect",
+        action="store_true",
+        help="with --on-demand, load the server as soon as the port is held",
+    )
+    serve.add_argument(
         "--development-origin",
         choices=("http://127.0.0.1:5173",),
         help="allow the fixed Vite development origin",
@@ -1766,7 +1780,13 @@ def main(argv: list[str] | None = None) -> None:
     options = parser.parse_args(argv)
     match options.command:
         case "serve" if options.on_demand:
-            sys.exit(on_demand.run(options.port, development_origin=options.development_origin))
+            sys.exit(
+                on_demand.run(
+                    options.port,
+                    development_origin=options.development_origin,
+                    collect=options.collect,
+                )
+            )
         case "serve":
             serve_main(options.port, development_origin=options.development_origin)
         case "capabilities":

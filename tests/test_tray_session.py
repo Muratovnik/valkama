@@ -19,7 +19,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from server.ops import tray
+from server.ops import app_icon, tray
 
 
 class FakeTray:
@@ -68,7 +68,11 @@ class TrayFollowTests(unittest.TestCase):
         self.tray = FakeTray()
         self.started: queue.Queue[FakeTray] = queue.Queue()
         self.handles = iter(range(1, 100))
-        for name, value in (("_SLOT", None), ("_ICON", None), ("_ROOT", None)):
+        # A thread a test started must not outlive it: past the patches below it would
+        # claim the real slot of whoever runs the tests.
+        ended = threading.Event()
+        self.addCleanup(ended.set)
+        for name, value in (("_SLOT", None), ("_ICON", None), ("_ROOT", None), ("_ENDED", ended)):
             patch = mock.patch.object(tray, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -228,14 +232,47 @@ class TrayFollowTests(unittest.TestCase):
             mock.patch.object(sys, "platform", "win32"),
             mock.patch.object(tray, "_spawn", spawn),
             mock.patch.object(tray, "_claim_slot", side_effect=[None, ("s", "h", "n")]),
-            mock.patch("time.sleep"),
+            mock.patch.object(tray, "WAITING_SECONDS", 0.0),
+            mock.patch.object(app_icon, "is_up", return_value=False),
         ):
             os.environ.pop("VALKAMA_NO_TRAY", None)
             tray.start()
             self.assertTrue(spawned.wait(10), "the waiting session never took the icon")
 
+            tray._ENDED.set()
         self.assertEqual(1, len(taken))
         self.assertEqual("h", tray._ICON.session)
+
+    def turn(self, *, app_shows: bool) -> None:
+        with (
+            mock.patch.object(app_icon, "is_up", return_value=app_shows),
+            mock.patch.object(tray, "_claim_slot", return_value=("slot", "session", "name")),
+        ):
+            tray.take_turn()
+
+    def test_the_apps_own_icon_is_never_joined_by_a_second_one(self) -> None:
+        self.turn(app_shows=True)
+        self.assertEqual([], self.events, "nothing starts beside it")
+
+        self.turn(app_shows=False)
+        icon = self.started.get(timeout=10)
+        self.events.clear()
+        self.turn(app_shows=True)
+        self.assertEqual([("close", "session"), ("close", "slot")], self.events)
+        icon.end(0)
+
+        self.turn(app_shows=False)
+        self.started.get(timeout=10)  # back, once the app's icon has gone
+
+    def test_an_icon_the_operator_hid_does_not_return_after_the_apps_own(self) -> None:
+        self.turn(app_shows=False)
+        self.started.get(timeout=10).end(tray.HIDDEN_EXIT)
+        self.events.clear()
+
+        self.turn(app_shows=True)
+        self.turn(app_shows=False)
+
+        self.assertEqual([], self.events)
 
 
 @unittest.skipUnless(sys.platform == "win32", "Win32 mutexes")
