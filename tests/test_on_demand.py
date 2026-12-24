@@ -409,16 +409,6 @@ class RealProcessTests(unittest.TestCase):
             )
             self.assertIn(b" 200 ", client.makefile("rb").readline())
 
-    def test_a_request_that_arrives_in_pieces_is_read_whole(self) -> None:
-        self.start()
-        _wait_for_log(self.home, f"holding port {self.port}")
-        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as client:
-            client.sendall(b"GET /api/alerts/presence?work_item=a HTTP/1.1\r\n")
-            time.sleep(0.02)
-            client.sendall(f"Host: 127.0.0.1:{self.port}\r\n\r\n".encode())
-            self.assertIn(b" 200 ", client.makefile("rb").readline())
-        self.assertNotIn("server.http_surface", self.loaded())
-
     def test_every_connection_that_arrives_while_it_loads_is_answered(self) -> None:
         self.start()
         _wait_for_log(self.home, f"holding port {self.port}")
@@ -446,6 +436,30 @@ class RealProcessTests(unittest.TestCase):
         client.close()
         accepted, _address = holder.accept()
         accepted.close()
+
+
+class PeekTests(unittest.TestCase):
+    def test_a_request_that_arrives_in_pieces_is_read_whole(self) -> None:
+        listening, asking = socket.socketpair()
+        self.addCleanup(listening.close)
+        self.addCleanup(asking.close)
+        first = b"GET /api/alerts/presence?work_item=a HTTP/1.1\r\n"
+        rest = b"Host: 127.0.0.1:8642\r\n\r\n"
+        asking.sendall(first)
+        pieces = [rest]
+
+        def send_the_rest(_seconds: float) -> None:
+            # The peek waits only once it has met the first piece and nothing after it.
+            if pieces:
+                asking.sendall(pieces.pop())
+
+        with (
+            mock.patch.object(on_demand, "_REQUEST_WAIT_SECONDS", 30.0),
+            mock.patch("server.on_demand.time.sleep", side_effect=send_the_rest),
+        ):
+            request = on_demand._peek_request(listening)
+        self.assertEqual(first + rest, request)
+        self.assertTrue(on_demand._asks_presence(request, 8642))
 
 
 class LoadFailureTests(unittest.TestCase):
