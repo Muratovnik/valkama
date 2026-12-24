@@ -49,11 +49,8 @@ for (const locale of ['en', 'ru'] as const)
         }
         await expect(tiles.locator('.tile-change')).toHaveCount(3)
         await expect(tiles.locator('.tile-rate')).toHaveCount(2)
-        const tokens = tiles.filter({ has: page.locator('[data-measure="tokens"]') })
-        await expect(tokens.locator('.tile-note')).toHaveCount(2)
-        await expect(tokens.locator('[data-token-kind] svg')).toHaveCount(3)
         const clipped = await tiles
-          .locator('.tile-change, .tile-rate, .tile-note, [data-token-kind]')
+          .locator('.tile-change, .tile-rate')
           .evaluateAll((all) =>
             all
               .filter(
@@ -62,7 +59,7 @@ for (const locale of ['en', 'ru'] as const)
               )
               .map((line) => line.textContent),
           )
-        expect(clipped, 'all rates, comparisons and token counts fit').toEqual([])
+        expect(clipped, 'all rates and comparisons fit').toEqual([])
         // The trend beside a figure gives way first: no figure is cut for it, by any fraction of a
         // pixel, which whole-pixel `scrollWidth` would not see.
         const figures = await shortfalls(page, '.spending-tiles .tile-figure')

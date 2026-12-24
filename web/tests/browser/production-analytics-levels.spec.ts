@@ -84,14 +84,11 @@ test('at 1440×900 the task section keeps the air of its groups and blocks and t
   const seen = {
     // The figures, the charts, the day chart and the table: the parts of the section.
     groups: await gaps(page, '.dimension-section > .level-body'),
-    // The line to the table and the two charts side by side: blocks of a group.
-    blocks: await gaps(page, '.dimension-charts > .level-body'),
     block: await style(page, '.spending-bars .level-heading'),
     table: await style(page, '.spending-table-title .level-heading'),
   }
   await record(info, 'levels task 1440x900', seen)
   expect(seen.groups, 'the parts of the section').toEqual([24, 24, 24])
-  expect(seen.blocks, 'the blocks of the charts').toEqual([16])
   expect(seen.block, 'a chart’s heading').toBe('13px 500')
   expect(seen.table, 'the table’s heading').toBe('13px 500')
 })

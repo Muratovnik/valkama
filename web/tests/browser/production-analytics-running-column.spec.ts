@@ -22,6 +22,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { openReport, pageAt, record } from './analyticsPage.ts'
 import { NOW, serveLive, settled, watchPage } from './liveDouble.ts'
+import { choosePeriodListed, pressPeriod } from './periodList.ts'
 import { WORK } from './served/analyticsRunningColumn.ts'
 import { test } from './test.ts'
 
@@ -33,6 +34,12 @@ test.describe.configure({ mode: 'parallel' })
 const LAST_EVENT = new Date(NOW.getTime() - 3 * 60_000)
 
 const WIDTHS = [390, 1024, 1440]
+/** The widths, each with how a period is chosen there. */
+const PERIODS_AT = [
+  [390, choosePeriodListed],
+  [1024, pressPeriod],
+  [1440, pressPeriod],
+] as const
 
 /** How often «Now» reads itself again, in ms. */
 const LIVE_INTERVAL = 30_000
@@ -212,7 +219,7 @@ const useLocale = (page: Page, locale: Locale) =>
   page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
 
 for (const locale of ['en', 'ru'] as const)
-  for (const width of WIDTHS)
+  for (const [width, choosePeriod] of PERIODS_AT)
     for (const panel of PANELS)
       test(`a live period opens on its running column, a past one on its first, in ${locale} at ${width}px in the ${panel.key} panel`, async ({
         page,
@@ -221,11 +228,8 @@ for (const locale of ['en', 'ru'] as const)
         await useLocale(page, locale)
         const double = await serveLive(page, WORK)
         double.lastEventAt = LAST_EVENT
-        const analytics = await openReport(page, width, pageAt({ ...panel.state, period: 'now' }))
-        const period = analytics.locator('.period-bar-periods')
-        const choose = async (name: string) => {
-          await period.getByRole('radio', { name, exact: true }).click()
-        }
+        await openReport(page, width, pageAt({ ...panel.state, period: 'now' }))
+        const choose = (name: string) => choosePeriod(page, name)
 
         const measured: Record<string, unknown> = {}
         const keep = (name: string, place: Place) => {

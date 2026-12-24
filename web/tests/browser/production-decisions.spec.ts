@@ -22,6 +22,7 @@ import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platfor
 import { decisionsBack, decisionsDouble } from '../support/decisionsDouble.ts'
 import { record, serveTask } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
+import { choosePeriodListed, periodList, periods, pressPeriod } from './periodList.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -61,9 +62,9 @@ const WORDS = {
 } as const
 
 const SIZES = [
-  { lang: 'en', width: 1280, height: 800 },
-  { lang: 'en', width: 390, height: 844 },
-  { lang: 'ru', width: 390, height: 844 },
+  { lang: 'en', width: 1280, height: 800, choosePeriod: pressPeriod, period: periods },
+  { lang: 'en', width: 390, height: 844, choosePeriod: choosePeriodListed, period: periodList },
+  { lang: 'ru', width: 390, height: 844, choosePeriod: choosePeriodListed, period: periodList },
 ] as const
 
 /** The widths the shell takes a form at, where the table must stand in its frame. */
@@ -204,7 +205,7 @@ for (const size of SIZES) {
       await expect.poll(() => double.asked.at(-1)?.getAll('point')).toEqual(['goal_close'])
 
       // The past four weeks reach it.
-      await page.getByRole('radio', { name: words.weeks4 }).click()
+      await size.choosePeriod(page, words.weeks4)
       await expect(rows).toHaveCount(1)
       await expect(rows.first()).toContainText(words.pointWord)
       const view = pageAt({ period: 'weeks4', point: 'goal_close' })
@@ -321,7 +322,7 @@ for (const size of SIZES) {
       await openPage(page, size, [])
       await expect(page.getByText(words.empty)).toBeVisible()
       await expect(page.locator('.decisions-table')).toHaveCount(0)
-      await expect(page.getByRole('radio', { name: words.weeks4 })).toBeVisible()
+      await expect(size.period(page)).toBeVisible()
       await shoot(page, info, `empty-${tag}`)
     })
   })

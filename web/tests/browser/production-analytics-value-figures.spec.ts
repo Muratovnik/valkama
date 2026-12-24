@@ -157,7 +157,7 @@ const WORDS = {
   },
   ru: {
     figures: ['Время агентов', 'Фон', 'Стоимость'],
-    timeline: 'Шкала',
+    timeline: 'Хронология',
     background: '2\u{A0}ч\u{A0}3\u{A0}мин',
     agents: '≈\u{A0}11\u{A0}ч\u{A0}6\u{A0}мин',
     period: '7\u{A0}ч',

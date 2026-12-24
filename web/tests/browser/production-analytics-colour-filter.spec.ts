@@ -118,15 +118,15 @@ for (const locale of ['en', 'ru'] as const) {
         [HAIKU, 'medium'],
       ] as const)
         expectKept(before, after, pair(model, effort), ['bars', 'multiples', 'days'])
-      // The sixth pair has no hue of the period's: a grey before and after, and the day columns
-      // fold it into «other» rather than naming it.
+      // The sixth pair has no hue of the period's: a grey before and after. It is the only one the
+      // day columns have no hue for, so they name it and fold nothing into a rest.
       const mini = pair(MINI, 'medium')
-      expectKept(before, after, mini, ['bars', 'multiples'])
+      expectKept(before, after, mini, ['bars', 'multiples', 'days'])
+      expect(Object.keys(before.days)).not.toContain('other')
       const [red, green, blue] = channels(after.bars[mini] ?? '')
       expect(red, 'the sixth pair is a grey').toBe(green)
       expect(green, 'the sixth pair is a grey').toBe(blue)
-      expect(after.days[mini]).toBeUndefined()
-      expect(Object.keys(after.days)).toContain('other')
+      expect(Object.keys(after.days)).not.toContain('other')
     })
   })
 }

@@ -11,6 +11,9 @@ export async function choosePeriodListed(page: Page, name: string) {
   await page.getByRole('option', { name, exact: true }).click()
 }
 
+/** The periods as segments. */
+export const periods = (page: Page) => page.getByRole('radiogroup', { name: PERIOD })
+
 /** Chooses a period among the segments, by its whole name. */
 export const pressPeriod = (page: Page, name: string) =>
-  page.getByRole('radiogroup', { name: PERIOD }).getByRole('radio', { name, exact: true }).click()
+  periods(page).getByRole('radio', { name, exact: true }).click()

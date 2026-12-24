@@ -115,7 +115,7 @@ for (const locale of ['ru', 'en'] as const) {
       await page.goto(CARD)
       const section = await openCardAnalytics(page)
       const taskTimeline = page.getByRole('link', {
-        name: ru ? 'Шкала' : 'Timeline',
+        name: ru ? 'Хронология' : 'Timeline',
         exact: true,
       })
       await expect(taskTimeline).toBeVisible()
@@ -148,7 +148,7 @@ for (const locale of ['ru', 'en'] as const) {
         expect(own.filters.executor).toEqual([session.session_id])
         expect(own.filters.work_item).toBeUndefined()
         const timeline = group.getByRole('link', {
-          name: ru ? 'Шкала сессии' : 'Session timeline',
+          name: ru ? 'Хронология сессии' : 'Session timeline',
           exact: true,
         })
         await expect(timeline).toBeVisible()

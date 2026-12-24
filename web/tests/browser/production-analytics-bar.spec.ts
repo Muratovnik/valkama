@@ -5,9 +5,8 @@
  * 1440px. An old record says its whole age there.
  * The filter's menu opens over the panel, moving nothing, and a chip taken out leaves the focus in
  * the bar; where the field and the chips stand is `production-analytics-filter-row.spec.ts`'s. On
- * a phone the bar is two rows, every period whole on the lines of the first and nothing scrolled
- * sideways, with the rail right under it; a span of days adds its own row under them, moving
- * nothing above. «Today», chosen in the bar, is the day's hours 0 to 23 with the one running
+ * a phone the bar is two rows, the periods a list whole on the first, with the rail right under
+ * it; a span of days adds its own row under them, moving nothing above. «Today», chosen in the bar, is the day's hours 0 to 23 with the one running
  * hatched, compared with the same hours of yesterday, and its address gives the view back.
  */
 import { expect } from '@playwright/test'
@@ -17,6 +16,7 @@ import { filterParts, openDimension } from './analyticsFilter.ts'
 import { openReport, pageAt, record, serve } from './analyticsPage.ts'
 import { shot } from './boardPage.ts'
 import { NOW, serveLive, settled, watchPage } from './liveDouble.ts'
+import { periodList } from './periodList.ts'
 import { DAYS, HOUR, TODAY } from './served/analyticsBar.ts'
 import { test } from './test.ts'
 
@@ -108,7 +108,7 @@ test('the age of the newest record counting up moves nothing in the bar, one row
   await record(info, 'bar-steady', seen)
 })
 
-test('on a phone every period stands whole in the bar, and the rail right under it', async ({
+test('on a phone the period stands whole in the bar, and the rail right under it', async ({
   page,
 }, info) => {
   await serve(page)
@@ -119,25 +119,15 @@ test('on a phone every period stands whole in the bar, and the rail right under 
   const measured = await page.evaluate(() => {
     const bar = document.querySelector('.analytics-bar')?.getBoundingClientRect()
     const rail = document.querySelector('.analytics-rail')?.getBoundingClientRect()
-    const strip = document.querySelector('.period-bar-periods') as HTMLElement
-    const row = strip.getBoundingClientRect()
-    const options = [...strip.querySelectorAll('.segmented-option')].map((option) => {
-      const own = option.getBoundingClientRect()
-      return Math.max(row.left - own.left, own.right - row.right, 0)
-    })
     return {
       bar: bar?.height ?? 0,
       gap: (rail?.y ?? 0) - (bar?.bottom ?? 0),
-      options,
       refresh: document.querySelector('.analytics-refresh')?.getBoundingClientRect().top ?? 0,
-      sideways: strip.scrollWidth - strip.clientWidth,
     }
   })
   await record(info, 'bar-phone', measured)
-  expect(measured.options).toHaveLength(5)
-  for (const past of measured.options)
-    expect(past, 'a period past its row').toBeLessThanOrEqual(0.5)
-  expect(measured.sideways, 'the periods scrolled sideways').toBeLessThanOrEqual(0)
+  // The list itself, its words and its room: `production-period-bar-columns.spec.ts`.
+  await expect(periodList(page)).toBeInViewport({ ratio: 1 })
   expect(measured.gap).toBeGreaterThanOrEqual(0)
   expect(measured.gap).toBeLessThan(40)
   await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible()

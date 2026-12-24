@@ -63,7 +63,7 @@ const settle = (page: Page) =>
 
 /** Brings the table into view through «To the table», as a reader does, and waits for it. */
 async function toTable(page: Page) {
-  await page.getByRole('button', { name: 'Jump to detailed rows' }).click()
+  await page.getByRole('button', { name: 'To the table' }).click()
   await expect(page.locator('.spending-table')).toBeFocused()
   await settle(page)
 }

@@ -50,7 +50,7 @@ for (const width of [390, 1280, 1720]) {
     const views = panel.locator('[data-shown]')
     await expect(rowsOf(page, 'class')).toHaveCount(11)
     await expect(panel.locator('dd[data-figure="tokens"] [data-part="metric-value"]')).toHaveText(
-      '6 908',
+      '6,9 тыс.',
     )
     await expect(panel.locator('dd[data-figure="appended"] [data-part="metric-value"]')).toHaveText(
       '820',

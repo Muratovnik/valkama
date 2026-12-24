@@ -67,9 +67,7 @@ for (const [locale, width] of [
     await expect(button).toBeVisible()
     await button.click()
     const labels = mcpActivityMessages[locale]
-    await expect(
-      page.getByText(labels.reads.replace('{count}', '5'), { exact: true }),
-    ).toBeVisible()
+    await expect(page.getByText(`${labels.reads}: 5`, { exact: true })).toBeVisible()
     await expect(page.getByText(labels.emptyDetail, { exact: true })).toBeVisible()
     expect(requests[0].searchParams.get('to')).toMatch(/:00\.000Z$/u)
     expect(requests[0].searchParams.has('space')).toBe(false)
@@ -153,11 +151,9 @@ for (const [locale, width, dimension, search, filter, id, plain] of [
     await openPanel(page, pageAt())
     await page.locator('[data-open-section="mcp_activity"]').click()
     await expect(page.getByText(mcpActivityMessages[locale].cut)).toBeVisible()
-    const tools = page.getByRole('table', { name: mcpActivityMessages[locale].tools })
-    await expect(tools.getByRole('columnheader').first()).toHaveCSS('text-align', 'start')
-    await expect(tools.getByRole('rowheader').first()).toHaveCSS('text-align', 'start')
-    await expect(tools.getByRole('columnheader').last()).toHaveCSS('text-align', 'end')
-    await expect(tools.getByRole('cell').first()).toHaveCSS('text-align', 'end')
+    // The tools stand ranked by their calls, as every ranked list of the page does.
+    const tools = page.getByRole('figure', { name: mcpActivityMessages[locale].tools })
+    await expect(tools.getByRole('listitem')).toHaveText([/^apply_work_item_changes\s*101$/u])
     const menu = await openDimension(page, dimension)
     await filterParts(page).field.fill(search)
     const choice = menu.getByRole('option', { name: new RegExp(search, 'u') })
