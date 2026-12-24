@@ -142,7 +142,7 @@ and only fades the end of a strip that scrolls on past it.
 ## System rules
 
 - Navigation starts as a 260px rail on wide windows. A narrow window has a
-  labelled top bar that opens the destinations and live queue separately.
+  labelled top bar that opens the sections and the conversations separately.
 - Spacing stays on the four-pixel grid: label/value gaps are 8px, heading/content
   gaps are 12px and panel spacing is 16px. What a module lays out stands at four
   levels, each with its own gap: sections 36px apart, the groups of a section
@@ -586,7 +586,7 @@ and only fades the end of a strip that scrolls on past it.
   | `label` | 13/20, 600 | a group inside a section, a label over lines |
   | `name` | 13/20, 500 | a control, a tab, a tile's title, a block, a field and a column head |
   | `detail` | 13/20, 400 | everything else: the body's own style |
-  | `line` | 13/16, 400 | a row that holds one line, a tile's facts, and the queue's titles, two lines at most |
+  | `line` | 13/16, 400 | a row that holds one line, a tile's facts and a conversation's line in the panel |
   | `chip` | 13/16, 500 | a chip and a count standing in a line |
   | `count` | 12/16, 600 | the number inside a badge |
   | `code` | 13/20 mono | code and what is compared character by character |
@@ -897,7 +897,7 @@ and only fades the end of a strip that scrolls on past it.
   so it takes the inset outside the column as other rows do: its name and its bar start on the
   heading's edge. Inset inside, every ranked name stood 8px in from its section's heading, in
   the page and in the value panel.
-- Summaries in the inspector, Analytics and the portfolio share `metricGroup.css`.
+- Summaries in the inspector and Analytics share `metricGroup.css`.
   Each value starts under its own label. In one row, all values start at the same height
   even when one label wraps. Test long translated labels, missing values and the occupied
   width of each figure in the actual panel. A check for horizontal overflow alone misses
@@ -952,7 +952,7 @@ The expanded navigation shows icon, label, and optional count, and the count
 stands next to the label it belongs to. It sat in a track pushed to the rail's
 far edge, which put a two-word entry's own number an inch away from it and made
 a right-hand column of six numbers that means nothing read on its own. In the top
-bar the icon and the count share one line and are centred as a pair. The queue
+bar the icon and the count share one line and are centred as a pair. The conversations
 and waiting questions remain directly reachable even with the sections menu closed.
 
 Work, Analytics and Settings own distinct icons. Settings is a destination like any other, in
@@ -965,7 +965,7 @@ and only there: the dot and the word change, the tooltip says that the app
 reconnects by itself and what the button does, and assistive technology hears
 it once. On narrow windows the same control stands in the top bar, outside the
 sections menu. It has a full touch target and leaves the workspace in place.
-While the connection is lost, the queue can drop its label to make room for the
+While the connection is lost, the conversations’ button can drop its label to make room for the
 warning and both counts. On recovery, focus on the warning returns to the sections
 button. The connection word is gone, so a press on the dot while the
 connection is lost opens the same sentence in a panel, which keeps the refresh
@@ -975,38 +975,44 @@ the board and the graph 46px down for as long as the server
 was away; a card read that never reached the server names the connection the
 same way, not a record that could not be loaded.
 
-The logo and the section «Spaces» in navigation lead to the same overview and tab. Its grid
-replaces the scope picker. Keep its page heading visible in compact layouts and
-available to screen readers at every width. Offer creation once above the cards.
+The logo and «Home» in navigation lead to the same page and tab. The home answers, in this order,
+what waits for the owner, what they were at, where to go and what came to an end while they were
+away. It holds four blocks and nothing else: no greeting, no counters, and no work under way,
+which the panel beside it already shows.
+
+- «Waiting for you» takes two thirds of the first row: the first five of the questions, the
+  sessions stopped in their client and the results to accept, from every space, whatever the
+  section «Needs my answer» is narrowed to. It counts what the rail counts. While both kinds
+  wait, a switch narrows the block to one; with more than five, «Show all» opens the section. A
+  question opens where it is answered, a session opens its conversation.
+- «Opened recently» takes the last third: the five tasks and conversations opened last on this
+  device. A subagent's page belongs to its conversation. Narrower than 900px the two blocks
+  stand one under another.
+- «Spaces» holds a card for every space, in the directory's order, four to a row at the page's
+  full width and 20px apart. A card is the space's name and key in one title, «Example / MAIN»,
+  4px on each side of the slash, and one action, 46px tall, which opens the
+  board or resumes its tab; its accessible name includes the key. What stands in a space is its
+  board's to say, so the card counts nothing and names no project. The gear comes up on the card
+  under the pointer and the keyboard, only on a space of the main store. «New space» stands once,
+  in the block's heading. The grid cards used to hold eight state counts, a list of projects and a
+  digest each, and nine spaces filled two screens with numbers nobody compared.
+- «Latest events» lists the newest seven ends of work in the main store: a task done, cancelled,
+  blocked or handed over for a check, and a goal filed. A task is told once, by its newest event.
+  How the work went is its card's to tell.
+
+Every row of the page is one template (`HomeRow`): a name of up to two lines to open, one quiet
+line of what it is and where, and how long ago at the end. Each block reads, waits, is empty and
+fails on its own (`HomeBlock`): a wait holds the room of five rows and shows their outline after
+the common delay, a failure says what was not read beside the way to read it again, and an
+absence is one quiet line. An address that names a space this workstation lacks stands on this
+page, saying which space is missing over the spaces there are.
+
 A board has no scope choice: its tab names the space, its filter narrows it to a project, and
-another space is opened from the overview. A report opens both labelled scope choices from the
-first control of its bar and Participation from the row of its sections. The button says the
-space chosen. Place the space actions below the choices, only for a space the dialog can act on,
-and separate creation from configuration. The first choice
-is «All spaces» or one space, named by its key with its name under it; «All spaces» lists
-every space with its work count and projects. Put spaces awaiting an answer
-first, then the remaining spaces with work in progress. Keep directory order
-within each group. Show triage, ready and in progress as separate rows, counted as on the
-space's Volumes page. Keep zero counts visible. Each row opens the space's board filtered by
-that category. Over them stand «Awaiting answer», «Review» and «Blocked», each only while it is
-not zero: a card where nothing asks for the owner gives them no room. They stand first, so the
-three constant rows stay level across cards. «Awaiting answer» is the number of the rail, of
-Volumes and of «Needs my answer» for this space's board, and opens that section narrowed to it;
-the section's own-card filter narrows further, to the cards the space owns. «Review» and «Blocked»
-open the board. Under the key a card says when a card of its board last changed; an empty space
-and one without figures say nothing there.
-A space without these figures shows «—» and explains why. An
-earlier build wrote its store, which is «No data», or its store could not be read.
-Align the status rows across cards and give every card the height of the fullest one of its row
-at rest: at the height of the fullest of all, a row of quiet spaces held empty lines in every
-card. Put the count of own cards under «Space contents». The card it is unfolded on grows alone:
-the others keep the height they rest at, and only the rows below move down. Show up to four project
-names on separate lines. For longer lists open all projects in a dialog.
-Each project opens the board narrowed to that project. The board says so in a chip over its
-columns, «Project: Example», whose cross gives the whole space back under the filter in force.
-Give the state labels the same starting edge as the space name, with the hover fill extending past it.
-The full-width «Open space» at the foot opens
-the board or resumes its existing tab. Its accessible name includes the space key.
+another space is opened from the panel or the home. A report opens both labelled scope choices
+from the first control of its bar and Participation from the row of its sections. The button says
+the space chosen. Place the space actions below the choices, only for a space the dialog can act
+on, and separate creation from configuration. The first choice is «All spaces» or one space, named
+by its key with its name under it.
 The second choice appears only in
 a space with more than one project to choose, and an address that
 narrows to a project keeps it on show: «All projects» names the current space on its second line. Local projects
@@ -1026,13 +1032,17 @@ writable space of the main store is chosen, stands the menu «Space actions». I
 folder draft, Enter adds the project to the draft. The outer save waits for that draft
 to be added or cancelled. «New space…» stands last and requires a writable main store;
 with nothing else to offer, at all spaces for one, the bar has no menu, and a space is created
-from the overview or from the rail's «+». Where the workspace is 586px wide or
+from the home or from the panel's «+». Where the workspace is 586px wide or
 narrower, the two choices stack at its full width and the menu stays on the space's line,
 after it.
 
 The space window creates a space of the main store and edits one, as one dialog with one
 save. «New space» above the cards and «Create a space» in the empty state open
-it for creation. On an editable card, the «Configure space» gear sits in the
+it for creation, which takes two steps: the name and the key, then the projects. «Next» waits for
+a name and a key that can be sent. The second step opens on the search for a project and can be
+left empty: its button then says «Create without projects». Nothing is written before that button,
+«Back» keeps everything chosen, and a refusal of the name or the key returns to the first step. An
+edit shows both parts at once. On an editable card, the «Configure space» gear sits in the
 top right beside the heading. Its hint and accessible name include the space key.
 The rail and the scope controls also open the window. An attached
 store is read-only, so its cards have no settings gear. Under
@@ -1044,7 +1054,8 @@ between names. The empty state names them too, under «Create a space».
 The window holds the name, the key, the space's projects and its workflow, which it names and
 does not change, and keeps its scrollbar's room from the start, so a list that grows past the
 window narrows nothing. A new space's key is the server's for the name until the reader types
-one; a name the server derives none from, such as a Cyrillic one, leaves the field empty and
+one; a Russian name gives the Latin letters it sounds by. A name the server derives none from,
+one of digits or in another script, leaves the field empty and
 says why under it, once: the reason states the key's form, and no hint says it again. The key's
 field holds the room of every hint and reason it can come to say from the start, the hint that
 names the key as wide as the widest key, so a reason appearing or another taking its place
@@ -1063,7 +1074,7 @@ buttons it stood there as a blank of some 100px while nothing was renamed, and h
 name, as a gap between the name and the key farther than between any other two fields.
 The projects stand one a row, by name as the interface's language orders names, whatever the
 browser's language is, so a Russian interface puts Cyrillic names before Latin ones: a radio
-that makes it the default, on the name's first line however the name wraps; its name and marks beside the remove control, with its folder underneath,
+that makes it the default, on the name's first line however the name wraps; its name and marks beside the remove control, with its folder right under it as one text,
 cut in its middle so that its last folder, which tells one project from the next, stays
 whole while the row has room for it, and shown whole in its hint, its «…» against that last
 folder in every row: given the whole room before the last folder, the cut start hid whole
@@ -1073,8 +1084,8 @@ the letter and one dot; and its remove. The radio is named by the project's name
 by its folder, so a reader walking the radios hears which folder each one is, and focus a key
 brings onto it lays a cut folder whole (Hints). A focused remove that leaves with its row hands the
 focus to the next row's remove, else the one before, else to «Add project», where the page lost
-it. The first project added becomes the default. New rows take focus and carry a draft
-mark until saved. The Projects heading offers help on the default folder.
+it. The first project added becomes the default. New rows take focus, and in an edit they carry a
+draft mark until saved; in a new space every row would. The Projects heading offers help on the default folder.
 Exclusion asks before changing the draft. For a departing default the next row, or the first
 after the last, is proposed, and the reader can choose another before confirming. The last
 project leaves the space without a default. Below the rows, «Add project» offers
@@ -1107,49 +1118,64 @@ nothing, and the rail marks no entry as current. At launch it once said the modu
 then «Global» and «Work» as current, and then wherever the app actually came back to.
 
 Keep the same order of product destinations in the desktop rail, its folded
-icon strip and the phone menu. The reader can move a destination across group
-headings with Alt+Shift+Up and Alt+Shift+Down. Beside each visible name, offer
+icon strip and the phone menu, as one list without group headings: over one to three entries a
+heading said what the entries say. The reader can move a destination
+with Alt+Shift+Up and Alt+Shift+Down. Beside each visible name, offer
 the same moves and a reset in a separate menu. Keep focus on the moved control
-and save the order on this device. Show a personal order as one list since it
-can split a group. Restore the headings with the original order. Settings stays
-in the footer.
+and save the order on this device. The controls lie over the end of the row, whose ground runs
+from edge to edge. Settings stays in the footer.
 
-Drag a grip to move a destination, either list, a space or a conversation
+Drag a grip to move a destination, either section or a space
 within its list. Release over a peer to take its position. Escape or release
 outside the list cancels the move. Press the same grip to open its menu.
 
-The desktop rail shows current activity across spaces and the conversation list
-together, so each session is read once at rest: the queue names it, and the list
-«Chats», «Беседы» in Russian, holds the spaces with the number of conversations in
-each. The list carries that name and two speech squares, apart from the section
-«Spaces» and its board, and from the single square of the questions waiting for an
-answer. Both headings are one control: the list's icon, its name, its count if it has
-one, and an arrow, and a press anywhere on it folds the list. Start with current work
-above the conversations and let the reader swap the two sections on this device.
-Each takes the height its content needs and at most half of what the rail has for
-both, unless the other leaves some over. The information button beside «Chats»
-explains the numbers and that each session appears once, including sessions folded
-away in the queue.
+Under the destinations the panel holds two sections, «Spaces» and «Conversations», as the
+clients agents run in do. The first is where work lies, the second is who is at it. They
+replaced a queue of tasks, sessions, folds and pinned items beside a tree of spaces with their
+conversations, where one conversation could stand twice under two names and a reader could not say
+what the two lists were for.
 
-A space's conversations start folded to their number, which stands beside the name
-like every count. The arrow before the name opens them, and the space stays open on
-this device until the reader folds it. A fold or an opening the device already keeps
-means what it meant. The name opens the space's board, and it carries the mark of the
-place on screen while the space is folded over the open conversation. A space without
-conversations has no number and no arrow. A conversation opens its transcript. A session
-attached to several tasks has one row. The search finds it by any of those task names or
-references, under a folded space too. An open space shows the first five conversations
-plus pinned and selected ones. The reader can expand the rest. Keep the reader's order
-for spaces and for conversations in each space on this device. Reveal move handles on hover or keyboard focus and keep
-them available on touch screens. In an unfiltered list, support dragging,
-the move menu and Alt+Shift+Up or Alt+Shift+Down. Keep the live queue in
-activity order. An editable space's
-own menu configures that space or adds a project to it,
-even while another board is selected. Outside the overview the plus beside
-«Chats» creates a space.
-Both sections use the latest live
-frame. The shell opens its own stream at startup and closes it when a visible
-board delivers the frame. A board gives up its stream while both it and its cards are hidden.
+Both headings are one control: a press folds the section, and its arrow comes up under the
+pointer and stays while the section is folded. The reader can swap the two on this device. The
+panel scrolls as a whole, under one bar, so no section has a height to share out.
+
+«Spaces» lists names. A name opens the board; its menu configures the space, adds a project and
+moves it; «+» in the heading makes a new one. The first five in the reader's order stand in sight
+with the one on show, and «N more» opens the rest and stays open on this device: all of them would
+push the conversations out of an ordinary window. The board on show marks its space, and a
+conversation on show marks itself, never both.
+
+«Conversations» lists the conversations of every space, one row each, whatever tasks each holds;
+a held task whose session is not known has a row of its own. It takes its order from what is going
+on: a conversation that asks a person, then pinned work, then what is under way, then the latest.
+The reader cannot move a row, since the order is the news. The first ten stand in sight with every
+one that asks and the one on show, the rest behind «N more». The search looks through all of them,
+by name, task, reference, space and folder.
+
+A row is a sign, a name and one line. The name is the client's own title for the conversation, the
+same words as on its tab, a card or a question; the list is drawn once the names are known or after
+half a second, so no row appears under one name and changes to another. The sign (`SessionSign`)
+turns for work and for agents at work, asks in the warning tone, and is a check for an answer the
+reader has not opened. Opening the conversation, or having it in sight as it answers, takes the
+check away: from then on the answer is no news. The line says, in this order, the state in words,
+how long, the first task's number with how many more it holds, a mark with the number of agents, and
+for a conversation without a task where it runs. Work under way has no word, since the turning sign
+says it. A fact that does not fit is dropped whole, last first, and only the place is cut. How long
+is the largest whole unit and moves once a minute.
+
+A press opens the conversation; the number opens the task's card. Everything else is in the row's
+«…», which lies over the end of the line and comes up under the pointer and the keyboard
+(`reveal-over`), so the name has the whole width: the client the conversation runs in, the pin, and
+the latest ten of its tasks, a line each. A row's accessible description says all of the line in
+a sentence, with every task by its name. A row under the pointer or the focus stays while it
+fades from the frame.
+
+On the folded rail the spaces open as a menu beside it and the conversations as a panel over the
+page, so the rail stays folded and the panes keep their places. In the top bar «Conversations»
+with the number under way opens the same panel, whose rows and menus are a finger tall.
+The lists use the latest live frame. The shell opens its own stream at startup and closes it when a
+visible board delivers the frame. A board gives up its stream while both it and its cards are
+hidden.
 
 The workspace keeps boards, reports, cards, conversations and linked documents in
 tabs for the life of the window, a refresh included. Each group owns an ordered strip and
@@ -1257,12 +1283,8 @@ until both 360px panes, the 12px divider and the rail can fit together.
 Allow 64px for the folded rail or the reader's chosen width for the open
 rail. Dragging its edge stops where the pair needs the remaining width.
 Return the rail when space permits or the reader joins the panes.
-Beside a pair that leaves no room for the open rail, «Show spaces» on the folded rail opens the
-spaces as a menu beside the rail and leaves the rail folded, its stored width and both panes as
-they were; with room it opens the rail on its conversations, and its icon is theirs.
-The top bar's two labelled controls open the
-product destinations and the live queue in separate panels. The answer count
-and its button stay in the top bar, reachable without opening either panel.
+The top bar's labelled controls open the sections and the conversations in separate panels. The
+answer count and its button stay in the top bar, reachable without opening either panel.
 On the narrow Work bar the current view keeps its name. If the context and
 the tools would crowd out the view in a short window, the main column
 scrolls and the view keeps room for its heading and a card.
@@ -1280,104 +1302,6 @@ the dot off, a remark that is new or got worse brings it back, and other figures
 remark do not. The page asks for a check by itself only while it is in sight, a minute after
 it opened and then at most once in six hours for all windows of one browser or app, since a
 check reads the whole store.
-
-The live queue's filter matches tasks and sessions in the loaded frame, including
-collapsed groups. Clearing it restores the previous expansion state.
-
-The live queue is there to follow running work across spaces at a glance: what
-each session is doing now, and which of them waits for a person. Each space shows, first,
-the work to follow now in one run: the items a session is working on or has waited at for
-less than four hours, and the sessions that work or wait on no item. A row that asks a
-person comes first, since it is the one wait a person can end now; the rest stand freshest
-first, an item by when it last changed (the live frame's `updated_at`) and a session by when
-it began what it does now (`since`), and two of one second stand items first, by number, then
-sessions as the frame sent them. Keep one task per active session in this list and
-fold its additional tasks together. Omit empty folds. «ещё N у сессий» groups items held by active sessions
-with no detected work on those items. «4 ч+» gives separate counts for requests
-to a person, confirmed turn ends and rows without detected activity.
-«ещё N молчат больше суток», groups the items silent for over a day.
-Inside a fold the rows stand freshest first, and in «4 ч+», as in
-the run above, a row that asks a person stands first. Each starts folded, opens in place under
-itself, and its opening is kept on the device on its own; a device that opened the quiet
-work's fold before keeps «молчат больше суток» open. Opening one moves nothing above it and
-widens nothing. Last, under the
-caption
-«Закреплённые», the pinned items not on view, by number: a pinned item on view stands with
-the work instead, once, and a pinned item that is held, waits long or is silent stands with
-the pinned. After the spaces, under the heading «Сессии вне пространств», stand the sessions
-whose folder lies under no space, with the same rows on view and their own «4 ч+».
-«Сейчас никто не работает» stands only when no space has rows or sessions and none is
-outside, and the count on the phone's rail button is the number of rows on view, items and
-sessions. A goal, or any item the list holds only as the parent of others, is no row of
-its own: its title is said on its items' rows. A goal at work is a row like any other.
-This replaced a tree of parents with their items under them, quiet and pinned items mixed in
-by number, which read as a heap, and then a single fold whose one word for held and silent
-work said nothing of what each row was doing.
-
-Every row of the queue has one template, whether it is an item, a session, in a fold or
-pinned: the sign of its state in the lead, the title, and one line under it. A title starts at
-one x in every row, at every width of the rail, and so do the line under it, the names of the
-spaces, the folds, both list headings, the actions and the sections: the rail has one lead
-(`--space-nav-lead`), the room of an icon, which a rail narrower than 250px makes smaller.
-Rows used to start at three different edges, and an item kept its number and its actions on a
-line above the title, so a row in a narrow rail ran to four lines. The title of work to follow
-now may wrap to a second line, a session's after a slash too; a folded or pinned row's
-is on one line.
-
-The line under the title says, in this order, the item's number, the state in words, how long,
-the agents on it and where it belongs: «4199 · работает · 4 мин», then the goal's title for an
-item or the folder for a session with a title of its own. A session names its folder only when
-that is not the main project of its space, since there it repeats the space. The line never
-wraps. What does not fit gives way whole, so a duration never parts from its unit: first where
-the row belongs, cut and then gone, then the agents, then the number, then how long. The state
-goes last, and only an ellipsis cuts it: at 260px none but the longest does, two in Russian, at 200px two. The
-hint on the line says all of it while any part is out of sight. How long is the largest whole
-unit («N мин», «N ч», «N дн.») or nothing under a minute; it counts from the session's `since`
-and moves on once a minute, from one clock for the whole list. Time passing never changes the
-order.
-
-The row's actions, and the glyph of a session's client, lie over the end of that line and come
-up under the pointer and the keyboard (`reveal-over`): they take no room from the title and move
-no word, and the row's own ground fades in under them, so what they cover is gone, not
-overprinted. In the row's flow they took the title's room for controls out of sight. A pinned
-row's pin always stands, so its line keeps the pin's room. Where nothing can hover the actions
-stand in room of their own at the line's end, under the title. An item's row with a session
-behind it has «Читать переписку» and «Открыть сессию» before the pin, named after the item
-whose session they open. A session's row reads its conversation when pressed, else opens the
-session as a card's session button does; it has no card and no pin.
-
-On a phone the rows of work to follow now keep the template. A folded or pinned row there is on
-one line: its number, where a title would start, the goal's title and its own, and the state at
-the end.
-
-A session's row is named by its title, else its folder, else «Сессия без названия», and
-sessions whose titles start alike are told apart by their short identifiers in both lists. The
-row's accessible name says the whole row in a sentence: what it is, its goal or folder and the
-state. An explicit request can name an answer, permission or quota confirmation. Leave an
-unknown reason unknown. Waiting means no current work or request was detected. Held means the
-session is active without detected work on this item. For silence, give the date of the last
-signal. Include the duration («ждёт уже 2 ч», "waiting for 2 h") and the agents on it. The row
-has no hint of its own: the lead, the mark of its state, stands first in the row's link and says
-what the row does not draw, beside the rail under the pointer, and focus on the link shows it
-under the link's cut words (Hints). On the row, which focus never reaches, it was the pointer's
-alone. A session that leaves the frame leaves at once, where an item's row stays a while, muted,
-its line saying «работа закончилась» as its hint does, with no state and no time.
-
-A row's lead holds the sign of its session (`SessionSign`): one ring of one size and one
-stroke, 14px in the lead's column, whose inside says the state — a turning ring in the
-accent for work on the item, a question in the warning tone for a request,
-a clock for a wait with no further evidence, a muted paused ring for a held item
-and a faint dashed ring after a day of silence. Only a confirmed turn end earns a check.
-In the rail, the session and time must match the row. A graph or tile without the
-session's turn record keeps the clock. A pinned
-item with no work and a row gone from the frame draw none. Every sign stands at one x, on the
-first line of its row's title. The shape says the state wherever colour
-is lost, the second line and the hint say it in words, and the ring stops turning under
-reduced motion.
-
-In the Work list opened from the top bar, a closed item with
-no sign loses its lead column, so its title takes that room; an item with a sign keeps
-it. There only a pinned row has a pin, and «Открыть сессию» is a finger wide.
 
 The shell owns one page scroll surface. Horizontal scrolling belongs only to a
 data region that genuinely needs it, such as Kanban lanes or a wide table.
@@ -4358,7 +4282,7 @@ the tabs, which removes it; without one there is no such row. The count of what 
 repeated over the list: only a screen reader hears it change.
 A row of a waiting session stands over the list of questions, the longest wait first; where only
 sessions wait, they take the whole section. It names the session
-as the live queue does, says why it waits, «awaiting an answer» or «awaiting permission», and for
+as the panel does, says why it waits, «awaiting an answer» or «awaiting permission», and for
 how long, opens the session and links the task it works on. The answer itself is given in the
 client, and the row leaves as soon as the live stream says so. A session is of one space: that of
 the open task it works on, the one changed last where there are several, else of its folder's
@@ -4599,12 +4523,10 @@ journal and with which tool, «последний сигнал 2 мин наза
 For an item a subagent holds the
 time is that subagent's, with no words for its parent's turn. The time moves once a minute
 and the journal is asked again every ten seconds while the holder is in sight. A silence too
-long for work, fifteen minutes for a session and two hours for a subagent, is said in the
-queue's own words before the time, «нет признаков работы · последний сигнал 20 мин назад ·
+long for work, fifteen minutes for a session and two hours for a subagent, is said
+before the time, «нет признаков работы · последний сигнал 20 мин назад ·
 Bash», and with no other mark. A session that waits for an answer or finished its turn
-shows no signal: its own words already say what it does. A working row of the live list
-says the same in the hint of its sign, and asks the journal only under the pointer or
-focus.
+shows no signal: its own words already say what it does.
 A name too long for the line ends in an ellipsis at twelve characters or takes a line of
 its own, and an action's own words are never cut. What the button says is the server's
 plan, read before any press and run by none, once for all the buttons of one session,
@@ -5672,8 +5594,7 @@ panel of sections. In a short pane the bar scrolls with the sections as in Analy
 Choose a space in the main store, one of its projects or all spaces at the start of the bar.
 For a space in an attached store, explain where to see the combined counts before
 requesting any data for that space. Every space at the top is every space that choice offers, those of
-attached stores too: the eight categories and «Waiting for me» count them all, as the
-portfolio's cards count each of them. What only this service writes — what work spent, the
+attached stores too: the eight categories and «Waiting for me» count them all. What only this service writes — what work spent, the
 owner's decisions and the commits — is counted in its own store alone, so the goals, the work
 outside goals, the flow, the estimates and «Commits on no card» are that store's, as Analytics
 and Agent decisions read it. While a store attached beside it holds work, which the numbers count
@@ -5745,7 +5666,7 @@ space's questions again, with no filter. At the top with no kind or label it lis
 space's, with no chip. The rail's count stays every space's while the list is narrowed, and the
 rail opens it on every space's.
 A number that opens nothing is a figure, not a control, and its hint says why: every space has
-no board of its own, the portfolio standing there, so at the top no category opens. «Commits
+no board of its own, the home standing there, so at the top no category opens. «Commits
 on no card» is «—» where their list cannot be read for the scope.
 
 «Commits on no card» opens a scrollable dialog over the report. Closing it returns to the same

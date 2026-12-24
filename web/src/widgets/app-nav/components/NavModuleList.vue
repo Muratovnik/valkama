@@ -19,21 +19,14 @@ const props = withDefaults(
     badges?: Partial<Record<ModuleId, number>>
     compact?: boolean
     folded?: boolean
-    /** Shown above the entries, and hidden from sight — never from readers — on a narrow rail. */
-    heading?: string
     reorderable?: boolean
     /**
      * What a module has to say that nobody looked at yet, in words. Its entry bears a dot, and
      * the words are the entry's hint and its description for a reader.
      */
     signals?: Partial<Record<ModuleId, string>>
-    /**
-     * The page on show is one of the entry's own rows, which says it is the page: the entry
-     * then says only that the reader is inside it, so one element of the rail is the page.
-     */
-    within?: boolean
   }>(),
-  { badges: () => ({}), heading: '', signals: () => ({}), within: false },
+  { badges: () => ({}), signals: () => ({}) },
 )
 
 const emit = defineEmits<{
@@ -50,24 +43,19 @@ function moduleTitle(module: ModuleManifest): string {
 const { arrange, announcement } = useNavOrder()
 const actionSize = computed(() => (props.compact ? 'inline' : 'default'))
 
-// A personal order can split a group. Keep one flat list until the original
-// order returns, without replacing the button or menu that has focus.
 const entries = computed(() => {
   const order = props.reorderable
     ? arrange('modules', props.modules, (module) => module.module_id)
     : undefined
   const rows = order?.rows ?? props.modules
-  const personal = rows.some((row, index) => row.module_id !== props.modules[index]?.module_id)
   return rows.map((module, index) => {
-    const group = module.navigation_group
     const title = moduleTitle(module)
-    const heading = order ? t(`platform.navigation.groups.${group}`) : props.heading
     const controls = order?.controls(index, title)
     return {
       module,
+      // Planning is entered by the home here: each of its boards is a space's own row.
+      icon: module.module_id === 'planning' ? 'home' : module.icon_key,
       title,
-      groupHeading: personal || rows[index - 1]?.navigation_group === group ? '' : heading,
-      echo: rows[index + 1]?.navigation_group !== group && title === heading,
       controls,
       shortcut: controls?.shortcut,
       moveLabel: t('liveWork.move', { name: title }),
@@ -89,9 +77,7 @@ function moduleBadge(module: ModuleManifest): number {
  */
 function currentState(module: ModuleManifest) {
   const current = props.active === module.module_id
-  const within = props.within && module.module_id === 'planning'
-  const mark = within ? ('true' as const) : ('page' as const)
-  return { 'class': { active: current }, 'aria-current': current ? mark : undefined }
+  return { 'class': { active: current }, 'aria-current': current ? ('page' as const) : undefined }
 }
 </script>
 
@@ -100,67 +86,57 @@ function currentState(module: ModuleManifest) {
     class="nav-group"
     :class="{ compact }"
   >
-    <template
-      v-for="{ module, title, groupHeading, echo, controls, shortcut, moveLabel } in entries"
+    <div
+      v-for="{ icon, module, title, controls, shortcut, moveLabel } in entries"
       :key="module.module_id"
+      class="nav-entry reveal-row"
+      :data-order-scope="controls?.drag?.bucket"
+      :data-order-index="controls?.drag?.index"
+      data-order-row
     >
-      <h2
-        v-if="groupHeading"
-        class="nav-group-heading"
-        :class="{ 'nav-group-heading-echo': echo || compact }"
+      <button
+        v-tooltip.detail="{ text: signals[module.module_id], words: title }"
+        type="button"
+        class="nav-item"
+        :class="`module-${module.module_id}`"
+        v-bind="currentState(module)"
+        :aria-keyshortcuts="controls?.keys"
+        @keydown="shortcut"
+        @pointerenter="emit('prefetch', module.module_id, 'hover')"
+        @focus="emit('prefetch', module.module_id, 'focus')"
+        @click="emit('navigate', module.module_id)"
       >
-        {{ groupHeading }}
-      </h2>
-      <div
-        class="nav-entry reveal-row"
-        :data-order-scope="controls?.drag?.bucket"
-        :data-order-index="controls?.drag?.index"
-        data-order-row
-      >
-        <button
-          v-tooltip.detail="{ text: signals[module.module_id], words: title }"
-          type="button"
-          class="nav-item"
-          :class="`module-${module.module_id}`"
-          v-bind="currentState(module)"
-          :aria-keyshortcuts="controls?.keys"
-          @keydown="shortcut"
-          @pointerenter="emit('prefetch', module.module_id, 'hover')"
-          @focus="emit('prefetch', module.module_id, 'focus')"
-          @click="emit('navigate', module.module_id)"
-        >
-          <VIcon
-            class="nav-item-icon"
-            :name="module.icon_key"
-            :size="20"
-          />
-          <span class="nav-item-label one-line">{{ title }}</span>
-          <CountBadge
-            v-if="moduleBadge(module)"
-            class="nav-item-count"
-            placement="inline"
-            :value="moduleBadge(module)"
-          />
-          <SemanticState
-            v-if="signals[module.module_id]"
-            class="nav-item-signal"
-            dimension="integration-health"
-            state="degraded"
-            variant="dot"
-            label=""
-            aria-hidden="true"
-          />
-        </button>
-        <OrderGrip
-          v-if="!folded && controls?.actions.length"
-          class="reveal"
-          :drag="controls.drag"
-          :size="actionSize"
-          :label="moveLabel"
-          :entries="controls.actions"
+        <VIcon
+          class="nav-item-icon"
+          :name="icon"
+          :size="20"
         />
-      </div>
-    </template>
+        <span class="nav-item-label one-line">{{ title }}</span>
+        <CountBadge
+          v-if="moduleBadge(module)"
+          class="nav-item-count"
+          placement="inline"
+          :value="moduleBadge(module)"
+        />
+        <SemanticState
+          v-if="signals[module.module_id]"
+          class="nav-item-signal"
+          dimension="integration-health"
+          state="degraded"
+          variant="dot"
+          label=""
+          aria-hidden="true"
+        />
+      </button>
+      <OrderGrip
+        v-if="!folded && controls?.actions.length"
+        class="nav-entry-grip reveal"
+        :drag="controls.drag"
+        :size="actionSize"
+        :label="moveLabel"
+        :entries="controls.actions"
+      />
+    </div>
     <span
       v-if="reorderable"
       class="visually-hidden"
@@ -186,23 +162,9 @@ function currentState(module: ModuleManifest) {
   align-items: center;
 }
 
-.nav-group-heading {
-  padding: 0 var(--space-3) var(--space-2);
-  margin: 0;
-  color: var(--color-navigation-text-muted);
-  font: var(--font-name);
-}
-
-/* Kept in the document for readers, out of the layout: the entry beneath it
-   already prints the same word. */
-.nav-group-heading-echo {
+.nav-entry-grip {
   position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  clip-path: inset(50%);
+  inset-inline-end: var(--space-1);
 }
 
 /* Icon, label, count — and the count belongs to the label, not to the far edge
@@ -265,9 +227,10 @@ function currentState(module: ModuleManifest) {
     }
   }
 
-  /* The grip keeps its target when hidden so hover cannot move the destination. */
-  @container nav (150px <= width < 260px) {
-    padding-inline-end: var(--space-1);
+  /* The grip lies on the row's end, whose room is kept while it is out of sight, so the row is
+     one ground from edge to edge and no word moves as the grip comes up. */
+  &:not(:last-child) {
+    padding-inline-end: calc(var(--size-control-target) - var(--space-1));
   }
 
   .compact & {
@@ -289,24 +252,8 @@ function currentState(module: ModuleManifest) {
 
 /* The rail declares the `nav` container and every part of it answers for itself,
    which is what lets this file own the narrow form of its own entries instead of
-   the shell reaching down into them by class name.
-   A group heading needs room for its longest word. When the rail has none, the
-   heading stays for screen readers and gives up its line rather than being
-   sliced at the rail edge. */
+   the shell reaching down into them by class name. */
 @container nav (width < 150px) {
-  .nav-group-heading {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-
-    /* Without this the heading keeps its 24px of padding under border-box, so
-       the "1px" box is really 24px of clipped text rather than nothing. */
-    padding: 0;
-    white-space: nowrap;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
-
   .nav-item {
     grid-template-columns: 1fr;
     justify-items: center;

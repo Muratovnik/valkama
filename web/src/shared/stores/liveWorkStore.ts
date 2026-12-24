@@ -3,7 +3,7 @@ import { computed, onScopeDispose, ref, shallowReactive, shallowRef } from 'vue'
 
 import type { LiveFrame } from '@/shared/api/liveFrameModel.ts'
 import { CutoverPendingError, pinWorkItem, planningRefusal } from '@/shared/api/planningApi.ts'
-import { departures, liveCount, shownSessions, shownSpaces } from '@/shared/lib/liveWorkRows.ts'
+import { departures, shownSessions, shownSpaces } from '@/shared/lib/liveWorkRows.ts'
 import type { DepartedRow } from '@/shared/lib/liveWorkRows.ts'
 
 /** How long a row the frame dropped stays, muted, before it goes. */
@@ -17,7 +17,7 @@ interface Fading extends DepartedRow {
 
 /**
  * Where work is going on now, as the latest live-work frame says, for every surface
- * that shows it: the rail's list, the phone's panel and a card's pin.
+ * that shows it: the panel's list of conversations and a card's pin.
  *
  * The frame arrives through whichever stream the tab holds, and a pin answers with
  * one too. The stream settles a disagreement. The frame keeps no memory of a row it
@@ -41,7 +41,6 @@ export const useLiveWorkStore = defineStore('liveWork', () => {
   const spaces = computed(() => shownSpaces(frame.value, [...fading.values()]))
   /** The sessions whose folder lies under no space; one that leaves goes at once. */
   const elsewhere = computed(() => shownSessions(frame.value, frame.value?.elsewhere ?? []))
-  const count = computed(() => liveCount(frame.value))
 
   onScopeDispose(() => {
     for (const timer of timers) clearTimeout(timer)
@@ -134,7 +133,6 @@ export const useLiveWorkStore = defineStore('liveWork', () => {
   return {
     accept,
     acceptFromSpace,
-    count,
     disconnect,
     elsewhere,
     frame,

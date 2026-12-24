@@ -49,7 +49,10 @@ export function useReplies(
   let askedFor: string | undefined
   let controller: AbortController | null = null
   /** The newest of the person's messages among the loaded entries: a new one asks again. */
-  const newest = computed(() => entries.value.findLast(({ kind }) => kind === 'user')?.id ?? '')
+  const newest = computed(() => {
+    const at = entries.value.map(({ kind }) => kind).lastIndexOf('user')
+    return entries.value[at]?.id ?? ''
+  })
   async function load(id: string) {
     askedFor = id
     controller?.abort()

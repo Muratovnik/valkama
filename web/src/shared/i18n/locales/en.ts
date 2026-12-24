@@ -24,6 +24,7 @@ import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { graphEdgeLabelMessages } from '@/shared/i18n/graphEdgeLabelMessages.ts'
 import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
 import { graphZoomMessages } from '@/shared/i18n/graphZoomMessages.ts'
+import { homeMessages } from '@/shared/i18n/homeMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
 import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
@@ -152,6 +153,7 @@ export const en = {
   ...connectionMessages.en,
   workspace: liveWorkMessages.en.workspace,
   liveWork: liveWorkMessages.en.liveWork,
+  home: homeMessages.en.home,
   reviewLines: workItemFactMessages.en.reviewLines,
   commits: workItemFactMessages.en.commits,
   mcpActivity: mcpActivityMessages.en,
@@ -184,7 +186,7 @@ export const en = {
     dismiss: 'Dismiss the notice',
   },
   navigation: {
-    home: 'Go to Spaces',
+    home: 'Go to the home page',
     diagnosticsNew: 'New remarks in diagnostics: {count}',
     resize: 'Navigation width',
   },

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * When the session behind a holder, or the subagent that holds the item, last gave a sign and
- * with which call. A silence too long for work says so in the live queue's words, that no work
+ * with which call. A silence too long for work says so, that no work
  * is seen, before the time; a turn known to run is not doubted. A session whose turn is unknown
  * is mentioned only in such a silence. `data-session-signal` marks the words.
  */

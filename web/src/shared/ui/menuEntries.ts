@@ -18,6 +18,8 @@ export type MenuEntry =
       label: string
       disabled?: boolean
       icon?: string
+      /** Text a person wrote, as a task's title: one line, its whole words in a hint. */
+      oneLine?: boolean
       /**
        * Choosing it opens something that takes focus, a dialog: what it opens gives focus
        * back to the menu's button when it closes, and the menu does not take it from there.

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 /**
  * The owner's window for one space of the main store: its name, its key, its projects and
- * which of them is the default, saved as one write. The same window creates a space.
+ * which of them is the default, saved as one write. The same window creates a space, in two
+ * steps: its name and key, then its projects, which may stay none; both are one write at the end,
+ * and a refusal of the key or the name brings the first step back.
  *
  * The key is the server's for the name until the reader types one, and can be typed until the
  * space has issued a number: from then on it is in those numbers, and the window shows it as
@@ -80,6 +82,14 @@ watch(target, () => {
 })
 
 const ready = computed(() => phase.value === 'ready')
+/** The step of a creation the reader is on; an edit shows both parts at once. */
+const step = ref<1 | 2>(1)
+const making = computed(() => ready.value && origin.value === null)
+const named = computed(() => !making.value || step.value === 1)
+const placed = computed(() => !making.value || step.value === 2)
+watch([target, gap, keyError], ([opening, missing, refused], [before]) => {
+  if (opening !== before || missing || refused) step.value = 1
+})
 // The draft is not authoritative until this opening's read has finished.
 const editingKey = computed(() => {
   if (ready.value) return origin.value?.key ?? null
@@ -152,6 +162,7 @@ const unchanged = computed(
 const sendable = computed(
   () =>
     ready.value &&
+    placed.value &&
     !folderOpen.value &&
     !excluding.value &&
     !asking.value &&
@@ -161,6 +172,23 @@ const sendable = computed(
     !keyError.value &&
     !unchanged.value &&
     (registryKnown.value || (origin.value !== null && !keyMoves.value)),
+)
+/** The first step holds a name and a key that can be sent, and the projects can be chosen. */
+const passable = computed(
+  () => ready.value && gap.value === null && !keyError.value && registryKnown.value,
+)
+const goes = computed(() => (named.value && making.value ? passable.value : sendable.value))
+function submit() {
+  if (!goes.value) return
+  if (sendable.value) save()
+  else step.value = 2
+}
+const subtitle = computed(() =>
+  making.value ? t('spaceWindow.step', { step: step.value }) : undefined,
+)
+/** Nothing chosen yet is what the second step is for, so its search is ready at once. */
+const searchReady = computed(
+  () => addingProjects.value || (making.value && !draft.value.projects.length),
 )
 const registryLine = computed(() =>
   t(origin.value === null ? 'spaceWindow.registryUnreadableNew' : 'spaceWindow.registryUnreadable'),
@@ -190,9 +218,22 @@ watch(
   },
   { flush: 'post' },
 )
+const backs = computed(() => making.value && step.value === 2)
+function leave() {
+  if (backs.value) step.value = 1
+  else close()
+}
+const leaveLabel = computed(() => (backs.value ? t('spaceWindow.back') : closeLabel.value))
 const submitLabel = computed(() => {
-  if (notice.value && !renamed.value && !keyMoves.value) return t('spaceWindow.retryBinding')
-  return editingKey.value === null ? t('spaceWindow.createButton') : t('spaceWindow.save')
+  if (making.value) {
+    if (step.value === 1) return t('spaceWindow.next')
+    return t(draft.value.projects.length ? 'spaceWindow.createButton' : 'spaceWindow.createBare')
+  }
+  return t(
+    notice.value && !renamed.value && !keyMoves.value
+      ? 'spaceWindow.retryBinding'
+      : 'spaceWindow.save',
+  )
 })
 </script>
 
@@ -200,6 +241,7 @@ const submitLabel = computed(() => {
   <DialogFrame
     :open="opened"
     :title="title"
+    :subtitle="subtitle"
     :close-label="closeLabel"
     :busy="busy"
     :writing="saving"
@@ -208,7 +250,7 @@ const submitLabel = computed(() => {
     :note-id="renameHintId"
     steady-scroll
     @close="!saving && close()"
-    @submit="sendable && save()"
+    @submit="submit"
   >
     <p
       v-if="notice"
@@ -233,7 +275,7 @@ const submitLabel = computed(() => {
       <VButton @click="retry">{{ t('spaceWindow.retry') }}</VButton>
     </div>
     <template v-else>
-      <template v-if="!addingProjects">
+      <template v-if="named && !addingProjects">
         <VTextInput
           ref="nameField"
           v-model="draft.name"
@@ -258,18 +300,18 @@ const submitLabel = computed(() => {
         />
       </template>
       <SpaceProjects
-        v-if="registryKnown"
+        v-if="placed && registryKnown"
         v-model="draft"
         v-model:excluding="excluding"
         v-model:folder-open="folderOpen"
         :saved-ids="origin?.projects"
-        :focus-add="addingProjects"
+        :focus-add="searchReady"
         :choices="choices"
         :disabled="saving || asking"
         :taken-ids="takenIds"
       />
       <p
-        v-else
+        v-if="!registryKnown"
         class="space-registry-unread"
         role="status"
       >
@@ -298,13 +340,13 @@ const submitLabel = computed(() => {
       <span class="space-foot-pair">
         <VButton
           :disabled="saving"
-          @click="close"
-          >{{ closeLabel }}</VButton
+          @click="leave"
+          >{{ leaveLabel }}</VButton
         >
         <VButton
           variant="primary"
           type="submit"
-          :disabled="!sendable"
+          :disabled="!goes"
           >{{ submitLabel }}</VButton
         >
       </span>

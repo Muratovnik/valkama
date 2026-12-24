@@ -43,7 +43,7 @@ const lastSign = strictObject({
   at: key.nullable(),
   /** The latest call's tool; null when the journal's end holds none. */
   tool: key.nullable(),
-  /** Too long ago for work to be going on, by the limit the live queue uses. */
+  /** Too long ago for work to be going on, by the limit the panel uses. */
   silent: z.boolean(),
 })
 const page = strictObject({

@@ -92,7 +92,11 @@ export const OTHER_TITLES = new Map([
     `a level's heading: ${NOT_A_WORK_ITEM}`,
   ],
   [
-    'pages/planning/PlanningPortfolio.vue {{ space.title }} in strong.space-title',
+    'pages/planning/home/HomeBlock.vue {{ title }} in header.block-head > SectionHeading',
+    "a home page block's heading",
+  ],
+  [
+    'pages/planning/home/HomeSpaces.vue v-slash-breaks="card.title" in h3.card-name > span',
     "a planning space's name",
   ],
   [
@@ -139,10 +143,6 @@ export const OTHER_TITLES = new Map([
   [
     'widgets/app-nav/components/NavModuleList.vue {{ title }} in span.nav-item-label.one-line',
     "the module's name on one line",
-  ],
-  [
-    'widgets/app-nav/components/NavWorkLink.vue v-slash-breaks="title" in span.nav-row-title',
-    'the session glyph marks a session without a task. The other branch draws a task through v-work-item-title',
   ],
   [
     'widgets/work-item-inspector/components/InspectorActivity.vue {{ title(entry) }} in span.entry-title',

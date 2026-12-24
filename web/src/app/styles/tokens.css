@@ -670,6 +670,9 @@
      line under the step away from it. 28px still clears the 24px AA target. */
   --size-control-inline: 28px;
 
+  /* The one action a card on the home page is for: taller than a control in a row of others. */
+  --size-card-action: 46px;
+
   /* How tall a label's face is drawn on every surface, whatever the height of its line of text:
      13px words in it keep about the same room over their capitals and under their foot as at
      their ends. */

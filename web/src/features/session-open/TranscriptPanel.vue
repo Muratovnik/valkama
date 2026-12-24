@@ -63,7 +63,7 @@ const family = computed(() => {
   return client ? sessionFamilyOf(client) : undefined
 })
 const main = useTemplateRef('main')
-const pane = useTemplateRef('pane')
+const pane = useTemplateRef<InstanceType<typeof AgentsPane>>('pane')
 const agentsButton = useTemplateRef<HTMLElement>('agentsButton')
 const jumps = computed(() => (props.active ? (main.value?.jumps ?? []) : []))
 /** A page keeps the conversation it was opened on, so another one is another page. */
@@ -95,7 +95,7 @@ async function toggleAgents() {
   trigger = null
   agentsOpen.value = true
   await nextTick()
-  moveFocus(pane.value?.$el.querySelector<HTMLElement>('[data-agents-list]'))
+  pane.value?.focusList()
 }
 async function openAgent(target: TranscriptTarget, from: HTMLElement) {
   trigger = from

@@ -219,16 +219,8 @@ export const DETAIL_TOOLTIPS = new Map([
     'what the dot of an entry stands for, on one that bears it; while its own words are cut, they come first, whole',
   ],
   [
-    'widgets/app-nav/components/NavWorkFold.vue <button> v-tooltip.detail="hint"',
-    'what ties these tasks to a session, or the counts by reason for a long wait',
-  ],
-  [
-    'widgets/app-nav/components/NavWorkRow.vue <span> v-tooltip.detail="stateHint"',
-    'on the lead, the state’s mark in the link: the state with how long on a one-line row, which the row does not draw, and a session’s folder its one line leaves out; a two-line row draws both, so it has none, and a cut title has its own hint',
-  ],
-  [
-    `widgets/app-nav/components/NavWorkTree.vue <span> v-tooltip.detail="{ text: t('liveWork.noProject'), words: entry.label }"`,
-    'why the space’s name is no link: no project holds it; while its own words are cut, they come first, whole',
+    'widgets/app-nav/components/NavConversationRow.vue <a> v-tooltip.detail="tasksHint"',
+    'the title of each task the conversation holds, behind the number of the first',
   ],
   [
     'widgets/document-viewer/components/DocumentViewer.vue <button> v-tooltip.detail="{ text: copyHint, words: path }"',

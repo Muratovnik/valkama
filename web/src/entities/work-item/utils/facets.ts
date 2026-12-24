@@ -56,7 +56,7 @@ export type FacetId =
  * nothing else. A fact the subject does not carry prints nothing rather than a
  * default it would be mistaken for.
  */
-export type FacetSubject = Pick<WorkItemBrief, 'kind' | 'priority'> &
+export type FacetSubject = Pick<WorkItemBrief, 'kind'> &
   StateSubject &
   Partial<
     Pick<
@@ -68,6 +68,7 @@ export type FacetSubject = Pick<WorkItemBrief, 'kind' | 'priority'> &
       | 'last_claim_ref'
       | 'left_with_summary'
       | 'parent_id'
+      | 'priority'
       | 'workable'
       | 'withheld'
     >
@@ -398,7 +399,7 @@ function steps(item: FacetSubject) {
 /** The value one facet has on one item, or null when the item has none. */
 function valueOf(facet: FacetId, item: FacetSubject, context: FacetContext): string | null {
   if (facet === 'kind') return item.kind
-  if (facet === 'priority') return item.priority
+  if (facet === 'priority') return item.priority ?? null
   if (facet === 'state') return standingOf(item)
   if (facet === 'readiness') return readinessOf(item, context)
   if (facet === 'outcome') return isSummarized(item) ? 'summarized' : null
@@ -570,7 +571,7 @@ export function facetMarks(
   if (!rule || rule.form === 'action' || !printsFacet(facet, surface, item, context)) return []
   const { form } = rule
   if (facet === 'kind') return [kindMark(item.kind, rule)]
-  if (facet === 'priority') return [priorityMark(item.priority, rule)]
+  if (facet === 'priority') return item.priority ? [priorityMark(item.priority, rule)] : []
   if (facet === 'state') return [stateMark(item, form)]
   if (facet === 'labels') return labelMarks(item, rule, context)
   if (facet === 'holder') return [holderMark(item, rule, context)]

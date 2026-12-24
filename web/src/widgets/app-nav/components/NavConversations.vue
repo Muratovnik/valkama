@@ -1,0 +1,203 @@
+<script setup lang="ts">
+/**
+ * The conversations of every space, in one list (`conversations`): the first ten, every one that
+ * asks a person and the one on show, and the rest behind «More». A search looks through all.
+ *
+ * A name is the client's own title for the conversation, which one read brings for the whole
+ * list; the list is drawn once the names are known, or after half a second without them, so it
+ * does not appear under one name and change to another.
+ *
+ * Opening a conversation marks its last answer as read, and so does having it on show while it
+ * answers; until then a finished one keeps its sign.
+ */
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+import { useDocumentVisibility } from '@vueuse/core'
+
+import NavConversationRow from '@/widgets/app-nav/components/NavConversationRow.vue'
+import NavMore from '@/widgets/app-nav/components/NavMore.vue'
+import NavSection from '@/widgets/app-nav/components/NavSection.vue'
+import type { NavShown, NavTarget } from '@/widgets/app-nav/composables/useNavSpaces.ts'
+import { useSeenTurns } from '@/widgets/app-nav/composables/useSeenTurns.ts'
+import { conversations, holdsWords } from '@/widgets/app-nav/utils/conversations.ts'
+import type { Conversation } from '@/widgets/app-nav/utils/conversations.ts'
+
+import { useOpenPanel } from '@/features/session-open/openPress.ts'
+
+import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
+import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
+import { knownSession, useSessionNames } from '@/shared/lib/sessionNames.ts'
+import { termOf } from '@/shared/lib/textFold.ts'
+import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
+import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+
+const props = defineProps<{
+  activeSession: string | null
+  shown: NavShown | null
+  target: NavTarget
+  order?: { keys?: string; shortcut: (event: KeyboardEvent) => void }
+  touch?: boolean
+}>()
+const emit = defineEmits<{
+  'go': [route: PlatformRoute]
+  'open-session': [target: TranscriptTarget, title: string, space: string]
+}>()
+const expanded = defineModel<boolean>('expanded', { default: true })
+/** As many as a reader takes in at a glance, and more than are usually at work at once. */
+const FIRST = 10
+const { t } = useI18n()
+const store = useLiveWorkStore()
+const { nameOf } = useSessionNames()
+const words = ref('')
+const query = computed(() => termOf(words.value))
+const all = ref(false)
+
+const rows = computed(() => conversations(store.spaces, store.elsewhere, store.frame?.turns))
+const unnamed = (row: Conversation) =>
+  row.session !== null && !row.title && knownSession(row.session) === undefined
+const first = computed(() => rows.value.slice(0, FIRST))
+const wait = useLoadingPresence(
+  () => (store.frame === null && !store.stale) || first.value.some((row) => unnamed(row)),
+)
+/** The names came once: a conversation that joins later is drawn at once, by what is known. */
+const named = ref(false)
+watch(
+  () => store.frame !== null && !first.value.some((row) => unnamed(row)),
+  (now) => {
+    if (now) named.value = true
+  },
+  { immediate: true },
+)
+const waits = computed(() => store.frame === null && !store.stale)
+const drawn = computed(() => !waits.value && (named.value || wait.shown.value))
+
+/** A session's own title, the one its client shows; else its task, where it ran, or that it is one. */
+const nameRow = (row: Conversation) =>
+  row.title ||
+  (row.session ? nameOf(row.session) : '') ||
+  row.tasks[0]?.title ||
+  row.folder ||
+  t('liveWork.unnamed')
+
+const isCurrent = ({ session, tasks }: Conversation) =>
+  session === null
+    ? !props.activeSession && props.shown?.reference === tasks[0]?.reference
+    : session === props.activeSession
+
+const { isSeen, see } = useSeenTurns()
+const isRead = ({ session, since }: Conversation) =>
+  session !== null && since !== null && isSeen(session, since)
+
+const found = computed(() =>
+  rows.value
+    .map((row) => ({ row, name: nameRow(row), current: isCurrent(row), seen: isRead(row) }))
+    .filter(({ row, name }) => holdsWords(row, name, query.value)),
+)
+const listed = computed(() =>
+  query.value || all.value
+    ? found.value
+    : found.value.filter(
+        ({ current, row }, index) => index < FIRST || current || row.state === 'asks',
+      ),
+)
+const hidden = computed(() => found.value.length - listed.value.length)
+const moreShown = computed(
+  () => !query.value && found.value.length > FIRST && (all.value || hidden.value > 0),
+)
+const caption = computed(() => {
+  if (waits.value) return wait.shown.value ? t('platform.states.loading') : ''
+  if (!drawn.value || listed.value.length) return ''
+  return t(query.value ? 'liveWork.noMatches' : 'liveWork.empty')
+})
+
+const visibility = useDocumentVisibility()
+/** What the conversation on show answered last, while the page is in sight. */
+const answered = computed(() => {
+  const row = rows.value.find((one) => one.session && one.session === props.activeSession)
+  return row?.state === 'turnComplete' && visibility.value === 'visible' ? row : undefined
+})
+watch(
+  answered,
+  (row) => {
+    if (row?.session && row.since) see(row.session, row.since)
+  },
+  { immediate: true },
+)
+
+function read({ client, session, since, spaceKey, state }: Conversation, name: string) {
+  if (session === null) return
+  if (state === 'turnComplete' && since) see(session, since)
+  emit('open-session', { session_id: session, ...(client ? { client } : {}) }, name, spaceKey)
+}
+
+/**
+ * The panel that opens a session gives focus back to the row's menu; a refresh can have taken
+ * the row away meanwhile, and focus then comes to the section's name instead of the page.
+ */
+const section = useTemplateRef<InstanceType<typeof NavSection>>('section')
+const openPanel = useOpenPanel()
+let mine = false
+watch(openPanel, async (now) => {
+  if (now) mine = section.value?.$el.contains(document.activeElement) ?? false
+  else if (mine) {
+    mine = false
+    await nextTick()
+    if (focusOnNothing()) section.value?.focusHeading()
+  }
+})
+</script>
+
+<template>
+  <NavSection
+    ref="section"
+    v-model:expanded="expanded"
+    v-model:words="words"
+    :label="t('liveWork.chats')"
+    :search="t('liveWork.searchSessions')"
+    :order="order"
+    :headless="touch"
+    :touch="touch"
+    data-nav-conversations
+  >
+    <template #order><slot name="order" /></template>
+    <template v-if="drawn">
+      <NavConversationRow
+        v-for="{ row, name, current, seen } in listed"
+        :key="row.key"
+        :row="row"
+        :name="name"
+        :current="current"
+        :seen="seen"
+        :target="target"
+        :touch="touch"
+        @go="emit('go', $event)"
+        @read="read(row, name)"
+      />
+      <NavMore
+        v-if="moreShown"
+        v-model="all"
+        :hidden="hidden"
+      />
+    </template>
+    <p
+      v-if="caption"
+      class="conversations-caption"
+      role="status"
+    >
+      {{ caption }}
+    </p>
+  </NavSection>
+</template>
+
+<style scoped>
+.conversations-caption {
+  min-height: var(--size-control-height);
+  padding: 0;
+  padding-inline: var(--space-nav-lead) var(--space-1);
+  margin: 0;
+  color: var(--color-navigation-text-muted);
+  font: var(--font-detail);
+}
+</style>

@@ -14,7 +14,7 @@
  * reads none as no condition.
  *
  * Some numbers open nothing, and say why (`reason`): every space has no board of its own, the
- * portfolio standing there instead (`global`). «Waiting for me» counts questions rather than
+ * home standing there instead (`global`). «Waiting for me» counts questions rather than
  * cards, two questions on one card being two, so it opens the questions section in either scope.
  * «Commits on no card» shows their list on the page itself (`commits`).
  */

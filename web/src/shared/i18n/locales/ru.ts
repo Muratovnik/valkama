@@ -24,6 +24,7 @@ import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { graphEdgeLabelMessages } from '@/shared/i18n/graphEdgeLabelMessages.ts'
 import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
 import { graphZoomMessages } from '@/shared/i18n/graphZoomMessages.ts'
+import { homeMessages } from '@/shared/i18n/homeMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
 import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
@@ -152,6 +153,7 @@ export const ru = {
   ...connectionMessages.ru,
   workspace: liveWorkMessages.ru.workspace,
   liveWork: liveWorkMessages.ru.liveWork,
+  home: homeMessages.ru.home,
   reviewLines: workItemFactMessages.ru.reviewLines,
   commits: workItemFactMessages.ru.commits,
   mcpActivity: mcpActivityMessages.ru,
@@ -184,7 +186,7 @@ export const ru = {
     dismiss: 'Закрыть уведомление',
   },
   navigation: {
-    home: 'К разделу «Пространства»',
+    home: 'На главную',
     diagnosticsNew: 'Новых замечаний в диагностике: {count}',
     resize: 'Ширина навигации',
   },

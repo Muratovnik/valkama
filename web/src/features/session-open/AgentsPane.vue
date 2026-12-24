@@ -80,7 +80,10 @@ async function back() {
   else focusShown()
 }
 
-defineExpose({ open })
+/** Puts the reader on the list of the agents, where the pane opens. */
+const focusList = () => moveFocus(pane.value?.querySelector<HTMLElement>('[data-agents-list]'))
+
+defineExpose({ focusList, open })
 </script>
 
 <template>

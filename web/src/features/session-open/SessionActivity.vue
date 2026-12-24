@@ -2,7 +2,7 @@
 /**
  * A session's own turn, on its card and in the conversation. The latter can narrow the
  * action to a fresh tool category. The words never contain tool names or arguments.
- * A request for the person also says how long ago the client reported it, in the live queue's
+ * A request for the person also says how long ago the client reported it, in the panel's
  * words. data-session-activity names the state whose sign and words stand together.
  */
 import { computed } from 'vue'
@@ -25,7 +25,7 @@ const { t } = useI18n()
 const now = useMinuteClock()
 const reason = computed(() => (props.turn.state === 'waiting' ? props.turn.wait_reason : undefined))
 const sign = computed(() => liveSign(props.turn.state, Boolean(reason.value)))
-/** Since the client's notice; nothing under a minute, as in the live queue. */
+/** Since the client's notice; nothing under a minute, as in the panel. */
 const asked = computed(() => {
   const elapsed = reason.value ? now.value - Date.parse(props.turn.since) : 0
   return elapsed >= MINUTE ? spanWords(elapsed, spanWordsOf(t), 1) : ''

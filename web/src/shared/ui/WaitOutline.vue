@@ -1,5 +1,9 @@
 <script setup lang="ts">
-defineProps<{ layout: 'card' | 'diagnostics' }>()
+import { computed } from 'vue'
+
+/** `list` is rows alone: a list keeps its heading, so its wait has none of its own. */
+const props = defineProps<{ layout: 'card' | 'diagnostics' | 'list' }>()
+const groups = computed(() => (props.layout === 'list' ? 5 : 3))
 </script>
 
 <template>
@@ -9,15 +13,17 @@ defineProps<{ layout: 'card' | 'diagnostics' }>()
     :data-outline="layout"
   >
     <span
+      v-if="layout !== 'list'"
       class="outline-title"
       data-part="wait-line"
     />
     <span
+      v-if="layout !== 'list'"
       class="outline-summary"
       data-part="wait-line"
     />
     <div
-      v-for="group in 3"
+      v-for="group in groups"
       :key="group"
       class="outline-group"
     >
@@ -91,6 +97,17 @@ defineProps<{ layout: 'card' | 'diagnostics' }>()
   .outline-value {
     justify-self: end;
     width: 60%;
+  }
+}
+
+/* A row names itself first and says the rest under that, in a shorter and quieter line. */
+.wait-outline[data-outline='list'] {
+  .outline-label {
+    width: 72%;
+  }
+
+  .outline-value {
+    width: 34%;
   }
 }
 

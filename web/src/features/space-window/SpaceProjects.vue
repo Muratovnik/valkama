@@ -76,7 +76,8 @@ const rows = computed(() =>
   byName(draft.value.projects, locale.value).map((project) => ({
     ...project,
     path: pathParts(project.root),
-    saved: saved.value.has(project.project_id),
+    /** Joined since the space was read; in a new space every project would say so. */
+    fresh: props.savedIds !== undefined && !saved.value.has(project.project_id),
   })),
 )
 
@@ -349,7 +350,7 @@ const headLeast = (project: string) => {
             >{{ t('spaceWindow.default') }}</span
           >
           <span
-            v-if="!project.saved"
+            v-if="project.fresh"
             class="project-mark"
             data-part="fresh"
             >{{ t('spaceWindow.fresh') }}</span
@@ -473,14 +474,14 @@ const headLeast = (project: string) => {
   min-width: 0;
 }
 
-/* Each part stands on the row's first line, the middle of a control's height, however many
+/* The name and its folder are one text. Each part beside them stands on the row's first line, the middle of a control's height, however many
    lines a long name wraps to: centred on the whole row, the radio stood between a wrapped
    name's lines. Words are set down by half of what their line leaves of that height. */
 .project-row {
   display: grid;
   grid-template-areas:
     'radio name marks remove'
-    '. root root .';
+    'radio root marks remove';
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   align-items: start;
@@ -496,7 +497,7 @@ const headLeast = (project: string) => {
 
 .project-name {
   grid-area: name;
-  padding-block: calc(var(--size-control-height) / 2 - 0.5lh);
+  padding-block-start: calc(var(--size-control-height) / 2 - 0.5lh);
   font-weight: 600;
   overflow-wrap: anywhere;
 }

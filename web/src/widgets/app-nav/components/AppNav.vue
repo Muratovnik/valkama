@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /**
- * The navigation rail: the brand, the destinations, and whether the app is live.
+ * The left panel: the brand, the destinations, the spaces and the conversations of all of them,
+ * and whether the app is live.
  *
- * A pair keeps its two panes when the rail can move above them. Beside a pair the folded rail's
- * spaces button opens the spaces in a menu at the rail when the open rail would not fit, so
- * asking for them never moves the panes. The rail and the menu each declare a
- * `nav` container so their entries can respond to the width actually available.
+ * A pair keeps its two panes when the panel can move above them. Folded to a strip it holds a
+ * button for the conversations and a menu of the spaces, each opening beside it, so asking for
+ * either never moves the panes. It declares a `nav` container so its entries can respond to the
+ * width actually available.
  *
  * Its width is the reader's: its right edge is a window splitter, dragged or stepped
  * with the arrow keys between the narrowest and the widest the window leaves it, and
@@ -18,16 +19,17 @@ import { useI18n } from 'vue-i18n'
 import NavConnectionButton, {
   connectionTroubled,
 } from '@/widgets/app-nav/components/NavConnectionButton.vue'
-import NavListHeading from '@/widgets/app-nav/components/NavListHeading.vue'
+import NavConversations from '@/widgets/app-nav/components/NavConversations.vue'
+import NavConversationsButton from '@/widgets/app-nav/components/NavConversationsButton.vue'
 import NavModuleList from '@/widgets/app-nav/components/NavModuleList.vue'
 import NavSpaces from '@/widgets/app-nav/components/NavSpaces.vue'
 import NavWorkActions from '@/widgets/app-nav/components/NavWorkActions.vue'
-import NavWorkGroup from '@/widgets/app-nav/components/NavWorkGroup.vue'
 import { useDiagnosticsSignal } from '@/widgets/app-nav/composables/useDiagnosticsSignal.ts'
 import { useNavOpen } from '@/widgets/app-nav/composables/useNavOpen.ts'
+import type { NavFold } from '@/widgets/app-nav/composables/useNavOpen.ts'
 import { useNavOrder } from '@/widgets/app-nav/composables/useNavOrder.ts'
-import { useSpaceGroups } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
-import type { NavShown, NavTarget } from '@/widgets/app-nav/composables/useSpaceGroups.ts'
+import { useNavSpaces } from '@/widgets/app-nav/composables/useNavSpaces.ts'
+import type { NavShown, NavTarget } from '@/widgets/app-nav/composables/useNavSpaces.ts'
 
 import type { PendingCount } from '@/features/input-requests/composables/useInputRequests.ts'
 import { REQUESTS_MODULE } from '@/features/input-requests/utils/requestsAddress.ts'
@@ -52,7 +54,6 @@ import {
   NAV_WORKSPACE_ROOM,
   WORKSPACE_PAIR_WIDTH,
 } from '@/shared/lib/shellLayout.ts'
-import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import BrandMark from '@/shared/ui/BrandMark.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import OrderGrip from '@/shared/ui/OrderGrip.vue'
@@ -76,9 +77,9 @@ const props = withDefaults(
     badges?: Partial<Record<ModuleId, number>>
     connection?: 'connecting' | 'live' | 'reconnecting'
     currentSpace?: PlanningSpaceRef | null
-    /** The space and card on show, for the list of work going on now. */
+    /** The space and card on show, which their rows mark. */
     liveShown?: NavShown | null
-    /** Where a row of that list leads; without it the list is not drawn. */
+    /** Where a space or a task leads; without it neither section is drawn. */
     liveTarget?: NavTarget | null
     paired?: boolean
     pendingRequestCount?: PendingCount | null
@@ -122,12 +123,6 @@ const destinations = computed(() =>
   ),
 )
 const onRequests = computed(() => props.active === REQUESTS_MODULE)
-const planningIcon = computed(
-  () =>
-    destinations.value.find((module) => module.module_id === 'planning')?.icon_key ??
-    'layout-dashboard',
-)
-
 const systemModules = computed(() =>
   props.modules.filter((module) => module.navigation_group === 'system'),
 )
@@ -142,33 +137,11 @@ function openSession(target: TranscriptTarget, title: string, space: string) {
   menuOpen.value = false
   emit('open-session', target, title, space)
 }
-const liveListId = `nav-live-${useId()}`
-const liveFoldId = `${liveListId}-fold`
-const liveExpanded = computed(() => navOpen.isOpen('work'))
-const overview = computed(() => props.active === 'planning' && !props.currentSpace)
-const queueAction = computed(() =>
-  t(liveExpanded.value ? 'liveWork.hideQueue' : 'liveWork.showQueue'),
+/** The home is on show: a space's board is the space's own row. */
+const homeShown = computed(() => props.active === 'planning' && !props.currentSpace)
+const shownModule = computed(() =>
+  props.active === 'planning' && !homeShown.value ? null : props.active,
 )
-const liveStore = useLiveWorkStore()
-const liveControls = computed(() => (liveStore.frame === null ? undefined : liveListId))
-const liveLabel = computed(() => (liveStore.stale ? t('liveWork.stale') : t('liveWork.queue')))
-const liveCount = computed(() => (liveStore.stale ? 0 : liveStore.count))
-const liveName = computed(() =>
-  liveStore.stale || !liveStore.frame
-    ? liveLabel.value
-    : t('liveWork.open', { count: liveStore.count }),
-)
-/** A row of the list, or its space's name, is the page on show. */
-const liveWithin = computed(() => {
-  const shown = props.liveShown
-  const space = shown ? liveStore.spaces.find((each) => each.key === shown.key) : undefined
-  return Boolean(
-    shown &&
-    space &&
-    (shown.reference === null || space.rows.some((row) => row.reference === shown.reference)),
-  )
-})
-const toggleLive = () => navOpen.set('work', !liveExpanded.value)
 
 const railId = `nav-rail-${useId()}`
 const menuId = `${railId}-menu`
@@ -226,73 +199,52 @@ const folded = computed(() => !across.value && collapsed.value)
 const widthIcon = computed(() => (folded.value ? 'chevron-right' : 'chevron-left'))
 const minimum = computed(() => (folded.value ? NAV_ICON_WIDTH : drawerMinimum.value))
 const toggleName = computed(() => t(folded.value ? 'workspace.expandNav' : 'workspace.foldNav'))
-/**
- * The folded rail fits beside the two panes and the open one would not: opening it would move
- * navigation to the top and the panes with it, for good. The spaces open in a menu at the
- * folded rail instead, and the rail, its stored width and the panes stay as they are.
- */
-const spacesInMenu = computed(() => folded.value && props.paired && !besidePair(openWidth.value))
-const spacesBox = useTemplateRef<HTMLElement>('spaces-box')
-const spacesOpen = ref(false)
 const { arrange, announcement } = useNavOrder()
-const DEFAULT_SECTIONS = ['work', 'spaces'] as const
+const DEFAULT_SECTIONS = ['spaces', 'chats'] as const
+/** The two sections, in the reader's own order while the panel has room for both. */
 const sections = computed(() => {
   const order = arrange('sections', DEFAULT_SECTIONS, (key) => key)
-  const expanded = !folded.value && !across.value
-  return (expanded ? order.rows : DEFAULT_SECTIONS).map((key, index) => {
-    const label = t(key === 'work' ? 'liveWork.queue' : 'liveWork.chats')
-    const controls = expanded ? order.controls(index, label) : undefined
+  return (across.value ? DEFAULT_SECTIONS : order.rows).map((key, index) => {
+    const controls = across.value ? undefined : order.controls(index, t(`liveWork.${key}`))
     return {
       key,
       controls,
-      shortcut: controls?.shortcut,
-      moveLabel: t('liveWork.move', { name: label }),
+      expanded: navOpen.isOpen(key),
+      moveLabel: t('liveWork.move', { name: t(`liveWork.${key}`) }),
     }
   })
 })
-const spaceGroups = useSpaceGroups({
+const setOpen = (key: NavFold, open: boolean) => navOpen.set(key, open)
+const allSpaces = computed({
+  get: () => navOpen.isOpen('allSpaces'),
+  set: (open) => setOpen('allSpaces', open),
+})
+const spaces = useNavSpaces({
   currentSpace: () => props.currentSpace,
   shown: () => props.liveShown,
   target: () => props.liveTarget,
 })
-/** Each space with a board, in the order the spaces list shows them; choosing one opens it. */
+/** The spaces of the folded rail, in the order the open one lists them. */
 const spaceEntries = computed<MenuEntry[]>(() =>
-  spacesInMenu.value
-    ? arrange('spaces', spaceGroups.value, (group) => group.id).rows.flatMap(
-        ({ id, label, route }) =>
-          route ? [{ key: id, kind: 'action' as const, label, select: () => go(route) }] : [],
-      )
-    : [],
+  arrange('spaces', spaces.value, (space) => space.id).rows.map(({ id, label, route }) => ({
+    key: id,
+    kind: 'action',
+    label,
+    select: () => go(route),
+  })),
 )
-const spacesToggle = useTemplateRef<{ focusHeading: () => void }[]>('spaces')
-/** With room for the open rail, it opens, and focus goes to the spaces' heading in it. */
-async function showSpaces() {
-  toggleCollapsed()
-  navOpen.set('spaces', true)
-  await nextTick()
-  spacesToggle.value?.[0]?.focusHeading()
-}
 const navPlacement = computed(() => (across.value ? 'top' : 'side'))
 const commandLayout = computed(() => (across.value ? 'menu' : 'rail'))
 const homeLabel = computed(() => (across.value || folded.value ? t('navigation.home') : undefined))
-// The spaces menu lives outside the rail. Capture its focus before closing it
-// because resizing can replace both the menu and the rail in the same render.
-watch([across, spacesInMenu], async ([top, menu], [wasTop]) => {
+// The strip, the open panel and the top bar are different controls: focus that was in one that
+// went comes to the page's own entry in the one that took its place.
+watch(across, async (top) => {
   const active = document.activeElement
-  const inSpaces = spacesOpen.value || spacesBox.value?.contains(active)
-  const moved = top !== wasTop
-  const within = inSpaces || (moved && (menuOpen.value || rail.value?.contains(active)))
-  spacesOpen.value = false
+  const within = menuOpen.value || rail.value?.contains(active)
   if (!top) menuOpen.value = false
   if (!within) return
   await nextTick()
-  if (moved) {
-    if (focusOnNothing()) settle()
-    return
-  }
-  if (!folded.value || (document.activeElement !== active && !focusOnNothing())) return
-  const selector = menu ? 'button[aria-haspopup]' : 'button:not([aria-haspopup])'
-  placeFocus(spacesBox.value?.querySelector<HTMLElement>(selector))
+  if (focusOnNothing()) settle()
 })
 
 // A custom property lets the top bar override the rail's width. The rail and the workspace
@@ -391,16 +343,14 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
         @refresh="emit('refresh')"
         @settled="settle"
       />
-      <NavWorkGroup
+      <NavConversationsButton
         v-if="across && liveTarget"
-        :beside-warning="troubled"
-        :fold-id="liveFoldId"
-        :list-id="liveListId"
-        :open="navOpen"
+        :active-session="activeSession"
         :shown="liveShown"
         :target="liveTarget"
-        compact
+        words
         @go="go"
+        @open-session="openSession"
       />
       <NavWorkActions
         v-if="across"
@@ -477,142 +427,110 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
           />
           <NavModuleList
             :class="{ 'nav-awaiting': !destinations.length }"
-            :active="active"
+            :active="shownModule"
             :badges="badges"
             :compact="!across"
             :folded="folded"
             :modules="destinations"
-            :within="liveWithin"
             reorderable
             @navigate="forwardNavigate"
             @prefetch="forwardPrefetch"
           />
-          <section
-            v-if="liveTarget"
-            class="nav-live-group"
-            :aria-label="t('liveWork.queue')"
+          <div
+            v-if="liveTarget && folded"
+            class="nav-strip"
           >
-            <template
-              v-for="section in sections"
-              :key="section.key"
+            <VMenu
+              v-if="spaceEntries.length"
+              align="start"
+              side="right"
+              :entries="spaceEntries"
+              :label="t('liveWork.spaces')"
             >
-              <NavWorkGroup
-                v-if="section.key === 'work' && !across"
-                class="nav-live"
-                :class="{ 'nav-live-folded': !liveExpanded }"
-                :data-order-scope="section.controls?.drag?.bucket"
-                :data-order-index="section.controls?.drag?.index"
-                :fold-id="liveFoldId"
-                :list-id="liveListId"
-                :open="navOpen"
-                :shown="liveShown"
-                :target="liveTarget"
-                @go="go"
-              >
-                <template #heading>
-                  <NavListHeading
-                    :id="liveFoldId"
-                    class="nav-entry-fold"
-                    icon="live-work"
-                    :label="liveLabel"
-                    :name="liveName"
-                    :action="queueAction"
-                    :count="liveCount"
-                    :expanded="liveExpanded"
-                    :controls="liveControls"
-                    :aria-keyshortcuts="section.controls?.keys"
-                    @keydown="section.shortcut"
-                    @click="toggleLive"
+              <template #trigger>
+                <VButton
+                  v-tooltip.name="t('liveWork.spaces')"
+                  class="nav-strip-button"
+                  variant="ghost"
+                  size="compact"
+                  :aria-label="t('liveWork.spaces')"
+                  icon
+                >
+                  <VIcon
+                    name="layout-dashboard"
+                    :size="20"
                   />
-                </template>
-                <template #order>
-                  <OrderGrip
-                    v-if="section.controls"
-                    size="inline"
-                    :drag="section.controls.drag"
-                    :label="section.moveLabel"
-                    :entries="section.controls.actions"
-                  />
-                </template>
-              </NavWorkGroup>
+                </VButton>
+              </template>
+            </VMenu>
+            <NavConversationsButton
+              :active-session="activeSession"
+              :shown="liveShown"
+              :target="liveTarget"
+              @go="go"
+              @open-session="openSession"
+            />
+          </div>
+          <template v-else-if="liveTarget">
+            <template
+              v-for="{ key, controls, expanded, moveLabel } in sections"
+              :key="key"
+            >
               <NavSpaces
-                v-else-if="section.key === 'spaces'"
-                v-show="!folded"
-                ref="spaces"
-                :data-order-scope="section.controls?.drag?.bucket"
-                :data-order-index="section.controls?.drag?.index"
-                :overview="overview"
-                :section-order="section.controls"
-                :active-session="activeSession"
+                v-if="key === 'spaces'"
+                v-model:all="allSpaces"
+                :conversing="Boolean(activeSession)"
                 :current-space="currentSpace"
-                :open="navOpen"
+                :data-order-scope="controls?.drag?.bucket"
+                :data-order-index="controls?.drag?.index"
+                :expanded="expanded"
+                :order="controls"
                 :shown="liveShown"
                 :target="liveTarget"
                 :touch="across"
                 @go="go"
-                @open-session="openSession"
+                @update:expanded="setOpen(key, $event)"
               >
-                <OrderGrip
-                  v-if="section.controls"
-                  size="inline"
-                  :drag="section.controls.drag"
-                  :label="section.moveLabel"
-                  :entries="section.controls.actions"
-                />
+                <template #order>
+                  <OrderGrip
+                    v-if="controls"
+                    size="inline"
+                    :drag="controls.drag"
+                    :label="moveLabel"
+                    :entries="controls.actions"
+                  />
+                </template>
               </NavSpaces>
+              <NavConversations
+                v-else-if="!across"
+                :active-session="activeSession"
+                :data-order-scope="controls?.drag?.bucket"
+                :data-order-index="controls?.drag?.index"
+                :expanded="expanded"
+                :order="controls"
+                :shown="liveShown"
+                :target="liveTarget"
+                @go="go"
+                @open-session="openSession"
+                @update:expanded="setOpen(key, $event)"
+              >
+                <template #order>
+                  <OrderGrip
+                    v-if="controls"
+                    size="inline"
+                    :drag="controls.drag"
+                    :label="moveLabel"
+                    :entries="controls.actions"
+                  />
+                </template>
+              </NavConversations>
             </template>
             <span
               class="visually-hidden"
               role="status"
               >{{ announcement }}</span
             >
-            <div
-              v-if="folded"
-              ref="spaces-box"
-              class="nav-show-spaces-box"
-            >
-              <VMenu
-                v-model:open="spacesOpen"
-                align="start"
-                side="right"
-                :keep-focus="!spacesInMenu"
-                :entries="spaceEntries"
-                :label="t('workspace.spacesMenu')"
-              >
-                <template #trigger>
-                  <VButton
-                    v-show="spacesInMenu"
-                    v-tooltip.name="t('workspace.spacesMenu')"
-                    class="nav-show-spaces"
-                    variant="ghost"
-                    size="compact"
-                    :aria-label="t('workspace.spacesMenu')"
-                    icon
-                  >
-                    <VIcon
-                      :name="planningIcon"
-                      :size="20"
-                    />
-                  </VButton>
-                </template>
-              </VMenu>
-              <VButton
-                v-show="!spacesInMenu"
-                v-tooltip.name="t('workspace.showSpaces')"
-                class="nav-show-spaces"
-                variant="ghost"
-                size="compact"
-                :aria-label="t('workspace.showSpaces')"
-                icon
-                @click="showSpaces"
-              >
-                <VIcon
-                  name="conversations"
-                  :size="20"
-                />
-              </VButton>
-            </div>
-          </section>
+          </template>
         </div>
 
         <!-- The foot: the connection's state while it is lost, and Settings under it at the
@@ -775,27 +693,23 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   min-height: 0;
 }
 
-/* In a short window the middle can scroll past the fixed brand and footer. It is the
-   containing block of what it positions, a visually hidden label among them, so its
-   scroll clips those too: placed against the rail, they ran past the window's floor and
-   scrolled the whole page. */
+/* The panel scrolls as one under its brand and over its foot. It is the containing block of what
+   it positions, a visually hidden label among them, so its scroll clips those too: placed
+   against the rail, they ran past the window's floor and scrolled the whole page. */
 .app-nav {
   position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-width: 0;
   min-height: 0;
   padding: var(--space-2) var(--space-3);
   overflow-y: auto;
+  overscroll-behavior: contain;
 
   & > * {
     flex: none;
-  }
-
-  & > .nav-live-group {
-    flex: 1 1 auto;
   }
 }
 
@@ -804,22 +718,14 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   min-height: calc(4 * var(--size-control-height));
 }
 
-.nav-live-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  min-height: calc(7 * var(--size-control-height));
+/* The folded rail's two ways in, on the strip's middle as its entries are. */
+.nav-strip {
+  display: grid;
+  justify-items: center;
 }
 
-/* The queue takes five parts of the height and the spaces four, since a session's row is as tall
-   as two spaces and more: at 900px that is four whole rows over eight whole spaces. */
-.nav-live {
-  flex: 5 1 0;
-  max-height: max-content;
-
-  &.nav-live-folded {
-    flex: none;
-  }
+.nav-strip-button {
+  color: var(--color-text-on-dark-muted);
 }
 
 /* Its entries start where the middle's do. A rule above it only while it says the
@@ -885,22 +791,6 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
     display: none;
   }
 
-  .nav-live-group,
-  .nav-live {
-    flex: none;
-    min-height: 0;
-  }
-
-  /* The spaces' one button, or the menu standing in for them beside a pair, at the strip's middle. */
-  .nav-show-spaces-box {
-    display: flex;
-    justify-content: center;
-  }
-
-  .nav-show-spaces {
-    color: var(--color-text-on-dark-muted);
-  }
-
   .nav-tools {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -943,7 +833,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   }
 
   /* The destinations already have a visible label. Give the room beside it
-     to the queue and the waiting-answer count. */
+     to the conversations and the waiting-answer count. */
   .nav-destinations-icon {
     display: none;
   }
@@ -960,10 +850,5 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 .app-nav-compact {
   gap: var(--space-3);
   padding-block: var(--space-2);
-
-  .nav-live-group {
-    flex: none;
-    min-height: 0;
-  }
 }
 </style>

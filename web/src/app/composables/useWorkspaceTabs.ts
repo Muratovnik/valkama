@@ -3,6 +3,7 @@ import type { Ref } from 'vue'
 
 import { tabOpening } from '@/app/composables/tabOpening.ts'
 import { useKeptTabs } from '@/app/composables/useKeptTabs.ts'
+import { useRecentlyOpened } from '@/app/composables/useRecentlyOpened.ts'
 import type { TranscriptLink } from '@/app/composables/useTranscriptLinks.ts'
 import { linkIdentity } from '@/app/composables/useTranscriptPanes.ts'
 import type { WorkspaceHistory } from '@/app/composables/useWorkspaceHistory.ts'
@@ -74,6 +75,7 @@ export function useWorkspaceTabs({
   const { active, activeGroup, compact, containing, groups, layout, visibleKeys } = workspace
   const find = (key: string) => entries.value.find((row) => row.key === key)
   const current = computed(() => find(active.value))
+  useRecentlyOpened(current)
   const addressedItem = computed(() => itemOf(route.value))
   const activeSession = computed(() => sessionOf(current.value))
   const selectedSpace = computed(() => {

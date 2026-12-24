@@ -128,9 +128,16 @@ export function useSpaceWindowForm(
     { immediate: true },
   )
 
-  // The server's key for a new space's name, while the reader has not typed one.
+  // The server's key for a new space's name, while the reader has not typed one. Every source is
+  // a getter: a shallow ref among them would run this on any change of the draft, a project too.
   watch(
-    [() => draft.value.name.trim(), () => draft.value.keyTyped, origin, phase, target],
+    [
+      () => draft.value.name.trim(),
+      () => draft.value.keyTyped,
+      () => origin.value,
+      () => phase.value,
+      () => target.value,
+    ],
     ([name, typed, edited, state, open], _previous, onCleanup) => {
       if (!open || edited !== null || typed || state !== 'ready') return
       // The previous name's key must not be submitted while this lookup is pending.

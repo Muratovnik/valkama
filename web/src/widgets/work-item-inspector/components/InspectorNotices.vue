@@ -65,11 +65,11 @@ const cancelling = computed(() => {
   const state = closing?.asking.value
   return item && state ? { item, state } : null
 })
-/** The question before a dividing write the «…» menu chose; the split's is a window. */
+/** The question before a dividing write the «…» menu chose; a split and a move in are windows. */
 const dividing = computed(() => {
   const item = closing?.host.item.value
   const action = closing?.dividing.value
-  return item && action && action !== 'split' ? { item, action } : null
+  return item && action && action !== 'split' && action !== 'move-in' ? { item, action } : null
 })
 /** Where a move out lands: the triage state the item stands in, or its workflow's first. */
 const triage = computed(() => {

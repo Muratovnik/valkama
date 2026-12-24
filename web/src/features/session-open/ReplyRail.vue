@@ -25,8 +25,9 @@ const card = computed(() => {
   const index = props.marks.findIndex(({ id }) => id === shown.value)
   return index < 0 ? null : { ...props.marks[index], at: `${(index / last.value) * 100}%` }
 })
+const lowest = computed(() => props.marks.map(({ lit }) => Boolean(lit)).lastIndexOf(true))
 const stop = computed(
-  () => card.value?.id ?? props.marks.findLast(({ lit }) => lit)?.id ?? props.marks[last.value]?.id,
+  () => card.value?.id ?? (props.marks[lowest.value] ?? props.marks[last.value])?.id,
 )
 const tabStop = ({ id }: ReplyMark) => (id === stop.value ? 0 : -1)
 const current = ({ lit }: ReplyMark) => lit || undefined

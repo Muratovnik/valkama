@@ -48,7 +48,7 @@ function ordered(rows: TranscriptBranch[], all: readonly TranscriptBranch[]): Li
 }
 
 const shelves = computed(() => {
-  const all = [...props.branches.values()].toSorted((a, b) => lastAt(b) - lastAt(a))
+  const all = [...props.branches.values()].sort((a, b) => lastAt(b) - lastAt(a))
   return [
     { key: 'running', rows: all.filter((row) => row.running) },
     { key: 'finished', rows: all.filter((row) => !row.running) },

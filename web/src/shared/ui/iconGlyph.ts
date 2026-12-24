@@ -62,6 +62,7 @@ import {
   Flag,
   GripVertical,
   Hand,
+  House,
   Info,
   Italic,
   Languages,
@@ -232,6 +233,7 @@ const ICONS: Record<string, Component> = {
   // The address of an item, to hand to someone; the editor's own link is `format-link`.
   'link': Link,
   'info': Info,
+  'home': House,
   'improvements': Wrench,
   'layout-dashboard': SquareKanban,
   'chart-bars': ChartBar,

@@ -243,7 +243,17 @@ function keepOnMove(event: PointerEvent) {
                 :name="entry.icon"
                 :size="16"
               />
-              <span class="menu-item-label">{{ entry.label }}</span>
+              <span
+                v-if="entry.oneLine"
+                v-tooltip.clipped="entry.label"
+                class="menu-item-label one-line"
+                >{{ entry.label }}</span
+              >
+              <span
+                v-else
+                class="menu-item-label"
+                >{{ entry.label }}</span
+              >
             </DropdownMenuItem>
             <DropdownMenuCheckboxItem
               v-else-if="entry.kind === 'toggle'"
@@ -360,7 +370,7 @@ function keepOnMove(event: PointerEvent) {
   gap: var(--space-2);
   align-items: center;
   min-height: var(--size-control-height);
-  padding: 0 var(--space-2);
+  padding: var(--space-2);
   font: var(--font-name);
   border-radius: var(--radius-status);
   outline: none;

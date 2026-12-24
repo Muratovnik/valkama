@@ -4,7 +4,7 @@ import { shellScopeMessages } from '@/shared/i18n/shellScopeMessages.ts'
 export const platformMessages = {
   en: {
     modules: {
-      planning: 'Spaces',
+      planning: 'Home',
       sessions: 'Sessions',
       analytics: 'Analytics',
       decisions: 'Agent decisions',
@@ -13,14 +13,6 @@ export const platformMessages = {
       skills: 'Skills',
       memory: 'Memory',
       settings: 'Settings',
-    },
-    navigation: {
-      groups: {
-        work: 'Work',
-        understand: 'Understand',
-        capabilities: 'Capabilities',
-        system: 'System',
-      },
     },
     scope: shellScopeMessages.en.scope,
     bindings: {
@@ -103,7 +95,7 @@ export const platformMessages = {
   },
   ru: {
     modules: {
-      planning: 'Пространства',
+      planning: 'Главная',
       sessions: 'Сессии',
       analytics: 'Аналитика',
       decisions: 'Решения агентов',
@@ -112,14 +104,6 @@ export const platformMessages = {
       skills: 'Навыки',
       memory: 'Память',
       settings: 'Настройки',
-    },
-    navigation: {
-      groups: {
-        work: 'Работа',
-        understand: 'Анализ',
-        capabilities: 'Возможности',
-        system: 'Система',
-      },
     },
     scope: shellScopeMessages.ru.scope,
     bindings: {
