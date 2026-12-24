@@ -13,8 +13,8 @@ export const workItemChainMessages = {
       },
       // A goal's or a stage's answer in its head: how much is left and what is in the way.
       answer: {
-        open: '{open} of {total} open',
-        closed: '{closed} of {total} closed',
+        open: '{open} of {total} task open | {open} of {total} tasks open',
+        closed: '{closed} of {total} task closed | {closed} of {total} tasks closed',
         start: '{count} ready to start',
         noneToStart: 'nothing to start',
         clear: 'nothing in the way',
@@ -44,7 +44,7 @@ export const workItemChainMessages = {
       contents: {
         loadFailed: 'The contents could not be read.',
         refreshFailed: 'The contents could not be refreshed; this is the last answer.',
-        byState: 'By state',
+        tasks: 'Tasks',
         byProject: 'By project',
         noProject: 'no project',
         table: 'Contents of {reference}',
@@ -113,8 +113,9 @@ export const workItemChainMessages = {
         unknown: 'Текущий исполнитель не подтверждён',
       },
       answer: {
-        open: 'Открыто {open} из {total}',
-        closed: 'Закрыто {closed} из {total}',
+        open: 'Открыто {open} из {total} задачи | Открыто {open} из {total} задач | Открыто {open} из {total} задач',
+        closed:
+          'Закрыто {closed} из {total} задачи | Закрыто {closed} из {total} задач | Закрыто {closed} из {total} задач',
         start: 'начать можно {count}',
         noneToStart: 'начать нечего',
         clear: 'ничего не мешает',
@@ -143,7 +144,7 @@ export const workItemChainMessages = {
       contents: {
         loadFailed: 'Не удалось прочитать состав.',
         refreshFailed: 'Не удалось обновить состав; показан последний ответ.',
-        byState: 'По состояниям',
+        tasks: 'Задачи',
         byProject: 'По проектам',
         noProject: 'без проекта',
         table: 'Состав {reference}',

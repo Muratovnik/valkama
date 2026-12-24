@@ -6,11 +6,10 @@
  * open down to their tasks; in scope `chain` what was found on the way stands in it as well, each
  * finding under the item it was found in (`chainPlaces`).
  *
- * The counts are the chain read's own: work in a state by its category, and the goals and stages
- * that derive a state of their own by what they derive, on a line of their own, since «In
- * progress» is said by both and one line would say it twice. Then its tasks by project where
- * there are several, a task of several projects in each, so that line adds up to no total.
- * Nothing is counted here.
+ * The counts are of the members the read lists (`chainCounts`): its tasks by their state, and the
+ * goals and stages on a line of their own, since «In progress» is said by both and one line would
+ * say it twice. Then its tasks by project where there are several, a task of several projects in
+ * each, so that line adds up to no total.
  *
  * Where work is left, a long run of finished work before it would bury it, so all but the last
  * few of that run wait behind one action over the rows.
@@ -22,6 +21,8 @@ import { useI18n } from 'vue-i18n'
 
 import ChainRows from '@/widgets/work-item-inspector/components/ChainRows.vue'
 import { chainOrder, chainPlaces } from '@/widgets/work-item-inspector/utils/chainOrder.ts'
+import { chainCounts } from '@/widgets/work-item-inspector/utils/chainSummary.ts'
+import type { StandingCounts } from '@/widgets/work-item-inspector/utils/chainSummary.ts'
 import type { MembersView } from '@/widgets/work-item-inspector/utils/inspectorReturn.ts'
 
 import { waitingOn } from '@/entities/work-item/utils/waiting.ts'
@@ -87,20 +88,17 @@ const label = computed(() =>
 )
 const foldsEarlier = computed(() => earlierShown.value || hiddenCount.value > 0)
 
-/** The categories the work stands in, in the model's order, each with how much stands there. */
-const byCategory = computed(() =>
-  STATE_CATEGORIES.flatMap((category) => {
-    const count = props.chain.by_category[category] ?? 0
-    return count ? [{ count, label: t(`workItem.category.${category}`), state: category }] : []
-  }),
-)
-/** What the goals and stages under it derive, in the order the work goes through them. */
-const byContainer = computed(() =>
-  CONTAINER_STATES.flatMap((state) => {
-    const count = props.chain.by_container_state[state] ?? 0
-    return count ? [{ count, label: t(`workItem.containerState.${state}`), state }] : []
-  }),
-)
+const counted = computed(() => chainCounts(props.chain.members))
+/** The states of `counts`, what goals and stages derive first, each in the model's order. */
+function standings(counts: StandingCounts) {
+  return [
+    ...CONTAINER_STATES.map((state) => ({ state, label: t(`workItem.containerState.${state}`) })),
+    ...STATE_CATEGORIES.map((state) => ({ state, label: t(`workItem.category.${state}`) })),
+  ].flatMap((standing) => {
+    const count = counts.get(standing.state)
+    return count ? [{ ...standing, count }] : []
+  })
+}
 /** The tasks by project, as the read orders them; a project the registry does not name by its id. */
 const byProject = computed(() =>
   props.chain.by_project.map((row) => ({
@@ -114,8 +112,16 @@ const byProject = computed(() =>
 )
 const countLines = computed(() =>
   [
-    { key: 'category', label: t('workItem.chain.contents.byState'), counts: byCategory.value },
-    { key: 'container', label: t('workItem.chain.group.containers'), counts: byContainer.value },
+    {
+      key: 'category',
+      label: t('workItem.chain.contents.tasks'),
+      counts: standings(counted.value.tasks),
+    },
+    {
+      key: 'container',
+      label: t('workItem.chain.group.containers'),
+      counts: standings(counted.value.containers),
+    },
   ].filter((line) => line.counts.length > 0),
 )
 

@@ -6,6 +6,8 @@
  * its input than through a mounted component.
  */
 
+import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
+
 import type { ChainMember } from '@/shared/api/planningChainApi.ts'
 import { CHAIN_GROUPS, chainGroup, groupStateNames } from '@/shared/api/planningChainGroups.ts'
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
@@ -41,6 +43,32 @@ export function groupMembers(members: readonly ChainMember[]): ChainGroups {
   for (const member of members) groups[chainGroup(member)].push(member)
   groups.done.sort(byClosing)
   return groups
+}
+
+/** How many members stand in a state, by the category or the derived state each shows. */
+export type StandingCounts = ReadonlyMap<string, number>
+
+/**
+ * A goal's progress is its tasks', as its row in Volumes, a lane's heading and a frame count it:
+ * a stage closed with them is no work of its own. Counted with them, the card said one more than
+ * Volumes of the same goal. The goals and stages stand apart, each by the state it derives, and
+ * by its own once it has one, finished or not yet accepted.
+ */
+export function chainCounts(members: readonly ChainMember[]) {
+  const tasks = new Map<string, number>()
+  const containers = new Map<string, number>()
+  let open = 0
+  let total = 0
+  for (const member of members) {
+    const isContainer = WORK_ITEM_TREE.isContainer(member)
+    const counts = isContainer ? containers : tasks
+    const stands = member.container_state ?? member.state?.category
+    if (stands) counts.set(stands, (counts.get(stands) ?? 0) + 1)
+    if (isContainer) continue
+    total += 1
+    if (member.open) open += 1
+  }
+  return { closed: total - open, containers, open, tasks, total } as const
 }
 
 /** What one group is called across a chain section, and whether that word is a state. */

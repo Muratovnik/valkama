@@ -124,14 +124,14 @@ function shownRows(found: VueWrapper) {
 const row = (found: VueWrapper, reference: string) => found.get(`tr[data-reference="${reference}"]`)
 
 describe('a goal’s contents', () => {
-  it('says how much of its work stands in each state, as the read counts it', () => {
+  it('says how much of its work stands in each state', () => {
     const found = mountContents()
     const counts = (line: string) =>
       found
         .get(`[data-counts="${line}"]`)
         .findAll('[data-count]')
         .map((count) => `${count.attributes('data-count')} ${count.text()}`)
-    expect(found.get('[data-counts="category"]').text()).toContain('By state')
+    expect(found.get('[data-counts="category"]').text()).toContain('Tasks')
     expect(counts('category')).toEqual(['active In progress2', 'completed Done2'])
     // The stages' own states stand apart, under their own words.
     expect(found.get('[data-counts="container"]').text()).toContain('Goals and stages')

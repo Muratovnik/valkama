@@ -135,7 +135,7 @@ describe('what a goal answers under its title', () => {
     )
     const wrapper = await open()
     expect(said(wrapper)).toEqual([
-      '5 of 6 open',
+      '5 of 6 tasks open',
       '2 ready to start',
       '3 tasks are waiting',
       'MAIN-1 is in the way, holding 2 tasks',
@@ -145,7 +145,7 @@ describe('what a goal answers under its title', () => {
     await wrapper.setProps({ refreshToken: 1 })
     await flushPromises()
     expect(said(wrapper)).toEqual([
-      '2 of 3 open',
+      '2 of 3 tasks open',
       '1 ready to start',
       'MAIN-3 is waiting',
       'MAIN-1 is in the way, holding 1 task',
@@ -191,18 +191,17 @@ describe('what a goal answers under its title', () => {
       container_state: 'awaiting_confirmation',
       withheld: ['goal_or_stage'],
     })
-    for (const waiting of [
-      task(1, { withheld: ['question'] }),
-      task(2, { state: STATES.deferred, withheld: ['not_ready'] }),
-      stage,
+    for (const { waiting, left } of [
+      { waiting: task(1, { withheld: ['question'] }), left: '2 of 2 tasks open' },
+      {
+        waiting: task(2, { state: STATES.deferred, withheld: ['not_ready'] }),
+        left: '2 of 2 tasks open',
+      },
+      { waiting: stage, left: '1 of 1 task open' },
     ]) {
       serve(answerWith([waiting, task(8)]))
       const wrapper = await open()
-      expect(said(wrapper)).toEqual([
-        '2 of 2 open',
-        '1 ready to start',
-        `${waiting.reference} is waiting`,
-      ])
+      expect(said(wrapper)).toEqual([left, '1 ready to start', `${waiting.reference} is waiting`])
       wrapper.unmount()
     }
   })
@@ -211,13 +210,32 @@ describe('what a goal answers under its title', () => {
     const held = task(2, { withheld: ['held'], claim_ref: 'codex', claim_state: 'live' })
     serve(answerWith([task(1), held, done(3)]))
     const clear = await open()
-    expect(said(clear)).toEqual(['2 of 3 open', '1 ready to start', 'nothing in the way'])
+    expect(said(clear)).toEqual(['2 of 3 tasks open', '1 ready to start', 'nothing in the way'])
     clear.unmount()
 
-    serve(answerWith([]))
-    const empty = await open()
-    expect(said(empty)).toEqual(['Nothing under it yet.'])
-    expect(line(empty).find('button').exists()).toBe(false)
+    // A stage with no task under it is no work left, as its goal's row in Volumes counts it.
+    const stage = task(4, { kind: 'stage', state: null, container_state: 'not_started' })
+    for (const members of [[], [stage]]) {
+      serve(answerWith(members))
+      const empty = await open()
+      expect(said(empty)).toEqual(['Nothing under it yet.'])
+      expect(line(empty).find('button').exists()).toBe(false)
+      empty.unmount()
+    }
+  })
+
+  it('counts the tasks alone, not a stage finished beside them', async () => {
+    serve(answerWith([task(1), done(2), { ...done(3), kind: 'stage' }]))
+    const wrapper = await open()
+    expect(said(wrapper)[0]).toBe('1 of 2 tasks open')
+    await showTab(wrapper, 'Relations')
+    const counts = (line: string) =>
+      wrapper
+        .get(`[data-counts="${line}"]`)
+        .findAll('[data-count]')
+        .map((count) => count.text())
+    expect(counts('category')).toEqual(['Ready1', 'Done1'])
+    expect(counts('container')).toEqual(['Done1'])
   })
 
   it.each([
@@ -239,7 +257,7 @@ describe('what a goal answers under its title', () => {
       ...over,
     }
     const closed = await open({ ...GOAL, container_state: 'awaiting_confirmation', confirmation })
-    expect(said(closed)).toEqual(['2 of 2 closed', words])
+    expect(said(closed)).toEqual(['2 of 2 tasks closed', words])
   })
 
   it('says no figure until the first answer, and says a failed read with a way to ask again', async () => {
@@ -258,13 +276,13 @@ describe('what a goal answers under its title', () => {
     await line(wrapper).get('button').trigger('click')
     await flushPromises()
     expect(standing(wrapper)).toBe('answered')
-    expect(said(wrapper)[0]).toBe('1 of 1 open')
+    expect(said(wrapper)[0]).toBe('1 of 1 task open')
     expect(line(wrapper).text()).not.toContain('could not be')
 
     // A failed refresh keeps the last answer and says it is the last.
     await wrapper.setProps({ refreshToken: 1 })
     await flushPromises()
-    expect(said(wrapper)[0]).toBe('1 of 1 open')
+    expect(said(wrapper)[0]).toBe('1 of 1 task open')
     expect(line(wrapper).text()).toContain('this is the last answer')
   })
 
@@ -275,7 +293,7 @@ describe('what a goal answers under its title', () => {
     await chooseScope(wrapper, 'With discoveries')
     const scope = () => wrapper.get('section.chain .chain-scope [aria-checked="true"]').text()
     expect(scope()).toBe('With discoveries')
-    expect(said(wrapper)[0]).toBe('1 of 2 open')
+    expect(said(wrapper)[0]).toBe('1 of 2 tasks open')
 
     await showTab(wrapper, 'Overview')
     await line(wrapper).get('[data-part="left"] button').trigger('click')

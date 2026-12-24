@@ -3202,10 +3202,12 @@ action are hidden. A failed refresh of the current scope keeps its last successf
 An item of an attached store
 has the tab only where it has children, and there it says that its chain is read in the
 primary store.
-«Состав» says first how much of the work under the root stands in each state, the chain
-read's counts in scope `tree` and none counted by the interface: tasks by their state's
-category, then, on a line of their own, the goals and stages under it by the state they
-derive, since «В работе» is said by both; then «По проектам», its tasks by the project each
+«Состав» says first how much of the work under the root stands in each state: «Задачи» by their
+state's category, then, on a line of their own, the goals and stages under it by the state they
+derive, or by their own once finished, since «В работе» is said by both. A goal's progress is its
+tasks' wherever it is counted: this line, the answer under the title, its row in Volumes, a lane
+and a frame of the graph. A closed stage counted among them makes the card say one more than
+Volumes. Then «По проектам», its tasks by the project each
 changes, the most first and «без проекта» last. A task of two projects counts in both, so
 that line adds up to more than the tasks; a project the registry does not name shows its
 id. One project says nothing the card does not, so that line needs two. Under the counts the work is the list's tree of
