@@ -19,7 +19,7 @@
     "status": "ready",
     "payload": {
       "work_item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000093",
+        "work_item_id": "00000000-0000-4000-8000-000000000097",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-44",
         "number": 44,
@@ -43,7 +43,7 @@
         "waits_for": [],
         "claim_ref": "",
         "claim_state": null,
-        "parent_id": "00000000-0000-4000-8000-000000000091",
+        "parent_id": "00000000-0000-4000-8000-000000000095",
         "labels": [],
         "projects": [],
         "source": "",

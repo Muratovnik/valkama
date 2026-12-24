@@ -15,7 +15,7 @@
  * it with `readRefusal`), the echo of what the page itself wrote, and the routes the
  * page reads without a contract (`/api/ref`, `/api/session`).
  */
-import { validateOutcomes } from '@/shared/api/activityApi.ts'
+import { validateActivity } from '@/shared/api/activityApi.ts'
 import {
   settingsSchema as alertSettingsSchema,
   statusSchema as alertStatusSchema,
@@ -131,7 +131,7 @@ const GET: Record<string, Check> = {
   '/api/doctor': (body) => validateDoctorReport(body),
   '/api/open-plan': (body) => validateOpenPlan(body),
   '/api/open-places': (body) => validateOpenPlaces(body),
-  '/api/planning/activity': (body) => validateOutcomes(body),
+  '/api/planning/activity': (body) => validateActivity(body),
   '/api/planning/sessions': (body) => validateSessionNames(body),
   '/api/documents/resolve': (body) => validateResolved(body),
   '/api/documents/search': (body) => validateFound(body),

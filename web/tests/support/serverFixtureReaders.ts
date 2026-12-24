@@ -2,7 +2,7 @@
  * What reads each of the server's answers the web reads (`serverFixtures.test.ts`): the strict
  * validator of the call that reads it, and the answers only an agent reads.
  */
-import { validateOutcomes } from '@/shared/api/activityApi.ts'
+import { validateActivity } from '@/shared/api/activityApi.ts'
 import { settingsSchema as alertSettingsSchema } from '@/shared/api/alertsApi.ts'
 import {
   validateQuotaAnswer,
@@ -64,7 +64,8 @@ const unread = (value: unknown): never => {
 
 /** Each fixture the web reads, with the validator of the call that reads it. */
 export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
-  'activity-outcomes.json': validateOutcomes,
+  'activity-course.json': validateActivity,
+  'activity-outcomes.json': validateActivity,
   'alerts-settings.json': (value) => alertSettingsSchema.parse(value),
   'analytics-mcp-activity.json': validateMcpActivity,
   'analytics-pauses.json': validatePausesAnswer,

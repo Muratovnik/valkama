@@ -12,7 +12,7 @@ import assert from 'node:assert/strict'
 
 import type { Page } from '@playwright/test'
 
-import type { Outcome } from '@/shared/api/activityApi.ts'
+import type { ActivityEvent } from '@/shared/api/activityApi.ts'
 import type { NamedSession } from '@/shared/api/sessionNamesApi.ts'
 
 import { chainResponse, emptyChain } from '../fixtures/chain.ts'
@@ -64,6 +64,8 @@ export type BackendOptions = {
   comments?: unknown[]
   /** The spaces the shell's context lists, in place of the fixture's own. */
   contextSpaces?: unknown[]
+  /** How the work went there, the newest first; nothing by default. */
+  course?: readonly ActivityEvent[]
   /** The history the card's read answers with. */
   events?: unknown[]
   includeAttachedDuplicate?: boolean
@@ -75,7 +77,7 @@ export type BackendOptions = {
    */
   longRead?: boolean
   /** What came to an end lately in the main store, the newest first; nothing by default. */
-  outcomes?: readonly Outcome[]
+  outcomes?: readonly ActivityEvent[]
   /** The conversations the server knows by name; none by default, so the record's words stand. */
   sessionNames?: readonly NamedSession[]
   /** The card's item points here instead of at the plan the fixture has. */
@@ -102,6 +104,14 @@ const LONG_READ = Array.from(
 ).join('\n\n')
 
 const SESSION_TOKEN = 'playwright-session-token'.padEnd(64, 'x')
+
+/** The list of events asked for, narrowed to its space and cut at its limit as the server does. */
+function activityAnswer({ course = [], outcomes = [] }: BackendOptions, query: URLSearchParams) {
+  const space = query.get('space')
+  return (query.get('kind') === 'course' ? course : outcomes)
+    .filter(({ reference }) => space === null || reference.startsWith(`${space}-`))
+    .slice(0, Number(query.get('limit')))
+}
 
 export async function installBackend(page: Page, options: BackendOptions = {}) {
   const fixture: BackendFixture = { customSpace: options.space !== undefined }
@@ -208,7 +218,7 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
         '/api/planning/activity': () =>
           fulfill({
             interface_version: 'valkama-planning-api',
-            activity: options.outcomes ?? [],
+            activity: activityAnswer(options, url.searchParams),
           }),
         '/api/sessions': () => fulfill({ sessions: structuredClone(monitorSessions), inbox: [] }),
         '/api/session': () => fulfill(sessionContextFor(url.searchParams.get('id'))),

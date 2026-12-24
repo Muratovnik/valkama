@@ -104,5 +104,8 @@ function press(event: MouseEvent) {
   gap: var(--space-3);
   align-items: center;
   min-width: 0;
+
+  /* A row with a state's mark is as tall as one without. */
+  min-height: var(--space-6);
 }
 </style>

@@ -1788,7 +1788,7 @@ class PlanningScopeHttpTests(unittest.TestCase):
                 self.assertEqual(400, self.request(path + suffix)[0])
         self.assertEqual(400, self.request(path.replace("view=planning", "view=spaces"))[0])
         # A revision is a space model's: no other view has one to compare.
-        for view in ("spaces", "activity", "live"):
+        for view in ("spaces", "live"):
             with self.subTest(view=view):
                 self.assertEqual(400, self.request(f"/api/events?view={view}&since=x")[0])
         for query in ("project=", "project=&data_scope_id=&space_key=", "project=&project=x"):

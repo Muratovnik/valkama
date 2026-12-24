@@ -213,9 +213,13 @@ class PlanningApiTests(unittest.TestCase):
             ["created"],
             [entry["action"] for entry in self.get("/api/planning/activity")["activity"]],
         )
-        self.assertEqual([], self.get("/api/planning/activity", outcomes="1")["activity"])
+        self.assertEqual([], self.get("/api/planning/activity", kind="outcomes")["activity"])
+        for told, filed in (({"space": "QA"}, 1), ({"space": "QA", "kind": "course"}, 1)):
+            self.assertEqual(filed, len(self.get("/api/planning/activity", **told)["activity"]))
         with self.assertRaises(planning_api.PlanningHttpError):
-            self.get("/api/planning/activity", outcomes="yes")
+            self.get("/api/planning/activity", kind="yes")
+        with self.assertRaisesRegex(model.PlanningError, "no planning space named NONE"):
+            self.get("/api/planning/activity", space="NONE")
         graph = self.get("/api/planning/graph")
         self.assertEqual([created["reference"]], [node["reference"] for node in graph["nodes"]])
         # Filed without an acceptance, it waits in triage, which the queue does not give.
