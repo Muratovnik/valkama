@@ -22,7 +22,11 @@ Several processes tick at once and only the first in `_LEAST_ADVANCE` writes.
 
 A recovery point that reads usage again needs the file as it was, so `copy_beside` puts
 a verified copy next to a snapshot of the store, under the name a store restored from
-that snapshot looks for. Restoring is copying both. The schema-16 upgrade and a rebuild
+that snapshot looks for. Restoring is copying both.
+
+A copy of a store that is worked on as a store of its own (`copy_for`) says so in the
+file, as its `user_version`: until the first tick there, its last one is another store's
+server, and `last_seen` answers that nobody was seen here. The schema-16 upgrade and a rebuild
 of every run take one; the copies this process made are what `recovery_point` answers.
 """
 
@@ -38,6 +42,7 @@ from collections.abc import Sequence
 from .. import atomic_files, store_backups, utc
 from ..intervals import outside
 from ..sqlite_snapshot import immediate_write
+from ..sqlite_uri import file_uri
 
 TICK_SECONDS = 60.0
 #: A tick this much later than the last one starts a new interval: two missed ticks, so
@@ -68,6 +73,8 @@ def path_for(store_path: str) -> str:
 
 #: What a copy is called until it is verified.
 _PARTIAL = ".partial"
+#: The `user_version` of a file whose every tick was brought with a copy of the store.
+_BROUGHT = 1
 #: The snapshots this process put a verified liveness copy beside, by the store's path.
 _TAKEN: dict[str, str] = {}
 
@@ -100,6 +107,17 @@ def copy_beside(store_path: str, snapshot_path: str, prefix: str) -> bool:
     return True
 
 
+def copy_for(store_path: str, copy_path: str) -> bool:
+    """Put a copy of the store's intervals beside `copy_path`, a copy of the store that no
+    server has opened yet. False, and nothing copied, when the store has none."""
+
+    source = path_for(store_path)
+    if not os.path.isfile(source):
+        return False
+    _copy(source, path_for(copy_path), version=_BROUGHT)
+    return True
+
+
 def recovery_point(store_path: str) -> str | None:
     """The newest snapshot this process took of the store with its liveness copy, if still there."""
 
@@ -109,7 +127,7 @@ def recovery_point(store_path: str) -> str | None:
     return snapshot
 
 
-def _copy(source: str, destination: str) -> None:
+def _copy(source: str, destination: str, *, version: int = 0) -> None:
     """Copy the liveness database whole, and refuse a copy that does not hold the same rows.
 
     The copy is made under a name of its own and takes `destination` only once verified,
@@ -121,7 +139,9 @@ def _copy(source: str, destination: str) -> None:
     partial = destination + _PARTIAL
     try:
         with (
-            contextlib.closing(sqlite3.connect(source, timeout=1.0, isolation_level=None)) as held,
+            contextlib.closing(
+                sqlite3.connect(file_uri(source, "ro"), uri=True, timeout=1.0, isolation_level=None)
+            ) as held,
             contextlib.closing(sqlite3.connect(partial)) as copy,
         ):
             held.execute("BEGIN")
@@ -132,6 +152,8 @@ def _copy(source: str, destination: str) -> None:
                 held.execute("COMMIT")
         if store_backups.snapshot_identity(partial) != identity:
             raise RuntimeError("the liveness copy does not hold what the liveness file holds")
+        with contextlib.closing(sqlite3.connect(partial)) as copy:
+            copy.execute(f"PRAGMA user_version = {version}")
         atomic_files.replace_when_free(partial, destination)
     finally:
         with contextlib.suppress(FileNotFoundError):
@@ -159,6 +181,8 @@ def tick(store_path: str, now: float) -> None:
     try:
         conn.execute(_SCHEMA)
         with immediate_write(conn):
+            if _brought(conn):
+                conn.execute("PRAGMA user_version = 0")
             row = conn.execute(
                 "SELECT id, last_at FROM liveness ORDER BY id DESC LIMIT 1"
             ).fetchone()
@@ -171,6 +195,24 @@ def tick(store_path: str, now: float) -> None:
                 conn.execute("UPDATE liveness SET last_at = ? WHERE id = ?", (_text(now), row[0]))
     finally:
         conn.close()
+
+
+def _brought(conn: sqlite3.Connection) -> bool:
+    return int(conn.execute("PRAGMA user_version").fetchone()[0]) == _BROUGHT
+
+
+def last_seen(store_path: str) -> float | None:
+    """When a server was last seen running on this store; None when none ever was, the
+    intervals a copy of a store was given (`copy_for`) being the other store's."""
+
+    path = path_for(store_path)
+    if not os.path.isfile(path):
+        return None
+    with contextlib.closing(sqlite3.connect(file_uri(path, "ro"), uri=True, timeout=1.0)) as conn:
+        if _brought(conn):
+            return None
+    seen = intervals(store_path)
+    return seen[-1][1] if seen else None
 
 
 def intervals(store_path: str) -> list[tuple[float, float]]:
