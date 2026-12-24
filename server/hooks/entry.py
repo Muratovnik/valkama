@@ -7,7 +7,9 @@ handling that call reads its session, and prints nothing: it neither changes the
 call nor decides its permission, and never opens the store. `post-tool-use`,
 `user-prompt-submit` and `stop` may also answer with a notice of what a person
 did on the work this session holds, and `claude watch` is the background hook
-that wakes an idle session with that notice (`notify`). A `session-start` after
+that wakes an idle session with that notice (`notify`). `claude launch-check` runs before
+the Agent tool and may deny a launch whose worker could not take its task
+(`launch_check`). A `session-start` after
 a resume or a compaction may answer with a note of the work the session holds
 (`held_note`). Before anything else, `post-tool-use` and Claude Code's
 `post-tool-use-failure` take into the store the commit records the Git hook left
@@ -17,8 +19,8 @@ shell call that was one check leaves its receipt (`check_runs`). Those are the w
 tool hook writes the store, each only when there is something to
 record: otherwise a tool call reads one row.
 
-The hooks exit 0 and print only the notice, the note or the decision to discard
-an obsolete wake before it reaches the Codex model. A hook that failed its client
+The hooks exit 0 and print only the notice, the note, the denial of a launch or the
+decision to discard an obsolete wake before it reaches the Codex model. A hook that failed its client
 because Valkama is down would make Valkama the thing that breaks a session, and
 Claude adds `SessionStart` stdout to the model's context, so a stray line there
 is a prompt injection. A diagnostic goes to stderr. The one other exit status
@@ -56,6 +58,8 @@ USAGE = "usage: valkama hook <claude|codex> <event>"
 #: in every call's `_meta`, so it needs no pair.
 IDENTITY_EVENT = "pre-tool-use"
 IDENTITY_CLIENTS = frozenset({"claude"})
+#: `launch_check.EVENT`, which another event does not load.
+LAUNCH_EVENT = "launch-check"
 #: `normalize.AGENT_TOOLS`, which a hook on any other tool does not load.
 _AGENT_TOOLS = frozenset({"Agent", "Task"})
 #: The tools whose call may be a check (`check_runs`), which another tool does not load.
@@ -121,6 +125,12 @@ def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:
         payload = notify.parse(raw) if len(raw) <= MAX_INPUT_BYTES else None
         return notify.watch(payload) if payload is not None else 0
     payload = notify.parse(raw) if len(raw) <= MAX_INPUT_BYTES else None
+    if event == LAUNCH_EVENT and client == "claude":
+        if payload is not None and payload.get("tool_name") in _AGENT_TOOLS:
+            from . import launch_check
+
+            _write(stdout, launch_check.answer(payload))
+        return 0
     # Each stage stands alone: a notice that failed must not cost the lifecycle
     # event, and a session end must stop its watcher whatever the store says.
     if event == "session-end" and payload is not None and client == "claude":
