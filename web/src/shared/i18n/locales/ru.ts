@@ -30,7 +30,6 @@ import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
 import { mcpActivityMessages } from '@/shared/i18n/mcpActivityMessages.ts'
 import { memoryMessages } from '@/shared/i18n/memoryMessages.ts'
-import { memoryProviderMessages } from '@/shared/i18n/memoryProviderMessages.ts'
 import { mentionMessages } from '@/shared/i18n/mentionMessages.ts'
 import { noticeDeliveryMessages } from '@/shared/i18n/noticeDeliveryMessages.ts'
 import { openMessages } from '@/shared/i18n/openMessages.ts'
@@ -169,14 +168,6 @@ export const ru = {
     label: 'Разделы продукта',
     compactLabel: 'Разделы',
     planning: 'Работа',
-    sessions: 'Сессии',
-    improvements: 'Улучшения',
-    analytics: 'Аналитика',
-    settings: 'Настройки',
-    skills: 'Навыки',
-    memory: 'Память',
-    unavailable:
-      'Реестр разделов Valkama недоступен. Обновите страницу после переподключения локального сервиса.',
   },
   platform: platformMessages.ru,
   accessibility: {
@@ -209,9 +200,6 @@ export const ru = {
     },
     surfaceFailed:
       'Контекст рабочего пространства обновлён. Не удалось обновить отчёт. Чтобы повторить, нажмите «Обновить» в отчёте.',
-  },
-  composer: {
-    cancel: 'Отмена',
   },
   graph: {
     claimedBy: 'Закреплено за',
@@ -572,56 +560,7 @@ export const ru = {
       },
     },
   },
-  memoryPage: {
-    providers: memoryProviderMessages.ru,
-    search: {
-      heading: 'Поиск',
-      label: 'Искать в проекте',
-      placeholder: 'Слово в тексте или в имени файла',
-      action: 'Искать',
-      failed: 'Не удалось выполнить поиск по памяти.',
-      noResults: 'Ничего не совпало',
-      noResultsDetail: 'Поиск подстроки по именам файлов и тексту, без ранжирования.',
-      truncated: 'Совпало больше, чем показано на странице.',
-    },
-    links: {
-      heading: 'Прикреплено',
-      none: 'Пока ничего не прикреплено',
-      noneDetail: 'Указатель, прикреплённый к рабочему элементу, появится здесь.',
-      truncated: 'Прикреплено больше, чем показано на странице.',
-    },
-  },
   memory: memoryMessages.ru,
-  usage: {
-    heading: 'Потребление',
-    noAdapter: 'локальный источник отсутствует',
-    none: 'По этому элементу ещё ничего не запускалось.',
-    unknown: '—',
-    unsupported: 'источник не сообщает это поле',
-    token: {
-      input: 'Вход',
-      cached_read: 'Чтение кэша',
-      cache_write: 'Запись кэша',
-      output: 'Выход',
-      reasoning: 'Рассуждение',
-      total: 'Всего',
-    },
-    wall: 'Общее время',
-    models: 'Модели',
-    seconds: '{seconds} с',
-    minutes: '{minutes} мин',
-    coverage: 'Токены: {tokens} · инструменты: {tools}',
-    coverageState: {
-      confirmed: 'полностью',
-      partial: 'частично',
-      unknown: 'не наблюдалось',
-    },
-    tools: 'Инструменты',
-    noTools: 'По этой попытке вызовов инструментов не зафиксировано.',
-    tool: 'Инструмент',
-    calls: 'Вызовов',
-    errors: 'Ошибок',
-  },
   execution: {
     heading: 'Выполнения',
     launch: 'Запустить попытку',
@@ -649,21 +588,11 @@ export const ru = {
       resumed: 'продолженная сессия',
       attached: 'присоединённая сессия',
     },
-    attach: 'Присоединить к элементу работы',
-    attachHint: 'ссылка вида MAIN-12',
-    attachConfirm: 'Присоединить',
-    attachFailed: 'Не удалось присоединить сессию: {message}',
     launchFailed: 'Запуск отклонён: {message}',
     stopUnconfirmed:
       'Остановка не подтверждена: за запуском продолжают следить, его можно остановить ещё раз.',
     stopRefused: 'Остановка отклонена: {message}',
     historyStale: 'Не удалось обновить попытки. Показана последняя известная история.',
-  },
-  scope: {
-    all: 'Все задачи',
-  },
-  work: {
-    active: 'В работе',
   },
   settings: settingsMessages.ru.settings,
   session: {
@@ -747,7 +676,6 @@ export const ru = {
       incoming: 'К этой задаче',
     },
     chain: workItemChainMessages.ru.chain,
-    inspector: 'Единица работы',
     openedBeside: 'Открыто рядом',
     resize: 'Изменить ширину панели',
     sections: 'Разделы единицы работы',
@@ -867,8 +795,6 @@ export const ru = {
       },
     },
     noClaim: 'Не назначен',
-    moveTo: 'Перевести в',
-    updated: 'Обновлено',
     source: 'Источник',
     title: 'Название',
     description: 'Описание',
@@ -892,19 +818,13 @@ export const ru = {
     checklistProgress: '{done}/{total} готово',
     stepHeldBy: 'в работе',
     stepDoneBy: 'завершил',
-    summary: 'Итоговая сводка',
-    summaryIntro: 'То, что следующий агент прочитает вместо повторного разбора.',
     summaryDone: 'Что сделано',
     summaryNext: 'Что дальше',
     summaryWhy: 'Почему так',
     summaryFriction: 'Трение процесса',
-    summarySave: 'Сохранить сводку',
-    summaryUpdate: 'Обновить сводку',
     links: 'Связанная работа',
     noLinks: 'С этой работой ничего не связано.',
-    linkKind: 'Тип связи',
     linkOther: 'Единица работы',
-    linkOtherHint: 'ссылка вида MAIN-12',
     linkAdd: 'Связать',
     unlink: 'Убрать связь',
     link: {
@@ -939,20 +859,10 @@ export const ru = {
     noRefs: 'Свидетельства не прикреплены.',
     refAttached: 'прикрепил {author} · {at}',
     noActivity: 'История пуста.',
-    note: 'Заметка',
     noteSend: 'Добавить',
-    reserved: 'Зарезервированные разделы',
-    reservedIntro: 'Список разделов задаёт Valkama; эти появятся со своим слоем.',
     section: {
       execution: 'Исполнение',
-      usage: 'Потребление',
-      tools: 'Инструменты',
       memory: 'Память',
-    },
-    sectionOwner: {
-      usage: 'Слой телеметрии',
-      tools: 'Слой телеметрии',
-      memory: 'Слой памяти',
     },
     list: {
       caption: 'Работа этого пространства; сортируется по любому столбцу.',

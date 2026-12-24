@@ -43,21 +43,9 @@ export const openMessages = {
         command: 'runs your own command — by your setting',
         elsewhere: 'It cannot be opened there; it opens {where}',
         missed: '{place} is not installed; it opens {where}',
-        parent: 'The agent’s progress shows in its parent session',
-      },
-      mark: {
-        registered: 'Session open · current activity unknown',
-        setting: 'by your setting',
-      },
-      name: {
-        at: 'Open session {name} {where}',
-        plain: 'Open session {name}',
-        running: 'Session {name} is running {where}: what can be done',
-        silent: '{subject} — {state} {where}. Show what can be done',
       },
       tip: {
         at: 'Open {where}',
-        plain: 'Open the session',
         running: 'Show what can be done',
       },
       ...openPanelMessages.en,
@@ -87,15 +75,10 @@ export const openMessages = {
         attachFailed: 'Could not link the session to this item. Check the number and try again.',
       },
       notInstalled: '{place} is not installed.',
-      missing:
-        '{place} is not installed, so the sessions that open in it cannot be opened from here. Another place can be chosen in Settings.',
       state: {
         live: 'open',
         silent: 'may still be running',
-        ended: 'ended',
         gone: 'not in client',
-        headless: 'running without a window',
-        none: 'no session',
       },
       action: {
         'focus-folder': 'Open the project window {where}',
@@ -232,21 +215,9 @@ export const openMessages = {
         command: 'запустится своя команда — по настройке',
         elsewhere: 'Там её не открыть; откроется {where}',
         missed: '{place} не установлен; откроется {where}',
-        parent: 'Ход агента виден в родительской сессии',
-      },
-      mark: {
-        registered: 'Сессия открыта · текущая активность неизвестна',
-        setting: 'по настройке',
-      },
-      name: {
-        at: 'Открыть сессию {name} {where}',
-        plain: 'Открыть сессию {name}',
-        running: 'Сессия {name} идёт {where}: что можно сделать',
-        silent: '{subject} — {state} {where}. Показать, что можно сделать',
       },
       tip: {
         at: 'Открыть {where}',
-        plain: 'Открыть сессию',
         running: 'Показать, что можно сделать',
       },
       ...openPanelMessages.ru,
@@ -277,15 +248,10 @@ export const openMessages = {
           'Не удалось связать сессию с этой задачей. Проверьте номер и попробуйте снова.',
       },
       notInstalled: '{place} не установлен.',
-      missing:
-        '{place} не установлен, поэтому сессии, которые открываются в нём, отсюда не открыть. Другое место можно выбрать в настройках.',
       state: {
         live: 'открыта',
         silent: 'возможно, ещё идёт',
-        ended: 'закончилась',
         gone: 'нет в клиенте',
-        headless: 'идёт без окна',
-        none: 'нет сессии',
       },
       action: {
         'focus-folder': 'Открыть окно проекта {where}',

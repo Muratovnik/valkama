@@ -16,10 +16,7 @@ export const platformMessages = {
     },
     scope: shellScopeMessages.en.scope,
     bindings: {
-      mapped: 'Mapped',
       missing: 'Not found',
-      unbound: 'Unbound',
-      unavailable: 'Unavailable',
     },
     states: {
       'loading': 'Loading',
@@ -52,19 +49,16 @@ export const platformMessages = {
     },
     actions: {
       retry: 'Retry',
-      cancel: 'Cancel',
       expand: 'Show all',
       collapse: 'Show less',
       // Named by the server, not by any call site here: the Kernel builds
       // `platform.actions.<permission_id>` from the adapter's declared
       // permissions, so a reachability scan over this repository cannot see them.
-      relation: { attach: 'Attach', remove: 'Remove' },
-      resource: { open: 'Open' },
+      relation: { attach: 'Attach' },
     },
     route: {
       unknown: 'Section “{module}” not found. Choose a section in the navigation.',
       unavailable: 'The “{module}” module cannot open this address in the current scope.',
-      invalid: 'That choice cannot be opened in this section.',
       notFound: 'Section not found: there is nothing at this address in Valkama.',
       lostTitle: 'Section not found',
       stateDropped:
@@ -73,23 +67,9 @@ export const platformMessages = {
         'Part of the address could not be read and was dropped; the section opened without it.',
     },
     planning: shellScopeMessages.en.planning,
-    sessionsScope: {
-      projectNote:
-        'Sessions are shown for the whole agent fleet. A per-project session view is not available yet.',
-      showGlobal: 'Show all sessions',
-    },
-    improvementsScope: {
-      projectNote:
-        'Improvements are managed at the Global level for now. A per-project view is not available yet.',
-      showGlobal: 'Show all improvements',
-    },
     coreWrites: {
       primaryOwnerRequired:
         'Core card changes are unavailable here. They are enabled only when this exact board is confirmed as the writable primary store; attached data stores remain read-only.',
-    },
-    activity: {
-      primaryBindingRequired:
-        'This activity entry has no data-scope identity. It can open only through one exact primary-store binding.',
     },
     integrations: platformIntegrationMessages.en.integrations,
   },
@@ -107,10 +87,7 @@ export const platformMessages = {
     },
     scope: shellScopeMessages.ru.scope,
     bindings: {
-      mapped: 'Связан',
       missing: 'Не найден',
-      unbound: 'Не связан',
-      unavailable: 'Недоступен',
     },
     states: {
       'loading': 'Загрузка',
@@ -143,42 +120,25 @@ export const platformMessages = {
     },
     actions: {
       retry: 'Повторить',
-      cancel: 'Отмена',
       expand: 'Показать полностью',
       collapse: 'Свернуть',
       // Named by the server, not by any call site here: the Kernel builds
       // `platform.actions.<permission_id>` from the adapter's declared
       // permissions, so a reachability scan over this repository cannot see them.
-      relation: { attach: 'Привязать', remove: 'Удалить' },
-      resource: { open: 'Открыть' },
+      relation: { attach: 'Привязать' },
     },
     route: {
       unknown: 'Раздел «{module}» не найден. Выберите раздел в навигации.',
       unavailable: 'Раздел «{module}» не может открыть этот адрес в текущей рабочей области.',
-      invalid: 'Этот выбор нельзя открыть в текущем разделе.',
       notFound: 'Раздел не найден: по этому адресу в Valkama ничего нет.',
       lostTitle: 'Раздел не найден',
       stateDropped: 'Настройки вида в адресе не прочитаны и сброшены — раздел открыт как обычно.',
       queryDropped: 'Часть адреса не прочитана и отброшена — раздел открыт без неё.',
     },
     planning: shellScopeMessages.ru.planning,
-    sessionsScope: {
-      projectNote:
-        'Сессии показываются по всему парку агентов. Отдельного просмотра сессий проекта пока нет.',
-      showGlobal: 'Показать все сессии',
-    },
-    improvementsScope: {
-      projectNote:
-        'Улучшения пока ведутся на глобальном уровне. Отдельного просмотра для проекта нет.',
-      showGlobal: 'Показать все улучшения',
-    },
     coreWrites: {
       primaryOwnerRequired:
         'Изменения карточек ядра здесь недоступны. Они включаются, только когда эта точная доска подтверждена как основное хранилище с правом записи; подключённые хранилища остаются только для чтения.',
-    },
-    activity: {
-      primaryBindingRequired:
-        'В этой записи активности нет идентификатора области данных. Её можно открыть только через одну точную привязку основного хранилища.',
     },
     integrations: platformIntegrationMessages.ru.integrations,
   },

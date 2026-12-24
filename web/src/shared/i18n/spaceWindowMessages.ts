@@ -6,7 +6,6 @@ export const spaceWindowMessages = {
     spaceWindow: {
       create: 'New space',
       createFirst: 'Create a space',
-      configure: 'Configure space',
       configureNamed: 'Configure space {key}',
       menu: 'Space actions',
       menuNamed: 'Space actions · {key}',
@@ -53,7 +52,7 @@ export const spaceWindowMessages = {
       cancel: 'Cancel',
       cancelAdd: 'Cancel addition',
       close: 'Close',
-      step: 'Step {step} of 2',
+      step: '{step} of 2',
       back: 'Back',
       next: 'Next',
       createButton: 'Create',
@@ -118,7 +117,6 @@ export const spaceWindowMessages = {
     spaceWindow: {
       create: 'Новое пространство',
       createFirst: 'Создать пространство',
-      configure: 'Настроить пространство',
       configureNamed: 'Настроить пространство {key}',
       menu: 'Действия с пространством',
       menuNamed: 'Действия с пространством · {key}',
@@ -166,7 +164,7 @@ export const spaceWindowMessages = {
       cancel: 'Отмена',
       cancelAdd: 'Отменить добавление',
       close: 'Закрыть',
-      step: 'Шаг {step} из 2',
+      step: '{step} из 2',
       back: 'Назад',
       next: 'Далее',
       createButton: 'Создать',

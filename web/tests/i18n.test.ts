@@ -7,6 +7,9 @@ import { test } from 'vitest'
 
 import { i18n, messages, resolveLocale } from '@/shared/i18n/index.ts'
 
+import { catalogValue } from './support/catalog.ts'
+import { sourceFiles } from './support/source.ts'
+
 const SRC = fileURLToPath(new URL('../src', import.meta.url))
 
 // A translation call whose key is written out: t('a.b'), te(...), $t(...).
@@ -26,21 +29,6 @@ function catalogKeys(value: unknown, prefix = ''): string[] {
     : Object.entries(value as Record<string, unknown>)
         .flatMap(([key, child]) => catalogKeys(child, prefix ? `${prefix}.${key}` : key))
         .sort()
-}
-
-function sourceFiles(): string[] {
-  return fs
-    .readdirSync(SRC, { recursive: true, encoding: 'utf8' })
-    .filter((name) => name.endsWith('.ts') || name.endsWith('.vue'))
-}
-
-function catalogValue(catalog: unknown, key: string): unknown {
-  let node: unknown = catalog
-  for (const part of key.split('.')) {
-    if (!node || typeof node !== 'object' || Array.isArray(node)) return undefined
-    node = (node as Record<string, unknown>)[part]
-  }
-  return node
 }
 
 function resolves(catalog: unknown, key: string): boolean {
@@ -173,8 +161,6 @@ test('English and Russian catalogs translate checklist actors, activity, source 
     'status.live',
     'workItem.back',
     'graph.zoomIn',
-    'platform.actions.relation.remove',
-    'platform.actions.resource.open',
     'platform.coreWrites.primaryOwnerRequired',
   ]
   const counted = { 'graph.frontier': 2, 'graph.openOnly': 14, 'graph.showDone': 105 }
