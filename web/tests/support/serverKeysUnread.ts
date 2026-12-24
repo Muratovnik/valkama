@@ -45,6 +45,10 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
     example: ['*'],
     group: ['*'],
   },
+  // The desktop app's own switches: its bridge answers with them, never the server.
+  'backgroundApi.ts': {
+    iconSchema: ['*'],
+  },
   'composedTextModel.ts': {
     listed: ['*'],
     message: [
