@@ -175,6 +175,7 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
       class="thread-text"
       :text="root.body"
       :place="place"
+      lead
     />
     <InspectorCommentMove
       v-for="move in root.moves"

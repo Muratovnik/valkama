@@ -915,6 +915,8 @@ and only fades the end of a strip that scrolls on past it.
   uses `disclosure-closed` and `disclosure-open`, whose strokes start at the
   same edge of their square, so the label stays put as the chevron turns.
   The chain's Done toggle shares its edge with the other groups' status dots.
+  Leading or trailing, the chevron's middle is the middle of the first line's capitals, and the
+  two stand in the middle of the fill the press takes on hover.
   A trailing chevron on a full-width disclosure points right when collapsed
   and down when expanded. Its hover fill and focus ring stay inside the column.
   `production-card-list-edges.spec.ts` and `production-settings-layout.spec.ts`
@@ -932,9 +934,12 @@ and only fades the end of a strip that scrolls on past it.
   figures or lists is 1296px wide (`--size-page-column`), the settings 800
   (`--size-form-column`), a card, a conversation and a question 688 (`--size-reading-column`). The
   board, the list and the graph take the whole panel. The width that counts is the panel's, so two
-  cards side by side are laid out as one is. The room beside the column is padding
-  (`--space-page-start` and its kin), so a page still scrolls at the panel's edge. Six files each
-  had a limit of their own at the left edge, and a wide window left everything beside it empty.
+  cards side by side are laid out as one is. A table is scanned across rather than read along,
+  so in a conversation one wider than the text starts where the text does and runs on into the
+  empty margin past its end; it scrolls in its frame once that room is spent. The room beside the
+  column is padding (`--space-page-start` and its kin), so a page still scrolls at the panel's
+  edge. Six files each had a limit of their own at the left edge, and a wide window left
+  everything beside it empty.
   `check:ui-system` refuses a width of a page spelled in a file.
 - Vertical rhythm inside a component is one `gap` declared by the container,
   never a margin per child. Three regions of a card each setting their own
@@ -1175,6 +1180,10 @@ A press opens the conversation; the number opens the task's card. Everything els
 the latest ten of its tasks, a line each. A row's accessible description says all of the line in
 a sentence, with every task by its name. A row under the pointer or the focus stays while it
 fades from the frame.
+
+A list that goes on under the rail's foot fades over its last 32px, a line's height and more, and
+stands whole once it is read to its end or has nothing to scroll: cut there by half a row, it
+read as a fault of the drawing.
 
 On the folded rail the spaces open as a menu beside it and the conversations as a panel over the
 page, so the rail stays folded and the panes keep their places. In the top bar «Conversations»
@@ -2653,7 +2662,11 @@ says what it looks for, «Name of the project». A closed facet says how many of
 chosen. A press takes a value's chip from neither to chosen, the next to shut out, the next back;
 chosen draws an outline, shut out a line through its words as well, and the hint of a chosen chip
 says what the next press does. «With all the labels» and «With any of the labels» stand under the
-labels once two are chosen, since one label combines with nothing. «Reset filters» stands at the
+labels once two are chosen, since one label combines with nothing. A kind, a state and a priority
+are drawn with their glyph in its colour and their word in the chip's own ink: eight states in
+five colours and one of them bold read as a warning. Every facet has its place from the start:
+while the space is still read, the states every workflow begins with stand for its own and a facet
+filled from the work waits folded, so nothing moves under a press as the work arrives. «Reset filters» stands at the
 foot's start, apart from «Cancel» and «Apply», and changes the draft alone. No line in the panel
 explains how filters work: a control that needs one is redrawn instead.
 The button that opens the panel is one everywhere: the funnel, «Filters» where the bar has room for
@@ -3099,6 +3112,11 @@ of the list shares, on the title's first line with every dot on one edge, and un
 title, at its edge, where the list is a phone's. The state followed its title in a row that
 wrapped, so down a list it jumped between the end of a short title's line and a line of its
 own under a long one, and groups that sized their own columns put it at another edge in each.
+The evidence is grouped by kind, each named once over its rows: the plan anchor, «Ссылки»,
+«Сессии» and the commits. A row is the name of the thing, which opens it, and under it who
+attached it and when. The memory records attached to the item stand in Memory alone, read the
+same way: named by their labels, with the id in the window the name opens. Listed in both tabs,
+with a line for the kind, the name, the id and the author each, two records were read as four.
 The evidence ends with the item's commits, «Коммиты», newest first: each reads by its subject,
 which opens it, and under it stand its repository and the start of its hash, «valkama · a3cc0de4»,
 the pair that finds it, when it was committed and, for a commit attached by hand,
@@ -3107,8 +3125,8 @@ the norm and says nothing. The subject opens what git says of it in a dialog, as
 repository and hash (`GET /api/commit`) in the repository's registered root alone; a
 commit of no known repository says git has nowhere to be asked. A hash written in the
 card's text opens the same dialog where it names one commit the card carries, and is text
-where it names none or could name two. A commit is not a ref: the refs above it are
-sessions, memory records and links.
+where it names none or could name two. A commit is not a ref: the refs are sessions, memory
+records and links.
 
 Opening a memory reference reads the attached record in place. Keep its label and identifier
 visible while loading. A record's text is drawn as Markdown, as every other text is; mark a
@@ -3886,7 +3904,20 @@ under such a goal that nobody holds says so in its card where it says what block
 board tile. When a state change and a single
 comment were recorded in the same call on this item, the comment also shows
 the change and its reason. Expand the numbered event there to read the original
-record, then collapse it to continue reading. All changes remain in System events.
+record, then collapse it to continue reading. All changes remain in History.
+**A card's history.** A day is read down its lines, one for each event: what it is called, what
+it was about, when. Who did it stands once over everything they did in a row, by the name of the
+conversation, which opens it; what an event is called and its time are drawn only where they
+differ from the line above, and a screen reader hears both on every line. Ten conditions ticked in
+one write are then ten conditions, where they were ten names of the same event with ten
+signatures and ten times, three lines each. In a card too narrow for two columns of words the
+name stands over the words. A line the service writes for itself is said in words: whose claim
+ended and why, how many conditions a list holds and which were reworded, a commit by its subject,
+the checks a write was carried past, who asked for a move; one of a shape nobody knows is shown
+as recorded, and the search reads both. The controls that narrow the history are one line with no
+captions, each saying itself: the search, then the kind of record and the author where there are
+two to tell apart. An event's number is drawn while it is what the search asks by, which is how a
+change shown in the discussion leads to its line.
 **Closing work from its card.** Each write that closes work or puts it off asks before it goes,
 and a refusal keeps what was chosen with the reason under it. A reason stands in the reader's
 language; the server's own English sentence is shown only for one the interface has no words for,
@@ -3956,8 +3987,9 @@ newer revision requires reopening the dialog before a second move.
 
 While a task waits for its review, Overview opens with that question. The task's outcome stands
 next on any card that has one, over the description: a finished task is opened for it, and a review
-is answered by it. The answers are not pinned to the window's edge: a press always in
-reach invites accepting without reading.
+is answered by it. Closed, it shows its first paragraph with no caption, the heading's chevron
+saying there is more: run on into the next one, a finished sentence ended in dots. The answers
+are not pinned to the window's edge: a press always in reach invites accepting without reading.
 A condition is its mark and its words, and under them one quiet line: who holds it or did it, and
 the check behind it where one is recorded. A done condition is in the muted ink with no line
 through it: it is still read, by whoever answers a review most of all. A recorded check is a word,
@@ -4014,6 +4046,9 @@ proportion to the API price and leans high, and another how much of the cost is 
 that can be shown, when any is.
 A step's discussion stands at the end of its first line and comes up as a row's actions do
 (**Actions that come up**): standing on every step at rest, it repeated one icon down the list.
+«Добавить условие» stands under the conditions of an open item, and in their place while it has
+none. It opens a field in which each line is a condition, as in the form of a new item; Escape
+asks before it drops what was written, and the field closes once the card shows what was added.
 A question has no section of its own: it stands in the discussion and reads as a
 comment does, its author, its time and its prompt as markdown, with its fields under
 them. One still waiting stands right under the comment form, however old it is, and a
@@ -4028,7 +4063,11 @@ questions than one read brings reads those still waiting on their own, and says 
 newest and those waiting are shown and older ones left out.
 Whatever answers a comment, a report or a question stands under it as a thread, a reply set
 off from its root by one rule, and the whole thread is one `article` named by its root's
-meta line. An agent signs an entry by its conversation (**A session** below). A date that does
+meta line. The first sentence of a long comment, up to a colon where it runs long, stands in
+bold as the comment's heading (`richLead.ts`): reports on one subject stood one under another as
+paragraphs of one weight, and telling a repeat from a new result took reading each of them
+through. A comment that opens with a heading or bold words of its own is drawn as written, and a
+short one is read at a glance. An agent signs an entry by its conversation (**A session** below). A date that does
 not fit beside the name wraps below it.
 A line that says who in a phrase,
 «Answered by agent worker-b» over an answer, is one unit the same way.
@@ -5674,8 +5713,8 @@ A row links to the card's overview from its number and to the exact System event
 which names where it leads to a reader who hears it. Both open over the report. Back closes the card and returns to the same filters.
 A modifier press or the middle button opens the linked address in a new tab.
 
-In a card's System events, an event an agent's own decision recorded carries a mark under its
-title, the agent's sign and «Agent's own decision · Goal closed»: the point's kind, in the words
+In a card's history, an event an agent's own decision recorded carries a mark under its
+words, the agent's sign and «Agent's own decision · Goal closed»: the point's kind, in the words
 of the page's point filter and its table, so a decision read on the card is found on the page by
 the same name, and the history's search finds the event by them. An event no decision marked
 carries nothing, and the mark is the record's own: the event's point as the full record has it.

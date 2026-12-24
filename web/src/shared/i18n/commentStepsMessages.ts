@@ -11,6 +11,7 @@ export const commentStepsMessages = {
       add: 'Add {n} condition | Add {n} conditions',
       added: 'Added {n} condition | Added {n} conditions',
       toChecklist: 'Show conditions',
+      one: 'Add a condition',
     },
   },
   ru: {
@@ -25,6 +26,7 @@ export const commentStepsMessages = {
       add: 'Добавить {n} условие | Добавить {n} условия | Добавить {n} условий',
       added: 'Добавлено {n} условие | Добавлено {n} условия | Добавлено {n} условий',
       toChecklist: 'К условиям',
+      one: 'Добавить условие',
     },
   },
 }

@@ -4,7 +4,8 @@
  *
  * Two halves that answer to different owners. The attached pointers are
  * Valkama's own record — a ref on the work item — and survive a provider being
- * down, which is why the label is kept beside the id. The search half belongs
+ * down, which is why the label is kept beside the id. They stand here and nowhere
+ * else on the card. The search half belongs
  * to whichever provider answers for this project, and the buttons it offers are
  * exactly the capabilities that provider declared: a Markdown folder can be
  * searched and read and cannot be written, and a view that rendered a save
@@ -18,13 +19,12 @@
  * a control disabled under it: searched with Enter, the reader was left on the page. What had
  * focus takes it back once the answer is in (`useFocusThroughWait`).
  */
-import { computed, ref, shallowRef, useId, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import InspectorMemoryLink from '@/widgets/work-item-inspector/components/InspectorMemoryLink.vue'
+import AttachedRefs from '@/widgets/work-item-inspector/components/AttachedRefs.vue'
 import {
   memorySourceGap,
-  useDefaultProject,
   useMemorySource,
 } from '@/widgets/work-item-inspector/utils/memorySource.ts'
 
@@ -32,15 +32,12 @@ import { searchMemory } from '@/shared/api/memoryApi.ts'
 import type { MemoryResult, MemorySearch } from '@/shared/api/memoryApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
-import { actorName } from '@/shared/lib/actor.ts'
 import { overLimit } from '@/shared/lib/textLimit.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
-import { useMoment } from '@/shared/lib/useMoment.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import VButton from '@/shared/ui/VButton.vue'
-import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
@@ -142,16 +139,10 @@ const searchable = computed(
     !unsupported.value,
 )
 
-const defaultProject = useDefaultProject()
-const searchHint = computed(() =>
-  t(defaultProject() ? 'memory.searchDefault' : 'memory.searchHint', {
-    project: located.value?.title || props.projectId,
-  }),
+/** The field says whose documents it searches, and that it searches documents and no records. */
+const searchLabel = computed(() =>
+  t('memory.search', { project: located.value?.title || props.projectId }),
 )
-const searchHintId = useId()
-
-/** The provider's own capability list, as one readable line. */
-const capabilityList = computed(() => source.value?.capabilities.join(', '))
 
 /** Only what the provider said it can do; nothing is offered on assumption. */
 const canOpen = computed(() => answer.value?.capabilities.includes('memory.open'))
@@ -171,8 +162,6 @@ async function search() {
     if (current === generation) busy.value = false
   }
 }
-
-const when = useMoment()
 </script>
 
 <template>
@@ -182,25 +171,10 @@ const when = useMoment()
       :title="t('memory.attachments')"
       :count="attached.length"
     />
-    <ul
+    <AttachedRefs
       v-if="attached.length"
-      class="memory-list"
-    >
-      <li
-        v-for="entry in attached"
-        :key="`${entry.value}-${entry.at}`"
-        class="memory-row"
-      >
-        <InspectorMemoryLink
-          :label="entry.label"
-          :value="entry.value"
-          attached
-        />
-        <span class="memory-meta">{{
-          t('workItem.refAttached', { author: actorName(entry.author), at: when(entry.at) })
-        }}</span>
-      </li>
-    </ul>
+      :refs="attached"
+    />
     <DataEmptyState
       v-else
       :title="t('memory.none')"
@@ -267,8 +241,7 @@ const when = useMoment()
       >
         <VTextInput
           v-model="query"
-          :label="t('memory.search')"
-          :describedby="searchHintId"
+          :label="searchLabel"
           :maxlength="LONGEST_QUERY"
           :disabled="busy || unsupported"
         />
@@ -278,11 +251,6 @@ const when = useMoment()
         >
           {{ t('memory.searchAction') }}
         </VButton>
-        <small
-          :id="searchHintId"
-          class="memory-hint"
-          >{{ searchHint }}</small
-        >
       </form>
 
       <WaitPlace
@@ -319,10 +287,12 @@ const when = useMoment()
             :key="entry.external_id"
             class="memory-result"
           >
-            <InspectorMemoryLink
-              :label="entry.label"
-              :value="entry.external_id"
-            />
+            <span class="memory-label">{{ entry.label || entry.external_id }}</span>
+            <span
+              v-if="entry.label && entry.label !== entry.external_id"
+              class="memory-meta"
+              >{{ entry.external_id }}</span
+            >
             <span
               v-if="entry.snippet"
               class="memory-snippet"
@@ -344,22 +314,6 @@ const when = useMoment()
           inline
         />
       </WaitPlace>
-      <VDisclosure
-        v-if="source"
-        class="quiet"
-      >
-        <template #summary>{{ t('memory.technicalDetails') }}</template>
-        <p
-          v-if="source.root"
-          class="memory-meta"
-        >
-          {{ t('memory.searchIn', { root: source.root }) }}
-        </p>
-        <p v-if="source.root">{{ t('memory.scope') }}</p>
-        <p class="memory-meta">
-          {{ t('memory.provider', { provider: source.provider_id, capabilities: capabilityList }) }}
-        </p>
-      </VDisclosure>
     </template>
   </section>
 </template>
@@ -382,7 +336,6 @@ const when = useMoment()
   font: var(--font-detail);
 }
 
-.memory-list,
 .memory-results {
   display: grid;
   gap: var(--space-3);
@@ -391,11 +344,16 @@ const when = useMoment()
   list-style: none;
 }
 
-.memory-row,
 .memory-result {
   display: grid;
   gap: var(--space-label-value);
   min-width: 0;
+}
+
+.memory-label {
+  color: var(--color-text);
+  font: var(--font-line);
+  overflow-wrap: anywhere;
 }
 
 .memory-snippet {
@@ -410,20 +368,12 @@ const when = useMoment()
   overflow-wrap: anywhere;
 }
 
-/* The button lines up with the field's control. Inside the field the hint came
-   after the control, so the button stood level with the hint, under what it acts on. */
+/* The button lines up with the field's control. */
 .memory-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-label-value) var(--space-2);
   align-items: end;
   margin-top: var(--space-heading-content);
-}
-
-.memory-hint {
-  grid-column: 1 / -1;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-  overflow-wrap: anywhere;
 }
 </style>

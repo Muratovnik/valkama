@@ -288,10 +288,17 @@ function headingTag({ level }: Heading) {
    shorter column keeps its words' width, since one floor for every column set them all
    equal. A word longer than the measure — an identifier, a name — widens its column instead
    of breaking, as a table on a code host does: broken mid-word it read as two words and
-   copied as none, and the frame scrolls already. */
+   copied as none, and the frame scrolls already.
+
+   Where the text stands in the middle of a wider panel its host says how far a table may run on
+   past the text's end (`--rich-table-reach`). It starts where the text does, takes no more of
+   that room than its columns ask for, and scrolls only once the room is spent. */
 .rich-table-frame {
   position: relative;
-  max-width: 100%;
+  justify-self: start;
+  width: min-content;
+  min-width: 100%;
+  max-width: calc(100% + var(--rich-table-reach, 0px));
   overflow-wrap: normal;
   overflow-x: auto;
 }

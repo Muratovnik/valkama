@@ -39,6 +39,8 @@ export function useWorkFilter(input: {
   categories: () => readonly NonNullable<WorkItemBrief['state']>['category'][]
   /** The work the bar counts, whose labels and holders the menu offers. */
   items: () => readonly WorkItemBrief[]
+  /** That work is still being read. */
+  reading?: () => boolean
 }) {
   const { locale, t } = useI18n()
   const { filter } = input

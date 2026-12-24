@@ -24,6 +24,8 @@ import FilterDrawer from '@/shared/ui/FilterDrawer.vue'
 const props = defineProps<{
   categories: readonly NonNullable<WorkItemBrief['state']>['category'][]
   items: readonly WorkItemBrief[]
+  /** The work is still being read: its facets stand in their places and wait inside. */
+  reading: boolean
 }>()
 const emit = defineEmits<{ apply: []; cancel: [] }>()
 const open = defineModel<boolean>('open', { required: true })
@@ -33,6 +35,7 @@ const work = useWorkFilter({
   filter: draft,
   items: () => props.items,
   categories: () => props.categories,
+  reading: () => props.reading,
 })
 const reversed = computed(
   () => draft.value.closed?.period === 'custom' && draft.value.closed.from > draft.value.closed.to,
@@ -68,6 +71,7 @@ const groups = computed(() => [
         search: t(`workItem.filter.names.${kind}`),
         ...turned,
         values: (): ReturnType<typeof work.source.values> => ({
+          waits: props.reading,
           rows: containers.value.filter((row) => stages.value.has(row.key) === (kind === 'stage')),
         }),
       }))

@@ -162,6 +162,7 @@ const work = useWorkFilter({
   categories: () => props.categories,
   filter,
   items: () => props.items,
+  reading: () => props.reading,
 })
 const { field: fieldWords, text: filterText } = work
 const field = useTemplateRef<{ takeFocus: () => void }>('field')
@@ -353,6 +354,7 @@ defineExpose({ focusField, panelOpen })
     v-model:filter="draft"
     :items="items"
     :categories="categories"
+    :reading="reading"
     @apply="apply"
     @cancel="cancel"
   />

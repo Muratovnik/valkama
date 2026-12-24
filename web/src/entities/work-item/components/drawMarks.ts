@@ -72,6 +72,8 @@ export interface MarkRun {
     expanded: boolean
     toggle: () => void
   }
+  /** A state among the others of its scale: its dot takes the tone, its word the line's ink. */
+  quiet?: boolean
   /**
    * A run of one mark that stands in a cell of its own is that mark, with no
    * line around it: a list row has four, and the box around each drew nothing.
@@ -405,6 +407,7 @@ function drawEntry(mark: FacetMark, run: MarkRun): VNode {
       state: mark.value,
       label: run.words.say(mark.text),
       inPreview: run.surface === 'preview',
+      quiet: run.quiet,
     })
   return drawMark(mark, run)
 }

@@ -711,9 +711,37 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   padding: var(--space-2) var(--space-3);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scroll-padding-block-end: var(--space-8);
+
+  /* A list that goes on under the foot fades there instead of ending in half a row. Three layers
+     say what is drawn: the panel whole but for that end, the end fading, and the scrollbar's
+     strip whole. Its own scroll drives the first (`nav-goes-on`): scrolled to the end nothing
+     fades, and a panel with nothing to scroll has no such timeline and stands whole. */
+  mask-image:
+    linear-gradient(black, black), linear-gradient(black, transparent),
+    linear-gradient(black, black);
+  mask-repeat: no-repeat;
+  mask-position: top, bottom, right;
+  mask-size:
+    100% 100%,
+    100% var(--space-8),
+    var(--size-scrollbar) 100%;
+  animation-name: nav-goes-on;
+  animation-timing-function: linear;
+  animation-timeline: scroll(self);
 
   & > * {
     flex: none;
+  }
+}
+
+@keyframes nav-goes-on {
+  0%,
+  99% {
+    mask-size:
+      100% calc(100% - var(--space-8)),
+      100% var(--space-8),
+      var(--size-scrollbar) 100%;
   }
 }
 

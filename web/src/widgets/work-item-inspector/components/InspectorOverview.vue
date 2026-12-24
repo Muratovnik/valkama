@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import InspectorConditionAdd from '@/widgets/work-item-inspector/components/InspectorConditionAdd.vue'
 import InspectorDescription from '@/widgets/work-item-inspector/components/InspectorDescription.vue'
 import InspectorDiscussion from '@/widgets/work-item-inspector/components/InspectorDiscussion.vue'
 import InspectorWatches from '@/widgets/work-item-inspector/components/InspectorWatches.vue'
@@ -245,14 +246,15 @@ defineExpose({
       @refresh="emit('refresh')"
     />
 
-    <!-- Absent while there is no step: no action here adds one, so a heading and a
-         sentence saying so held the first screen for nothing. -->
+    <!-- With no step yet only the way to add one stands here: a heading and a sentence saying
+         there are none held the first screen for nothing. A closed card takes no more. -->
     <section
-      v-if="item.checklist.length"
+      v-if="item.checklist.length || item.open"
       ref="checklistSection"
       class="overview-section"
     >
       <SectionHeader
+        v-if="item.checklist.length"
         ref="checklistHead"
         class="checklist-head focus-landing"
         tabindex="-1"
@@ -274,6 +276,7 @@ defineExpose({
            row, rather than under its control and over the step after it, or past the
            checklist's edge, far from it. -->
       <ul
+        v-if="item.checklist.length"
         class="checklist"
         data-hint-list="wide-rows"
         data-hint-walk
@@ -356,6 +359,14 @@ defineExpose({
           >
         </li>
       </ul>
+      <InspectorConditionAdd
+        v-if="item.open"
+        :key="item.work_item_id"
+        :item="item"
+        :reread="reread"
+        :writable="writable"
+        @refresh="emit('refresh')"
+      />
     </section>
 
     <WorkItemChecks

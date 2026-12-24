@@ -1,4 +1,10 @@
 <script setup lang="ts">
+/**
+ * What became of the card, by days, the newest first: who, once over what they did in a row
+ * (`historyRuns`), then a line for each event — what it is called, what it was about, when.
+ * A line that repeats the name or the time of the line over it draws neither, and keeps both for
+ * a screen reader, which reads a line alone.
+ */
 import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -10,16 +16,15 @@ import {
   groupHistory,
   matchesRecorded,
 } from '@/widgets/work-item-inspector/utils/historyRecords.ts'
-import {
-  buildActivity,
-  labelEditRuns,
-} from '@/widgets/work-item-inspector/utils/inspectorActivity.ts'
+import { historyRuns } from '@/widgets/work-item-inspector/utils/historyRuns.ts'
+import type { HistoryRun } from '@/widgets/work-item-inspector/utils/historyRuns.ts'
+import { buildActivity, eventEntry } from '@/widgets/work-item-inspector/utils/inspectorActivity.ts'
 import type { ActivityEntry } from '@/widgets/work-item-inspector/utils/inspectorActivity.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
 import { fetchHistoryEvent } from '@/shared/api/turnResultApi.ts'
-import { actorName, actorSession } from '@/shared/lib/actor.ts'
+import { actorName } from '@/shared/lib/actor.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
@@ -28,7 +33,6 @@ import RichText from '@/shared/ui/RichText.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import SessionLink from '@/shared/ui/SessionLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
-import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
@@ -45,7 +49,7 @@ const props = withDefaults(
   { questions: () => [], workflow: null, exactReadable: false },
 )
 
-const [DefineRecord, DrawRecord] = createReusableTemplate<{ entry: ActivityEntry }>()
+const [DefineRun, DrawRun] = createReusableTemplate<{ run: HistoryRun }>()
 const { t, te, d } = useI18n()
 const query = defineModel<string>('query', { default: '' })
 const selected = defineModel<Record<string, string>>('selected', { default: () => ({}) })
@@ -59,14 +63,21 @@ const entries = computed(() => buildActivity(props.item))
 const emptyTitle = computed(() =>
   t(entries.value.length ? 'history.noMatches' : 'workItem.noActivity'),
 )
+const KINDS = [
+  { value: 'event', label: 'history.events' },
+  { value: 'ref', label: 'history.evidence' },
+] as const
+/** The person at this window writes as «user», which names nobody to them. */
+const authorName = (author: string) => (author === 'user' ? t('requests.you') : actorName(author))
 const choices = computed(() => [
   {
     id: 'category',
     label: t('history.category'),
     options: [
       { value: '', label: t('history.all') },
-      { value: 'event', label: t('history.events') },
-      { value: 'ref', label: t('history.evidence') },
+      ...KINDS.filter(({ value }) => entries.value.some((entry) => entry.kind === value)).map(
+        ({ value, label }) => ({ value, label: t(label) }),
+      ),
     ],
   },
   {
@@ -76,7 +87,7 @@ const choices = computed(() => [
       { value: '', label: t('history.allActors') },
       ...[...new Set(entries.value.map((entry) => entry.author).filter(Boolean))].map((value) => ({
         value,
-        label: value,
+        label: authorName(value),
       })),
     ],
   },
@@ -90,11 +101,12 @@ const stateName = useStateName()
 /** A transition's key as the reader sees its state, through the card's workflow. */
 const nameState = computed(() => stateNamer(props.workflow?.states, stateName))
 const putOffDay = usePutOffDay()
-/** The row's second line in words; the recorded line stays in the entry for the search. */
+/** What the event was about, in words; the recorded line stays in the entry for the search. */
 function detail(entry: ActivityEntry) {
   return entry.kind === 'event'
     ? eventWords(entry, {
         comments: props.item.comments,
+        commits: props.item.commits,
         t,
         questions: props.questions,
         mentions: props.item.mentions,
@@ -110,10 +122,12 @@ function detail(entry: ActivityEntry) {
 function decisionMark(entry: ActivityEntry) {
   return entry.point ? t('history.ownDecision', { point: t(`decisionPoints.${entry.point}`) }) : ''
 }
+/** The event number the search names, as the discussion's link to a move writes it there. */
+const numbered = computed(() => /^[#№]?\s*(\d+)$/u.exec(query.value.trim())?.[1] ?? '')
 const groups = computed(() => {
   const { category, author } = selected.value
   const text = query.value.trim()
-  const id = /^[#№]?\s*(\d+)$/u.exec(text)?.[1]
+  const id = numbered.value
   const exact = id && (text !== id || entries.value.some((entry) => String(entry.eventId) === id))
   return groupHistory(entries.value, (entry) => entry.at).flatMap((group) => {
     const date = groupLabel(group.date)
@@ -129,7 +143,7 @@ const groups = computed(() => {
             title(entry),
             detail(entry),
             decisionMark(entry),
-            actorName(entry.author),
+            authorName(entry.author),
             entry.author,
             entry.detail,
             referenceValue(entry),
@@ -138,12 +152,13 @@ const groups = computed(() => {
         )
       )
     })
-    return records.length
-      ? [{ ...group, records, runs: labelEditRuns(records, Boolean(text || category || author)) }]
-      : []
+    return records.length ? [{ ...group, runs: runsOf(records) }] : []
   })
 })
+const runsOf = (records: readonly ActivityEntry[]) =>
+  historyRuns(records, { title, when: (entry) => when(entry.at) })
 const source = ref<ActivityEntry | null>(null)
+const sourceRuns = computed(() => (source.value ? runsOf([source.value]) : []))
 const sourceStatus = ref<'loading' | 'ready' | 'missing' | 'readOnly' | 'failed'>('loading')
 const sourceWaits = computed(() => sourceStatus.value === 'loading')
 const sourceHead = ref<HTMLElement | null>(null)
@@ -173,12 +188,7 @@ watch(
         sourceStatus.value = 'missing'
         return
       }
-      source.value = {
-        ...row,
-        key: `source-${id}`,
-        kind: 'event',
-        titleKey: `activity.${row.action}`,
-      }
+      source.value = eventEntry(row, `source-${id}`)
       sourceStatus.value = 'ready'
     } catch {
       if (!controller.signal.aborted) sourceStatus.value = 'failed'
@@ -209,53 +219,67 @@ const sourceMessages = {
 </script>
 
 <template>
-  <DefineRecord v-slot="{ entry }">
-    <li
-      class="entry"
-      :data-kind="entry.kind"
+  <DefineRun v-slot="{ run }">
+    <p
+      v-if="run.entry.author"
+      class="entry-author"
     >
-      <div class="entry-line">
-        <span class="entry-title"
-          >{{ title(entry) }}
-          <span v-if="entry.eventId">{{ t('history.number', { id: entry.eventId }) }}</span></span
-        >
-        <span class="entry-at">{{ when(entry.at) }}</span>
-      </div>
-      <p
-        v-if="entry.point"
-        class="entry-point"
-      >
-        <VIcon
-          name="agent"
-          :size="14"
-        />
-        {{ decisionMark(entry) }}
-      </p>
-      <RichText
-        v-if="detail(entry)"
-        class="entry-detail"
-        :source="detail(entry)"
+      <SessionLink
+        :session="run.entry.session"
+        :agent="run.entry.agent"
+        :fallback="authorName(run.entry.author)"
       />
-      <p
-        v-if="referenceValue(entry)"
-        class="entry-reference"
+    </p>
+    <ol class="feed">
+      <li
+        v-for="{ entry, named, timed } in run.rows"
+        :key="entry.key"
+        class="entry"
+        :class="{ named }"
+        :data-kind="entry.kind"
       >
-        <RichText
-          :source="referenceValue(entry)"
-          inline
-        />
-      </p>
-      <p
-        v-if="entry.author"
-        class="entry-author"
-      >
-        <SessionLink
-          :session="actorSession(entry.author)"
-          :fallback="actorName(entry.author)"
-        />
-      </p>
-    </li>
-  </DefineRecord>
+        <span
+          class="entry-title"
+          :class="{ 'visually-hidden': !named }"
+          >{{ title(entry) }}</span
+        >
+        <div class="entry-body">
+          <RichText
+            v-if="detail(entry)"
+            class="entry-detail"
+            :source="detail(entry)"
+          />
+          <p
+            v-if="referenceValue(entry)"
+            class="entry-reference"
+          >
+            <RichText
+              :source="referenceValue(entry)"
+              inline
+            />
+          </p>
+          <p
+            v-if="entry.point"
+            class="entry-point"
+          >
+            <VIcon
+              name="agent"
+              :size="14"
+            />
+            {{ decisionMark(entry) }}
+          </p>
+        </div>
+        <span
+          v-if="numbered && String(entry.eventId) === numbered"
+          class="entry-number"
+          >{{ t('history.number', { id: entry.eventId }) }}</span
+        >
+        <span class="entry-at"
+          ><span :class="{ 'visually-hidden': !timed }">{{ when(entry.at) }}</span></span
+        >
+      </li>
+    </ol>
+  </DefineRun>
   <div
     class="activity"
     data-hint-walk
@@ -267,7 +291,7 @@ const sourceMessages = {
       <h3
         ref="sourceHead"
         tabindex="-1"
-        class="entry-title"
+        class="source-title"
       >
         {{ t('requests.hub.origin', { id: eventId }) }}
       </h3>
@@ -276,14 +300,13 @@ const sourceMessages = {
         :waiting="sourceWaits"
         announced
       >
-        <ol
-          v-if="source"
-          class="feed"
-        >
-          <DrawRecord :entry="source" />
-        </ol>
+        <DrawRun
+          v-for="run in sourceRuns"
+          :key="run.key"
+          :run="run"
+        />
         <p
-          v-else-if="sourceStatus !== 'loading'"
+          v-if="!source && !sourceWaits"
           role="status"
         >
           {{ t(sourceMessages[sourceStatus]) }}
@@ -303,7 +326,6 @@ const sourceMessages = {
       v-model:selected="selected"
       :search-label="t('history.search')"
       :choices="choices"
-      searchable
     />
     <section
       v-for="group in groups"
@@ -315,34 +337,14 @@ const sourceMessages = {
         level="panel"
         >{{ groupLabel(group.date) }}</SectionHeading
       >
-      <ol class="feed">
-        <!-- What happened, then what it was about, then who: the recorded
-             substance is the row's second line, where it used to hide inside a
-             "Recorded details" disclosure on every single row. -->
-        <template
-          v-for="run in group.runs"
-          :key="run[0]!.key"
-        >
-          <DrawRecord
-            v-if="run.length === 1"
-            :entry="run[0]!"
-          />
-          <li v-else>
-            <VDisclosure>
-              <template #summary>{{
-                t('history.labelRun', { count: run.length, author: actorName(run[0]!.author) })
-              }}</template>
-              <ol class="feed">
-                <DrawRecord
-                  v-for="entry in run"
-                  :key="entry.key"
-                  :entry="entry"
-                />
-              </ol>
-            </VDisclosure>
-          </li>
-        </template>
-      </ol>
+      <div
+        v-for="run in group.runs"
+        :key="run.key"
+        class="history-run"
+        data-history-run
+      >
+        <DrawRun :run="run" />
+      </div>
     </section>
     <DataEmptyState
       v-if="!groups.length"
@@ -370,9 +372,26 @@ const sourceMessages = {
   gap: var(--space-heading-content);
 }
 
+.history-run {
+  display: grid;
+  gap: var(--space-2);
+
+  & + & {
+    margin-top: var(--space-2);
+  }
+}
+
+.source-title {
+  color: var(--color-text);
+  font: var(--font-label);
+}
+
+/* What it is called, what it was about, when: one column for each down the day, so every line is
+   read by the column that answers the reader's question. Its number stands before the time while
+   the search asks by number, and nowhere else. */
 .feed {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-2) 0;
   padding: 0;
   margin: 0;
   list-style: none;
@@ -380,59 +399,74 @@ const sourceMessages = {
 
 .entry {
   display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.entry-line {
-  display: flex;
-  gap: var(--space-3);
-  justify-content: space-between;
+  grid-template-areas: 'title body number at';
+  grid-template-columns: 11rem minmax(0, 1fr) auto auto;
   align-items: baseline;
+  min-width: 0;
+  font: var(--font-detail);
 }
 
-.entry-title {
-  color: var(--color-text);
+.entry-author {
+  margin: 0;
   font: var(--font-label);
 }
 
+.entry-title {
+  grid-area: title;
+  padding-inline-end: var(--space-3);
+  color: var(--color-text-muted);
+}
+
+.entry-body {
+  display: grid;
+  grid-area: body;
+  gap: var(--space-half);
+  min-width: 0;
+}
+
+.entry-number,
 .entry-at {
-  flex: 0 0 auto;
   color: var(--color-text-tertiary);
-  font: var(--font-line);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.entry-number {
+  grid-area: number;
+  padding-inline-start: var(--space-3);
+}
+
+.entry-at {
+  grid-area: at;
+  padding-inline-start: var(--space-3);
+}
+
+.entry-detail,
+.entry-reference,
+.entry-point {
+  margin: 0;
+  color: var(--color-text);
+  font: var(--font-detail);
+  overflow-wrap: anywhere;
 }
 
 .entry-point {
   display: flex;
   gap: var(--space-1);
   align-items: center;
-  margin: 0;
   color: var(--color-text-muted);
-  font: var(--font-detail);
 }
 
-.entry-detail {
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-  overflow-wrap: anywhere;
-}
+/* With no room for two columns of words, what the event is called stands over what it was
+   about, and only where the line says it. */
+@container drawer (width < 520px) {
+  .entry {
+    grid-template-areas: 'body number at';
+    grid-template-columns: minmax(0, 1fr) auto auto;
 
-.entry-reference {
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-line);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.entry-author {
-  display: flex;
-  gap: var(--space-2);
-  align-items: baseline;
-  margin: 0;
-  color: var(--color-text-tertiary);
-  font: var(--font-detail);
+    &.named {
+      grid-template-areas: 'title number at' 'body body body';
+    }
+  }
 }
 </style>

@@ -220,7 +220,14 @@ function openChild(event: MouseEvent) {
 }
 
 .message-text {
+  --rich-table-reach: var(--transcript-table-reach);
+
   font: var(--font-reading);
+
+  /* What the person said stands on a sheet of its own, which a table does not leave. */
+  .user-message & {
+    --rich-table-reach: 0px;
+  }
 }
 
 .message-speaker {

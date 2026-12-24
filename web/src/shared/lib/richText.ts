@@ -502,7 +502,8 @@ export function plainText(source: string): string {
     .trim()
 }
 
-function blockWords(block: RichBlock): string {
+/** The words a block reads as. */
+export function blockWords(block: RichBlock): string {
   if (block.kind === 'code') return block.text
   if (block.kind === 'heading' || block.kind === 'paragraph') return inlineWords(block.children)
   if (block.kind === 'list')
