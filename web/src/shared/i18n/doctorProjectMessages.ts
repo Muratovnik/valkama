@@ -17,7 +17,7 @@ export const doctorProjectMessages = {
     'registry-unavailable': {
       title: 'Project registry — Unavailable',
       detail: 'Valkama cannot read the project list.',
-      fix: 'Run valkama projects check. It reads the list and the inventory it is made from.',
+      fix: 'Use the command below: it reads the list and the inventory it is made from, and says what is wrong.',
     },
     'project-roots-available': {
       title: 'Project folders — In place',
@@ -67,7 +67,7 @@ export const doctorProjectMessages = {
     'registry-unavailable': {
       title: 'Реестр проектов — Недоступен',
       detail: 'Valkama не может прочитать список проектов.',
-      fix: 'Выполните valkama projects check: команда читает список и файл, из которого он собран.',
+      fix: 'Воспользуйтесь командой ниже: она прочитает список и файл, из которого он собран, и назовёт неисправность.',
     },
     'project-roots-available': {
       title: 'Каталоги проектов — На месте',
