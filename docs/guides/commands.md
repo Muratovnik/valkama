@@ -24,6 +24,7 @@ python valkama.py <command> [options]
 | `launcher uninstall [--directory DIR] [--force]` | remove only the managed launcher files, this launcher's autostart value and Valkama's three Git hooks (see [The Git commit hook](client-hooks.md#the-git-commit-hook)) |
 | `skill install\|status\|uninstall [--client claude\|codex]... [--launcher-directory DIR] [--force]` | install, inspect or remove the Valkama skill where each client finds it; `--force` is for `install` and `uninstall`; see [`SERVICE.md`](../../SERVICE.md#install-the-skill) |
 | `summary [--space KEY]` | a short Planning-space report, meant for session hooks |
+| `item REF... [--parts NAME[,NAME]...]` | print work items by reference, for a script without MCP; see [`item`](#item) |
 | `triage export --space KEY` | the unseen triage stack as JSON Lines, for a large review |
 | `triage check --space KEY FILE` | what a review's proposals and the cards still differ in; see [`triage check`](#triage-check) |
 | `released --space KEY --repo PATH --range A..B [--json]` | list the open work items whose attached commits went into a release range; see [`released`](#released) |
@@ -54,6 +55,30 @@ python valkama.py <command> [options]
 | `attach NAME PATH [--label TEXT]` | attach another database file as a scope. A copy carries the identity of the store it was taken from, so a file that carries the identity of the main store, of an entry that recorded it or of a readable listed file is refused, since one store is read from one file. The refusal names that entry without calling either file a copy and, for an attached entry, says to detach it if it is the copy. The file's store is recorded unless the main store, or a listed file without a record of its store, cannot be read at that moment, since that file might be the store it was copied from; then it is listed without a record. A file that cannot be read when it is attached is recorded as unread instead, and holds back no later attach. Each attach also records the store of each listed file without a record once the main store and every such file, unread ones aside, can be read, when no other listed file carries the same store; two files that carry one store keep no record, and the order of the list decides between them. An attach reads these files within about a second in all, so locked files do not hold the list for long; a file it has not read by then counts as one that cannot be read. A refusal is printed as a message and the command exits non-zero. One attach or detach changes the list at a time: one that finds another under way waits for it, up to five seconds, and then refuses with "try again" and changes nothing |
 | `detach NAME` | drop a scope from every view; the file is untouched. Waits for another attach or detach, and prints a refusal as a message, as `attach` does |
 | `scopes [--json]` | list attached scopes and their Planning spaces. One store is read from one file, X: the main store, else the entry that recorded the store when attached, else the first readable file on the list that carries it. Every other file that carries the store is set aside: it shows `SET ASIDE: carries the same store as 'X', which is read instead; if 'X' is the copy, detach it` in place of `ok` (`SET ASIDE: carries the same store as the main store 'personal', which is read instead` when X is the main store), and none of its spaces are listed. The set-aside file is usually a copy, but not always: a store attached while its file could not be read records none, so a copy attached before that file is back is recorded and read, and the store's own file is set aside; detaching the copy makes the store's own file the one read again. A file is not read in place of a recorded entry even while that entry's file cannot be read. The main store is X only while it can be opened: with the main store unreadable, a file that carries its store is listed as read. A file that now holds another store than the one it recorded shows `SET ASIDE: the file holds another store than the one attached as 'NAME', not read`. With `--json` each scope carries `available`, `reason` (`null`, `store_unreadable`, `store_ambiguous` for a set-aside file or `store_replaced` for a replaced file) and `detail`, the text after `SET ASIDE: ` |
+
+## `item`
+
+`item MAIN-12 MAIN-14` prints each item named as `get_work_item` answers it: one
+JSON object a line, in UTF-8, in the order named. `--parts` takes the part names of
+that tool, joined by commas; without it each line is the item's card, which holds
+its description, conditions, holder and closing summary.
+
+```
+valkama item MAIN-12 MAIN-14
+valkama item MAIN-12 --parts card,comments,questions
+```
+
+All items come from one snapshot of the store, read through a read-only connection:
+the command writes nothing and needs no running server. A reference is the full one,
+in any case. The exit code says what happened, and stderr names it:
+
+| Code | Meaning |
+| --- | --- |
+| 0 | every item was printed |
+| 1 | the read failed for a reason not listed here |
+| 2 | the command line is wrong: no reference, a malformed one or an unknown part. Nothing is printed for it or for the items after it |
+| 3 | a reference names no item; the others were printed |
+| 4 | the store cannot be read: it is missing, protected from this process, busy or at another build's schema |
 
 ## `triage export`
 

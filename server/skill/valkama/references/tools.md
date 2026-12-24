@@ -685,6 +685,10 @@ reads those sections with their `text`, in the description's order. A key the
 description no longer has is refused, naming the keys it has: a renamed heading
 and an edited paragraph get new keys, so a stale key never reads other text.
 
+A script without the MCP tools reads the same with `valkama item MAIN-12 MAIN-14`,
+one JSON object a line; `--parts card,comments` names the parts. It only reads. Exit
+code 3 means that a reference names no item, 4 that the store cannot be read.
+
 ## Reading a plan section
 
 `get_plan_section` reads one section of a Markdown plan by its
