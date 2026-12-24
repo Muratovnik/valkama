@@ -51,7 +51,7 @@ describe('a lane cell', () => {
     expect(more.text()).toBe('Show fewer')
     expect(more.attributes('aria-expanded')).toBe('true')
     // The toggle stays at the end of the cell, after the tiles it revealed.
-    expect(cell.element.lastElementChild).toBe(more.element)
+    expect([...cell.element.querySelectorAll('.tile-open, .lane-more')].at(-1)).toBe(more.element)
     // Focus goes to the first tile it revealed, not to the page.
     expect(document.activeElement).toBe(tile(wrapper, 'MAIN-33').element)
 

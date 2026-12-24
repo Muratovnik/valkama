@@ -1,6 +1,6 @@
 """Run test modules in several processes at once, with one verdict for all of them.
 
-    python tests/parallel.py [--jobs N] [--coverage] [--shard I/N | MODULE ...]
+    python tests/parallel.py [--jobs N] [--coverage] [--resume] [--shard I/N | MODULE ...]
     python tests/parallel.py --join DIR
 
 With no MODULE it runs the whole suite: every module `unittest discover -s . -p
@@ -25,6 +25,12 @@ A test that runs past `--test-seconds` ends its module's process, which prints t
 stack of every thread first, and the verdict names the test. The limit is for one that
 hangs, waiting for a child or a lock, far above the time of any that works: without it
 the run is ended from outside, with no verdict and no name.
+
+A run that is cut off, by a killed process or a reboot, leaves the modules that passed
+whole, and the same command with `--resume` runs the rest. It goes on only from the same
+content of the tree under the same conditions, as `tests/suite_parts.py` says, and starts
+from nothing otherwise, saying why. Without the flag every module runs. The closing line
+says how many modules were taken over.
 
 `--shard I/N` runs one part of the whole suite of N, for the hosted run, whose machines
 are too small for all of it in one job (`tests/shards.py`). A part that passed leaves a
@@ -83,11 +89,12 @@ from typing import TYPE_CHECKING, TextIO, override
 
 if TYPE_CHECKING or __package__:
     from server import processes
-    from tests import launch_codes, shards, temporary_roots
+    from tests import launch_codes, shards, suite_parts, temporary_roots
 else:
     # Run as a script, for the reason above; its directory is first on the path then.
     import launch_codes
     import shards
+    import suite_parts
     import temporary_roots
 
     # `temporary_roots` put the repository root on the path.
@@ -286,10 +293,18 @@ class Outcome:
     expected_failures: int = 0
     unexpected_successes: list[str] = field(default_factory=list)
     output: str = ""
+    #: Whether it passed in the interrupted run this one goes on from.
+    taken: bool = False
 
     @property
     def successful(self) -> bool:
         return not (self.failures or self.errors or self.unexpected_successes)
+
+    @property
+    def whole(self) -> bool:
+        """Whether every test of the module ran and passed, which is what `--resume` takes over."""
+
+        return self.successful and self.code == 0 and self.ran > 0 and not self.skipped
 
 
 def _tail(text: str) -> str:
@@ -347,10 +362,19 @@ def outcome(module: str, code: int, seconds: float, report: Path, output: str) -
 
 
 def worker_command(
-    module: str, report: Path, *, coverage: bool, test_seconds: float = TEST_SECONDS
+    module: str,
+    report: Path,
+    *,
+    coverage: bool,
+    test_seconds: float = TEST_SECONDS,
+    data: Path | None = None,
 ) -> list[str]:
+    """The command of a worker; `data` is its coverage data when not the configured file."""
+
     flags = ["-X", "utf8"] if sys.flags.utf8_mode else []
     measured = ["-m", "coverage", "run", "--parallel-mode"] if coverage else []
+    if coverage and data is not None:
+        measured.append(f"--data-file={data}")
     return [
         sys.executable,
         *flags,
@@ -429,11 +453,12 @@ def run_modules(
     environment: Mapping[str, str] | None = None,
     coverage: bool = False,
     test_seconds: float = TEST_SECONDS,
+    parts: suite_parts.Parts | None = None,
     say: Callable[[str], None],
 ) -> list[Outcome]:
     """Run each module in its own process, `jobs` at a time, in the order given.
 
-    `scratch` holds their reports, logs and temporary files.
+    `scratch` holds their reports, logs and temporary files. `parts` keeps what passed.
     """
 
     pending = list(dict.fromkeys(modules))
@@ -452,7 +477,11 @@ def run_modules(
                 with log.open("wb") as written:
                     process = processes.TreeProcess(
                         worker_command(
-                            module, report, coverage=coverage, test_seconds=test_seconds
+                            module,
+                            report,
+                            coverage=coverage,
+                            test_seconds=test_seconds,
+                            data=parts.data_file(module) if parts and coverage else None,
                         ),
                         cwd=cwd,
                         env=started_with,
@@ -477,6 +506,12 @@ def run_modules(
                 done = outcome(module, code, time.monotonic() - started, report, output)
                 finished.append(done)
                 say(_progress(len(finished), total, done))
+                if parts is not None and done.whole:
+                    parts.passed(module, done.ran, done.seconds, done.expected_failures)
+                elif parts is not None and not done.successful:
+                    parts.failed(module)
+            if parts is not None:
+                parts.settle()
             if running:
                 time.sleep(POLL_SECONDS)
     finally:
@@ -540,10 +575,12 @@ def verdict(
     for module, test, reason in skipped:
         lines.append(f"skipped: {test}  [{module}]: {reason}")
     ran = sum(done.ran for done in outcomes)
+    taken = sum(done.taken for done in outcomes)
+    over = f", {taken} of them passed in an interrupted run" if taken else ""
     lines += [
         "-" * 70,
         f"Ran {ran} test{'' if ran == 1 else 's'} in {seconds:.3f}s"
-        f" ({len(outcomes)} modules, {jobs} at a time)",
+        f" ({len(outcomes)} modules, {jobs} at a time{over})",
         "",
     ]
     expected = sum(done.expected_failures for done in outcomes)
@@ -565,24 +602,39 @@ def run(
     durations: Path | None = DURATIONS,
     test_seconds: float = TEST_SECONDS,
     shard: shards.Shard | None = None,
+    parts: suite_parts.Parts | None = None,
+    resume: bool = False,
     say: Callable[[str], None],
 ) -> int:
     """Run `modules`, the longest first, and say the verdict; its exit code is the run's.
 
-    Of a `shard` that passed it leaves the receipt, in the place of an earlier one.
+    Of a `shard` that passed it leaves the receipt, in the place of an earlier one. With
+    `resume` it runs none of the modules `parts` holds from an interrupted run.
     """
 
     receipt = cwd / COVERAGE_DATA.relative_to(ROOT).with_name(shards.RECEIPT)
     if shard is not None:
         receipt.unlink(missing_ok=True)
     seconds = read_durations(durations) if durations is not None else {}
-    chosen = ordered(modules, seconds, cwd)
+    over = [
+        Outcome(
+            part.module,
+            0,
+            part.seconds,
+            ran=part.ran,
+            expected_failures=part.expected_failures,
+            taken=True,
+        )
+        for part in (parts.taken(resume=resume) if parts is not None else ())
+    ]
+    known = {done.module for done in over}
+    chosen = [module for module in ordered(modules, seconds, cwd) if module not in known]
     jobs = max(1, min(jobs, len(chosen) or 1))
     started = time.monotonic()
     scratch = temporary_roots.TemporaryRoot(temporary_roots.PARALLEL)
     names: list[str] = []
     try:
-        outcomes = run_modules(
+        outcomes = over + run_modules(
             chosen,
             jobs,
             scratch=scratch.path,
@@ -590,6 +642,7 @@ def run(
             environment=environment,
             coverage=coverage,
             test_seconds=test_seconds,
+            parts=parts,
             say=say,
         )
         elapsed = time.monotonic() - started
@@ -603,6 +656,58 @@ def run(
     if shard is not None and code == 0:
         ran = {done.module: round(done.seconds, 2) for done in outcomes}
         shards.write_receipt(receipt, shards.Receipt(shard, ran))
+    return code
+
+
+def run_kept(
+    modules: Sequence[str],
+    jobs: int,
+    *,
+    coverage: bool,
+    test_seconds: float,
+    shard: shards.Shard | None = None,
+    resume: bool = False,
+    cwd: Path = ROOT,
+    environment: Mapping[str, str] | None = None,
+    say: Callable[[str], None],
+) -> int:
+    """`run`, whose passed modules stay for `resume` when it is cut off, and its coverage combined."""
+
+    parts = suite_parts.Parts.begin(
+        cwd,
+        modules,
+        coverage=coverage,
+        test_seconds=test_seconds,
+        environment=worker_environment(os.environ if environment is None else environment),
+        say=say,
+    )
+    try:
+        if coverage:
+            _coverage("erase", cwd=cwd)
+        code = run(
+            modules,
+            jobs,
+            coverage=coverage,
+            cwd=cwd,
+            environment=environment,
+            test_seconds=test_seconds,
+            shard=shard,
+            parts=parts,
+            resume=resume,
+            say=say,
+        )
+        if coverage:
+            # Kept until they are combined, so that a run cut off here loses nothing either.
+            data = ["--keep", str(parts.data_directory)] if parts is not None else []
+            combined = _coverage("combine", "--quiet", *data, cwd=cwd)
+            if combined != 0:
+                say(f"coverage combine ended with exit code {combined}")
+                code = code or combined
+        if parts is not None:
+            parts.discard()
+    finally:
+        if parts is not None:
+            parts.close()
     return code
 
 
@@ -698,6 +803,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         metavar="S",
         help="how long one test may run (default %(default)s)",
     )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="take over the modules that passed in the same run, interrupted, on this content",
+    )
     parser.add_argument("--shard", type=_shard, metavar="I/N", help="part I of the suite in N")
     parser.add_argument(
         "--join", type=Path, metavar="DIR", help="combine the parts that ran, one directory each"
@@ -743,22 +853,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not options.gated and HELD_VARIABLE not in os.environ:
         return subprocess.run(gate_command(arguments, len(modules), jobs), check=False).returncode
     jobs = min(granted_jobs(jobs), len(modules))
-    if options.coverage:
-        _coverage("erase", cwd=ROOT)
-    code = run(
+    return run_kept(
         modules,
         jobs,
         coverage=options.coverage,
         test_seconds=options.test_seconds,
         shard=options.shard,
+        resume=options.resume,
         say=_say,
     )
-    if options.coverage:
-        combined = _coverage("combine", "--quiet", cwd=ROOT)
-        if combined != 0:
-            _say(f"coverage combine ended with exit code {combined}")
-            code = code or combined
-    return code
 
 
 if __name__ == "__main__":

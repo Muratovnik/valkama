@@ -14,6 +14,27 @@ export const boardMessages = {
     onlyOutside: 'All matches are outside the columns',
     revealCard: 'First · {state}',
     revealFirst: 'Go to the first card on the board',
+    // Whether somebody works on a task at work, and what it waits for when nobody does
+    // (`work` of the read): the lower part of its column, and the line that says why.
+    work: {
+      waiting: 'Waiting',
+      waitingGroup: 'Waiting · {count}',
+      waitingBeside: '{count} waiting',
+      yourAnswer: 'for your answer: {count}',
+      nobody: 'Nobody is working now',
+      unplaced: '+{count} without a task',
+      unplacedWhole: '{count} more agent, task not named | {count} more agents, task not named',
+      waits: {
+        question: 'Waiting for your answer',
+        blocked: 'Waiting on {items}',
+        blockedMore: 'Waiting on {items} and {count} more',
+        blockedUnnamed: 'Waiting on another task',
+        unmerged: '{count} commit not on the main branch | {count} commits not on the main branch',
+        merged: 'Code merged, task not closed',
+        not_started: 'Taken, not started',
+        idle: 'No work for {time}',
+      },
+    },
     columnEmpty: 'Nothing here',
     columnFold: {
       fold: 'Fold {state}',
@@ -74,6 +95,27 @@ export const boardMessages = {
     onlyOutside: 'Все совпадения вне колонок',
     revealCard: 'Первая · {state}',
     revealFirst: 'Перейти к первой карточке на доске',
+    work: {
+      waiting: 'Ждёт',
+      waitingGroup: 'Ждут · {count}',
+      waitingBeside: 'ждут {count}',
+      yourAnswer: 'вашего ответа: {count}',
+      nobody: 'Сейчас никто не работает',
+      unplaced: 'ещё {count} без задачи',
+      unplacedWhole:
+        'Ещё {count} агент, задача не названа | Ещё {count} агента, задача не названа | Ещё {count} агентов, задача не названа',
+      waits: {
+        question: 'Ждёт вашего ответа',
+        blocked: 'Ждёт {items}',
+        blockedMore: 'Ждёт {items} и ещё {count}',
+        blockedUnnamed: 'Ждёт другую задачу',
+        unmerged:
+          '{count} коммит не в основной ветке | {count} коммита не в основной ветке | {count} коммитов не в основной ветке',
+        merged: 'Код влит, задача не закрыта',
+        not_started: 'Взята, не начата',
+        idle: 'Никто не работает {time}',
+      },
+    },
     columnEmpty: 'Пусто',
     columnFold: {
       fold: 'Свернуть «{state}»',

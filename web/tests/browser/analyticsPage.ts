@@ -16,6 +16,7 @@ import { servedOver } from '../fixtures/quotaHistory.ts'
 import { installBackend } from './backend.ts'
 import type { BackendOptions } from './backend.ts'
 import { requireBackend } from './browserDoubles.ts'
+import { asPersonsBrowser } from './personBrowser.ts'
 import { globalScope, spaceRef, workItem, workItemRef } from './planningFixtures.ts'
 import { NOW, WORLD } from './served/analyticsWorld.ts'
 import { requireServed } from './servedContracts.ts'
@@ -133,6 +134,7 @@ export async function serveTask(page: Page) {
     }),
   )
   const uses: string[] = []
+  await asPersonsBrowser(page)
   await page.route('**/api/analytics/uses', async (route) => {
     uses.push((route.request().postDataJSON() as { kind: string }).kind)
     await route.fulfill({ status: 204 })

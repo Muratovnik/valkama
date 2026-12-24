@@ -47,6 +47,7 @@ import type { BoardLane, HeldIn } from '@/widgets/work-item-views/utils/boardLan
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 import { laneTitle } from '@/widgets/work-item-views/utils/laneTitle.ts'
 
+import { splitWork } from '@/entities/work-item/utils/taskWork.ts'
 import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
@@ -73,6 +74,10 @@ const props = defineProps<{
   live?: Readonly<Record<string, LiveWork>>
   movingColumn?: string
   selectedId?: string | null
+  /** The agents at work on a task nothing names that a column's head counts. */
+  unplaced?: (state: WorkflowState) => number
+  /** Whether a lane's tasks that wait with nobody on them are shown, by `groupId`. */
+  waitingOpen?: (id: string) => boolean
 }>()
 
 const emit = defineEmits<{
@@ -82,6 +87,8 @@ const emit = defineEmits<{
   fold: [state: WorkflowState]
   open: [reference: string]
   place: [move: BoardMove, landing: StackLanding]
+  /** The head of a lane's tasks that wait was pressed. */
+  waiting: [id: string]
 }>()
 
 const { t } = useI18n()
@@ -160,7 +167,7 @@ const stateItems = computed(() => {
 const columns = computed(() =>
   props.states.map((state) => ({
     state,
-    count: stateItems.value.get(state.state_id)?.length ?? 0,
+    items: stateItems.value.get(state.state_id) ?? [],
   })),
 )
 const tileActivity = computed(() => props.live ?? {})
@@ -185,10 +192,21 @@ function inState(lane: BoardLane, state: WorkflowState): WorkItemBrief[] {
   return cells.value.get(lane.id)?.get(state.state_id) ?? []
 }
 
-/** «2 в «Review», 1 в «Blocked»». */
-function heldWords(held: HeldIn<WorkflowState>[]): string {
+const groupId = (lane: BoardLane, state: WorkflowState) => `${lane.id}/${state.state_id}`
+const waitingShown = (lane: BoardLane, state: WorkflowState) =>
+  props.waitingOpen?.(groupId(lane, state)) ?? false
+
+/** «2 в «Review», 1 в «Blocked»», and of work under way only what is worked on: «2 в «Dev», ждут 5». */
+function heldWords(lane: BoardLane, held: HeldIn<WorkflowState>[]): string {
   return held
-    .map(({ count, state }) => t('workItem.lanes.inState', { count, state: stateName(state) }))
+    .flatMap(({ state }) => {
+      const { waiting, working } = splitWork(inState(lane, state))
+      const named = { count: working.length, state: stateName(state) }
+      return [
+        ...(working.length ? [t('workItem.lanes.inState', named)] : []),
+        ...(waiting.length ? [t('workItem.work.waitingBeside', { count: waiting.length })] : []),
+      ]
+    })
     .join(', ')
 }
 
@@ -207,7 +225,7 @@ const elsewhere = computed(() => {
       (state) => inState(lane, state).length,
     )
     if (left.length || right.length)
-      notes.set(lane.id, { left: heldWords(left), right: heldWords(right) })
+      notes.set(lane.id, { left: heldWords(lane, left), right: heldWords(lane, right) })
   }
   return notes
 })
@@ -245,15 +263,23 @@ const readingOrder = computed(() =>
     .flatMap((lane) =>
       props.states
         .filter((state) => !isFoldedState(state))
-        .flatMap((state) => inState(lane, state).map((item) => item.reference)),
+        .flatMap((state) => {
+          const items = inState(lane, state)
+          return (waitingShown(lane, state) ? items : splitWork(items).working).map(
+            (item) => item.reference,
+          )
+        }),
     ),
 )
 /** Opens the cell that holds this card where the card stands past what the cell draws. */
 function drawTo(reference: string) {
   for (const lane of props.lanes)
     for (const state of props.states) {
-      const at = inState(lane, state).findIndex((item) => item.reference === reference)
-      if (at >= drawnInCell(state)) revealCell(lane, state)
+      const { waiting, working } = splitWork(inState(lane, state))
+      const places = [working, waiting].map((part) =>
+        part.findIndex((item) => item.reference === reference),
+      )
+      if (places.some((at) => at >= drawnInCell(state))) revealCell(lane, state)
     }
 }
 defineExpose({ drawTo, readingOrder, reveal })
@@ -279,6 +305,7 @@ defineExpose({ drawTo, readingOrder, reveal })
         :columns="columns"
         :folded="props.folded"
         :moving-column="props.movingColumn"
+        :unplaced="props.unplaced"
         @fold="emit('fold', $event)"
       />
       <!-- A press inside keeps focus inside: see `.board-lane`. -->
@@ -342,10 +369,12 @@ defineExpose({ drawTo, readingOrder, reveal })
                 :revealed="isLanded(lane, state)"
                 :moving="columnIsMoving(state)"
                 :writable="props.writable"
+                :waiting-open="waitingShown(lane, state)"
                 @collapse="settle(lane, state)"
                 @dragging="(active) => drag(lane, active)"
                 @filter="emit('filter', $event)"
                 @open="emit('open', $event)"
+                @waiting="emit('waiting', groupId(lane, state))"
                 @place="
                   (move, landing) => (land(lane, move, landing), emit('place', move, landing))
                 "

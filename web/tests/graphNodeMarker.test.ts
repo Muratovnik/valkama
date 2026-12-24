@@ -10,7 +10,13 @@ type Node = Parameters<typeof nodeMarkerState>[0]
 
 const STATE_ID = '00000000-0000-4000-8000-000000000001'
 
-const node = (claim_ref: string, open: boolean, category?: 'active' | 'blocked'): Node => ({
+const node = (
+  claim_ref: string,
+  open: boolean,
+  category?: 'active' | 'blocked',
+  work?: Node['work'],
+): Node => ({
+  work,
   claim_ref,
   open,
   state: category
@@ -18,11 +24,20 @@ const node = (claim_ref: string, open: boolean, category?: 'active' | 'blocked')
     : null,
 })
 
+const held = (working: boolean) =>
+  node('claude (session a)', true, 'active', { working, waits: working ? null : 'merged' })
+
 describe("a card's marker", () => {
   it('says ready before held, and held before its state', () => {
     expect(nodeMarkerState(node('claude (session a)', true, 'active'), true)).toBe('workable')
     expect(nodeMarkerState(node('claude (session a)', true, 'blocked'), false)).toBe('claimed')
     expect(nodeMarkerState(node('', true, 'blocked'), false)).toBe('blocked')
+  })
+
+  it('says that a held task waits where the server says nobody works on it', () => {
+    expect(nodeMarkerState(held(false), false)).toBe('waiting')
+    expect(farFillOf('waiting', { state: 'held' })).toBeNull()
+    expect(nodeMarkerState(held(true), false)).toBe('claimed')
   })
 
   it('says no hold for a closed item, and stands for a goal with no state', () => {

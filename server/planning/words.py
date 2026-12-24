@@ -25,7 +25,7 @@ its comments, its questions and its projects mark the item stale in
 `work_item_search_rows`, a plain table, so every writer marks it -- an older build, a hook, a cascade, a merge
 -- whichever SQLite it runs on. `bring_current` then reads every stale item into the
 index; every verb that writes an item's text calls it before it returns, and so does
-the store's bring-up. A SQLite without FTS5, or one older than 3.43, cannot reach
+every open of the store (`refresh`). A SQLite without FTS5, or one older than 3.43, cannot reach
 the index, so there `bring_current` leaves the marks for one that can, and a search
 falls back to the substring match that came before the index: the index lags until a
 process with FTS5 next writes an item's text or opens the store. Such a SQLite
@@ -49,7 +49,7 @@ from dataclasses import dataclass
 from .. import excerpts
 from ..reference_sql import human_id_sql
 from ..schema_script import execute_script
-from ..sqlite_snapshot import read_snapshot
+from ..sqlite_snapshot import immediate_write, is_busy, read_snapshot
 from . import model
 
 #: The index itself, and the plain table that marks what it lags behind on.
@@ -338,12 +338,16 @@ def migration_needed(conn: sqlite3.Connection) -> bool:
 
 
 def migrate(conn: sqlite3.Connection) -> None:
-    """Give the store the index and bring it current. Idempotent; the caller commits.
+    """Give the store the index, and fill one just made. Idempotent; the caller commits.
 
     Run inside the bring-up's transaction, after every step that adds a column or a
     table the triggers name: `work_item_projects` is one. A store opened by a SQLite without FTS5 still gets the marks and
     the triggers, with every item marked, and the first open by one with FTS5
     creates the index and reads them all.
+
+    An index the store already had is left as it stands, marks and all: they are rows any
+    hook leaves between two opens, and reading them is `refresh`'s, outside the
+    transaction that answers for the whole store's references.
     """
 
     execute_script(conn, SCHEMA)
@@ -368,7 +372,29 @@ def migrate(conn: sqlite3.Connection) -> None:
             return
         # A new index holds nothing, whatever the marks say.
         conn.execute("UPDATE work_item_search_rows SET stale = 1 WHERE stale = 0")
-    bring_current(conn)
+        bring_current(conn)
+
+
+def _marked(conn: sqlite3.Connection) -> bool:
+    row = conn.execute("SELECT 1 FROM work_item_search_rows WHERE stale = 1 LIMIT 1").fetchone()
+    return row is not None
+
+
+def refresh(conn: sqlite3.Connection) -> None:
+    """Read what the marks name into the index, in a short transaction of its own.
+
+    For the open of a store, which must not fail over a derived index: while another
+    writer holds the store past the busy timeout, the marks wait for the next write or open.
+    """
+
+    if not _marked(conn):
+        return
+    try:
+        with immediate_write(conn):
+            bring_current(conn)
+    except sqlite3.OperationalError as error:
+        if not is_busy(error):
+            raise
 
 
 def bring_current(conn: sqlite3.Connection) -> None:
@@ -379,10 +405,7 @@ def bring_current(conn: sqlite3.Connection) -> None:
     """
 
     try:
-        marked = conn.execute(
-            "SELECT 1 FROM work_item_search_rows WHERE stale = 1 LIMIT 1"
-        ).fetchone()
-        if marked is None:
+        if not _marked(conn):
             return
         conn.execute(
             "DELETE FROM work_item_search"
@@ -1028,6 +1051,7 @@ __all__ = [
     "migration_needed",
     "page_hits",
     "phrase_clause",
+    "refresh",
     "search_rows",
     "similar",
     "stems",

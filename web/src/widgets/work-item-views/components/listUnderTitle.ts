@@ -3,7 +3,7 @@
  * open blocker and the labels there; a narrower one what its folded columns say instead:
  * the state where its column folded, with who is on the work, an open blocker, the steps
  * and the date. «Goal and stage» and «Project», wherever their columns folded, lead the
- * line, with why a blocked task stands after them. The row's words for the list's find say them in this order too (`listRowWords.ts`).
+ * line, with why a task stands after them, blocked or at work with nobody on it. The row's words for the list's find say them in this order too (`listRowWords.ts`).
  *
  * It is drawn from the list's own render as plain elements, as the row's first
  * cell is (`listRefCell.ts`), not as a component, which would be another
@@ -48,14 +48,22 @@ export function listUnderTitle({ fit, folded, goal, project, runs, updated }: Un
   const { STEPS, UNDER } = ROW_FACETS
   /**
    * Where a row stands and what it changes, first under its title wherever they folded, and why
-   * a blocked task stands.
+   * a task stands, blocked or at work with nobody on it.
    */
   const lead = (item: WorkItemBrief) => {
-    const [path, named, reason] = [goal(item), project(item), item.blocked_reason]
+    const [path, named, waits] = [goal(item), project(item), runs.context(item).waits]
+    const reason = item.blocked_reason ?? waits
     return [
       path ? pathFact(path) : null,
       named ? fact(named) : null,
-      reason ? h(BlockedReason, { class: 'list-reason', line: true, reason }) : null,
+      reason
+        ? h(BlockedReason, {
+            class: 'list-reason',
+            line: true,
+            reason,
+            waits: !item.blocked_reason,
+          })
+        : null,
     ]
   }
 

@@ -909,6 +909,7 @@ class PlaceTests(unittest.TestCase):
             ),
             ("-m", "unittest", "discover", "-s", ".", "-p", "test_*.py"): None,
             ("tests/parallel.py", "--coverage", "--jobs", "4"): None,
+            ("tests/parallel.py", "--coverage", "--resume"): None,
             ("tests/parallel.py", "tests.test_x"): frozenset({"tests.test_x"}),
             ("-m", "coverage", "run", "-m", "unittest", "tests.test_x.Case"): frozenset(
                 {"tests.test_x.Case"}

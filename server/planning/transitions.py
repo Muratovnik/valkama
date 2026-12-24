@@ -363,9 +363,16 @@ def children(conn: sqlite3.Connection, item: sqlite3.Row, reference: str) -> str
         return ""
     named = ", ".join(found[:NAMED_OPEN])
     more = f" and {len(found) - NAMED_OPEN} more" if len(found) > NAMED_OPEN else ""
+    ticked = item_tree.named_by_done_steps(item, found)
+    check = (
+        f". Its ticked steps name {', '.join(ticked)}: check each, and close what is done"
+        " rather than move it out"
+        if ticked
+        else ""
+    )
     return (
         f"{reference} has {len(found)} open item(s) under it: {named}{more}; close, cancel or"
-        " move out what is open under it, and it awaits confirmation once nothing is"
+        f" move out what is open under it, and it awaits confirmation once nothing is{check}"
     )
 
 

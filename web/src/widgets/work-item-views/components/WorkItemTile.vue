@@ -17,7 +17,8 @@
  * those lines instead, while the pointer rests on those lines, never on the rest of the
  * sheet, and on the focus a key brings the open target (`v-tooltip.clipped`); the card says
  * it whole. Under the title of a blocked task stands why, two lines of it, from what was written
- * as it was blocked (`BlockedReason`): the column says only that it is. The label line offers the full set in place when any chip would
+ * as it was blocked (`BlockedReason`): the column says only that it is. A task at work that nobody
+ * works on says on the same line what it waits for (`useWaitWords`). The label line offers the full set in place when any chip would
  * be cut. The executor is the
  * glyph of the client that holds it, then what that client's session is doing, as
  * the side panel draws it (`SessionSign`): one ring whose inside says the state, an
@@ -54,8 +55,10 @@ import WorkItemTiming from '@/entities/work-item/components/WorkItemTiming.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { useLabelFit } from '@/entities/work-item/composables/useLabelRoom.ts'
 import { useMarkWords } from '@/entities/work-item/composables/useMarkWords.ts'
+import { useWaitWords } from '@/entities/work-item/composables/useWaitWords.ts'
 import { surfaceMarks } from '@/entities/work-item/utils/facets.ts'
 import type { FacetContext, FacetId } from '@/entities/work-item/utils/facets.ts'
+import { blockerApart } from '@/entities/work-item/utils/taskWork.ts'
 import { heldBack } from '@/entities/work-item/utils/withheld.ts'
 import { EMPTY_WORK_FILTER } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
@@ -115,7 +118,10 @@ const FACTS: readonly FacetId[] = ['holder', 'steps']
 
 /** The runs are drawn here as plain elements: a tile holds three or four, a board hundreds. */
 const words = useMarkWords()
-const context = computed<FacetContext>(() => ({ live: props.live, waitingOn: props.waitingOn }))
+const context = computed<FacetContext>(() => ({
+  live: props.live,
+  waitingOn: blockerApart(props.item, props.waitingOn),
+}))
 const leadRun = computed(() => {
   const marks = surfaceMarks('tile', props.item, context.value, LEAD)
   return exceptions.value
@@ -175,6 +181,10 @@ const stageWords = computed(() =>
     : '',
 )
 const reasonId = `${id}-reason`
+const waitWords = useWaitWords()
+const waits = computed(() => waitWords(props.item))
+/** Why the task stands: blocked, or at work with nobody on it. */
+const reason = computed(() => props.item.blocked_reason ?? waits.value)
 const factsId = `${id}-facts`
 const timingId = `${id}-timing`
 /**
@@ -187,7 +197,7 @@ const describedBy = computed(() => {
     leadId.value ?? '',
     props.stage ? stageId : '',
     exceptions.value ? exceptionsId : '',
-    props.item.blocked_reason ? reasonId : '',
+    reason.value ? reasonId : '',
     props.item.timing ? timingId : '',
     factRun.value.length ? factsId : '',
     props.hintId ?? '',
@@ -246,10 +256,11 @@ const describedBy = computed(() => {
       />
     </button>
     <BlockedReason
-      v-if="props.item.blocked_reason"
+      v-if="reason"
       :id="reasonId"
       class="tile-reason"
-      :reason="props.item.blocked_reason"
+      :reason="reason"
+      :waits="!props.item.blocked_reason"
     />
     <span
       v-if="props.opened"

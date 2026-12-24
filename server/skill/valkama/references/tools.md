@@ -807,6 +807,7 @@ match is weak, and an item with no attached commit cannot show.
 | `store_busy` | Other sessions were writing and nothing of the call was written: send the same call again. |
 | A claim held by another | Take other work, or take it over only on an instruction (`force: true`). |
 | A claim held by a holder `of your own session` | You are a subagent and your session holds the task. Handed one step, take it with `claim_work_item_checklist_item`; handed the whole task, send `force: true`. |
+| `held by …, of your own session, and only its holder may …` | You are a subagent, and the card is your session's or another agent's: its state, fields, summary and the wording of its steps are the holder's. Tick your step and report in a comment. Handed the whole task, claim it with `force: true`, then send the write again. |
 | `workflow_guard` with `[executor]` | Claim the item or a step before moving it to an active state. |
 | `workflow_guard` with `[acceptance]` | Send `acceptance: "assignment"` only on the owner's word; otherwise leave the item to the owner to accept. |
 | `workflow_guard` with `[checklist]` or `[summary]` | Tick what was done, move undone work to an item of its own, record the summary, then close. |
@@ -814,7 +815,7 @@ match is weak, and an item with no attached commit cannot show.
 | `workflow_guard` with `[new_item]` | Create the item, then move it. |
 | `workflow_guard` with `[review_question]` | Send `to_check`, what the owner is to check. |
 | `workflow_guard` with `[question]` | Wait for the owner's answer, or withdraw a question you asked. |
-| `workflow_guard` with `[children]` | Close, cancel or move out what is open under it; it then awaits confirmation. |
+| `workflow_guard` with `[children]` | Close, cancel or move out what is open under it; it then awaits confirmation. What its ticked steps name may be done already: check it and close it rather than move it out. |
 | `cancel_list` | Read the list, then send the same transition with `cancels` set to `list_token`. |
 | `owner_only` | The owner answers this question in Valkama: leave it. Every question with a purpose but a `consent` request is theirs, and so is every question a waiting write carries. |
 | `not_asker` | Only the session that asked withdraws the question; one Valkama asked ends with the write that ends its wait. |
@@ -879,24 +880,29 @@ its lease. `claim_work_item` releases a stale or lapsed claim at once, and
 `claim_work_item_checklist_item` such a step; taking it over needs no `force`; a
 live or unconfirmed claim held by another needs `force`. A step whose holder is a
 subagent that stopped needs none either, to take, tick or release, though it reads
-as held, no sweep releases it and the queue does not hand its task out. A write of
+as held and no sweep releases it for that; it keeps its task neither at work once the claim
+is released nor out of the queue. A write of
 that subagent, or its start, makes the step its own again unless somebody took it:
 its claim is then refused naming the new holder. Everything else leaves the claim of an ended
 session alone for 12 hours after its end, so a resumed session reads `live` again
 with its claims in place: until then `claim_ready_work_item` does not hand the
 item out and a server start does not release it. The history names why a claim
-was released: `session-ended`, `session-missing` or `lease-expired`, the last for
-a quiet lease term. A step's claim lapses with its session by the same rules, and
+was released: `session-ended`, `session-missing`, `lease-expired` for
+a quiet lease term, or `claim-idle` for a task its live session's `work` shows waiting as
+`merged`, `not_started` or `idle` with no work for a day; a step no other hold keeps goes by
+the same rule. A step's claim lapses with its session by the same rules, and
 releasing a lapsed claim releases the steps its session holds there, each written
 as `checklist_released` with the step's text; a hold of the session making the
 call stays. The release marks every step the lapsed holder ticked
-`by_previous_holder`, at work or blocked, until a tick confirms it, and the
+`by_previous_holder`, at work or blocked, until a tick confirms it; after `claim-idle`
+the claim of another session marks them instead. The
 item's `lapsed_claim` (`holder`, `reason`, `at`) names that release until the
 next claim. After a resume or a compaction the session's Valkama note names such
 a step `(to confirm)` and lists the items whose claim or step the sweep released
 since the session's last write call in `No longer held by you: …`, a subagent
 only its own. `release: true` requeues an item that was
-in its active state unless one of its steps is still claimed. A task at work stands
+in its active state unless one of its steps is still claimed, by other than a stopped
+subagent. A task at work stands
 held: with no ready state to requeue it in, a release, the tick or release of its
 last held step and a takeover of its stale claim are refused, and its lapsed lease
 is not released at all. Any transition but to an active or blocked state ends the
@@ -905,6 +911,30 @@ already writes nothing: its `closed_at` and `last_claim_ref` stay those of the c
 and `warnings` says it is there already.
 `list_work_items` with `owner` set to a holder exactly as `claim_ref` spells it
 lists that holder's items.
+
+### Who works on a task
+
+The card and the rows of `list_work_items` carry `work` on a task at work. `working` is
+true while the session or a subagent of it works on the task, and for 30 minutes after
+the last sign of work: a write to the task other than taking it, an attached commit, the
+end of a subagent on it or of your own turn on it. Otherwise `waits` names the first that
+holds: `question` (an open question to the owner), `blocked` (an open blocker), `unmerged`
+(`commits` of it are off the main branch), `merged` (its code is there and it stands open),
+`not_started`, `idle` (nobody since `last_work_at`).
+
+The last three go back to the queue after a day without a sign of work, counted while the
+machine runs, released as `claim-idle`; you hear of it at your next call, and one claim
+takes the task back. So close what is merged, and where the task waits for something say
+so: a `blocks` link or a question to the owner. A pause needs no write.
+
+A subagent stands on one task: the one it last wrote to, else the first its packet, then its
+label, names. One that names none is counted in `unplaced_agents`, and while it runs none of
+its session's tasks goes back.
+
+A card's `unmerged_work`, on a task nobody holds, names the earlier `holder` and its
+`commits` off the main branch with their `branches`. A claim's `previous_claim` says the same,
+with the `reason` its claim ended and whether that session is `live`: ask a live one before
+redoing its work.
 
 ## Requests
 

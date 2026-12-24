@@ -59,6 +59,9 @@ export const workItemFactMessages = {
     commits: {
       many: 'Commits',
       manual: 'attached by hand',
+      off: 'not in {main}',
+      branches: 'branch {names} | branches {names}',
+      branchesMore: 'branches {names} and others',
       files: 'Changed files',
       openWorkingFile: 'Open working copy',
       workingWarning: 'The file on disk may differ from this commit.',
@@ -152,6 +155,9 @@ export const workItemFactMessages = {
     commits: {
       many: 'Коммиты',
       manual: 'прикреплён вручную',
+      off: 'не в {main}',
+      branches: 'ветка {names} | ветки {names} | ветки {names}',
+      branchesMore: 'ветки {names} и другие',
       files: 'Изменённые файлы',
       openWorkingFile: 'Открыть рабочую копию',
       workingWarning: 'Файл на диске может отличаться от версии в коммите.',

@@ -261,6 +261,23 @@ describe('a chain grown from a task, drawn flat', () => {
     expect(await legendOf({ [id(3)]: queued, [id(4)]: queued })).toEqual(['Queued'])
   })
 
+  it('marks a member nobody works on as waiting, on its card and in the key', async () => {
+    const dev = { ...OPEN, state_id: 'dev', key: 'dev', name: 'Dev', category: 'active' }
+    const held = { [id(3)]: true, [id(4)]: false }
+    const staged = taskItems.map((entry) =>
+      entry.work_item_id in held
+        ? { ...entry, state: dev, work: { working: held[entry.work_item_id], waits: null } }
+        : entry,
+    )
+    const graph = openTaskChain({ items: staged })
+    await drawn(graph)
+    const groups = graph
+      .findAllComponents(GraphNodeCard)
+      .map((card) => [card.props('node').work_item_id, card.props('chainGroup')])
+    expect(Object.fromEntries(groups)).toMatchObject({ [id(3)]: 'active', [id(4)]: 'waiting' })
+    expect(keyedGroups(await openKey(graph))).toEqual(['In progress', 'Waiting', 'Ready'])
+  })
+
   it('orders its legend as the card’s map runs a lane: finished, under way with review first, then ahead', async () => {
     const dev = { ...OPEN, state_id: 'dev', key: 'dev', name: 'Dev', category: 'active' }
     const review = {

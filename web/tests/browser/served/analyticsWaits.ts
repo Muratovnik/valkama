@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import type { UsageGroupValue } from '@/shared/api/analyticsApi.ts'
 
 import { task, value } from '../../fixtures/analytics.ts'
+import { asPersonsBrowser } from '../personBrowser.ts'
 import { workItemRef } from '../planningFixtures.ts'
 import type { DrivenRoutes } from '../servedRoutes.ts'
 
@@ -153,6 +154,7 @@ const ranking = (by: string | null) => [
 export async function serveWaits(page: Page, works = WORK_WAITS) {
   const requests: URLSearchParams[] = []
   const opens: string[] = []
+  await asPersonsBrowser(page)
   await page.route('**/api/analytics/uses', (route) => {
     const body = route.request().postDataJSON() as { kind: string }
     opens.push(body.kind)

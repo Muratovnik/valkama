@@ -2874,7 +2874,20 @@ the graph draw them. What a filter finds among them stands above the board, anot
 named with that space and state. Count it there only. It neither creates
 an empty lane nor adds to a project's lane total. Open it in its own space in the same
 store and preserve the source tab's filter. A column's head says its state and its total alone;
-the tiles say which of them agents are working on. A column is never under 268px, which keeps
+the tiles say which of them agents are working on. A column of work under way stands in two parts,
+because a claim says who answers for a task and not that anybody works on it, and one session may
+answer for thirty. Its total and its first tiles are the tasks the server says are worked on
+(`work.working`); under them stands «Ждут · 49», a line that folds, and in it the rest, each with
+what it waits for in the quiet line under its title. The line counts apart what waits for the
+reader's own answer. It starts folded and keeps the reader's choice per space, stands open where
+nobody works in the column, after «Сейчас никто не работает», and is open under a filter, so a
+search shows what it finds. Without such a task it takes no row, and an answer that says nothing
+of the work leaves the column whole. Agents at work on a task nothing names are counted on the
+head's one line after the total, «ещё 2 без задачи»: they are in no column, and on a line of
+their own they moved every tile as they came and went. Over lanes each lane folds its own and the
+row of state names says «ждут 49» beside the total. No surface reads work going on from a claim or
+from the state (`taskWork.ts`): the list and a hover card say «Ждёт» in the state's place, a graph
+card says why in the holder's, and a frame counts «2 в работе» and «49 ждут». A column is never under 268px, which keeps
 four of them beside the rail at 1440px. A tile keeps 4px from the scrollbar's thumb, and the sign
 that folds the column stands over the scrollbar, on its middle.
 A goal's progress, lane state, and active work share the same semantic palette.
@@ -2931,7 +2944,9 @@ Under the title of a blocked task stands why (`BlockedReason`): the words writte
 blocked, after the sign of a wait, at most two lines in the quiet ink. A column of blocked tasks
 said only that they are, and each had to be opened to learn whom it waits for. A list row says it
 on one line under its title, after the goal and the project, and a graph card in the holder's
-place, for what the work waits for is acted on before who had it. Then the labels on one
+place, for what the work waits for is acted on before who had it. A task at work with nobody on it
+says there what it waits for (`useWaitWords`), its sign without the tone of a hindrance: an answer
+or a merge is the way of work. Then the labels on one
 line — as many whole ones as it holds, up to three, then a button naming the remaining labels («2 more labels»). It reveals the complete
 set in place, even for one label too long for the line. The last line holds three facts at
 once: the time of the last activity at its start, and at its end the holder and the steps, each
@@ -3628,8 +3643,8 @@ it there. A goal's button is brought into sight from its header's start, the fol
 beside it with it, since the button is drawn across the whole header.
 
 A header says how its work stands in words, a number beside each word and never
-rounded to «99+»: «Задачи: 8 из 21 выполнено», then how many are in review, in progress and
-blocked, each only when it is not zero, and how many are being worked on now. The
+rounded to «99+»: «Задачи: 8 из 21 выполнено», then how many are in review, in progress, taken and
+waiting with nobody on them, and blocked, each only when it is not zero, and how many are being worked on now. The
 goal's standing is said once its work has moved, and quietly on a closed goal that still
 holds open work. Its reference line is as wide as a folded frame lets it, and a folded frame
 is wide enough for the longest standing a goal or stage derives, «Ждёт подтверждения», to
@@ -3637,8 +3652,8 @@ stand whole beside a reference with a five-digit number: a state waiting for its
 read at once, not when a pointer finds its hint. Only the title gives way when the row is short; the counts are
 never cut, and take a row under the name before they would be. Under the row a 3px
 edge draws the same counts in the order work goes: finished, review, under way,
-blocked, then what is ahead (ready, untriaged and deferred work, and a nested goal or
-stage still open, together), each part as long as its
+blocked, then what is ahead (ready, untriaged and deferred work, work that waits with nobody on
+it, and a nested goal or stage still open, together), each part as long as its
 share, in the board's hues, and a part too short to see still a dot. The progress
 counts tasks under the frame, including those in nested stages, open and closed,
 whatever is drawn or a filter lets through. A frame for another space counts its

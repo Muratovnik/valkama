@@ -98,6 +98,8 @@ export interface FacetContext {
    * The brief carries no blockers; the caller reads them from the links.
    */
   waitingOn?: string | null
+  /** Why a task at work stands with nobody on it (`useWaitWords`); empty or absent for none. */
+  waits?: string
   /** The inline size of the container the item is drawn in, in px. */
   width?: number
 }
@@ -572,7 +574,8 @@ export function facetMarks(
   const { form } = rule
   if (facet === 'kind') return [kindMark(item.kind, rule)]
   if (facet === 'priority') return item.priority ? [priorityMark(item.priority, rule)] : []
-  if (facet === 'state') return [stateMark(item, form)]
+  if (facet === 'state')
+    return [stateMark(item, form, surface === 'preview' ? context.waits : undefined)]
   if (facet === 'labels') return labelMarks(item, rule, context)
   if (facet === 'holder') return [holderMark(item, rule, context)]
   if (facet === 'readiness') return readinessMarks(item, surface, context)

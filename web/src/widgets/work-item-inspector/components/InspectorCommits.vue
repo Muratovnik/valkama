@@ -7,24 +7,40 @@
  * it stand its repository and hash, the pair that finds it, when it was committed, and a mark
  * where it was attached by hand: the server
  * attaches a commit itself when an agent's session makes one, which is the norm and says
- * nothing; one attached by hand is a person's or an agent's claim, and reads as one.
+ * nothing; one attached by hand is a person's or an agent's claim, and reads as one. A commit an
+ * earlier holder left off the main branch says so, with the branch it is on (`unmerged`).
  *
  * Each row carries `data-commit`, its hash, and `data-attached`, who attached it.
  */
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useCommitPeek } from '@/widgets/work-item-inspector/utils/commitPeek.ts'
 import { commitName } from '@/widgets/work-item-inspector/utils/commitWords.ts'
 import type { AttachedCommit } from '@/widgets/work-item-inspector/utils/commitWords.ts'
 
+import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
-defineProps<{ commits: readonly AttachedCommit[] }>()
+const props = defineProps<{
+  commits: readonly AttachedCommit[]
+  unmerged?: WorkItem['unmerged_work']
+}>()
 const { t } = useI18n()
 const peek = useCommitPeek()
 
 const when = useMoment()
+const leftOff = computed(
+  () => new Map(props.unmerged?.commits.map((commit) => [commit.hash, commit])),
+)
+function leftWords(hash: string) {
+  const left = leftOff.value.get(hash)
+  if (!left) return ''
+  const names = left.branches.join(', ')
+  const off = t('commits.off', { main: left.main })
+  return names ? `${off} · ${t('commits.branches', { names }, left.branches.length)}` : off
+}
 </script>
 
 <template>
@@ -51,6 +67,11 @@ const when = useMoment()
           <span class="commit-hash">{{ commitName(commit) }}</span>
           <span v-if="commit.committed_at">{{ when(commit.committed_at) }}</span>
           <span v-if="commit.attached_by === 'manual'">{{ t('commits.manual') }}</span>
+          <span
+            v-if="leftWords(commit.hash)"
+            data-unmerged
+            >{{ leftWords(commit.hash) }}</span
+          >
         </span>
       </li>
     </ul>

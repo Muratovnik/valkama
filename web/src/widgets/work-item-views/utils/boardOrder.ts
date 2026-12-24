@@ -59,7 +59,8 @@ export function placeLocally<Item extends WorkItemBrief>(
   }
   const destination = groups.get(target.state_id) ?? []
   // A move into a finishing state closes the item, as the server will say it did.
-  destination.push({ ...item, state, open: !target.is_terminal })
+  // What was said of the work was said of the state it left.
+  destination.push({ ...item, state, open: !target.is_terminal, work: undefined })
   const derived = items.filter((candidate) => candidate.state === null)
   return [...states.flatMap((entry) => groups.get(entry.state_id) ?? []), ...derived]
 }

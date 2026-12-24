@@ -72,6 +72,7 @@ def open_light(
                 "schema", f"different store declaration at the same version ({issue})"
             )
         conn.execute("PRAGMA foreign_keys=ON")
+        store_shape.limit_journal(conn)
     except _sqlite3.Error as error:
         conn.close()
         raise UnwritableError(reason(error), str(error)) from error

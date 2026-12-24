@@ -75,13 +75,14 @@ const marksOf = (item: WorkItemBrief, facets: readonly FacetId[], asked: FacetCo
 
 /**
  * The lines under the title (`listUnderTitle.ts`): a folded goal and stage and project
- * first, then why a blocked task stands; then on a wide list an open blocker and the labels, else the folded columns.
+ * first, then why a task stands; then on a wide list an open blocker and the labels, else the folded columns.
  */
 function underTitle(item: WorkItemBrief, reading: RowReading): string[] {
   const { context, fit, goal, project, updatedFact, words } = reading
   const said = goal?.path && isFolded(fit, 'goal') ? [goal.path] : []
   if (project?.named && isFolded(fit, 'project')) said.push(project.named)
-  if (item.blocked_reason) said.push(plainText(item.blocked_reason))
+  const reason = item.blocked_reason ? plainText(item.blocked_reason) : context.waits
+  if (reason) said.push(reason)
   if (labelsUnder(fit))
     return [...said, ...runWords(marksOf(item, ROW_FACETS.UNDER, context), words)]
   said.push(...runWords(marksOf(item, factsOf(fit), context), words))

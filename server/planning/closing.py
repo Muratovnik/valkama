@@ -446,6 +446,39 @@ def _moved_out(conn: sqlite3.Connection, identity: str) -> list[dict]:
     ]
 
 
+#: The items named that stand open at the top level, by reference, as one JSON array.
+_STRAYED = (
+    "SELECT p.key || '-' || c.number FROM work_items c"
+    " JOIN workflow_states s ON s.state_id = c.state_id"
+    " JOIN planning_spaces p ON p.planning_space_id = c.planning_space_id"
+    " WHERE s.is_terminal = 0 AND c.parent_id IS NULL"
+    " AND p.key || '-' || c.number IN (SELECT value FROM json_each(?))"
+)
+
+
+def left_open(conn: sqlite3.Connection, row: sqlite3.Row) -> str:
+    """What the closing of a goal or stage says of work that left it open though a ticked
+    step names it; empty when there is none.
+
+    Done work moved out to clear the way for the close goes back to triage and is taken
+    for work to do. Nothing is closed here: the step may name more than the item did. One
+    moved under another goal or stage has a place, and is left out.
+    """
+
+    left = [entry["reference"] for entry in _moved_out(conn, str(row["work_item_id"]))]
+    named = item_tree.named_by_done_steps(row, left)
+    if not named:
+        return ""
+    standing = {str(found[0]) for found in conn.execute(_STRAYED, (json.dumps(named),))}
+    strayed = [reference for reference in named if reference in standing]
+    if not strayed:
+        return ""
+    return (
+        f"{_reference_of(conn, str(row['work_item_id']))} has ticked steps naming work that left"
+        f" it and is still open: {', '.join(strayed)}; check each, and close what is done"
+    )
+
+
 # -- the confirmation question and the sweep step ---------------------------------------
 
 #: The containers with a row, and of those the ones whose owner has been neither asked

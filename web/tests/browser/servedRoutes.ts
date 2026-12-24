@@ -40,10 +40,14 @@ export function backendReads(options: BackendOptions = {}): Read[] {
     '/api/platform/context?scope_kind=global',
     '/api/platform/planning?scope_kind=global',
     ...scopes.flatMap((scope) => [
-      `/api/planning?data_scope_id=${scope}&space_key=MAIN`,
+      `/api/planning?data_scope_id=${scope}&space_key=MAIN&work=true`,
       `/api/platform/planning?${space(scope)}`,
       ...items.flatMap((reference) => {
-        const query = new URLSearchParams({ ...Object.fromEntries(space(scope)), reference })
+        const query = new URLSearchParams({
+          ...Object.fromEntries(space(scope)),
+          reference,
+          work: 'true',
+        })
         return [
           `/api/modules/planning/work-item?${query}`,
           `/api/modules/planning/work-item?${query}&brief=true`,

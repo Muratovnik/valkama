@@ -39,7 +39,7 @@ CARD = frozenset(
         "started_at", "waits_for", "cancelled_blockers", "deferred", "returned", "blocked_reason", "watches",
         "workable", "withheld", "left_with_summary", "repeats", "returned_from_review", "projects", "claim_ref", "claim_state",
         "last_claim_ref", "closed_at", "lapsed_claim", "url", "parent", "description",
-        "checklist", "summary", "verification",
+        "checklist", "summary", "verification", "work", "unmerged_work",
     }
 )  # fmt: skip
 #: Fields the queue, the lease and the projects add to the record, which the card copies.
@@ -145,7 +145,7 @@ class FullItemCase(CardCase):
     def full(self) -> dict:
         """The full record over HTTP, with the sessions a read may add to it."""
 
-        return self.http(sessions="true")
+        return self.http(sessions="true", work="true")
 
     def part_size(self, name: str, answer: dict) -> dict[str, int]:
         """What a part read says of its size, in the table of contents' terms."""

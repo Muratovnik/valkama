@@ -33,6 +33,12 @@ describe('the lines of a card’s own bookkeeping', () => {
   it.each([
     ['ru', 'released', `session-ended: codex (session ${OTHER})`, 'сессия codex завершилась'],
     ['en', 'released', 'lease-expired: codex', 'the claim of codex ran out'],
+    [
+      'ru',
+      'released',
+      `claim-idle: claude (session ${OTHER})`,
+      'сутки никто не работал, задача вернулась в очередь; держал claude',
+    ],
     ['ru', 'released', 'codex', 'держал codex'],
     ['en', 'taken_over', `codex (session ${OTHER})`, 'was held by codex'],
     ['ru', 'checklist_replaced', '1', '1 условие'],

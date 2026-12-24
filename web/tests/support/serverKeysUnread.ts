@@ -166,11 +166,9 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
     searchSchema: ['next_cursor'],
   },
   'planningModel.ts': {
-    edgeSchema: ['*'],
     linkReceipt: ['*'],
     otherSpaceEndSchema: ['*'],
     refSchema: ['*'],
-    staleClaimSchema: ['*'],
     startSchema: ['*'],
     stateMoveSchema: ['*'],
   },
@@ -186,7 +184,6 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
       'repeats',
       'requeued',
       'started',
-      'verification',
     ],
   },
   'planningRefusal.ts': {
@@ -265,6 +262,5 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
   'workItemVerification.ts': {
     checkRunSchema: ['*'],
     conditionResultSchema: ['*'],
-    verificationSchema: ['*'],
   },
 }

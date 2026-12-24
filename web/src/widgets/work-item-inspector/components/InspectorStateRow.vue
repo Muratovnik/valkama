@@ -24,6 +24,9 @@
  * reader opens put-off work to learn why it waits. A pending question
  * beside the state leads to its answer on Overview.
  *
+ * A task at work that nobody works on says that it waits, as a tile and a list row do
+ * (`stateMark`); the menu goes on naming the states of the workflow, the one it is in checked.
+ *
  * Until its space is read the state is the menu it will be, naming only where the item is, so
  * nothing moves when the space answers.
  */
@@ -40,14 +43,15 @@ import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue
 import ReviewNoteDrafts from '@/entities/work-item/components/ReviewNoteDrafts.vue'
 import { useFacetChoices } from '@/entities/work-item/composables/useFacetChoices.ts'
 import type { FacetChoiceOption } from '@/entities/work-item/composables/useFacetChoices.ts'
+import { useMarkWords } from '@/entities/work-item/composables/useMarkWords.ts'
 import { noteKey, notesFit, notesFor, withNotes } from '@/entities/work-item/utils/reviewNotes.ts'
+import { stateMark } from '@/entities/work-item/utils/standingMark.ts'
 import { stateMovePrompt } from '@/entities/work-item/utils/stateMovePrompt.ts'
 
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
-import { standingOf } from '@/shared/lib/standing.ts'
 import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
-import { useStandingName, useStateName } from '@/shared/lib/useStateName.ts'
+import { useStateName } from '@/shared/lib/useStateName.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
@@ -72,11 +76,12 @@ const props = defineProps<{
 const emit = defineEmits<{ fact: [change: FactChange]; question: [] }>()
 
 const { t } = useI18n()
-const standingName = useStandingName()
+const { say } = useMarkWords()
 const stateName = useStateName()
 const closing = injectInspectorClosing()
-const here = computed(() => standingName(props.item))
-const standing = computed(() => standingOf(props.item))
+const mark = computed(() => stateMark(props.item, 'glyph-word'))
+const here = computed(() => say(mark.value.text))
+const standing = computed(() => mark.value.value ?? '')
 
 const day = usePutOffDay()
 /**

@@ -4,7 +4,8 @@
  * Its facets are the registry's: workable is said quietly in the state's place
  * (it was the boldest ink on half the cards), a node an open blocker holds
  * names it wherever it lives, and the glyphs are read, not pressed — the card
- * is one button, and a control inside a button is no control at all.
+ * is one button, and a control inside a button is no control at all. A task at work that
+ * nobody works on says what it waits for in the holder's place, as a tile does under its title.
  *
  * A card an agent is working on now is ringed in the hue of work under way, close up and as a
  * block alike (`data-live-ring`, its stroke `data-live-ring-stroke`): a held card is already
@@ -36,7 +37,9 @@ import { nodeMarkerState } from '@/widgets/work-item-graph/utils/graphNodeMarker
 import BlockedReason from '@/entities/work-item/components/BlockedReason.vue'
 import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
+import { useWaitWords } from '@/entities/work-item/composables/useWaitWords.ts'
 import { holderRef, printsFacet } from '@/entities/work-item/utils/facets.ts'
+import { waitOf } from '@/entities/work-item/utils/taskWork.ts'
 
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
 import { plainText } from '@/shared/lib/richText.ts'
@@ -108,7 +111,11 @@ const ownerLabel = computed(() => t(node.open ? 'graph.claimedBy' : 'workItem.pr
 const holder = computed(() => holderRef(node))
 
 /** Why a blocked card stands, in the holder's place: what to do about it is said there. */
-const reason = computed(() => (live ? undefined : node.blocked_reason))
+const blocked = computed(() => (live ? undefined : node.blocked_reason))
+const waitWords = useWaitWords()
+/** Why a task at work stands with nobody on it; a blocker the head names is not said again. */
+const waits = computed(() => (waitOf(node) === 'blocked' && waitingOn ? '' : waitWords(node)))
+const reason = computed(() => blocked.value ?? waits.value)
 
 /**
  * The head reads as every surface reads an item: the kind, the reference, high or
@@ -131,10 +138,11 @@ const accessibleName = computed(() =>
     ...(printsFacet('priority', 'graph', node)
       ? [[t('workItem.priority'), t(`priority.${node.priority}`)].join(' ')]
       : []),
-    stateName(node),
+    waitOf(node) ? t('workItem.work.waiting') : stateName(node),
     ...(parentReference ? [`${t('workItem.parent')} ${parentReference}`] : []),
     ...(readinessLabel.value ? [readinessLabel.value] : []),
     ...(node.blocked_reason ? [plainText(node.blocked_reason)] : []),
+    ...(waits.value ? [waits.value] : []),
     ...(holder.value ? [`${ownerLabel.value} ${holderName(holder.value)}`] : []),
     ...(live ? [liveWord(live, true)] : []),
     ...(root ? [t('graph.rootLabel')] : []),
@@ -265,6 +273,7 @@ const liveStyle = computed(() =>
       <BlockedReason
         v-if="reason"
         :reason="reason"
+        :waits="!blocked"
         line
       />
       <span

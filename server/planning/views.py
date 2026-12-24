@@ -29,6 +29,7 @@ from . import (
     service,
     standing,
     states,
+    task_work,
     timing,
 )
 
@@ -37,7 +38,11 @@ READ_MODEL_INTERFACE = f"{model.PLANNING_INTERFACE}-read-model"
 
 @read_model.whole_store_read()
 def planning_payload(
-    conn: sqlite3.Connection, *, space: str | None = None, project: str | None = None
+    conn: sqlite3.Connection,
+    *,
+    space: str | None = None,
+    project: str | None = None,
+    work: bool = False,
 ) -> dict:
     """One space's whole graph: its workflow, its items, and the edges between.
 
@@ -47,6 +52,9 @@ def planning_payload(
     in `other_space_ends`. `project` narrows the read to the items naming it, and
     other spaces bring theirs only when it is one of the space's projects. Each item
     carries `parent`, its parent's reference (`read_model.parent_references`), or None.
+    `work` gives each task at work its `work` (`task_work`), and the read `unplaced_agents`,
+    the subagents of the space's sessions that work on no known task: a page that does not
+    know the fields does not ask for them.
     """
 
     spaces = service.list_planning_spaces(conn)
@@ -61,12 +69,14 @@ def planning_payload(
             "other_space_ends": [],
             "stale_claims": [],
             "live_work": {},
+            **({"unplaced_agents": 0} if work else {}),
         }
     chosen = service.get_planning_space(conn, space or spaces[0]["planning_space_id"])
     space_id = str(chosen["planning_space_id"])
-    items = service.list_work_items(
-        conn, space=space_id, project=project, other_spaces=True, limit=None
-    )
+    with read_model.for_work(work):
+        items = service.list_work_items(
+            conn, space=space_id, project=project, other_spaces=True, limit=None
+        )
     # Each row names its parent by reference, one statement for them all: another
     # space's card stands under a parent this read does not hold.
     parents = read_model.parent_references(conn, (item["parent_id"] for item in items))
@@ -89,6 +99,13 @@ def planning_payload(
     spaces = item_projects.with_projects(spaces, listing, data_scope_id)
     (shown,) = item_projects.with_projects([chosen], listing, data_scope_id)
     settings = participation.load(conn)
+    # Which items an agent is at work on now: by `live_work`'s rule, and only for the
+    # items that have some.
+    placement = live_work.placed(conn, items, settings=settings)
+    unplaced = {}
+    if work:
+        task_work.put(conn, items, settings=settings, placement=placement)
+        unplaced["unplaced_agents"] = task_work.unplaced(conn, placement, str(chosen["key"]))
     return {
         "interface_version": READ_MODEL_INTERFACE,
         "planning_spaces": spaces,
@@ -98,9 +115,8 @@ def planning_payload(
         "links": links,
         "other_space_ends": ends,
         "stale_claims": stale_claims(conn, settings=settings, space=space_id),
-        # Which items an agent is at work on now: by `live_work`'s rule, and
-        # only for the items that have some.
-        "live_work": live_work.live_work(conn, items, settings=settings),
+        "live_work": placement.live,
+        **unplaced,
     }
 
 

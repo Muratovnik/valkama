@@ -354,6 +354,7 @@ test('a task’s panel opens its card over the page, the panel closed under it u
   const panel = await panelNamed(page, `Details: ${IMPORT_NAME}`)
   await expect.poll(() => path(page)).toBe(pageAt(opened))
   expect(uses.filter((kind) => kind === 'task_open')).toEqual([])
+  await expect.poll(() => uses.filter((kind) => kind === 'panel_open')).toHaveLength(1)
 
   const card = panel.getByRole('link', { name: 'Open the card' })
   await expect(card).toHaveAttribute('href', '/open/MAIN-264')
@@ -376,6 +377,8 @@ test('a task’s panel opens its card over the page, the panel closed under it u
   await expect(drawer).toBeHidden()
   await expect(panel).toBeVisible()
   await expect.poll(() => path(page)).toBe(pageAt(opened))
+  // The panel back from under the card is the opening already counted.
+  expect(uses.filter((kind) => kind === 'panel_open')).toHaveLength(1)
   await page.keyboard.press('Escape')
   await expect(panel).toBeHidden()
 

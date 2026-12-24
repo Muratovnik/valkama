@@ -39,6 +39,8 @@ function workItemScope(value: WorkItemRef): OperatingScope {
 function workItemQuery(value: WorkItemRef): URLSearchParams {
   const query = scopeQuery(workItemScope(value))
   query.set('reference', value.reference)
+  // Whether anybody works on the task, which a page has to ask for.
+  query.set('work', 'true')
   return query
 }
 

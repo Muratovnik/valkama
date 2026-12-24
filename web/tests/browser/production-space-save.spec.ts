@@ -198,22 +198,22 @@ test.describe('project drafts', () => {
   }) => {
     const state = spaceWindowWorld()
     state.projects.push({
-      project_id: 'keenetic',
-      display_name: 'Keenetic',
+      project_id: 'windmill',
+      display_name: 'Windmill',
       default: false,
       space: null,
-      root: 'D:/samples/keenetic',
+      root: 'D:/samples/windmill',
     })
     const initial = structuredClone(state.projects)
     await installSpaceWindowBackend(page, state)
     await page.emulateMedia({ colorScheme: 'dark' })
     const { dialog, save } = await configure(page, 'ATL')
-    const row = dialog.locator('[data-project="keenetic"]')
+    const row = dialog.locator('[data-project="windmill"]')
     const add = async () => {
       await dialog.getByRole('button', { name: words.add, exact: true }).click()
-      await dialog.getByRole('combobox', { name: words.add }).fill('Keenetic')
+      await dialog.getByRole('combobox', { name: words.add }).fill('Windmill')
       await expect(row).toHaveCount(0)
-      await page.getByRole('option', { name: /Keenetic/u }).tap()
+      await page.getByRole('option', { name: /Windmill/u }).tap()
       await expect(row.getByText('Draft')).toBeInViewport()
     }
     await dialog.getByRole('button', { name: 'Default project' }).tap()
@@ -239,8 +239,8 @@ test.describe('project drafts', () => {
     const strip = dialog.locator('[data-part="exclude"]')
     await expect(strip).toContainText('D:/samples/cobalt')
     await strip.getByRole('combobox').tap()
-    await page.getByRole('option', { name: /Keenetic/u }).tap()
-    await expect(strip).toContainText('D:/samples/keenetic')
+    await page.getByRole('option', { name: /Windmill/u }).tap()
+    await expect(strip).toContainText('D:/samples/windmill')
     await strip.getByRole('button', { name: 'Exclude', exact: true }).tap()
     await expect(row.getByRole('radio')).toBeChecked()
     state.registryRefuses = 'busy'

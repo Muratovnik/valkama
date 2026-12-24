@@ -98,6 +98,18 @@ describe('a graph node', () => {
     expect(open.find('.flow-node-owner').exists()).toBe(true)
   })
 
+  it('says that a task nobody works on waits, and for what in its holder’s place', () => {
+    const work = { working: false, waits: 'unmerged' as const, commits: 2 }
+    const wrapper = card({ node: node('dev', { claim_ref: 'codex', work }) })
+    expect(wrapper.get('.flow-node-state .semantic-state').text()).toBe('Waiting')
+    expect(wrapper.get('[data-part="wait-reason"]').text()).toBe('2 commits not on the main branch')
+    expect(wrapper.find('.flow-node-owner').exists()).toBe(false)
+    const name = wrapper.get('.flow-node-card').attributes('aria-label')
+    expect(name).toContain('Waiting · ')
+    expect(name).toContain('2 commits not on the main branch')
+    expect(name).not.toContain('In progress')
+  })
+
   it('reads its head as every surface does — kind, reference, high or urgent — as glyphs that do not filter', () => {
     const wrapper = card({
       node: node('dev', { priority: 'urgent', kind: 'bug', claim_ref: 'codex' }),

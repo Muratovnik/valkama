@@ -48,6 +48,7 @@ from . import (
     states,
     store,
     subscriptions,
+    task_work,
     timing,
     transitions,
     triage,
@@ -170,6 +171,7 @@ def get_work_item(
     sessions: bool = False,
     agents: bool = False,
     participants: bool = False,
+    work: bool = False,
 ) -> dict:
     """One item in full; `comments` and `events` keep only the newest of each.
 
@@ -179,23 +181,25 @@ def get_work_item(
     `agents` the agents standing on it, an `executor` at the claim, each step
     and each agent, and its `timing`, which only the card asks for. `participants` adds, to a goal
     or a stage, the sessions working on it (`planning.participants`), which costs a
-    walk of the tree under it and so no write's answer carries. Without any of these
+    walk of the tree under it and so no write's answer carries. `work` adds what is said of
+    the work on a task (`task_work`) and what it left unmerged. Without any of these
     the answer is the complete record a screen draws from. Every form carries
     `mentions`, the newest `read_model.HTTP_MENTIONS` comments on other items that
     named this one, oldest first, and `mentions_total`.
     """
 
     row = read_model.item_row(conn, reference)
-    record = read_model.present(
-        conn,
-        row,
-        full=True,
-        comments=comments,
-        comments_after=comments_after,
-        threads=threads,
-        thread=thread,
-        events=events,
-    )
+    with read_model.for_work(work):
+        record = read_model.present(
+            conn,
+            row,
+            full=True,
+            comments=comments,
+            comments_after=comments_after,
+            threads=threads,
+            thread=thread,
+            events=events,
+        )
     if sessions:
         record["sessions"] = read_model.sessions(conn, str(record["work_item_id"]))
     if agents:
@@ -203,17 +207,24 @@ def get_work_item(
         timing.put(conn, [record])
     if participants and row["kind"] == model.CONTAINER_KIND:
         record["participants"] = working.of_container(conn, row)
+    if work:
+        task_work.on_item(conn, record, settings=participation.load(conn))
     return record
 
 
-def get_work_item_brief(conn: sqlite3.Connection, reference: str) -> dict:
+def get_work_item_brief(conn: sqlite3.Connection, reference: str, *, work: bool = False) -> dict:
     """One item as a space's list carries it: no history, no agents.
 
     What a glance at an item needs — its state, title, holder, steps and dates —
     costs the same however long its discussion is, which the full record cannot.
+    `work` adds what the list adds under the same name.
     """
 
-    return read_model.present(conn, read_model.item_row(conn, reference))
+    with read_model.for_work(work):
+        record = read_model.present(conn, read_model.item_row(conn, reference))
+    if work:
+        task_work.put(conn, [record], settings=participation.load(conn))
+    return record
 
 
 def list_work_items(
@@ -432,26 +443,37 @@ def list_work_items_page(
     limit: int = 200,
     offset: int = 0,
     label: str | None = None,
+    work: bool = False,
 ) -> dict:
-    """One page of `list_work_items`, saying whether more follow and from where."""
+    """One page of `list_work_items`, saying whether more follow and from where.
+
+    `work` gives each task at work its `work` (`task_work`) and the page
+    `unplaced_agents`: the subagents that work on no known task, in the space or in all.
+    """
 
     size = max(1, min(int(limit), MAX_LIST_PAGE))
-    found = list_work_items(
-        conn,
-        space=space,
-        state=state,
-        category=category,
-        kind=kind,
-        owner=owner,
-        parent=parent,
-        project=project,
-        triage_stack=triage_stack,
-        other_spaces=other_spaces,
-        limit=size + 1,
-        offset=offset,
-        label=label,
-    )
-    return _page(found[:size], size, offset, truncated=len(found) > size)
+    with read_model.for_work(work):
+        found = list_work_items(
+            conn,
+            space=space,
+            state=state,
+            category=category,
+            kind=kind,
+            owner=owner,
+            parent=parent,
+            project=project,
+            triage_stack=triage_stack,
+            other_spaces=other_spaces,
+            limit=size + 1,
+            offset=offset,
+            label=label,
+        )
+    page = _page(found[:size], size, offset, truncated=len(found) > size)
+    if work:
+        placement = task_work.put(conn, page["work_items"], settings=participation.load(conn))
+        key = None if space is None else str(read_model.space_row(conn, space)["key"])
+        page["unplaced_agents"] = task_work.unplaced(conn, placement, key)
+    return page
 
 
 def search_work_items(
@@ -1491,6 +1513,7 @@ def update_work_item(
     """
 
     row = _row_for_write(conn, reference, expected_revision)
+    _refuse_kept(conn, row, "edit it")
     changes = item_projects.named(projects)
     if changes is not None:
         item_projects.require_nameable(changes, container=row["kind"] == model.CONTAINER_KIND)
@@ -2082,6 +2105,7 @@ def delete_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     # Under the lock, so a child created meanwhile is counted here and refused
     # in words, rather than met by the DELETE as a raw FOREIGN KEY failure.
     row = _row_for_write(conn, reference, None)
+    _refuse_kept(conn, row, "delete it")
     children = conn.execute(
         "SELECT COUNT(*) FROM work_items WHERE parent_id = ?", (str(row["work_item_id"]),)
     ).fetchone()[0]
@@ -2244,8 +2268,9 @@ def transition_work_item(
     (`closing.cancel_list`, `_cancel_under`); `force` does not carry it. A close names
     the open items it left with nothing open blocking them as `freed`.
 
-    `gated` says the move is the caller's own write, as a surface takes it, which meets
-    the owner's setting of the space: an agent's cancel of an item filed outside its
+    `gated` says the move is the caller's own write, as a surface takes it. A subagent's
+    is refused on an item its own session's conversation, or another running agent,
+    holds (`claim`, `_kept_card`). It also meets the owner's setting of the space: an agent's cancel of an item filed outside its
     own work is the owner's to make where `cancel_outside` says `human`, and then it
     is not made but waits for their answer (`_cancel_point`, `waits_for_owner`). A cancel
     of work other live sessions do asks those sessions (`cancel_shared`): with the owner
@@ -2463,6 +2488,7 @@ def _transition(
         # The setting gives the goal its basis before the `acceptance` refusal reads it,
         # so a move that waits for the owner is checked as it would be made now.
         gives = model.AGENT_BASIS
+    settings = participation.load(conn)
     refusals, warnings = transitions.findings(
         conn,
         row,
@@ -2472,10 +2498,15 @@ def _transition(
         to_check=check,
         following=followed,
         author=author,
-        settings=participation.load(conn),
+        settings=settings,
     )
     refusals = [finding for finding in refusals if finding[0] not in spared]
+    if gated:
+        refusals = _kept_findings(conn, row, cancel, settings) + refusals
     transitions.refuse(refusals, force, expected_refusal=expected_refusal)
+    if row["kind"] == model.CONTAINER_KIND and target["category"] == "completed":
+        strayed = closing.left_open(conn, row)
+        warnings += [strayed] if strayed else []
     # Past every other refusal, so the list it hands over is the last thing in the way.
     cancelling = _cancel_listing(
         conn, row, current, target, cancels, confirms_preview=confirms_preview
@@ -2607,6 +2638,20 @@ def _transition(
         if name in answer and not answer[name]:
             del answer[name]
     return answer
+
+
+def _kept_findings(
+    conn: sqlite3.Connection, row: sqlite3.Row, cancel: bool, settings: participation.Settings
+) -> list[transitions.Finding]:
+    """What a subagent's own move changes that others of its session hold (`_kept_card`):
+    the item, and with a cancelled goal or stage the work under it the cancel closes."""
+
+    rows = [(row, "move it to another state")]
+    if cancel and row["kind"] == model.CONTAINER_KIND:
+        listing = closing.cancel_list(conn, row)
+        rows += [(found, "cancel it") for found in (listing.rows if listing is not None else ())]
+    kept = (_kept_card(conn, found, doing, settings=settings) for found, doing in rows)
+    return [("claim", refusal) for refusal in kept if refusal is not None]
 
 
 # -- putting work off -----------------------------------------------------------
@@ -2909,7 +2954,8 @@ def set_watch(
     """`watch`: put a watch on the item for the session the call proved; its record.
 
     The condition is checked as it stands now (`watches.check`): one that cannot come
-    or has come already is refused, and so is a watch past the limits (`watches.put`).
+    or has come already is refused, and so is a watch past the limits (`watches.put`). One
+    that moves the item to triage changes the card, as a move there does (`_kept_card`).
     """
 
     if not isinstance(entry, Mapping):
@@ -2922,6 +2968,8 @@ def set_watch(
         resolve_item=lambda named: read_model.item_row(conn, named),
         resolve_request=lambda named: _request_row(conn, named),
     )
+    if spec.action == watches.TO_TRIAGE:
+        _refuse_kept(conn, row, "set a watch that moves it to triage")
     return watches.put(conn, row, spec, author=author)
 
 
@@ -3956,6 +4004,7 @@ def claim_work_item(
     identity = str(row["work_item_id"])
     carried: list[str] = []
     start: _Start | None = None
+    inherited = _Inherited()
     if release:
         if expired:
             # The lease this release named is already gone, released above.
@@ -3974,8 +4023,17 @@ def claim_work_item(
         taking_over = lease is not None and not holder
         if taking_over and not force:
             raise _already_held(conn, row, held, kept)
+        # Whoever holds it already takes nothing over: the commits are its own.
+        if not holder:
+            inherited = _inherited(conn, row, lease if taking_over else None, settings)
         try:
-            _hold(conn, row, label, start.updates, start.parameters)
+            _hold(
+                conn,
+                row,
+                label,
+                [*start.updates, *inherited.updates],
+                [*start.parameters, *inherited.parameters],
+            )
         except model.RevisionConflictError:
             if taking_over:
                 raise
@@ -3996,9 +4054,86 @@ def claim_work_item(
         answer["requeued"] = requeued
     if start is not None:
         _say_started(conn, answer, start, settings)
+    if inherited.claim:
+        answer["previous_claim"] = inherited.claim
     if overridden:
         answer["overridden"] = overridden
     return answer
+
+
+@dataclasses.dataclass(frozen=True)
+class _Inherited:
+    """What an agent's claim takes over from the session that held the task before it."""
+
+    #: Whose claim that was, how it ended, whether that session is live, and the commits of
+    #: the task the main branch lacks; None when there is nothing to tell.
+    claim: dict | None = None
+    updates: tuple[str, ...] = ()
+    parameters: tuple[object, ...] = ()
+    #: The steps it marks `by_previous_holder`, for a caller that writes the checklist itself.
+    marked: frozenset[str] = frozenset()
+
+
+def _inherited(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    taken_from: leases.Lease | None,
+    settings: participation.Settings,
+) -> _Inherited:
+    """What this claim says and marks of the session that held the task before.
+
+    Work done on a branch stays there when a claim ends, and whoever takes the task next
+    would do it again, so the answer names the commits, their branches and who made them its
+    own (`task_work.unmerged`). A live session whose task went back to the queue is named
+    with none too: it may have work it never committed. Its ticks were its own to stand
+    behind until now, so the claim of another session marks them in its own write. The same
+    session taking its task back finds it as it left it. `taken_from` is the lease `force`
+    takes over.
+    """
+
+    session = calls.confirmed_session()
+    if session is None or not calls.from_agent():
+        return _Inherited()
+    identity = str(row["work_item_id"])
+    before = (
+        task_work.last_holder(conn, identity)
+        if taken_from is None
+        else task_work.Left(taken_from.holder, "taken_over", None)
+    )
+    ids = calls.holder_ids(before.holder) if before is not None else None
+    if ids is not None and ids[0] == calls.label_id(session):
+        return _Inherited()
+    commits, total = task_work.unmerged(conn, identity)
+    idle = before is not None and before.reason == leases.CLAIM_IDLE
+    if not commits and not idle:
+        return _Inherited()
+    held_by = (
+        conn.execute(
+            "SELECT * FROM sessions WHERE id = ?", (calls.labelled_session(conn, ids[0]),)
+        ).fetchone()
+        if ids is not None
+        else None
+    )
+    claim = {
+        "holder": None if before is None else before.holder,
+        "reason": None if before is None else before.reason,
+        "at": None if before is None else before.at,
+        "live": leases.session_live(held_by, settings=settings),
+        "commits": commits,
+        "commits_total": total,
+    }
+    steps = model.checklist(row["checklist"])
+    marked = frozenset(
+        str(step["id"])
+        for step in steps
+        if idle and ids is not None and step["done"]
+        if (calls.holder_ids(str(step["done_by"] or "")) or ("",))[0] == ids[0]
+    )
+    if not marked:
+        return _Inherited(claim)
+    for step in steps:
+        step[model.PREVIOUS_HOLDER] = step[model.PREVIOUS_HOLDER] or step["id"] in marked
+    return _Inherited(claim, ("checklist = ?",), (model.dumps(steps),), marked)
 
 
 def _kept_from_agent(
@@ -4014,6 +4149,36 @@ def _kept_from_agent(
         and lease.agent_id
         and leases.agent_stopped(conn, lease.session_id, lease.agent_id)
     )
+
+
+def _kept_card(
+    conn: sqlite3.Connection, row: sqlite3.Row, doing: str, *, settings: participation.Settings
+) -> str | None:
+    """Why the calling subagent does not change the card itself, or None when it may.
+
+    The card is its holder's: its state, its fields, its summary, and which steps it closes
+    on. A subagent handed one step, or none, adds its work to a card its session's own
+    conversation or another running agent holds (`_kept_from_agent`): comments, links,
+    commits, questions, ticks and new steps. It changes the card once the whole task is
+    its own, by a forced claim or its holder's release.
+    """
+
+    lease = leases.lease(conn, row, settings=settings)
+    if lease is None or not _kept_from_agent(conn, lease, calls.current()):
+        return None
+    return (
+        f"{read_model.reference(conn, row)} is held by {lease.holder}, of your own session, and"
+        f" only its holder may {doing}: tick your step and report in a comment; when the whole"
+        " task was handed to you, take it first with claim_work_item and force"
+    )
+
+
+def _refuse_kept(conn: sqlite3.Connection, row: sqlite3.Row, doing: str) -> None:
+    """Refuse a write to the card itself that takes no `force` (`_kept_card`)."""
+
+    kept = _kept_card(conn, row, doing, settings=participation.load(conn))
+    if kept is not None:
+        raise model.PlanningError(kept)
 
 
 def _already_held(
@@ -4354,15 +4519,24 @@ def _hand_back(
     would take its acceptance away unseen: with no ready state to reach, the write
     that let the last holder go is refused, since nothing at work stands unheld.
     Its checklist, comments and history stay. A task with a claim or a claimed step
-    left stays active; a blocked task stays blocked, unheld.
+    left stays active, unless subagents that stopped hold every such step: they keep
+    their steps and not the task, which stays where it is only for want of a ready
+    state. A blocked task stays blocked, unheld.
     """
 
     row = read_model.item_by_id(conn, identity)
     current = read_model.state_by_id(conn, str(row["state_id"]))
-    if not _unheld_at_work(current, row["claim_ref"], row["checklist"]):
+    left = _open_step_holders(row["checklist"])
+    if (
+        current["category"] != "active"
+        or row["claim_ref"]
+        or not all(leases.left_by_stopped_agent(conn, holder) for holder in left)
+    ):
         return None
     target = states.queue_state(conn, row)
     if target is None:
+        if left:
+            return None
         raise _stranded(conn, row)
     _write(conn, row, ["state_id = ?"], [str(target["state_id"])])
     _log(conn, identity, "transitioned", f"{target['key']}: {reason}", author)
@@ -4375,11 +4549,14 @@ def _unheld_at_work(current: sqlite3.Row, claim_ref: str, checklist: object) -> 
     A done step is nobody's hold, though a store an earlier build wrote may keep its holder.
     """
 
-    return (
-        current["category"] == "active"
-        and not claim_ref
-        and not any(step["claimed_by"] and not step["done"] for step in model.checklist(checklist))
-    )
+    return current["category"] == "active" and not claim_ref and not _open_step_holders(checklist)
+
+
+def _open_step_holders(checklist: object) -> set[str]:
+    """Who holds the open steps of a checklist."""
+
+    steps = model.checklist(checklist)
+    return {str(step["claimed_by"]) for step in steps if step["claimed_by"] and not step["done"]}
 
 
 def _stranded(conn: sqlite3.Connection, row: sqlite3.Row) -> model.WorkflowGuardError:
@@ -4419,7 +4596,9 @@ def expire_leases(
     A hold is an item's claim or a claimed step of it, and each lapses by its
     lease (`leases.lapsed`): a session's after its silence or past the grace of
     its end, one no session proved after its item's quiet. An open question to
-    the owner on the item stops the count of silence for every hold there. A
+    the owner on the item stops the count of silence for every hold there. A live
+    session's holds go too on a task nobody worked on for a day and that waits for
+    nothing (`task_work.to_requeue`). A
     lease in its grace waits for its session to come back, since nobody asked
     for that item in particular. A hold of the session making the call stays, as
     `claim_work_item` keeps it: the call is that session's heartbeat, though
@@ -4448,7 +4627,9 @@ def lapsed_holds(
 
     `settings` is the caller's snapshot of the participation setting, which gives
     each item the quiet period of its space. The claim is the lapsed lease to
-    release, or None when only steps lapsed. It
+    release, or None when only steps lapsed. Beside those that lapsed stand the holds on
+    a task nobody worked on for a day (`task_work.to_requeue`), the calling session's
+    left out as its lapsed ones are. It
     only reads, so a caller that asks whether there is anything to release takes
     no write lock; an item whose release would leave it at work unheld for good
     (`_strands`) is not one.
@@ -4464,27 +4645,59 @@ def lapsed_holds(
         clauses.append("i.planning_space_id = ?")
         parameters.append(space_id)
     query = with_clauses(
-        "SELECT i.* FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id", clauses
+        "SELECT i.*, s.category AS state_category FROM work_items i"
+        " JOIN workflow_states s ON s.state_id = i.state_id",
+        clauses,
     )
     mine = calls.confirmed_session()
     rows = conn.execute(query + " ORDER BY i.number", parameters).fetchall()
     standing = leases.questions_standing(conn, rows)
+    left = _left_alone(conn, rows, settings, standing)
     for row in rows:
         asked = row["work_item_id"] in standing
         lease = leases.lease(conn, row, settings=settings, asked=asked)
         lapsed = lease is not None and leases.lapsed(lease) and not _calling(lease, mine)
         claim = lease if lapsed else None
         steps = _lapsed_steps(conn, row, claim, settings=settings, asked=asked)
+        idle = left.get(str(row["work_item_id"]))
+        if idle is not None:
+            if idle.claim is not None and not _calling(idle.claim, mine):
+                claim = idle.claim
+            steps |= {step: held for step, held in idle.steps.items() if not _calling(held, mine)}
         if claim is None and not steps:
             continue
-        left = model.checklist(row["checklist"])
-        for step in left:
+        after = model.checklist(row["checklist"])
+        for step in after:
             if step["id"] in steps:
                 step["claimed_by"] = ""
-        if _strands(conn, row, "" if claim is not None else str(row["claim_ref"]), left):
+        if _strands(conn, row, "" if claim is not None else str(row["claim_ref"]), after):
             # Its release would leave it at work unheld: the hold stays until it moves.
             continue
         yield row, claim, steps
+
+
+def _left_alone(
+    conn: sqlite3.Connection,
+    rows: Sequence[sqlite3.Row],
+    settings: participation.Settings,
+    asked: frozenset[str],
+) -> dict[str, task_work.TaskWork]:
+    """The tasks at work among `rows` that nobody worked on for a day (`task_work`)."""
+
+    at_work = [row for row in rows if row["state_category"] == "active"]
+    if not at_work:
+        return {}
+    waits = item_tree.blockers(conn, [str(row["work_item_id"]) for row in at_work])
+    records = [
+        {
+            "work_item_id": str(row["work_item_id"]),
+            "claim_ref": str(row["claim_ref"]),
+            "checklist": model.checklist(row["checklist"]),
+            "waits_for": waits.get(str(row["work_item_id"]), ()),
+        }
+        for row in at_work
+    ]
+    return task_work.to_requeue(conn, records, settings=settings, asked=asked)
 
 
 def _lapsed_steps(
@@ -4583,7 +4796,9 @@ def _expire(
     Every step a lapsed holder ticked is marked `by_previous_holder` in the same
     write, whatever state the item stands in: nobody is left to stand behind
     that tick, so a later holder confirms it before review or a close. A tick
-    someone else made is theirs and stays as it is.
+    someone else made is theirs and stays as it is. A live session that left the task alone
+    (`leases.CLAIM_IDLE`) still stands behind its ticks, so nothing is marked here: the
+    claim of another session marks them (`_inherited`).
 
     What a person said over the work after a lapsed session's last call reached
     nobody, so the same call leaves it for the next session (`waiting.recover`),
@@ -4600,7 +4815,8 @@ def _expire(
     flagged = [
         step
         for step in checklist
-        if not step[model.PREVIOUS_HOLDER] and any(_ticked_by(step, lease) for lease in gone)
+        if not step[model.PREVIOUS_HOLDER]
+        and any(lease.reason != leases.CLAIM_IDLE and _ticked_by(step, lease) for lease in gone)
     ]
     for step in flagged:
         step[model.PREVIOUS_HOLDER] = True
@@ -4707,8 +4923,15 @@ def claim_ready_work_item(
             return None
         row = read_model.item_by_id(conn, chosen)
         start = _starting(conn, row, settings=settings)
+        inherited = _inherited(conn, row, None, settings)
         try:
-            _hold(conn, row, holder, start.updates, start.parameters)
+            _hold(
+                conn,
+                row,
+                holder,
+                [*start.updates, *inherited.updates],
+                [*start.parameters, *inherited.parameters],
+            )
         except model.RevisionConflictError as conflict:
             lost = conflict
             continue
@@ -4719,6 +4942,8 @@ def claim_ready_work_item(
             conn, read_model.item_by_id(conn, chosen), full=True, settings=settings
         )
         _say_started(conn, answer, start, settings)
+        if inherited.claim:
+            answer["previous_claim"] = inherited.claim
         return answer
     if lost is not None:
         raise lost
@@ -4829,7 +5054,9 @@ def set_checklist(
     its claim, tick, author and `by_previous_holder`, as stored, so appending
     to a checklist is sending it with
     the new steps after the old. Only a claimed or completed step the new list
-    leaves out needs `force`, because only dropping one discards its state.
+    leaves out needs `force`, because only dropping one discards its state. So does a
+    list that takes off or rewords any step of a card another of the subagent's own
+    session holds (`_kept_card`); one that only ticks and adds is the subagent's work.
 
     A step sent done that was not done is recorded as done by the caller, with
     the `checklist_completed` event a tick would write, so setting a step done
@@ -4922,6 +5149,13 @@ def set_checklist(
         replacement.append(same)
     removed = [step for step in existing if step["id"] not in kept]
     changed = [entry for entry in reworded if not entry.clarifies]
+    kept_card = (
+        _kept_card(conn, row, "take off or reword its steps", settings=participation.load(conn))
+        if removed or reworded
+        else None
+    )
+    if kept_card is not None and not force:
+        raise model.PlanningError(kept_card)
     # An agent's own change of a goal's or stage's steps is a point of the owner's setting.
     point = gated and calls.from_agent() and row["kind"] == model.CONTAINER_KIND
     why = _steps_reason(reason, needed=point and bool(removed or changed))
@@ -4954,6 +5188,8 @@ def set_checklist(
         removed, changed = [], []
     elif dropped:
         guards.append("checklist_discard")
+    if kept_card is not None:
+        guards.append("claim")
     for step in completed:
         step["done_by"] = label
         step[model.PREVIOUS_HOLDER] = False
@@ -5335,10 +5571,7 @@ def _step_of_another(conn: sqlite3.Connection, held: str, author: str | None) ->
 
     if not held or held in (calls.holder(author), model.actor(author)):
         return False
-    session, agent = calls.holder_ids(held) or (None, None)
-    if session is None or agent is None:
-        return True
-    return not leases.agent_stopped(conn, calls.labelled_session(conn, session), agent)
+    return not leases.left_by_stopped_agent(conn, held)
 
 
 @_marked
@@ -5388,6 +5621,7 @@ def claim_checklist_item(
             step = _step(steps, step["id"], conn, row)
             held, others = "", False
     theirs = _step_of_another(conn, held, author)
+    inherited = _Inherited()
     if release:
         if theirs:
             if not force:
@@ -5408,6 +5642,13 @@ def claim_checklist_item(
         step["claimed_by"] = label
         action = "checklist_claimed"
     if not release:
+        # A step of a task somebody holds is a part handed out, and takes nothing over, and
+        # so does a step its holder claims again.
+        if not row["claim_ref"] and (others or not held):
+            inherited = _inherited(conn, row, None, settings)
+        for each in steps:
+            if each["id"] in inherited.marked:
+                each[model.PREVIOUS_HOLDER] = True
         current = read_model.state_by_id(conn, str(row["state_id"]))
         if current["category"] in states.STARTABLE:
             start = _starting(conn, row, settings=settings)
@@ -5427,6 +5668,8 @@ def claim_checklist_item(
     _say_started(conn, answer, start, settings)
     if requeued is not None:
         answer["requeued"] = requeued
+    if inherited.claim:
+        answer["previous_claim"] = inherited.claim
     if overridden:
         answer["overridden"] = overridden
     return answer
@@ -5699,13 +5942,15 @@ def held_elsewhere(
     *,
     doing: str = "merge it",
 ) -> dict[str, str]:
-    """The claims of other sessions a write would override, by item id; refused without `force`.
+    """The claims of others a write would override, by item id; refused without `force`.
 
     Moving steps into an item someone else holds changes their work, and closing
     an item someone else holds ends it, so a merge needs `force`, and so does an
     action that takes the item from its holder's work (`split`). `doing` says what
     `force` would do anyway, in the refusal. An abandoned lease (`leases.abandoned`)
-    is nobody's work any more and does not stand in the way.
+    is nobody's work any more and does not stand in the way. To a subagent the claim of
+    its own session's conversation, or of another agent still running, is another's too
+    (`_kept_card`).
     """
 
     actor = model.actor(author)
@@ -5714,8 +5959,13 @@ def held_elsewhere(
     settings = participation.load(conn)
     for row in rows:
         lease = leases.lease(conn, row, settings=settings)
-        if lease is None or leases.abandoned(lease) or leases.held_by(lease, caller, actor):
+        if lease is None or leases.abandoned(lease):
             continue
+        kept = _kept_card(conn, row, doing, settings=settings)
+        if kept is None and leases.held_by(lease, caller, actor):
+            continue
+        if kept is not None and not force:
+            raise model.PlanningError(kept)
         if not force:
             raise model.PlanningError(
                 f"{read_model.reference(conn, row)} is held by {lease.holder};"
@@ -6293,7 +6543,13 @@ def set_summary(
     *,
     expected_revision: int | None = None,
     author: str | None = None,
+    gated: bool = False,
 ) -> dict:
+    """Record the item's current summary. `gated` says it is the caller's own write, as a
+    surface takes it: a subagent's is refused on a card another of its session holds."""
+
+    if gated:
+        _refuse_kept(conn, _row_for_write(conn, reference, expected_revision), "record its summary")
     return report_work_item(
         conn,
         reference,

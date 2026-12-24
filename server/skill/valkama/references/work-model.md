@@ -68,6 +68,12 @@ Before launching workers, check each task you hand out:
   number. Any other reason, such as `question`, `waits` or one that begins with
   `ancestor_`, means it is not to be started: launch nobody for it.
 
+In Claude Code with Valkama's hooks, a launch whose task your session could not claim is
+refused with the reason. Name the tasks in the prompt on a line of their own,
+`Valkama: MAIN-1, MAIN-2`, or `Valkama: none` when the worker takes none, takes one over
+with `force` or takes only a step of a task another session holds. Without the line the
+hook reads the numbers the packet seems to hand over, and may take a reference for a task.
+
 A worker launched all the same reads its whole brief before it learns of the refusal.
 So the packet begins with the claim, before the brief, the item's text or any code,
 and says to stop and return the refusal if there is one. The packet names one of two:

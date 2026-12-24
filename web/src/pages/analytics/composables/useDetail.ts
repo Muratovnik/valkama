@@ -20,6 +20,9 @@
  * A card opened over the page from the panel stands on the same layer, and two surfaces there
  * paint in the order they were first drawn, the panel over the card. While a card stands over the
  * page (`covered`) the panel is closed under it, its place kept, and opens again when the card goes.
+ *
+ * A task's panel shown is counted, as `panel_open`, once for as long as the view stays on that
+ * task: a card standing over it and going away is no new opening.
  */
 import { computed, inject, provide, ref, watch } from 'vue'
 import type { InjectionKey } from 'vue'
@@ -31,6 +34,7 @@ import type { ReportPart } from '@/pages/analytics/utils/panelAnswer.ts'
 
 import type { AnalyticsDetail, AnalyticsView } from '@/shared/api/analyticsAddress.ts'
 import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
+import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 
 /** What opens the panel on one window of one account, by their keys, and its name. */
 type WindowOpener = (account: string, window: string, label: string) => void
@@ -63,6 +67,24 @@ export function useDetail(options: {
   const detail = computed(() => options.view().detail)
   /** Whether the panel stands open: it has something to show and no card stands over it. */
   const open = computed(() => detail.value !== null && !options.covered())
+
+  /** The task the panel is on, by the value it is read with; null on anything else. */
+  const task = computed(() => {
+    const shown = detail.value
+    return shown?.kind === 'value' && shown.by === 'work_item' ? shown.value : null
+  })
+  let counted: string | null = null
+  watch(
+    [task, open],
+    ([shown, isOpen]) => {
+      if (shown === null) counted = null
+      else if (isOpen && shown !== counted) {
+        counted = shown
+        reportAnalyticsUse('panel_open')
+      }
+    },
+    { immediate: true },
+  )
 
   /** The panel opened on `next`, or the words why not; true once it was. */
   const openOn = (next: AnalyticsDetail, label: string) =>

@@ -17,15 +17,21 @@
  * last focused in it — so a board of a thousand tiles is a handful of stops,
  * not a thousand; ↑ and ↓ walk the stack, Home and End go to its ends, and ←
  * and → go to the nearest stack beside it that holds a tile, in the same row of
- * the board: the next column, or the next cell of the same lane. A lane cell's
- * Show all toggle is the last step of its stack's walk, so it is reached like a
- * tile and the arrows lead from it back to the tiles.
+ * the board: the next column, or the next cell of the same lane. The presses
+ * that stand among the tiles, a lane cell's Show all and the head of the tasks
+ * that wait, are steps of the same walk, so they are reached like a tile and the
+ * arrows lead from them back to the tiles.
+ *
+ * A stack may stand in two parts with a head between them (`dividedAt`, the
+ * `divider` slot): one list, so a tile that passes from one part to the other as
+ * its work starts or stops keeps its element, and focus that stood on it. Where
+ * it went into a part that is folded, focus goes to that part's head.
  *
  * A stack may draw only its first `limit` tiles. A tile dropped on it lands
  * last until the next read places it, and the completed state's stack, ordered
  * by when its items closed, takes it on top, since the newest close leads.
  */
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onBeforeUpdate, ref, watch } from 'vue'
 
 import { useSortable } from '@vueuse/integrations/useSortable'
 import Sortable from 'sortablejs'
@@ -66,6 +72,8 @@ const props = defineProps<{
   /** Each item's open blocker, by item id. */
   waiting: Map<string, string>
   writable: boolean
+  /** How many tiles stand over the head of the second part; absent for a stack of one part. */
+  dividedAt?: number
   /** The element the keyboard hint is read from. */
   hintId?: string
   /** Draw only this many tiles; every item is still read. */
@@ -91,6 +99,13 @@ const order = computed(() => (ordersByClosing(props.state) ? 'closing' : undefin
 const shown = computed(() =>
   props.limit === undefined ? props.items : props.items.slice(0, props.limit),
 )
+/** What the stack lists: its tiles, and between its two parts the head of the second, as null. */
+const rows = computed<(WorkItemBrief | null)[]>(() => {
+  const at = props.dividedAt ?? Infinity
+  return shown.value.length < at
+    ? shown.value
+    : [...shown.value.slice(0, at), null, ...shown.value.slice(at)]
+})
 /**
  * The item whose tile is this stack's Tab stop: the one last focused while it is
  * still drawn here, otherwise the first. Held by item rather than by place, so
@@ -201,6 +216,12 @@ function placeOf(item: HTMLElement): Spot {
   return { left: left - e, top: top - f }
 }
 
+/** The last place of a stack a tile was just dropped on: over the head of its second part, if any. */
+function lastPlace(stack: HTMLElement): number {
+  const head = [...stack.children].findIndex((row) => row.classList.contains('stack-divider'))
+  return head < 0 ? stack.children.length : head + 1
+}
+
 function dropped(event: TileDrag) {
   const to = landedIn(event)
   endDrag()
@@ -213,7 +234,7 @@ function dropped(event: TileDrag) {
   // The optimistic drop stands last, or first where the newest close leads.
   const landing = {
     from: placeOf(item),
-    position: to.dataset.order === 'closing' ? 1 : to.children.length,
+    position: to.dataset.order === 'closing' ? 1 : lastPlace(to),
   }
   // Back where Vue put it; the move is drawn from the data that comes back.
   const focused = document.activeElement
@@ -228,6 +249,8 @@ function dropped(event: TileDrag) {
 const sortable = useSortable(list, [], {
   group: props.group,
   disabled: !props.writable,
+  // The head between the parts is no tile.
+  draggable: '>.stack-item',
   // No stack is ordered by hand: a tile only crosses to another one.
   sort: false,
   // The pointer's own copy of the tile, drawn by the page rather than the
@@ -273,16 +296,16 @@ function tilesOf(stack: Element): HTMLElement[] {
   return [...stack.querySelectorAll<HTMLElement>(':scope > li .tile-open')]
 }
 
+const STEPS = '.tile-open, .lane-more, [data-waiting-toggle]'
+
 /**
- * What an arrow walks through in a stack: its tiles, then its cell's Show all
- * toggle when it has one, so a closed cell is still reached and an open one can
- * be closed from the keyboard without leaving the walk.
+ * What an arrow walks through in a stack, as it is drawn: its tiles, its cell's Show
+ * all and the head of the tasks that wait, so what is closed is still reached and what
+ * is open can be closed from the keyboard without leaving the walk.
  */
-function walkOf(stack: Element): HTMLElement[] {
-  const tiles = tilesOf(stack)
-  const more = stack.parentElement?.querySelector<HTMLElement>(':scope > .lane-more')
-  return more ? [...tiles, more] : tiles
-}
+const walkOf = (stack: Element): HTMLElement[] => [
+  ...(stack.parentElement?.querySelectorAll<HTMLElement>(STEPS) ?? []),
+]
 
 /** The tile at `index`, or the last one, in the nearest stack of this row that has any. */
 function across(step: -1 | 1, index: number): HTMLElement | undefined {
@@ -308,7 +331,7 @@ const WALKS = new Set<string>([
   NAVIGATION_KEYS.last,
 ])
 
-/** Where a bare arrow, Home or End sends focus from the tile at `index`. */
+/** Where a bare arrow, Home or End sends focus from the step at `index`. */
 function target(key: string, index: number): HTMLElement | undefined {
   const own = list.value === null ? [] : walkOf(list.value)
   if (key === NAVIGATION_KEYS.previous) return own[index - 1]
@@ -335,12 +358,30 @@ function focusAt(index: number) {
   if (list.value !== null) placeFocus(tilesOf(list.value)[index])
 }
 
-/** A walk that starts on the cell's toggle rather than on a tile. */
-function walkFrom(event: KeyboardEvent, from: HTMLElement | null) {
-  if (list.value === null || from === null) return
-  const index = walkOf(list.value).indexOf(from)
+/** A key pressed on a step of the walk: a tile, the cell's toggle or the head between the parts. */
+function walkFrom(event: KeyboardEvent) {
+  if (list.value === null || !(event.target instanceof Element)) return
+  const from = event.target.closest<HTMLElement>(STEPS)
+  const index = from ? walkOf(list.value).indexOf(from) : -1
   if (index >= 0) walked(event, index)
 }
+
+/**
+ * The browser drops focus from a row a read moves within the list. It goes back to the same tile
+ * where that stands now, or, where the tile went into the folded part, to that part's head.
+ */
+onBeforeUpdate(() => {
+  const own = list.value
+  const held = document.activeElement
+  if (!own?.contains(held) || !(held instanceof HTMLElement)) return
+  const reference = held.closest<HTMLElement>('.stack-item')?.dataset.reference
+  void nextTick(() => {
+    if (document.activeElement !== document.body) return
+    const beside = reference ? '[data-waiting-toggle]' : '.tile-open'
+    const landing = held.isConnected ? held : own.querySelector<HTMLElement>(beside)
+    placeFocus(landing, { preventScroll: true })
+  })
+})
 
 defineExpose({ focusAt, walkFrom })
 </script>
@@ -354,13 +395,19 @@ defineExpose({ focusAt, walkFrom })
     :data-group="props.group"
   >
     <li
-      v-for="(item, index) in shown"
-      :key="item.work_item_id"
-      class="stack-item"
-      :data-reference="item.reference"
-      @focusin="active = item.work_item_id"
+      v-for="item in rows"
+      :key="item?.work_item_id ?? 'divider'"
+      :class="{ 'stack-item': item, 'stack-divider': !item }"
+      :data-reference="item?.reference"
+      @focusin="active = item?.work_item_id ?? active"
     >
+      <slot
+        v-if="item === null"
+        name="divider"
+        :walk="walkFrom"
+      />
       <WorkItemTile
+        v-else
         :item="item"
         :opened="openedBeside(item)"
         :stage="stageOf(item)"
@@ -369,7 +416,7 @@ defineExpose({ focusAt, walkFrom })
         :filter="props.filter"
         :tab-stop="tabStop(item)"
         :hint-id="props.hintId"
-        @keydown="walked($event, index)"
+        @keydown="walkFrom"
         @filter="emit('filter', $event)"
         @open="open"
       />

@@ -233,7 +233,7 @@ test('GET helpers serialize only canonical scope and exact space parameters', as
     assert.deepEqual(requested, [
       '/api/platform/context?scope_kind=global',
       '/api/platform/planning?scope_kind=global&directory_only=true&without_numbers=true',
-      `/api/modules/planning/work-item?scope_kind=space&data_scope_id=${attachedSpaceRef.data_scope_id}&space_key=MAIN&reference=MAIN-264`,
+      `/api/modules/planning/work-item?scope_kind=space&data_scope_id=${attachedSpaceRef.data_scope_id}&space_key=MAIN&reference=MAIN-264&work=true`,
     ])
     // A card read answered in another space than its own is refused.
     answerScope = { kind: 'space', space_ref: spaceRef }

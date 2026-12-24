@@ -66,6 +66,7 @@ export const workItemChainMessages = {
       },
       group: {
         active: 'In progress',
+        waiting: 'Waiting',
         review: 'Review',
         ready: 'Ready',
         triage: 'Triage',
@@ -165,6 +166,7 @@ export const workItemChainMessages = {
       },
       group: {
         active: 'В работе',
+        waiting: 'Ждёт',
         review: 'Проверка',
         ready: 'Готово к работе',
         triage: 'Не разобрано',

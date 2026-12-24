@@ -15,7 +15,7 @@ running. When the store is busy, missing or at another schema version, the
 event goes to a spool beside the store and lands later. The command exits 0 —
 only `claude watch` exits 2, which is how it wakes its session — and a lifecycle
 event prints nothing of its own, so it never blocks a client session. The one
-exception is `session-start`: after a resume or a compaction it prints a short
+exception among them is `session-start`: after a resume or a compaction it prints a short
 note of the work the session holds, and at any start the step
 [overdue](../hook-contract.md#what-is-overdue) longest in the folder's space
 ([details](../hook-contract.md#the-resume-note)).
@@ -33,7 +33,10 @@ the session row that `GET /api/session` and work-item context read.
 `claude post-tool-use` names the agent an Agent tool call started. `claude
 pre-tool-use` leaves, beside the store, the pair that tells the server which
 session and agent make a Valkama tool call; it prints nothing and leaves the call
-as it is ([details](../hook-contract.md#the-call-pair)). `session-start`
+as it is ([details](../hook-contract.md#the-call-pair)). `claude launch-check`, on the
+Agent tool, refuses to start a subagent whose task the session could not take, because it
+waits for you, is closed or another session holds it
+([details](../hook-contract.md#the-launch-check)). `session-start`
 also records where the session is open — an IDE extension, its terminal, a
 terminal, Claude Desktop or the Codex app — from a few named environment
 variables and, on Windows, the names of the programs above the hook, which is

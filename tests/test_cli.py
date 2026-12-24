@@ -298,6 +298,7 @@ class ExportTests(CliTestCase):
             "-shm",
             "-journal",
             ".migration.lock",
+            ".migration.holder",
             ".runner.lock",
             ".quota-poll.lock",
             ".transcript-sweep.lock",

@@ -214,7 +214,7 @@ def _space_view(routing: PlanningRouting, space_ref: dict) -> dict:
 def work_item_payload(
     routing: PlanningRouting,
     parameters: Mapping[str, list[str]],
-    item_loader: Callable[[sqlite3.Connection, str], dict],
+    item_loader: Callable[..., dict],
 ) -> dict:
     """One work item, read from the store of its exactly named space.
 
@@ -226,7 +226,14 @@ def work_item_payload(
     reference of the item over it (`read_model.parent_reference`), null for a root:
     this read takes a reference, so `parent_id` alone cannot read that item. The whole
     record names that item's kind too, `parent_kind`: a card beside no board draws it.
+    `work=true` adds what is said of the work on a task (`task_work`).
     """
+
+    work = "work" in parameters
+    if work:
+        if one(parameters, "work") != "true":
+            raise PlatformHttpError(400, "error", "work must be true")
+        parameters = {key: values for key, values in parameters.items() if key != "work"}
 
     brief = "brief" in parameters
     if brief:
@@ -244,7 +251,7 @@ def work_item_payload(
     )
     with routing.store_connection(space_ref) as store:
         try:
-            work_item = item_loader(store, work_item_ref["reference"])
+            work_item = item_loader(store, work_item_ref["reference"], work=work)
             work_item["parent"] = read_model.parent_reference(store, work_item["parent_id"])
             if not brief:
                 work_item["parent_kind"] = read_model.kind_of(store, work_item["parent_id"])
@@ -269,7 +276,7 @@ def handle_get(
     path: str,
     parameters: Mapping[str, list[str]],
     *,
-    item_loader: Callable[[sqlite3.Connection, str], dict] | None = None,
+    item_loader: Callable[..., dict] | None = None,
     registry_reader: project_registry.RegistryReader | None = None,
 ) -> tuple[int, dict] | None:
     """Answer one exact-scope read, or return None when the path is not ours."""

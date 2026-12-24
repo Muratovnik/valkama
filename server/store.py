@@ -544,8 +544,10 @@ def schema_change(
     deletes its rows and cascades into every table that references them. A
     transaction that wrote anything, schema or rows, commits only if
     `PRAGMA foreign_key_check` comes back empty; otherwise it rolls back with
-    `DanglingReferenceError`. One that wrote nothing commits without the check, so an
-    open of a store that is already current does not pay for it. After the commit,
+    `DanglingReferenceError`. One that wrote nothing commits without the check, which
+    reads the whole store under the migration lock. An open of a store that is already
+    current must therefore write nothing here: what such a store may still owe, as its
+    search does, is written in a transaction of its own after the lock. After the commit,
     or the rollback of a failed change, the keys are on again, as every connection
     of the package holds them.
     `committing` surrounds the check and the commit, for a caller that times them.
@@ -952,7 +954,11 @@ def connect(path: str | None = None) -> sqlite3.Connection:
         _probe_generation(path, before_interactions=True)
     if parent := os.path.dirname(path):
         os.makedirs(parent, exist_ok=True)
-    with store_lock.migration_lock(path) as migration_handle:
+    with (
+        store_steps.SlowSteps("waiting for the migration lock") as steps,
+        store_lock.migration_lock(path) as migration_handle,
+    ):
+        steps.begin("reading what it needs and its recovery point")
         if os.path.exists(path):
             # A read-only probe is deliberately first. A stale binary therefore
             # refuses without creating or changing the database file. Beside a
@@ -1052,7 +1058,11 @@ def connect(path: str | None = None) -> sqlite3.Connection:
                 )
 
             conn.execute("PRAGMA journal_mode=WAL")
-            with schema_change(conn):
+            store_shape.limit_journal(conn)
+            steps.begin("its schema steps")
+            with schema_change(
+                conn, committing=lambda: store_steps.SlowSteps("the check of its references")
+            ):
                 # Recheck under the write lock before creating tables or seeding an identity.
                 if first_store != store_shape.empty(conn):
                     raise sqlite3.OperationalError("store changed during startup")
@@ -1168,11 +1178,19 @@ def connect(path: str | None = None) -> sqlite3.Connection:
                 # The schema ratchet is the final statement in the same transaction.
                 if stored_version != STORE_SCHEMA_VERSION:
                     conn.execute(f"PRAGMA user_version={STORE_SCHEMA_VERSION}")
-            return conn
         except BaseException:
             conn.rollback()
             conn.close()
             raise
+    # The marks hooks left since the last open are read once the lock is free: every
+    # process opening the store waits for that lock, and none has to wait for a search.
+    try:
+        with store_steps.SlowSteps("reading changed items into its search"):
+            planning_words.refresh(conn)
+    except BaseException:
+        conn.close()
+        raise
+    return conn
 
 
 # -- the work-model migration ----------------------------------------------------

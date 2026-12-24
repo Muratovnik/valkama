@@ -209,7 +209,9 @@ days without an event on the item, the owner's own included. An open question to
 owner on the item stops both counts. Another session needs `force` to take a live claim,
 even when it signs with the same author. So does a subagent, to take the whole task its
 own session holds: a worker that was handed one step claims that step, and the session
-keeps the task. A stale claim is released by whoever meets it next, or by the
+keeps the task. Until it has taken the whole task, the worker adds comments, commits and
+ticks to the card but does not move, close, edit or sum it up. A stale claim is
+released by whoever meets it next, or by the
 [planning sweep](../connection-contract.md#the-planning-sweep) a running server repeats
 every ten minutes, and taking it over needs no `force`; the history shows the expiry as
 a `released` event by `valkama`, and the claimed steps of that session go with it. A
@@ -218,6 +220,20 @@ step it held may be taken, ticked or released without `force`; if the agent is
 continued, it claims the step again. The board and the holder's row on the card mark
 stale claims. The exact rules are in
 [the connection contract](../connection-contract.md#claims-are-leases).
+
+A claim says who answers for a task, and a coordinator may hold as many as it hands out.
+Whether anybody works on each is read from the agents running and from the writes,
+commits and turns behind it. A task nobody has worked on for half an hour says what it
+waits for: your answer, another task, a merge, its close, its holder, or nothing. In the
+last three cases it goes back to the queue after a day without work, counted while the
+computer runs, and the session hears of it and can take it back with one claim. A task
+whose commits are not on the main branch stays with its holder, and once a claim on it ends
+the card names those commits, their branches and who held it. **In progress** on the board
+counts and shows the tasks somebody works on. The rest stand under them as **Waiting**:
+press it to see each with what it waits for. The board remembers the choice per space, and a
+search opens the group. The list, the graph and the card say **Waiting** for the same tasks. The rules
+are in
+[Who works on a task](../connection-contract.md#who-works-on-a-task).
 
 ## Discussion and outcomes
 

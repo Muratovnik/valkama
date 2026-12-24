@@ -542,6 +542,7 @@ source = [
   "tests.parallel",
   "tests.run_record",
   "tests.shards",
+  "tests.suite_parts",
   "tests.worktree",
 ]
 data_file = ".cache/coverage/data"

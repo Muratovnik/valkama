@@ -40,7 +40,16 @@ from unittest import mock
 from server import housekeeping, http_surface, mcp_surface, store
 from server.hooks import ingest, normalize
 from server.ops import tray
-from server.planning import calls, leases, participation, requests, service, sweep, views
+from server.planning import (
+    calls,
+    leases,
+    participation,
+    read_model,
+    requests,
+    service,
+    sweep,
+    views,
+)
 from server.planning.stream import PlanningStream
 
 PROTOCOL = {"io.modelcontextprotocol/protocolVersion": mcp_surface.MODERN_PROTOCOL}
@@ -1282,7 +1291,10 @@ class StepHoldTests(SweepTestCase):
         self.assertEqual(("", [label, "", ""], "dev"), self.holders(), "held under the digest")
         # The item is quiet past the lease term, which lapses only a hold no session proved.
         self.quiet_item(self.reference, QUIET + MINUTE)
-        self.assertEqual(0, self.sweep(), "the session is alive, so its step stays")
+        row = read_model.item_row(self.conn, self.reference)
+        with self.at_now():
+            lease = leases.of_step(self.conn, row, label, settings=participation.load(self.conn))
+        self.assertEqual("live", lease.state, "the session is alive, so its step is held")
         self.assertEqual(("", [label, "", ""], "dev"), self.holders())
         self.silent(LONG, QUIET + MINUTE)
         self.assertEqual(1, self.sweep(), "and lapses with the session")
@@ -1471,6 +1483,132 @@ class DelegationTests(HookedLeaseTestCase, SweepTestCase):
         self.take(self.SECOND)
         self.assertEqual(f"codex agent {THREE} (session {ONE})", self.item()["claim_ref"])
 
+    #: What a subagent may not do to a card its session's conversation or another running
+    #: agent holds: a call each, with what the refusal says only the holder may do.
+    CARD_WRITES: tuple[tuple[str, dict[str, object], str], ...] = (
+        ("apply", {"transition": {"state": "blocked", "reason": "x"}}, "move it to another state"),
+        ("apply", {"defer": {"until": "3 comments", "reason": "x"}}, "put it off"),
+        ("apply", {"move_out": {"reason": "x"}}, "move it out"),
+        ("apply", {"convert": {"to": "stage"}}, "convert it"),
+        ("apply", {"update": {"title": "Another"}}, "edit it"),
+        ("apply", {"summary": {"done": "x", "next": "x"}}, "record its summary"),
+        ("apply", {"checklist": ["one", "two"]}, "take off or reword its steps"),
+        (
+            "apply",
+            {"watch": {"on": "signal", "signal": "x", "action": "to_triage"}},
+            "set a watch that moves it to triage",
+        ),
+        ("create_work_item", {"title": "Part", "steps": []}, "split a part off it"),
+        ("merge_work_items", {}, "merge it"),
+        ("delete_work_item", {}, "delete it"),
+    )
+
+    def card_write(self, meta: dict, tool: str, groups: dict[str, object], other: str) -> dict:
+        if tool == "apply":
+            return self.write(meta, **groups)
+        named = {
+            "create_work_item": {"split_from": self.reference},
+            "merge_work_items": {"id": other, "items": [self.reference]},
+            "delete_work_item": {"id": self.reference},
+        }[tool]
+        return self.mcp(tool, {**named, **groups}, meta, started=True)
+
+    def under_a_goal(self) -> str:
+        goal = service.create_work_item(self.conn, space="LSE", title="Goal", kind="goal")
+        service.transition_work_item(
+            self.conn, str(goal["reference"]), "ready", acceptance="assignment"
+        )
+        service.update_work_item(self.conn, self.reference, parent=str(goal["reference"]))
+        self.conn.commit()
+        return str(goal["reference"])
+
+    def test_the_worker_of_a_step_does_not_close_the_card_its_session_holds(self) -> None:
+        self.take(self.COORDINATOR)
+        for index in range(3):
+            self.step(self.FIRST, index)
+            self.tick(self.FIRST, index)
+        service.set_summary(self.conn, self.reference, {"done": "All.", "next": "Nothing."})
+        self.conn.commit()
+        refused = self.write(self.FIRST, transition={"state": "done"})
+        self.assertIn(
+            f"[claim] {self.reference} is held by {held(ONE)}, of your own session, and only its"
+            " holder may move it to another state",
+            refused["error"],
+        )
+        self.assertIn("take it first with claim_work_item and force", refused["error"])
+        self.assertEqual((held(ONE), ["", "", ""], "dev"), self.holders())
+        self.assertNotIn("error", self.write(self.COORDINATOR, transition={"state": "done"}))
+        self.assertEqual("done", self.state_key())
+
+    def test_no_write_of_a_worker_changes_a_card_another_of_its_session_holds(self) -> None:
+        self.under_a_goal()
+        other = self.new_item("Other")
+        for holder in (self.COORDINATOR, self.SECOND):
+            self.claim(self.COORDINATOR, author="codex", force=True, started=True)
+            if holder is self.SECOND:
+                self.claim(holder, author="worker", force=True, started=True)
+            before = self.item()
+            for tool, groups, doing in self.CARD_WRITES:
+                with self.subTest(holder=before["claim_ref"], write=doing):
+                    refused = self.card_write(self.FIRST, tool, groups, other)
+                    self.assertIn(f"only its holder may {doing}", refused.get("error", ""))
+                    self.assertEqual(before["revision"], self.item()["revision"])
+        self.assertEqual(before["events"], self.item()["events"])
+
+    def test_a_worker_adds_its_work_to_a_card_its_session_holds(self) -> None:
+        self.take(self.COORDINATOR)
+        other = self.new_item("Other")
+        steps = [{"text": "one", "done": True}, "two", "three", "four"]
+        for groups in (
+            {"comment": {"body": "Done."}},
+            {"links": [{"other": other, "kind": "relates-to"}]},
+            {"refs": [{"kind": "url", "value": "https://example.com/a"}]},
+            {"checklist": steps},
+            {"checklist_add": {"items": ["five"]}},
+        ):
+            with self.subTest(groups=list(groups)):
+                self.assertNotIn("error", self.write(self.FIRST, **groups))
+        found = self.item()["checklist"]
+        self.assertEqual(["one", "two", "three", "four", "five"], [s["text"] for s in found])
+        self.assertEqual([True, False, False, False, False], [s["done"] for s in found])
+        self.assertEqual([], self.overrides())
+
+    def test_a_worker_given_the_whole_task_changes_its_card(self) -> None:
+        self.take(self.COORDINATOR)
+        forced = self.write(
+            self.FIRST, transition={"state": "blocked", "reason": "x", "force": True}
+        )
+        self.assertNotIn("error", forced)
+        self.assertEqual(["claim"], self.overrides())
+        self.claim(self.FIRST, author="worker", force=True, started=True)
+        for groups in (
+            {"update": {"title": "Another"}},
+            {"checklist": ["one"]},
+            {"checklist_ticks": [self.item()["checklist"][0]["id"]]},
+            {"summary": SUMMARY, "transition": {"state": "done"}},
+        ):
+            self.assertNotIn("error", self.write(self.FIRST, **groups))
+        self.assertEqual("done", self.state_key())
+        self.assertEqual(["claim", "claim"], self.overrides())
+
+    def test_the_card_of_a_stopped_worker_or_of_nobody_is_open_to_the_next(self) -> None:
+        self.assertNotIn("error", self.write(self.FIRST, update={"title": "Nobody holds it"}))
+        self.take(self.FIRST)
+        self.stops()
+        self.assertNotIn(
+            "error", self.write(self.SECOND, transition={"state": "blocked", "reason": "x"})
+        )
+        self.assertEqual([], self.overrides())
+
+    def test_a_worker_does_not_cancel_a_goal_over_the_card_its_session_holds(self) -> None:
+        goal = self.under_a_goal()
+        self.take(self.COORDINATOR)
+        service.set_summary(self.conn, goal, {"done": "Nothing.", "next": "Nothing."})
+        self.conn.commit()
+        refused = self.write(self.FIRST, goal, transition={"state": "cancelled", "reason": "x"})
+        self.assertIn(f"[claim] {self.reference} is held by {held(ONE)}", refused["error"])
+        self.assertIn("only its holder may cancel it", refused["error"])
+
     def test_the_step_of_a_stopped_worker_goes_to_the_next_without_force(self) -> None:
         first, second = (f"codex agent {thread} (session {ONE})" for thread in (THREAD, THREE))
         self.take(self.COORDINATOR)
@@ -1510,6 +1648,33 @@ class DelegationTests(HookedLeaseTestCase, SweepTestCase):
         self.assertEqual(("", [worker, "", ""], "dev"), self.holders())
         self.hook("subagent-start", datetime.now(UTC) + timedelta(seconds=1), agent_id=THREAD)
         self.assertIn(f"already held by {worker}", self.step(self.SECOND)["error"])
+
+    def test_the_step_of_a_stopped_worker_keeps_no_task_out_of_the_queue(self) -> None:
+        worker = f"codex agent {THREAD} (session {ONE})"
+        self.take(self.COORDINATOR)
+        self.step(self.FIRST)
+        self.stops()
+        released = self.claim(self.COORDINATOR, author="codex", release=True, started=True)
+        self.assertEqual({"from": "dev", "to": "ready"}, released["requeued"])
+        self.assertEqual(("", [worker, "", ""], "ready"), self.holders())
+        self.assertEqual([], self.item()["withheld"])
+        # Continued, the worker is at its step again, and the queue leaves the task.
+        self.hook("subagent-start", datetime.now(UTC) + timedelta(seconds=1), agent_id=THREAD)
+        self.assertEqual(["held"], self.item()["withheld"])
+        self.stops(ago=-2)
+        given = self.mcp("claim_ready_work_item", {"space": "LSE", "author": "x"}, codex(TWO))
+        self.assertEqual(held(TWO), self.item()["claim_ref"], given)
+
+    def test_a_running_workers_step_keeps_the_task_at_work_when_the_claim_is_released(
+        self,
+    ) -> None:
+        worker = f"codex agent {THREAD} (session {ONE})"
+        self.take(self.COORDINATOR)
+        self.step(self.FIRST)
+        released = self.claim(self.COORDINATOR, author="codex", release=True, started=True)
+        self.assertNotIn("requeued", released)
+        self.assertEqual(("", [worker, "", ""], "dev"), self.holders())
+        self.assertIn("held", self.item()["withheld"])
 
     def test_a_write_after_the_stop_shows_the_worker_was_continued(self) -> None:
         self.step(self.FIRST)

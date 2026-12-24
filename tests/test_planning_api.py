@@ -669,7 +669,7 @@ class PlanningRouteDispatchTests(unittest.TestCase):
                     ) as get:
                         result = boundary.handler(call)
                         get.assert_called_once_with(
-                            conn, item["reference"], agents=True, participants=True
+                            conn, item["reference"], agents=True, participants=True, work=False
                         )
                     assert result is not None and not isinstance(result, http_surface._Raw)
                     self.assertEqual(200, result[0])

@@ -48,7 +48,7 @@ const FULL = ['triage', 'ready', 'dev', 'review'].flatMap((state, at) =>
 )
 
 async function openFull(page: Page, width: number, height: number, locale: 'en' | 'ru') {
-  await serve(page, locale, width, { work: FULL })
+  await serve(page, locale, width, { work: () => FULL })
   await page.setViewportSize({ width, height })
   await openBoard(page, {})
   await page.evaluate(() => document.fonts.ready)

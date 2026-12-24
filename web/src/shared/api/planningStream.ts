@@ -48,7 +48,7 @@ export function subscribePlanning(
 ): () => void {
   callbacks.connection('connecting')
   const source = new EventSource(
-    `/api/events${query({ view: 'planning', ...target, since, turns: '1' })}`,
+    `/api/events${query({ view: 'planning', ...target, since, turns: '1', work: 'true' })}`,
   )
   let closed = false
   const firstSnapshotDeadline = setTimeout(() => {
