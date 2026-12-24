@@ -178,7 +178,7 @@ test('at 390px the camera stops where a card’s smallest text reads, and «Go t
   await zoomOutToTheLimit(page)
   await expect.poll(async () => await zoomNow(page)).toBe(whole)
   await expect(zoomOutButton(page)).toBeDisabled()
-  const go = page.getByRole('button', { name: 'Go to a node', exact: true })
+  const go = page.getByRole('button', { name: 'Reading zoom', exact: true })
   await go.focus()
   await go.press('Enter')
   await expect(page.locator('.flow-node-card:focus')).toBeVisible()
@@ -202,7 +202,7 @@ test('at 1280px the fit is the whole field, as before: further out than a phone�
     expect(node.top).toBeGreaterThanOrEqual(field.top - 0.5)
     expect(node.bottom).toBeLessThanOrEqual(field.bottom + 0.5)
   }
-  const go = page.getByRole('button', { name: 'Go to a node', exact: true })
+  const go = page.getByRole('button', { name: 'Reading zoom', exact: true })
   await go.focus()
   await go.press('Enter')
   const focused = page.locator('.flow-node-card:focus')

@@ -79,8 +79,16 @@ for (const [locale, width] of [
 }
 
 for (const [locale, width, dimension, search, filter, id, plain] of [
-  ['en', 1280, 'Session', 'remote-101', 'executor', 'remote-101', 'Conversation'],
-  ['ru', 390, 'Задача', 'SPACE-101', 'work_item', '7a2591a7-b267-4d74-a95b-cb5bc8da0213', 'Беседа'],
+  ['en', 1280, 'Session', 'mote-101', 'executor', 'remote-101', 'Conversation · remote-1'],
+  [
+    'ru',
+    390,
+    'Задача',
+    'SPACE-101',
+    'work_item',
+    '7a2591a7-b267-4d74-a95b-cb5bc8da0213',
+    'Беседа · remote-1',
+  ],
 ] as const) {
   test(`MCP filter finds ${dimension} outside the visible rows with no local journal`, async ({
     page,
@@ -161,7 +169,7 @@ for (const [locale, width, dimension, search, filter, id, plain] of [
     await expect(activity.getByRole('columnheader')).toHaveCount(7)
     await expect(activity.getByRole('row')).toHaveCount(2)
     const pair = activity.getByRole('row').filter({ hasText: 'SPACE-101' })
-    // A conversation this computer has no record of has no name to say, and its id is none.
+    // A conversation this computer has no record of goes by the start of its id.
     await expect(pair.getByRole('rowheader')).toHaveText(plain)
     await expect(pair.getByRole('cell')).toHaveCount(6)
     await expect(pair.locator('time')).toHaveAttribute('datetime', from)

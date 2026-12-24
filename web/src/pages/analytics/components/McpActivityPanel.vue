@@ -120,6 +120,8 @@ const isNumeric = (column: string) => column === 'writes' || column === 'tunnel'
 const stamp = useMoment()
 type ActivityRow = McpActivity['rows'][number]
 const keyOf = (row: ActivityRow) => JSON.stringify([row.session_id, row.work_item_id])
+/** A conversation this store keeps no record of: the start of its id tells it from another. */
+const strangeSession = (id: string) => `${t('session.plain')} · ${id.slice(0, 8)}`
 const missingTask = (row: ActivityRow) =>
   t(row.work_item_id ? 'mcpActivity.gone' : 'mcpActivity.noItem')
 function measurement(row: ActivityRow) {
@@ -342,6 +344,7 @@ defineExpose({ choices: computed(() => data.value?.choices) })
                     <SessionLink
                       v-if="row.session_id"
                       :session="row.session_id"
+                      :fallback="strangeSession(row.session_id)"
                     /><template v-else>{{ t('mcpActivity.noSession') }}</template>
                   </th>
                   <td

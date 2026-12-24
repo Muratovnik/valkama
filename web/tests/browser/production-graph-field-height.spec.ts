@@ -279,7 +279,7 @@ test('a short phone scrolls the context away before reaching the camera', async 
   // The broad space does not fit a phone's field at its floor, so the control goes to its start.
   await expect(page.getByRole('button', { name: 'Go to graph start', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
-  await expect(page.getByRole('button', { name: 'Go to a node', exact: true })).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Reading zoom', exact: true })).toBeFocused()
 })
 
 /** A finger's drag, moved in ten steps, which `page.touchscreen` cannot give. */

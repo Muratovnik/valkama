@@ -112,7 +112,7 @@ test('zoom limits keep keyboard focus and the way to a readable card stands at b
 }) => {
   await openBroadField(page, 1280)
   // The way to a card that reads stands beside the camera wherever the whole view is an overview.
-  const nearer = page.getByRole('button', { name: 'Go to a node', exact: true })
+  const nearer = page.getByRole('button', { name: 'Reading zoom', exact: true })
   await expect(nearer).toBeVisible()
   await reachLimit(page, page.getByRole('button', { name: 'Zoom in', exact: true }))
   await expect(nearer).toBeVisible()

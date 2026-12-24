@@ -1,5 +1,6 @@
 /* What the graph's zoom controls say, in both languages: the group, its buttons, the framing
-   button's two names: the whole graph, or its start where the whole would not read. */
+   button's two names: the whole graph, or its start where the whole would not read. The last
+   brings the nearest card to a size its words read at. */
 
 export const graphZoomMessages = {
   en: {
@@ -8,7 +9,7 @@ export const graphZoomMessages = {
     zoomOut: 'Zoom out',
     zoomReset: 'Fit whole graph',
     zoomStart: 'Go to graph start',
-    readNode: 'Go to a node',
+    readNode: 'Reading zoom',
   },
   ru: {
     zoom: 'Масштаб графа',
@@ -16,6 +17,6 @@ export const graphZoomMessages = {
     zoomOut: 'Отдалить',
     zoomReset: 'Весь граф',
     zoomStart: 'К началу графа',
-    readNode: 'Перейти к узлу',
+    readNode: 'Масштаб для чтения',
   },
 } as const
