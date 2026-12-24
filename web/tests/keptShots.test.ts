@@ -4,7 +4,15 @@
  * run, the ten newest runs of a port kept.
  */
 
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -16,6 +24,7 @@ import {
   keepFailures,
   keepTestOutput,
   keptName,
+  removeIdlePorts,
   removeStaleRuns,
   runName,
   staleRuns,
@@ -182,6 +191,34 @@ function failedResults() {
   }
   return { at, root, run: join(root, 'shots', 'run') }
 }
+
+describe('the ports a checkout keeps', () => {
+  const day = (name: string) => new Date(`2026-12-${name}T00:00:00Z`)
+
+  it('drops a port no run took since the day, never this run’s, and nothing that is no port', () => {
+    const root = mkdtempSync(join(tmpdir(), 'valkama-idle-ports-'))
+    try {
+      for (const name of ['4174', '4176', '4178', '4180', 'browser-bundles', '4190.txt'])
+        mkdirSync(join(root, name, 'results'), { recursive: true })
+      // A run starts by writing `app.txt`; what its tests write later leaves the directory's
+      // own time as it was, so that time counts only where no run wrote the file.
+      for (const [name, written] of [
+        ['4174', '01'],
+        ['4176', '01'],
+        ['4178', '20'],
+      ] as const) {
+        const receipt = join(root, name, 'app.txt')
+        writeFileSync(receipt, '')
+        utimesSync(receipt, day(written), day(written))
+      }
+      for (const name of readdirSync(root)) utimesSync(join(root, name), day('02'), day('02'))
+      expect(removeIdlePorts(root, 4174, day('10'))).toEqual([])
+      expect(readdirSync(root).toSorted()).toEqual(['4174', '4178', '4190.txt', 'browser-bundles'])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
 
 describe('keeping what is left of the failed tests', () => {
   it('outlives the results, and takes nothing of a test that passed', () => {
