@@ -42,6 +42,13 @@ const eventDefaults: Record<AlertEvent, boolean> = {
   launchFailed: false,
   quota: true,
 }
+/** Windows still speaks the language the app had before: a change that did not hold, not one under way. */
+const languageBehind = computed(() => {
+  const said = confirmed.value?.locale
+  if (said === undefined) return false
+  if (failureOf('locale')) return true
+  return settings.value?.locale === said && said !== props.locale
+})
 const enabledDefault = computed(() => (settings.value?.enabled ? undefined : t('alerts.on')))
 const contentDefault = computed(() =>
   settings.value?.content === 'title' ? undefined : t('alerts.content.title'),
@@ -134,12 +141,12 @@ function readinessDetail(answer: AlertReadiness): string {
     </div>
     <template v-else>
       <SettingsRow
-        v-if="confirmed"
+        v-if="confirmed && languageBehind"
+        data-alert-row="language"
         :label="t('alerts.confirmedLanguage', { language: t(`language.${confirmed.locale}`) })"
         :failure="failureOf('locale')"
       >
         <VButton
-          v-if="failureOf('locale') || confirmed.locale !== locale"
           class="settings-alerts-retry"
           size="compact"
           @click="saveLanguage"

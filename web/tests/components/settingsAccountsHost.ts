@@ -43,12 +43,11 @@ export const organizationField = (wrapper: Wrapper, id: string) =>
 export const valueOf = (input: ReturnType<typeof field>) =>
   (input.element as HTMLInputElement).value
 
-export const clearOf = (wrapper: Wrapper, id: string) => {
-  const found = wrapper
-    .findAllComponents(VButton)
-    .find((button) => button.attributes('aria-label') === `Clear the name of account ${id}`)
-  if (!found) throw new Error(`no clear for ${id}`)
-  return found
+/** Empties an account's field and leaves it, which takes its name away. */
+export const clearName = async (wrapper: Wrapper, id: string) => {
+  const input = accountField(wrapper, id)
+  await input.setValue('')
+  await input.trigger('focusout')
 }
 
 export const statusOf = (wrapper: Wrapper) => wrapper.find('[role="status"]')

@@ -1,10 +1,10 @@
-import { defineComponent, h, onMounted, ref } from 'vue'
+import { defineComponent, h, onMounted } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
-import SettingsScopeChoice from '@/pages/settings/components/SettingsScopeChoice.vue'
+import SettingsScopeNote from '@/pages/settings/components/SettingsScopeNote.vue'
 import SettingsScopedRow from '@/pages/settings/components/SettingsScopedRow.vue'
 import { useStoredRecord } from '@/pages/settings/composables/useStoredRecord.ts'
 import { presetOf } from '@/pages/settings/utils/settingPresets.ts'
@@ -22,6 +22,8 @@ interface RowProps {
 const LABEL = 'An aside found outside the goal'
 const HINT = 'A person decides whether to do it.'
 const WORDS: Record<Decider, string> = { agent: 'Agent', human: 'Human' }
+const OWN_MARK = '[data-part="own-mark"]'
+const GIVE_BACK = 'button[aria-label^="Use shared"]'
 const DECIDERS = (['agent', 'human'] as const).map((value) => ({ value, label: WORDS[value] }))
 
 function i18nIn(locale = 'en') {
@@ -76,45 +78,33 @@ describe('SettingsScopedRow', () => {
     expect(wrapper.text()).not.toContain('own')
   })
 
-  it('says the shared value in words and draws no choice while a space inherits it', () => {
+  it('stands on the shared value while a space inherits it, with nothing said about it', () => {
     const wrapper = mountRow({ inherited: 'human', own: null })
 
-    const toggle = wrapper.get('[role="switch"]')
-    expect(toggle.attributes('aria-checked')).toBe('false')
-    expect(toggle.attributes('aria-label')).toBe(`Own value: ${LABEL}`)
-    expect(toggle.text()).toBe('Own value')
-    expect(wrapper.text()).toContain('Shared: Human')
-    expect(wrapper.find('[role="radiogroup"]').exists()).toBe(false)
-    expect(wrapper.find('.settings-scoped-mark').exists()).toBe(false)
+    expect(checkedRadios(wrapper)).toEqual(['Human'])
+    expect(wrapper.find(OWN_MARK).exists()).toBe(false)
+    expect(wrapper.findAll('button')).toHaveLength(2)
+    expect(wrapper.get('.settings-row-label').text()).toBe(LABEL)
   })
 
-  it('switching to an own value starts it from the shared one', async () => {
+  it('takes a changed choice as the value of the space', async () => {
     const wrapper = mountRow({ inherited: 'human', own: null })
-
-    await wrapper.get('[role="switch"]').trigger('click')
-
-    expect(wrapper.emitted('update:own')).toEqual([['human']])
-  })
-
-  it('shows an own value as the choice, the switch on and a quiet «own» at the name', async () => {
-    const wrapper = mountRow({ inherited: 'human', own: 'agent' })
-
-    expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('true')
-    expect(checkedRadios(wrapper)).toEqual(['Agent'])
-    expect(wrapper.get('.settings-row-label').text()).toBe(`${LABEL} own`)
-    expect(wrapper.text()).toContain('Shared: Human')
 
     await wrapper.get('[role="radio"][aria-checked="false"]').trigger('click')
-    expect(wrapper.emitted('update:own')).toEqual([['human']])
+
+    expect(wrapper.emitted('update:own')).toEqual([['agent']])
   })
 
-  it('goes back to the shared value by switching the own value off, with no second control for it', async () => {
+  it('marks a value of the space quietly and says what the way back returns to', async () => {
     const wrapper = mountRow({ inherited: 'human', own: 'agent' })
-    // The switch and the choice's two segments, and nothing that resets.
-    expect(wrapper.findAll('button')).toHaveLength(3)
 
-    await wrapper.get('[role="switch"]').trigger('click')
+    expect(checkedRadios(wrapper)).toEqual(['Agent'])
+    expect(wrapper.get('.settings-row-label').text()).toBe(`${LABEL} own`)
+    const back = wrapper.get(GIVE_BACK)
+    expect(back.text()).toBe('Use shared: Human')
+    expect(back.attributes('aria-label')).toBe(`Use shared: Human — ${LABEL}`)
 
+    await back.trigger('click')
     expect(wrapper.emitted('update:own')).toEqual([[null]])
   })
 
@@ -123,9 +113,8 @@ describe('SettingsScopedRow', () => {
       props: { label: LABEL, hint: HINT, scope: 'space', inherited: 'human', own: 'agent' },
       global: { plugins: [i18nIn('ru')] },
     })
-    expect(wrapper.get('[role="switch"]').text()).toBe('Своё значение')
-    expect(wrapper.get('.settings-scoped-mark').text()).toBe('своё')
-    expect(wrapper.text()).toContain('Общее: human')
+    expect(wrapper.get(OWN_MARK).text()).toBe('своё')
+    expect(wrapper.get('button').text()).toBe('Вернуть общее: human')
   })
 })
 
@@ -226,14 +215,19 @@ describe('SettingsScopedRow over the stored record', () => {
     const { wrapper, writes, answers } = mountStored()
     await flushPromises()
 
-    await wrapper.get('[role="switch"]').trigger('click')
+    const back = wrapper.get<HTMLButtonElement>(GIVE_BACK)
+    back.element.focus()
+    await back.trigger('click')
+    await flushPromises()
     expect(writes).toEqual([{ decides: null }])
-    expect(wrapper.text()).toContain('Shared: Human')
-    expect(wrapper.find('[role="radiogroup"]').exists()).toBe(false)
+    expect(checkedRadios(wrapper)).toEqual(['Human'])
+    expect(wrapper.find(OWN_MARK).exists()).toBe(false)
+    // The button left with the value it gave back, and the keyboard goes on from the choice.
+    expect(document.activeElement).toBe(wrapper.get('[role="radio"][aria-checked="true"]').element)
 
     answers[0]?.reject(new Error('refused'))
     await flushPromises()
-    expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('true')
+    expect(wrapper.find(OWN_MARK).exists()).toBe(true)
     expect(checkedRadios(wrapper)).toEqual(['Agent'])
     expect(wrapper.get('[role="alert"]').text()).toBe('refused')
   })
@@ -241,16 +235,16 @@ describe('SettingsScopedRow over the stored record', () => {
   it('a confirmed change clears the reason the last one gave', async () => {
     const { wrapper, answers } = mountStored()
     await flushPromises()
-    await wrapper.get('[role="switch"]').trigger('click')
+    await wrapper.get(GIVE_BACK).trigger('click')
     answers[0]?.reject(new Error('refused'))
     await flushPromises()
 
-    await wrapper.get('[role="switch"]').trigger('click')
+    await wrapper.get(GIVE_BACK).trigger('click')
     answers[1]?.resolve({ decides: null })
     await flushPromises()
 
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-    expect(wrapper.get('[role="switch"]').attributes('aria-checked')).toBe('false')
+    expect(wrapper.find(OWN_MARK).exists()).toBe(false)
   })
 })
 
@@ -269,15 +263,11 @@ describe('the preset row', () => {
     manual: 'Manual work',
   }
 
-  function mountPresets(values: Record<string, Decider>, locale = 'en') {
-    const i18n = i18nIn(locale)
+  function mountPresets(values: Record<string, Decider>) {
     const comparison = presetOf(values, PRESETS)
     const count = comparison?.count ?? 0
     const preset = count === 0 ? (comparison?.nearest ?? null) : null
-    const hint =
-      preset === null
-        ? i18n.global.t('settings.scoped.customSet', { count }, count)
-        : `The ${NAMES[preset]} set.`
+    const hint = preset === null ? `Differs in ${count}.` : `The ${NAMES[preset]} set.`
     return mount(SettingsScopedRow<Preset>, {
       props: { label: 'Set', hint, scope: 'global', own: preset },
       slots: {
@@ -297,7 +287,7 @@ describe('the preset row', () => {
             'onUpdate:modelValue': scope.update,
           }),
       },
-      global: { plugins: [i18n] },
+      global: { plugins: [i18nIn()] },
     })
   }
 
@@ -311,23 +301,10 @@ describe('the preset row', () => {
       'Maximal',
       'Manual work',
     ])
-    expect(wrapper.get('.settings-row-hint').text()).toBe('Custom set: differs in 1 row')
+    expect(wrapper.get('.settings-row-hint').text()).toBe('Differs in 1.')
 
     await wrapper.findAll('[role="radio"]')[0]?.trigger('click')
     expect(wrapper.emitted('update:own')).toEqual([['minimal']])
-  })
-
-  it.each([
-    ['en', { aside: 'agent', goal: 'human', task: 'human' }, 'Custom set: differs in 1 row'],
-    [
-      'en',
-      { aside: 'agent', goal: 'human', task: 'agent', more: 'x' },
-      'Custom set: differs in 1 row',
-    ],
-    ['ru', { aside: 'agent', goal: 'human', task: 'human' }, 'Свой набор: отличается в 1 строке'],
-  ] as const)('says the custom set in %s for %j', (locale, values, words) => {
-    const wrapper = mountPresets(values as Record<string, Decider>, locale)
-    expect(wrapper.get('.settings-row-hint').text()).toBe(words)
   })
 
   it('chooses the set the rows are', () => {
@@ -370,48 +347,19 @@ describe('presetOf', () => {
   })
 })
 
-function mountScope(space: string | null) {
-  const scope = ref<'global' | 'space'>()
-  const wrapper = mount(SettingsScopeChoice, {
-    props: {
-      space,
-      'onUpdate:modelValue': (next: 'global' | 'space') => {
-        scope.value = next
-        void wrapper.setProps({ modelValue: next })
-      },
-    },
-    global: { plugins: [i18nIn()] },
-  })
-  return { wrapper, scope }
-}
-
-describe('SettingsScopeChoice', () => {
-  it('offers the shared values and the space chosen in the context bar, and starts on the space', async () => {
-    const { wrapper, scope } = mountScope('ALPHA')
-
-    expect(wrapper.findAll('[role="radio"]').map((radio) => radio.text())).toEqual([
-      'Shared values',
-      'Space ALPHA',
-    ])
-    expect(checkedRadios(wrapper)).toEqual(['Space ALPHA'])
-    expect(wrapper.text()).not.toContain('choose it at the top')
-
-    await wrapper.findAll('[role="radio"]')[0]?.trigger('click')
-    expect(scope.value).toBe('global')
-    expect(checkedRadios(wrapper)).toEqual(['Shared values'])
-  })
-
-  it('with all spaces in the context bar has one segment and says where a space is chosen', () => {
-    const { wrapper } = mountScope(null)
-
-    expect(wrapper.findAll('[role="radio"]').map((radio) => radio.text())).toEqual([
-      'Shared values',
-    ])
-    expect(checkedRadios(wrapper)).toEqual(['Shared values'])
-    const note = wrapper.get('.settings-scope-note')
-    expect(note.text()).toBe('To set a space’s values, choose it at the top.')
-    expect(wrapper.get('[role="radiogroup"]').attributes('aria-describedby')).toBe(
-      note.attributes('id'),
-    )
+describe('SettingsScopeNote', () => {
+  it.each([
+    [
+      'ALPHA',
+      'These are the values of space ALPHA. A row not marked “own” follows the shared value.',
+    ],
+    [null, 'These values are shared by all spaces. To set one space’s, choose it at the top.'],
+  ])('says whose values stand under it with %s chosen, and offers no choice', (space, words) => {
+    const wrapper = mount(SettingsScopeNote, {
+      props: { space },
+      global: { plugins: [i18nIn()] },
+    })
+    expect(wrapper.get('[data-part="scope-note"]').text()).toBe(words)
+    expect(wrapper.find('[role="radiogroup"]').exists()).toBe(false)
   })
 })

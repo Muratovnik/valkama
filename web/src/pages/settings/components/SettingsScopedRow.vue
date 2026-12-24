@@ -3,11 +3,12 @@
  * A setting that holds a shared value and, in a space, that space's own one: what it is on
  * the left, its choice on the right, as `SettingsRow`.
  *
- * In the shared scope the row is a plain setting. In a space it inherits the shared value
- * until «Own value» is switched on: inheriting, it says the shared value in words and draws
- * no choice; owning, the choice starts from the shared value and the name carries a quiet
- * «own». Switching it off is the way back to the shared value, in one write: a separate
- * reset would be a second control for the same state.
+ * In either scope the row draws its choice, standing on the value in force: changing it in a
+ * space makes the value the space's own. A row that inherits says nothing about it, since most
+ * do and a line over the rows says so once (`SettingsScopeNote`); a row with a value of its own
+ * carries a quiet «own» at its name and, beside the choice, the way back, which says the shared
+ * value it returns to. Behind a switch of its own on every row, fifteen rows repeated «Own
+ * value» and hid the choice a reader came for.
  *
  * The row keeps no value of its own. What it shows is what the host says (`own`,
  * `inherited`), and a change goes back to it as `update:own`, null to inherit; so a write that does not hold takes the value back by the host putting the
@@ -19,17 +20,17 @@
  * row's name labels the choice and its hint describes it.
  * When a preset comparison is present, `data-preset-difference` marks its visible value.
  */
-import { computed, useId } from 'vue'
+import { computed, nextTick, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SettingsRow from '@/pages/settings/components/SettingsRow.vue'
 
-import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
+import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
   defineProps<{
-    /** One sentence on what happens at the value in force now. */
-    hint: string
     label: string
     /** The value this scope holds itself; null while a space inherits the shared one. */
     own: Value | null
@@ -38,12 +39,26 @@ const props = withDefaults(
     comparison?: string
     /** Why the last change did not hold; it stands under the choice. */
     failure?: string
+    /** One sentence on what happens at the value in force now, where the row's words leave it open. */
+    hint?: string
     /** The shared value; only in a space's scope. */
     inherited?: Value
+    /** The row refines the one before it (`SettingsRow`). */
+    setIn?: boolean
+    /** The choice takes the column's whole width, as one with a field of text does. */
+    wide?: boolean
     /** The words for a value, as the inherited one is said. */
     wordsOf?: (value: Value) => string
   }>(),
-  { comparison: '', inherited: undefined, failure: '', wordsOf: String },
+  {
+    comparison: '',
+    hint: '',
+    inherited: undefined,
+    failure: '',
+    setIn: false,
+    wide: false,
+    wordsOf: String,
+  },
 )
 
 /** A new own value, or null to inherit the shared one again. */
@@ -62,15 +77,14 @@ const labelId = useId()
 const hintId = useId()
 const comparisonId = useId()
 
-const inSpace = computed(() => props.scope === 'space')
-const owned = computed(() => inSpace.value && props.own !== null)
-const choiceShown = computed(() => !inSpace.value || owned.value)
+const owned = computed(() => props.scope === 'space' && props.own !== null)
 const value = computed(() => props.own ?? props.inherited ?? null)
+/** The shared value in words, on a row that has one to go back to. */
 const sharedWords = computed(() =>
-  props.inherited === undefined
-    ? ''
-    : t('settings.scoped.shared', { value: props.wordsOf(props.inherited) }),
+  owned.value && props.inherited !== undefined ? props.wordsOf(props.inherited) : '',
 )
+/** Something stands under the choice, so the name keeps to the choice's own line. */
+const stacked = computed(() => props.wide || props.comparison !== '')
 const names = computed(() => ({
   'aria-labelledby': labelId,
   'aria-describedby':
@@ -82,10 +96,15 @@ function update(next: Value) {
   emit('update:own', next)
 }
 
-/** Owning starts from the shared value; letting go inherits it again. */
-function setOwned(on: boolean) {
-  if (!on) emit('update:own', null)
-  else if (props.inherited !== undefined) emit('update:own', props.inherited)
+const choice = useTemplateRef<HTMLElement>('choice')
+/** The press leaves with the value it gave back: the row's choice takes the focus on. */
+async function giveBack() {
+  emit('update:own', null)
+  await nextTick()
+  const control = choice.value?.querySelector<HTMLElement>(
+    '[role="radio"][tabindex="0"], [role="switch"], input',
+  )
+  if (control && focusOnNothing()) moveFocus(control)
 }
 </script>
 
@@ -96,7 +115,8 @@ function setOwned(on: boolean) {
     :hint-id="hintId"
     :label-id="labelId"
     :failure="failure"
-    :stack="inSpace"
+    :set-in="setIn"
+    :stack="stacked"
   >
     <!-- A space, not a margin, between the two: the name is also what labels the choice. -->
     <template #label
@@ -104,38 +124,34 @@ function setOwned(on: boolean) {
       <small
         v-if="owned"
         class="settings-scoped-mark"
+        data-part="own-mark"
         >{{ t('settings.scoped.ownMark') }}</small
       ></template
     >
-    <div
-      v-if="inSpace"
-      class="settings-scoped-own"
-    >
-      <ToggleSwitch
-        :model-value="owned"
-        :label="t('settings.scoped.ownName', { label })"
-        :aria-describedby="names['aria-describedby']"
-        :on-label="t('settings.scoped.own')"
-        :off-label="t('settings.scoped.own')"
-        @update:model-value="setOwned"
-      />
-      <span
-        v-if="sharedWords"
-        class="settings-scoped-shared"
-        >{{ sharedWords }}</span
-      >
-    </div>
     <!-- At its own width from the start of the column, as a switch beside it is: a choice
          stretched over the column drew a track far wider than its segments. -->
-    <div
-      v-if="choiceShown"
-      class="settings-scoped-choice"
-    >
-      <slot
-        :value="value"
-        :update="update"
-        :names="names"
-      />
+    <div class="settings-scoped-line">
+      <div
+        ref="choice"
+        class="settings-scoped-choice"
+        :class="{ wide }"
+      >
+        <slot
+          :value="value"
+          :update="update"
+          :names="names"
+        />
+      </div>
+      <VButton
+        v-if="sharedWords"
+        class="settings-scoped-shared"
+        size="compact"
+        variant="text"
+        :aria-label="t('settings.scoped.giveBackName', { label, value: sharedWords })"
+        flush
+        @click="giveBack"
+        >{{ t('settings.scoped.giveBack', { value: sharedWords }) }}</VButton
+      >
     </div>
     <small
       v-if="comparison"
@@ -149,9 +165,8 @@ function setOwned(on: boolean) {
 
 <style scoped>
 .settings-scoped-comparison {
-  color: var(--color-text);
+  color: var(--color-text-muted);
   font: var(--font-detail);
-  font-weight: 600;
 }
 
 .settings-scoped-mark {
@@ -159,10 +174,11 @@ function setOwned(on: boolean) {
   font: var(--font-detail);
 }
 
-.settings-scoped-own {
+/* The way back stands beside the choice it takes back, and under it where there is no room. */
+.settings-scoped-line {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-3);
+  gap: 0 var(--space-4);
   align-items: center;
   min-width: 0;
 }
@@ -171,11 +187,14 @@ function setOwned(on: boolean) {
   display: grid;
   justify-items: start;
   min-width: 0;
+
+  &.wide {
+    flex-basis: 100%;
+  }
 }
 
 .settings-scoped-shared {
   min-width: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
+  max-width: 100%;
 }
 </style>

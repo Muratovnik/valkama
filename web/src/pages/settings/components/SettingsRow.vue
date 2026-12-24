@@ -51,7 +51,7 @@ const { t } = useI18n()
         v-if="hint"
         :id="hintId"
         class="settings-row-hint"
-        >{{ hint }}</small
+        ><slot name="hint">{{ hint }}</slot></small
       >
     </span>
     <div class="settings-row-control">
@@ -133,9 +133,14 @@ const { t } = useI18n()
     align-items: start;
   }
 
-  /* With no column beside it, a set-in name has no gutter to reach into. */
-  .settings-row.set-in .settings-row-identity {
-    margin-inline-end: 0;
+  /* With no column to keep, the control goes in with the name it stands under. */
+  .settings-row.set-in {
+    padding-inline-start: var(--space-8);
+
+    .settings-row-identity {
+      padding-inline-start: 0;
+      margin-inline-end: 0;
+    }
   }
 }
 </style>

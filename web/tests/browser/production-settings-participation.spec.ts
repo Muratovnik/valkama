@@ -72,30 +72,33 @@ async function open(page: Page, width: number, address = IN_SPACE) {
 
 const row = (page: Page, key: string) => page.locator(`[data-participation-row="${key}"]`)
 const checked = (place: Locator) => place.locator('[role="radio"][aria-checked="true"]')
-const ownSwitch = (page: Page, key: string) =>
-  row(page, key).getByRole('switch', { name: /^Own value/u })
+/** The mark of a value of the space's own, and the way back from it; neither on a row that inherits. */
+const ownMark = (page: Page, key: string) => row(page, key).locator('[data-part="own-mark"]')
+const giveBack = (page: Page, key: string) =>
+  row(page, key).getByRole('button', { name: /^Use shared: /u })
 
 for (const width of WIDTHS) {
-  test(`a set shows every row with its value, and a custom set chooses none, at ${width}px`, async ({
+  test(`a set shows every row with its value, and rows that match no set choose none, at ${width}px`, async ({
     page,
   }) => {
     await installBackend(page)
     const { writes } = await installParticipation(page)
     await open(page, width, ALL_SPACES)
-    // With all spaces the scope has its shared segment alone.
-    await expect(page.getByRole('radiogroup', { name: 'Scope' }).getByRole('radio')).toHaveCount(1)
+    await expect(page.locator('[data-part="scope-note"]')).toContainText('shared by all spaces')
     await expect(checked(row(page, 'set'))).toHaveText('Default')
 
     await row(page, 'set').getByRole('radio', { name: 'Minimal' }).click()
     expect(writes).toEqual([])
-    await row(page, 'set').getByRole('button', { name: 'Apply to shared values' }).click()
+    await row(page, 'set').getByRole('button', { name: 'Apply to shared values' }).press('Enter')
+    // The button leaves with what it applied, and the keyboard goes on from the set it chose.
+    await expect(checked(row(page, 'set'))).toBeFocused()
     for (const key of POINTS) await expect(checked(row(page, key))).toHaveText('Agent')
     await expect.poll(() => writes).toEqual([{ space: null, set: 'minimal' }])
 
     await row(page, 'goal_close').getByRole('radio', { name: 'Person' }).click()
     await expect(checked(row(page, 'set'))).toHaveCount(0)
-    await expect(row(page, 'set')).toContainText('Custom set: differs in 1 row')
-    await expect(row(page, 'goal_close').getByText('In the closest set: Agent')).toBeVisible()
+    await expect(row(page, 'set')).toContainText('Differs from “Minimal” in 1 row.')
+    await expect(row(page, 'goal_close').getByText('In “Minimal”: Agent')).toBeVisible()
     await expectNoSilentClipping(page, `Participation, shared, at ${width}px`)
   })
 
@@ -107,29 +110,31 @@ for (const width of WIDTHS) {
       write.key === 'decision' ? 'the store is busy' : null,
     )
     await open(page, width)
-    await expect(row(page, 'finding')).toContainText('Shared: Person')
+    await expect(checked(row(page, 'finding'))).toHaveText('Person')
+    await expect(page.locator('[data-part="own-mark"]')).toHaveCount(0)
 
-    await ownSwitch(page, 'finding').click()
     await row(page, 'finding').getByRole('radio', { name: 'Agent' }).click()
     await expect(checked(row(page, 'finding'))).toHaveText('Agent')
-    await expect(row(page, 'finding')).toContainText('own')
+    await expect(ownMark(page, 'finding')).toBeVisible()
     await expectNoSilentClipping(page, `Participation, own value, at ${width}px`)
-    await ownSwitch(page, 'finding').click()
-    await expect(row(page, 'finding').getByRole('radiogroup')).toHaveCount(0)
-    await expect(row(page, 'finding')).toContainText('Shared: Person')
+    await expect(giveBack(page, 'finding')).toHaveText('Use shared: Person')
+    await giveBack(page, 'finding').press('Enter')
+    // The button leaves with the value it gave back, and the keyboard goes on from the choice.
+    await expect(checked(row(page, 'finding'))).toHaveText('Person')
+    await expect(checked(row(page, 'finding'))).toBeFocused()
+    await expect(ownMark(page, 'finding')).toHaveCount(0)
 
-    await ownSwitch(page, 'decision').click()
-    await expect(ownSwitch(page, 'decision')).toHaveAttribute('aria-checked', 'false')
+    await row(page, 'decision').getByRole('radio', { name: 'Agent' }).click()
     await expect(row(page, 'decision').getByRole('alert')).toHaveText(
       'Not saved: the store is busy',
     )
-    await expect(ownSwitch(page, 'decision')).toBeFocused()
+    await expect(checked(row(page, 'decision'))).toHaveText('Person')
+    await expect(ownMark(page, 'decision')).toHaveCount(0)
     await expectNoSilentClipping(page, `Participation, refused save, at ${width}px`)
     expect(writes).toEqual([
-      { space: spaceRef, key: 'finding', value: 'human' },
       { space: spaceRef, key: 'finding', value: 'agent' },
       { space: spaceRef, key: 'finding', value: null },
-      { space: spaceRef, key: 'decision', value: 'human' },
+      { space: spaceRef, key: 'decision', value: 'agent' },
     ])
   })
 
@@ -141,7 +146,8 @@ for (const width of WIDTHS) {
     await open(page, width)
     const flow = page.locator('[data-participation-label="flow"]')
     await expect(flow).toContainText('The main line of work')
-    await expect(flow).toContainText('Shared: Ready at once')
+    // The shared rule stands in the space as its own rows do, unmarked.
+    await expect(flow.getByRole('switch', { name: 'flow', exact: true })).toBeChecked()
 
     // A label the space's work carries is offered; it gets a rule that its findings are ready.
     const field = page.getByRole('combobox', { name: 'Add a rule to a label' })
@@ -227,7 +233,7 @@ for (const width of WIDTHS) {
     })
     await open(page, width)
     const flow = page.locator('[data-participation-label="flow"]')
-    // In a space a rule is given back through «Own value», not removed.
+    // In a space a rule is given back, not removed.
     await expect(flow.getByRole('button', { name: /^Remove the rule/u })).toHaveCount(0)
     // The row's name names its answer, as every scoped row's does.
     const ready = flow.getByRole('switch', { name: 'flow own', exact: true })
@@ -250,10 +256,8 @@ test('the longest Russian words fit a phone, with a refused save', async ({ page
     () => 'хранилище занято',
   )
   await open(page, 390)
-  await expect(row(page, 'goal_close')).toContainText('Общее: Агент')
-  await row(page, 'cancel_shared')
-    .getByRole('switch', { name: /^Своё значение/u })
-    .click()
+  await expect(row(page, 'goal_close')).toContainText('Вернуть общее: Агент')
+  await row(page, 'cancel_shared').getByRole('radio', { name: 'Агент' }).click()
   await expect(row(page, 'cancel_shared').getByRole('alert')).toHaveText(
     'Не сохранено: хранилище занято',
   )
@@ -265,8 +269,12 @@ test('the longest Russian words fit a phone, with a refused save', async ({ page
  * moves under the names together, giving the choices more room without splitting their edge.
  */
 for (const locale of ['en', 'ru'] as const)
-  for (const width of [1280, 1024] as const)
-    test(`the scope, the set and the launch place each stand on one line at ${width}px in ${locale}`, async ({
+  for (const [width, setIn] of [
+    [1280, [0]],
+    // Under their names the controls go in with a name that is set in.
+    [1024, [0, 16]],
+  ] as const)
+    test(`the set and the launch place each stand on one line at ${width}px in ${locale}`, async ({
       page,
     }) => {
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
@@ -277,7 +285,6 @@ for (const locale of ['en', 'ru'] as const)
       const lines = await page.evaluate(() =>
         Object.fromEntries(
           [
-            ['scope', '.settings-row:has(.settings-scope-segments)'],
             ['set', '[data-participation-row="set"]'],
             ['launch', '[data-participation-row="launch"]'],
           ].map(([name, selector]) => {
@@ -289,20 +296,21 @@ for (const locale of ['en', 'ru'] as const)
           }),
         ),
       )
-      expect(lines).toEqual({ scope: 1, set: 1, launch: 1 })
+      expect(lines).toEqual({ set: 1, launch: 1 })
       const edges = await page.evaluate(() =>
         [...document.querySelectorAll('.settings-participation .settings-row-control')].map(
           (control) => Math.round(control.getBoundingClientRect().left),
         ),
       )
       expect(edges.length).toBeGreaterThan(3)
-      expect(new Set(edges).size, JSON.stringify(edges)).toBe(1)
+      const edge = Math.min(...edges)
+      const past = [...new Set(edges.map((left) => left - edge))].sort((a, b) => a - b)
+      expect(past, JSON.stringify(edges)).toEqual(setIn)
     })
 
-/** The scope, the set and the launch place, each as it stands; a choice not drawn has no lines. */
+/** The set and the launch place, each as it stands; a choice not drawn has no lines. */
 const choiceLines = (page: Page) =>
   segmentLines(page, [
-    '.settings-row:has(.settings-scope-segments) [role="radiogroup"]',
     '[data-participation-row="set"] [role="radiogroup"]',
     '[data-participation-row="launch"] [role="radiogroup"]',
   ])
@@ -318,9 +326,10 @@ async function wrappedMisses(page: Page) {
 /**
  * Where a wide choice cannot stand on one line its segments wrap, and its lines line up: each
  * reaches from the track's start to its end and breaks where the others do, or the segments
- * stand one to a line; a choice of two or four has no count that leaves a line short. Wrapped with each segment at its own width, the scope's two stood 135 and
- * 110px on lines of 240; each line then grown to the track, the set's four broke a phone's two
- * lines 17px apart in English, and at 430px stood three over one. The widths go up and back down,
+ * stand one to a line; a choice of two or four has no count that leaves a line short. Wrapped with
+ * each segment at its own width, two stood 135 and 110px on lines of 240; each line then grown to
+ * the track, the set's four broke a phone's two lines 17px apart in English, and at 430px stood
+ * three over one. The widths go up and back down,
  * so the row is laid out again from either side.
  */
 for (const locale of ['en', 'ru'] as const)
@@ -333,13 +342,13 @@ for (const locale of ['en', 'ru'] as const)
     await open(page, 390)
     await expect(row(page, 'launch').getByRole('radio').first()).toBeVisible()
     // The set does not fit one line of a phone's row: the case this is about.
-    const [, phoneSet] = await choiceLines(page)
+    const [phoneSet] = await choiceLines(page)
     expect(phoneSet?.lines.length).toBeGreaterThan(1)
     for (const width of [390, 430, 480, 600, 768, 1024, 768, 600, 480, 430, 390]) {
       await page.setViewportSize({ width, height: 1000 })
       await expect
         .poll(() => wrappedMisses(page), { message: `${locale} at ${width}px` })
-        .toEqual([[], [], []])
+        .toEqual([[], []])
     }
   })
 
@@ -348,12 +357,17 @@ test('a matching set still warns before replacing inheritance', async ({ page })
   const { writes } = await installParticipation(page)
   await open(page, 390)
   const set = row(page, 'set')
-  await expect(set).toContainText('All decisions and switches already match.')
+  const applying = set.getByRole('button', { name: /Apply to space /u })
+  await expect(checked(set)).toHaveText('Default')
+  await expect(applying).toHaveCount(0)
+  // The set in force is asked for by coming back to it: the rows then take values of their own.
+  await set.getByRole('radio', { name: 'Minimal' }).click()
+  await set.getByRole('radio', { name: 'Default' }).click()
   await expect(set).toContainText('including matches: 11')
-  await expect(ownSwitch(page, 'finding')).toHaveAttribute('aria-checked', 'false')
-  await set.getByRole('button', { name: /Apply to space /u }).click()
+  await expect(ownMark(page, 'finding')).toHaveCount(0)
+  await applying.click()
   await expect.poll(() => writes).toEqual([{ space: spaceRef, set: 'default' }])
-  await expect(ownSwitch(page, 'finding')).toHaveAttribute('aria-checked', 'true')
+  await expect(ownMark(page, 'finding')).toBeVisible()
 })
 
 test('returning from Diagnostics keeps a shared preview and applies it to shared values', async ({
@@ -361,14 +375,12 @@ test('returning from Diagnostics keeps a shared preview and applies it to shared
 }) => {
   await installBackend(page)
   const { writes } = await installParticipation(page)
-  await open(page, 1280)
-  const shared = page.getByRole('radio', { name: 'Shared values' })
-  await shared.click()
+  await open(page, 1280, ALL_SPACES)
   const set = row(page, 'set')
   await set.getByRole('radio', { name: 'Minimal' }).click()
   await page.getByRole('tab', { name: 'Diagnostics' }).click()
   await page.getByRole('tab', { name: 'Participation' }).click()
-  await expect(shared).toHaveAttribute('aria-checked', 'true')
+  await expect(page.locator('[data-part="scope-note"]')).toContainText('shared by all spaces')
   await expect(checked(set)).toHaveText('Minimal')
   expect(writes).toEqual([])
   await set.getByRole('button', { name: 'Apply to shared values' }).click()
@@ -391,8 +403,8 @@ test('each segment of a wrapped set chosen by the arrows keeps its lines lined u
     const focused = set.locator('[role="radio"]:focus-visible')
     await expect(focused).toHaveAttribute('aria-checked', 'true')
     chosen.add((await focused.textContent()) ?? '')
-    await expect.poll(() => wrappedMisses(page)).toEqual([[], [], []])
-    const [, phoneSet] = await choiceLines(page)
+    await expect.poll(() => wrappedMisses(page)).toEqual([[], []])
+    const [phoneSet] = await choiceLines(page)
     expect(phoneSet?.lines.length).toBeGreaterThan(1)
   }
   expect(chosen.size).toBe(4)
@@ -412,6 +424,31 @@ test('a segment under the pointer takes the hovered ground', async ({ page }) =>
   await segment.hover()
   await expect.poll(() => ground(segment)).not.toBe(rest)
   expect(await ground(segment)).not.toBe(await ground(checked(set)))
+})
+
+/** A name stands on the line of its choice, whichever kind of choice it is and whatever is under it. */
+test("a row's name stands on the line of its choice", async ({ page }) => {
+  await installBackend(page)
+  await installParticipation(page, {
+    own: { MAIN: { goal_close: 'human', queue: 'off', lease_quiet_days: 5 } },
+  })
+  await open(page, 1280)
+  await expect(page.locator('[data-part="own-mark"]')).toHaveCount(3)
+  const offsets = await page.evaluate(() => {
+    const middle = (one: Element | null | undefined) => {
+      const range = document.createRange()
+      range.selectNodeContents(one as Element)
+      const box = range.getClientRects()[0]
+      return box.top + box.height / 2
+    }
+    return ['finding', 'goal_close', 'queue'].map((key) => {
+      const row = document.querySelector(`[data-participation-row="${key}"]`)
+      const words = row?.querySelector('[role="radio"], .toggle-state')
+      return Math.abs(middle(row?.querySelector('.settings-row-label')) - middle(words))
+    })
+  })
+  expect(offsets).toHaveLength(3)
+  expect(Math.max(...offsets), JSON.stringify(offsets)).toBeLessThanOrEqual(1)
 })
 
 const addField = (page: Page) => page.getByRole('combobox', { name: 'Add a rule to a label' })

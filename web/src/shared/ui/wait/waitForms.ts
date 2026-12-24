@@ -15,6 +15,7 @@ type Look =
   | 'stack'
   | 'row'
   | 'grid'
+  | 'cards'
   | 'columns'
   /** What stands beside a sheet, as wide as its size: a list whose choice opens there. */
   | 'side'
@@ -38,13 +39,14 @@ const quiet = bar('quiet')
 const chip = bar('chip')
 const block = (size: string): WaitPartSpec => ({ look: 'block', size })
 const holder =
-  (look: 'columns' | 'row' | 'sheet' | 'stack' | 'tile') =>
+  (look: 'cards' | 'columns' | 'row' | 'sheet' | 'stack' | 'tile') =>
   (...parts: WaitPartSpec[]): WaitPartSpec => ({ look, parts })
 const stack = holder('stack')
 const row = holder('row')
 const sheet = holder('sheet')
 const tile = holder('tile')
 const columns = holder('columns')
+const cards = holder('cards')
 const grid = (size: string, ...parts: WaitPartSpec[]): WaitPartSpec => ({
   look: 'grid',
   parts,
@@ -103,7 +105,7 @@ export const WAIT_FORMS = {
   card: [title('82%'), ...cardBody],
   cardBody,
   /** Cards side by side. */
-  cards: [grid('16rem', ...times(8, block('3.25rem')))],
+  cards: [cards(...times(8, block('3.5rem')))],
   /** Questions: whom they are from, and one opened beside them. */
   questions: [
     row(

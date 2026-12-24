@@ -7,8 +7,8 @@ export const alertMessages = {
       loadFailed: 'Could not read the notification settings.',
       saveFailed: 'Not saved: {reason}',
       unconfirmed: 'Could not verify the change. {reason} Reopen settings to check.',
-      confirmedLanguage: 'Last confirmed notification language was {language}.',
-      retryLanguage: 'Retry notification language change',
+      confirmedLanguage: 'Notifications are still in another language: {language}',
+      retryLanguage: 'Try the app’s language again',
       enabled: 'Show Valkama notifications',
       enabledHint:
         'Applies to this Valkama installation. Turning notifications off keeps your event choices.',
@@ -103,8 +103,8 @@ export const alertMessages = {
       loadFailed: 'Не удалось прочитать настройки оповещений.',
       saveFailed: 'Не сохранено: {reason}',
       unconfirmed: 'Не удалось проверить результат. {reason} Откройте настройки заново.',
-      confirmedLanguage: 'Последний подтверждённый язык оповещений — {language}.',
-      retryLanguage: 'Ещё раз сменить язык оповещений',
+      confirmedLanguage: 'Язык оповещений остался прежним: {language}',
+      retryLanguage: 'Сменить ещё раз',
       enabled: 'Показывать оповещения Valkama',
       enabledHint:
         'Для этой установки Valkama. При выключении оповещений список событий сохранится.',

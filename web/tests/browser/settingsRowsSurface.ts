@@ -1,14 +1,14 @@
 /**
- * The harness page for the scoped settings row (`SettingsScopedRow`) and the scope above it
- * (`SettingsScopeChoice`), in the module frame Settings stands in: the scope with a space
- * chosen and with all spaces, then a row in each state — shared, inheriting, own, refused —
+ * The harness page for the scoped settings row (`SettingsScopedRow`) and the line above it
+ * (`SettingsScopeNote`), in the module frame Settings stands in: the line with a space chosen
+ * and with all spaces, then a row in each state — shared, inheriting, own, refused —
  * with each kind of choice a row draws, and the set no row agrees with.
  */
 import { defineComponent, h, ref } from 'vue'
 import type { Ref } from 'vue'
 
 import SettingsGroup from '@/pages/settings/components/SettingsGroup.vue'
-import SettingsScopeChoice from '@/pages/settings/components/SettingsScopeChoice.vue'
+import SettingsScopeNote from '@/pages/settings/components/SettingsScopeNote.vue'
 import SettingsScopedRow from '@/pages/settings/components/SettingsScopedRow.vue'
 
 import ModuleFrame from '@/widgets/module-frame/components/ModuleFrame.vue'
@@ -85,7 +85,6 @@ function deciderRow(row: {
 
 export const SettingsRowsSurface = defineComponent({
   setup() {
-    const scope = ref<'global' | 'space'>('space')
     const shared = ref<Decider | null>('human')
     const inheriting = ref<Decider | null>(null)
     const owning = ref<Decider | null>('agent')
@@ -171,15 +170,8 @@ export const SettingsRowsSurface = defineComponent({
     return () =>
       h(ModuleFrame, { module: 'settings', label: 'Настройки' }, () =>
         h('div', { class: 'settings-rows-sheet' }, [
-          h(SettingsScopeChoice, {
-            'data-row': 'scope-space',
-            'space': 'ALPHA',
-            'modelValue': scope.value,
-            'onUpdate:modelValue': (next: 'global' | 'space') => {
-              scope.value = next
-            },
-          }),
-          h(SettingsScopeChoice, { 'data-row': 'scope-all', 'space': null }),
+          h(SettingsScopeNote, { space: 'ALPHA' }),
+          h(SettingsScopeNote, { space: null }),
           presetRow(),
           h(SettingsGroup, { title: 'Кто решает' }, () => [
             deciderRow({

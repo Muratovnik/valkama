@@ -3,10 +3,12 @@
  * The Participation tab of Settings: at which points an agent's decision waits for the owner,
  * the queue and the periods beside them, the labels' rules and where a space's launches run.
  *
- * It shows the shared values or those of the space chosen in the scope choice, starting on the
- * space. A set gives every point and switch its value at once; when the rows match no set, no
+ * It shows the shared values, or those of the space chosen at the top of the section. A set gives every point and switch its value at once; when the rows match no set, no
  * set is chosen and the hint says in how many rows they differ from the nearest. In a space the
  * set gives each row a value of the space's own.
+ *
+ * What the two deciders mean stands once, under the group's name, not under each of its rows. The
+ * conditions of the triage reminder stand set in under its switch, and only while it is on.
  *
  * Browsing sets only previews their effect. Applying one writes through the same scope
  * queue as an individual row (`useParticipation`). The launch place
@@ -29,7 +31,7 @@ import ParticipationLabels from '@/pages/settings/components/ParticipationLabels
 import ParticipationValueRow from '@/pages/settings/components/ParticipationValueRow.vue'
 import SettingsGroup from '@/pages/settings/components/SettingsGroup.vue'
 import SettingsRow from '@/pages/settings/components/SettingsRow.vue'
-import SettingsScopeChoice from '@/pages/settings/components/SettingsScopeChoice.vue'
+import SettingsScopeNote from '@/pages/settings/components/SettingsScopeNote.vue'
 import SettingsSheet from '@/pages/settings/components/SettingsSheet.vue'
 import { useParticipation } from '@/pages/settings/composables/useParticipation.ts'
 import { useSpacePlace } from '@/pages/settings/composables/useSpacePlace.ts'
@@ -58,14 +60,8 @@ const props = defineProps<{
 }>()
 
 const { t } = useI18n()
-const choice = ref<'global' | 'space'>('space')
-// A new destination starts on its own values. Keep the per-space write queues alive.
-watch([() => props.space?.data_scope_id, () => props.space?.space_key], () => {
-  choice.value = 'space'
-})
-const scope = computed(() => (props.space === null ? 'global' : choice.value))
+const scope = computed(() => (props.space === null ? 'global' : 'space'))
 const spaces = useSpaceNames()
-const scopeSpace = () => (scope.value === 'space' ? props.space : null)
 const spaceLabel = computed(() =>
   props.space === null ? null : spaceKeyLabel(spaces.value, props.space),
 )
@@ -75,13 +71,14 @@ const readOnly = computed(
     !inPrimaryStore(props.primaryWriteScopeId, props.space?.data_scope_id),
 )
 const scopeKey = computed(() => {
-  const selected = scopeSpace()
-  return selected === null ? '' : `${selected.data_scope_id}/${selected.space_key}`
+  const { space } = props
+  return space === null ? '' : `${space.data_scope_id}/${space.space_key}`
 })
 
+const chosenSpace = () => props.space
 const { participation, panelState, load, change, failedLabels, failureOf } =
-  useParticipation(scopeSpace)
-const spacePlace = useSpacePlace(() => props.space)
+  useParticipation(chosenSpace)
+const spacePlace = useSpacePlace(chosenSpace)
 let returning = false
 onDeactivated(() => {
   returning = true
@@ -106,12 +103,16 @@ const points = computed(
       (PARTICIPATION_POINTS as readonly string[]).includes(row.key),
     ) ?? [],
 )
-const timing = computed(
-  () =>
-    participation.value?.values.filter(
-      (row) => !(PARTICIPATION_POINTS as readonly string[]).includes(row.key),
-    ) ?? [],
-)
+/** What the triage reminder waits for: rows of its switch, with nothing to say while it is off. */
+const REMINDER_ROWS: ReadonlySet<string> = new Set(['triage_age_days', 'triage_count'])
+const timing = computed(() => {
+  const values = participation.value?.values ?? []
+  const reminds = values.find((row) => row.key === 'triage_reminder')?.value !== 'off'
+  return values
+    .filter((row) => !(PARTICIPATION_POINTS as readonly string[]).includes(row.key))
+    .map((row) => ({ ...row, setIn: REMINDER_ROWS.has(row.key) }))
+    .filter((row) => reminds || !row.setIn)
+})
 
 const preset = computed(() => {
   const record = participation.value
@@ -158,23 +159,34 @@ const canApply = computed(
     impact.value !== null &&
     (impact.value.inherited > 0 || impact.value.changes.length > 0),
 )
-const applyDisabled = computed(() => !canApply.value || undefined)
-function applySet() {
+/** What a set would change is said once one is picked; the set in force has nothing to say. */
+const impactShown = computed(() => preview.value !== null && canApply.value)
+const setRow = useTemplateRef<{ $el: HTMLElement }>('setRow')
+/** The press leaves with what it applied: the set it chose takes the focus on. */
+async function applySet() {
   if (!canApply.value || !candidate.value) return
   changeParticipation({ set: candidate.value })
   preview.value = null
+  await nextTick()
+  const chosen = setRow.value?.$el.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')
+  if (chosen && focusOnNothing()) moveFocus(chosen)
 }
 const setHint = computed(() => {
   const comparison = preset.value
   if (comparison === null) return ''
   const name = t(`settings.participation.set.names.${comparison.nearest}`)
   const { count } = comparison
-  if (count === 0) return t('settings.participation.set.hint', { name })
-  return [
-    t('settings.scoped.customSet', { count }, count),
-    t('settings.participation.set.closest', { name }),
-  ].join(' · ')
+  return count === 0
+    ? t('settings.participation.set.hint', { name })
+    : t('settings.participation.set.differs', { count, name }, count)
 })
+/** What the nearest set gives a row that differs from it, and that set's name. */
+function expectedOf(key: string) {
+  const value = preset.value?.expected[key]
+  return !preset.value || value === undefined
+    ? undefined
+    : { value, set: t(`settings.participation.set.names.${preset.value.nearest}`) }
+}
 const setOptions = computed(() =>
   PARTICIPATION_SETS.map((value) => ({
     value,
@@ -219,10 +231,7 @@ const placeOptions = computed(() =>
     :aria-label="t('settings.section.participation')"
   >
     <SettingsSheet>
-      <SettingsScopeChoice
-        v-model="choice"
-        :space="spaceLabel"
-      />
+      <SettingsScopeNote :space="spaceLabel" />
       <p
         v-if="readOnly"
         class="settings-participation-readonly"
@@ -249,6 +258,7 @@ const placeOptions = computed(() =>
         :disabled="readOnly"
       >
         <SettingsRow
+          ref="setRow"
           data-participation-row="set"
           :label="t('settings.participation.set.label')"
           :hint="setHint"
@@ -263,7 +273,7 @@ const placeOptions = computed(() =>
             wrap
             @update:model-value="preview = $event"
           />
-          <template v-if="impact && !readOnly">
+          <template v-if="impact && impactShown">
             <div
               :id="impactId"
               class="settings-participation-impact"
@@ -274,31 +284,36 @@ const placeOptions = computed(() =>
                 :key="line"
                 >{{ line }}</span
               >
-              <span v-if="!impact.changes.length">{{ t('settings.participation.set.same') }}</span>
               <span v-if="impact.inherited">{{
                 t('settings.participation.set.pin', { count: impact.inherited })
               }}</span>
-              <span v-if="canApply">{{ t('settings.participation.set.unchanged') }}</span>
+              <span>{{ t('settings.participation.set.unchanged') }}</span>
             </div>
             <VButton
               class="settings-participation-choice"
               size="compact"
-              variant="text"
-              :aria-disabled="applyDisabled"
+              variant="primary"
               :aria-describedby="impactId"
-              flush
               @click="applySet"
               >{{ applyLabel }}</VButton
             >
           </template>
         </SettingsRow>
         <SettingsGroup :title="t('settings.participation.decides.title')">
+          <template #note>
+            <p
+              class="settings-participation-note"
+              data-part="deciders-note"
+            >
+              {{ t('settings.participation.decides.note') }}
+            </p>
+          </template>
           <ParticipationValueRow
             v-for="row in points"
             :key="row.key"
             :row="row"
             :scope="scope"
-            :expected="preset?.expected[row.key]"
+            :expected="expectedOf(row.key)"
             :failure="failureOf(`key:${row.key}`)"
             @edit="(value) => changeParticipation({ key: row.key, value })"
           />
@@ -309,7 +324,8 @@ const placeOptions = computed(() =>
             :key="row.key"
             :row="row"
             :scope="scope"
-            :expected="preset?.expected[row.key]"
+            :set-in="row.setIn"
+            :expected="expectedOf(row.key)"
             :failure="failureOf(`key:${row.key}`)"
             @edit="(value) => changeParticipation({ key: row.key, value })"
           />
@@ -337,6 +353,7 @@ const placeOptions = computed(() =>
         >
           <SegmentedControl
             v-if="spacePlace.place.value !== null"
+            class="settings-participation-choice"
             :label="t('settings.participation.launch.label')"
             :model-value="spacePlace.place.value"
             :options="placeOptions"
@@ -383,6 +400,12 @@ const placeOptions = computed(() =>
 
 .settings-participation-retry {
   justify-self: start;
+}
+
+.settings-participation-note {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 .settings-participation-choice {

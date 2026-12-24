@@ -674,8 +674,9 @@ and only fades the end of a strip that scrolls on past it.
   look like a log file.
 - Text has three sizes. 13px is the interface: lists, tiles, tables, controls, labels and
   code. 15px is reading and writing, and the headings inside a card or a report. 18px is
-  the name of the open object, once on a screen; a section says its name in its tab, so
-  nothing in a section stands at 18px. The three
+  the name of the open object, once on a screen, and a space's on its card at home, which
+  says nothing else; a section says its name in its tab, so nothing else in a section stands
+  at 18px. The three
   stand 15 to 20% apart, which the eye tells apart; the six before them, 12, 13, 14, 15, 16
   and 18px, stood 7% apart where they met, and a screen of them read as one size drawn
   unevenly. Everything between two sizes is said by weight, by the three text tones and by
@@ -992,8 +993,8 @@ which the panel beside it already shows.
   device. A subagent's page belongs to its conversation. Narrower than 900px the two blocks
   stand one under another.
 - «Spaces» holds a card for every space, in the directory's order, four to a row at the page's
-  full width and 16px apart. A card is the space's name and key in one title, «Example / MAIN»,
-  4px on each side of the slash, and the card whole is the link that opens the board or resumes
+  full width and 20px apart. A card is the space's name and key in one title, «Example / MAIN»,
+  4px on each side of the slash, at 18px, and the card whole is the link that opens the board or resumes
   its tab: nine buttons «Open space» under nine names said one thing nine times. What stands in a
   space is its board's to say, so the card counts nothing and names no project. The gear comes up
   on the card under the pointer and the keyboard, only on a space of the main store. «New space»
@@ -5908,20 +5909,26 @@ chosen. A goal and a stage share one row, «Цель и этап» («Goal and s
 one sign and one colour; a colour stored for a kind this build does not have is not read,
 so that row starts from the default. A plain task has no glyph anywhere, so its row is its word.
 
+The language of notifications follows the app's. Its row stands only when the server did not take
+the change: it says which language notifications stayed in and offers to try again. A row that
+said every day which language was last confirmed told a reader nothing to do.
+
 Accounts, under the quota switch on their tab, holds a
 row per organization the past year's work or the quota saw, the most agent time first, with
-its whole id and its share of that time, its work on no known account counted in, and under
-it, set in, a row per account of it, the most time first: its UUID, or when its week resets
-for one known by that alone, with «May be two accounts under one weekly reset» where it may
+its share of that time, its work on no known account counted in, and under
+it, set in, a row per account of it, the most time first. A row is headed by what the account goes
+by: the owner's name, the profile's, or «Account» with when its week resets; the whole id stands
+under it in the quiet ink, since thirty-six characters of an id in the place of a name told no two
+rows apart. It says «May be two accounts under one weekly reset» where it may
 be, and an account the quota read and the year's work did not show says so. Each row has a
-name field whose placeholder says what Analytics shows without one, and a clear; an
+name field, beside the names in one column and, where a row stacks, set in with the name it
+stands under; an emptied field takes the name away, with no button beside it. An
 organization or an account named before that neither saw keeps its row, so its name can still
 be taken away. A name is saved when its field is left or
 Enter is pressed. In the primary store, a local profile can supply the
-display name for an exact account or organization identifier. Show where
-that name came from. Keep a manual name in preference to the profile.
-Clearing it reveals the automatic name again. Distinguish matching profile
-names with a short code. Keep the code alone when the identity is unknown.
+display name for an exact account or organization identifier. The row says the name is the
+profile's. Keep a manual name in preference to the profile.
+Clearing it reveals the automatic name again.
 The group reports reads and whether it is saving, saved or cleared.
 A failed save keeps the draft, its reason and a retry beside the affected row. Analytics says an
 account by that name, with no hint of its id, and a session by the title its client gave it,
@@ -5951,20 +5958,27 @@ without it, that its requests are being recounted, and how many runs keep their 
 because their transcripts are gone.
 
 Participation, the tab before Diagnostics, says at which points an agent's
-decision waits for the owner. A scope choice heads it: «Общие значения» («Shared values») and
-«Пространство MAIN» («Space MAIN»), the space chosen over the section, which it starts on;
-with all spaces chosen there it has the shared segment alone and a line under it saying a
-space is chosen at the top, not by a second choice of space on the page. Under it stand the
+decision waits for the owner. A line heads it and says whose values these are: shared by all
+spaces, or of the space chosen at the top of the section, where a row not marked «своё» («own»)
+follows the shared value. There is no second choice of scope on the page: «Общие значения |
+Пространство MAIN» («Shared values | Space MAIN») was the choice at the top again under another
+name. Under it stand the
 set, then the groups «Кто решает» («Who decides»), a row per point with «Агент | Человек»
 («Agent | Person»), «Очередь и сроки» («Queue and periods»), the queue and triage switches and
-four number fields, «Метки» («Labels») and, in a space, «Место запуска» («Launch place»). A row's
-hint says what happens at the value in force, and changes with it. The set is four segments;
-when the rows match none, the hint names the closest set and counts the rows that differ.
-Each of those rows shows the value in that set. In a space a row inherits the shared value until
-its «Своё значение» («Own value»)
-switch is on: inheriting, it says the shared value in words and draws no choice; owning, its
-choice starts from the shared value and its name carries a quiet «своё» («own»); switching it
-off inherits again, and no separate reset exists. A set chosen in a space gives every row a value
+four number fields, «Метки» («Labels») and, in a space, «Место запуска» («Launch place»). What
+«Агент» and «Человек» mean is said once, under the group's name: said under each of the nine rows,
+it was nine copies of two sentences between the names a reader compares. A number has its unit
+beside its field and no sentence repeating it. The two conditions of the triage reminder stand set
+in under its switch, and only while it is on. The set is four segments; what it would change, and
+«Применить» («Apply»), the one filled button here, stand under it once another set is picked, and the applied set takes the
+focus. When the rows match none, the hint names the closest set and counts the rows that differ,
+and each of those rows says in quiet ink the value that set gives it. In a space a row draws its
+choice too, standing on the value in force, so what the space does is read down one column. A
+row that inherits says nothing about it; changing its choice makes the value the space's own, its
+name then carries a quiet «своё» («own») and beside the choice stands the way back with what it
+returns to, «Вернуть общее: Человек» («Use shared: Person»), which leaves with the press, the
+focus going to the choice. Behind an «Own value» switch on each row the page repeated those words
+fifteen times and hid every choice. A set chosen in a space gives every row a value
 of the space's own. Labels lists only those with a rule or a description — whether their
 findings are ready at once, and a description field — and «Добавить правило метке» («Add a rule
 to a label») finds one among the labels the space's work carries or takes it typed whole. A
@@ -5972,7 +5986,7 @@ rule's two fields inherit one by one: changing one in a space leaves the other a
 record has it, so a field the space never set keeps following the shared rule. In the shared
 scope a rule has «Убрать правило» («Remove rule»); its row leaves with the server's answer, the
 focus going to «Добавить правило метке», and a refused removal keeps the row with the reason
-under it. A space gives its rule back by switching «Своё значение» off. Every
+under it. A space gives its rule back as any other row. Every
 change is written at once and nothing is disabled while it is out; a number is written when its
 field is left or Enter is pressed. A newer change replaces only the waiting change of its own
 row, so changing a second row never drops the first. A save that does not hold puts back the

@@ -318,7 +318,8 @@
      the board are all `name`. A rule that sets a size alone is naming a step of
      the scale and stays where it is written. */
 
-  /* The name of the screen or of the opened object, once on a screen. */
+  /* The name of the screen or of the opened object, once on a screen, and a space's on its card
+     at home, which says nothing else. */
   --font-title: 600 var(--font-size-title)/var(--line-height-title) var(--font-family-interface);
 
   /* Text a person reads or writes: a description, an answer, a comment, a question. A heading

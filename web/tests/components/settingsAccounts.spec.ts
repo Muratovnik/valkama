@@ -31,7 +31,7 @@ import {
 } from '../support/seenAccounts.ts'
 import {
   accountField,
-  clearOf,
+  clearName,
   mountAccounts,
   organizationField,
   placeholder,
@@ -99,21 +99,15 @@ describe('the accounts in Settings', () => {
       [C.slice(MAIN.length + 1), 'No work in the past year'],
       [SIDE, '5% of agent time'],
       [
-        `Weekly reset ${SIDE_RESET}`,
+        `Account · weekly reset ${SIDE_RESET}`,
         '5% of agent time in the past year · May be two accounts under one weekly reset',
       ],
     ]
     for (const [index, words] of said.entries())
       for (const part of words) expect(rows[index]?.text).toContain(part)
-    // Unnamed, a field says what Analytics shows for it instead.
-    expect(placeholder(organizationField(wrapper, MAIN))).toBe('No name: Analytics shows f0f0f0f0')
-    expect(placeholder(accountField(wrapper, A))).toBe(
-      `No name: Analytics shows a1a1a1a1 · weekly reset ${A_RESET}`,
-    )
-    expect(placeholder(accountField(wrapper, WEEKLY))).toBe(
-      `No name: Analytics shows 9c0de5b1 · weekly reset ${SIDE_RESET}`,
-    )
-    expect(clearOf(wrapper, A).attributes('disabled')).toBeDefined()
+    // An empty field says what may be typed there, and the row what the account goes by meanwhile.
+    expect(placeholder(accountField(wrapper, A))).toBe('Your own name')
+    expect(valueOf(accountField(wrapper, A))).toBe('')
     expect(statusOf(wrapper).exists()).toBe(false)
   })
 
@@ -122,16 +116,15 @@ describe('the accounts in Settings', () => {
     names.stored[A] = 'Desk'
     const wrapper = await mountAccounts()
     expect(valueOf(accountField(wrapper, A))).toBe('Desk')
-    expect(rowsOf(wrapper)[1]?.text).not.toContain('From profile')
-    expect(rowsOf(wrapper)[2]?.text).toContain('From profile · River')
+    expect(rowsOf(wrapper)[0]?.text).toMatch(/^Lab/u)
+    expect(rowsOf(wrapper)[1]?.text).not.toContain('Named by the profile')
+    expect(rowsOf(wrapper)[2]?.text).toMatch(/^River/u)
+    expect(rowsOf(wrapper)[2]?.text).toContain('Named by the profile')
     expect(valueOf(accountField(wrapper, B))).toBe('')
-    expect(placeholder(organizationField(wrapper, MAIN))).toContain('Lab')
-    expect(placeholder(accountField(wrapper, B))).toBe('Override River')
-    await clearOf(wrapper, A).trigger('click')
+    await clearName(wrapper, A)
     await flushPromises()
-    expect(placeholder(accountField(wrapper, A))).toContain('River · a1a1a1a1')
-    expect(placeholder(accountField(wrapper, B))).toContain('River · b2b2b2b2')
-    expect(placeholder(accountField(wrapper, C))).toContain('Lab · c3c3c3c3')
+    expect(rowsOf(wrapper)[1]?.text).toMatch(/^River/u)
+    expect(rowsOf(wrapper)[1]?.text).toContain('Named by the profile')
     expect(names.writes).toEqual([{ names: { [A]: '' }, replace: true }])
   })
 
@@ -141,23 +134,21 @@ describe('the accounts in Settings', () => {
     const wrapper = await mountAccounts('ru')
     const rows = rowsOf(wrapper)
     expect(rows[1]?.text).toContain('a1a1a1a1')
-    expect(rows[1]?.text).not.toContain('Из профиля')
-    expect(rows[2]?.text).toContain('Из профиля · Юг')
-    const south = wrapper.findAll('[data-account-row]')[2]
-    expect(south?.get('input').attributes('placeholder')).toBe('Своё имя вместо «Юг»')
+    expect(rows[1]?.text).toMatch(/^Стол/u)
+    expect(rows[1]?.text).not.toContain('Имя из профиля')
+    expect(rows[2]?.text).toMatch(/^Юг/u)
+    expect(rows[2]?.text).toContain('Имя из профиля')
   })
 
-  it('shows the names Valkama keeps, and an account’s placeholder the name it would take', async () => {
+  it('shows the names Valkama keeps, and names an account without one by its weekly reset', async () => {
     const DESK = `${MAIN}/weekly:1T09:00Z`
     serve((query) => serveUsage(STRETCHES, query), { [MAIN]: 'Main', [DESK]: 'Desk' })
     const wrapper = await mountAccounts()
     expect(valueOf(organizationField(wrapper, MAIN))).toBe('Main')
     expect(valueOf(accountField(wrapper, A))).toBe('')
-    // A takes the name its weekly reset was given; B its organization's and the start of its UUID.
-    expect(accountField(wrapper, A).attributes('placeholder')).toBe('No name: Analytics shows Desk')
-    expect(accountField(wrapper, B).attributes('placeholder')).toBe(
-      `No name: Analytics shows Main · b2b2b2b2 · weekly reset ${B_RESET}`,
-    )
+    // A takes the name its weekly reset was given, B says its own reset.
+    expect(rowsOf(wrapper)[1]?.text).toMatch(/^Desk/u)
+    expect(rowsOf(wrapper)[2]?.text).toContain(`Account · weekly reset ${B_RESET}`)
     // The weekly reset's name has its row under the organization, which the year did not see.
     expect(valueOf(accountField(wrapper, DESK))).toBe('Desk')
     expect(rowsOf(wrapper).map((row) => row.kind)).toEqual([
@@ -213,7 +204,6 @@ describe('the accounts in Settings', () => {
     expect(statusOf(wrapper).text()).toBe(
       `Saved the name of account a1a1a1a1 · weekly reset ${A_RESET}.`,
     )
-    expect(clearOf(wrapper, A).attributes('disabled')).toBeUndefined()
     // Left again unchanged, nothing more is written.
     await input.trigger('focusout')
     await flushPromises()
@@ -261,7 +251,7 @@ describe('the accounts in Settings', () => {
     wrapper.unmount()
     const again = await mountAccounts()
     expect(valueOf(accountField(again, A))).toBe('Desk')
-    await clearOf(again, A).trigger('click')
+    await clearName(again, A)
     names.release()
     await flushPromises()
     expect(names.stored).toEqual({})
@@ -278,7 +268,7 @@ describe('the accounts in Settings', () => {
     await input.trigger('focusout')
     await accountField(wrapper, B).setValue('Travel')
     await accountField(wrapper, B).trigger('focusout')
-    await clearOf(wrapper, A).trigger('click')
+    await clearName(wrapper, A)
     names.release()
     await flushPromises()
     expect(names.writes.map((write) => write.names)).toEqual([
@@ -318,7 +308,7 @@ describe('the accounts in Settings', () => {
     await input.setValue('Desk')
     await input.trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    await clearOf(wrapper, A).trigger('click')
+    await clearName(wrapper, A)
     names.release()
     await flushPromises()
 
@@ -351,10 +341,13 @@ describe('the accounts in Settings', () => {
     expect(names.stored).toEqual({ [A]: 'Desk', [B]: 'Laptop' })
   })
 
-  it('clears a name, says so, leaves the others and keeps the field in focus', async () => {
+  it('clears a name on Enter in its emptied field, says so and leaves the others', async () => {
     serve((query) => serveUsage(STRETCHES, query), { [A]: 'Main', [SIDE]: 'Side' })
     const wrapper = await mountAccounts()
-    await clearOf(wrapper, A).trigger('click')
+    const input = accountField(wrapper, A)
+    ;(input.element as HTMLInputElement).focus()
+    await input.setValue('')
+    await input.trigger('keydown', { key: 'Enter' })
     await flushPromises()
     expect(names.writes).toEqual([{ names: { [A]: '' }, replace: true }])
     expect(names.stored).toEqual({ [SIDE]: 'Side' })
@@ -363,7 +356,6 @@ describe('the accounts in Settings', () => {
     expect(statusOf(wrapper).text()).toBe(
       `Cleared the name of account a1a1a1a1 · weekly reset ${A_RESET}.`,
     )
-    expect(clearOf(wrapper, A).attributes('disabled')).toBeDefined()
   })
 
   it('keeps a row for an organization and an account named before that the year did not see', async () => {

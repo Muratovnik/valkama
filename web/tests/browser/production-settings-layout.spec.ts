@@ -373,19 +373,13 @@ async function openAccounts(page: Page, width: number, locale: 'en' | 'ru') {
   await page.evaluate(() => document.fonts.ready)
 }
 
-/** Where each row's name field and its clear stand across the page, by the kind of row. */
+/** Where each row's name field stands across the page, by the kind of row. */
 function readAccountControls(page: Page) {
   return page.locator('[data-account-row]').evaluateAll((rows) =>
     (rows as HTMLElement[]).map((row) => {
-      const field = row.querySelector('input')
-      const clear = row.querySelector('button')
-      if (!field || !clear) throw new Error('Expected a name field and a clear in every row')
-      const [named, cleared] = [field, clear].map((element) => element.getBoundingClientRect())
-      return {
-        kind: row.dataset.accountRow,
-        field: [named.left, named.right],
-        clear: [cleared.left, cleared.right],
-      }
+      const field = row.querySelector('input')?.getBoundingClientRect()
+      if (!field) throw new Error('Expected a name field in every row')
+      return { kind: row.dataset.accountRow, field: [field.left, field.right] }
     }),
   )
 }
@@ -396,10 +390,16 @@ const offBy = (edges: number[], from: number[]) =>
 
 // An account's row was set in by its own padding, which narrowed both of its columns: its
 // name field started 8px past the column every other row's control starts in beside the name,
-// and 16px past it under the name. Only its name and hint are set in.
+// and 16px past it under the name. Beside the name only the name and hint are set in; under it,
+// in a narrow page, the field goes in with them, so it stands under the words it belongs to.
 for (const locale of ['en', 'ru'] as const)
-  for (const width of [1440, 1280, 1024, 390])
-    test(`an account's name field stands in the controls' column at ${width}px in ${locale}`, async ({
+  for (const [width, setIn] of [
+    [1440, 0],
+    [1280, 0],
+    [1024, 16],
+    [390, 16],
+  ] as const)
+    test(`an account's name field stands in the controls' column, or under its name, at ${width}px in ${locale}`, async ({
       page,
     }) => {
       await openAccounts(page, width, locale)
@@ -409,12 +409,10 @@ for (const locale of ['en', 'ru'] as const)
       expect(organizations).toHaveLength(6)
       expect(accounts).toHaveLength(5)
       const [band] = organizations
-      const misses = read
-        .map(({ kind, field, clear }) => ({
-          kind,
-          field: offBy(field, band.field),
-          clear: offBy(clear, band.clear),
-        }))
-        .filter(({ field, clear }) => field > 0.5 || clear > 0.5)
+      const [left, right] = band.field
+      const misses = [
+        ...organizations.map(({ field }) => offBy(field, band.field)),
+        ...accounts.map(({ field }) => offBy(field, [left + setIn, right])),
+      ].filter((off) => off > 0.5)
       expect(misses, JSON.stringify(band)).toEqual([])
     })

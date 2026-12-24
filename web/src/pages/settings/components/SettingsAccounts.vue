@@ -5,17 +5,17 @@
  * of it, and under it a row per account of it, the most first; then any
  * organization or account already named that neither saw, so that name can still be taken away
  * (`seenAccountRows.ts`). Each row says which it is (`data-account-row`: `organization` or
- * `account`). An organization's row is its whole id; an account's is its UUID, or when
- * its week resets for one known by its weekly reset alone, with that two accounts' readings may run
- * under it where they may. Each row has a field for its name and a way to clear it; the field's
- * placeholder says what Analytics shows without one (`accountLabel.ts`), and the Analytics page and
- * the quota alerts say the name wherever they would have said that, with no hint of the id.
+ * `account`). A row says the name its profile or its weekly reset gives it, else what it is, an
+ * account with when its week resets where that is known, and under that its whole id, its share,
+ * and that two accounts' readings may run under it where they may.
+ * Each row has a field for its name; the Analytics page and the quota alerts say the name wherever
+ * they would have said an id (`accountLabel.ts`), with no hint of it.
  *
  * A local profile can label a known id. Only an explicit alias belongs in the editable field.
  * The field keeps what is typed until it is left or Enter is pressed, so a space between two words
- * can be typed. Saving, a saved name and a cleared name each say so on the group's status line.
- * A failed save keeps the input, the reason and a retry on its row. Clearing leaves the field
- * in focus, as a colour's reset does.
+ * can be typed. An emptied field takes the name away. Saving, a saved name and a cleared name each
+ * say so on the group's status line. A failed save keeps the input, the reason and a retry on its
+ * row.
  */
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, reactive, shallowRef, useId } from 'vue'
@@ -31,10 +31,8 @@ import { weeklyId } from '@/shared/api/accountIds.ts'
 import { accountNamesFailure } from '@/shared/api/quotaApi.ts'
 import { failureMessage } from '@/shared/api/typedFailure.ts'
 import { aliasOf, cleanAlias, MAX_ACCOUNT_ALIAS_LENGTH } from '@/shared/lib/accountAliases.ts'
-import type { AccountAliases } from '@/shared/lib/accountAliases.ts'
 import { accountLabel, idStart, ownAccountName, resetWords } from '@/shared/lib/accountLabel.ts'
 import { enterCommits } from '@/shared/lib/enterCommits.ts'
-import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { overLimit } from '@/shared/lib/textLimit.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
@@ -65,54 +63,50 @@ function shareWords(share: number | null) {
   return t('settings.accountAliases.share', { share: said })
 }
 
-/** What Analytics calls an account by the names given (`accountLabel.ts`). */
-const labelOf = (row: Extract<AccountRow, { kind: 'account' }>, given: AccountAliases) =>
-  accountLabel({ names: given, profiles: labels.value }, row, {
+/** What Analytics calls an account with no name of the owner's (`accountLabel.ts`). */
+const labelOf = (row: Extract<AccountRow, { kind: 'account' }>) =>
+  accountLabel({ names: {}, profiles: labels.value }, row, {
     locale: locale.value,
     unplaced: (organization) => t('analytics.values.seat.unplaced', { organization }),
     weekly: (organization, reset) => t('analytics.values.seat.weekly', { organization, reset }),
   })
 
-/** A row's words: what it is, its fields' names, and what the status line calls it. */
+/** A row's words: what it is, its field's name, and what the status line calls it. */
 function wordsOf(row: AccountRow) {
+  const profile = aliasOf(labels.value, row.id)
   if (row.kind === 'organization') {
     const short = idStart(row.id)
     return {
-      label: row.id,
-      isId: true,
+      whole: row.id,
       underOrganization: false,
-      hint: shareWords(row.share),
+      profiled: profile !== null && aliasOf(names.value, row.id) === null,
+      hints: [shareWords(row.share)],
       fieldLabel: t('settings.accountAliases.organization.field', { id: row.id }),
-      clearLabel: t('settings.accountAliases.organization.clearName', { id: row.id }),
-      shown: aliasOf(labels.value, row.id) ?? short,
+      label: profile ?? t('settings.accountAliases.organization.unnamed'),
       short,
       said: ((kind, reason = '') =>
         t(`settings.accountAliases.organization.${kind}`, { short, reason })) satisfies Said,
     }
   }
-  // The only names an account can inherit are its organization's and its weekly reset's.
-  const organization = aliasOf(names.value, row.organization)
-  const others: Record<string, string> = organization ? { [row.organization]: organization } : {}
-  if (row.uuid && row.weeklyReset) {
-    const weekly = weeklyId(row.organization, row.weeklyReset)
-    const inherited = aliasOf(names.value, weekly)
-    if (inherited) others[weekly] = inherited
-  }
-  const hint = shareWords(row.share)
-  const short = labelOf(row, {})
+  const { weeklyReset } = row
+  // The one name an account takes from elsewhere: its weekly reset's, given before its UUID was known.
+  const inherited =
+    row.uuid && weeklyReset ? aliasOf(names.value, weeklyId(row.organization, weeklyReset)) : null
+  const reset = weeklyReset
+    ? t('settings.accountAliases.weekly', {
+        reset: resetWords(weeklyReset, locale.value, row.weekEndsAt),
+      })
+    : t('settings.accountAliases.unnamed')
+  const hints = [shareWords(row.share)]
+  if (row.shared) hints.push(t('settings.accountAliases.shared'))
+  const short = labelOf(row)
   return {
-    label:
-      row.uuid ??
-      t('settings.accountAliases.weekly', {
-        reset: resetWords(row.weeklyReset ?? '', locale.value, row.weekEndsAt),
-      }),
-    isId: row.uuid !== null,
+    whole: row.uuid,
     underOrganization: true,
-    hint: row.shared ? `${hint} · ${t('settings.accountAliases.shared')}` : hint,
+    profiled: profile !== null && ownAccountName(names.value, row.id, weeklyReset) === null,
+    hints,
     fieldLabel: t('settings.accountAliases.field', { id: row.id }),
-    clearLabel: t('settings.accountAliases.clearName', { id: row.id }),
-    // What Analytics says while the field is empty: the rule without the account's own name.
-    shown: labelOf(row, others),
+    label: inherited ?? profile ?? reset,
     short,
     said: ((kind, reason = '') =>
       t(`settings.accountAliases.${kind}`, { short, reason })) satisfies Said,
@@ -125,19 +119,10 @@ const fields = computed(() => {
   const keys = new Set([...Object.keys(names.value), ...drafts.keys(), ...namesStore.edited])
   return seenAccountRows(organizations.value, [...keys]).map((row) => {
     const words = wordsOf(row)
-    const weeklyReset = row.kind === 'account' ? row.weeklyReset : null
-    const profile = ownAccountName(names.value, row.id, weeklyReset)
-      ? null
-      : aliasOf(labels.value, row.id)
-    return {
-      ...row,
-      ...words,
-      profile,
-      fieldId: fieldId(row.id),
-      placeholder: profile
-        ? t('settings.accountAliases.overrideProfile', { name: profile })
-        : t('settings.accountAliases.placeholder', { short: words.shown }),
-    }
+    const hints = words.profiled
+      ? [t('settings.accountAliases.profile'), ...words.hints]
+      : words.hints
+    return { ...row, ...words, hint: hints.join(' · '), fieldId: fieldId(row.id) }
   })
 })
 
@@ -155,7 +140,6 @@ const rows = computed(() =>
       ...row,
       attempt,
       failure,
-      clearable: alias !== null || Boolean(draft),
       text,
     }
   }),
@@ -191,12 +175,6 @@ async function commit(key: string, retry = false) {
 
 function press(key: string, event: KeyboardEvent) {
   if (enterCommits(event)) void commit(key)
-}
-
-function clear(key: string) {
-  type(key, '')
-  void commit(key)
-  placeFocus(document.querySelector<HTMLElement>(`#${CSS.escape(fieldId(key))}`))
 }
 
 const retryable = computed(() => state.value === 'failed' || namesState.value === 'failed')
@@ -252,40 +230,29 @@ onMounted(() => void namesStore.read())
         :hint="row.hint"
         :failure="row.failure"
       >
-        <template #label>
+        <template #hint>
           <span
-            v-if="row.profile"
-            class="account-profile"
-            >{{ t('settings.accountAliases.profile', { name: row.profile }) }}</span
+            v-if="row.whole"
+            class="account-id"
+            data-part="account-id"
+            >{{ row.whole }}</span
           >
-          <span :class="{ 'account-id': row.isId }">{{ row.label }}</span>
+          {{ row.hint }}
         </template>
-        <div class="account-field">
-          <VTextInput
-            class="account-input"
-            autocomplete="off"
-            size="compact"
-            :detail="t('settings.accountAliases.kept')"
-            :control-id="row.fieldId"
-            :model-value="row.text"
-            :label="row.fieldLabel"
-            :maxlength="MAX_ACCOUNT_ALIAS_LENGTH"
-            :placeholder="row.placeholder"
-            hide-label
-            @focusout="commit(row.id)"
-            @keydown="press(row.id, $event)"
-            @update:model-value="type(row.id, $event)"
-          />
-          <VButton
-            variant="ghost"
-            size="compact"
-            :disabled="!row.clearable"
-            :aria-label="row.clearLabel"
-            @click="clear(row.id)"
-          >
-            {{ t('settings.accountAliases.clear') }}
-          </VButton>
-        </div>
+        <VTextInput
+          autocomplete="off"
+          size="compact"
+          :detail="t('settings.accountAliases.kept')"
+          :control-id="row.fieldId"
+          :model-value="row.text"
+          :label="row.fieldLabel"
+          :maxlength="MAX_ACCOUNT_ALIAS_LENGTH"
+          :placeholder="t('settings.accountAliases.placeholder')"
+          hide-label
+          @focusout="commit(row.id)"
+          @keydown="press(row.id, $event)"
+          @update:model-value="type(row.id, $event)"
+        />
         <VButton
           v-if="row.failure"
           size="compact"
@@ -317,26 +284,10 @@ onMounted(() => void namesStore.read())
   padding: var(--space-4);
 }
 
-.account-profile {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
 .account-id {
+  display: block;
   font-family: var(--font-family-mono);
   overflow-wrap: anywhere;
-}
-
-.account-field {
-  display: flex;
-  gap: var(--space-2) var(--space-3);
-  align-items: center;
-  min-width: 0;
-}
-
-.account-input {
-  flex: 1;
-  min-width: 0;
 }
 
 .accounts-status {
