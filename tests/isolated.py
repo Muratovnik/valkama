@@ -169,6 +169,9 @@ from server.projects import project_registry, registry_owner
 from server.telemetry import liveness
 from windows import release
 
+#: The guide a docstring here points to, whose text no stand reads.
+NAMES_ONLY = ("docs/guides/store-upgrades.md",)
+
 if TYPE_CHECKING or __package__:
     from tests import temporary_roots
 else:
