@@ -100,10 +100,13 @@ async function show(note: ReviewNote, index: number) {
     if (!handle.signal.aborted) loading.value = false
   }
 }
+const linesOf = ({ end, start }: ReviewNote) => (start === end ? `${start}` : `${start}–${end}`)
 const revisionFor = (row: ReviewNote) => (row.side === 'old' ? row.base : row.commit).slice(0, 12)
 const historical = (row: ReviewNote) =>
   currentKnown.value && !current.value?.has(attachment(row.project, row.commit))
 const expanded = (index: number) => opened.value === index
+/** A commit no longer attached has nothing to show; the button pressed to learn that keeps focus. */
+const canOpen = (row: ReviewNote, index: number) => !historical(row) || expanded(index)
 </script>
 
 <template>
@@ -113,10 +116,8 @@ const expanded = (index: number) => opened.value === index
       :key="index"
     >
       <span
-        >{{ row.project }} · {{ row.path }} · {{ t(`reviewLines.${row.side}`) }} {{ row.start }}–{{
-          row.end
-        }}
-        · <code>{{ revisionFor(row) }}</code></span
+        >{{ row.project }} · {{ row.path }} · {{ t(`reviewLines.${row.side}`) }}
+        {{ linesOf(row) }} · <code>{{ revisionFor(row) }}</code></span
       >
       <RichText :source="row.comment" />
       <pre
@@ -131,6 +132,7 @@ const expanded = (index: number) => opened.value === index
       </p>
       <div class="presses">
         <VButton
+          v-if="canOpen(row, index)"
           size="compact"
           :aria-expanded="expanded(index)"
           @click="show(row, index)"

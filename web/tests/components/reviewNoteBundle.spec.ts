@@ -91,9 +91,18 @@ it('rechecks the attachment after a rewrite and keeps only the deliberately quot
   wrapper.unmount()
 })
 
+it('offers nothing to open where the commit is no longer attached', async () => {
+  vi.mocked(fetchWorkItem).mockResolvedValue({ ...item, commits: [commit('c'.repeat(40))] })
+  const wrapper = mountNote('only this quotation')
+  await flushPromises()
+  expect(wrapper.text()).toContain(messages.en.reviewLines.historical)
+  expect(wrapper.find('button').exists()).toBe(false)
+  wrapper.unmount()
+})
+
 it('keeps the lines a remark is on apart from the commit it was read at', () => {
   vi.mocked(fetchWorkItem).mockResolvedValue(item)
   const wrapper = mountNote()
-  expect(wrapper.get('li').text()).toContain(`5–5 · ${row.base.slice(0, 12)}`)
+  expect(wrapper.get('li').text()).toContain(` 5 · ${row.base.slice(0, 12)}`)
   wrapper.unmount()
 })
