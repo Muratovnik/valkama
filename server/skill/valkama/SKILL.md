@@ -350,7 +350,7 @@ line `No longer held by you` names the items whose claim or step the sweep
 released since your last call: claim one again before working it. To your
 conversation, not a subagent, the line `Waiting for your answer` names the items
 with a request asked of your session still open: `list_work_item_requests` with
-`addressed: true` reads them.
+`addressed: true` reads them. Any start may name a step [overdue](references/tools.md#dated-steps).
 
 How the comments part pages and what each comment carries is in
 [every mode](references/tools.md#reading-an-item), including Codex notices. A reply to a

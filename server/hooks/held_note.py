@@ -1,11 +1,17 @@
-"""The resume note: what a session start tells an agent of the work it holds.
+"""The session start's note: the work an agent holds, and what is overdue where it starts.
 
 After a resume or a compaction the agent goes on with work it holds, and its
 context no longer carries what that work stood at. `valkama hook <client>
 session-start` answers such a start with a short note: what the recipient holds,
 each item's state and next condition, and a last line saying that the note
 stands for a read of the item. The other starts (`startup`, `clear`, `fork`)
-open a session with a new id, which holds nothing, and get no note.
+open a session with a new id, which holds nothing, so they are told only what is
+overdue, and get no note when nothing is.
+
+What is overdue. A step whose text names a day (`planning.dated_steps`) waits for
+somebody to come back to it, and nobody does once its item has no holder. So the
+note to the orchestrator names the one overdue longest of the space its folder
+belongs to, and counts the others.
 
 Who is told. The orchestrator, a hook input without `agent_id`, is told what its
 session holds, its agents' holds with it; a subagent only what its own label
@@ -25,13 +31,14 @@ How long. At most `MOST_CHARACTERS` of text, by construction: the note tries up
 to `MOST_TASKS` items and fewer, each at `LEVELS` of shorter fields, and takes
 the first that fits. The last way of one item at `LAST_LEVEL` fits whatever the
 fields hold, because every field is cut to its bound and every number past 999
-is `999+`.
+is `999+`. The overdue line has no part in that: where nothing fits with it, the
+note goes without it.
 
 What it reads. The store, opened read-only and only at this build's schema;
 `planning.held` takes the holds by the rule the held read keeps. Nothing is
 written, and the places `notify` keeps are neither read nor moved, so the news
 after a compaction still comes at the next tool call. The planning modules load
-only for a start that gets a note.
+only for a start whose session may hold something.
 """
 
 from __future__ import annotations
@@ -40,6 +47,8 @@ TYPE_CHECKING = False
 if TYPE_CHECKING:
     import sqlite3
     from collections.abc import Mapping, Sequence
+
+    from ..planning.dated_steps import Overdue
 
 #: The session starts that keep the session's id, and so what it holds.
 SOURCES = frozenset({"resume", "compact"})
@@ -66,15 +75,13 @@ RULE = "Current: read an item only for what this note leaves out."
 def answer(payload: dict, environ: Mapping[str, str] | None = None) -> bytes | None:
     """The answer to one `SessionStart` hook, or None when it has no note to give.
 
-    No note when the start is not a resume or a compaction, notices are off, the
-    store is protected, missing, at another schema or cannot be opened to read,
-    or the recipient holds nothing, lost nothing and has no request waiting.
+    No note when notices are off, the store is protected, missing, at another
+    schema or cannot be opened to read, or there is nothing to tell: nothing
+    overdue where the session runs and, after a resume or a compaction, nothing
+    held, lost or waiting for its answer.
     """
 
-    if payload.get("source") not in SOURCES or payload.get("hook_event_name") not in (
-        None,
-        HOOK_EVENT,
-    ):
+    if payload.get("hook_event_name") not in (None, HOOK_EVENT):
         return None
     session = _text(payload.get("session_id"))
     if session is None:
@@ -94,6 +101,7 @@ def answer(payload: dict, environ: Mapping[str, str] | None = None) -> bytes | N
             session,
             _text(payload.get("agent_id")),
             cwd=cwd if isinstance(cwd, str) and cwd else None,
+            kept=payload.get("source") in SOURCES,
         )
     finally:
         conn.close()
@@ -101,10 +109,21 @@ def answer(payload: dict, environ: Mapping[str, str] | None = None) -> bytes | N
 
 
 def note(
-    conn: sqlite3.Connection, session: str, agent: str | None = None, *, cwd: str | None = None
+    conn: sqlite3.Connection,
+    session: str,
+    agent: str | None = None,
+    *,
+    cwd: str | None = None,
+    kept: bool = True,
 ) -> str | None:
-    """The note for `session`, or one `agent` of it, run in `cwd`; None when it has nothing to tell."""
+    """The note for `session`, or one `agent` of it, run in `cwd`; None when it has nothing to tell.
 
+    `kept` is false for a start with a new id, which holds nothing yet.
+    """
+
+    late = _overdue(conn, cwd) if agent is None else ()
+    if not kept:
+        return compose([], agent=False, overdue=late)
     from ..planning import held, requests
 
     return compose(
@@ -114,7 +133,27 @@ def note(
         lost=held.lost_since_last_call(conn, session, agent),
         # A request is asked of the session, which its orchestrator answers for.
         waiting=requests.waiting_items(conn, session) if agent is None else (),
+        overdue=late,
     )
+
+
+def _overdue(conn: sqlite3.Connection, cwd: str | None) -> Sequence[Overdue]:
+    """What is overdue today in the space of the project whose root holds `cwd`."""
+
+    import datetime as dt
+
+    from ..planning import dated_steps
+    from ..projects import project_registry
+    from ..store_identity.metadata import read_store_metadata
+
+    if cwd is None:
+        return ()
+    scope = str(read_store_metadata(conn)["data_scope_id"])
+    place = project_registry.place_of_folder(cwd, project_registry.read_registry(), scope)
+    if place is None or place["space_key"] is None:
+        return ()
+    today = dt.datetime.now().astimezone().date()
+    return dated_steps.overdue(conn, place["space_key"], today)
 
 
 def compose(
@@ -124,20 +163,23 @@ def compose(
     cwd: str | None = None,
     lost: Sequence[str] = (),
     waiting: Sequence[str] = (),
+    overdue: Sequence[Overdue] = (),
 ) -> str | None:
     """The note's text from `held.held_for_note` items, or None when it has nothing to say.
 
     `cwd` is the folder the session runs in: each item's root stands relative to
     it, and an item whose root it is names none. `lost` names the items the recipient no longer holds and `waiting` those with
-    a request waiting for its answer, each newest first. A subagent is not told
-    `waiting`: a request is addressed to its session, which the orchestrator
-    answers for.
+    a request waiting for its answer, each newest first; `overdue` is what is
+    overdue where it runs, oldest first. A subagent is told neither `waiting` nor
+    `overdue`: a request is addressed to its session, which the orchestrator
+    answers for, and what to take up is the orchestrator's to choose.
     """
 
     if agent:
-        waiting = ()
+        waiting = overdue = ()
     if not items and not lost and not waiting:
-        return None
+        # Nothing of the session's own, so neither the header nor the rule has a subject.
+        return f"Valkama now: {_overdue_line(overdue, LEVELS[0][1])}" if overdue else None
     text = ""
     roots = [_root(item["roots"], cwd) for item in items[:MOST_TASKS]]
     for shown, (title, condition, references) in _ways(len(items)):
@@ -154,10 +196,15 @@ def compose(
             lines.append(_references_line("No longer held by you", lost, references))
         if waiting:
             lines.append(_references_line("Waiting for your answer", waiting, references))
+        if overdue:
+            lines.append(_overdue_line(overdue, condition))
         lines.append(RULE)
         text = "\n".join(lines)
         if len(text) <= MOST_CHARACTERS:
-            break
+            return text
+    if overdue:
+        # What the agent holds comes before what nobody does.
+        return compose(items, agent=agent, cwd=cwd, lost=lost, waiting=waiting)
     # The last way fits by construction, so the loop never ends past the bound.
     return text
 
@@ -300,6 +347,15 @@ def _references_line(lead: str, references: Sequence[str], most: int) -> str:
     if len(named) == 1:
         return f"{lead}: {named[0]}."
     return f"{lead}: {', '.join(named[:-1])} and {named[-1]}."
+
+
+def _overdue_line(overdue: Sequence[Overdue], most: int) -> str:
+    first, rest = overdue[0], len(overdue) - 1
+    more = f" and {_count(rest)} more" if rest else ""
+    return (
+        f"Overdue in this space: {first.reference} «{_cut(first.text, most)}»"
+        f" (due {first.day.isoformat()}){more}."
+    )
 
 
 def _cut(value: object, most: int) -> str:

@@ -53,6 +53,21 @@ class IntervalTests(unittest.TestCase):
         liveness.tick(self.store_path, NOON + 10)
         self.assertEqual([(NOON, NOON)], liveness.intervals(self.store_path))
 
+    def test_a_copy_of_a_store_has_its_intervals_and_no_server_until_one_ticks(self) -> None:
+        copy = str(Path(self.store_path).with_name("copy.sqlite3"))
+        self.assertFalse(liveness.copy_for(self.store_path, copy))
+        self.assertIsNone(liveness.last_seen(copy))
+        liveness.tick(self.store_path, NOON)
+        self.assertTrue(liveness.copy_for(self.store_path, copy))
+        self.assertEqual([(NOON, NOON)], liveness.intervals(copy))
+        self.assertEqual(
+            (NOON, None), (liveness.last_seen(self.store_path), liveness.last_seen(copy))
+        )
+        # A server on the copy is seen at its first tick, even one too close to the last to
+        # move the interval.
+        liveness.tick(copy, NOON + 5)
+        self.assertEqual(NOON, liveness.last_seen(copy))
+
     def test_a_clock_set_back_changes_nothing(self) -> None:
         liveness.tick(self.store_path, NOON)
         liveness.tick(self.store_path, NOON - 3600)

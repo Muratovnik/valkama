@@ -191,8 +191,8 @@ def _running_launches(path: str) -> int:
 
 
 def _silent_for(path: str) -> float:
-    seen = liveness.intervals(path)
-    return time.time() - seen[-1][1] if seen else math.inf
+    seen = liveness.last_seen(path)
+    return math.inf if seen is None else time.time() - seen
 
 
 def clear(path: str, say: Callable[[str], None]) -> dict[str, object]:

@@ -24,7 +24,7 @@ from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from server import cli, store, store_backups
+from server import cli, mcp_surface, store, store_backups
 from server.hooks import ingest
 from server.ops import configuration
 from server.planning import read_model, service
@@ -399,6 +399,59 @@ class ExportTests(CliTestCase):
         with self.assertRaises(SystemExit) as stopped:
             self.invoke("export", "--output", missing)
         self.assertIn("cannot write", str(stopped.exception.code))
+
+
+class ItemTests(CliTestCase):
+    def read(self, *arguments: str) -> tuple[list[dict], str, int]:
+        """What `item` prints, what it says beside it, and its exit code."""
+
+        said = io.StringIO()
+        out = io.StringIO()
+        code = 0
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(said):
+            try:
+                cli.main(["item", *arguments])
+            except SystemExit as stopped:
+                assert isinstance(stopped.code, int), stopped.code
+                code = stopped.code
+        return [json.loads(line) for line in out.getvalue().splitlines()], said.getvalue(), code
+
+    def test_items_are_printed_in_the_order_named_as_the_tool_answers_them(self) -> None:
+        first = self.item("Первая задача", description="Что сделать\nи как")
+        second = self.item("Second")
+        service.set_checklist(self.conn, first, ["One", "Two"])
+        service.comment_work_item(self.conn, first, "Said", author="someone")
+        self.conn.commit()
+        version_before = self.conn.execute("PRAGMA data_version").fetchone()[0]
+
+        rows, said, code = self.read(second, first)
+        self.assertEqual(([second, first], "", 0), ([row["reference"] for row in rows], said, code))
+        self.assertEqual("Что сделать\nи как", rows[1]["description"])
+        self.assertEqual(["One", "Two"], [step["text"] for step in rows[1]["checklist"]])
+        self.assertNotIn("comments", rows[1])
+
+        for parts in (["card"], ["card", "comments", "questions"]):
+            answer = mcp_surface.call_tool(
+                self.conn, "get_work_item", {"id": first, "parts": parts}, meta={}
+            )
+            self.assertEqual([answer], self.read(first, "--parts", ", ".join(parts))[0])
+        self.assertEqual(version_before, self.conn.execute("PRAGMA data_version").fetchone()[0])
+
+    def test_the_exit_code_tells_a_missing_item_a_closed_store_and_a_wrong_call_apart(self) -> None:
+        here = self.item("Here")
+        self.conn.commit()
+        missing = f"{SPACE_KEY}-999"
+        rows, said, code = self.read(missing, here)
+        self.assertEqual(([here], cli.ITEM_NOT_FOUND), ([row["reference"] for row in rows], code))
+        self.assertIn(missing, said)
+        self.assertEqual(2, self.read(here, "--parts", "nothing")[2])
+        self.assertEqual(2, self.read("not a reference")[2])
+        absent = os.path.join(self.home.name, "absent.sqlite3")
+        with mock.patch.dict(os.environ, {"VALKAMA_DB": absent}):
+            self.assertEqual(([], cli.STORE_UNREADABLE), self.read(here)[::2])
+        self.assertFalse(os.path.exists(absent))
+        with mock.patch.dict(os.environ, {"VALKAMA_PROTECTED_STORE": os.environ["VALKAMA_DB"]}):
+            self.assertEqual(([], cli.STORE_UNREADABLE), self.read(here)[::2])
 
 
 class TriageExportTests(CliTestCase):

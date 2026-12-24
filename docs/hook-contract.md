@@ -62,7 +62,8 @@ a Codex input with `agent_id` is a subagent's hook and gets no notice
 (see [when it is told](#when-it-is-told)). That is described in
 [Telling the agent what a person did](#telling-the-agent-what-a-person-did).
 `session-start` with `source` `resume` or `compact` may answer, for both
-clients, with [the resume note](#the-resume-note). `post-tool-use` of both
+clients, with [the resume note](#the-resume-note), and with any `source` with
+[what is overdue](#what-is-overdue). `post-tool-use` of both
 clients and `post-tool-use-failure` first take the [commits](#commits) the
 session's shell made, and answer with where each went. After a shell call that was
 one check, they also keep [its receipt](#check-receipts).
@@ -1569,9 +1570,10 @@ condition and project root, what the lease expiry took from it since its last
 call, which items have a request waiting for its session's answer, and a last
 line saying that the note stands for that read.
 
-- **When.** Only when the input's `source` is `resume` or `compact`. `startup`,
+- **When.** When the input's `source` is `resume` or `compact`. `startup`,
   `clear` and `fork` open a session with a new id, which holds nothing, so they
-  print nothing, and so does an input without `source`. Claude Code adds the
+  print only [what is overdue](#what-is-overdue) in the space of the folder they
+  run in, and nothing when nothing is. Claude Code adds the
   note to the context before the first prompt; Codex adds it as developer
   context, and runs its `compact` start only for a root session.
 - **The answer.** One JSON object,
@@ -1659,6 +1661,30 @@ does not repeat the request's text: the list names it, and
 `get_work_item_request` reads it whole. Only the orchestrator gets it: the request asks the session, and a
 subagent's note has no such line. It is left out when nothing waits.
 
+### What is overdue
+
+```text
+Overdue in this space: MAIN-5 «2030-03-04: compare the runs» (due 2030-03-04) and 2 more.
+```
+
+The line names the open step whose day came longest ago and counts the others. It is
+the whole note, after `Valkama now: `, when the session holds, lost and has to answer
+nothing. The space is the one bound to the project whose root holds the input's `cwd`.
+A subagent does not get the line, and a note with no room for it leaves it out.
+
+A step counts when its text names a day that is today or earlier by the machine's
+clock, in one of these forms:
+
+- at the start, before a colon: `2030-03-04: …`, `04.03.2030: …`, `04.03: …`, and
+  `04.03 or later: …`;
+- anywhere after `not before`, `no earlier than`, `no later than`, `не раньше` or
+  `не позже`; after `by` or `due` only as `YYYY-MM-DD`.
+
+`DD.MM` is the first such day on or after the item was created. A day in any other
+place is a mention and is not read. Steps that are done, that somebody holds, or that
+belong to an item somebody holds, a closed one, or one put off itself or under
+something put off are left out.
+
 ### How long it is
 
 The note is at most 600 characters, and that bound holds by construction, not by
@@ -1675,11 +1701,12 @@ it is at most 48.
 
 ### When there is no note
 
-Beside a start with another `source`, there is no note when notices are
-[switched off](#switching-it-off) or the store is protected, when the store is
-missing, at another schema, or cannot be opened to read, and when the recipient
-holds nothing, lost nothing since its last call and, for an orchestrator, has no
-request waiting for its answer. The hook prints nothing then and exits 0.
+There is no note when notices are [switched off](#switching-it-off) or the store is
+protected, when the store is missing, at another schema, or cannot be opened to
+read, and when there is nothing to tell: nothing overdue and, after a resume or a
+compaction, nothing held, nothing lost since the last call and, for an
+orchestrator, no request waiting for its answer. The hook prints nothing then and
+exits 0.
 
 The note is a stage of its own: the lifecycle event of the start is recorded in
 every case, and a note that fails is reported on stderr and costs nothing else.
@@ -2027,11 +2054,14 @@ line per item in the order the items were first written:
 - the title on one line, cut to 80 characters with `…`, with its Markdown shown as
   written;
 - a dash and what was done, each thing a phrase that names the act, in this order
-  and joined by commas: `created`; `claimed`; `moved to` the state the item is in
-  now, when one of the calls moved it; `steps changed`, for a new list of steps;
+  and joined by commas: `created`; `split off another item`; `claimed`; `moved to` the state the item is in
+  now, when one of the calls moved it; `turned into another kind`;
+  `steps changed`, for a new list of steps; `steps removed or reworded:`,
   `steps ticked:` and `steps reopened:` with how many; `comment added`;
-  `question put to the owner`; `summary written`, for a
-  summary or a report; `links changed`; `labels changed`. The steps, links and
+  `question put to the owner`; `question answered`; `summary written`, for a
+  summary or a report; `links changed`; `labels changed`. An item with none of these
+  says what usually goes with them: `accepted`, `step claimed`, `hold released`,
+  `commits changed`, `question withdrawn`, `watch set`, `seen in triage`. The steps, links and
   labels an item is created with add nothing to `created`, and the move a claim
   makes by starting an item adds nothing to `claimed`. Only the calls made for
   the item count: a link another item's call ends here adds nothing. An item
