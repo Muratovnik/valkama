@@ -60,7 +60,7 @@ test('a price of the owner’s own is set from a phone and its row stands whole 
   await page.getByRole('button', { name: 'Указать цену для claude-example-6' }).click()
   const form = page.getByRole('dialog')
   await form.getByRole('textbox', { name: 'Вход' }).fill('1,5')
-  await form.getByRole('textbox', { name: 'Чтение кеша' }).fill('0,15')
+  await form.getByRole('textbox', { name: 'Чтение кэша' }).fill('0,15')
   await form.getByRole('button', { name: 'Сохранить' }).click()
   const output = form.getByRole('textbox', { name: 'Выход' })
   await expect(output).toBeFocused()

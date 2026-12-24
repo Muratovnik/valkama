@@ -26,17 +26,11 @@
  * ems and wider than a phone is two rows from the start. News the line may come to say is held
  * while it is fitted (`held`): the page draws its room unseen, so news said moves nothing.
  *
- * On a phone the bar is two rows: the periods across the whole of the first, on as many lines as
- * they need, in columns of one width (`SegmentedControl`'s `wrap`), so every period stands whole
- * and the lines break at the same edges; under it the
- * filters and the line's end. The reader's own days take a third row once they are chosen. The
- * line's end lends its parts to the second row, where the page places them on the bar's grid of
- * four columns. A page whose second row has no room for its news on the narrowest phone stands a
- * part of it in the periods' row there instead (`beside`): in the cell their short last line
- * leaves, the periods keeping the whole row (`cell`, which the slots hear), or, where their count
- * leaves no such cell, at the row's end, on the third and fourth columns the periods leave it.
- * Beside them, the periods had 182–206px of a 360–380px window and stood in one column of five
- * lines, where the whole row stands them two over two over one.
+ * On a phone the bar is two rows: the space and the period, which is a list there, then the
+ * filters and the line's end. The periods as segments took two lines of their own under the
+ * space's, and the bar that stays in place held a fifth of the screen. The reader's own days take
+ * a third row once they are chosen. The line's end lends its parts to the second row, where the
+ * page places them on the bar's grid of four columns.
  *
  * What the page stands under the line (`under`), such as the chips of the filters set, is a row of
  * its own under it; on a phone it stands right under the filters' row, and the reader's own days
@@ -52,6 +46,7 @@ import { useElementSize } from '@vueuse/core'
 import PeriodOwnDays from '@/widgets/period-bar/components/PeriodOwnDays.vue'
 import { useBarRoom } from '@/widgets/period-bar/composables/useBarRoom.ts'
 
+import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import FieldError from '@/shared/ui/FieldError.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 
@@ -70,11 +65,6 @@ const props = withDefaults(
     to: string
     /** The day the read was asked on, the last a custom period can name. */
     today: string
-    /**
-     * Whether the page stands a part of the line's end beside the periods on the narrowest phone,
-     * where the row under them has no room for all of it.
-     */
-    beside?: boolean
     /** What else changes what the line holds, which it is fitted again for. */
     holds?: readonly unknown[]
     /** Why the last filter asked for was not set; empty otherwise. */
@@ -89,7 +79,6 @@ const props = withDefaults(
     wrapped?: (line: HTMLElement) => boolean
   }>(),
   {
-    beside: false,
     holds: () => [],
     refused: '',
     spanName: null,
@@ -104,11 +93,8 @@ const emit = defineEmits<{
   period: [period: P]
 }>()
 
-/**
- * What the slots are told: whether the bar is short of room for words, being fitted, and whether
- * the part the page stands beside the periods stands in the cell their last line leaves.
- */
-type BarState = { cell: boolean; held: boolean; short: boolean }
+/** What the slots are told: whether the bar is short of room for words, and being fitted. */
+type BarState = { held: boolean; short: boolean }
 defineSlots<{
   /** The page's filters, which take the room the rest of the line leaves. */
   default?: (state: BarState) => unknown
@@ -171,23 +157,18 @@ const twoRows = room.rows
 /** Whether the line is being fitted, news holding its room unseen. */
 const held = room.holding
 
-/**
- * Whether the periods, across the whole of their row, leave a cell on their last line for the
- * part the page stands beside them: their count is no multiple of their columns there. Asked for
- * the whole row's width, not the one they stand in, so the answer holds wherever they stand.
- */
-const periodsRow = useTemplateRef<{ columnsAt: (width: number) => number | null }>('periods')
-const cell = computed(() => {
-  if (!props.beside) return false
-  const columns = periodsRow.value?.columnsAt(barWidth.value) ?? null
-  return columns !== null && props.periods.length % columns !== 0
-})
+const state = computed<BarState>(() => ({ held: held.value, short: short.value }))
 
-const state = computed<BarState>(() => ({
-  cell: cell.value,
-  held: held.value,
-  short: short.value,
+/** The periods as the bar draws them: segments on a line, a list on a phone. */
+const periodChoice = computed(() => ({
+  label: t('period.label'),
+  modelValue: props.period,
+  options: options.value,
 }))
+function choosePeriod(value: string) {
+  const chosen = props.periods.find((period) => period === value)
+  if (chosen) emit('period', chosen)
+}
 
 /** Whether the line has given up a part, by its name in `order`. */
 defineExpose({ gave: room.gave, scopeTarget })
@@ -200,30 +181,34 @@ defineExpose({ gave: room.gave, scopeTarget })
     :class="{
       'period-bar-tight': tight,
       'period-bar-rows': twoRows,
-      'period-bar-beside': beside,
       'period-bar-under': under,
-      'period-bar-cell': cell,
     }"
   >
     <div
       ref="line"
       class="period-bar-line"
     >
-      <div
-        ref="scopeTarget"
-        class="period-bar-scope"
-        data-period-scope
-      />
-      <SegmentedControl
-        ref="periods"
-        class="period-bar-periods"
-        size="compact"
-        :label="t('period.label')"
-        :model-value="period"
-        :options="options"
-        wrap
-        @update:model-value="(chosen) => emit('period', chosen)"
-      />
+      <div class="period-bar-lead">
+        <div
+          ref="scopeTarget"
+          class="period-bar-scope"
+          data-period-scope
+        />
+        <ChoiceSelect
+          v-if="phone"
+          class="period-bar-periods"
+          v-bind="periodChoice"
+          @update:model-value="choosePeriod"
+        />
+        <SegmentedControl
+          v-else
+          class="period-bar-periods"
+          size="compact"
+          v-bind="periodChoice"
+          wrap
+          @update:model-value="choosePeriod"
+        />
+      </div>
       <PeriodOwnDays
         v-if="period === 'custom'"
         class="period-bar-own"
@@ -291,6 +276,11 @@ defineExpose({ gave: room.gave, scopeTarget })
   gap: var(--space-2) var(--space-4);
   align-items: center;
   min-width: 0;
+}
+
+/* The space and the period: parts of the line, and on a phone a row of their own (below). */
+.period-bar-lead {
+  display: contents;
 }
 
 .period-bar-periods {
@@ -407,14 +397,10 @@ defineExpose({ gave: room.gave, scopeTarget })
   }
 }
 
-/* A phone: the space on a row of its own, and two rows under it. The periods across the whole
-   first of them, shared among them on its one line
-   and wrapping onto more lines of the track where it has no room for them, in columns of one
-   width (`wrap`); the filters and the line's end the row under it. Each wrapped line sharing its
-   own room, the breaks of two lines missed each other: at 390px Analytics' five stood three over
-   two, the four of Agent decisions three over one. The periods' row scrolled sideways instead,
-   beside the line's end: at 390px it opened on «Сегодня» cut by 14px and hid «Свой» past its
-   edge. The reader's own days take a row of their own only once they are chosen: a row held for
+/* A phone: the space and the period on one row, the filters and the line's end on the row under
+   it. The first row shares no column with the second: news said there took 71px of the space's
+   name at 320px. That name gives way to the period, which is as wide as its word. The reader's own
+   days take a row of their own only once they are chosen: a row held for
    them under every other period stood as a band of 72px between the filters and the figures. The
    line's end lends the second row its parts, which the page places on the four columns: the first
    as wide as its row leaves it, the three after it as wide as what stands in them. */
@@ -432,40 +418,27 @@ defineExpose({ gave: room.gave, scopeTarget })
     display: contents;
   }
 
-  .period-bar-scope {
+  .period-bar-lead {
+    display: flex;
     grid-area: 1 / 1 / 2 / -1;
+    gap: var(--space-2);
+    align-items: center;
+    min-inline-size: 0;
   }
 
-  .period-bar-periods {
-    grid-area: 2 / 1 / 3 / -1;
+  .period-bar-scope {
+    flex: 1 1 0;
   }
 
   .period-bar-own {
-    grid-area: 4 / 1 / 5 / -1;
+    grid-area: 3 / 1 / 4 / -1;
   }
 
   /* What stands under the line takes the row right under the filters' (the page places it on the
-     fourth), and the reader's own days move under it: under their room the chips of a filter set
+     third), and the reader's own days move under it: under their room the chips of a filter set
      stood a row away from the field whatever period was chosen. */
   .period-bar-under .period-bar-own {
-    grid-area: 5 / 1 / 6 / -1;
-  }
-}
-
-/* The narrowest phone, a window under about 400px, where the page asks for it (`beside`):
-   a part of the line's end stands in the periods' row. At 360px a failed refresh in Russian,
-   beside the filter, the freshness and the read again, had room only for three lines and ran 2px
-   past the row's end. The periods keep the whole row where their last line leaves a cell for it
-   (`cell`), which the page stands it in; otherwise they leave it the row's third and fourth
-   columns and wrap in what they keep. Leaving those columns whatever their count, they had too
-   little room for two columns and stood in one of five lines, 172px of track against 104. */
-@container (width < 19rem) {
-  .period-bar-beside .period-bar-periods {
-    grid-area: 2 / 1 / 3 / 3;
-  }
-
-  .period-bar-beside.period-bar-cell .period-bar-periods {
-    grid-area: 2 / 1 / 3 / -1;
+    grid-area: 4 / 1 / 5 / -1;
   }
 }
 

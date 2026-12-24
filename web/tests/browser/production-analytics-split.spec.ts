@@ -302,7 +302,7 @@ test('at 1024×768 in place of the list the section scrolls in the panel and rea
   expect(await documentScrolled(page)).toBe(0)
 
   await page.locator('.analytics-panel').evaluate((panel) => panel.scrollTo({ top: 0 }))
-  await page.getByRole('button', { name: 'Jump to detailed rows' }).click()
+  await page.getByRole('button', { name: 'To the table' }).click()
   await expect.poll(() => tableFocused(page)).toEqual({ focused: true, top: 0 })
 })
 

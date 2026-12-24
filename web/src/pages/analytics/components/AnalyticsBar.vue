@@ -36,16 +36,11 @@
  * were said, so one said takes only room of the field's past its words and moves the start of
  * nothing: neither the bar's height nor its controls.
  *
- * On a phone the periods take the first row whole; under it the filter, a failure, the freshness
- * and the read again, by its icon; with a filter set, the chips' row right under them, where one
- * chip yields its room to «Clear filters» and the two keep one line whatever name comes; and,
- * once chosen, the reader's own days. On the narrowest phone the freshness stands in the
- * periods' row, leaving a failure its room: in the cell their short last line leaves, past
- * «Custom», or at the row's end where they leave no such cell. It stays the freshness there,
- * never a period: words lighter than the periods' names, in the muted ink, on the track's
- * ground, against the end of their column on the read again's edge where a period's name is
- * centred, with no ground, edge or press of their own, and outside the choice for assistive
- * technology.
+ * On a phone the space and the period take the first row; under it the filter, a failure, the
+ * freshness and the read again, by its icon; with a filter set, the chips' row right under them,
+ * where one chip yields its room to «Clear filters» and the two keep one line whatever name comes;
+ * and, once chosen, the reader's own days. On the narrowest phone a failure stands in the
+ * freshness's place, which it says is out of date.
  */
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -221,7 +216,6 @@ defineExpose({ scopeTarget: computed(() => bar.value?.scopeTarget ?? null) })
     :today="today"
     :under="filtered"
     :wrapped="wrapped"
-    beside
     @days="(next) => emit('amend', next)"
     @period="choosePeriod"
   >
@@ -233,7 +227,7 @@ defineExpose({ scopeTarget: computed(() => bar.value?.scopeTarget ?? null) })
         :short="short"
       />
     </template>
-    <template #end="{ cell, held }">
+    <template #end="{ held }">
       <RefreshFailed
         class="analytics-bar-failed"
         :brief="brief"
@@ -243,17 +237,11 @@ defineExpose({ scopeTarget: computed(() => bar.value?.scopeTarget ?? null) })
       <p
         v-tooltip.detail="freshHint"
         class="analytics-bar-fresh"
-        :class="{ 'analytics-bar-fresh-marked': markRoom, 'analytics-bar-fresh-cell': cell }"
+        :class="{ 'analytics-bar-fresh-marked': markRoom, 'analytics-bar-fresh-failed': failed }"
         :data-age="ageForm"
         :data-widest="freshRoom"
       >
         <span class="analytics-bar-fresh-shown">
-          <VIcon
-            v-if="fresh"
-            class="analytics-bar-fresh-clock"
-            name="clock"
-            :size="12"
-          />
           <span
             v-if="liveShown"
             class="analytics-bar-fresh-mark disc-mark"
@@ -337,11 +325,6 @@ defineExpose({ scopeTarget: computed(() => bar.value?.scopeTarget ?? null) })
   padding-inline-start: calc(var(--space-2) + var(--space-1));
 }
 
-/* The clock the freshness has in the periods' cell alone (below). */
-.analytics-bar-fresh-clock {
-  display: none;
-}
-
 .analytics-bar-fresh-shown {
   display: flex;
   grid-area: 1 / 1;
@@ -357,31 +340,29 @@ defineExpose({ scopeTarget: computed(() => bar.value?.scopeTarget ?? null) })
   }
 }
 
-/* A phone (`PeriodBar`): the periods take the first row whole, and the row under it holds the
-   filter, a failure, the freshness and the read again, by its icon alone. Beside the periods the
-   freshness left them a row of 216px that scrolled sideways and cut «Сейчас» and «Свой». The
-   failure has a column of its own, the freshness one after it, so nothing moves when it is
-   said. */
+/* A phone (`PeriodBar`): the row under the space and the period holds the filter, a failure, the
+   freshness and the read again, by its icon alone. The failure has a column of its own, the
+   freshness one after it, so nothing moves when it is said. */
 @container (width <= 30rem) {
   .analytics-bar-fresh {
-    grid-area: 3 / 3 / 4 / 4;
+    grid-area: 2 / 3 / 3 / 4;
     align-self: center;
   }
 
   /* Its words wrap onto a second line in the row's height only where a narrow phone has no room
      left for them on one (`useBarRoom`): at 360px in Russian they ran 30px past the window. */
   .analytics-bar .analytics-bar-failed {
-    grid-area: 3 / 2 / 4 / 3;
+    grid-area: 2 / 2 / 3 / 3;
     white-space: normal;
   }
 
   .analytics-refresh {
-    grid-area: 3 / 4 / 4 / 5;
+    grid-area: 2 / 4 / 3 / 5;
   }
 
   /* With a filter set its chips take the row right under the field's (`PeriodBar`'s `under`). */
   .analytics-bar-chips {
-    grid-area: 4 / 1 / 5 / -1;
+    grid-area: 3 / 1 / 4 / -1;
   }
 
   /* One chip yields its room to «Clear filters» rather than send it to a line of its own: the
@@ -403,48 +384,21 @@ defineExpose({ scopeTarget: computed(() => bar.value?.scopeTarget ?? null) })
   }
 }
 
-/* The narrowest phone (`PeriodBar`'s `beside`): the freshness in the periods' row, so a failure
-   has the row under them beside the filter and the read again. At the row's end, on their first
-   line, where the periods leave it the third and fourth columns; in the cell their short last
-   line leaves where they keep the whole row (`cell`), on that line's height. It is not drawn as a
-   segment: the track's ground under it is the periods', and it takes none of its own; it is set
-   lighter than the periods' names, at the regular weight, and sits at its column's end with a small
-   inset from the track's edge. The caption and its clock distinguish it from a period.
-
-   In the cell it spans the whole row and stands at its end, so it sizes none of the columns the
-   row under the periods shares out: on the third and fourth it held the third as wide as itself
-   past the read again, an empty column in the row under them that the field and a failure lost,
-   58px for a live period, and at 360px in Russian the failure's words took three lines and the
-   bar grew by 11px. Under 19rem, a window under about 400px: at 18rem, in windows of 384 to
-   399px, a live period's failure in Russian had 90px beside the field, the freshness and the
-   read again, took three lines and grew the bar by 11px. */
+/* The narrowest phone has no room for a failure beside the freshness: at 360px in Russian its words
+   took three lines and grew the bar by 11px. The failure stands in the freshness's place, held
+   for both from the start, so the field keeps its width when it is said. */
 @container (width < 19rem) {
+  .analytics-bar .analytics-bar-failed,
   .analytics-bar-fresh {
-    grid-area: 2 / 3 / 3 / 5;
-    align-content: center;
-    align-self: start;
-    min-block-size: var(--size-control-height);
+    grid-area: 2 / 2 / 3 / 4;
   }
 
-  .analytics-bar-fresh-cell {
-    grid-column: 1 / -1;
-    place-self: end;
-    margin-inline-end: var(--space-2);
+  .analytics-bar-fresh {
+    justify-self: end;
   }
 
-  /* A small clock before it in every state, before a live period's mark, so the age beside the
-     periods reads as a time and not as one of them. It is the type's size, and its room is in
-     the widest's, so nothing moves when it comes with the age. */
-  .analytics-bar-fresh-cell .analytics-bar-fresh-clock {
-    display: block;
-  }
-
-  .analytics-bar-fresh-cell::before {
-    padding-inline-start: calc(1em + var(--space-1));
-  }
-
-  .analytics-bar-fresh-cell.analytics-bar-fresh-marked::before {
-    padding-inline-start: calc(1em + var(--space-2) + 2 * var(--space-1));
+  .analytics-bar-fresh-failed {
+    visibility: hidden;
   }
 }
 

@@ -121,14 +121,14 @@ for (const locale of LOCALES) {
     }
     // The store reports 3,480 tool tokens including Bash's 2,440. The 161 which have no
     // source belong to the same whole. Neither reasoning nor a skill window is added again.
-    const expected = (count: number, share: number) =>
-      `${new Intl.NumberFormat(locale).format(count)} · ${new Intl.NumberFormat(locale, { style: 'percent' }).format(share)}`
-    const tools = expected(3480, 0.5)
+    const expected = async (count: number, share: number) =>
+      `${await compact(page, count)} · ${new Intl.NumberFormat(locale, { style: 'percent' }).format(share)}`
+    const tools = await expected(3480, 0.5)
     await expect(views.locator('[data-key="tool"]')).toContainText(tools)
     const tool = rowsOf(page, 'class').and(page.locator('[data-klass="tool"]'))
     await expect(tool.locator('[data-part="tokens"]')).toHaveText(tools)
     await expect(rowsOf(page, 'unattributed').locator('[data-part="tokens"]')).toHaveText(
-      expected(161, 0.02),
+      await expected(161, 0.02),
     )
     await bars.press('ArrowRight')
     await expect(ring).toBeFocused()
@@ -145,7 +145,7 @@ for (const locale of LOCALES) {
     await expect(bars).toBeChecked()
     await openAll(page)
     const bash = rowsOf(page, 'source').filter({ hasText: 'Bash' })
-    await expect(bash.locator('[data-part="tokens"]')).toHaveText(expected(2440, 0.35))
+    await expect(bash.locator('[data-part="tokens"]')).toHaveText(await expected(2440, 0.35))
   })
 
   test(`${locale}: six columns at every width, the names held as the table scrolls, the window outside the sum`, async ({
@@ -242,7 +242,7 @@ test('the rail: the tile after the pauses says the first class and the classes; 
   ])
   await expect(tileOf(page)).toHaveAttribute('data-state', 'ready')
   await expect(tileOf(page)).toContainText(messages.ru.analytics.context.classes.tool)
-  await expect(entryOf(page)).toContainText('6 классов')
+  await expect(entryOf(page)).toContainText('6 частей')
   expect(uses).toEqual(['page_open'])
 
   await entryOf(page).click()

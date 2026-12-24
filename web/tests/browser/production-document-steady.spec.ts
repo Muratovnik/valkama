@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test'
 import type { Page, Request } from '@playwright/test'
 
-import { movesEnded } from './animations.ts'
+import { motionsEnded } from './frames.ts'
 import { aCardAsking, LINK, linkIn } from './documentBackend.ts'
 import { openTheQuestion } from './documentBeside.ts'
 import { paneOf } from './documentFocusMoves.ts'
@@ -58,7 +58,7 @@ async function brightness(page: Page, images: readonly string[], strip: Strip) {
 
 /** The strip as it stands, with nothing moving but the signs of work under way, which never end. */
 async function still(page: Page, strip: Strip) {
-  await movesEnded(page)
+  await motionsEnded(page.locator('body'))
   const shot = await page.screenshot()
   const [lit = 0] = await brightness(page, [shot.toString('base64')], strip)
   return lit
@@ -74,7 +74,7 @@ async function filmed(page: Page, strip: Strip, action: () => Promise<unknown>) 
   })
   await session.send('Page.startScreencast', { format: 'png' })
   await action()
-  await movesEnded(page)
+  await motionsEnded(page.locator('body'))
   await session.send('Page.stopScreencast')
   await session.detach()
   const images = frames.toSorted((a, b) => a.at - b.at).map(({ data }) => data)

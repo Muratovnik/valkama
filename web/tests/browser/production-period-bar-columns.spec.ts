@@ -1,46 +1,34 @@
 /**
- * The periods of a page's bar, in Analytics, Agent decisions and Volumes, at every width from a
- * phone to 1280px and back, in both languages. The oracle is DESIGN.md (Segmented choice;
- * Analytics, the bar): where one line has no room for the periods they wrap in columns of one
- * width, every line but the last full and each period under the one at its place on the first
- * line, in the fewest columns that keep to that many lines; the page never scrolls sideways and the
- * period chosen stands in the window. Wrapped by the bar itself, each line shared its own room and
- * the breaks of two lines missed each other: at 390px Analytics' five stood three over two, and
- * the four of Agent decisions and Volumes three over one. On a phone each period chosen in turn
- * leaves the lines as they were.
+ * The periods of a page's bar, in Analytics, Agent decisions and Volumes, in both languages. The
+ * oracle is DESIGN.md (Segmented choice; Analytics, the bar).
+ *
+ * Wider than a phone they are segments: where one line has no room for them they wrap in columns
+ * of one width, every line but the last full and each period under the one at its place on the
+ * first line; the page never scrolls sideways and the period chosen stands in the window.
+ *
+ * On a phone they are a list on the row of the space's button, drawn as that button is: as segments
+ * they took two or three lines of the window under a line of the space's own. The list offers the
+ * same periods and names the one chosen, and choosing one moves nothing in the bar.
  */
 import { expect } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { volumesAnswer } from '../support/volumesDouble.ts'
 import { pageAt, serve } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
+import { periodList } from './periodList.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { missesOf, segmentLines } from './segmentLines.ts'
 import { test } from './test.ts'
 
 const LABEL = { en: 'Period', ru: 'Период' } as const
 const TRACK = (locale: keyof typeof LABEL) => `[role="radiogroup"][aria-label="${LABEL[locale]}"]`
-const PHONE = 320
-const WIDTHS = [
-  PHONE,
-  390,
-  430,
-  480,
-  600,
-  768,
-  1024,
-  1280,
-  1024,
-  768,
-  600,
-  480,
-  430,
-  390,
-  PHONE,
-] as const
+/** Windows whose bar is wider than a phone's rows (30rem), and back. */
+const WIDTHS = [560, 600, 1024, 1280, 1024, 600, 560] as const
+/** Phones, and the window whose bar the navigation beside it leaves as narrow as theirs. */
+const NARROW = [320, 390, 480, 768] as const
 
 /** Each page with its periods, `Custom` last, and how it is opened against the doubles. */
 const PAGES = {
@@ -90,12 +78,6 @@ const windowOf = (page: Page, track: string) =>
     }
   }, track)
 
-/** How many lines the periods stand on. */
-async function lineCount(page: Page, track: string) {
-  const [periods] = await segmentLines(page, [track])
-  return periods?.lines.length ?? 0
-}
-
 /** The lines' misses, with the page's sideways scroll and a chosen period out of the window. */
 async function misses(page: Page, track: string) {
   const [periods] = await segmentLines(page, [track])
@@ -107,32 +89,97 @@ async function misses(page: Page, track: string) {
   ]
 }
 
+/**
+ * The row a phone's bar opens with: the space's button and the periods' list, each with its
+ * chevron, how high the bar is, and whether the page scrolls sideways.
+ */
+const phoneRow = (list: Locator) =>
+  list.evaluate((period) => {
+    const box = (element: Element | null | undefined) => {
+      const { left, right, top, height } = element?.getBoundingClientRect() ?? new DOMRect()
+      return { left, right, top, height }
+    }
+    const line = period.closest('.period-bar-line')
+    const space = line?.querySelector('[data-scope-choice="section"]')
+    const drawn = (trigger: Element | null | undefined) => {
+      const outer = box(trigger)
+      const glyph = trigger?.querySelector('svg')
+      const chevron = box(glyph)
+      return {
+        top: outer.top,
+        height: outer.height,
+        chevron: chevron.height,
+        inset: outer.right - chevron.right,
+        ink: glyph ? getComputedStyle(glyph).color : null,
+      }
+    }
+    const root = document.scrollingElement ?? document.documentElement
+    return {
+      space: drawn(space),
+      period: drawn(period),
+      gap: box(period).left - box(space).right,
+      bar: box(line?.parentElement).height,
+      end: box(line).right - box(period).right,
+      sideways: root.scrollWidth > root.clientWidth,
+    }
+  })
+
 for (const [name, { periods, open }] of Object.entries(PAGES))
-  for (const locale of ['en', 'ru'] as const)
+  for (const locale of ['en', 'ru'] as const) {
     test(`the periods of ${name} line their lines up at every width in ${locale}`, async ({
       page,
     }) => {
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
-      await page.setViewportSize({ width: PHONE, height: 844 })
+      await page.setViewportSize({ width: WIDTHS[0], height: 844 })
       await open(page)
       const track = TRACK(locale)
-      const radios = page.locator(`${track} [role="radio"]`)
-      await expect(radios).toHaveCount(periods)
+      await expect(page.locator(`${track} [role="radio"]`)).toHaveCount(periods)
       await page.evaluate(() => document.fonts.ready)
-      // Four choices now fit at 390px. Start narrower so every bar exercises its wrapped layout.
-      await expect.poll(() => lineCount(page, track)).toBeGreaterThan(1)
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 844 })
         await expect
           .poll(() => misses(page, track), { message: `${name} ${locale} at ${width}px` })
           .toEqual([])
       }
-      // Each period but the reader's own, chosen in turn on the phone, keeps the lines lined up.
-      for (let at = 0; at < periods - 1; at += 1) {
-        await radios.nth(at).click()
-        await expect(radios.nth(at)).toHaveAttribute('aria-checked', 'true')
-        await expect
-          .poll(() => misses(page, track), { message: `${name} ${locale}, period ${at}` })
-          .toEqual([])
+    })
+
+    test(`the periods of ${name} are a list beside the space where the bar is narrow in ${locale}`, async ({
+      page,
+    }) => {
+      await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
+      await page.setViewportSize({ width: 600, height: 844 })
+      await open(page)
+      const radios = page.locator(`${TRACK(locale)} [role="radio"]`)
+      await expect(radios).toHaveCount(periods)
+      const names = await radios.allTextContents()
+      const list = periodList(page)
+      await expect(list).toHaveCount(0)
+
+      for (const width of NARROW) {
+        await page.setViewportSize({ width, height: 844 })
+        await expect(list).toBeVisible()
+        await expect(radios).toHaveCount(0)
+        const row = await phoneRow(list)
+        expect(row.space, `${width}px: the space's button and the list`).toEqual(row.period)
+        expect(row.period.chevron, `${width}px: a chevron`).toBe(18)
+        expect(row.gap, `${width}px: the space's end`).toBeGreaterThanOrEqual(8)
+        expect(row.end, `${width}px: the list against the bar's end`).toBeCloseTo(0, 0)
+        expect(row.sideways, `${width}px: the page scrolls sideways`).toBe(false)
+      }
+
+      // Each period but the reader's own, whose days take a row of their own.
+      await page.setViewportSize({ width: NARROW[0], height: 844 })
+      const before = await phoneRow(list)
+      for (const chosen of names.slice(0, -1)) {
+        await list.click()
+        const offered = page.getByRole('option')
+        await expect(offered).toHaveText(names)
+        await offered.filter({ hasText: chosen }).click()
+        await expect(list).toHaveText(chosen)
+        const after = await phoneRow(list)
+        expect(after.bar, `${chosen}: the bar's height`).toBe(before.bar)
+        expect(after.end, `${chosen}: the list's end`).toBeCloseTo(before.end, 0)
+        expect(after.sideways, `${chosen}: the page scrolls sideways`).toBe(false)
       }
     })
+  }

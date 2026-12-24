@@ -18,6 +18,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import type { BackendOptions } from './backend.ts'
+import { motionsEnded } from './frames.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { closingSpace } from './served/closing.ts'
 import { CONDITIONS, goalSpace, placedCard } from './served/dividing.ts'
@@ -71,10 +72,7 @@ async function openCard(page: Page, locale: Locale, width: number, options: Back
 }
 
 /** Once nothing moves on its own: a dialog steps up as it opens, and the drawer slides in. */
-const settled = (page: Page) =>
-  page.waitForFunction(() =>
-    document.getAnimations().every(({ playState }) => playState !== 'running'),
-  )
+const settled = (page: Page) => motionsEnded(page.locator('body'))
 
 /** Where each box stands in the window, as one frame draws them all. */
 async function tops(locators: Locator[]) {

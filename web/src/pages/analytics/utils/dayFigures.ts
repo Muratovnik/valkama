@@ -61,8 +61,12 @@ export function notYet(start: string, lastEventAt: string | null) {
   return lastEventAt === null || Date.parse(start) > Date.parse(lastEventAt)
 }
 
-/** A series of the stack: the line it draws, or «other» for the values it does not name. */
+/**
+ * A series of the stack: the line it draws, or «other» for the values it does not name, `folded`
+ * of them.
+ */
 export interface StackLine extends PeriodSeries {
+  folded: number
   line: SpendingLine | null
 }
 
@@ -109,8 +113,8 @@ const NOT_CATEGORIES = ['none', 'unknown'] as const satisfies readonly ValueKind
  * lighter neutral and never folded; only values with anything to draw, and none whose figure says
  * nothing of how much (`drawnLines`). The rest of the answer is
  * one «other» series in the darker neutral, on top: under a filter a value the key gives no hue
- * is folded there rather than named in a grey beside it. Split by `across`, the values are the
- * pairs.
+ * is folded there rather than named in a grey beside it. A rest of one value says that value's
+ * name in the same place and the same neutral. Split by `across`, the values are the pairs.
  */
 export function stackLines(source: StackSource) {
   const { usage, by: dimension, measure, across = null } = source
@@ -128,15 +132,18 @@ export function stackLines(source: StackSource) {
   )
   const apart = lines.filter((line) => line.kind !== 'category')
   const named = [...hued.slice(0, STACKED), ...apart]
-  const series: StackLine[] = named.map((line) => ({
+  const rest = lines.filter((line) => !named.includes(line))
+  const alone = rest.length === 1 ? rest : []
+  const series: StackLine[] = [...named, ...alone].map((line) => ({
     key: line.key,
     label: '',
     slot: slots.get(line.key) ?? (line.kind === 'category' ? 'other' : 'apart'),
     gaps: neutralGaps(line),
     line,
+    folded: 0,
   }))
-  if (lines.length > named.length)
-    series.push({ key: 'other', label: '', slot: 'other', line: null })
+  if (rest.length > alone.length)
+    series.push({ key: 'other', label: '', slot: 'other', line: null, folded: rest.length })
   return series
 }
 

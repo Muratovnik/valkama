@@ -90,11 +90,10 @@ describe('MCP activity', () => {
             .get('dl')
             .findAll('dd')
             .map((row) => row.text()),
-        ).toEqual(['3', '1', '1', '1', '1', '0', '1', '0 / 1'])
+          // Writes, sessions and changed tasks; then what is above zero of the marks and gaps.
+        ).toEqual(['3', '1', '1', '1', '1', '1', '0 / 1'])
         const bars = () =>
-          part
-            .findAll<HTMLElement>('[data-part="tool-writes"]')
-            .map((bar) => bar.element.style.inlineSize)
+          part.findAll<HTMLElement>('.ranked-bar').map((bar) => bar.element.style.inlineSize)
         expect(bars()).toEqual(['100%', '50%'])
         expect(part.text()).toContain(messages[locale].mcpActivity.noSession)
         expect(part.text()).toContain(messages[locale].mcpActivity.noItem)
@@ -133,16 +132,17 @@ describe('MCP activity', () => {
             .get('dl')
             .findAll('dd')
             .map((row) => row.text()),
-        ).toEqual(['3', '1', '1', '1', '0', '0', '1', '1 / 1'])
+        ).toEqual(['3', '1', '1', '1', '1'])
         expect(bars()).toEqual(['100%'])
-        expect(part.text()).toContain(messages[locale].mcpActivity.usage)
+        // Every pair measured: a column that would say so on each row does not stand.
+        expect(part.find('[data-activity-field="coverage"]').exists()).toBe(false)
         response.activity.rows[0].pairs = 2
         response.activity.rows[0].partial_sessions = 1
         response.activity.total.pairs = 2
         response.activity.total.partial_sessions = 1
         await part.setProps({ refreshes: 2 })
         await flushPromises()
-        expect(part.get('tbody tr:has(time)').text()).toContain('1 / 2')
+        expect(part.get('tbody tr:has(time) [data-activity-field="coverage"]').text()).toBe('1 / 2')
       } finally {
         part.unmount()
       }
@@ -237,22 +237,21 @@ describe('MCP activity', () => {
       const q = new URL(requestUrl(fetch.mock.calls[0][0]), 'http://localhost').searchParams
       expect(q.get('from')).toMatch(/^\d{4}-\d{2}-\d{2}$/u)
       expect(q.get('to')).toMatch(/:00\.000Z$/u)
-      expect(page.text()).toContain('Recorded tunnel reads:\u{A0}4')
+      const said = () => page.findAll('[data-note="reads"]').map((note) => note.text())
+      expect(said()).toEqual(['Tunnel reads: 4'])
       expect(page.text()).toContain(messages.en.mcpActivity.emptyDetail)
       reads = 0
       await page.setProps({ refreshes: 1 })
       await flushPromises()
-      expect(page.text()).toContain(messages.en.mcpActivity.noReads)
-      expect(page.text()).toContain('At least 2 reads')
-      expect(page.text()).toContain(messages.en.mcpActivity.readNote)
+      expect(said()).toEqual(['At least 2 reads could not be recorded.'])
       reads = 7
       await page.setProps({ projectId: 'demo' })
       await flushPromises()
-      expect(page.text()).not.toContain('Recorded tunnel reads')
+      expect(said()).toEqual([])
       reads = null
       await page.setProps({ projectId: null })
       await flushPromises()
-      expect(page.text()).not.toContain('Recorded tunnel reads')
+      expect(said()).toEqual([])
     } finally {
       page.unmount()
     }

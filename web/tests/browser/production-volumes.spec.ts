@@ -46,7 +46,7 @@ const WORDS = {
     attached: 'abcdef01 attached to MAIN-41',
   },
   ru: {
-    noGoals: 'В этом охвате нет целей',
+    noGoals: 'Целей здесь нет',
     empty: 'По этим условиям задач нет',
     refreshing: 'Обновление…',
     previous: 'Предыдущий срез',

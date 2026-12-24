@@ -138,7 +138,7 @@ export const workItemUsageMessages = {
       processedNote: 'Ввод, запись в кэш и вывод. Чтение из кэша считается отдельно.',
       ownRun: 'Основной агент',
       spending: 'Расход',
-      timeline: 'Шкала',
+      timeline: 'Хронология',
       byItem: 'Время агентов, новые токены и стоимость по задачам',
       removedItem: 'Удалённая задача',
       treeScope: 'С подзадачами, включая отменённые',
@@ -146,7 +146,7 @@ export const workItemUsageMessages = {
       treeShares: 'Доли агентов с подзадачами',
       noWork: 'Расходы по этой задаче не записаны.',
 
-      sessionTimeline: 'Шкала сессии',
+      sessionTimeline: 'Хронология сессии',
       wholeSession: 'Вся сессия',
       failedSession: 'Не удалось загрузить расходы сессии.',
       staleSession: 'Не удалось обновить расходы. Показаны предыдущие значения.',

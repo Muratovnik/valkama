@@ -323,8 +323,8 @@ const KINDS: TimedStretch[] = [
 
 /** The kinds the legend names, largest first, in each language the page speaks. */
 const KIND_NAMES = {
-  en: ['Cache write, 5 min', 'Output', 'Cache write, 1 h', 'Input'],
-  ru: ['Запись в кэш, 5 мин', 'Выход', 'Запись в кэш, 1 ч', 'Вход'],
+  en: ['Cache write for 5 min', 'Output', 'Cache write for 1 h', 'Input'],
+  ru: ['Запись в кэш на 5 мин', 'Выход', 'Запись в кэш на 1 ч', 'Вход'],
 }
 /** The view the section draws its ring in, by the name of its choice. */
 const RING_VIEW = { en: 'Ring', ru: 'Кольцо' }

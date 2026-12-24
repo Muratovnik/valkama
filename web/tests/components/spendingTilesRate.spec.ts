@@ -1,7 +1,7 @@
 /**
  * The figure per hour of agent time under the tokens and the cost. The oracle is the
  * requirement: the measure's figure over the hours of agent time it took, in the page's own
- * numbers, beside the period before's — «23,6 $/ч, было 11,4» — the cost's said to be an
+ * numbers, beside the period before's — «на час агента 23,6 $, было 11,4» — the cost's said to be an
  * estimate; no line where the period worked no time, and no «was» where there is no period
  * before or it worked no time. The totals are made up so that each rate comes out as one decimal
  * exactly: $23.6/h now, $11.4/h the week before.
@@ -90,23 +90,25 @@ function rateOf(tiles: ReturnType<typeof mountTiles>, measure: 'cost' | 'time' |
 describe('the line per hour under the tokens and the cost', () => {
   it('says the cost an hour beside the period before’s, as an estimate', () => {
     const ru = rateOf(mountTiles(NOW, WAS, 'ru'), 'cost')
-    expect(ru.text).toBe('23,6 $/ч, было 11,4')
+    expect(ru.text).toBe('на час агента 23,6 $, было 11,4')
     expect(ru.hint).toMatch(/оценка/iu)
     const en = rateOf(mountTiles(NOW, WAS, 'en'), 'cost')
-    expect(en.text).toBe('$23.6/h, was 11.4')
+    expect(en.text).toBe('$23.6 an agent hour, was 11.4')
     expect(en.hint).toMatch(/estimate/iu)
   })
 
   it('says the tokens an hour the same way, and nothing an hour of time', () => {
     const tiles = mountTiles(NOW, WAS, 'ru')
-    expect(rateOf(tiles, 'tokens').text).toBe('1,4 млн/ч, было 650 тыс.')
-    expect(rateOf(mountTiles(NOW, WAS, 'en'), 'tokens').text).toBe('1.4M/h, was 650K')
+    expect(rateOf(tiles, 'tokens').text).toBe('на час агента 1,4 млн, было 650 тыс.')
+    expect(rateOf(mountTiles(NOW, WAS, 'en'), 'tokens').text).toBe('1.4M an agent hour, was 650K')
     expect(rateOf(tiles, 'time').place).toBe(false)
   })
 
   it('has no «was» without a period before, or one that worked no time', () => {
-    expect(rateOf(mountTiles(NOW, null, 'ru'), 'cost').text).toBe('23,6 $/ч')
-    expect(rateOf(mountTiles(NOW, { seconds: 0, cost: 2 }, 'ru'), 'cost').text).toBe('23,6 $/ч')
+    expect(rateOf(mountTiles(NOW, null, 'ru'), 'cost').text).toBe('на час агента 23,6 $')
+    expect(rateOf(mountTiles(NOW, { seconds: 0, cost: 2 }, 'ru'), 'cost').text).toBe(
+      'на час агента 23,6 $',
+    )
   })
 
   it('keeps its place empty where the period worked no time', () => {

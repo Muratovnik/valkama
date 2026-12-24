@@ -47,7 +47,6 @@ import ContextSkillProfile from '@/pages/analytics/components/ContextSkillProfil
 import ContextSkillWatch from '@/pages/analytics/components/ContextSkillWatch.vue'
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import SectionScope from '@/pages/analytics/components/SectionScope.vue'
-import SpendingTableLink from '@/pages/analytics/components/SpendingTableLink.vue'
 import type { ContextRead } from '@/pages/analytics/composables/useContextRead.ts'
 import { useContextWords } from '@/pages/analytics/composables/useContextWords.ts'
 import { useAnewDimmed, usePanelPartFailed } from '@/pages/analytics/composables/useReadStanding.ts'
@@ -77,6 +76,8 @@ import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import TreeRowLead from '@/shared/ui/TreeRowLead.vue'
 import { useListKeys } from '@/shared/ui/useListKeys.ts'
+import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   /** Whether a read of another view is under way while this one stays drawn. */
@@ -150,11 +151,11 @@ const periodFigures = computed(() => {
   const total = composition.value?.total
   return total
     ? [
-        { key: 'tokens', name: t('analytics.context.tokens'), text: counted(total.tokens) },
+        { key: 'tokens', name: t('analytics.context.tokens'), text: tokens(total.tokens) },
         {
           key: 'appended',
           name: t('analytics.context.added'),
-          text: counted(total.appended),
+          text: tokens(total.appended),
           detail: t('analytics.context.addedDetail'),
         },
         { key: 'cost', name: costLabel.value, text: cost(total) },
@@ -164,7 +165,7 @@ const periodFigures = computed(() => {
 
 const totalTokens = computed(() => composition.value?.total.tokens ?? 0)
 const shareOf = (value: number) => (totalTokens.value > 0 ? value / totalTokens.value : null)
-const withPeriodShare = (value: number) => words.withShare(counted(value), shareOf(value))
+const withPeriodShare = (value: number) => words.withShare(tokens(value), shareOf(value))
 
 /* The ranked classes: each class by its tokens with its share, «Not attributed» by its figure. */
 const barsTitle = computed(() => t('analytics.context.bars'))
@@ -202,7 +203,7 @@ const barRows = computed<RankedRow[]>(() => {
 const ringRows = computed(() =>
   barRows.value.map((row) => ({
     ...row,
-    valueText: counted(row.value),
+    valueText: tokens(row.value),
   })),
 )
 const ringWords = computed<DonutWords>(() => ({
@@ -413,16 +414,20 @@ const showTable = () => table.value?.reveal()
       <template #beside>
         <SectionScope />
       </template>
-      <ContextSkillWatch
-        :read="read"
-        :anew="anew"
-      />
-      <ContextSkillProfile
-        :key="selectedProject"
-        :project="selectedProject"
-        :read="read"
-        :anew="anew"
-      />
+      <template
+        v-if="composition"
+        #actions="{ size }"
+      >
+        <VButton
+          variant="ghost"
+          :size="size"
+          @click="showTable"
+          ><VIcon
+            name="table"
+            :size="16"
+          />{{ t('analytics.panel.table.toTable') }}</VButton
+        >
+      </template>
       <PlatformStatePanel
         outline="report"
         :state="state"
@@ -452,12 +457,6 @@ const showTable = () => table.value?.reveal()
             level="group"
             as="div"
           >
-            <SpendingTableLink
-              class="context-to-table"
-              @press="showTable"
-            >
-              {{ t('analytics.panel.table.toTable') }}
-            </SpendingTableLink>
             <ChartSection
               class="context-bars"
               :title="barsTitle"
@@ -702,6 +701,17 @@ const showTable = () => table.value?.reveal()
           </SectionTable>
         </template>
       </PlatformStatePanel>
+      <!-- Asked for by name, so they stand under what the section shows at once. -->
+      <ContextSkillWatch
+        :read="read"
+        :anew="anew"
+      />
+      <ContextSkillProfile
+        :key="selectedProject"
+        :project="selectedProject"
+        :read="read"
+        :anew="anew"
+      />
     </PanelLevel>
   </div>
 </template>
@@ -766,11 +776,6 @@ const showTable = () => table.value?.reveal()
 .context-wide {
   padding-inline: var(--space-2);
   margin-inline: calc(-1 * var(--space-2));
-}
-
-.context-to-table {
-  justify-self: start;
-  margin-inline-start: calc(-1 * var(--space-2));
 }
 
 .context-table {

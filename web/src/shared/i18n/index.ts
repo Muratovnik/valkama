@@ -81,6 +81,8 @@ const DATES = {
 const NUMBERS = {
   /** A large count shortened: «1.2K», «1,2 тыс.». */
   compact: { notation: 'compact', maximumFractionDigits: 1 },
+  /** A rate beside another one: three figures, whatever its size. */
+  rough: { notation: 'compact', maximumSignificantDigits: 3 },
   /** A count to a tenth at most: «2.5». */
   tenths: { maximumFractionDigits: 1 },
   /** A share in whole percents: «42%». */

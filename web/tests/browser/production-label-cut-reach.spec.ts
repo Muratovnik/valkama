@@ -29,6 +29,7 @@ import type { InputRequestField } from '@/shared/api/inputRequestModel.ts'
 
 import { record } from './analyticsPage.ts'
 import { focusedNode } from './focusedNode.ts'
+import { motionsEnded } from './frames.ts'
 import { boxOf, wholeText } from './hintFramesPage.ts'
 import { asked } from './questionBackend.ts'
 import { openQuestion } from './questionPage.ts'
@@ -94,11 +95,7 @@ async function openProjects(page: Page, lang: 'en' | 'ru', width: number, height
   await check(rows).toHaveCount(LONG_SPACE_NAMES.length)
   await page.evaluate(() => document.fonts.ready)
   // Measured once the window has come in, not on its way.
-  await page.waitForFunction(
-    () => document.getAnimations().every(({ playState }) => playState !== 'running'),
-    undefined,
-    { timeout: 10_000 },
-  )
+  await motionsEnded(dialog)
   const row = (name: string) =>
     rows.filter({ has: page.locator('[data-part="name"]', { hasText: name }) })
   const rootOf = (name: string) =>

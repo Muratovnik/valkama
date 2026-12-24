@@ -159,9 +159,9 @@ def resolve(conn: sqlite3.Connection, request: TimelineQuery) -> Scope:
         )
         if whole_space is None or not identities <= whole_space.items:
             raise UsageQueryError("the space does not hold a requested work item")
-    if request.scope == "goal":
-        if rows[0]["kind"] != "container":
-            raise UsageQueryError("goal must name a goal or stage")
+    if request.scope == "goal" and rows[0]["kind"] != "container":
+        raise UsageQueryError("goal must name a goal or stage")
+    if any(row["kind"] == "container" for row in rows):
         identities = frozenset(item_tree.work_tree(conn, identities).nodes)
     return Scope(
         identities if visible is None else identities & visible, visible, projects, registry, roots

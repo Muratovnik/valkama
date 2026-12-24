@@ -243,16 +243,17 @@ const filterDimensions = computed<UsageDimension[]>(() =>
   USAGE_DIMENSIONS.filter((dimension) => !(props.projectId && dimension === 'project')),
 )
 
-/** The page's sections, the name of the one on show and the rail's tiles (`usePageSections`). */
-const { sections, sectionName, tiles } = usePageSections({
+/** The page's sections and the name of the one on show (`usePageSections`). */
+const { sections, sectionName } = usePageSections({
   dimensions: () => USAGE_DIMENSIONS,
   shown: () => view.value.by,
-  tiles: () => ({
-    ...usageTiles.value,
-    ...quota.tiles.value,
-    [CONTEXT_SECTION]: contextTile.value,
-  }),
 })
+/** The rail's tiles that hold figures; a section read only while on show stands by its name. */
+const tiles = computed(() => ({
+  ...usageTiles.value,
+  ...quota.tiles.value,
+  [CONTEXT_SECTION]: contextTile.value,
+}))
 
 const overview = computed(() => view.value.by === OVERVIEW)
 

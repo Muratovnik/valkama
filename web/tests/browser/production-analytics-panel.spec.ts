@@ -378,8 +378,8 @@ test('with the measure tokens the table and its file split the tokens by kind', 
   expect(headings.slice(-6)).toEqual([
     'Input',
     'Cache read',
-    'Cache write, 5 min',
-    'Cache write, 1 h',
+    'Cache write for 5 min',
+    'Cache write for 1 h',
     'Output',
     'Of it reasoning',
   ])
@@ -449,7 +449,7 @@ test('the tokens by kind are a panel whose counted kinds add up to the Â«TokensÂ
   expect(rows).toEqual([
     ['Input', compact(input)],
     ['Output', compact(output)],
-    ['Cache write, 5 min', compact(cacheWrite)],
+    ['Cache write for 5 min', compact(cacheWrite)],
     ['Total', compact(input + output + cacheWrite)],
     ['Cache read', compact(cacheRead)],
     ['Reasoning', compact(reasoning)],
@@ -470,7 +470,7 @@ test('the tokens by kind are a panel whose counted kinds add up to the Â«TokensÂ
   const ring = panel.locator('.kinds-bars .donut-chart')
   await expect(
     ring.locator('[data-hint-list="legend"] [data-series] [data-part="name"]'),
-  ).toHaveText(['Input', 'Output', 'Cache write, 5 min'])
+  ).toHaveText(['Input', 'Output', 'Cache write for 5 min'])
   await expect(ring.locator('.donut-sector')).toHaveCount(3)
   await expect(ring.locator('.donut-note-name')).toHaveText(['Cache read', 'Reasoning'])
   // A small chart of each counted kind on one scale, the cache reads apart by their figure.

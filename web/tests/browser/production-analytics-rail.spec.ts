@@ -18,6 +18,7 @@ import { pageAt, record, serve } from './analyticsPage.ts'
 import { centre, shot } from './boardPage.ts'
 import { hint } from './hintFramesPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
+import { choosePeriodListed, pressPeriod } from './periodList.ts'
 import { test } from './test.ts'
 
 /**
@@ -69,7 +70,11 @@ const settled = async (page: Page) => {
   await expect(page.locator('.analytics-rail [aria-busy="true"]')).toHaveCount(0)
 }
 
-for (const width of [1440, 1024, 390])
+for (const [width, choosePeriod] of [
+  [1440, pressPeriod],
+  [1024, pressPeriod],
+  [390, choosePeriodListed],
+] as const)
   test(`at ${width}px a tile keeps its size and place as its figures are read, arrive, change and are pointed at`, async ({
     page,
   }, info) => {
@@ -89,7 +94,7 @@ for (const width of [1440, 1024, 390])
     expect(words.filter((lead) => lead === '')).toEqual([])
 
     // A new period: the tiles say other figures in the same boxes.
-    await page.getByRole('radio', { name: 'Past 4 weeks' }).click()
+    await choosePeriod(page, 'Past 4 weeks')
     await settled(page)
     expect(await tiles(page), 'a new period').toEqual(reading)
 
@@ -249,7 +254,7 @@ for (const [width, height] of [
     await expect(tile.locator('.analytics-rail-count')).toHaveText('3 kinds')
     await expect(tile.locator('[role="img"]')).toHaveAttribute(
       'aria-label',
-      'Shares of Newly processed tokens: Input 50%, Output 30%, Cache write, 5 min 20%',
+      'Shares of Newly processed tokens: Input 50%, Output 30%, Cache write for 5 min 20%',
     )
 
     const fit = await page.evaluate(() => {

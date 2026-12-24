@@ -3,6 +3,7 @@ import { expect } from '@playwright/test'
 
 import { openPanel, openReport, pageAt, record, serve, WORLD } from './analyticsPage.ts'
 import { NOW, serveLive, settled, watchPage } from './liveDouble.ts'
+import { choosePeriodListed } from './periodList.ts'
 import { HOUR_OF_WORK } from './served/analyticsLive.ts'
 import { serveCardTimelines } from './served/analyticsWaits.ts'
 import { test } from './test.ts'
@@ -66,7 +67,7 @@ test('custom dates at 390px leave the report reachable by keyboard', async ({ pa
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
   await serve(page, WORLD)
   const analytics = await openPanel(page, pageAt({ open: 'section' }))
-  await analytics.getByRole('radio', { name: 'Свой' }).click()
+  await choosePeriodListed(page, 'Свой')
   const dates = analytics.locator('input[type="date"]')
   await expect(dates).toHaveCount(2)
   await dates.first().fill('2026-11-09')
@@ -97,43 +98,34 @@ test('custom dates at 390px leave the report reachable by keyboard', async ({ pa
   await expect(dates.last()).toBeVisible()
 })
 
-test('a set of 100 references survives reload and Back, with an actionable refusal for 101', async ({
+test('a hundred tasks of a link stand by name, one is taken away at once, and Back returns it', async ({
   page,
 }) => {
   await serve(page)
   const reads = await serveCardTimelines(page)
+  const references = Array.from({ length: 100 }, (_, index) => `MAIN-${index + 100}`)
   const analytics = await openPanel(
     page,
-    pageAt({ by: 'timeline', open: 'section', period: 'today' }),
+    pageAt({
+      by: 'timeline',
+      open: 'section',
+      period: 'today',
+      timeline: JSON.stringify({ scope: 'items', references }),
+    }),
   )
-  await expect(
-    analytics.getByText(
-      /period, space and project, including for sessions.*Spending filters do not apply/u,
-    ),
-  ).toBeVisible()
-  await analytics.getByRole('combobox', { name: 'Scope', exact: true }).click()
-  await page.getByRole('option', { name: 'Cards', exact: true }).click()
-  const input = analytics.getByRole('textbox', { name: 'Card references' })
-  const show = analytics.getByRole('button', { name: 'Show timeline' })
-  const references = Array.from({ length: 100 }, (_, index) => `MAIN-${index + 100}`)
-  await input.fill([...references, 'MAIN-200'].join(', '))
-  await expect(input).toHaveAccessibleDescription('Keep at most 100 different card references.')
-  await expect(show).toBeDisabled()
-  expect(reads).toHaveLength(0)
-  const first = references.slice(0, 25)
-  await input.fill(first.join(', '))
-  await input.press('Enter')
-  await expect.poll(() => reads.at(-1)).toBe(first.join(','))
-  await input.fill(references.join(', '))
-  await show.click()
+  const names = analytics.getByRole('button', { name: /^Remove “MAIN-\d+”$/u })
+  await expect(names).toHaveCount(100)
   await expect.poll(() => reads.at(-1)).toBe(references.join(','))
+  await names.first().click()
+  await expect(names).toHaveCount(99)
+  await expect.poll(() => reads.at(-1)).toBe(references.slice(1).join(','))
   await page.goBack()
-  await expect(input).toHaveValue(first.join(', '))
+  await expect(names).toHaveCount(100)
   await page.goForward()
-  await expect(input).toHaveValue(references.join(', '))
+  await expect(names).toHaveCount(99)
   const count = reads.length
   await page.reload()
-  await expect(input).toHaveValue(references.join(', '))
+  await expect(names).toHaveCount(99)
   await expect.poll(() => reads.length).toBeGreaterThan(count)
-  expect(reads.at(-1)).toBe(references.join(','))
+  expect(reads.at(-1)).toBe(references.slice(1).join(','))
 })

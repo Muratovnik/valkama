@@ -497,17 +497,22 @@ export function useSpendingWords(rows?: ExecutionRows) {
     })
 
   /**
-   * A figure per hour of agent time beside the period before's, in the page's compact numbers
-   * with the unit said once: «$17.9/h, was 8.1», «1.2M/h, was 800K»; no «was» where the period
-   * before has none. `detail` says what the line is of, the cost's as the estimate it is.
+   * A figure per hour of agent time beside the period before's, in three figures: «$17.9 an agent
+   * hour, was 8.1». It names whose hour it is, since the change over it is of the whole period and
+   * the two may go opposite ways; no «was» where the period before has none. `short` is the figure
+   * alone, «$17.9/h», where `detail`, which says what it is of, stands before it.
    */
   function perHour(name: 'cost' | 'tokens', rate: PerHour) {
-    const now = compact(rate.now)
+    const now = i18n.n(rate.now, 'rough')
     const line =
       rate.was === null
-        ? t(`analytics.figures.perHour.${name}`, { now })
-        : t(`analytics.figures.perHour.${name}Was`, { now, was: compact(rate.was) })
-    return { line, detail: t(`analytics.figures.perHour.${name}Detail`) }
+        ? t(`analytics.figures.perHour.${name}Tile`, { now })
+        : t(`analytics.figures.perHour.${name}Was`, { now, was: i18n.n(rate.was, 'rough') })
+    return {
+      line,
+      short: t(`analytics.figures.perHour.${name}`, { now: compact(rate.now) }),
+      detail: t(`analytics.figures.perHour.${name}Detail`),
+    }
   }
 
   /** A step's figure in the measure's units, or the words for a step with none. */

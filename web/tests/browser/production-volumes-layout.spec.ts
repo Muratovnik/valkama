@@ -205,20 +205,6 @@ for (const lang of ['en', 'ru'] as const)
         const spreads = rows.map((tops) => Math.max(...tops) - Math.min(...tops))
         for (const spread of spreads) expect.soft(spread).toBeLessThanOrEqual(0.5)
 
-        // On a phone and wider: every period whole in its row, nothing scrolled sideways.
-        const strip = page.getByRole('radiogroup', { name: words.period })
-        const periods = await strip.evaluate((group) => {
-          const row = group.getBoundingClientRect()
-          const options = [...group.querySelectorAll('[role="radio"]')].map((one) => {
-            const box = one.getBoundingClientRect()
-            return Math.max(row.left - box.left, box.right - row.right, 0)
-          })
-          return { options, sideways: group.scrollWidth - group.clientWidth }
-        })
-        expect(periods.options).toHaveLength(4)
-        for (const past of periods.options) expect.soft(past).toBeLessThanOrEqual(0.5)
-        expect.soft(periods.sideways).toBeLessThanOrEqual(0)
-
         // No room held for days nobody chose over the line on the numbers, nor under it.
         const bands = await bandsAroundVerdict(page)
         for (const band of bands) expect.soft(band).toBeLessThanOrEqual(BAND + 0.5)
@@ -314,7 +300,6 @@ for (const lang of ['en', 'ru'] as const)
 
         await record(info, `volumes layout ${lang} ${width}`, {
           spreads,
-          periods,
           bands,
           attachPast,
           goal,

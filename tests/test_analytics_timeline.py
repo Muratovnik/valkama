@@ -321,15 +321,18 @@ class ScopeReadsTests(UsageStore):
         goal, _ = self.item("Goal", kind="goal")
         first, one = self.item("First", parent=goal)
         second, two = self.item("Second", parent=goal)
-        _, outside = self.item("Outside")
+        alone, outside = self.item("Outside")
         for start, end, item in [(0, 3, one), (3, 5, two), (5, 10, outside)]:
             self.segment("session", start, end, item=item)
         for scope, reference, seconds in [
             ("session", "session", 10),
             ("items", f"{first},{second},{first}", 5),
             ("goal", goal, 5),
+            # A goal among tasks counts with everything under it, and a task of its own beside it.
+            ("items", f"{goal},{first}", 5),
+            ("items", f"{goal},{alone}", 10),
         ]:
-            with self.subTest(scope=scope):
+            with self.subTest(scope=scope, reference=reference):
                 params = {
                     "scope": [scope],
                     "id": [reference],

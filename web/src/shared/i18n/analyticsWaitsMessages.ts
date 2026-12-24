@@ -1,8 +1,6 @@
 export const analyticsWaitsMessages = {
   en: {
     section: 'Waits',
-    all: 'Entire period',
-    apply: 'Show waits',
     group: 'Group by',
     groups: {
       work: 'Task and session',
@@ -16,12 +14,12 @@ export const analyticsWaitsMessages = {
       ended:
         'A wait is in the report once it has ended. What waits for you now stands in the queue on the left.',
       person:
-        'An answer is waited for by a question, a permission or a notice in the middle of a turn; a message, by a session whose turn ended.',
+        '“On a question”: the session stood in the middle of its turn on a question, a permission or a notice. “After its turn”: it had finished and waited for your message.',
     },
     byWork: {
       work: 'Task and session',
-      answer: 'Waited for an answer',
-      message: 'Waited for a message',
+      answer: 'On a question',
+      message: 'After its turn',
       other: 'Other waits',
       longest: 'Longest wait for you',
       ranking: 'Which sessions waited longest for your answer',
@@ -44,15 +42,13 @@ export const analyticsWaitsMessages = {
     p90: '90th percentile',
     longest: 'Longest',
     seconds: '{value} s',
-    durationUnits: { label: 'Duration format', compact: 'Compact', seconds: 'Seconds' },
+    earlier: 'began before the period',
     empty: 'No waits in this period',
     failed: 'Could not load waits',
     moment: 'Selected moment: {time}',
   },
   ru: {
     section: 'Ожидания',
-    all: 'Весь период',
-    apply: 'Показать ожидания',
     group: 'Группировать по',
     groups: {
       work: 'Задача и сессия',
@@ -66,18 +62,18 @@ export const analyticsWaitsMessages = {
       ended:
         'Ожидание попадает в отчёт, когда закончилось. Что ждёт вас сейчас, видно в очереди слева.',
       person:
-        'Ответа ждут вопрос, запрос разрешения или уведомление посреди хода; сообщения — сессия, которая закончила ход.',
+        '«На вопросе» — сессия стояла посреди хода из-за вопроса, разрешения или уведомления; «После хода» — закончила ход и ждала вашего сообщения.',
     },
     byWork: {
       work: 'Задача и сессия',
-      answer: 'Ждала ответа',
-      message: 'Ждала сообщения',
+      answer: 'На вопросе',
+      message: 'После хода',
       other: 'Другие ожидания',
       longest: 'Дольше всего ждала вас',
       ranking: 'Какие сессии дольше ждали вашего ответа',
       all: 'Показать все {count}',
     },
-    coverage: 'Измерено прогонов в охвате: {current} из {total}, до фильтрации времени и вызовов.',
+    coverage: 'Измерено прогонов: {current} из {total}. Отбор по времени и вызовам здесь не учтён.',
     states: 'Время по состояниям',
     ranking: 'Ранжирование ожиданий',
     name: 'Группа',
@@ -85,8 +81,8 @@ export const analyticsWaitsMessages = {
     background: 'Фоновое время',
     ran: 'Время выполнения',
     measured: 'Измерено {measured} из {total}',
-    noRuns: 'В выбранном охвате нет прогонов',
-    unmeasured: 'В выбранном охвате нет измеренных прогонов',
+    noRuns: 'За этот период прогонов нет',
+    unmeasured: 'За этот период измеренных прогонов нет',
     emptyGroup: 'В этой группировке нет ожиданий',
     emptyIncomplete: 'В измеренных прогонах нет ожиданий для этой группировки',
     count: 'Ожиданий',
@@ -94,7 +90,7 @@ export const analyticsWaitsMessages = {
     p90: '90-й процентиль',
     longest: 'Самое долгое',
     seconds: '{value} с',
-    durationUnits: { label: 'Формат длительности', compact: 'Кратко', seconds: 'Секунды' },
+    earlier: 'началось до периода',
     empty: 'В этом периоде нет ожиданий',
     failed: 'Не удалось загрузить ожидания',
     moment: 'Выбранный момент: {time}',

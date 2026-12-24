@@ -7,6 +7,7 @@ import { useElementSize } from '@vueuse/core'
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import SectionScope from '@/pages/analytics/components/SectionScope.vue'
 import TimelineScopeSelect from '@/pages/analytics/components/TimelineScopeSelect.vue'
+import { useTimelineScope } from '@/pages/analytics/composables/useTimelineScope.ts'
 import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
 import type { AnalyticsView, TimelineSelection } from '@/shared/api/analyticsAddress.ts'
@@ -42,6 +43,15 @@ const sessionName = ({ client, session_id: id }: { client: string; session_id: s
     ? t('session.plain')
     : t('analytics.timeline.sessionTrack', { client, id: id.slice(0, 8) }))
 const heading = computed(() => t('analytics.timeline.section'))
+const chooser = useTimelineScope({
+  allowAll: false,
+  refreshes: () => props.refreshes,
+  scope: () => ({ projectId: props.projectId ?? null, space: props.space ?? null }),
+  select: (selection) => emit('selection', selection),
+  stateBytes: () => props.stateBytes,
+  view: () => props.view,
+})
+const { shown, vacant, waiting: naming } = chooser
 const frame = ref<HTMLElement | null>(null)
 const { width } = useElementSize(frame)
 const resolution = computed(() => Math.min(4096, Math.ceil(width.value / 128) * 128))
@@ -58,7 +68,7 @@ const data = shallowRef<TimelineRead | null>(null)
 const now = ref(Date.now())
 const identity = computed(() =>
   JSON.stringify([
-    props.view.timeline,
+    shown.value,
     props.view.period,
     props.view.from,
     props.view.to,
@@ -69,7 +79,7 @@ const identity = computed(() =>
 watch(
   [identity, resolution, () => props.refreshes, reload],
   async ([key], previous, cleanup) => {
-    const selection = props.view.timeline
+    const selection = shown.value
     if (key !== previous?.[0]) data.value = null
     failure.value = null
     noPeriod.value = false
@@ -127,7 +137,7 @@ const tracks = computed<TimelineTrack[]>(() => {
     parentId: track.parent_id,
     selected: Boolean(
       focus.value &&
-      track.session_id === props.view.timeline?.references[0] &&
+      track.session_id === shown.value?.references[0] &&
       track.agent_id === focus.value.agentId,
     ),
     segments: track.segments.map((one) => ({
@@ -246,6 +256,13 @@ const coverage = computed(() =>
     extra.value ? t('analytics.timeline.extraTracks', { count: extra.value }, extra.value) : '',
   ].filter(Boolean),
 )
+const about = computed(() => [
+  t('analytics.timeline.gestures'),
+  t('analytics.timeline.filters'),
+  ...coverage.value,
+])
+/** The tracks hold their place from the first moment: while the names are read, then the time. */
+const firstRead = computed(() => !data.value && (reading.value || naming.value))
 const open = (reference: string) =>
   resolveReference({ kind: 'work-item', value: reference })?.open()
 </script>
@@ -254,7 +271,7 @@ const open = (reference: string) =>
   <PanelLevel
     level="section"
     :title="heading"
-    :about="[t('analytics.timeline.gestures'), ...coverage]"
+    :about="about"
   >
     <template #beside>
       <SectionScope />
@@ -268,15 +285,10 @@ const open = (reference: string) =>
       ref="frame"
       class="timeline-panel"
     >
-      <TimelineScopeSelect
-        :view="view"
-        :state-bytes="stateBytes"
-        @selection="(selection) => emit('selection', selection)"
-      />
-      <p class="timeline-coverage">{{ t('analytics.timeline.filters') }}</p>
+      <TimelineScopeSelect :scope="chooser" />
       <DataEmptyState
-        v-if="!view.timeline"
-        :title="t('analytics.timeline.choose')"
+        v-if="vacant"
+        :title="vacant"
         compact
       />
       <DataEmptyState
@@ -304,7 +316,7 @@ const open = (reference: string) =>
         >
       </div>
       <TimelineTracks
-        v-if="data || reading"
+        v-if="data || firstRead"
         :key="identity"
         :label="t('analytics.timeline.label')"
         :scope="scope"
@@ -314,7 +326,7 @@ const open = (reference: string) =>
         :idle="data?.idle_folds"
         :counted="counted"
         :awaiting="awaiting"
-        :loading="reading && !data"
+        :loading="firstRead"
         :moment="chosenMoment"
         @open="open"
       />

@@ -376,8 +376,9 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
       <span class="scope-whole one-line">{{ scopeDescription }}</span>
       <span class="scope-short one-line">{{ shortScope }}</span>
       <VIcon
+        class="scope-chevron"
         name="chevron-down"
-        :size="14"
+        :size="18"
       />
     </VButton>
     <DialogFrame
@@ -477,10 +478,17 @@ defineExpose({ chooseSpace: () => spaceChoice.value?.show() })
   }
 }
 
-/* The bar the button stands in says which of the two it has room for. */
+/* The bar the button stands in says which of the two it has room for. Beside a period's list on
+   a phone it is drawn as that list's trigger is: the same chevron, gap and insets. */
 .scope-said {
   flex-shrink: 1;
+  gap: var(--space-2);
   max-inline-size: 100%;
+  padding-inline: var(--space-compact-button-inset) var(--space-2);
+}
+
+.scope-chevron {
+  color: var(--color-text-muted);
 }
 
 .scope-whole {

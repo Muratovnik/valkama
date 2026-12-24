@@ -245,6 +245,7 @@ const tables = computed(() =>
   }),
 )
 
+/** The longest bar of every wait type, which the bars of the one on show are drawn against. */
 const distributionMax = computed(() => {
   let max = 0
   for (const tables of reportTables.value.values())
@@ -252,11 +253,6 @@ const distributionMax = computed(() => {
       for (const line of table.lines) max = Math.max(max, line.figures.requests)
   return max
 })
-const distributionHeading = computed(() =>
-  shown.value === 'chart'
-    ? t('analytics.pauses.distributionScale', { max: count(distributionMax.value) })
-    : t('analytics.pauses.distributionHeading'),
-)
 </script>
 
 <template>
@@ -319,7 +315,9 @@ const distributionHeading = computed(() =>
           :data-shown="shown"
         >
           <div class="pauses-display">
-            <span class="pauses-chart-caption">{{ distributionHeading }}</span>
+            <span class="pauses-chart-caption">{{
+              t('analytics.pauses.distributionHeading')
+            }}</span>
             <SegmentedControl
               v-model="shown"
               size="compact"

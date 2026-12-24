@@ -102,8 +102,11 @@ const windows = computed(() => {
     : t('analytics.days.current', { current })
 })
 const caveats = useSectionCaveats()
-/** Which projects the figures are of, then the caveats of them, as its heading's «ⓘ» says. */
-const about = computed(() => [props.scope, ...caveats.spending(props.usage)])
+/**
+ * The exact bounds of the two periods, which projects the figures are of, then the caveats of
+ * them, as its heading's «ⓘ» says: the bar names the period and each tile the one before it.
+ */
+const about = computed(() => [windows.value, props.scope, ...caveats.spending(props.usage)])
 
 const cards = computed<OverviewCard[]>(() =>
   OVERVIEW_CARDS.filter((card) => !(props.projectScoped && card === 'project')),
@@ -216,7 +219,6 @@ useResizeObserver(() => scrollBox(panel.value), giveUpAir)
       fill
     >
       <template #beside>
-        <span>{{ windows }}</span>
         <SectionScope />
       </template>
       <SpendingTiles
