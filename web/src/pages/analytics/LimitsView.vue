@@ -150,7 +150,7 @@ useEventListener(window, 'storage', ({ key, newValue }) => {
         <ScreenLink
           v-if="!mini"
           :href="analyticsHref"
-          >{{ t('modules.analytics') }}</ScreenLink
+          >{{ t('platform.modules.analytics') }}</ScreenLink
         >
       </header>
       <p
