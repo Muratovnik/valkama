@@ -571,6 +571,9 @@ substring, so with `open: true` it finds the open items naming a path. `space`,
 - When every word of a query of several words finds fewer than three items, the
   answer's `any_word` adds up to five items whose title or description holds any of
   its words, best first. It is a looser pick to read, not a match.
+- `try_label` names a label that is a word of your query and stands on most of the
+  rows: `list_work_items` with that `label` gives the whole topic, its `open_items`
+  open ones among it. `get_planning_space` lists a space's most used `labels`.
 - `similar: true` reads the query as the title of an item you are about to file and
   answers the items reading like it, any word, best first: the pick
   `create_work_item` names as `similar` only after the write, here with closed items
