@@ -607,6 +607,19 @@ class HistoryTest(unittest.TestCase):
         chosen = affected.select([spec], self.graph, self.sources)
         self.assertEqual({"tests.test_record_chain_checkout"}, set(chosen))
 
+    def test_a_hook_handler_reaches_its_own_tests_and_not_every_reader_of_the_status_line(
+        self,
+    ) -> None:
+        # The status line once took a helper from the hook command, which loads each handler
+        # in its own branch, so every importer of the status line read as importing them all.
+        chosen = affected.select(["server/hooks/codex_wake.py"], self.graph, self.sources)
+        self.assertIn("tests.test_hooks_codex", chosen)
+        status = self.graph.find_downstream_modules("server.hooks.statusline")
+        self.assertNotIn(
+            "server.hooks.statusline", self.graph.find_downstream_modules("server.hooks.entry")
+        )
+        self.assertLess(2 * len(chosen), len([name for name in status if "test_" in name]))
+
     def test_a_new_judged_case_reaches_the_judge_test_that_a_helper_reads_it_for(self) -> None:
         # `agent_probes.load_cases(JUDGED, None)` reads the directory inside the
         # helper, where the guard cannot see it, so the judge test declares it by hand.
