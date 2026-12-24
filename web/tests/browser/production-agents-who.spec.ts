@@ -203,11 +203,13 @@ function figureEdges(section: Element) {
 }
 
 for (const language of ['en', 'ru'] as const)
-  for (const { width, columns } of [
-    { width: 1280, columns: true },
-    { width: 620, columns: true },
-    { width: 390, columns: false },
-  ])
+  // Three columns where there is room, the last of them ending on the summary's own edge, and one
+  // line of figures from the same start where there is none.
+  for (const { width, side, keys, last } of [
+    { width: 1280, side: 'right', keys: ['time', 'tokens', 'cost'], last: ['cost'] },
+    { width: 620, side: 'right', keys: ['time', 'tokens', 'cost'], last: ['cost'] },
+    { width: 390, side: 'left', keys: ['time'], last: [] },
+  ] as const)
     test(`at ${width}px the organizations' figures share the roles' columns and a failed refresh stays by the summary (${language})`, async ({
       page,
     }) => {
@@ -224,14 +226,11 @@ for (const language of ['en', 'ru'] as const)
       const { right, roles, accounts } = await section.evaluate(figureEdges)
       expect(roles).toHaveLength(3)
       expect(accounts).toHaveLength(3)
-      const side = columns ? 'right' : 'left'
-      const keys = columns ? ['time', 'tokens', 'cost'] : ['time']
       for (const row of accounts)
         for (const key of keys)
           expect(Math.abs(row[key][side] - roles[0][key][side]), key).toBeLessThanOrEqual(0.5)
-      // In columns the last of them ends on the summary's own edge.
-      const last = columns ? accounts.map((row) => row.cost.right) : [right]
-      for (const end of last) expect(Math.abs(end - right)).toBeLessThanOrEqual(0.5)
+      for (const row of accounts)
+        for (const key of last) expect(Math.abs(row[key].right - right)).toBeLessThanOrEqual(0.5)
 
       await page.unroute('**/api/planning/work-item/usage?*')
       await page.route('**/api/planning/work-item/usage?*', (route) =>

@@ -75,12 +75,19 @@ const boundWhole = (session: SessionUsage): SessionUsage => ({
   by_item: session.by_item.filter((line) => line.work_item_id !== null),
 })
 
+const asRead = (session: SessionUsage): SessionUsage => session
+
 /** What the read answers of the session: each of its rows is there whether it holds any or none. */
 const SESSIONS = [
-  { name: 'with background', left: LEFT_OUT, loose: true, widths: null },
-  { name: 'without background', left: { ...LEFT_OUT, background: 0 }, loose: true, widths: null },
+  { name: 'with background', left: LEFT_OUT, read: asRead, widths: null },
+  { name: 'without background', left: { ...LEFT_OUT, background: 0 }, read: asRead, widths: null },
   // The row says «none» in the place of its figures: one narrow form and one wide are enough.
-  { name: 'without work on no item', left: LEFT_OUT, loose: false, widths: new Set([390, 1280]) },
+  {
+    name: 'without work on no item',
+    left: LEFT_OUT,
+    read: boundWhole,
+    widths: new Set([390, 1280]),
+  },
 ]
 
 function animations(progress: Locator) {
@@ -149,7 +156,7 @@ for (const locale of ['en', 'ru'] as const) {
   }
 
   for (const width of [320, 390, 559, 560, 620, 760, 1024, 1280]) {
-    for (const { name, left, loose } of SESSIONS.filter(
+    for (const { name, left, read } of SESSIONS.filter(
       ({ widths }) => !widths || widths.has(width),
     )) {
       test(`at ${width}px the agents do not move when the session’s read answers, ${name} (${locale})`, async ({
@@ -159,7 +166,7 @@ for (const locale of ['en', 'ru'] as const) {
         await page.addInitScript((lang) => localStorage.setItem('valkama-locale', lang), locale)
         await page.emulateMedia({ reducedMotion: 'no-preference' })
         const { item, session: whole } = usageWithExcluded(left)
-        const session = loose ? whole : boundWhole(whole)
+        const session = read(whole)
         await serve(page, item, session)
         const held = deferred<void>()
         await page.route('**/api/planning/session/usage?*', async (route) => {
@@ -190,7 +197,7 @@ for (const locale of ['en', 'ru'] as const) {
           held.resolve()
         }
         await expect(usage.locator('.session-usage-row')).toHaveCount(3)
-        await expect(usage.locator('[data-fact="loose"]')).toHaveCount(loose ? 0 : 1)
+        await expect(usage.locator('[data-fact="loose"]')).toHaveCount(read === boundWhole ? 1 : 0)
         await expect(progress).toHaveCount(0)
         await expect(usage).not.toHaveAttribute('aria-busy', 'true')
         expect(await narrowUsageRows(section)).toEqual([])
