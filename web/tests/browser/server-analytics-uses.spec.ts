@@ -1,13 +1,16 @@
 import { expect } from '@playwright/test'
 import type { APIRequestContext } from '@playwright/test'
 
+import { asPersonsBrowser } from './personBrowser.ts'
 import { valkama } from './serverCommand.ts'
 import { test } from './test.ts'
 
 /**
  * Opening the Analytics page counts one opening, through the real server rather than
  * mocked routes, and the count is read back through `GET /api/analytics/uses`
- * (connection contract, "How often each analytics surface is opened").
+ * (connection contract, "How often each analytics surface is opened"). The browser this spec
+ * drives says so (`navigator.webdriver`), and its opening is not counted until the page is made
+ * to answer as a person's browser does.
  *
  * Runs only with VALKAMA_BROWSER_STORE naming a store for the server. Several runs may
  * share one store, so the test compares the count with the one it read before.
@@ -36,7 +39,7 @@ async function pageOpenings(request: APIRequestContext) {
   return answer.uses.total.page_open
 }
 
-test('opening the Analytics page counts one opening, read back from the counts', async ({
+test('the Analytics page counts an opening by a person, not by a driven browser', async ({
   page,
   request,
 }) => {
@@ -44,7 +47,14 @@ test('opening the Analytics page counts one opening, read back from the counts',
   valkama('projects', 'upgrade')
   const before = await pageOpenings(request)
 
+  // The driven browser first: the count waited for below is one above, so a report of this
+  // opening, sent before that one, would show as two.
   await page.goto('/modules/analytics/global')
+  await expect(page.locator('.analytics-page')).toBeVisible()
+  expect(await page.evaluate(() => navigator.webdriver)).toBe(true)
+  await page.waitForLoadState('networkidle')
+  await asPersonsBrowser(page)
+  await page.reload()
   await expect(page.locator('.analytics-page')).toBeVisible()
   await expect.poll(() => pageOpenings(request), { timeout: 10_000 }).toBe(before + 1)
 })

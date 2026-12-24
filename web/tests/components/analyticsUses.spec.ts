@@ -6,7 +6,7 @@
 import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AppModuleStage from '@/app/components/AppModuleStage.vue'
 
@@ -68,7 +68,15 @@ function unhandled() {
   return seen
 }
 
+/** Whether the browser says it is driven, which this test environment's does by default. */
+function driven(value: boolean) {
+  Object.defineProperty(navigator, 'webdriver', { configurable: true, get: () => value })
+}
+
+beforeEach(() => driven(false))
+
 afterEach(() => {
+  Reflect.deleteProperty(navigator, 'webdriver')
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   vi.useRealTimers()
@@ -143,6 +151,20 @@ describe('an opening of the Analytics page', () => {
     await page.setProps({ routeState: { by: 'context_composition' } })
     await flushPromises()
     expect(kinds()).toEqual(['page_open', 'context_open', 'context_open'])
+  })
+})
+
+describe('an automated browser', () => {
+  it.each([
+    [true, []],
+    [false, ['page_open', 'context_open']],
+  ])('with `navigator.webdriver` %s counts %j', async (value, counted) => {
+    driven(value)
+    const reports = serve()
+    const page = mount(AnalyticsView, { global: { plugins: [i18n()] } })
+    await page.setProps({ routeState: { by: 'context_composition' } })
+    await flushPromises()
+    expect(reports.map((report) => (report as { kind: string }).kind)).toEqual(counted)
   })
 })
 

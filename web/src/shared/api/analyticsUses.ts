@@ -5,6 +5,9 @@
  * their way: it returns at once and is never awaited, and a write that fails is dropped
  * without a word or a retry. The server keeps the day and the kind and nothing else
  * (connection contract, "How often each analytics surface is opened").
+ *
+ * The counts tell which surfaces a person opens, so a browser that says it is driven
+ * (`navigator.webdriver`, as under Playwright or Selenium) reports nothing.
  */
 
 import { secureFetch } from '@/shared/api/secureFetch.ts'
@@ -27,6 +30,7 @@ const REPORT_DEADLINE_MS = 5000
 
 /** Count one use of `kind` on this person's day; never throws, never waits. */
 export function reportAnalyticsUse(kind: AnalyticsUseKind): void {
+  if (navigator.webdriver) return
   try {
     secureFetch('/api/analytics/uses', {
       method: 'POST',
