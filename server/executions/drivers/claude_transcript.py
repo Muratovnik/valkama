@@ -6,11 +6,83 @@ import os
 import re
 from pathlib import Path
 
-from .transcript_text import block, command_block, file_token, text_parts, thread_uuid, tool_summary
+from .transcript_text import (
+    block,
+    command_block,
+    file_token,
+    short_line,
+    text_parts,
+    thread_uuid,
+    tool_summary,
+)
 
 #: The reasons a reply gives for stopping that end its turn, unlike a call to a tool.
 ENDS_TURN = frozenset({"end_turn", "stop_sequence", "max_tokens", "refusal"})
 _REMINDER = re.compile(r"<system-reminder>.*?(?:</system-reminder>|$)", re.DOTALL)
+#: What the client puts into a person's message in their name: none of it was said by them.
+_NOT_SAID = re.compile(
+    r"<(system-reminder|task-notification|local-command-caveat|local-command-stdout"
+    r"|browser_instruction|side-sessions-event|cross-session-message)\b[^>]*>.*?(?:</\1>|$)",
+    re.DOTALL,
+)
+_COMMAND = re.compile(r"<command-(name|message|args)>(.*?)</command-\1>\s*", re.DOTALL)
+#: Marks round what was pasted. The client hides them, and so does the conversation.
+_PASTED = re.compile(r"</?pasted_content\b[^>]*>")
+
+#: The tool a subagent hands its report over with, in place of a last message of its own.
+_HANDBACK = "SubagentHandback"
+#: The argument that says what a call was about, for the client's own tools that ask the agent
+#: for no description. Every other argument of a call is read only when the call is opened.
+_SUBJECT = {
+    "Edit": "file_path",
+    "Glob": "pattern",
+    "Grep": "pattern",
+    "NotebookEdit": "notebook_path",
+    "Read": "file_path",
+    "Skill": "skill",
+    "ToolSearch": "query",
+    "WebFetch": "url",
+    "WebSearch": "query",
+    "Write": "file_path",
+}
+
+
+def _subject(row: dict, name: object, arguments: object) -> str:
+    """What a call was about: a file by its path from the session's folder, an address without
+    its query, or the words looked for.
+    """
+    key = _SUBJECT.get(name) if isinstance(name, str) else None
+    value = arguments.get(key) if key and isinstance(arguments, dict) else None
+    if not isinstance(value, str):
+        return ""
+    if key == "url":
+        return re.split(r"[?#]", value, maxsplit=1)[0]
+    if key not in ("file_path", "notebook_path"):
+        return value
+    path, folder = value.replace("\\", "/"), str(row.get("cwd") or "").replace("\\", "/")
+    if folder and path.casefold().startswith(f"{folder.casefold()}/"):
+        return path[len(folder) + 1 :]
+    return "/".join(path.split("/")[-2:])
+
+
+def _call(row: dict, part: dict) -> list[dict]:
+    name, arguments = part.get("name"), part.get("input")
+    call = command_block(row, arguments, name=name, call_id=part.get("id"))
+    if "description" not in call and (subject := short_line(_subject(row, name, arguments))):
+        call["description"] = subject
+    if name != _HANDBACK or not isinstance(arguments, dict):
+        return [call]
+    return [call, *_message("assistant", row, arguments.get("message"), final=True)]
+
+
+def _said(text: str) -> str:
+    """A person's message as they wrote it, and a command as it was typed."""
+    text = _PASTED.sub("", _NOT_SAID.sub("", text)).strip()
+    if text.startswith("<command-"):
+        typed = dict(_COMMAND.findall(text))
+        words = (typed.get("name"), typed.get("args", "").strip(), _COMMAND.sub("", text))
+        text = " ".join(filter(None, words))
+    return text
 
 
 def transcript_scope(_row: dict) -> tuple[str, int | None]:
@@ -100,6 +172,8 @@ def read_transcript_record(
         or transcript_identity(row) != (session_id, agent_id)
     ):
         return []
+    if row.get("type") == "attachment":
+        return [] if tools_only else _sent_mid_turn(row)
     role, message = row.get("type"), row.get("message")
     if role not in ("user", "assistant") or not isinstance(message, dict):
         return []
@@ -130,14 +204,7 @@ def read_transcript_record(
         if kind == "text" and (role == "assistant" or human):
             items.extend(_message(role, row, part.get("text"), final=final))
         elif role == "assistant" and kind in ("tool_use", "server_tool_use"):
-            items.append(
-                command_block(
-                    row,
-                    part.get("input"),
-                    name=part.get("name"),
-                    call_id=part.get("id"),
-                )
-            )
+            items.extend(_call(row, part))
         elif role == "user" and kind == "tool_result":
             result = block(
                 "result",
@@ -163,6 +230,29 @@ def read_transcript_record(
     return items
 
 
+def _sent_mid_turn(row: dict) -> list[dict]:
+    """What the person sent while a turn ran. The client hands it over with a tool's result
+    and records it only as this attachment, so it never comes as a message of its own.
+    """
+    sent = row.get("attachment")
+    if not isinstance(sent, dict) or sent.get("type") != "queued_command" or sent.get("isMeta"):
+        return []
+    origin = sent.get("origin")
+    if not isinstance(origin, dict) or origin.get("kind") != "human":
+        return []
+    prompt = sent.get("prompt")
+    if isinstance(prompt, str):
+        return _message("user", row, prompt)
+    if not isinstance(prompt, list):
+        return []
+    return [
+        item
+        for part in prompt
+        if isinstance(part, dict) and part.get("type") == "text"
+        for item in _message("user", row, part.get("text"))
+    ]
+
+
 def _served(row: dict, part: dict, kind: str) -> dict:
     """The result of a tool the model's own server ran, which its reply carries.
 
@@ -179,12 +269,10 @@ def _served(row: dict, part: dict, kind: str) -> dict:
 def _message(role: str, row: dict, text: object, *, final: bool = False) -> list[dict]:
     if not isinstance(text, str) or not text:
         return []
-    if role == "user" and text.lstrip().startswith(
-        ("<system-reminder>", "<task-notification>", "<local-command-caveat>")
-    ):
+    text = _said(text) if role == "user" else _REMINDER.sub("", text)
+    if not text.strip():
         return []
     item = block(role, row, [text])
     if final:
         item["final"] = True
-    item["text"] = _REMINDER.sub("", item["text"])
-    return [item] if item["text"].strip() else []
+    return [item]

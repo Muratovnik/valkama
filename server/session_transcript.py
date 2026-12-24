@@ -12,7 +12,7 @@ from dataclasses import replace
 from pathlib import Path
 from typing import BinaryIO
 
-from . import sessions, transcript_roots, utc_time
+from . import sessions, transcript_replies, transcript_roots, utc_time
 from .executions import drivers
 from .executions.drivers import codex_transcript
 from .hooks.normalize import normalize_path
@@ -38,6 +38,7 @@ _FIELDS = {
     "via",
     "progress",
     "children",
+    "replies",
 }
 _SESSION = (
     "SELECT id, client, status, transcript_path, parent_session_id, agent_id"
@@ -63,6 +64,11 @@ def _query(parameters: Mapping[str, list[str]]) -> dict[str, str]:
         raise InvalidQueryError
     if "children" in fields and (
         fields["children"] != "1" or fields.keys() & {"before", "detail", "progress"}
+    ):
+        raise InvalidQueryError
+    if "replies" in fields and (
+        fields["replies"] != "1"
+        or fields.keys() & {"before", "after", "detail", "progress", "children"}
     ):
         raise InvalidQueryError
     if "progress" in fields and (
@@ -473,6 +479,8 @@ def read(
         if "detail" in fields
         else (200, _empty("unavailable"))
     )
+    if "replies" in fields:
+        missing = 200, {"state": "unavailable", "replies": []}
     if "progress" in fields:
         missing = 200, {"state": "unavailable", "tools": []}
         if fields["progress"] == "signal":
@@ -481,6 +489,8 @@ def read(
         source = _resolve(conn, fields)
         with _verified(source, conn) as (verified, handle):
             window = Window(verified, handle, continuation=continuation, finals=finals)
+            if "replies" in fields:
+                return 200, {"state": "ready", "replies": transcript_replies.replies(window)}
             if "progress" in fields:
                 signal = fields["progress"] == "signal"
                 return 200, _signal(window) if signal else window.progress()
@@ -492,7 +502,9 @@ def read(
                 page["children"] = _children(conn, verified)
             return 200, page
     except StaleError:
-        return missing if "detail" in fields or "progress" in fields else (200, _empty("reset"))
+        return (
+            missing if fields.keys() & {"detail", "progress", "replies"} else (200, _empty("reset"))
+        )
     except OSError, ValueError, TypeError, RecursionError, OverflowError:
         # An inaccessible source and a path that was never known look alike.
         return missing
