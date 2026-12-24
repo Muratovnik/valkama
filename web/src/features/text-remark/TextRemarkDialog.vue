@@ -12,16 +12,16 @@
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { documentLinkIn } from '@/features/text-remark/documentLinkIn.ts'
 import { useRemarkTasks } from '@/features/text-remark/useRemarkTasks.ts'
 
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
-import { resolveDocuments } from '@/shared/api/documentApi.ts'
 import { commentWorkItem } from '@/shared/api/planningApi.ts'
 import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { mentionSuggest } from '@/shared/lib/mentionSuggest.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
-import { quoted } from '@/shared/lib/textPlace.ts'
+import { asQuote, quoted } from '@/shared/lib/textPlace.ts'
 import { usePlanningIntent } from '@/shared/lib/usePlanningIntent.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
@@ -59,7 +59,7 @@ const heading = computed(() =>
   props.place ? [props.place.path, props.place.heading].filter(Boolean).join(' · ') : '',
 )
 /** The selected words as the task will show them. */
-const passage = computed(() => `> ${props.place?.text ?? ''}`)
+const passage = computed(() => asQuote(props.place?.text ?? ''))
 const error = computed(() => comment.message() || failure.value)
 const sendLabel = computed(() => comment.label() || t('textPlace.form.send'))
 const recovering = computed(() => Boolean(comment.status()))
@@ -78,18 +78,6 @@ watch(
   },
 )
 
-/** The link, or the bare address where a path in the task's space leads to another project. */
-async function linkIn(space: string, { link, path, project }: RemarkedPlace): Promise<string> {
-  try {
-    const [found] = await resolveDocuments({ space }, [path], new AbortController().signal)
-    const elsewhere =
-      found?.status === 'missing' || (found?.status === 'file' && found.project !== project)
-    return elsewhere ? `${project}: \`${path}\`` : link
-  } catch {
-    return link
-  }
-}
-
 function edit() {
   comment.edit()
   failure.value = ''
@@ -102,7 +90,7 @@ async function send() {
   busy.value = true
   failure.value = ''
   try {
-    const link = await linkIn(to.planning_space_id, place)
+    const link = await documentLinkIn(to.planning_space_id, place)
     const told = others.value.slice(0, MOST_TOLD)
     await comment.submit({
       id: to.work_item_id,

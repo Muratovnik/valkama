@@ -15,6 +15,7 @@ import type { RemarkedPlace } from '@/features/text-remark/TextRemarkDialog.vue'
 import { sectionAt } from '@/entities/project-document/planSection.ts'
 
 import { fileAddress } from '@/shared/lib/mentionSuggest.ts'
+import type { TaskPassage } from '@/shared/lib/taskFromText.ts'
 import { placeLink, writePlace } from '@/shared/lib/textPlace.ts'
 import type { TextPlace } from '@/shared/lib/textPlace.ts'
 import SelectionActions from '@/shared/ui/SelectionActions.vue'
@@ -58,6 +59,12 @@ function remarkOn(element: Element | null, text = '', words: TextPlace | null = 
 }
 const linkTo = ({ place: words, start, text }: SelectedText) =>
   remarkOn(start, text, words, text)?.link ?? ''
+function taskFrom({ place: words, start, text }: SelectedText): TaskPassage | null {
+  const found = remarkOn(start, text, words)
+  if (!found) return null
+  const { link, path, plan, project } = found
+  return { link, origin: { kind: 'document', path, plan, project }, text }
+}
 function open({ place: words, start, text }: SelectedText) {
   remarked.value = remarkOn(start, text, words)
 }
@@ -80,6 +87,7 @@ function sent(reference: string) {
   <SelectionActions
     :action="action"
     :link="linkTo"
+    :task="taskFrom"
     :within="body"
     @act="open"
   />

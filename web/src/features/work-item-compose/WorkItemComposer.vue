@@ -65,6 +65,18 @@ import VButton from '@/shared/ui/VButton.vue'
 import VField from '@/shared/ui/VField.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
+/** The passage a task is raised from: what it starts with, and what it goes on to say of it. */
+interface ComposerSeed {
+  description: string
+  /** The item it is linked to as discovered from; empty for none. */
+  found: string
+  /** What is said of that link, after where the item goes. */
+  note: string
+  /** The plan's section it is raised from; empty for none. */
+  source: string
+  title: string
+}
+
 const props = withDefaults(
   defineProps<{
     open: boolean
@@ -79,6 +91,8 @@ const props = withDefaults(
     project?: string
     /** The space's projects, its default marked; none, or null when unread, draws no field. */
     projects?: readonly { default: boolean; display_name: string; project_id: string }[] | null
+    /** What a new draft starts filled in with, for one raised from a text (`TaskFromText`). */
+    seed?: ComposerSeed | null
     suspended?: boolean
   }>(),
   {
@@ -87,6 +101,7 @@ const props = withDefaults(
     externalProject: null,
     externalWorkflow: null,
     project: '',
+    seed: null,
   },
 )
 
@@ -148,8 +163,8 @@ watch(
     checkWarning.value = ''
     // A retry belongs to this draft even if the first response never arrived.
     intent = crypto.randomUUID()
-    title.value = ''
-    description.value = ''
+    title.value = props.seed?.title ?? ''
+    description.value = props.seed?.description ?? ''
     conditions.value = ''
     kind.value = 'task'
     priority.value = 'medium'
@@ -332,6 +347,10 @@ function packet() {
     ...(parent.value ? { parent: parent.value } : {}),
     ...(projectSent.value ? { projects: [projectSent.value] } : {}),
     ...(triageOverride.value ? { state: triageOverride.value.key } : {}),
+    ...(props.seed?.source ? { source: props.seed.source } : {}),
+    ...(props.seed?.found
+      ? { links: [{ kind: 'discovered-from' as const, other: props.seed.found }] }
+      : {}),
   }
 }
 
@@ -417,7 +436,7 @@ async function submit() {
         class="composer-destination"
         role="status"
       >
-        {{ destination }}
+        {{ destination }} {{ seed?.note }}
       </p>
       <VButton
         v-if="externalHome && !destinationName"

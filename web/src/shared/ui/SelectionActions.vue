@@ -9,9 +9,12 @@
  * below the words, where the system's own menu does not.
  *
  * Tab goes from the selected text to the bar, and Escape puts the bar away and leaves the text
- * selected and the card open. A press on the bar can drop the selection before it is heard, so
- * the passage is read as the bar comes up. Copy link is the bar's own action: `link` says what
- * is copied, and the bar says what came of it and goes.
+ * selected and the card open. While a dialog stands over the text the bar stays away, for the
+ * words can stay selected under the dialog an action opened. A press on the bar can drop the selection before it is heard, so
+ * the passage is read as the bar comes up. Two actions are the bar's own. Create a task opens
+ * the shell's new-task dialog on the passage as `task` tells it (`taskFromText.ts`), and the bar
+ * stays until the dialog stands. Copy link copies what `link` says, and the bar says what came
+ * of it and goes. The arrows, Home and End walk the buttons too.
  */
 import { computed, nextTick, onBeforeUnmount, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -19,9 +22,14 @@ import { useI18n } from 'vue-i18n'
 import { useEventListener, useTimeoutFn } from '@vueuse/core'
 
 import { useCopyNote } from '@/shared/lib/copyNote.ts'
+import { walkFocus } from '@/shared/lib/moveFocus.ts'
+import { nextStretch } from '@/shared/lib/navigationKeys.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { useTaskFromText } from '@/shared/lib/taskFromText.ts'
+import type { TaskPassage } from '@/shared/lib/taskFromText.ts'
 import { placeOf } from '@/shared/lib/textPlace.ts'
 import type { TextPlace } from '@/shared/lib/textPlace.ts'
+import { overlayAllowsPagePointer, overlaySurface } from '@/shared/ui/overlayStack.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 /** A selected passage: which marked text holds it, its words and where it stands there. */
@@ -38,6 +46,8 @@ const props = defineProps<{
   /** The host's own action for a text, first in the bar; none where it can only be linked to. */
   action?: (key: string) => string
   link: (selected: SelectedText) => string
+  /** The passage as a new task takes it, or null where the host makes none of it. */
+  task?: (selected: SelectedText) => TaskPassage | null
 }>()
 const emit = defineEmits<{ act: [selected: SelectedText] }>()
 const { t } = useI18n()
@@ -46,6 +56,13 @@ const { clear, copy, note } = useCopyNote()
 const bar = useTemplateRef<HTMLElement>('bar')
 const selected = ref<SelectedText | null>(null)
 const actionLabel = computed(() => (selected.value && props.action?.(selected.value.key)) ?? '')
+const taskMaker = useTaskFromText()
+const passage = computed(() =>
+  selected.value && taskMaker?.offered() ? (props.task?.(selected.value) ?? null) : null,
+)
+const opening = ref(false)
+/** Absent rather than false, because `aria-busy="false"` is a claim and not a default. */
+const busyMark = computed(() => opening.value || undefined)
 const RESTS_MS = 200
 const SAID_MS = 1200
 const GAP = 8
@@ -68,6 +85,12 @@ function withinText(root: HTMLElement, whole: Range): Range | null {
   return range
 }
 
+/** Whether a dialog stands over `root`; one that leaves the page to the pointer does not. */
+function covered(root: HTMLElement) {
+  const top = overlaySurface()
+  return Boolean(top) && !overlayAllowsPagePointer() && !top?.contains(root)
+}
+
 function read(): { found: SelectedText; range: Range } | null {
   const selection = document.getSelection()
   if (!props.within || !selection?.rangeCount || selection.isCollapsed) return null
@@ -75,7 +98,7 @@ function read(): { found: SelectedText; range: Range } | null {
   const { startContainer } = whole
   const start = startContainer instanceof Element ? startContainer : startContainer.parentElement
   const root = start?.closest<HTMLElement>('[data-text-place]')
-  if (!root || !props.within.contains(root)) return null
+  if (!root || !props.within.contains(root) || covered(root)) return null
   const range = withinText(root, whole)
   const passage = range && placeOf(root, range)
   return passage && { range, found: { ...passage, key: root.dataset.textPlace ?? '', start } }
@@ -161,7 +184,7 @@ useEventListener(
     } else if (event.key === 'Tab' && !event.shiftKey && !inBar(document.activeElement)) {
       event.preventDefault()
       placeFocus(bar.value?.querySelector('button'))
-    }
+    } else walk(event)
   },
   { capture: true },
 )
@@ -171,6 +194,25 @@ function act() {
   const now = selected.value
   hide()
   if (now) emit('act', now)
+}
+async function makeTask() {
+  if (!passage.value || !taskMaker || opening.value) return
+  opening.value = true
+  try {
+    await taskMaker.open(passage.value)
+  } finally {
+    opening.value = false
+    hide()
+  }
+}
+function walk(event: KeyboardEvent) {
+  const buttons = [...(bar.value?.querySelectorAll<HTMLElement>('button') ?? [])]
+  const from = document.activeElement
+  const at = from instanceof HTMLElement ? buttons.indexOf(from) : -1
+  const to = at === -1 ? null : nextStretch(buttons.length, at, event.key)
+  if (to === null) return
+  event.preventDefault()
+  walkFocus(buttons[to])
 }
 async function copyLink() {
   if (!selected.value) return
@@ -186,6 +228,7 @@ async function copyLink() {
     popover="manual"
     role="toolbar"
     :aria-label="t('textPlace.selected')"
+    :aria-busy="busyMark"
     @mousedown.prevent
   >
     <template v-if="selected">
@@ -205,6 +248,14 @@ async function copyLink() {
           >{{ actionLabel }}</VButton
         >
         <VButton
+          v-if="passage"
+          size="compact"
+          variant="ghost"
+          reach
+          @click="makeTask"
+          >{{ t('textPlace.task.create') }}</VButton
+        >
+        <VButton
           size="compact"
           variant="ghost"
           reach
@@ -220,7 +271,10 @@ async function copyLink() {
 .selection-actions {
   position: fixed;
   inset: 0 auto auto 0;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+
+  /* Two lines of buttons stand as far apart as their targets under a finger reach. */
+  gap: var(--space-2) var(--space-1);
   align-items: center;
   max-width: calc(100vw - var(--space-4));
   padding: var(--space-1);
@@ -234,6 +288,11 @@ async function copyLink() {
   &:popover-open {
     display: flex;
   }
+}
+
+/* Always there to be announced, and with nothing to say it takes no gap before the buttons. */
+.selection-note:not(.said) {
+  margin-inline-end: calc(-1 * var(--space-1));
 }
 
 .selection-note.said {

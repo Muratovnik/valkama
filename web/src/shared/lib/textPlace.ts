@@ -91,21 +91,28 @@ interface Letters {
   at: { node: Text; offset: number }[]
   /** The letters a space, a line or a block's edge stands before. */
   gaps: Set<number>
+  /** The letters a paragraph starts at; a table's cells read on as one line. */
+  starts: Set<number>
   text: string
 }
 
-const BLOCK = 'p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote'
+const CELL = 'td, th'
+const BLOCK = `p, li, h1, h2, h3, h4, h5, h6, pre, blockquote, ${CELL}`
 
 function lettersOf(root: HTMLElement): Letters {
   const at: Letters['at'] = []
   const gaps = new Set<number>()
+  const starts = new Set<number>()
   let text = ''
   let block: Element | null = null
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     if (!(node instanceof Text) || node.parentElement?.closest('button')) continue
     const own = node.parentElement?.closest(BLOCK) ?? null
-    if (own !== block) gaps.add(at.length)
+    if (own !== block) {
+      gaps.add(at.length)
+      if (!own?.matches(CELL) || !block?.matches(CELL)) starts.add(at.length)
+    }
     block = own
     for (let offset = 0; offset < node.data.length; offset++) {
       const letter = node.data.charAt(offset)
@@ -116,14 +123,20 @@ function lettersOf(root: HTMLElement): Letters {
       }
     }
   }
-  return { at, gaps, text }
+  return { at, gaps, starts, text }
 }
 
-/** A stretch of the letters as it reads, one space wherever something parts them. */
-function reads({ gaps, text }: Letters, from: number, to: number): string {
+/** Between the paragraphs of a passage's words, as Markdown parts them. */
+const PARAGRAPH = '\n\n'
+
+/**
+ * A stretch of the letters as it reads, one space wherever something parts them, and
+ * `paragraph` where one paragraph ends and another starts.
+ */
+function reads({ gaps, starts, text }: Letters, from: number, to: number, paragraph = ' '): string {
   let words = ''
   for (let index = Math.max(0, from); index < Math.min(to, text.length); index++) {
-    if (words && gaps.has(index)) words += ' '
+    if (words && gaps.has(index)) words += starts.has(index) ? paragraph : ' '
     words += text.charAt(index)
   }
   return words
@@ -148,7 +161,10 @@ function firstWhere(count: number, holds: (index: number) => boolean): number {
   return low
 }
 
-/** The selected passage of `root` as its words name it, or null where none are selected. */
+/**
+ * The selected passage of `root` as its words name it, or null where none are selected. `text`
+ * keeps the passage's paragraphs apart; the place is told by the words alone.
+ */
 export function placeOf(
   root: HTMLElement,
   range: Range,
@@ -162,7 +178,7 @@ export function placeOf(
   if (to <= from) return null
   const long = to - from > WHOLE
   return {
-    text: reads(letters, from, to),
+    text: reads(letters, from, to, PARAGRAPH),
     place: {
       prefix: reads(letters, from - CONTEXT, from),
       start: reads(letters, from, long ? from + EDGE : to),
@@ -223,17 +239,37 @@ export function findPlace(root: HTMLElement, place: TextPlace): FoundPlace {
 /** The most of a passage a quote repeats: the address leads to the rest. */
 const QUOTED = 600
 const LABELLED = 48
+/** The most of a passage a task made from it repeats, its statement until somebody edits it. */
+export const TASK_QUOTED = 4000
+const TITLED = 100
+/** A first sentence shorter than this is likely an abbreviation's dot. */
+const SENTENCE = /^.{16,}?[.!?…](?=\s)/u
 const cutAt = (text: string, most: number) =>
   text.length > most ? `${text.slice(0, most).trimEnd()}…` : text
 
 /** A Markdown link to a place, named by where it stands and the passage's first words. */
 export function placeLink(where: string, text: string, address: string): string {
-  const words = text ? ` · «${cutAt(text, LABELLED)}»` : ''
+  const words = text ? ` · «${cutAt(text.replaceAll(PARAGRAPH, ' '), LABELLED)}»` : ''
   const label = (where + words).replaceAll(/[\\[\]*_`]/gu, String.raw`\$&`)
   return `[${label}](${address})`
 }
 
+/** A passage as a Markdown quote, its paragraphs in one. */
+export const asQuote = (text: string) => text.replaceAll(/^/gmu, '> ').replaceAll(/ $/gmu, '')
+
 /** The passage quoted, with the link to it under the quote; what is said about it follows. */
-export function quoted(text: string, link: string): string {
-  return [...(text ? [`> ${cutAt(text, QUOTED)}`, '>'] : []), `> ${link}`, '', ''].join('\n')
+export function quoted(text: string, link: string, most = QUOTED): string {
+  return [...(text ? [asQuote(cutAt(text, most)), '>'] : []), `> ${link}`, '', ''].join('\n')
+}
+
+/**
+ * A title for a task made from a passage: its first paragraph where that is short, else the
+ * paragraph's first sentence, else as many of its whole words as a title holds.
+ */
+export function passageTitle(text: string): string {
+  const [first = ''] = text.split(PARAGRAPH, 1)
+  const sentence = first.length > TITLED ? (SENTENCE.exec(first)?.[0] ?? first) : first
+  if (sentence.length <= TITLED) return sentence.replace(/[.:;,]$/u, '')
+  const cut = sentence.slice(0, TITLED)
+  return `${cut.slice(0, cut.lastIndexOf(' ') + 1 || TITLED).trimEnd()}…`
 }

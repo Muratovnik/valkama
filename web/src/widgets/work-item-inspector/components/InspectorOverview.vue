@@ -26,6 +26,7 @@ import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { moveFocus, walkFocus } from '@/shared/lib/moveFocus.ts'
 import { plainText } from '@/shared/lib/richText.ts'
 import { itemPlaceLink } from '@/shared/lib/sentPlace.ts'
+import type { TaskPassage } from '@/shared/lib/taskFromText.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import SelectionActions from '@/shared/ui/SelectionActions.vue'
@@ -115,6 +116,17 @@ const quoteAction = computed(() =>
 )
 const quote = (selected: SelectedText) => void discussion.value?.quote(selected)
 const quoteLink = ({ key, place, text }: SelectedText) => itemPlaceLink(key, place, text, t)
+/** A task found in this one, from a passage of its description or of a comment. */
+function taskFrom({ key, place, text }: SelectedText): TaskPassage | null {
+  if (!props.writable || !props.target) return null
+  const { projects, reference } = props.item
+  const { space_ref: space } = props.target
+  return {
+    link: itemPlaceLink(key, place, '', t),
+    origin: { created: props.reread, kind: 'item', projects, reference, space },
+    text,
+  }
+}
 const checklistSection = ref<HTMLElement | null>(null)
 const checklistHead = ref<InstanceType<typeof SectionHeader> | null>(null)
 function discussStep(stepId: string) {
@@ -399,6 +411,7 @@ defineExpose({
     <SelectionActions
       :action="quoteAction"
       :link="quoteLink"
+      :task="taskFrom"
       :within="overview"
       @act="quote"
     />

@@ -2524,13 +2524,26 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   says the passage has changed; a passage that is gone leaves the reader at its section, and
   the text says so. A document's own window opened from outside comes to the section alone,
   since a browser keeps that part of an address from the page.
-- **Doing something with a passage:** `SelectionActions` owns the one small bar that comes
-  up under a selection once it rests, inside its own pane and in the top layer, so no panel
-  cuts it. Its first action is its host's and its last copies the link. Tab goes from the
-  selected words to the bar, Escape puts the bar away and leaves the words selected and the
-  card open, a scroll takes it away, and by touch its buttons are 44 px. In a card the action
-  quotes the passage with its link into the next comment, or into the reply to the comment it
-  is from, after whatever is written there already. It is sent by the field's own button.
+- **Doing something with a passage:** `SelectionActions` owns the one small bar that comes up
+  under a selection once it rests, inside its own pane and in the top layer, so no panel cuts
+  it. Its first action is its host's, then Create a task, and its last copies the link. Tab
+  goes from the selected words to the bar, the arrows, Home and End along it, Escape puts the
+  bar away and leaves the words selected and the card open, a scroll takes it away, it stays
+  away while a dialog stands over the text, and by touch its buttons are 44 px. On a phone the
+  three stand on two lines where one does not hold them. In a card the first action quotes the
+  passage with its link into the next comment, or into the reply to the comment it is from,
+  after whatever is written there already. It is sent by the field's own button.
+- **A task from a passage:** Create a task opens the ordinary new-task dialog filled in, and
+  nothing is written before its own Create. The title is the passage's first paragraph, or the
+  first sentence of a long one, cut at a word past 100 characters. The description quotes the
+  passage, its paragraphs kept and the first 4000 characters of a longer one, over the link to
+  it. The task stands in the space and the project of what the passage is from and is linked to
+  it as discovered from it, which the dialog says beside the destination. A plan's passage is
+  from the task a remark on it would go to; where nobody works on the section the dialog says
+  so, and the task goes to a space of the document's project with no link and names the section
+  as its source. Each passage keeps a draft of its own until its task is made or Cancel; the
+  board's New task keeps its own. The reader stays by the text, and the notice that names the
+  new task opens it.
 - **A remark on a document** is a comment on a task, never a change to the file: the head's
   «Leave a remark» takes the section at the top of the view, and the bar takes the passage.
   The dialog shows the passage, the remark's field and the task that gets it. A task whose

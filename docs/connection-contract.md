@@ -4516,8 +4516,8 @@ the same request fields if a response is lost.
 
 - `POST /api/planning/work-items` takes it with `space` and `title`. Keep the
   original `kind`, `priority`, `description`, `labels`, `parent`, `projects`,
-  `state` and `checklist` when present. Claims and links need separate writes
-  when using a submission ID.
+  `state`, `checklist`, `source` and `links` when present. A claim needs a
+  separate write when using a submission ID.
 - `POST /api/planning/work-item/comment` takes it with `id` and `body`. Keep
   the original `checklist_item_id`, `reply_to` or `reply_to_request` and
   `mentions` when present. Both writes also accept `author`.

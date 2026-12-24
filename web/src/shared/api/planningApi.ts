@@ -220,6 +220,8 @@ export type CreateWorkItem = {
   intent_id?: string
   kind?: string
   labels?: string[]
+  /** Links from the new item, written with it or not at all. */
+  links?: Pick<SetLink, 'kind' | 'other'>[]
   parent?: string
   priority?: string
   /** The projects a task changes; none reads the space's default. A goal or stage names none. */
