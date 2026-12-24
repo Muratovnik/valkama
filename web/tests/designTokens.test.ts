@@ -345,9 +345,11 @@ test('every colour that carries meaning reads as text on a card and as a mark on
 
 test('focus and the line under a link read on every ground they are drawn on', () => {
   // WCAG 1.4.11 on the lightest grounds; a field's one-pixel edge in it alone says focus.
-  for (const ground of ['surface', 'surface-sheet', 'surface-hover', 'control-surface'])
+  const rail = ['', '-raised', '-active'].map((step) => `--color-navigation${step}`)
+  assert.ok(ladderRungs(tokens).length > 0, 'the ladder has no rungs')
+  for (const ground of [...ladderRungs(tokens), ...rail])
     for (const mark of ['focus-ring', 'link-line']) {
-      const ratio = between(`--color-${mark}`, `--color-${ground}`)
+      const ratio = between(`--color-${mark}`, ground)
       assert.ok(ratio >= 3, `${mark} on ${ground} is ${ratio.toFixed(2)}:1`)
     }
 })
@@ -366,6 +368,9 @@ test('the hue of work under way says nothing else: what is chosen, focused or a 
   assert.ok(cast('--color-info') > 60, 'the control has lost its hue')
   for (const name of ['--color-accent', '--color-focus-ring', '--color-link-line'])
     assert.equal(cast(name), 0, `${name} has a hue`)
+  const blue = tokens.get('--color-info')?.declared
+  const taken = [...tokens.keys()].filter((name) => tokens.get(name)?.declared === blue)
+  assert.deepEqual(taken, ['--color-info'], 'the blue of work under way says something else')
 })
 
 /**

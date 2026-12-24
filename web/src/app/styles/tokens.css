@@ -525,8 +525,9 @@
   --color-surface-sheet: var(--color-surface-muted);
   --color-surface-recess: var(--color-canvas);
 
-  /* Lexical roles in an explicitly opened command, independent of its exit status. */
-  --color-command-option: var(--color-blue-500);
+  /* Lexical roles in an explicitly opened command, independent of its exit status. An option is
+     the grey-blue beside the blue of work under way, which says nothing else (`--color-info`). */
+  --color-command-option: var(--color-steel-300);
   --color-command-string: var(--color-teal-500);
   --color-command-operator: var(--color-violet-300);
 
