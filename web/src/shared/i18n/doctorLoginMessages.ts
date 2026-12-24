@@ -48,7 +48,7 @@ export const doctorLoginMessages = {
     'watch-runner-stopped': {
       title: 'Watch runner — Stopped',
       detail: 'The approved scripts of watches ({scripts}) do not run.',
-      fix: 'Run `valkama launcher watch-runner enable` to start it now and at every login.',
+      fix: 'Start it now and at every login with the command below.',
     },
     'autostart-on': {
       title: 'Listener at login — On',
@@ -109,7 +109,7 @@ export const doctorLoginMessages = {
     'watch-runner-stopped': {
       title: 'Исполнитель скриптов — Остановлен',
       detail: 'Одобренные скрипты наблюдателей ({scripts}) не запускаются.',
-      fix: 'Выполните `valkama launcher watch-runner enable`: исполнитель запустится сейчас и при каждом входе.',
+      fix: 'Запустите его командой ниже: он начнёт работу сейчас и будет запускаться при каждом входе.',
     },
     'autostart-on': {
       title: 'Слушатель при входе — Включён',
