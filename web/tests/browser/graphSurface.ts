@@ -64,7 +64,7 @@ export const GraphSurface = defineComponent({
     const moving = computed(() => new Set(Object.keys(live).filter((id) => workGoesOn(live[id]))))
     const { nodes, edges } = useGraphFlowElements({ focusSet: ref(null), placed, moving })
     const flowId = useId()
-    const { fitView, setViewport, zoomTo } = useVueFlow({ id: flowId })
+    const { fitView, setViewport, zoomTo } = useVueFlow(flowId)
 
     const settled = ref(false)
     async function onInit() {

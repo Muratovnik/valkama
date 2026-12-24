@@ -63,7 +63,7 @@ function onGround(target: EventTarget | null): boolean {
 }
 
 export function useGraphLineJump(input: LineJumpInput) {
-  const { dimensions, screenToFlowCoordinate, viewport } = useVueFlow({ id: input.flowId })
+  const { dimensions, screenToFlowCoordinate, viewport } = useVueFlow(input.flowId)
   /** The last press of the main button on the ground, and where it was let go. */
   let press: { id: number; touch: boolean; x: number; y: number } | null = null
   let release: { x: number; y: number } | null = null

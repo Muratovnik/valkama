@@ -26,7 +26,7 @@ import { useEventListener } from '@vueuse/core'
 const TAKES_FOCUS = 'a[href], button, input, select, textarea, [tabindex], [contenteditable]'
 
 export function useGraphPanFocus(field: MaybeRefOrGetter<HTMLElement | null>, flowId: string) {
-  const { onMoveStart } = useVueFlow({ id: flowId })
+  const { onMoveStart } = useVueFlow(flowId)
   /** What the press the zoom took went down on, until the click it ends in or the next press. */
   let pressed: Element | null = null
 

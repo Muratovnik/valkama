@@ -80,7 +80,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
-const { dimensions, viewport, vueFlowRef } = useVueFlow({ id: props.flowId })
+const { dimensions, viewport, vueFlowRef } = useVueFlow(props.flowId)
 const drawer = computed(overlayPagePointerSurface)
 const { width: drawerWidth } = useElementSize(drawer, undefined, { box: 'border-box' })
 const { width: windowWidth } = useWindowSize()
