@@ -74,8 +74,10 @@ test('point and custom dates remain visible together', async ({ page }) => {
     }),
   )
   await page.getByRole('radio', { name: 'Свой' }).click()
-  await expect(page.getByRole('combobox', { name: 'Вид решения' })).toContainText('Закрытие цели')
-  await expect(page.locator('.period-bar').getByRole('combobox')).toBeVisible()
+  const bar = page.locator('.period-bar')
+  await expect(bar.getByRole('combobox', { name: 'Вид решения' })).toContainText('Закрытие цели')
+  await expect(bar.getByRole('combobox', { name: 'Вид решения' })).toBeVisible()
+  await expect(bar.getByRole('combobox', { name: 'Какие решения' })).toBeVisible()
   await verifyDays(page)
 })
 

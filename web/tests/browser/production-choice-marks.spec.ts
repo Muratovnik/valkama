@@ -34,13 +34,13 @@ const PRIORITIES = [
   { word: 'Medium', glyph: false },
   { word: 'Low', glyph: true },
 ]
-/** The kinds in the model's order; a plain task has no glyph. */
+/** What holds work first, then the work itself; a plain task has no glyph. */
 const KINDS = [
-  { word: 'Bug', glyph: true },
   { word: 'Goal', glyph: true },
-  { word: 'Improvement', glyph: true },
   { word: 'Stage', glyph: true },
   { word: 'Task', glyph: false },
+  { word: 'Bug', glyph: true },
+  { word: 'Improvement', glyph: true },
 ]
 /** No stage of its own: a goal chosen with a parent is the stage, and the dialog names it so. */
 const NEW_KINDS = KINDS.filter((kind) => kind.word !== 'Stage')
@@ -132,7 +132,7 @@ test('the new task’s kind and priority draw their values as the card does', as
   const [bug] = await drawn(kind)
   expect(bug.word).toBe('Bug')
   await kind.click()
-  const [bugRow] = await drawn(page.getByRole('option'))
+  const [bugRow] = await drawn(page.getByRole('option', { name: /^Bug/u }))
   expect(bugRow.glyph).toBe(bug.glyph)
   await page.keyboard.press('Escape')
 
