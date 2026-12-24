@@ -636,6 +636,11 @@ worker, or a step the record chain sent to `integration`, found the failure.
 - A field the server adds to a record the web reads goes into the web's strict
   schema under `web/src/shared/api/` and into the web's test records in the same
   commit; otherwise `npm test` fails with `unknown field` for whoever runs it next.
+  `web/tests/serverKeys.test.ts` holds the other way: a key the schema declares is
+  one a kept answer of `tests/test_web_contract_fixtures.py` carries, or it stands in
+  `web/tests/support/serverKeysUnread.ts`, which only shrinks. The web refuses a key it
+  does not know instead of dropping it: the page and the server ship as one release,
+  and a dropped key becomes a false statement on the screen.
 - Format only the files the commit changed (`ruff format <path> …`,
   `npx prettier --write <path> …`), never a directory or a glob: other branches
   of the same tree are being edited in other worktrees.

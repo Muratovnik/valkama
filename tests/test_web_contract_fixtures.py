@@ -58,6 +58,7 @@ from tests.open_plan_fixtures import temporary_drive
 from tests.registry_fixtures import project_entry, registry_bytes
 from tests.test_planning_questions import BOOLEAN, CHOICE, MULTI, TEXT
 from tests.web_fixture_closed import closed_in_period
+from tests.web_fixture_reads import plain_reads
 
 FIXTURES = Path(__file__).resolve().parents[1] / "web" / "tests" / "fixtures" / "server"
 #: The directories this module reads whole, as tests/affected.py takes them.
@@ -1572,6 +1573,8 @@ class _Scenario:
             "request-option-actions": self.option_actions(),
             # After even those, for the same reason: a goal that waits, and a task under it.
             **self.on_word(),
+            # Reads alone, so they change none of the above and read the store all of it left.
+            **plain_reads(self.http, ref, self.tree_refs["goal"]),
         }
 
 

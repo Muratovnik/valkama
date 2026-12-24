@@ -1,3 +1,4 @@
+import { settingsSchema as alertSettingsSchema } from '@/shared/api/alertsApi.ts'
 import {
   validateQuotaAnswer,
   validateQuotaWindowAnswer,
@@ -8,6 +9,10 @@ import {
  * validator of the call that reads it, and the answers only an agent reads.
  */
 import { validateContextAnswer } from '@/shared/api/analyticsContextApi.ts'
+import { validateMcpActivity } from '@/shared/api/analyticsMcpApi.ts'
+import { validatePausesAnswer } from '@/shared/api/analyticsPausesApi.ts'
+import { validateTimelineAnswer } from '@/shared/api/analyticsTimelineApi.ts'
+import { validateWaitsAnswer } from '@/shared/api/analyticsWaitsApi.ts'
 import { validateCommentWritten } from '@/shared/api/commentWriteModel.ts'
 import { validateDecisionsPage } from '@/shared/api/decisionsApi.ts'
 import {
@@ -16,7 +21,8 @@ import {
   validateRefusal,
   validateResolved,
 } from '@/shared/api/documentApi.ts'
-import { readCancelList } from '@/shared/api/inputRequestAction.ts'
+import { validateHistory } from '@/shared/api/executionModel.ts'
+import { cancelListSchema, readCancelList } from '@/shared/api/inputRequestAction.ts'
 import {
   validateInputRequestDetail,
   validateInputRequestList,
@@ -36,11 +42,15 @@ import {
   validateItemUsageAnswer,
   validateSessionUsageAnswer,
 } from '@/shared/api/planningUsageApi.ts'
+import { validatePlatformContextPayload } from '@/shared/api/platformContextPayload.ts'
+import { validateModulesPayload } from '@/shared/api/platformModuleContract.ts'
 import {
   validatePlanningWorkItemBriefPayload,
   validatePlanningWorkItemPayload,
   validatePlatformPlanningPayload,
 } from '@/shared/api/platformPlanningPayload.ts'
+import { modelPricesSchema } from '@/shared/api/pricesApi.ts'
+import { namesSchema, settingsSchema as quotaSettingsSchema } from '@/shared/api/quotaApi.ts'
 import { validateAttachedCommit } from '@/shared/api/unattachedCommitsApi.ts'
 import { validateGoalVolumesAnswer, validateVolumesAnswer } from '@/shared/api/volumesApi.ts'
 
@@ -51,13 +61,19 @@ const unread = (value: unknown): never => {
 
 /** Each fixture the web reads, with the validator of the call that reads it. */
 export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
+  'alerts-settings.json': (value) => alertSettingsSchema.parse(value),
+  'analytics-mcp-activity.json': validateMcpActivity,
+  'analytics-pauses.json': validatePausesAnswer,
   'analytics-quota.json': validateQuotaAnswer,
   'analytics-quota-window.json': validateQuotaWindowAnswer,
+  'analytics-timeline.json': validateTimelineAnswer,
   'analytics-usage.json': validateUsageAnswer,
   'analytics-usage-item.json': validateUsageAnswer,
   'analytics-context-item.json': validateContextAnswer,
   'analytics-usage-seat.json': validateUsageAnswer,
   'analytics-usage-account.json': validateUsageAnswer,
+  'analytics-waits.json': validateWaitsAnswer,
+  'cancel-preview.json': (value) => cancelListSchema.parse(value),
   'card.json': (value) => validatePlanningWorkItemPayload(value),
   // A space's board and its Volumes read over one period (`workFilterClosed.test.ts`).
   'closed-in-period.json': (value) => {
@@ -89,8 +105,10 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'documents-resolve-unbound.json': validateResolved,
   'documents-resolve.json': validateResolved,
   'documents-search.json': validateFound,
+  'execution-history.json': validateHistory,
   'goal-volumes.json': validateGoalVolumesAnswer,
   'live-frame.json': validateLiveFrame,
+  'modules.json': (value) => validateModulesPayload(value),
   'open-places.json': validateOpenPlaces,
   'open-plan-copy.json': validateOpenPlan,
   'open-plan-file-desktop.json': validateOpenPlan,
@@ -109,6 +127,10 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'planning-portfolio.json': (value) => validatePlatformPlanningPayload(value),
   'planning-read-model.json': (value) => validateReadModel(value),
   'planning-search.json': validateGlobalPlanningSearch,
+  'platform-context.json': (value) => validatePlatformContextPayload(value),
+  'prices.json': (value) => modelPricesSchema.parse(value),
+  'quota-account-names.json': (value) => namesSchema.parse(value),
+  'quota-settings.json': (value) => quotaSettingsSchema.parse(value),
   'refusal-apply-step.json': (value) => readRefusal(value) ?? unread(value),
   'refusal-cancel-list.json': (value) => readCancelList(value) ?? unread(value),
   'request-answered.json': validateInputRequestDetail,

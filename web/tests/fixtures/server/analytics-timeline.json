@@ -1,0 +1,43 @@
+{
+  "interface_version": "valkama-analytics-api",
+  "timeline": {
+    "scope": "item",
+    "from": "2026-01-02T03:04:05.000Z",
+    "to": "2026-01-02T03:04:05.000Z",
+    "tracks": [],
+    "coverage": {
+      "current": 0,
+      "total": 3,
+      "unavailable": {
+        "waiting": 3
+      }
+    },
+    "item_strips": [
+      {
+        "work_item_id": "00000000-0000-4000-8000-000000000005",
+        "holders": [],
+        "parent_id": null,
+        "states": [],
+        "questions": [],
+        "held_idle": []
+      }
+    ],
+    "items": {
+      "00000000-0000-4000-8000-000000000005": {
+        "reference": "MAIN-1",
+        "title": "Contract card",
+        "own": true
+      }
+    },
+    "client_limits": {},
+    "seconds_by_state": {},
+    "agent_seconds": 1800.0,
+    "timeline_agent_seconds": 0,
+    "unread_agent_seconds": 1800.0,
+    "more_tracks": {
+      "count": 0,
+      "seconds_by_state": {}
+    },
+    "idle_folds": []
+  }
+}

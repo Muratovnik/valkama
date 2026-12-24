@@ -1,0 +1,40 @@
+{
+  "interface_version": "valkama-context",
+  "scope": {
+    "kind": "global"
+  },
+  "state": {
+    "interface_version": "valkama-ui-state",
+    "status": "ready",
+    "payload": {
+      "primary": {
+        "data_scope_id": "00000000-0000-4000-8000-000000000004",
+        "is_writable": true
+      },
+      "spaces": [
+        {
+          "data_scope_id": "00000000-0000-4000-8000-000000000004",
+          "space_key": "ALPHA",
+          "name": "Alpha",
+          "default_project": null,
+          "projects": [],
+          "other_space_projects": []
+        },
+        {
+          "data_scope_id": "00000000-0000-4000-8000-000000000004",
+          "space_key": "MAIN",
+          "name": "Contract",
+          "default_project": "example-project",
+          "projects": [
+            {
+              "project_id": "example-project",
+              "display_name": "example-project"
+            }
+          ],
+          "other_space_projects": []
+        }
+      ],
+      "ui_prefs": null
+    }
+  }
+}

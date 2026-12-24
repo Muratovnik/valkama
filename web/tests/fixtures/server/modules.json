@@ -1,0 +1,763 @@
+{
+  "interface_version": "valkama-modules",
+  "modules": [
+    {
+      "manifest": {
+        "interface_version": "valkama-modules",
+        "module_id": "analytics",
+        "version": "2.0.0",
+        "title_key": "platform.modules.analytics",
+        "icon_key": "chart-no-axes-combined",
+        "navigation_group": "understand",
+        "route_namespace": "analytics",
+        "state_schema": {
+          "schema_id": "module.analytics.state",
+          "allowed_keys": [
+            "period",
+            "from",
+            "to",
+            "by",
+            "measure",
+            "filters",
+            "open",
+            "across",
+            "detail",
+            "timeline",
+            "timeline_moment"
+          ],
+          "max_bytes": 2048
+        },
+        "operating_levels": [
+          "global",
+          "space"
+        ],
+        "semantics": {
+          "global": {
+            "read_models": [
+              "analytics.usage",
+              "analytics.quota",
+              "analytics.uses",
+              "analytics.timeline",
+              "analytics.waits"
+            ],
+            "action_semantics": [
+              "module.analytics.report-use"
+            ]
+          },
+          "space": {
+            "read_models": [
+              "analytics.usage",
+              "analytics.quota",
+              "analytics.uses",
+              "analytics.timeline",
+              "analytics.waits"
+            ],
+            "action_semantics": [
+              "module.analytics.report-use"
+            ]
+          }
+        },
+        "secondary_context": {
+          "global": {
+            "kinds": [
+              "work-item"
+            ],
+            "behavior": "all"
+          },
+          "space": {
+            "kinds": [
+              "work-item"
+            ],
+            "behavior": "all"
+          }
+        },
+        "required_read_models": [
+          "usage"
+        ],
+        "sse_subscriptions": [],
+        "supported_entity_kinds": [
+          "project",
+          "work-item"
+        ],
+        "primary_actions": [
+          "module.analytics.report-use"
+        ],
+        "secondary_actions": [
+          "module.analytics.report-use"
+        ],
+        "inspector_owner": "module.analytics",
+        "feature_capabilities": [],
+        "states": {
+          "global": {
+            "supported": [
+              "loading",
+              "ready",
+              "empty",
+              "error",
+              "unavailable",
+              "permission-denied",
+              "degraded"
+            ]
+          },
+          "space": {
+            "supported": [
+              "loading",
+              "ready",
+              "empty",
+              "error",
+              "unavailable",
+              "permission-denied",
+              "degraded"
+            ]
+          }
+        }
+      },
+      "state": "enabled",
+      "mutable": false,
+      "revision": 1,
+      "updated_at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "manifest": {
+        "interface_version": "valkama-modules",
+        "module_id": "decisions",
+        "version": "2.0.0",
+        "title_key": "platform.modules.decisions",
+        "icon_key": "agent",
+        "navigation_group": "understand",
+        "route_namespace": "decisions",
+        "state_schema": {
+          "schema_id": "module.decisions.state",
+          "allowed_keys": [
+            "group",
+            "point",
+            "period",
+            "from",
+            "to",
+            "open",
+            "history_event"
+          ],
+          "max_bytes": 2048
+        },
+        "operating_levels": [
+          "global",
+          "space"
+        ],
+        "semantics": {
+          "global": {
+            "read_models": [
+              "planning.decisions"
+            ],
+            "action_semantics": []
+          },
+          "space": {
+            "read_models": [
+              "planning.decisions"
+            ],
+            "action_semantics": []
+          }
+        },
+        "secondary_context": {
+          "global": {
+            "kinds": [
+              "work-item"
+            ],
+            "behavior": "all"
+          },
+          "space": {
+            "kinds": [
+              "work-item"
+            ],
+            "behavior": "all"
+          }
+        },
+        "required_read_models": [
+          "decisions"
+        ],
+        "sse_subscriptions": [],
+        "supported_entity_kinds": [
+          "project",
+          "work-item"
+        ],
+        "primary_actions": [],
+        "secondary_actions": [],
+        "inspector_owner": "module.decisions",
+        "feature_capabilities": [],
+        "states": {
+          "global": {
+            "supported": [
+              "loading",
+              "ready",
+              "empty",
+              "error",
+              "unavailable",
+              "permission-denied",
+              "degraded"
+            ]
+          },
+          "space": {
+            "supported": [
+              "loading",
+              "ready",
+              "empty",
+              "error",
+              "unavailable",
+              "permission-denied",
+              "degraded"
+            ]
+          }
+        }
+      },
+      "state": "enabled",
+      "mutable": false,
+      "revision": 1,
+      "updated_at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "manifest": {
+        "interface_version": "valkama-modules",
+        "module_id": "memory",
+        "version": "2.0.0",
+        "title_key": "platform.modules.memory",
+        "icon_key": "book-open",
+        "navigation_group": "capabilities",
+        "route_namespace": "memory",
+        "state_schema": {
+          "schema_id": "module.memory.state",
+          "allowed_keys": [
+            "query",
+            "provider"
+          ],
+          "max_bytes": 2048
+        },
+        "operating_levels": [
+          "global",
+          "space"
+        ],
+        "semantics": {
+          "global": {
+            "read_models": [
+              "memory.providers",
+              "memory.recent"
+            ],
+            "action_semantics": [
+              "module.memory.attach"
+            ]
+          },
+          "space": {
+            "read_models": [
+              "memory.search",
+              "memory.linked"
+            ],
+            "action_semantics": [
+              "module.memory.open"
+            ]
+          }
+        },
+        "secondary_context": {
+          "global": {
+            "kinds": [
+              "memory-resource"
+            ],
+            "behavior": "all"
+          },
+          "space": {
+            "kinds": [
+              "memory-resource",
+              "work-item"
+            ],
+            "behavior": "all"
+          }
+        },
+        "required_read_models": [
+          "memory"
+        ],
+        "sse_subscriptions": [],
+        "supported_entity_kinds": [
+          "project",
+          "memory-resource",
+          "work-item"
+        ],
+        "primary_actions": [
+          "module.memory.open"
+        ],
+        "secondary_actions": [
+          "module.memory.attach"
+        ],
+        "inspector_owner": "module.memory",
+        "feature_capabilities": [
+          "memory.open",
+          "memory.health"
+        ],
+        "states": {
+          "global": {
+            "supported": [
+              "loading",
+              "ready",
+              "empty",
+              "error",
+              "unavailable",
+              "permission-denied",
+              "degraded"
+            ]
+          },
+          "space": {
+            "supported": [
+              "loading",
+              "ready",
+              "empty",
+              "error",
+              "unavailable",
+              "permission-denied",
+              "degraded"
+            ]
+          }
+        }
+      },
+      "state": "enabled",
+      "mutable": false,
+      "revision": 1,
+      "updated_at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "manifest": {
+        "interface_version": "valkama-modules",
+        "module_id": "planning",
+        "version": "2.0.0",
+        "title_key": "platform.modules.planning",
+        "icon_key": "layout-dashboard",
+        "navigation_group": "work",
+        "route_namespace": "planning",
+        "state_schema": {
+          "schema_id": "module.planning.state",
+          "allowed_keys": [
+            "query",
+            "view",
+            "status",
+            "chain",
+            "chain_scope",
+            "history_event",
+            "closed",
+            "group",
+            "branch",
+            "sort",
+            "desc",
+            "ready",
+            "held",
+            "asked",
+            "triage",
+            "summarized",
+            "period",
+            "from",
+            "to",
+            "elsewhere",
+            "cat",
+            "kind",
+            "pri",
+            "labels",
+            "holder",
+            "proj",
+            "goal"
+          ],
+          "max_bytes": 2048
+        },
+        "operating_levels": [
+          "global",
+          "space"
+        ],
+        "semantics": {
+          "global": {
+            "read_models": [
+              "planning.spaces",
+              "planning.work-items",
+              "planning.goal-volumes"
+            ],
+            "action_semantics": [
+              "module.planning.create-work-item",
+              "module.planning.open-work-item"
+            ]
+          },
+          "space": {
+            "read_models": [
+              "planning.space",
+              "planning.work-items",
+              "planning.goal-volumes"
+            ],
+            "action_semantics": [
+              "module.planning.create-work-item",
+              "module.planning.open-work-item"
+            ]
+          }
+        },
+        "secondary_context": {
+          "global": {
+            "kinds": [
+              "project",
+              "planning-space"
+            ],
+            "behavior": "all"
+          },
+          "space": {
+            "kinds": [
+              "planning-space",
+              "work-item"
+            ],
+            "behavior": "all"
+          }
+        },
+        "required_read_models": [
+          "planning-spaces",
+          "work-items"
+        ],
+        "sse_subscriptions": [
+          "planning.changed"
+        ],
+        "supported_entity_kinds": [
+          "project",
+          "planning-space",
+          "workflow",
+          "work-item"
+        ],
+        "primary_actions": [
+          "module.planning.create-work-item",
+          "module.planning.open-work-item"
+        ],
+        "secondary_actions": [
+          "module.planning.create-work-item",
+          "module.planning.open-work-item"
+        ],
+        "inspector_owner": "module.planning",
+        "feature_capabilities": [],
+        "states": {
+          "global": {
+            "supported": [
+              "loading",
+              "ready",
+              "empty",
+              "error",
+              "unavailable",
+              "permission-denied",
+              "degraded"
+            ]
+          },
+          "space": {
+            "supported": [
+              "loading",
+              "ready",
+              "empty",
+              "error",
+              "unavailable",
+              "permission-denied",
+              "degraded"
+            ]
+          }
+        }
+      },
+      "state": "enabled",
+      "mutable": false,
+      "revision": 1,
+      "updated_at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "manifest": {
+        "interface_version": "valkama-modules",
+        "module_id": "requests",
+        "version": "2.0.0",
+        "title_key": "requests.title",
+        "icon_key": "message-square",
+        "navigation_group": "work",
+        "route_namespace": "requests",
+        "state_schema": {
+          "schema_id": "module.requests.state",
+          "allowed_keys": [
+            "section",
+            "question",
+            "kind",
+            "labels",
+            "own"
+          ],
+          "max_bytes": 2048
+        },
+        "operating_levels": [
+          "global",
+          "space"
+        ],
+        "semantics": {
+          "global": {
+            "read_models": [
+              "planning.requests"
+            ],
+            "action_semantics": [
+              "module.requests.answer"
+            ]
+          },
+          "space": {
+            "read_models": [
+              "planning.requests"
+            ],
+            "action_semantics": [
+              "module.requests.answer"
+            ]
+          }
+        },
+        "secondary_context": {
+          "global": {
+            "kinds": [],
+            "behavior": "all"
+          },
+          "space": {
+            "kinds": [],
+            "behavior": "all"
+          }
+        },
+        "required_read_models": [
+          "requests"
+        ],
+        "sse_subscriptions": [],
+        "supported_entity_kinds": [
+          "project"
+        ],
+        "primary_actions": [
+          "module.requests.answer"
+        ],
+        "secondary_actions": [
+          "module.requests.answer"
+        ],
+        "inspector_owner": "module.requests",
+        "feature_capabilities": [],
+        "states": {
+          "global": {
+            "supported": [
+              "loading",
+              "ready",
+              "empty",
+              "error",
+              "unavailable",
+              "permission-denied",
+              "degraded"
+            ]
+          },
+          "space": {
+            "supported": [
+              "loading",
+              "ready",
+              "empty",
+              "error",
+              "unavailable",
+              "permission-denied",
+              "degraded"
+            ]
+          }
+        }
+      },
+      "state": "enabled",
+      "mutable": false,
+      "revision": 1,
+      "updated_at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "manifest": {
+        "interface_version": "valkama-modules",
+        "module_id": "settings",
+        "version": "2.0.0",
+        "title_key": "platform.modules.settings",
+        "icon_key": "settings-2",
+        "navigation_group": "system",
+        "route_namespace": "settings",
+        "state_schema": {
+          "schema_id": "module.settings.state",
+          "allowed_keys": [
+            "section",
+            "query"
+          ],
+          "max_bytes": 2048
+        },
+        "operating_levels": [
+          "global",
+          "space"
+        ],
+        "semantics": {
+          "global": {
+            "read_models": [],
+            "action_semantics": [
+              "module.settings.open-adapter"
+            ]
+          },
+          "space": {
+            "read_models": [
+              "space.projects"
+            ],
+            "action_semantics": [
+              "module.settings.configure-space"
+            ]
+          }
+        },
+        "secondary_context": {
+          "global": {
+            "kinds": [
+              "work-item"
+            ],
+            "behavior": "all"
+          },
+          "space": {
+            "kinds": [
+              "work-item"
+            ],
+            "behavior": "all"
+          }
+        },
+        "required_read_models": [
+          "settings"
+        ],
+        "sse_subscriptions": [],
+        "supported_entity_kinds": [
+          "project",
+          "work-item"
+        ],
+        "primary_actions": [
+          "module.settings.configure-space"
+        ],
+        "secondary_actions": [
+          "module.settings.open-adapter"
+        ],
+        "inspector_owner": "module.settings",
+        "feature_capabilities": [
+          "settings.configure"
+        ],
+        "states": {
+          "global": {
+            "supported": [
+              "loading",
+              "ready",
+              "empty",
+              "error",
+              "unavailable",
+              "permission-denied",
+              "degraded"
+            ]
+          },
+          "space": {
+            "supported": [
+              "loading",
+              "ready",
+              "empty",
+              "error",
+              "unavailable",
+              "permission-denied",
+              "degraded"
+            ]
+          }
+        }
+      },
+      "state": "enabled",
+      "mutable": false,
+      "revision": 1,
+      "updated_at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "manifest": {
+        "interface_version": "valkama-modules",
+        "module_id": "volumes",
+        "version": "2.0.0",
+        "title_key": "platform.modules.volumes",
+        "icon_key": "layers",
+        "navigation_group": "understand",
+        "route_namespace": "volumes",
+        "state_schema": {
+          "schema_id": "module.volumes.state",
+          "allowed_keys": [
+            "period",
+            "from",
+            "to",
+            "kind",
+            "label",
+            "labels",
+            "section",
+            "open"
+          ],
+          "max_bytes": 2048
+        },
+        "operating_levels": [
+          "global",
+          "space"
+        ],
+        "semantics": {
+          "global": {
+            "read_models": [
+              "planning.volumes"
+            ],
+            "action_semantics": [
+              "module.volumes.attach-commit"
+            ]
+          },
+          "space": {
+            "read_models": [
+              "planning.volumes"
+            ],
+            "action_semantics": [
+              "module.volumes.attach-commit"
+            ]
+          }
+        },
+        "secondary_context": {
+          "global": {
+            "kinds": [
+              "work-item"
+            ],
+            "behavior": "all"
+          },
+          "space": {
+            "kinds": [
+              "work-item"
+            ],
+            "behavior": "all"
+          }
+        },
+        "required_read_models": [
+          "volumes"
+        ],
+        "sse_subscriptions": [],
+        "supported_entity_kinds": [
+          "project",
+          "work-item"
+        ],
+        "primary_actions": [
+          "module.volumes.attach-commit"
+        ],
+        "secondary_actions": [
+          "module.volumes.attach-commit"
+        ],
+        "inspector_owner": "module.volumes",
+        "feature_capabilities": [],
+        "states": {
+          "global": {
+            "supported": [
+              "loading",
+              "ready",
+              "empty",
+              "error",
+              "unavailable",
+              "permission-denied",
+              "degraded"
+            ]
+          },
+          "space": {
+            "supported": [
+              "loading",
+              "ready",
+              "empty",
+              "error",
+              "unavailable",
+              "permission-denied",
+              "degraded"
+            ]
+          }
+        }
+      },
+      "state": "enabled",
+      "mutable": false,
+      "revision": 1,
+      "updated_at": "2026-01-02T03:04:05Z"
+    }
+  ]
+}
