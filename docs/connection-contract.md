@@ -4857,6 +4857,15 @@ that position, the response has `reset=true`, an empty list and a zero cursor.
 Restart from zero to avoid skipping events. Older readers using only a numeric
 position cannot detect a reused event ID.
 
+### What came to an end
+
+`GET /api/planning/activity?outcomes=1` gives the newest events of the primary store's
+spaces that say how work ended: a transition into a review, completed, cancelled or
+blocked state, and a goal or stage filed. Without `outcomes` it gives every event. Each
+has its `event_id`, the item's `reference` and `title`, the `action` with its `detail`,
+the `state_category` a transition led to, the `author` and the time `at`. `limit` is at
+most 500, 100 by default; the newest comes first.
+
 ### Claims are leases
 
 A claim records the call that took it, and through that call the session that

@@ -247,9 +247,14 @@ def _graph(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
 
 
 def _activity(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    chosen = _first(parameters, "outcomes")
+    if chosen not in (None, "1"):
+        raise PlanningHttpError(400, "invalid_request", "outcomes is 1 or absent")
     return {
         "interface_version": PLANNING_API_INTERFACE,
-        "activity": views.activity_feed(conn, PlanningHttpError.limit(parameters, 100)),
+        "activity": views.activity_feed(
+            conn, PlanningHttpError.limit(parameters, 100), outcomes=chosen is not None
+        ),
     }
 
 

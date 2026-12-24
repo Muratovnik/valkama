@@ -212,6 +212,9 @@ class PlanningApiTests(unittest.TestCase):
             ["created"],
             [entry["action"] for entry in self.get("/api/planning/activity")["activity"]],
         )
+        self.assertEqual([], self.get("/api/planning/activity", outcomes="1")["activity"])
+        with self.assertRaises(planning_api.PlanningHttpError):
+            self.get("/api/planning/activity", outcomes="yes")
         graph = self.get("/api/planning/graph")
         self.assertEqual([created["reference"]], [node["reference"] for node in graph["nodes"]])
         # Filed without an acceptance, it waits in triage, which the queue does not give.
