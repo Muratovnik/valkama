@@ -14,6 +14,7 @@ import { FADING_MS } from '@/shared/stores/liveWorkStore.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import { waitSeen } from '../fixtures/waits.ts'
+import { deferred } from '../fixtures/workItem.ts'
 import { liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'
 import {
   drawn,
@@ -279,7 +280,7 @@ describe('what is not known yet', () => {
 
   it('draws the list once the names are known, so none changes under the eye', async () => {
     const untitled = liveSession(ID('0077'), { title: null, folder: 'example-folder' })
-    const names = Promise.withResolvers<Response>()
+    const names = deferred<Response>()
     vi.stubGlobal('fetch', () => names.promise)
     mountRail({ frame: frameOf([one('0001', 'Quarterly report'), untitled]) })
     await flushPromises()

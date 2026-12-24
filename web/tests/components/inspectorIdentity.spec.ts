@@ -27,9 +27,6 @@ function clipboard(writeText: (text: string) => Promise<void>) {
   return spy
 }
 
-/** The two date forms the line uses, so it has a date to give way. */
-const DAY = { month: 'short', day: '2-digit' } as const
-
 function identity(locale: 'en' | 'ru' = 'en') {
   return mount(InspectorIdentity, {
     props: {
