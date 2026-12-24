@@ -3,8 +3,11 @@ import { expect } from '@playwright/test'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
+import { task, value } from '../fixtures/analytics.ts'
+import type { TimedStretch } from '../fixtures/analytics.ts'
 import { noUsage, usageAnswer } from '../fixtures/usage.ts'
-import { openPanel, pageAt, serve, WORLD } from './analyticsPage.ts'
+import { NOW, openPanel, pageAt, serve, WORLD } from './analyticsPage.ts'
+import { choosePeriodListed, pressPeriod } from './periodList.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import {
   ACTOR,
@@ -21,11 +24,36 @@ import { test } from './test.ts'
 
 test.use({ timezoneId: 'UTC' })
 
+const anHourAgo = new Date(NOW.getTime() - 3_600_000)
+/** What the names are chosen among: two conversations, the first with more time, a goal, a task. */
+const CHOICES: TimedStretch[] = [
+  {
+    at: anHourAgo,
+    group: {
+      executor: { ...value(SESSION), title: 'Bind the almanac' },
+      work_item: { ...task(264, 'Paper mill'), kind: 'goal' },
+    },
+    spend: { seconds: 1800 },
+  },
+  {
+    at: anHourAgo,
+    group: {
+      executor: { ...value('88888888-8888-4888-8888-888888888888'), title: 'Sort the type' },
+      work_item: { ...task(404, 'A lost page'), kind: 'task' },
+    },
+    spend: { seconds: 600 },
+  },
+]
+const LANTERNS = { ...task(401, 'Light the pier'), kind: 'goal' as const }
+
 const scopeWords = {
   en: {
     title: 'Timeline',
-    select: 'Choose a session, card, or goal',
-    invalid: 'Enter the IDs or references for this scope',
+    kind: 'Whose time',
+    session: 'Conversation',
+    work: 'Tasks and goals',
+    choose: 'Choose a task or a goal',
+    remove: (name: string) => `Remove “${name}”`,
     group: 'Group by',
     hook: 'Hook',
     totals: 'Time by state',
@@ -34,17 +62,18 @@ const scopeWords = {
     unmeasured: 'No runs in this scope have been measured',
     failed: 'Could not load waits',
     unavailable: 'The timeline could not load',
-    request: 'This timeline request was rejected. Check the period and the selected scope.',
-    scope: 'This scope could not be opened. Check the ID or reference, or choose another scope.',
+    request: 'This timeline request was rejected. Check the period and what is chosen.',
+    scope: 'This choice could not be opened. Choose another conversation, task or goal.',
     retry: 'Try again',
-    goal: 'Goal reference',
-    show: 'Show timeline',
     states: ['Accepted', 'Ready', 'Done', 'Cancelled'],
   },
   ru: {
-    title: 'Шкала',
-    select: 'Выберите сессию, карточку или цель',
-    invalid: 'Укажите идентификаторы или номера для выбранного охвата',
+    title: 'Хронология',
+    kind: 'Чьё время',
+    session: 'Беседа',
+    work: 'Задачи и цели',
+    choose: 'Выберите задачу или цель',
+    remove: (name: string) => `Убрать «${name}»`,
     group: 'Группировать по',
     hook: 'Хук',
     totals: 'Время по состояниям',
@@ -52,13 +81,10 @@ const scopeWords = {
     empty: 'За этот период прогонов нет',
     unmeasured: 'За этот период измеренных прогонов нет',
     failed: 'Не удалось загрузить ожидания',
-    unavailable: 'Шкала не загрузилась',
-    request: 'Запрос шкалы отклонён. Проверьте период и выбранный охват.',
-    scope:
-      'Не удалось открыть выбранный охват. Проверьте идентификатор или номер либо выберите другой охват.',
+    unavailable: 'Хронология не загрузилась',
+    request: 'Запрос хронологии отклонён. Проверьте период и выбранное.',
+    scope: 'Не удалось открыть выбранное. Выберите другую беседу, задачу или цель.',
     retry: 'Повторить',
-    goal: 'Номер цели',
-    show: 'Показать шкалу',
     states: ['Принято', 'Готово к работе', 'Выполнено', 'Отменено'],
   },
 }
@@ -67,10 +93,10 @@ for (const locale of ['en', 'ru'] as const) {
   for (const width of [390, 1280]) {
     const words = scopeWords[locale]
 
-    test(`in ${locale} at ${width}px the goal card opens its timeline and a rejected scope can be corrected`, async ({
+    test(`in ${locale} at ${width}px the goal card opens its timeline and a rejected choice can be corrected`, async ({
       page,
     }) => {
-      await serve(page, WORLD)
+      await serve(page, CHOICES)
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
       await page.setViewportSize({ width, height: 900 })
       const { failNext, reads } = await serveGoalTimeline(page)
@@ -106,34 +132,32 @@ for (const locale of ['en', 'ru'] as const) {
         page.locator('.drawer').getByRole('tab', { name: /^(Analytics|Аналитика)$/u }),
       ).toHaveAttribute('aria-selected', 'true')
       await openPanel(page, pageAt({ by: 'timeline', period: 'today', open: 'section' }))
-      await expect(page.getByText(words.select, { exact: true })).toBeVisible()
-      const scope = page.getByRole('combobox', {
-        name: locale === 'en' ? 'Scope' : 'Охват',
-        exact: true,
-      })
-      await scope.click()
-      await page
-        .getByRole('option', { name: locale === 'en' ? 'Goal' : 'Цель', exact: true })
-        .click()
-      const reference = page.getByRole('textbox', { name: words.goal })
-      const show = page.getByRole('button', { name: words.show })
+      // The timeline opens on the conversation that worked most, whatever its read answers.
       const retry = page.getByRole('button', { name: words.retry, exact: true })
-      await reference.fill('  ')
-      await reference.press('Enter')
-      await expect(reference).toHaveAccessibleDescription(words.invalid)
-      await expect(page.getByText(words.select, { exact: true })).toBeVisible()
-      await reference.fill('MAIN-999')
-      await show.click()
+      const named = page.getByRole('combobox', { name: words.session, exact: true })
+      await expect(named).toHaveValue('Bind the almanac')
       await expect(page.getByText(words.request, { exact: true })).toBeVisible()
       await expect(retry).toHaveCount(0)
-      await reference.fill('MAIN-404')
-      await show.click()
+
+      // Among tasks and goals nothing is chosen for the reader.
+      await page.getByRole('combobox', { name: words.kind, exact: true }).click()
+      await page.getByRole('option', { name: words.work, exact: true }).click()
+      await expect(page.getByText(words.choose, { exact: true })).toBeVisible()
+      const works = page.getByRole('combobox', { name: words.work, exact: true })
+      const chooseWork = async (title: string) => {
+        await works.fill(title)
+        await page.getByRole('option', { name: new RegExp(title, 'u') }).click()
+        // The list stays open for another choice.
+        await works.press('Escape')
+      }
+      await chooseWork('A lost page')
       await expect(page.getByText(words.scope, { exact: true })).toBeVisible()
       await expect(retry).toHaveCount(0)
+      await page.getByRole('button', { name: words.remove('MAIN-404 A lost page') }).click()
+      await expect(page.getByText(words.choose, { exact: true })).toBeVisible()
       const before = reads.length
       failNext()
-      await reference.fill(workItemRef.reference)
-      await show.click()
+      await chooseWork('Paper mill')
       await expect(page.getByText(words.unavailable, { exact: true })).toBeVisible()
       expect(reads).toHaveLength(before + 1)
       await retry.click()
@@ -186,11 +210,17 @@ for (const locale of ['en', 'ru'] as const) {
   }
 }
 
-for (const width of [1280, 390]) {
-  test(`at ${width}px waiting totals and rankings use the scope, and Enter opens the longest example`, async ({
+for (const [width, choosePeriod] of [
+  [1280, pressPeriod],
+  [390, choosePeriodListed],
+] as const) {
+  test(`at ${width}px waiting totals and rankings use the choice, and Enter opens the longest example`, async ({
     page,
   }) => {
-    await serve(page, WORLD)
+    await serve(page, [
+      ...WORLD,
+      { at: anHourAgo, group: { work_item: LANTERNS }, spend: { seconds: 60 } },
+    ])
     const { requests, opens, release } = await serveWaits(page)
     await page.setViewportSize({ width, height: 900 })
     await openPanel(
@@ -214,10 +244,12 @@ for (const width of [1280, 390]) {
     expect(widths[0]).toBeGreaterThan(0)
     expect(widths[1] / widths[0]).toBeCloseTo(0.4, 2)
 
-    await page.getByRole('combobox', { name: 'Scope', exact: true }).click()
-    await page.getByRole('option', { name: 'Goal', exact: true }).click()
-    await page.getByRole('textbox', { name: 'Goal reference' }).fill('MAIN-401')
-    await page.getByRole('button', { name: 'Show waits' }).click()
+    await page.getByRole('combobox', { name: 'Whose time', exact: true }).click()
+    await page.getByRole('option', { name: 'Tasks and goals', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Tasks and goals', exact: true }).fill('pier')
+    await page.getByRole('option', { name: /MAIN-401 Light the pier/u }).click()
+    await expect.poll(() => requests.at(-1)?.get('id')).toBe('MAIN-401')
+    await page.keyboard.press('Escape')
     // The section opens on the tasks and their sessions, what waited for a person first, and the
     // heading over the rows names that order.
     const byWork = page.getByRole('table', {
@@ -235,7 +267,7 @@ for (const width of [1280, 390]) {
       /MAIN-103 Count the lanterns/u,
     ])
     await expect(works.first().getByRole('cell').first()).toHaveText('23 min')
-    await expect(works.first()).toContainText('A question to a person open')
+    await expect(works.first()).toContainText('Question to a person')
     // The last waited for no person, so it has no longest wait for one.
     await expect(works.last().getByRole('cell').last()).toHaveText('—')
     const table = page.getByRole('table', { name: 'Ranked waits' })
@@ -277,12 +309,9 @@ for (const width of [1280, 390]) {
       '7 s',
       '7 s · Nov 11, 12:30 PM',
     ])
-    const units = page.getByRole('radiogroup', { name: 'Duration format' })
-    await units.getByRole('radio', { name: 'Compact', exact: true }).focus()
-    await page.keyboard.press('ArrowRight')
-    await expect(units.getByRole('radio', { name: 'Seconds', exact: true })).toBeChecked()
-    await expect(shell.getByRole('cell').nth(2)).toHaveText('124.123456 s')
-    await expect(chart.locator('.ranked-value')).toHaveText(['160.25 s', '64.1 s'])
+    // A bar's hint says the exact time its figure rounds.
+    await chart.locator('.ranked-row').first().hover()
+    await expect(page.getByRole('tooltip')).toContainText('160.25 s')
     expect(Object.fromEntries(requests.at(-1) ?? [])).toMatchObject({
       by: 'tool',
       scope: 'goal',
@@ -325,10 +354,8 @@ for (const width of [1280, 390]) {
     expect(Date.parse(timeline?.get('from') ?? '')).toBeLessThan(MOMENT)
     expect(Date.parse(timeline?.get('to') ?? '')).toBeGreaterThan(MOMENT)
 
-    await page
-      .getByRole('radiogroup', { name: 'Period', exact: true })
-      .getByRole('radio', { name: 'Now', exact: true })
-      .click()
+    // Another period, the choice kept: its runs wait to be read, and no moment stands.
+    await choosePeriod(page, 'Now')
     await expect(page.getByText('3 runs awaiting processing', { exact: true })).toBeVisible()
     await expect(page.locator('[data-part="timeline-moment"]')).toHaveCount(0)
     await expect(page.locator('[data-part="chosen-moment"]')).toHaveCount(0)

@@ -2,6 +2,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { aCardAsking, LINK } from './documentBackend.ts'
+import { motionsEnded } from './frames.ts'
 import { firstOnShow, openRequests } from './inboxPage.ts'
 import { requestedShot, shotsRequested } from './keptShots.ts'
 
@@ -35,9 +36,7 @@ export function paneOf(page: Page) {
 /** A shot a person asked for (`requestedShot`), taken with whatever was moving at rest. */
 export async function shot(page: Page, name: string) {
   if (!shotsRequested()) return
-  await page.waitForFunction(() =>
-    document.getAnimations().every(({ playState }) => playState !== 'running'),
-  )
+  await motionsEnded(page.locator('body'))
   await requestedShot(page, name)
 }
 

@@ -15,6 +15,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import type { BackendOptions } from './backend.ts'
+import { motionsEnded } from './frames.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import {
   CONDITIONS,
@@ -46,9 +47,7 @@ async function openCard(page: Page, width: number, options: BackendOptions) {
   const drawer = page.locator('.drawer')
   await expect(drawer.locator('.card-facts')).toBeVisible()
   // The drawer slides in: measured on its way, it stands past the window's edge.
-  await page.waitForFunction(() =>
-    document.getAnimations().every(({ playState }) => playState !== 'running'),
-  )
+  await motionsEnded(drawer)
   return drawer
 }
 

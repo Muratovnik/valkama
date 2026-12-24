@@ -193,12 +193,13 @@ describe('the rows the page ranks its colours over', () => {
 })
 
 describe('a stack under a filter', () => {
-  test('give each value that stays the hue it had, and fold one the period gives no hue', () => {
+  test('give each value that stays the hue it had, and fold those the period gives no hue', () => {
     const many: Stretch[] = [
       ...STRETCHES,
-      // Two more models at high effort, so the period's key has six categories and f gets none.
+      // Three more models, so the period's key has seven categories, and f and g get no hue.
       { day: 0, group: { model: value('e'), effort: value('high') }, spend: { seconds: HOUR / 2 } },
       { day: 0, group: { model: value('f'), effort: value('medium') }, spend: { seconds: 60 } },
+      { day: 0, group: { model: value('g'), effort: value('medium') }, spend: { seconds: 60 } },
     ]
     const whole = answer(many)
     const medium = answer(many.filter((one) => one.group.effort?.id === 'medium'))
@@ -211,7 +212,7 @@ describe('a stack under a filter', () => {
     })
     const slots = (lines: ReturnType<typeof stackLines>) =>
       Object.fromEntries(lines.map((line) => [line.key, line.slot]))
-    // a 6 h, b 5 h, c 2 h, d 1 h, e half an hour: five hues in that order; f folds into «other».
+    // a 6 h, b 5 h, c 2 h, d 1 h, e half an hour: five hues in that order; f and g fold into «other».
     assert.deepEqual(slots(unfiltered), {
       'v:a': 1,
       'v:b': 2,
@@ -220,7 +221,7 @@ describe('a stack under a filter', () => {
       'v:e': 5,
       'other': 'other',
     })
-    // At medium effort a and e are gone: b, c and d keep their hues, f still folds.
+    // At medium effort a and e are gone: b, c and d keep their hues, f and g still fold.
     assert.deepEqual(slots(filtered), { 'v:b': 2, 'v:c': 3, 'v:d': 4, 'other': 'other' })
     // Ranked over the filtered answer alone, the survivors would move up a hue each.
     const own = stackLines({ usage: medium, by: 'model', measure: 'time' })

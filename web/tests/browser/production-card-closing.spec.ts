@@ -18,6 +18,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import type { BackendOptions } from './backend.ts'
+import { motionsEnded } from './frames.ts'
 import { spaceRef, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import {
   CHANGED_LIST,
@@ -61,9 +62,7 @@ async function openCard(page: Page, width: number, options: BackendOptions, heig
   const drawer = page.locator('.drawer')
   await expect(drawer.locator('.card-facts')).toBeVisible()
   // The drawer slides in: measured on its way, it stands past the window's edge.
-  await page.waitForFunction(() =>
-    document.getAnimations().every(({ playState }) => playState !== 'running'),
-  )
+  await motionsEnded(drawer)
   return drawer
 }
 
@@ -144,9 +143,7 @@ for (const width of [1280, 620, 390]) {
     const why = dialog.getByLabel('Why it waits')
     // Saying the last thing takes the reason away and moves nothing: the window is centred, and
     // its shrinking moved the fields under the hand.
-    await page.waitForFunction(() =>
-      document.getAnimations().every(({ playState }) => playState !== 'running'),
-    )
+    await motionsEnded(dialog)
     const places = () => placesIn(page.locator('body'), dialog, UNTIL_WORDS.en, [why, press])
     const asked = await places()
     await why.fill('After the release')

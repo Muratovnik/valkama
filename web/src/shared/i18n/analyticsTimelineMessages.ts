@@ -10,7 +10,7 @@ export const analyticsTimelineMessages = {
   en: {
     label: 'Tracks of agent time',
     section: 'Timeline',
-    scopeLabel: 'Scope',
+    scopeLabel: 'Whose time',
     scopes: { all: 'Entire period', session: 'Conversation', work: 'Tasks and goals' },
     offered: {
       session: 'No conversation worked in this period',
@@ -129,7 +129,7 @@ export const analyticsTimelineMessages = {
   ru: {
     label: 'Дорожки времени агентов',
     section: 'Хронология',
-    scopeLabel: 'Охват',
+    scopeLabel: 'Чьё время',
     scopes: { all: 'Весь период', session: 'Беседа', work: 'Задачи и цели' },
     offered: {
       session: 'Ни одна беседа не работала в этом периоде',

@@ -83,6 +83,7 @@ export const barState = (page: Page) =>
       body: document.querySelector('.analytics-body')?.getBoundingClientRect().top ?? 0,
       line: box('.period-bar-line'),
       controls: {
+        scope: box('.period-bar-scope'),
         periods: box('.period-bar-periods'),
         own: box('.period-bar-own'),
         add: box('.analytics-filter-add'),

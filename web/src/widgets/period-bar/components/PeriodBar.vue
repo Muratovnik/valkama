@@ -188,25 +188,27 @@ defineExpose({ gave: room.gave, scopeTarget })
       ref="line"
       class="period-bar-line"
     >
-      <div
-        ref="scopeTarget"
-        class="period-bar-scope"
-        data-period-scope
-      />
-      <ChoiceSelect
-        v-if="phone"
-        class="period-bar-periods"
-        v-bind="periodChoice"
-        @update:model-value="choosePeriod"
-      />
-      <SegmentedControl
-        v-else
-        class="period-bar-periods"
-        size="compact"
-        v-bind="periodChoice"
-        wrap
-        @update:model-value="choosePeriod"
-      />
+      <div class="period-bar-lead">
+        <div
+          ref="scopeTarget"
+          class="period-bar-scope"
+          data-period-scope
+        />
+        <ChoiceSelect
+          v-if="phone"
+          class="period-bar-periods"
+          v-bind="periodChoice"
+          @update:model-value="choosePeriod"
+        />
+        <SegmentedControl
+          v-else
+          class="period-bar-periods"
+          size="compact"
+          v-bind="periodChoice"
+          wrap
+          @update:model-value="choosePeriod"
+        />
+      </div>
       <PeriodOwnDays
         v-if="period === 'custom'"
         class="period-bar-own"
@@ -274,6 +276,11 @@ defineExpose({ gave: room.gave, scopeTarget })
   gap: var(--space-2) var(--space-4);
   align-items: center;
   min-width: 0;
+}
+
+/* The space and the period: parts of the line, and on a phone a row of their own (below). */
+.period-bar-lead {
+  display: contents;
 }
 
 .period-bar-periods {
@@ -391,7 +398,8 @@ defineExpose({ gave: room.gave, scopeTarget })
 }
 
 /* A phone: the space and the period on one row, the filters and the line's end on the row under
-   it. The space's name gives way to the period, which is as wide as its word. The reader's own
+   it. The first row shares no column with the second: news said there took 71px of the space's
+   name at 320px. That name gives way to the period, which is as wide as its word. The reader's own
    days take a row of their own only once they are chosen: a row held for
    them under every other period stood as a band of 72px between the filters and the figures. The
    line's end lends the second row its parts, which the page places on the four columns: the first
@@ -410,15 +418,16 @@ defineExpose({ gave: room.gave, scopeTarget })
     display: contents;
   }
 
-  /* It asks the column for no width of its own, or a long name would hold it open. */
-  .period-bar-scope {
-    grid-area: 1 / 1 / 2 / 2;
-    contain: inline-size;
+  .period-bar-lead {
+    display: flex;
+    grid-area: 1 / 1 / 2 / -1;
+    gap: var(--space-2);
+    align-items: center;
+    min-inline-size: 0;
   }
 
-  .period-bar-periods {
-    grid-area: 1 / 2 / 2 / -1;
-    justify-self: end;
+  .period-bar-scope {
+    flex: 1 1 0;
   }
 
   .period-bar-own {

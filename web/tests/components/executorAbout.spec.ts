@@ -4,13 +4,12 @@
  * section keeps «Executor» and says first in its «ⓘ» what it means, in both languages, before the
  * spending caveats every dimension's «ⓘ» says. Another dimension's «ⓘ» says no such line.
  */
-import { flushPromises } from '@vue/test-utils'
-import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { serveUsage, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { quotaAnswer, quotaAt } from '../fixtures/quota.ts'
+import { aboutOf, words } from '../support/aboutOf.ts'
 import { mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
 
 vi.mock('@/shared/api/analyticsUses.ts', () => ({ reportAnalyticsUse: vi.fn() }))
@@ -37,19 +36,6 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
-
-const words = (text: string) => text.replaceAll(/\s+/gu, ' ').trim()
-
-/** What the «ⓘ» of the section on show says, a line each, once pressed. */
-async function aboutOf(page: VueWrapper) {
-  const presses = page.findAll('.analytics-panel .level-about .info-tip-trigger')
-  expect(presses).toHaveLength(1)
-  await presses[0]?.trigger('click')
-  await flushPromises()
-  const tips = document.querySelectorAll('[role="tooltip"]')
-  expect(tips).toHaveLength(1)
-  return [...(tips[0]?.querySelectorAll('p') ?? [])].map((line) => words(line.textContent ?? ''))
-}
 
 describe('the executor section’s «ⓘ»', () => {
   for (const [locale, heading, said, time] of [

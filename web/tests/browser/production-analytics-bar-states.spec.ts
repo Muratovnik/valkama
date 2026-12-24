@@ -1,7 +1,6 @@
 /**
  * The bar's states, measured at the widths the bar takes each of its forms in: a phone (360, 390 and
- * 399px, the widest window the narrowest phone's form holds),
- * the two rows of a narrow bar (760 and 1024px), the band where a span of days takes the bar to two
+ * 399px), the two rows of a narrow bar (760 and 1024px), the band where a span of days takes the bar to two
  * rows (1280px), and one line (1440 and 1920px), in Russian, whose words are the longest.
  *
  * A refresh that failed is said in its words at every width, beside the reader's own span of days
@@ -17,18 +16,10 @@
  * preset's is one, which `DESIGN.md` chose over one height, and on a phone the reader's own days
  * take a row of their own only once chosen, rather than a row held empty under every other
  * period. The span's two days stand in one row inside the line, each with a date's whole room,
- * from a phone of 360px up. On a phone every period stands whole in its row, opened, chosen or
- * beside a failure.
+ * from a phone of 360px up.
  *
- * On the narrowest phones, 360 to 399px, in both languages, the periods stand in two columns or
- * more across the whole first row, and the bar is no taller than at 390px. Where the bar is
- * narrower than 19rem the freshness stands in the cell the periods' short last line leaves, past
- * «Свой» and inside the track, overlapping no period; wider, in the row under them. It reads as the
- * freshness and not as a period: no button, no ground of its own, the muted ink in a size under the
- * periods', outside the choice; wider, under them, it keeps the detail type. Standing beside the
- * periods instead, the freshness left them one column of five lines.
- * A refresh that fails there keeps the row under the periods, inside the bar's line, and the
- * freshness in the cell takes none of that row's room, which the field and a failure share.
+ * What a phone's bar is made of, the space and the periods as two lists and the freshness under
+ * them, is held by production-period-bar-columns and production-analytics-bar-fresh.
  *
  * The bar and the panel end on one right edge whether the panel scrolls or not.
  */
@@ -46,6 +37,7 @@ import {
 } from './analyticsBarFailure.ts'
 import type { BarState } from './analyticsBarFailure.ts'
 import { pageAt, record } from './analyticsPage.ts'
+import { choosePeriodListed } from './periodList.ts'
 import { test } from './test.ts'
 /** A preset, a live period, and the reader's own span of days. */
 const PERIODS = {
@@ -160,53 +152,13 @@ for (const width of [360, 390] as const)
   test(`a span's two days stand in one row of the bar at ${width}px`, async ({ page }, info) => {
     await serveFailing(page, width)
     await open(page, PERIODS.week)
-    await page.getByRole('radio', { name: 'Свой' }).click()
+    await choosePeriodListed(page, 'Свой')
     await expect(page.locator('.analytics-bar input[type="date"]')).toHaveCount(2)
     await frames(page)
     const days = await barState(page)
     const fields = await dayFields(page)
     await record(info, `bar-states days ${width}`, { days, fields })
     expectDaysInOneRow(fields, days.line)
-  })
-
-/**
- * How far the period that stands furthest out stands past either end of the periods' row or of the
- * window, and how far the row scrolls sideways: every period whole is none of either.
- */
-const chosenPast = (page: Page) =>
-  page.evaluate(() => {
-    const strip = document.querySelector('.period-bar-periods') as HTMLElement
-    const row = strip.getBoundingClientRect()
-    const window = document.documentElement.clientWidth
-    const options = [...strip.querySelectorAll('[role="radio"]')].map((one) => {
-      const own = one.getBoundingClientRect()
-      return Math.max(row.left - own.left, own.right - row.right, own.right - window, 0)
-    })
-    return options.length === 5
-      ? Math.max(...options, strip.scrollWidth - strip.clientWidth)
-      : Number.NaN
-  })
-
-for (const width of [360, 390] as const)
-  test(`every period stands whole on a phone at ${width}px`, async ({ page }, info) => {
-    const fail = await serveFailing(page, width)
-    const past: Record<string, number> = {}
-    for (const [name, state] of Object.entries(PERIODS)) {
-      await open(page, state)
-      past[`${name} opened`] = await chosenPast(page)
-      fail(true)
-      await failRefresh(page)
-      past[`${name} failed`] = await chosenPast(page)
-      fail(false)
-    }
-    await open(page, PERIODS.week)
-    await page.getByRole('radio', { name: 'Свой' }).click()
-    await expect(page.locator('.analytics-bar input[type="date"]')).toHaveCount(2)
-    await frames(page)
-    past['days chosen'] = await chosenPast(page)
-    await record(info, `bar-states chosen ${width}`, past)
-    for (const [name, value] of Object.entries(past))
-      expect.soft(value, `a period past the row, ${name}`).toBeLessThanOrEqual(0.5)
   })
 
 for (const width of [390, 760, 1440] as const)
@@ -236,205 +188,6 @@ for (const width of [390, 760, 1440] as const)
     seen.answered = await barState(page)
     expect((seen.answered as BarState).mark, 'the live mark once a read answers').toBe(true)
     await record(info, `bar-states mark ${width}`, seen)
-  })
-
-/** The periods' name in each language, which names their radio group. */
-const PERIODS_LABEL = { en: 'Period', ru: 'Период' } as const
-/** The narrowest phones and the phone over them, walked up. */
-const PHONES = [320, 360, 370, 380, 390, 399, 400] as const
-
-/**
- * The bar on a phone: its width inside its padding in the root's ems and its height, the periods' track and each
- * segment's box, the freshness's box and its age's, how the freshness is drawn beside the tokens
- * it is drawn in, and a failure's box with the bar's line.
- */
-const phoneBar = (page: Page, label: string) =>
-  page.evaluate((name) => {
-    // This body is serialized and evaluated in the page, so a module-scope
-    // helper would not be in scope here.
-    // eslint-disable-next-line unicorn/consistent-function-scoping -- see above
-    const rect = (found: Element | null | undefined) => {
-      const box = found?.getBoundingClientRect()
-      return box ? { left: box.left, top: box.top, right: box.right, bottom: box.bottom } : null
-    }
-    /** What a property of the freshness's own reads as when it is set to `value`. */
-    const token = (fresh: HTMLElement, property: 'color' | 'fontWeight', value: string) => {
-      const probe = document.createElement('span')
-      probe.style.setProperty(property === 'color' ? 'color' : 'font', value)
-      fresh.append(probe)
-      const read = getComputedStyle(probe)[property]
-      probe.remove()
-      return read
-    }
-    const root = Number.parseFloat(getComputedStyle(document.documentElement).fontSize)
-    const bar = document.querySelector('.analytics-bar')
-    const barStyle = bar ? getComputedStyle(bar) : null
-    // What the bar's container queries measure: its width inside its padding.
-    const inside =
-      (bar?.clientWidth ?? 0) -
-      Number.parseFloat(barStyle?.paddingLeft ?? '0') -
-      Number.parseFloat(barStyle?.paddingRight ?? '0')
-    const track = document.querySelector(`[role="radiogroup"][aria-label="${name}"]`)
-    const fresh = document.querySelector<HTMLElement>('.analytics-bar-fresh')
-    const drawn = fresh ? getComputedStyle(fresh) : null
-    return {
-      window: document.documentElement.clientWidth,
-      ems: inside / root,
-      bar: bar?.getBoundingClientRect().height ?? 0,
-      track: rect(track),
-      periodGap: track ? Number.parseFloat(getComputedStyle(track).rowGap) : Number.NaN,
-      segments: [...(track?.querySelectorAll('[role="radio"]') ?? [])]
-        .map((one) => rect(one))
-        .filter((one) => one !== null),
-      fresh: rect(fresh),
-      age: rect(fresh?.querySelector('time')),
-      drawn: fresh &&
-        drawn && {
-          tag: fresh.tagName,
-          role: fresh.getAttribute('role'),
-          inChoice: fresh.closest('[role="radiogroup"]') !== null,
-          focusable: fresh.tabIndex >= 0,
-          ground: drawn.backgroundColor,
-          ink: drawn.color === token(fresh, 'color', 'var(--color-text-muted)'),
-        },
-      type: drawn && {
-        weight: Number(drawn.fontWeight),
-        detail: fresh ? Number(token(fresh, 'fontWeight', 'var(--font-line)')) : 0,
-        period: Number(
-          getComputedStyle(track?.querySelector('[role="radio"]') ?? document.body).fontWeight,
-        ),
-      },
-      failure: rect(document.querySelector('.refresh-failed')),
-      line: rect(document.querySelector('.period-bar-line')),
-      field: rect(document.querySelector('.analytics-filter-add')),
-      refresh: rect(document.querySelector('.analytics-refresh')),
-      gap: Number.parseFloat(
-        getComputedStyle(document.querySelector('.period-bar-line') ?? document.body).columnGap,
-      ),
-    }
-  }, label)
-
-type PhoneBar = Awaited<ReturnType<typeof phoneBar>>
-type Box = NonNullable<PhoneBar['fresh']>
-
-/** How far two boxes overlap each way; overlapping when both are past half a pixel. */
-const overlaps = (one: Box, other: Box) =>
-  Math.min(one.right, other.right) - Math.max(one.left, other.left) > 0.5 &&
-  Math.min(one.bottom, other.bottom) - Math.max(one.top, other.top) > 0.5
-
-/**
- * The periods keep at least two columns. The narrower bar spends at most one extra row on
- * them and no extra height on its other controls. The freshness sits clear of every period.
- */
-function expectPhone(name: string, state: PhoneBar, reference: PhoneBar) {
-  expect(state.segments, `${name}: the periods`).toHaveLength(5)
-  const top = state.segments[0]?.top ?? Number.NaN
-  const columns = state.segments.filter((one) => Math.abs(one.top - top) <= 0.5).length
-  expect.soft(columns, `${name}: the periods' columns`).toBeGreaterThanOrEqual(2)
-  const fresh = state.fresh ?? { left: Number.NaN, top: Number.NaN, right: 0, bottom: 0 }
-  const age = state.age ?? fresh
-  const track = state.track ?? fresh
-  const referenceTrack = reference.track ?? fresh
-  const trackGrowth = Math.max(
-    0,
-    track.bottom - track.top - (referenceTrack.bottom - referenceTrack.top),
-  )
-  const first = state.segments[0] ?? fresh
-  expect
-    .soft(trackGrowth, `${name}: at most one more period row`)
-    .toBeLessThanOrEqual(first.bottom - first.top + state.periodGap + 0.5)
-  expect
-    .soft(state.bar, `${name}: bar height beyond the periods' track`)
-    .toBeLessThanOrEqual(reference.bar + trackGrowth + 0.5)
-  for (const [at, segment] of state.segments.entries())
-    expect.soft(overlaps(fresh, segment), `${name}: the freshness over period ${at}`).toBe(false)
-  expect.soft(age.right, `${name}: the age past the window`).toBeLessThanOrEqual(state.window)
-  if (state.ems < 19) {
-    const last = state.segments.at(-1) ?? fresh
-    expect
-      .soft(age.left, `${name}: the age before the free cell`)
-      .toBeGreaterThanOrEqual(last.right)
-    expect.soft(age.right, `${name}: the age past the track`).toBeLessThanOrEqual(track.right)
-    // Lighter than the periods' names, so it does not read as one of them.
-    expect
-      .soft(state.type?.weight, `${name}: the freshness's type beside a period's`)
-      .toBeLessThan(state.type?.period ?? Number.NaN)
-    expect.soft(age.top, `${name}: the age over the last line`).toBeGreaterThanOrEqual(last.top)
-    expect.soft(age.bottom, `${name}: the age under the last line`).toBeLessThanOrEqual(last.bottom)
-  } else {
-    expect
-      .soft(fresh.top, `${name}: the freshness under the periods`)
-      .toBeGreaterThanOrEqual(track.bottom)
-    expect
-      .soft(state.type?.weight, `${name}: the freshness's type`)
-      .toBe(state.type?.detail ?? Number.NaN)
-  }
-  expect.soft(state.drawn, `${name}: the freshness drawn as the freshness`).toEqual({
-    tag: 'P',
-    role: null,
-    inChoice: false,
-    focusable: false,
-    ground: 'rgba(0, 0, 0, 0)',
-    ink: true,
-  })
-}
-
-/**
- * Under 19rem, with no failure said, the freshness standing in the periods' row leaves the row
- * under them to the field and the read again: between them stand only the row's gaps around the
- * failure's column and the freshness's, both empty (`PeriodBar`'s four columns). Standing on the
- * third and fourth columns, the freshness held the third as wide as itself past the read again,
- * 46 to 58px of the row the field and a failure lost.
- */
-function expectRowShared(name: string, state: PhoneBar) {
-  if (state.ems >= 19 || state.failure !== null) return
-  const field = state.field ?? { right: Number.NaN }
-  const refresh = state.refresh ?? { left: Number.NaN }
-  expect
-    .soft(refresh.left - field.right, `${name}: the room the freshness left under the periods`)
-    .toBeLessThanOrEqual(3 * state.gap + 0.5)
-}
-
-for (const locale of ['ru', 'en'] as const)
-  test(`the periods stand in columns and the freshness by them on a phone in ${locale}`, async ({
-    page,
-  }, info) => {
-    await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
-    const fail = await serveFailing(page, 390)
-    await open(page, PERIODS.week)
-    const label = PERIODS_LABEL[locale]
-    await expect(page.getByRole('radiogroup', { name: label }).getByRole('radio')).toHaveCount(5)
-    const reference = await phoneBar(page, label)
-    expect(new Set(reference.segments.map((one) => Math.round(one.top))).size).toBe(2)
-    const seen: Record<string, PhoneBar> = { 'reference 390': reference }
-    for (const width of PHONES) {
-      await page.setViewportSize({ width, height: 900 })
-      await frames(page)
-      const state = await phoneBar(page, label)
-      seen[width] = state
-      expectPhone(`${width}px`, state, reference)
-      expectRowShared(`${width}px`, state)
-    }
-    // A refresh that fails on the narrowest phone keeps the row under the periods.
-    await page.setViewportSize({ width: 360, height: 900 })
-    await frames(page)
-    const before = await phoneBar(page, label)
-    fail(true)
-    await failRefresh(page)
-    const after = await phoneBar(page, label)
-    seen['360 failed'] = after
-    await record(info, `bar-states phone ${locale}`, seen)
-    expectPhone('360px failed', after, reference)
-    expect.soft(after.bar, "the failure: the bar's height").toBe(before.bar)
-    expect.soft(after.fresh, "the failure: the freshness's box").toEqual(before.fresh)
-    const failure = after.failure ?? { left: Number.NaN, top: Number.NaN, right: 0, bottom: 0 }
-    const line = after.line ?? failure
-    expect
-      .soft(failure.top, 'the failure under the periods')
-      .toBeGreaterThanOrEqual(after.track?.bottom ?? Number.NaN)
-    expect.soft(failure.left, 'the failure before the line').toBeGreaterThanOrEqual(line.left - 0.5)
-    expect.soft(failure.right, 'the failure past the line').toBeLessThanOrEqual(line.right + 0.5)
-    expect.soft(failure.right, 'the failure past the window').toBeLessThanOrEqual(after.window)
   })
 
 /** Where the bar's line ends, and the panel's content, and whether the panel scrolls. */

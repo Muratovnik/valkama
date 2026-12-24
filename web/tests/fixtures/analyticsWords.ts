@@ -39,7 +39,6 @@ export const ANALYTICS_WORDS: Record<string, WordKind> = {
   'analytics.days.title': 'label',
   'analytics.days.note': 'label',
   'analytics.days.total': 'label',
-  'analytics.days.other': 'label',
   'analytics.marks.share': 'value',
   'analytics.about.label': 'label',
   'analytics.shown': 'label',

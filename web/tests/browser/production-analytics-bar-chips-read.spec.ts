@@ -31,6 +31,7 @@ import { failRefresh, frames, serveFailing } from './analyticsBarFailure.ts'
 import { pageAt, record } from './analyticsPage.ts'
 import { hint, pass } from './hintFramesPage.ts'
 import { resumeClock, standClock } from './pageClock.ts'
+import { choosePeriodListed } from './periodList.ts'
 import { DAYS, PROJECT, SESSION } from './served/analyticsBarStates.ts'
 import { sweepLimit } from './sweepLimit.ts'
 import { test } from './test.ts'
@@ -425,7 +426,7 @@ for (const locale of ['ru', 'en'] as const)
 
         // Another period: the chip's dimension read again, held.
         reads.hold(offering(value.dimension))
-        await page.getByRole('radio', { name: words[period.next] }).click()
+        await choosePeriodListed(page, words[period.next])
         await expect.poll(() => reads.held.length).toBeGreaterThan(0)
         const switching = await acrossWidths(page, words.clear, lead)
         await reads.release()

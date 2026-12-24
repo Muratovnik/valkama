@@ -281,8 +281,9 @@ describe('the quota panel', () => {
     expect(accounts(page).map((one) => one.get('.quota-account-name').text())).toEqual([
       'Work',
       NIGHT_NAME,
-      UNREAD_NAME,
       SEATED_NAME,
+      // With no window to show it comes after those that have one.
+      UNREAD_NAME,
     ])
     const work = accountNamed(page, 'Work')
     expect(work.findAll('.quota-window').map((one) => one.get('h4').text())).toEqual([
@@ -378,7 +379,7 @@ describe('the quota panel', () => {
     // Every account has the same menu, with the plan and shared status where known.
     const heads = five.findAll('[data-account-head]')
     expect(heads.map((one) => one.attributes('data-account-head')).join(' ')).toBe(
-      'name menu facts name menu name menu name menu facts',
+      'name menu facts name menu name menu facts name menu',
     )
     // Each of the three windows of five hours has its bar, its facts and its line; «Work» alone
     // has a window of money, its credits.

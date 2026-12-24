@@ -4,6 +4,7 @@ import type { Measure } from '@/shared/api/analyticsAddress.ts'
 
 import { serveUsage, task } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
+import { aboutOf } from '../support/aboutOf.ts'
 import { mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
 
 const serve = (stretches: TimedStretch[]) =>
@@ -20,7 +21,7 @@ describe('the tiles on the page', () => {
     vi.useRealTimers()
   })
 
-  it('names both sets of minutes above the overview', async () => {
+  it('names both sets of minutes in the overview’s «ⓘ»', async () => {
     serve([
       {
         at: new Date(2026, 10, 11, 14, 10),
@@ -29,9 +30,7 @@ describe('the tiles on the page', () => {
       },
     ])
     const page = await mountAnalytics({ routeState: { period: 'now' } })
-    expect(page.text().replaceAll(/\s/gu, ' ')).toContain(
-      'Current 13:30 – 14:29 · Previous 12:30 – 13:29',
-    )
+    expect(await aboutOf(page)).toContain('Current 13:30 – 14:29 · Previous 12:30 – 13:29')
     page.unmount()
   })
 

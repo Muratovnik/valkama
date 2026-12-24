@@ -7,13 +7,13 @@
  * global page; and the quota's «ⓘ» says that the quota is the whole account's, whatever space
  * and project are chosen.
  */
-import { flushPromises } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { serveUsage, task, value } from '../fixtures/analytics.ts'
 import type { TimedStretch } from '../fixtures/analytics.ts'
 import { quotaAnswer, quotaAt } from '../fixtures/quota.ts'
+import { aboutOf, words } from '../support/aboutOf.ts'
 import { mountAnalytics, stubAnalyticsReads } from '../support/analyticsReads.ts'
 
 vi.mock('@/shared/api/analyticsUses.ts', () => ({ reportAnalyticsUse: vi.fn() }))
@@ -40,19 +40,6 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
-
-const words = (text: string) => text.replaceAll(/\s+/gu, ' ').trim()
-
-/** What the «ⓘ» of the section on show says, a line each, once pressed. */
-async function aboutOf(page: VueWrapper) {
-  const presses = page.findAll('.analytics-panel .level-about .info-tip-trigger')
-  expect(presses).toHaveLength(1)
-  await presses[0]?.trigger('click')
-  await flushPromises()
-  const tips = document.querySelectorAll('[role="tooltip"]')
-  expect(tips).toHaveLength(1)
-  return [...(tips[0]?.querySelectorAll('p') ?? [])].map((line) => words(line.textContent ?? ''))
-}
 
 describe('which projects the figures are of', () => {
   it('says all projects in the overview’s «ⓘ» on the global page', async () => {
