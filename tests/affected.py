@@ -52,8 +52,8 @@ A test module is reached when:
 - its text, or that of a helper under `tests/` it imports, spells a changed module
   out, as `server.app_shell` or as `from server import app_shell`, in a string for a
   process it starts or a patch it makes: that counts as an import of it;
-- it is one of `STARTS_PROGRAM`, which start `valkama.py`, and that program imports
-  a changed module, directly or through others;
+- it is one of `STARTS_PROGRAM`, which start `valkama.py`, or imports one, and that
+  program imports a changed module, directly or through others;
 - it imports the module that reads a changed data file as it is imported
   (`READ_ON_IMPORT`);
 - it is one of `SURFACES`, which run on every change under `server/`, or of
@@ -138,16 +138,16 @@ WHOLE_TREE: Mapping[str, str] = {
 READ_ON_IMPORT: Mapping[str, str] = {
     "desktop/listener_port.json": "server.ops.configuration",
 }
-#: The program at the root, which grimp does not take, and the test modules that start it from
-#: this checkout: no import of theirs says what it loads. `tests/placed_reads.py` holds every
+#: The program at the root, which grimp does not take, and the test modules, and helpers whose
+#: importers count with them, that start it from this checkout: no import of theirs says what it loads. `tests/placed_reads.py` holds every
 #: test to this list; a module that only names the program, as most that do, is not on it.
 PROGRAM = "valkama.py"
 STARTS_PROGRAM: Mapping[str, str] = dict.fromkeys(
     (
+        "tests.commit_fixtures",
         "tests.test_agent_probes",
         "tests.test_agent_probes_judge",
         "tests.test_cli",
-        "tests.test_commits_rewrite",
         "tests.test_hooks",
         "tests.test_hooks_codex",
         "tests.test_hooks_statusline",
@@ -502,8 +502,10 @@ def select(
             importers = graph.find_downstream_modules(target)
             take(importers, f"imports {target}")
             if not program.isdisjoint({target, *importers}):
-                starters = STARTS_PROGRAM.keys() & graph.modules
-                take(starters, f"starts {PROGRAM}, which imports {target}")
+                for starter in sorted(STARTS_PROGRAM.keys() & graph.modules):
+                    why = f"starts {PROGRAM}, which imports {target}"
+                    take([starter], why)
+                    take(graph.find_downstream_modules(starter), f"imports {starter}, which {why}")
     if any(not path.endswith(".py") for path in changed):
         take(WHOLE_TREE.keys() & graph.modules, "reads every file but Python")
 

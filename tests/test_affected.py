@@ -304,7 +304,10 @@ class SurfacesTest(unittest.TestCase):
         for module in [name for names in lists for name in names]:
             with self.subTest(module=module):
                 self.assertIn(module, real.modules)
-                self.assertTrue(affected.is_test_module(module))
+                # A helper that starts the program stands for the tests that import it.
+                self.assertTrue(
+                    affected.is_test_module(module) or module in affected.STARTS_PROGRAM
+                )
         for path, reader in affected.READ_ON_IMPORT.items():
             with self.subTest(path=path):
                 self.assertIn(reader, real.modules)
@@ -356,18 +359,25 @@ class UnimportedTest(unittest.TestCase):
 
     def test_what_the_program_imports_reaches_the_tests_that_start_it(self) -> None:
         built = graph(
-            {"server.cli": ("server.alpha",)}, "server.other", "tests.test_starts", "tests.test_not"
+            {"server.cli": ("server.alpha",), "tests.test_through": ("tests.helper",)},
+            "server.other",
+            "tests.test_starts",
+            "tests.test_not",
         )
+
+        starters = ("tests.test_starts", "tests.helper")
 
         def reached(path: str) -> set[str]:
             return chosen([path], built) - set(affected.SURFACES)
 
         with (
-            mock.patch.object(affected, "STARTS_PROGRAM", {"tests.test_starts": "starts it"}),
+            mock.patch.object(affected, "STARTS_PROGRAM", dict.fromkeys(starters, "starts it")),
             mock.patch.object(affected, "program_imports", return_value={"server.cli"}),
         ):
-            self.assertEqual({"tests.test_starts"}, reached("server/cli.py"))
-            self.assertEqual({"tests.test_starts"}, reached("server/alpha.py"))
+            self.assertEqual({"tests.test_starts", "tests.test_through"}, reached("server/cli.py"))
+            self.assertEqual(
+                {"tests.test_starts", "tests.test_through"}, reached("server/alpha.py")
+            )
             self.assertEqual(set(), reached("server/other.py"))
         self.assertLessEqual(
             {"server.cli", "server.hooks.entry"}, affected.program_imports(affected.ROOT)
