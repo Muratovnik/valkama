@@ -150,7 +150,7 @@ useEventListener(window, 'storage', ({ key, newValue }) => {
         <ScreenLink
           v-if="!mini"
           :href="analyticsHref"
-          >{{ t('modules.analytics') }}</ScreenLink
+          >{{ t('platform.modules.analytics') }}</ScreenLink
         >
       </header>
       <p
@@ -217,6 +217,7 @@ useEventListener(window, 'storage', ({ key, newValue }) => {
 <style scoped>
 /* The ground a drawer has. Windows draws the edge and the shadow of the window around it. */
 .limits {
+  position: relative;
   height: 100%;
   background: var(--color-surface);
   overflow: auto;
