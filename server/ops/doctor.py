@@ -2713,14 +2713,18 @@ def _registry_check(listing: project_registry.RegistryResult) -> dict:
     path = project_registry.registry_path()
     count = len(listing["projects"])
     if listing["status"] == "absent":
-        status, code = "off", "registry-absent"
+        status = "off"
+        code = "registry-absent"
         detail = f"no project is registered yet; the first one creates {path}"
         fix = "Create a space on the board and add a project folder to it."
     elif listing["status"] == "available":
-        status, code = "ok", "registry-available"
-        detail, fix = f"{count} project(s) from {path}", ""
+        status = "ok"
+        code = "registry-available"
+        detail = f"{count} project(s) from {path}"
+        fix = ""
     else:
-        status, code = "warn", "registry-unavailable"
+        status = "warn"
+        code = "registry-unavailable"
         detail = listing["reason"]
         fix = f"Run valkama projects check. It reads {path} and the inventory beside it."
     return _check(

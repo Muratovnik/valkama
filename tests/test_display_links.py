@@ -811,11 +811,13 @@ class NothingReachesTheReaderTests(ListenerCase):
         ):
             self.assert_empty_success(self.post(batch("MAIN-1\n")))
 
-    def test_a_malformed_registry_links_nothing_and_a_missing_one_too(self) -> None:
+    def test_a_malformed_registry_links_nothing_and_no_registry_yet_hides_no_card(self) -> None:
         self.registry.write_bytes(b"{")
         self.assert_empty_success(self.post(batch("MAIN-1\n")))
         self.registry.unlink()
-        self.assert_empty_success(self.post(batch("MAIN-1\n")))
+        response = self.post(batch("MAIN-1\n"))
+        self.assertEqual(200, response.status)
+        self.assertIn(b"/open/MAIN-1", response.read())
 
     def test_the_text_is_written_nowhere_and_no_call_is_recorded(self) -> None:
         marker = "UNIQUEMARKER MAIN-1 UNIQUEMARKER"
