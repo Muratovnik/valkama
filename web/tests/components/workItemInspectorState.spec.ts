@@ -257,7 +257,7 @@ describe('WorkItemInspector resource state', () => {
     )
 
     vi.mocked(fetchWorkItem).mockResolvedValueOnce(record('Updated work item', 2))
-    await wrapper.get('.inspector-read-recovery button').trigger('click')
+    await wrapper.get('.platform-state-banner button').trigger('click')
     await flushPromises()
 
     expect(fetchWorkItem).toHaveBeenCalledTimes(3)

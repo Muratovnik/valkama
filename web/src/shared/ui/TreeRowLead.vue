@@ -13,7 +13,8 @@
  * The arrow is out of the Tab order: on the row, ← and → fold and open it. A
  * press on it folds or opens and goes no further, so the row does not take it
  * for a press that opens the row, and takes no focus: its host moves focus to
- * the row, as the keys do (`useListKeys.ts`).
+ * the row, as the keys do (`useListKeys.ts`). It answers past its 16px sign: across an inline
+ * control's square, and across a finger's where one presses (`reach.css`).
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -50,7 +51,7 @@ const label = computed(() => t(props.expanded ? 'tree.fold' : 'tree.unfold', { n
     <button
       v-if="expanded !== null"
       type="button"
-      class="tree-toggle"
+      class="tree-toggle reach reach-box"
       tabindex="-1"
       :aria-label="label"
       @mousedown.prevent
@@ -82,6 +83,7 @@ const label = computed(() => t(props.expanded ? 'tree.fold' : 'tree.unfold', { n
 }
 
 .tree-toggle {
+  position: relative;
   display: inline-flex;
   place-content: center center;
   inline-size: var(--space-4);
@@ -97,5 +99,13 @@ const label = computed(() => t(props.expanded ? 'tree.fold' : 'tree.unfold', { n
   &:hover {
     color: var(--color-text);
   }
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: calc((100% - var(--size-control-inline)) / 2);
+  }
 }
 </style>
+
+<style scoped src="@/shared/ui/reach.css"></style>

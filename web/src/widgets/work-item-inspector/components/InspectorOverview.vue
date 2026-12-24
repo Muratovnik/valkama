@@ -326,6 +326,7 @@ defineExpose({
             size="inline"
             :aria-label="t('checklistComment.discussStep', { step: plainText(step.text) })"
             icon
+            reach
             @click="discussStep(step.id)"
           >
             <VIcon

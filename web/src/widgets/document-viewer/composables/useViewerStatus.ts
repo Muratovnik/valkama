@@ -1,6 +1,8 @@
 /**
- * The viewer's one status line: what a press here said, for a while; else whether the text
- * shown is still the file's; else an anchor the text does not have.
+ * The viewer's one status line: what a press here said; else whether the text shown is still the
+ * file's; else an anchor the text does not have. What was done goes by itself; why something did
+ * not happen stays until another press says something or another place is shown, as the shell's
+ * corner keeps it (`notice.ts`): gone in five seconds, it went while it was read.
  */
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -9,13 +11,16 @@ import { useTimeoutFn } from '@vueuse/core'
 
 import type { DocumentView } from '@/widgets/document-viewer/composables/useDocumentView.ts'
 
-/** How long what a press said stays, before the line goes back to what stands. */
+import type { NoticeKind } from '@/shared/lib/notice.ts'
+
+/** How long what a press did stays said, before the line goes back to what stands. */
 const SAID_FOR_MS = 5000
 
 export function useViewerStatus(view: DocumentView, targetProblem: () => string) {
   const { t, d } = useI18n()
   const { staleness } = view
   const said = ref('')
+  const refused = ref(false)
   const quiet = useTimeoutFn(
     () => {
       said.value = ''
@@ -25,11 +30,13 @@ export function useViewerStatus(view: DocumentView, targetProblem: () => string)
   )
 
   /** Emptied first, so that the same words said twice are announced twice. */
-  async function say(message: string) {
+  async function say(message: string, kind: NoticeKind) {
+    quiet.stop()
     said.value = ''
     await nextTick()
     said.value = message
-    quiet.start()
+    refused.value = kind === 'refused'
+    if (kind === 'done') quiet.start()
   }
 
   const staleWords = computed(() => {
@@ -53,9 +60,9 @@ export function useViewerStatus(view: DocumentView, targetProblem: () => string)
     say,
     status,
     isQuiet: computed(() => status.value === ''),
-    /** A text that may no longer be the file's is a warning; anything else is a report. */
-    warns: computed(
-      () => !said.value && staleWords.value !== '' && staleness.value?.kind !== 'changed',
+    /** A refusal and a text that may no longer be the file's warn; anything else is a report. */
+    warns: computed(() =>
+      said.value ? refused.value : staleWords.value !== '' && staleness.value?.kind !== 'changed',
     ),
   }
 }

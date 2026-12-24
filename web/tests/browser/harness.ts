@@ -14,7 +14,7 @@ import { OFFLINE_MODULE_FALLBACK } from '@/shared/api/platformModules.ts'
 import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { i18n } from '@/shared/i18n/index.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
-import InspectorFrame from '@/shared/ui/InspectorFrame.vue'
+import OverlayHeader from '@/shared/ui/OverlayHeader.vue'
 import OverlayHost from '@/shared/ui/OverlayHost.vue'
 import ResizableInspector from '@/shared/ui/ResizableInspector.vue'
 import SelectionControl from '@/shared/ui/SelectionControl.vue'
@@ -128,10 +128,12 @@ const testWorkflow: PlanningWorkflow = {
 }
 
 /** The inspector's body: one command. Named so the render tree stays readable. */
-function inspectorBody(openCommand: () => void) {
-  return {
-    default: () => h('button', { type: 'button', onClick: openCommand }, 'Открыть команду'),
-  }
+function inspectorPanel(close: () => void, openCommand: () => void) {
+  const title = 'Тестовая панель'
+  return h('aside', { 'aria-label': title }, [
+    h(OverlayHeader, { title, closeLabel: 'Закрыть тестовую панель', onClose: close }),
+    h('button', { type: 'button', onClick: openCommand }, 'Открыть команду'),
+  ])
 }
 
 /**
@@ -310,17 +312,9 @@ const Harness = defineComponent({
           },
           {
             default: () =>
-              h(
-                InspectorFrame,
-                {
-                  title: 'Тестовая панель',
-                  closeLabel: 'Закрыть тестовую панель',
-                  onClose: () => {
-                    surfaceInspector.value = false
-                  },
-                },
-                inspectorBody(openSurfaceDialog),
-              ),
+              inspectorPanel(() => {
+                surfaceInspector.value = false
+              }, openSurfaceDialog),
           },
         ),
         h(

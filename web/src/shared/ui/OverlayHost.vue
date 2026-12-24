@@ -43,6 +43,8 @@ const props = withDefaults(
      * the start is beside the rail, where the side panel opens over the page on a phone.
      */
     edge?: 'end' | 'start'
+    /** A dialog as wide as what it holds, where the window has the room. */
+    fitted?: boolean
     interactive?: boolean
     layer?: 'drawer' | 'command'
     /** A second pane in this surface, beside what it holds, while there is one to show. */
@@ -106,6 +108,7 @@ const pageClip = computed(() => (active.value && props.allowPagePointer ? scrimC
 const isResizableDrawer = computed(() => props.resizable && props.variant === 'drawer')
 const surfaceState = computed(() => ({
   'is-contained': typeof props.placement === 'object',
+  'is-fitted': props.fitted && props.variant === 'dialog',
   'is-reader': props.reader && props.variant === 'dialog',
   'is-resizing': resizing.value || paneResizing.value,
   'has-pane': Boolean(props.pane),

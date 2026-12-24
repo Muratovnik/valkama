@@ -132,6 +132,7 @@ import { useChartLayersStore } from '@/shared/stores/chartLayersStore.ts'
 import ChartTouchSummary from '@/shared/ui/ChartTouchSummary.vue'
 import { hintsWithNearby, readingHint } from '@/shared/ui/markHints.ts'
 import StepLineHead from '@/shared/ui/StepLineHead.vue'
+import { tellingReadings } from '@/shared/ui/tellingReadings.ts'
 import { vHintPick, vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { FRAME_KEYS } from '@/shared/ui/useAxisFrame.ts'
 import type { ChartSummaryLabels } from '@/shared/ui/useChartSummaryLabels.ts'
@@ -385,11 +386,12 @@ const hover = ref<HTMLElement | null>(null)
 const { near, pickAt, placeAt } = useStepAim({ field, hover }, frame, () => walk.aims.value)
 /** Each place's hint, with the words of the places within a mark's reach of it. */
 const placeHints = computed(() => hintsWithNearby(places.value, near))
+/** The moments a finger chooses from: those the line moved at, and the places past them. */
 const summaryPlaces = computed(() =>
   [
-    ...readings.value.inside.map((reading, index) => ({
+    ...tellingReadings(readings.value.inside).map(({ index, reading }) => ({
       value: `reading:${reading.key}`,
-      label: reading.timeText,
+      label: `${reading.timeText} · ${reading.valueText}`,
       stop: readingStop(index),
       body: () => readingHint(reading, 1).body,
     })),
@@ -401,12 +403,10 @@ const summaryPlaces = computed(() =>
     })),
   ].sort((a, b) => a.stop - b.stop),
 )
-const summaryInitial = computed(
-  () =>
-    summaryPlaces.value.find((place) => place.stop === stop.value)?.value ??
-    summaryPlaces.value[0]?.value ??
-    '',
-)
+const summaryInitial = computed(() => {
+  const until = summaryPlaces.value.filter((place) => place.stop <= stop.value)
+  return (until.at(-1) ?? summaryPlaces.value[0])?.value ?? ''
+})
 const summaryBody = (key: string) =>
   summaryPlaces.value.find((place) => place.value === key)?.body()
 const { framing, keys } = useStepFrame(field, { coveredBy, frame, narrow: span.narrow })

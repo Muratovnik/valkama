@@ -2,7 +2,7 @@
  * The harness draws its surfaces in the interface font the app draws them in, so a spec here
  * measures text as a reader sees it. In a checkout whose `node_modules` is a link to another
  * one's, the dev server refused the font's file, and the harness had never asked for it: every
- * spec here measured Onest, the stack's second font.
+ * spec here measured the stack's second font.
  *
  * The font is read off the surface once it is drawn, and read again until it holds: the dev
  * server may load the page a second time when it rebuilds its dependencies, and a read taken

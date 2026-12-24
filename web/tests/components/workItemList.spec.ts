@@ -361,11 +361,13 @@ describe('the list head on a narrow list', () => {
   })
 
   it('shows its words in every level but the last, which bares the choice to its chevron', () => {
-    const named = head('title').get('.list-sort-choice')
+    const choiceIn = (wrapper: ReturnType<typeof head>) =>
+      wrapper.get('.list-sort-choice').getComponent(ChoiceSelect)
+    const named = choiceIn(head('title'))
     expect(named.classes()).not.toContain('bare')
     expect(named.get('.choice-value').classes()).not.toContain('visually-hidden')
     expect(named.get('.choice-trigger').attributes('aria-describedby')).toBeUndefined()
-    const bare = head('title', 'bare').get('.list-sort-choice')
+    const bare = choiceIn(head('title', 'bare'))
     expect(bare.classes()).toContain('bare')
     // The words stay the value assistive technology reads, and the hint says them.
     expect(bare.get('.choice-value').classes()).toContain('visually-hidden')

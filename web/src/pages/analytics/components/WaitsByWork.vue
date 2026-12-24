@@ -54,8 +54,11 @@ const heads = computed(() => [
   { key: 'longest', name: t('analytics.waits.byWork.longest'), numeric: true },
 ])
 
-/** A span, or a dash where the work never waited so. */
-const spanOf = (seconds: number) => (seconds > 0 ? props.span(seconds) : '—')
+/**
+ * A span, or a dash where the work never waited so. Under a second is no wait: what two waits
+ * leave of a third by subtraction read «0,000000000000057 s» and set its column's width.
+ */
+const spanOf = (seconds: number) => (seconds >= 1 ? props.span(seconds) : '—')
 
 type Group = WaitReport['groups'][number]
 
@@ -78,7 +81,7 @@ function rowOf(group: Group) {
     figures: [
       { key: 'answer', text: spanOf(answer) },
       { key: 'message', text: spanOf(message) },
-      { key: 'other', text: spanOf(Math.max(0, (group.held ?? 0) - answer - message)) },
+      { key: 'other', text: spanOf((group.held ?? 0) - answer - message) },
       { key: 'count', text: n(group.count) },
     ],
     longest: longest
@@ -115,6 +118,7 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
             scope="col"
             class="chart-cell chart-heading"
             :data-numeric="head.numeric"
+            :data-column="head.key"
           >
             {{ head.name }}
           </th>
@@ -163,6 +167,7 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
             :key="figure.key"
             class="chart-cell"
             data-numeric="true"
+            :data-column="figure.key"
           >
             {{ figure.text }}
           </td>
@@ -194,6 +199,7 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
   display: grid;
   gap: var(--space-1);
   min-inline-size: 0;
+  container: waits-by-work / inline-size;
 }
 
 /* A task's title is a sentence: its column takes what the figures leave and no less than this. */
@@ -206,5 +212,22 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
 /* The link keeps its line, and what the wait was wraps under it. */
 .waits-longest .chart-detail {
   white-space: normal;
+}
+
+/* Beside the report's rail on a laptop's window the last column, the one that leads to the wait,
+   ran out of the frame. A heading of two words takes two lines there, and how many waits there
+   were gives its column up: the other groupings say it. */
+@container waits-by-work (inline-size < 56rem) {
+  .chart-heading {
+    vertical-align: bottom;
+
+    &[data-numeric='true'] {
+      white-space: normal;
+    }
+  }
+
+  .chart-cell[data-column='count'] {
+    display: none;
+  }
 }
 </style>

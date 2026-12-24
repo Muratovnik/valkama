@@ -268,8 +268,8 @@ describe('its earlier answers', () => {
     )
     await press(wrapper, 'Previous answers (1)')
     expect(wrapper.findAll('.request-history-line').map((line) => line.text())).toEqual([
-      'P12 put off → accepted',
-      'P10 · Steps +serve --sealed and the image from the working copy −Lock the rain gauge with its keeper; free the pins or a variable',
+      'P12: put off → accepted',
+      'P10 · Steps: +serve --sealed and the image from the working copy −Lock the rain gauge with its keeper; free the pins or a variable',
       'P15 comment: Frozen until spring',
     ])
   })

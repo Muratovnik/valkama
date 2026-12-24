@@ -146,10 +146,17 @@ defineExpose({ waitHeld: presence.held })
         name="info"
         :size="18"
       />
-      <span
+      <span class="platform-state-banner-words"
         ><strong class="platform-state-banner-label">{{ t('platform.states.degraded') }}</strong
         >{{ reasonText }}</span
       >
+      <VButton
+        v-if="retryable"
+        size="compact"
+        @click="emit('retry')"
+      >
+        {{ t('platform.actions.retry') }}
+      </VButton>
     </aside>
     <slot :payload="payload" />
   </template>
@@ -327,12 +334,20 @@ defineExpose({ waitHeld: presence.held })
 
 .platform-state-banner {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-3);
   align-items: flex-start;
   padding: var(--space-3) var(--space-4);
   color: var(--color-text);
   font-size: var(--font-size-interface);
   background: var(--color-surface-muted);
+}
+
+/* What to do about it stands at the end of the note that says it, and under its words where the
+   two do not fit side by side. */
+.platform-state-banner-words {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
 }
 
 .platform-state-banner-label {

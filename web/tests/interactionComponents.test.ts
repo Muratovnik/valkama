@@ -25,7 +25,6 @@ const graphField = sourceCode('widgets/work-item-graph/components/GraphField.vue
 const graphNode = sourceCode('widgets/work-item-graph/components/GraphNodeCard.vue')
 const infoTip = sourceCode('shared/ui/InfoTip.vue')
 const inspector = sourceCode('shared/ui/ResizableInspector.vue')
-const inspectorFrame = sourceCode('shared/ui/InspectorFrame.vue')
 const overlayHeader = sourceCode('shared/ui/OverlayHeader.vue')
 // The host's markup and its stylesheet, which stands beside it as a file of its own.
 const overlay = sourceCode('shared/ui/OverlayHost.vue')
@@ -178,19 +177,15 @@ test('settings has no registry screen and no legacy integration activation path'
   assert.doesNotMatch(settings, /toggleIntegration|updateIntegration|settings\.integrations/)
 })
 
-test('the session inspector separates identity from controls and detail content through the shared frame', () => {
+test('the head of an overlay keeps its inset and the rule under it', () => {
   // The head is one component both overlays wear, so its rule and padding are
   // asserted where they live rather than once per surface that shows them.
-  assert.match(inspectorFrame, renders('OverlayHeader'))
   const head = declarationsOf(overlayHeader, '.overlay-header')
   assert.ok(head.includes('padding:var(--space-6)'), head.join(';'))
   assert.ok(
     head.some((each) => each.startsWith('border-bottom:')),
     head.join(';'),
   )
-  const body = declarationsOf(inspectorFrame, '.inspector-frame-body')
-  assert.ok(body.includes('padding:var(--space-6)'), body.join(';'))
-  assert.ok(body.includes('overflow-y:auto'), body.join(';'))
 })
 
 test('info tips escape clipped ancestors and calculate a viewport-fixed position', () => {

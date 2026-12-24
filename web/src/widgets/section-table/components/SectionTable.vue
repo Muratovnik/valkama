@@ -44,8 +44,9 @@
  * A table of records read as words rather than compared as figures, as Agent decisions' (`stack`),
  * stands as one block a record as soon as its columns do not fit its frame (`data-fit="stack"`),
  * at any width: the cells of a row flow on lines one after another, a cell the page gives a line
- * of its own taking it, and the heading row is a line of its sort buttons over them, held at the
- * frame's top. Stacked only on a phone, its frame showed «What was decided» past its edge at 1024
+ * of its own taking it, and over them, held at the frame's top, one compact choice of the order
+ * stands in the headings' place (`SortChoice`): their sort buttons took two lines of a phone.
+ * Stacked only on a phone, its frame showed «What was decided» past its edge at 1024
  * and 760.
  */
 import { computed, ref } from 'vue'
@@ -58,6 +59,7 @@ import type { TableFitRule } from '@/widgets/section-table/composables/useTableF
 import { useVisibleHead } from '@/widgets/section-table/composables/useVisibleHead.ts'
 
 import ChartTable from '@/shared/ui/ChartTable.vue'
+import SortChoice from '@/shared/ui/SortChoice.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -153,7 +155,16 @@ const fit = useTableFit(root, [() => props.holds, () => props.held], () => {
   return props.wrap ? { ...rule.value, otherwise: 'wrap' } : rule.value
 })
 useVisibleHead(head, () => fit.value === 'stack')
-/** What stands before the sort buttons once they are a line over the blocks, not headings. */
+/** The order as one choice, for a table that stands as blocks: its orders and the one in force. */
+const orders = computed(() => props.columns.map(({ key, text }) => ({ label: text, value: key })))
+const order = computed(() => props.columns.find(({ key }) => props.marks[key])?.key ?? '')
+const descending = computed(() => props.marks[order.value]?.aria === 'descending')
+const direction = computed(() =>
+  t(`workItem.viewMenu.${descending.value ? 'descending' : 'ascending'}.other`),
+)
+/** The heading the choice stands in. */
+const firstKey = computed(() => props.columns[0]?.key)
+/** What stands before that choice over the blocks. */
 const { t } = useI18n()
 const stackSort = computed(() =>
   fit.value === 'stack' ? t('workItem.viewMenu.sorting') : undefined,
@@ -228,6 +239,15 @@ defineExpose({ reveal })
                 :size="12"
               />
             </button>
+            <SortChoice
+              v-if="stack && column.key === firstKey"
+              class="table-order"
+              :chosen="order"
+              :descending="descending"
+              :direction="direction"
+              :options="orders"
+              @sort="(key) => emit('sort', key)"
+            />
             <slot
               name="heading"
               :column="column"
@@ -394,8 +414,13 @@ defineExpose({ reveal })
   white-space: normal;
 }
 
+/* The order as one choice stands over blocks alone. */
+.section-table:not([data-fit='stack']) .table-order {
+  display: none;
+}
+
 /* A table of records as words whose columns do not fit (`stack`): each row a block whose cells
-   flow on lines, the heading row a line of its sort buttons that stays at the frame's top. */
+   flow on lines, the heading row a line of the order's choice that stays at the frame's top. */
 .section-table[data-fit='stack'] :is(.section-table-head, .section-table-body) {
   display: block;
 }
@@ -405,14 +430,14 @@ defineExpose({ reveal })
   inset-block-start: 0;
   z-index: 3;
   display: flex;
-  gap: var(--space-3);
-  align-items: baseline;
-  padding: var(--space-1) var(--space-3);
+  gap: var(--space-2);
+  align-items: center;
+  padding-block: var(--space-1);
   background: var(--color-chart-table-ground, var(--color-canvas));
   box-shadow: inset 0 -1px var(--color-rule);
 }
 
-/* The label and the buttons share their lines: over them it took a line of a phone's few. */
+/* The label and the choice share their line: over it, it took a line of a phone's few. */
 .section-table-head[data-stack-sort]::before {
   content: attr(data-stack-sort) / '';
   flex: none;
@@ -420,14 +445,8 @@ defineExpose({ reveal })
   font: var(--font-detail);
 }
 
-.section-table[data-fit='stack'] .table-sort {
-  min-block-size: var(--size-control-inline);
-}
-
 .section-table[data-fit='stack'] .table-head {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--space-4);
 
   & .chart-cell {
     position: static;
@@ -435,6 +454,10 @@ defineExpose({ reveal })
     min-inline-size: 0;
     padding: 0;
     box-shadow: none;
+  }
+
+  & :is(.table-sort, .chart-cell:not(:first-child)) {
+    display: none;
   }
 }
 

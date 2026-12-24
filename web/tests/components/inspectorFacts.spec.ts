@@ -360,6 +360,15 @@ describe('the marks beside the state', () => {
     expect(elsewhere).not.toHaveBeenCalled()
   })
 
+  // A card its address opens stands before its space is read, and only the space knows the
+  // parent's kind: the record's own reference names it meanwhile, where the row said nothing.
+  it('names the parent by the record while the space is still being read', () => {
+    const record = item({ parent_id: '00000000-0000-4000-8000-000000000099', parent: 'QA-9' })
+    const { wrapper } = linkedFacts(record, null)
+    expect(wrapper.findAll('.card-row-label').map((label) => label.text())).toContain('Parent')
+    expect(wrapper.get('.card-parent a').text()).toBe('QA-9')
+  })
+
   // Any item may be a parent: a task holding others is named «Parent» and drawn by the
   // parent's sign in the task's ink, never by the goal's.
   it.each([

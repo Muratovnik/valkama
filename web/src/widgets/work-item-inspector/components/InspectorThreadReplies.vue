@@ -41,15 +41,15 @@ import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
   defineProps<{
-    parent: ThreadParent | null
+    parent: ThreadParent
     replies: readonly ThreadComment[]
     threadKey: string
     /** A write on the card is under way, so nothing can be asked of it yet. */
     busy?: boolean
-    /** The card's task, whose holder a reply is meant for; a detached thread names none. */
+    /** The card's task, whose holder a reply is meant for. */
     item?: WorkItem
     suggest?: InstanceType<typeof MarkdownEditor>['$props']['suggest']
-    /** This card can be written on. A thread with no `parent` still takes no reply. */
+    /** This card can be written on. */
     writable?: boolean
     when: (value: string | null) => string
   }>(),
@@ -89,7 +89,6 @@ const toggleLabel = computed(() =>
 )
 const writing = computed(() => isOpen(props.threadKey, 'reply'))
 const addressed = computed(() => props.replies.find((reply) => reply.id === replyTo.value))
-const canReply = computed(() => props.writable && props.parent !== null)
 const replyError = computed(
   () => replyIntent.message(props.threadKey) || errorAt(props.threadKey, 'reply'),
 )
@@ -132,7 +131,6 @@ function waitingOf(reply: ThreadComment) {
   return waitsForReply(reply) ? t('threads.awaitsReply') : ''
 }
 function send() {
-  if (!props.parent) return
   const target = replyTo.value === null ? props.parent : { reply_to: replyTo.value }
   sendReply(props.threadKey, target)
 }
@@ -184,7 +182,7 @@ function unconfirmedOf(reply: ThreadComment) {
             :after="waitingOf(reply)"
           />
           <template
-            v-if="canReply"
+            v-if="writable"
             #actions
           >
             <InspectorStepsAction

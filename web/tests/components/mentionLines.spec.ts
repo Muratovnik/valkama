@@ -1,7 +1,7 @@
 /**
  * A record of another item's text naming this one, as the card shows it: a quiet line that
  * says where and from which item, in both languages and for every kind of text a record
- * names; one whose item is deleted, which says so and names none; the count of records older
+ * names, its number the way to that very text; one whose item is deleted, which says so and names none; the count of records older
  * than the read brings; the line's place among the threads by time; and the history's mention
  * row, which names the same item when the record of its comment was read.
  */
@@ -58,17 +58,17 @@ const say = (locale: Locale, detail: string, mentions: readonly MentionRecord[])
 
 describe('mentionLines', () => {
   it.each([
-    ['en', 'comment', 'Mentioned in a comment on MAIN-265'],
-    ['en', 'report', 'Mentioned in a work report on MAIN-265'],
+    ['en', 'comment', 'Mentioned in a comment on [MAIN-265](/open/MAIN-265#comment-41)'],
+    ['en', 'report', 'Mentioned in a work report on [MAIN-265](/open/MAIN-265#comment-41)'],
     ['en', 'summary', 'Mentioned in the task outcome of MAIN-265'],
-    ['en', 'description', 'Mentioned in the description of MAIN-265'],
-    ['ru', 'comment', 'Упомянута в комментарии MAIN-265'],
-    ['ru', 'report', 'Упомянута в отчёте о работе MAIN-265'],
+    ['en', 'description', 'Mentioned in the description of [MAIN-265](/open/MAIN-265#description)'],
+    ['ru', 'comment', 'Упомянута в комментарии [MAIN-265](/open/MAIN-265#comment-41)'],
+    ['ru', 'report', 'Упомянута в отчёте о работе [MAIN-265](/open/MAIN-265#comment-41)'],
     ['ru', 'summary', 'Упомянута в итоге задачи MAIN-265'],
-    ['ru', 'description', 'Упомянута в описании MAIN-265'],
-  ] as const)('%s: a record in a %s says where and names its item', (locale, place, words) => {
+    ['ru', 'description', 'Упомянута в описании [MAIN-265](/open/MAIN-265#description)'],
+  ] as const)('%s: a record in a %s says where and leads to that text', (locale, place, words) => {
     const [line] = mentionLines([
-      record({ in: place, comment_id: place === 'description' ? null : 41 }),
+      record({ in: place, comment_id: place === 'comment' || place === 'report' ? 41 : null }),
     ])
     expect(line.place).toBe(place)
     expect(line.from).toBe('MAIN-265')

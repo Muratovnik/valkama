@@ -10,6 +10,7 @@
  */
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { plainText } from '@/shared/lib/richText.ts'
+import { itemTextKey } from '@/shared/lib/sentPlace.ts'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -22,6 +23,8 @@ export interface MentionLine {
   at: string
   author: string
   byPerson: boolean
+  /** The comment the words stand in; null for a description's or an outcome's. */
+  comment: number | null
   /** The item the words stand on; null once it is deleted. */
   from: string | null
   key: string
@@ -50,6 +53,7 @@ export function mentionLines(records: readonly MentionRecord[]): MentionLine[] {
       key,
       ...(record.delivery ? { delivery: record.delivery } : {}),
       at: record.at,
+      comment: record.comment_id ?? null,
       place: placeOf(record),
       from: record.from,
       quote: record.quote === null ? '' : plainText(record.quote),
@@ -65,9 +69,19 @@ export function olderMentions(item: Pick<WorkItem, 'mentions' | 'mentions_total'
   return Math.max(0, (item.mentions_total ?? sent) - sent)
 }
 
-/** The line's words: where it was mentioned and from which item, the number as written. */
-export function mentionWhere(line: Pick<MentionLine, 'place' | 'from'>, t: Translate): string {
-  return t(`mentions.line.${line.place}`, { from: line.from ?? '' })
+/** The item's number as a Markdown link to the very text that names this one, where it has a place. */
+function placeLinked({ comment, from, place }: Pick<MentionLine, 'comment' | 'from' | 'place'>) {
+  if (from === null) return ''
+  if (comment !== null) return `[${from}](/open/${itemTextKey(from, comment)})`
+  return place === 'description' ? `[${from}](/open/${itemTextKey(from)})` : from
+}
+
+/** The line's words: where it was mentioned and from which item, the number the way there. */
+export function mentionWhere(
+  line: Pick<MentionLine, 'comment' | 'from' | 'place'>,
+  t: Translate,
+): string {
+  return t(`mentions.line.${line.place}`, { from: placeLinked(line) })
 }
 
 /**

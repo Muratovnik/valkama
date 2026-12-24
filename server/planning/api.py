@@ -697,9 +697,7 @@ def _volumes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> d
         _first(parameters, "day_offsets"),
     )
     with volumes.sources(conn, scope) as found:
-        kept = task_filter.of_store(
-            conn, parameters.get("kind", []), parameters.get("label", []), beside=found.stores
-        )
+        kept = task_filter.named(parameters.get("kind", []), parameters.get("label", []))
         request = volumes.Request(scope, period, kept, found.stores, found.coverage)
         return {
             "interface_version": PLANNING_API_INTERFACE,

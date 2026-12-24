@@ -22,8 +22,8 @@ const answer = computed(() => (typeof props.failure === 'string' ? '' : props.fa
     v-if="answer"
     :key="answer"
     class="failure-answer"
-    reach
     data-part="failure-answer"
+    reach
   >
     <template #summary>{{ t('workItem.refusal.answer') }}</template>
     <p

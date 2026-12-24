@@ -174,7 +174,7 @@ defineExpose({ scopeTarget })
 .settings-page {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-section);
+  gap: var(--space-4);
   width: 100%;
   min-width: 0;
   color: var(--color-text);
