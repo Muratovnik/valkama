@@ -213,7 +213,8 @@ def activity_feed(
     """The newest events of every space or of one, as recorded or told as one of the lists."""
 
     bounded = max(1, min(int(limit), 500))
-    clauses, parameters = [], []
+    clauses: list[str] = []
+    parameters: list[object] = []
     if kind is not None:
         clauses.append(ACTIVITY_KINDS[kind])
     if space is not None:
