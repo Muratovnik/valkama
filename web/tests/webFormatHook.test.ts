@@ -29,7 +29,7 @@ const environment = () => ({
   GIT_INDEX_FILE: relative(root, join(directory, 'index')),
 })
 
-function git(args: string[], input: string, env = environment()): string {
+function git(args: string[], input: string, env: NodeJS.ProcessEnv = environment()): string {
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- the Git the hook itself runs
   const run = spawnSync('git', args, { cwd: root, encoding: 'utf8', env, input })
   expect(run.stderr).toBe('')
