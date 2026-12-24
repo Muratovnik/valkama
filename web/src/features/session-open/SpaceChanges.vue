@@ -35,7 +35,8 @@ const { t } = useI18n()
 const moment = useMoment()
 useResultFocus((panel) => panel.querySelector<HTMLElement>('button') ?? panel)
 const page = ref<Awaited<ReturnType<typeof fetchSpaceChanges>>>()
-const failed = ref(false)
+/** What failed last: the read of the changes, or keeping the mark they were seen to. */
+const failed = ref<'mark' | 'read' | null>(null)
 const pending = ref(false)
 const expanded = ref(false)
 const address = computed(() => `valkama.activity.1.${JSON.stringify(props.scope)}`)
@@ -61,7 +62,7 @@ async function load() {
   const next = new AbortController()
   request = next
   pending.value = true
-  failed.value = false
+  failed.value = null
   try {
     loadedAt = localStorage.getItem(address.value)
     const { after, anchor } = position(loadedAt)
@@ -69,7 +70,7 @@ async function load() {
     if (next.signal.aborted) return
     page.value = result
   } catch {
-    if (!next.signal.aborted) failed.value = true
+    if (!next.signal.aborted) failed.value = 'read'
   } finally {
     if (!next.signal.aborted) pending.value = false
   }
@@ -86,7 +87,7 @@ function mark() {
     page.value = undefined
     void load()
   } catch {
-    failed.value = true
+    failed.value = 'mark'
   }
 }
 
@@ -109,6 +110,9 @@ const summary = computed(() => {
     kinds: kinds.join(', '),
   })
 })
+const failedWords = computed(() =>
+  failed.value === 'mark' ? t('requests.hub.markFailed') : t('requests.hub.changesFailed'),
+)
 const markLabel = computed(() =>
   page.value?.has_more ? t('requests.hub.markNext') : t('requests.hub.markPage'),
 )
@@ -157,7 +161,7 @@ defineExpose({
       v-if="failed"
       @retry="load"
     >
-      {{ t('requests.hub.changesFailed') }}
+      {{ failedWords }}
     </ResultNotice>
     <WaitPlace
       v-else

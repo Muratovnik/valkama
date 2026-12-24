@@ -194,8 +194,8 @@ const ACTIONS: [OptionActionLine, string, string][] = [
   ],
   [
     { key: 'defer', values: { ...card, until: '2026-12-01', reason: 'after the release' } },
-    'Put MAIN-4 «Old route» off until 2026-12-01: after the release',
-    'Отложить MAIN-4 «Old route» до 2026-12-01: after the release',
+    'Put MAIN-4 «Old route» off until <2026-12-01>: after the release',
+    'Отложить MAIN-4 «Old route» до <2026-12-01>: after the release',
   ],
   [
     { key: 'link', values: { ...card, kind: 'relates-to', other: 'MAIN-5' } },
@@ -327,8 +327,8 @@ describe('the server fixtures of composed texts', () => {
 describe('the line under an option that carries a write', () => {
   it.each(ACTIONS)('says the action %j in both languages', (line, en, ru) => {
     expect(() => optionActionLineSchema.parse(line)).not.toThrow()
-    expect(actionLine(line, sayIn('en'), state)).toBe(en)
-    expect(actionLine(line, sayIn('ru'), state)).toBe(ru)
+    expect(actionLine(line, sayIn('en'), state, said)).toBe(en)
+    expect(actionLine(line, sayIn('ru'), state, said)).toBe(ru)
   })
 
   it('reads the keys and values the service defines, no more and no fewer', () => {
@@ -355,7 +355,7 @@ describe('the line under an option that carries a write', () => {
     for (const action of actions) {
       expect(action.line.values.reference).toBe(action.item)
       for (const locale of ['en', 'ru'] as const)
-        expect(actionLine(action.line, sayIn(locale), state)).toContain(action.item)
+        expect(actionLine(action.line, sayIn(locale), state, said)).toContain(action.item)
     }
   })
 })

@@ -85,14 +85,14 @@ export function diffText(fields: Fields, row: DiffRow, t: Translate): string {
   const name = plainText(rowName(fields, row.field))
   if (row.part === 'value') {
     const word = (value: Value) => (blank(value) ? '—' : displayAnswer(row.field, value, t))
-    return `${name} ${word(row.from)} → ${word(row.to)}`
+    return `${name}: ${word(row.from)} → ${word(row.to)}`
   }
   if (row.part === 'options') {
     const marks = [
       ...row.added.map((id) => `+${optionLabel(row.field, id)}`),
       ...row.removed.map((id) => `−${optionLabel(row.field, id)}`),
     ]
-    return `${name} ${marks.join(' ')}`
+    return `${name}: ${marks.join(' ')}`
   }
   if (row.part === 'text') return t('requests.review.diff.rewritten', { field: name })
   const key = row.part === 'own' ? 'own' : 'comment'
