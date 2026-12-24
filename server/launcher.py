@@ -472,12 +472,12 @@ def _is_present(path: Path) -> bool:
 
 def _where_looked(root: Path, named: object, platform: str) -> str:
     if named:
-        return f"no launcher is in {root}"
+        return f"the launcher is not installed: none is in {root}"
     variable = "LOCALAPPDATA" if platform == "nt" else "XDG_BIN_HOME or the home directory"
     return (
-        f"no launcher is in {root}, where this process's {variable} leads; a process with"
-        " another profile, such as one in a client's sandbox, looks in another place, and"
-        " --directory names one"
+        f"the launcher is not installed: none is in {root}, where this process's {variable}"
+        " leads; a process with another profile, such as one in a client's sandbox, looks in"
+        " another place, and --directory names one"
     )
 
 
