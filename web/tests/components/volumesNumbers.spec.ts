@@ -1,9 +1,9 @@
 /**
  * The Volumes page's numbers against a double of the server's read (`volumesDouble`). The oracle
- * is the page's contract in DESIGN.md («Volumes»): ten numbers on top, an open category's and the
+ * is the page's contract in DESIGN.md («Volumes»): eleven numbers on top, an open category's and the
  * first question's with their age; an open category's number opens the board of the scope
  * narrowed to it with the page's kind and label, Done and Cancelled the Work list with the page's
- * kind, label and «Closed in a period» for its period, «Waiting for me» the questions section in
+ * kind, label and «Closed in a period» for its period, «Needs my answer» the questions section in
  * either scope with the page's kind and label, so it lists what the number counts, and a number
  * that opens nothing — every category in every space — is a figure whose hint says why.
  */
@@ -124,30 +124,34 @@ describe('the Volumes page’s numbers', () => {
       'active',
       'review',
       'blocked',
+      'completed',
+      'cancelled',
       'waiting',
       'commits',
       'unlanded',
-      'completed',
-      'cancelled',
     ])
-    expect(number(page, 'triage').text()).toBe('Triage43 new · up to 2\u{A0}d')
+    expect(number(page, 'triage').text()).toBe('Triage43 new · up to\u{A0}2\u{A0}d')
     expect(number(page, 'triage').attributes('aria-description')).toContain('New ones have not')
-    expect(number(page, 'active').text()).toBe('In progress2up to 2\u{A0}d')
+    expect(number(page, 'active').text()).toBe('In progress2up to\u{A0}2\u{A0}d')
     expect(number(page, 'active').attributes('aria-description')).toContain(
       'longest in this state 2\u{A0}d',
     )
     expect(number(page, 'completed').text()).toBe('Done3')
-    expect(number(page, 'waiting').text()).toBe('Waiting for me2up to 2\u{A0}d')
+    expect(number(page, 'waiting').text()).toBe('Needs my answer2up to\u{A0}2\u{A0}d')
     expect(number(page, 'waiting').attributes('aria-description')).toContain(
       'oldest question 2\u{A0}d',
     )
-    expect(page.get('[data-count-window="current"]').findAll('[data-number]')).toHaveLength(9)
+    // The states stand together, the closed ones apart, and what asks for an action under them.
     expect(
-      page
-        .get('[data-count-window="period"]')
-        .findAll('[data-number]')
-        .map((one) => one.attributes('data-number')),
-    ).toEqual(['completed', 'cancelled'])
+      page.findAll('[data-count-window]').map((group) => ({
+        title: group.get('h2').text().replace(/ ·.*/u, ''),
+        numbers: group.findAll('[data-number]').length,
+      })),
+    ).toEqual([
+      { title: 'Now', numbers: 6 },
+      { title: 'Closed', numbers: 2 },
+      { title: 'Needs attention', numbers: 3 },
+    ])
     expect(number(page, 'commits').text()).toBe('Commits on no card5')
   })
 
@@ -158,8 +162,8 @@ describe('the Volumes page’s numbers', () => {
     )
     await flushPromises()
 
-    expect(number(page, 'triage').text()).toBe('Triage1up to <1\u{A0}min')
-    expect(number(page, 'waiting').text()).toBe('Waiting for me1up to <1\u{A0}min')
+    expect(number(page, 'triage').text()).toBe('Triage1up to\u{A0}<1\u{A0}min')
+    expect(number(page, 'waiting').text()).toBe('Needs my answer1up to\u{A0}<1\u{A0}min')
   })
 
   it('opens the board of the scope narrowed to an open category', async () => {
@@ -201,7 +205,7 @@ describe('the Volumes page’s numbers', () => {
     expect(went[0].state).toEqual({ cat: 'ready', kind: 'task,bug,improvement', labels: 'ui' })
   })
 
-  it('opens the questions section on the scope from «Waiting for me», and on every space at the top', async () => {
+  it('opens the questions section on the scope from «Needs my answer», and on every space at the top', async () => {
     for (const scope of [SPACE, PROJECT, GLOBAL]) {
       const page = mountPage(
         volumesDouble(() =>

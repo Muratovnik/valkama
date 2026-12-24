@@ -64,15 +64,21 @@ export function useVolumesWords() {
   }
 
   /**
-   * The inclusive dates pictured by the read, in the caller's calendar. Its own formatter
-   * rather than a named format: a range is written by `formatRange`, which `d()` cannot write.
+   * The inclusive dates pictured by the read, in the caller's calendar, their year only where it
+   * is not this one, as a moment's (`useMoment`). Its own formatter rather than a named format: a
+   * range is written by `formatRange`, which `d()` cannot write.
    */
   function dateRange(period: Volumes['period']): string {
-    const format = new Intl.DateTimeFormat(locale.value, { dateStyle: 'medium' })
     // Both dates are already in the reader's calendar. Their offsets can differ.
     const from = dayFrom(period.from.slice(0, 10))
-    const end = dayFrom(period.to.slice(0, 10))
-    return format.formatRange(from, new Date(end.getTime() - 1))
+    const last = new Date(dayFrom(period.to.slice(0, 10)).getTime() - 1)
+    const now = new Date().getFullYear()
+    const thisYear = from.getFullYear() === now && last.getFullYear() === now
+    return new Intl.DateTimeFormat(locale.value, {
+      day: 'numeric',
+      month: 'short',
+      year: thisYear ? undefined : 'numeric',
+    }).formatRange(from, last)
   }
 
   /** How long ago a moment was, in its largest unit: «74 d», «5 h», «12 min». */

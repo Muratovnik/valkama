@@ -5608,7 +5608,7 @@ panel of sections. In a short pane the bar scrolls with the sections as in Analy
 Choose a space in the main store, one of its projects or all spaces at the start of the bar.
 For a space in an attached store, explain where to see the combined counts before
 requesting any data for that space. Every space at the top is every space that choice offers, those of
-attached stores too: the eight categories and «Waiting for me» count them all. What only this service writes — what work spent, the
+attached stores too: the eight categories and «Needs my answer» count them all. What only this service writes — what work spent, the
 owner's decisions and the commits — is counted in its own store alone, so the goals, the work
 outside goals, the flow, the estimates and «Commits on no card» are that store's, as Analytics
 and Agent decisions read it. While a store attached beside it holds work, which the numbers count
@@ -5643,16 +5643,19 @@ margin: both counts stand beside the word, and the flow's forecast turns at the 
 nothing open the line says nothing of a debt. It counts the main store, and says «Main store
 only.» while an attached store holds work the numbers count.
 
-At the top, «Сейчас» («Now») groups open categories, «Waiting for me» and «Commits on no
-card». The second group names its date range and shows Done and Cancelled. The figures align
-at the top of each row. An age below a category or question count is how long its oldest
+At the top, «Сейчас» («Now») groups the open categories in the order work moves through them. The
+second group names its date range, the year only where it is not this one, and shows Done and
+Cancelled. What asks for an action of its own, «Needs my answer», «Commits on no card» and
+«Closed, code not merged», is no state of work and stands on a line under both, «Требует
+внимания» («Needs attention»): eleven tiles in one row left a hundred pixels to each, and a name
+of three lines made all of them tall. The figures align at the top of each row. An age below a category or question count is how long its oldest
 card or question has stood, «до 27 дн.» («up to 27 d»), as the hint says in full. The figures wrap with their group on a narrow screen. A category's
 number counts tasks, goals and stages and the hint gives the breakdown. Triage says beside its age
 how many of its cards are new, and its hint what «new» means and why
 the rest are not. A task filter counts the matching tasks alone.
 The cells share a height across groups. Opening the commits list preserves the
 position of the figures.
-«Closed in 30 days, code not merged» counts the cards closed in the last 30 days, a day after
+«Closed, code not merged» counts the cards closed in the last 30 days, a day after
 the close, whose code is not on the main branch, and its list folds the ones closed earlier
 under a count of their own.
 
@@ -5662,7 +5665,7 @@ the three kinds of a task there, so no goal carrying it comes in. Done and Cance
 came to a close in the period, so they open the Work list of the same scope, ungrouped, with
 the category, the selected kinds and labels, and the filter's condition «Closed in a period» for the
 page's period, which keeps exactly the cards they count and names the period on its chip. At the
-top they stay figures, as every category does there. «Waiting for me» counts
+top they stay figures, as every category does there. «Needs my answer» counts
 questions, two questions on one card being two, and the sessions waiting in their client, so it
 opens «Needs my answer», in a space
 and at the top alike, rather than the board, where two questions on one card would be one row.

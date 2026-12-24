@@ -1,5 +1,5 @@
 /**
- * «Closed in 30 days, code not merged» on the Volumes page, at 1440, 1024 and 390px in both
+ * «Closed, code not merged» on the Volumes page, at 1440, 1024 and 390px in both
  * languages: the number opens the closed cards whose code is not on the main branch, each with its
  * missing commits and the branches they are on, those closed earlier folded under the recent ones,
  * and a card's number opens the card as it does elsewhere. The open cards whose code is merged
@@ -107,7 +107,7 @@ const pastFrame = (page: Page) =>
 
 for (const lang of ['en', 'ru'] as const)
   for (const width of [1440, 1024, 390])
-    test.describe(`Closed in 30 days, code not merged, ${lang} at ${width}px`, () => {
+    test.describe(`Closed, code not merged, ${lang} at ${width}px`, () => {
       test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
       const words = WORDS[lang]
 

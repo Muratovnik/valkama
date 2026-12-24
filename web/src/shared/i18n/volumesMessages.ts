@@ -41,9 +41,10 @@ export const volumesMessages = {
     numbers: {
       previous: 'Previous snapshot',
       current: 'Now',
-      upTo: 'up to {age}',
+      upTo: 'up to\u{A0}{age}',
       period: 'Closed · {range}',
-      waiting: 'Waiting for me',
+      attention: 'Needs attention',
+      waiting: 'Needs my answer',
       waitingSessions: 'sessions waiting in their client: {n}',
       new: '{count} new',
       newMeans:
@@ -205,9 +206,10 @@ export const volumesMessages = {
     numbers: {
       previous: 'Предыдущий срез',
       current: 'Сейчас',
-      upTo: 'до {age}',
+      upTo: 'до\u{A0}{age}',
       period: 'Закрыто · {range}',
-      waiting: 'Ждут меня',
+      attention: 'Требует внимания',
+      waiting: 'Ждут моего ответа',
       waitingSessions: 'сессий ждёт в своём клиенте: {n}',
       new: '{count} новая | {count} новые | {count} новых',
       newMeans:

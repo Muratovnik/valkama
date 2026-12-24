@@ -150,7 +150,8 @@ describe('the Volumes page’s goals', () => {
 
     const flow = page.get('[aria-label="Flow"]')
     expect(flow.findAll('h3').map((heading) => heading.text())).toEqual([
-      expect.stringMatching(/^Selected period · .*4.*6.*2030$/u),
+      // The clock stands in 2030, so the year of its own days is not said.
+      expect.stringMatching(/^Selected period · Mar\s4\s–\s6$/u),
       'Recent pace up to today',
     ])
     expect(flow.get('[data-measure="created"] dd').text()).toBe('1')

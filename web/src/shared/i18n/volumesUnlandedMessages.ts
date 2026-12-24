@@ -5,7 +5,7 @@
 
 export const volumesUnlandedMessages = {
   en: {
-    number: 'Closed in 30\u{A0}days, code not merged',
+    number: 'Closed, code not merged',
     window:
       'Closed in the last 30\u{A0}days, and over a day ago; the list also holds those closed earlier',
     show: 'Show the cards that disagree with their code',
@@ -56,7 +56,7 @@ export const volumesUnlandedMessages = {
     },
   },
   ru: {
-    number: 'Закрыты за 30\u{A0}дней, код не слит',
+    number: 'Закрыты, код не слит',
     window:
       'Закрыты за последние 30\u{A0}дней и больше суток назад; в списке есть и закрытые раньше',
     show: 'Показать карточки, которые расходятся со своим кодом',

@@ -1,5 +1,5 @@
 /**
- * «Waiting for me» on the Volumes page of a space, or of a project of it, opens the section
+ * «Needs my answer» on the Volumes page of a space, or of a project of it, opens the section
  * of questions narrowed to that scope, in the real app at 1280px and at 390px, in English and in
  * Russian. The oracle is DESIGN.md («Volumes» and «Questions waiting for an answer»): the section
  * lists the questions the number counts, read with the server's narrowing as the space's board
