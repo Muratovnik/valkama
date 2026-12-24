@@ -271,9 +271,10 @@ test("the bars of the quota's windows are one stop, walked with the arrows, and 
   )
   expect(menuNames.filter(Boolean), 'every menu is named').toHaveLength(5)
 
-  // Tab from the first account's menu past the last window: one stop for every text the hints
-  // make one, and each later account's menu a stop as before.
-  const landed = await tabPast(page, menus.first(), windows)
+  // Tab from the first account's menu past the last window and the last menu, which an account
+  // with nothing read has after every window: one stop for every text the hints make one, and
+  // each later account's menu a stop as before.
+  const landed = await tabPast(page, menus.first(), windows.or(menus))
   expect(
     landed.filter(({ stop }) => stop),
     'the texts Tab stopped at',

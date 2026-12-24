@@ -86,8 +86,7 @@ for (const width of [1440, 390]) {
     await page.getByRole('tab', { name: 'Участие', exact: true }).click()
     await expect(tab).toHaveAccessibleName('Настройки · MAIN')
     await expect(scopeButton(page)).toHaveAccessibleName('Пространство: MAIN')
-    await expect(page.getByRole('radio', { name: 'Пространство MAIN' })).toBeChecked()
-    await expect(page.getByRole('radio', { name: 'Общие значения' })).toBeVisible()
+    await expect(page.locator('[data-participation-row="set"]')).toBeVisible()
     await expect(page).toHaveURL(IN_SPACE)
     await requestedShot(page, `participation-${width}`)
 

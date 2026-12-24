@@ -38,6 +38,7 @@ const languages = [
     locale: 'ru',
     overview: 'Обзор',
     panel: 'Беседа',
+    feed: 'Сообщения',
     activity: 'Выполняет запрос',
     dependency: 'Ждёт ',
     tool: 'Читает файл',
@@ -50,6 +51,7 @@ const languages = [
     locale: 'en',
     overview: 'Overview',
     panel: 'Conversation',
+    feed: 'Messages',
     activity: 'Working on the request',
     dependency: 'Waiting on ',
     tool: 'Reading a file',
@@ -176,7 +178,7 @@ for (const words of languages) {
           expect(read?.get('agent_id')).toBe(agent)
           expect(read?.has('sessionLabel')).toBe(false)
           await expect(page.locator('.reference-preview')).toHaveCount(0)
-          await feedOf(reader, words.panel).press('Escape')
+          await feedOf(reader, words.feed).press('Escape')
           await expect(link).toBeFocused()
         }
       }
@@ -310,7 +312,7 @@ for (const words of languages)
       await expect(status).toHaveText(words.waiting)
       await expect.poll(() => motion(status)).toBe(0)
       await expect(page.locator('.reference-preview')).toHaveCount(0)
-      await feedOf(reader, words.panel).press('Escape')
+      await feedOf(reader, words.feed).press('Escape')
       await expect(name).toBeFocused()
       await expect(activity).toHaveAccessibleName(words.waiting)
       await expect(blocker).toContainText(reason)
