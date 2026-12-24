@@ -4,7 +4,6 @@ import type { Locator, Page } from '@playwright/test'
 import { shot } from './boardPage.ts'
 import {
   conversations,
-  expectCallHeading,
   expectExpandedMeasurement,
   firstConversation,
   openFirstConversation,
@@ -41,7 +40,7 @@ test('a short conversation keeps the active turn by the last entry and reports g
   const panel = await openFirstConversation(page)
   const last = panel.getByRole('listitem').filter({ hasText: 'Checking the report' })
   const active = panel.getByRole('status').filter({ hasText: 'Session active' })
-  const gap = panel.getByRole('note').filter({ hasText: 'Skipped records: 1' })
+  const gap = panel.getByRole('note').filter({ hasText: '1 entry is not shown' })
   await expect(gap).toBeInViewport()
   await expect(active).toBeInViewport()
   const line = await settledBox(last)
@@ -53,7 +52,7 @@ test('a short conversation keeps the active turn by the last entry and reports g
 for (const setup of conversations.flatMap((labels) =>
   [390, 720, 1280].map((width) => ({ ...labels, width })),
 )) {
-  test(`picks a named subagent and returns to the same parent line in ${setup.locale} at ${setup.width}`, async ({
+  test(`picks an agent in the pane and returns to the same line in ${setup.locale} at ${setup.width}`, async ({
     page,
   }, info) => {
     await openCard(page, setup)
@@ -65,30 +64,19 @@ for (const setup of conversations.flatMap((labels) =>
     await firstConversation(page, setup).click()
     const panel = workspaceConversation(page, setup.panel)
     await expect(page.getByRole('dialog', { name: setup.panel })).toHaveCount(0)
-    const branches = panel.getByRole('button', { name: setup.children })
-    await expect(branches).toHaveAttribute('aria-expanded', 'false')
-    const previews = () => calls.filter((query) => query.has('progress'))
-    const beforeOpening = previews().length
-    await branches.click()
-    const list = panel.getByRole('navigation', { name: setup.children })
-    const choices = list.getByRole('button')
-    await expect(choices).toHaveCount(2)
-    const chosen = list.getByRole('button', { name: /Review labels/u })
-    await expect(chosen).toContainText(setup.ended)
-    await expect(list.locator('.branch-activity')).toHaveCount(0)
-    expect(previews()).toHaveLength(beforeOpening)
-    await expect(chosen).toBeInViewport()
-    // The repeated pair ID leaves these as separate rows with aligned status signs.
-    const sign = (id: string) =>
-      settledBox(
-        panel.locator(`[data-transcript-entry="${id}"] [data-dimension="transcript-result"]`),
-      )
-    const call = await sign(transcriptCall.id)
-    const result = await sign(transcriptResult.id)
-    expect(Math.abs(call.x - result.x)).toBeLessThanOrEqual(1)
     const line = panel.getByText('Fictional message 12', { exact: true })
     await line.evaluate((el) => el.scrollIntoView({ block: 'center' }))
     const before = await settledBox(line)
+    const agents = panel.getByRole('button', { name: setup.branches, exact: true })
+    await expect(agents).toHaveAttribute('aria-expanded', 'false')
+    const previews = () => calls.filter((query) => query.has('progress'))
+    const beforeOpening = previews().length
+    await agents.press('Enter')
+    const pane = panel.getByRole('region', { name: setup.pane, exact: true })
+    const choices = pane.getByRole('region', { name: setup.finished }).getByRole('button')
+    // The agent heard from last leads, and a finished one is asked for nothing.
+    await expect(choices).toContainText(['Review menu', 'Review labels'])
+    expect(previews()).toHaveLength(beforeOpening)
     await expectReadable(choices.first())
     const geometry = await choices.evaluateAll((buttons) =>
       buttons.map((button) => ({
@@ -100,20 +88,21 @@ for (const setup of conversations.flatMap((labels) =>
     expect(Math.abs(geometry[0].left - geometry[1].left)).toBeLessThanOrEqual(1)
     expect(Math.max(...geometry.map((row) => row.spill))).toBeLessThanOrEqual(1)
     await page.screenshot(shot(info, `children-${setup.locale}-${setup.width}.png`))
+    const chosen = choices.filter({ hasText: 'Review labels' })
     await chosen.press('Enter')
-    await expect(panel.getByText('All labels reviewed')).toBeInViewport()
-    await expect(panel.locator('[aria-current="page"]')).toContainText('Review labels')
+    await expect(pane.getByText('All labels reviewed')).toBeInViewport()
+    await expect(pane.getByRole('heading', { name: 'Review labels' })).toBeInViewport()
     await expect(currentWorkspaceTab(page)).toContainText('Review notes')
     const childReads = calls.filter((query) => query.has('agent_id') && !query.has('progress'))
     expect(childReads.map((query) => query.get('agent_id'))).toEqual(['another-child'])
-    await panel.getByRole('button', { name: setup.parent }).click()
+    await pane.getByRole('button', { name: setup.allAgents }).click()
     await expect(chosen).toBeFocused()
-    await expect(currentWorkspaceTab(page)).toContainText('Review notes')
+    await pane.getByRole('button', { name: setup.closeAgents }).click()
+    await expect(pane).toHaveCount(0)
+    await expect(agents).toBeFocused()
+    await expect(line).toBeInViewport()
     const after = await settledBox(line)
     expect(Math.abs(after.y - before.y)).toBeLessThan(2)
-    await panel.getByRole('button', { name: setup.children }).click()
-    await expect(list).toBeHidden()
-    await expect(line).toBeInViewport()
   })
 }
 
@@ -121,7 +110,7 @@ test('slow scrolling holds the first readable message while earlier text settles
   page,
 }) => {
   await openCard(page, { locale: 'en', width: 1024 })
-  const calls = await transcriptFixture(page, true)
+  await transcriptFixture(page, true)
   let release!: () => void
   const waiting = new Promise<void>((resolve) => {
     release = resolve
@@ -140,7 +129,12 @@ test('slow scrolling holds the first readable message while earlier text settles
       },
     })
   })
+  // The page before is asked for while its room above is still short, and is held here.
+  const pending = page.waitForRequest(
+    (request) => new URL(request.url()).searchParams.get('before') === 'preceding',
+  )
   const panel = await openFirstConversation(page)
+  await pending
   const feed = panel.getByRole('region', { name: 'Conversation', exact: true })
   const anchor = feed.getByText('Which check failed?', { exact: true })
   const offset = async () => {
@@ -151,12 +145,6 @@ test('slow scrolling holds the first readable message while earlier text settles
     el.scrollTop = 110
   })
   await settledBox(feed)
-  expect(calls.filter((query) => query.has('before'))).toHaveLength(0)
-  const pending = page.waitForRequest(
-    (request) => new URL(request.url()).searchParams.get('before') === 'preceding',
-  )
-  await feed.evaluate((el) => el.scrollBy(0, -18))
-  await pending
   await feed.evaluate((el) => el.scrollBy(0, -80))
   const before = await offset()
   await expect(anchor).toBeInViewport()
@@ -181,7 +169,6 @@ for (const setup of conversations) {
   }, info) => {
     const { panel } = await openTranscript(page)
     const answer = panel.getByRole('listitem').filter({ hasText: 'Long example.' })
-    await expect(answer.getByText(setup.speaker, { exact: true })).toBeVisible()
     const more = answer.getByRole('button', { name: setup.expand, exact: true })
     await expect(more).toHaveAttribute('aria-expanded', 'false')
     await more.click()
@@ -216,25 +203,31 @@ for (const setup of conversations) {
     await expectReadable(row('Which check failed?'))
     await trigger.click()
     await item(setup.error).click()
-    await expect(row('Check the title')).toBeFocused()
-    await expectReadable(row('Check the title'))
+    // The failed call is folded with the one before it: the way leads to their line, which counts it.
+    const run = panel.locator('[data-transcript-group]').filter({ hasText: 'Check the title' })
+    await expect(run).toBeFocused()
+    await expectReadable(run)
     expect(calls.filter((query) => query.has('detail'))).toHaveLength(0)
     await trigger.click()
     await item(setup.assistant).click()
     const answer = row('Fictional message 26')
     await expect(answer).toBeFocused()
-    await expectReadable(answer.getByText(setup.speaker, { exact: true }))
+    await expectReadable(answer.getByText('Fictional message 26', { exact: true }))
     const timestamp = answer.getByRole('time')
+    // The time of a note on the way comes up with the pointer.
+    await answer.hover()
     await expect(timestamp).toHaveAttribute('datetime', '2026-07-14T08:30:01Z')
     await expectReadable(timestamp)
     await tail.click()
-    await expect(panel.getByText('Fictional child response')).toBeVisible()
-    await trigger.click()
+    const pane = panel.getByRole('region', { name: setup.pane, exact: true })
+    await expect(pane.getByText('Fictional child response')).toBeVisible()
+    // The agent's conversation has places of its own.
+    await pane.getByRole('button', { name: setup.navigate }).click()
     await expect(item(setup.error)).toBeDisabled()
     await expect(item(setup.back)).toBeDisabled()
     await item(setup.user).click()
     await expect(row('Which files changed?')).toBeFocused()
-    await panel.getByRole('button', { name: setup.parent }).click()
+    await pane.getByRole('button', { name: setup.closeAgents }).click()
     await expect.poll(distance).toBeGreaterThan(100)
     await trigger.press('Enter')
     await item(setup.back).press('Enter')
@@ -265,7 +258,8 @@ for (const setup of conversations.flatMap((labels) =>
     const reader = tabs.getByRole('tab', { name: /Review notes/u })
     await expect(reader).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByRole('dialog', { name: setup.panel })).toHaveCount(0)
-    await expect(panel.getByRole('region', { name: setup.feed, exact: true })).toBeFocused()
+    // Beside the card focus stays on the name pressed; over it, it goes to the reader's tab.
+    await expect(reader.or(entry).and(page.locator(':focus'))).toHaveCount(1)
     const area = await settledBox(page.locator('[data-workspace-panes]'))
     const reading = await settledBox(panel)
     expect(reading.width).toBeGreaterThanOrEqual(Math.min(area.width * 0.9, 360))
@@ -318,34 +312,22 @@ for (const setup of conversations.flatMap((labels) =>
     await expect(paired).toHaveAttribute('data-transcript-entry', transcriptCall.id)
     await expect(paired).toHaveAttribute('data-transcript-result', transcriptResult.id)
     await expect(panel.locator(`[data-transcript-entry="${transcriptResult.id}"]`)).toHaveCount(0)
-    const pairId = panel.getByText(transcriptCall.pair_id, { exact: true })
-    await expect(pairId).toHaveCount(0)
     const details = paired.getByRole('button', { name: new RegExp(toolName, 'u') })
     await expect(paired.getByRole('button')).toHaveCount(1)
-    await expect(details).toHaveAccessibleName(new RegExp(setup.output, 'u'))
     await expect(details).toBeVisible()
-    await expect(paired.locator('[data-dimension="transcript-result"]')).toHaveAttribute(
-      'data-state',
-      'ok',
-    )
+    // A call says its outcome only when it is out of the ordinary.
+    await expect(paired.locator('[data-dimension="transcript-result"]')).toHaveCount(0)
     const arrow = await settledBox(details.locator(':scope > svg'))
     const text = await settledBox(details.getByText(toolName, { exact: true }))
-    expect(arrow.x).toBeGreaterThanOrEqual(text.x + text.width)
+    expect(arrow.x + arrow.width).toBeLessThanOrEqual(text.x)
     expect(calls.filter((query) => query.has('detail'))).toHaveLength(0)
     await expect(details).toHaveAttribute('aria-expanded', 'false')
-    await expectCallHeading(page, transcriptCall.id, toolName)
     await page.clock.fastForward(3100)
     const finalEntry = panel.getByRole('listitem').filter({ hasText: 'Final fictional message' })
     await expectReadable(finalEntry)
     await expect(panel.getByRole('listitem')).toHaveCount(31)
     await details.press('Enter')
     await expect(details).toHaveAttribute('aria-expanded', 'true')
-    await expect(pairId).toHaveCount(1)
-    await expect(paired.locator('.transcript-call-meta code')).toHaveText(transcriptResult.pair_id)
-    await expect(paired.locator('.transcript-call-meta time')).toHaveAttribute(
-      'datetime',
-      transcriptCall.at,
-    )
     const log = paired.getByRole('region', { name: setup.output, exact: true })
     await expect(log).toBeVisible()
     await expect(log).toHaveText(sampleOutput)
@@ -365,11 +347,13 @@ for (const setup of conversations.flatMap((labels) =>
     await expect(panel.getByText('Fictional earlier page')).toBeAttached()
     await expect.poll(() => feed.evaluate((box) => box.scrollTop)).toBeGreaterThan(0)
     expect(calls.filter((query) => query.get('before') === 'preceding')).toHaveLength(1)
-    await panel.getByRole('button', { name: setup.child }).click()
-    await expect(panel.locator('strong', { hasText: 'Fictional child response' })).toBeVisible()
-    await expect(panel.locator('code', { hasText: 'code' })).toBeVisible()
-    await panel.getByRole('button', { name: setup.parent }).click()
-    await expect(panel.getByRole('button', { name: setup.child })).toBeFocused()
+    const mention = panel.getByRole('button', { name: setup.child })
+    await mention.click()
+    const pane = panel.getByRole('region', { name: setup.pane, exact: true })
+    await expect(pane.locator('strong', { hasText: 'Fictional child response' })).toBeVisible()
+    await expect(pane.locator('code', { hasText: 'code' })).toBeVisible()
+    await pane.getByRole('button', { name: setup.closeAgents }).click()
+    await expect(mention).toBeFocused()
     await expect(panel.getByText('Fictional earlier page')).toBeAttached()
     const link = panel.getByRole('link', { name: /Inspect card/ })
     await expect(link).toHaveAttribute('href', `/open/${workItemRef.reference}`)

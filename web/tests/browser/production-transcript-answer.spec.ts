@@ -10,7 +10,7 @@ import { test } from './test.ts'
 
 /**
  * The answer leads the conversation and the calls are its log: the answer that ended a turn
- * stands whole, its table uses the width it has, and a call and its result are one low row.
+ * stands whole, its table uses the width it has, and calls made together are one line of the log.
  */
 
 const IDENTIFIER = 'an_identifier_that_must_stay_in_one_piece_when_copied'
@@ -59,7 +59,7 @@ async function open(page: Page, width: number, entries: object[], tails: object[
   const live = tails.length > 0
   await page.route('**/api/session-transcript?**', async (route) => {
     const query = new URL(route.request().url()).searchParams
-    if (query.has('progress')) return route.fallback()
+    if (query.has('progress') || query.has('replies')) return route.fallback()
     if (query.has('detail'))
       return route.fulfill({ json: { text: `Text of ${query.get('detail')}`, truncated: false } })
     return route.fulfill({
@@ -162,7 +162,7 @@ test('what arrives after an answer neither folds it nor moves the reader', async
   expect(await spill(feed)).toBeLessThanOrEqual(1)
 })
 
-test('calls made together are rows 28px apart that say what needs a look and open to both parts', async ({
+test('calls made together fold into one line that counts them and the failed, a call going on stands apart', async ({
   page,
 }, info) => {
   const { row, panel } = await open(
@@ -171,17 +171,54 @@ test('calls made together are rows 28px apart that say what needs a look and ope
     [note, call('a'), call('b'), call('c'), result('b', 'error'), result('a')],
     [[]],
   )
-  await expect(panel.getByRole('listitem')).toHaveCount(4)
-  const [first, second, third] = await Promise.all(
-    ['a', 'b', 'c'].map((letter) => settledBox(row(`call-${letter}`))),
-  )
-  expect(second.y - first.y).toBe(28)
-  expect(third.y - second.y).toBe(28)
-  await expect(row('call-b')).toContainText('Failed')
+  const run = panel.locator('[data-transcript-group]')
+  await expect(run).toHaveCount(1)
+  const line = run.getByRole('button', { name: '2 other calls' })
+  await expect(line).toContainText('1 failed')
+  await expect(line).toHaveAttribute('aria-expanded', 'false')
+  await expect(row('call-a')).toBeHidden()
   await expect(row('call-c')).toContainText('Waiting for result')
-  await expect(row('call-a').getByText('Tool a', { exact: true })).toHaveCSS('font-weight', '400')
   await page.screenshot(shot(info, 'calls-1280.png'))
+  await line.click()
+  await expect(row('call-a')).toBeVisible()
+  await expect(row('call-a').locator('[data-dimension="transcript-result"]')).toHaveCount(0)
+  await expect(row('call-b')).toContainText('Failed')
   await row('call-b').getByRole('button').click()
   const parts = row('call-b').getByRole('region')
   await expect(parts).toHaveText(['Text of call-b', 'Text of result-b'])
+})
+
+const said = (id: string, kind: string) => ({ id, kind, text: `Text of ${id}.` })
+
+test('a turn stands 32px from the next, what was said 20px from what was done, two lines of the log 8px apart', async ({
+  page,
+}) => {
+  const { panel } = await open(
+    page,
+    1280,
+    [
+      said('ask', 'user'),
+      said('first', 'assistant'),
+      call('a'),
+      call('b'),
+      result('a'),
+      result('b'),
+      call('c'),
+      said('last', 'user'),
+    ],
+    [[]],
+  )
+  // The two calls that ended are one line, and the one going on is another.
+  const entries = panel.getByRole('list').first().locator(':scope > li')
+  await expect(entries).toHaveCount(5)
+  const gaps = () =>
+    entries.evaluateAll((rows) =>
+      rows
+        .slice(1)
+        .map(
+          (row, index) =>
+            row.getBoundingClientRect().top - rows[index].getBoundingClientRect().bottom,
+        ),
+    )
+  await expect.poll(gaps).toEqual([32, 20, 8, 32])
 })

@@ -23,7 +23,7 @@ test('a session long silent warns first, and resumes only on its own press', asy
   await expect(panel).toContainText('The session may still be running in a terminal.')
   await expect(panel).toContainText('Last signal')
   await expect(panel).toContainText('The session may have ended unexpectedly')
-  await expect(panel).toContainText('a second process would write to the same transcript')
+  await expect(panel).toContainText('a second process would write to the same conversation')
   const resume = panel.getByRole('button', { name: 'Copy the command, if the window is closed' })
   await expect(resume).toBeVisible()
   // Focus stands on the way to look at it, and walking those steps never reaches the offer.

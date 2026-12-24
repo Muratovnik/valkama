@@ -21,6 +21,7 @@ import {
 import { spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
+import { currentWorkspaceTab } from './workspacePage.ts'
 
 const questionsPanel = (page: Page) =>
   requestsSection(page).getByRole('tabpanel', { name: /^Answer/u })
@@ -95,14 +96,13 @@ for (const width of [390, 1280]) {
   }) => {
     const workspace = await openReader(page, width)
     const questions = questionsPanel(page)
-    const feed = workspace.getByRole('region', { name: 'Conversation', exact: true })
     await expect(questions).toBeHidden()
-    await expect(feed).toBeFocused()
+    await expect(currentWorkspaceTab(page)).toBeFocused()
     await workspace.getByRole('button', { name: 'Back to questions' }).click()
     await expect(questions.getByRole('radio', { name: 'No', exact: true })).toBeChecked()
     const author = authorOf(questions)
     await author.click()
-    await expect(feed).toBeFocused()
+    await expect(currentWorkspaceTab(page)).toBeFocused()
     await expect(questions).toBeHidden()
     await page.keyboard.press('Escape')
     await expect(author).toBeFocused()
@@ -110,17 +110,17 @@ for (const width of [390, 1280]) {
   })
 }
 
-test('return from a branch distinguishes questions from the parent on a phone', async ({
+test('the conversation of an agent keeps the way to the questions on a phone', async ({
   page,
 }, info) => {
   const panel = await openReader(page, 320, () => transcriptFixture(page))
-  await panel.getByRole('button', { name: /Read subagent transcript/u }).click()
+  await panel.getByRole('button', { name: /Open the agent’s conversation/u }).click()
   await expect(panel.getByText('Fictional child response')).toBeVisible()
-  const parent = panel.getByRole('button', { name: 'Back to parent conversation' })
+  const close = panel.getByRole('button', { name: 'Close agents' })
   const questions = panel.getByRole('button', { name: 'Back to questions' })
   await page.setViewportSize({ width: 320, height: 540 })
   await page.screenshot(shot(info, 'return-options.png'))
-  expect(await inSightClear(parent)).toBe(true)
+  expect(await inSightClear(close)).toBe(true)
   expect(await inSightClear(questions)).toBe(true)
   await expect(questions).toHaveText('Questions')
   await questions.press('Enter')

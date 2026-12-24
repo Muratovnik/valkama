@@ -102,15 +102,29 @@ async function showAgents(page: Page) {
   await expect(page.locator('.drawer .agents')).toBeVisible()
 }
 
+/** What a card says of a session its client dropped, Valkama's copy of it included. */
+const GONE = {
+  en: 'The client no longer has this session. Valkama keeps an archive copy. The viewer can only read the original.',
+  ru: 'Сессии больше нет у клиента. Valkama хранит архивную копию. Просмотр доступен только для исходного файла.',
+}
+
 /** The states a parent can be in, by its name, and what its card's button says in each. */
 const STATES = [
   ['Review notes', 'Open in VS Code', 'Открыть в VS Code'],
   ['First draft', 'Open in Claude Desktop', 'Открыть в Claude Desktop'],
   ['Terminal run', 'Show what can be done', 'Показать, что можно сделать'],
-  ['Lost work', 'not in client', 'нет в клиенте'],
-  ['Night attempt', 'No window · open', 'Без окна · открыта'],
+  ['Lost work', GONE.en, GONE.ru],
+  [
+    'Night attempt',
+    'It runs without a window; it is stopped from its attempt.',
+    'Идёт без окна; остановить её можно в её попытке.',
+  ],
   ['Codex pass', 'Open in Codex', 'Открыть в Codex'],
-  ['Moved folder', 'session folder unknown', 'неизвестна папка сессии'],
+  [
+    'Moved folder',
+    'The session’s folder is unknown, so no window can be chosen for it.',
+    'Папка сессии неизвестна, поэтому окно для неё не выбрать.',
+  ],
   ['Long silence', 'Show what can be done', 'Показать, что можно сделать'],
 ] as const
 
@@ -158,32 +172,28 @@ test('a press that finds the session gone tells every card of it, and keeps focu
     page.getByRole('status').filter({ hasText: 'The client no longer has this session.' }),
   ).toHaveCount(1)
   const card = cardOf(page, IN_VSCODE)
-  await expect(card.locator('.open-action-still')).toHaveText('not in client')
-  // Focus stays on the card, now on the way to why it opens nothing.
-  await expect(card.locator('.info-tip-trigger')).toBeFocused()
+  await expect(card.locator('.open-action-still')).toHaveText(GONE.en)
+  // Focus stays on the card, now on why it opens nothing.
+  await expect(card.locator('.open-action-still')).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(card).toHaveCount(0)
   await showAgents(page)
   const groups = page.locator('.drawer .agents .agent-group-head')
   // The agents' parent is the same session, and its card says so; another's is as it was.
   const parent = await restOn(groups.first(), IN_VSCODE)
-  await expect(parent.locator('.open-action-still')).toHaveText('not in client')
+  await expect(parent.locator('.open-action-still')).toHaveText(GONE.en)
   const other = await restOn(groups.nth(1), IN_DESKTOP)
   await expect(other.locator('button.open-action')).toHaveText('Open in Claude Desktop')
 })
 
-// The session fell silent at 09:15 on the 10th: 2 days 23 hours before the clock's 08:30
-// on the 13th, which is 2.97 days and no «2 days».
+// The session fell silent at 09:15 on the 10th, 2 days 23 hours before the clock's 08:30 on the
+// 13th: an age is its largest whole unit alone, never rounded up.
 for (const [locale, heading, silent] of [
-  [
-    'en',
-    'Session status unknown',
-    ', 2\u{A0}d\u{A0}23\u{A0}h\u{A0}ago. The session may have ended unexpectedly',
-  ],
+  ['en', 'Session status unknown', ', 2\u{A0}d\u{A0}ago. The session may have ended unexpectedly'],
   [
     'ru',
     'Статус сессии неизвестен',
-    ', 2\u{A0}дн.\u{A0}23\u{A0}ч\u{A0}назад. Сессия могла завершиться без уведомления',
+    ', 2\u{A0}дн.\u{A0}назад. Сессия могла завершиться без уведомления',
   ],
 ] as const)
   test(`a silent session says how long ago in the units the agents use, in ${locale}`, async ({
@@ -217,13 +227,13 @@ const linesOf = (root: Locator, words: string) =>
   }, words.split('\u{A0}'))
 
 // At 07:30 on the 16th the agents last showed activity 2 days 23 hours ago, and the
-// silent session fell quiet 5 days 22 hours ago: two units each, on a phone's line.
+// silent session fell quiet 5 days 22 hours ago: the days alone, on a phone's line.
 for (const [locale, agentSpan, silentSpan] of [
-  ['en', '2\u{A0}d\u{A0}23\u{A0}h\u{A0}ago', '5\u{A0}d\u{A0}22\u{A0}h\u{A0}ago'],
-  ['ru', '2\u{A0}дн.\u{A0}23\u{A0}ч\u{A0}назад', '5\u{A0}дн.\u{A0}22\u{A0}ч\u{A0}назад'],
+  ['en', '2\u{A0}d\u{A0}ago', '5\u{A0}d\u{A0}ago'],
+  ['ru', '2\u{A0}дн.\u{A0}назад', '5\u{A0}дн.\u{A0}назад'],
 ] as const)
   for (const width of [320, 390])
-    test(`a two-unit age stays on one line at ${width}px, in ${locale}`, async ({ page }) => {
+    test(`an age in days stays on one line at ${width}px, in ${locale}`, async ({ page }) => {
       await openCard(page, { clock: '2026-08-16T07:30:00Z', locale, width })
       await showAgents(page)
       const agent = page.locator('.drawer .agents .agent').first()
@@ -256,10 +266,10 @@ for (const [locale, look, first, second] of [
     await expect(page.getByRole('button', { name: first, exact: true })).toBeFocused()
   })
 
-// Nothing on the card itself says it: the session's own card does, with its why beside it.
+// Nothing on the card itself says it: the session's own card does, in a sentence.
 for (const [locale, said] of [
-  ['en', 'VS Code is not installed'],
-  ['ru', 'VS Code не установлен'],
+  ['en', 'VS Code is not installed.'],
+  ['ru', 'VS Code не установлен.'],
 ] as const)
   for (const width of [1500, 390])
     test(`a session whose program is missing says so on its card, ${width}px in ${locale}`, async ({
@@ -269,21 +279,12 @@ for (const [locale, said] of [
       const card = await restOn(page.locator('.drawer .card-holder'), IN_VSCODE)
       const still = card.locator('.open-action-still')
       await expect(still).toHaveText(said)
-      // Its glyph stands on the line of the last word, right after it.
-      const place = await still.evaluate((node) => {
-        const glyph = node.querySelector('.info-tip-trigger svg')?.getBoundingClientRect()
-        const range = document.createRange()
-        range.selectNodeContents(node.firstChild ?? node)
-        const last = [...range.getClientRects()].at(-1)
-        if (!glyph || !last) return null
-        return {
-          gap: glyph.left - last.right,
-          off: Math.abs(glyph.top + glyph.height / 2 - (last.top + last.height / 2)),
-        }
-      })
-      expect(place?.off).toBeLessThanOrEqual(4)
-      expect(place?.gap).toBeGreaterThanOrEqual(0)
-      expect(place?.gap).toBeLessThanOrEqual(12)
+      // The sentence is read whole on the card: nothing of it is cut or a press away.
+      await expect(still).toBeInViewport({ ratio: 1 })
+      expect(
+        await still.evaluate((node) => node.scrollWidth - node.clientWidth),
+      ).toBeLessThanOrEqual(0)
+      await expect(card.locator('.info-tip-trigger')).toHaveCount(0)
       const ink = (part: string) =>
         card.locator(part).evaluate((node) => getComputedStyle(node).color)
       expect(await ink('.session-card-name')).not.toBe(await ink('.open-action-still'))

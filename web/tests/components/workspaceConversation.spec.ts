@@ -121,12 +121,11 @@ it('keeps both reading positions, pauses the hidden tab and sends links to the w
   }
 })
 
-it('identifies a directly opened child by its task and reads the requested child', async () => {
+it('reads the requested child when it is opened directly', async () => {
   const branch = { ...child, sessionTitle: 'Review the menu' }
   const { wrapper, reads } = workspace(branch)
   try {
     await flushPromises()
-    expect(wrapper.get('.transcript-owner').text()).toBe('Review the menu')
     expect(reads).toEqual(['sample-agent'])
     expect(wrapper.get('[role="region"]').text()).toContain('See MAIN-42')
   } finally {

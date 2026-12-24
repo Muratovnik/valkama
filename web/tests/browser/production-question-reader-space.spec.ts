@@ -89,14 +89,14 @@ for (const sample of [
   {
     locale: 'ru',
     width: 390,
-    home: 'Пространства',
+    home: 'Главная',
     back: 'Вернуться к вопросам',
     send: 'Отправить',
   },
   {
     locale: 'en',
     width: 1280,
-    home: 'Spaces',
+    home: 'Home',
     back: 'Back to questions',
     send: 'Send',
   },
