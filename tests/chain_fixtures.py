@@ -88,7 +88,7 @@ PACKAGE = {
         "test": (
             "npm run lint && npm run typecheck && npm run check:ui-system && npm run lint:dead"
         ),
-        "lint": "npm run lint:types",
+        "lint": 'node tests/everyStage.ts "lint:types -- --quiet"',
         "lint:types": "oxlint src",
         "lint:dead": "knip --no-progress",
         "typecheck": "vue-tsc --build",

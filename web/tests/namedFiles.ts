@@ -16,6 +16,14 @@ export function wordsOf(args: readonly string[]): string[] {
     .filter((word) => word !== '')
 }
 
+/** The names a list file holds: one a line, blank lines and `#` comments left out. */
+export function listedNames(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('#'))
+}
+
 /** The absolute path of each file `names` name, once, and the names that are no file. */
 export function namedFiles(names: readonly string[], web: string, caller: string) {
   const found = names.map((name) => ({
