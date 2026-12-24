@@ -2469,6 +2469,9 @@ def _transition(
     if gated:
         refusals = _kept_findings(conn, row, cancel, settings) + refusals
     transitions.refuse(refusals, force, expected_refusal=expected_refusal)
+    if row["kind"] == model.CONTAINER_KIND and target["category"] == "completed":
+        strayed = closing.left_open(conn, row)
+        warnings += [strayed] if strayed else []
     # Past every other refusal, so the list it hands over is the last thing in the way.
     cancelling = _cancel_listing(
         conn, row, current, target, cancels, confirms_preview=confirms_preview

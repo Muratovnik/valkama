@@ -815,7 +815,7 @@ match is weak, and an item with no attached commit cannot show.
 | `workflow_guard` with `[new_item]` | Create the item, then move it. |
 | `workflow_guard` with `[review_question]` | Send `to_check`, what the owner is to check. |
 | `workflow_guard` with `[question]` | Wait for the owner's answer, or withdraw a question you asked. |
-| `workflow_guard` with `[children]` | Close, cancel or move out what is open under it; it then awaits confirmation. |
+| `workflow_guard` with `[children]` | Close, cancel or move out what is open under it; it then awaits confirmation. What its ticked steps name may be done already: check it and close it rather than move it out. |
 | `cancel_list` | Read the list, then send the same transition with `cancels` set to `list_token`. |
 | `owner_only` | The owner answers this question in Valkama: leave it. Every question with a purpose but a `consent` request is theirs, and so is every question a waiting write carries. |
 | `not_asker` | Only the session that asked withdraws the question; one Valkama asked ends with the write that ends its wait. |

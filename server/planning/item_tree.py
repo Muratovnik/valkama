@@ -34,6 +34,7 @@ hold, so a board of a thousand items costs no statement per container.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
@@ -474,6 +475,8 @@ def above(conn: sqlite3.Connection, identity: str) -> list[tuple[str, str, str]]
 
 #: The open items under one, at any depth, by reference in number order: open as the
 #: rule reads it, in a state of any category but completed and cancelled.
+#: A reference as a step's text names one: a space key and a number, as one word.
+_REFERENCE_WORD = re.compile(r"\b[A-Za-z][A-Za-z0-9]*-\d+\b")
 _OPEN_UNDER = (
     f"WITH RECURSIVE {lineage.under()}"  # noqa: S608 - fixed SQL fragments, values bound separately
     " SELECT p.key, i.number FROM under u JOIN work_items i ON i.work_item_id = u.id"
@@ -491,6 +494,18 @@ def open_under(conn: sqlite3.Connection, identity: str) -> list[str]:
         model.human_id(str(key), int(number))
         for key, number in conn.execute(_OPEN_UNDER, (identity,))
     ]
+
+
+def named_by_done_steps(row: sqlite3.Row, references: Iterable[str]) -> list[str]:
+    """Which of `references` a ticked step of the goal or stage `row` names, in their order.
+
+    A ticked step does not prove that the item it names is done: it says where to look
+    before that item is left open.
+    """
+
+    said = " ".join(str(s["text"]) for s in model.checklist(row["checklist"]) if s["done"])
+    named = {word.upper() for word in _REFERENCE_WORD.findall(said)}
+    return [reference for reference in references if reference.upper() in named]
 
 
 def accepted_chain(conn: sqlite3.Connection, parent_id: str | None) -> bool:

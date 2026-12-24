@@ -5635,7 +5635,15 @@ an item under it, at any depth, is open, one in `triage` or `deferred` included.
 `force` does not carry it, and a person meets it as an agent does. The message names
 up to five of the open items and counts the rest: `[children] MAIN-3 has 7 open
 item(s) under it: MAIN-4, MAIN-5, MAIN-6, MAIN-8, MAIN-9 and 2 more; close, cancel or
-move out what is open under it, and it awaits confirmation once nothing is`.
+move out what is open under it, and it awaits confirmation once nothing is`. When a
+ticked step of the goal or stage names some of them, it goes on: `Its ticked steps name
+MAIN-5, MAIN-6: check each, and close what is done rather than move it out`.
+
+Work moved out to clear the way for the close stands open in triage. When a ticked step
+names such an item, and it stands open under no other goal or stage, the answer that
+completes the goal or stage says so in `warnings`: `MAIN-3 has ticked steps naming work
+that left it and is still open: MAIN-5; check each, and close what is done`. Valkama
+closes none of them: a ticked step does not prove the item it names is done.
 
 **Awaiting confirmation.** The write that closes, moves out, moves away or deletes
 the last open item under an accepted open goal or stage brings it to
