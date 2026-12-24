@@ -18,7 +18,6 @@ import {
   GRAPH_EDGE_MARKER_SIZE,
   GRAPH_EDGE_TYPE,
   graphFitViewOptions,
-  neighborhood,
   workNodes,
 } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 import type { GraphLayout, GraphSource } from '@/widgets/work-item-graph/utils/graphLayout.ts'
@@ -407,7 +406,7 @@ test('empty geometry is drawable and whole-graph fit has no clipping zoom floor'
   assert.equal(graphFitViewOptions().maxZoom, 1)
 })
 
-test('frontier uses the server workable flag and focus retains transitive cycles and branches', async () => {
+test('frontier uses the server workable flag', () => {
   const source = {
     nodes: [
       node(1),
@@ -415,19 +414,10 @@ test('frontier uses the server workable flag and focus retains transitive cycles
       node(3, { workable: false }),
       node(4),
     ],
-    // 2 was discovered from 3: drawn from 3 back to 2, a cycle with the block 2 → 3.
-    edges: [edge(1, 2), edge(2, 3), edge(2, 3, 'discovered-from')],
+    edges: [edge(1, 2), edge(2, 3)],
   }
   assert.deepEqual(
     frontier(source).map((item) => numberOf(item)),
     [1, 4],
   )
-  const placed = await layout(source)
-  const focus = neighborhood(placed.edges, identity(2))
-  assert.deepEqual(
-    [...focus.ids].map((id) => numberFor(id)).sort((a, b) => a - b),
-    [1, 2, 3],
-  )
-  assert.equal(focus.edges.size, 3)
-  assert.deepEqual([...neighborhood(placed.edges, identity(4)).ids], [identity(4)])
 })

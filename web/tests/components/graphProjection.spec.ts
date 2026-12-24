@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { useGraphProjection } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
 
-import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import type { PlanningEdge, WorkItemBrief } from '@/shared/api/planningModel.ts'
 
 /** One request a worker was given, answered when the test says so. */
 type Run = {
@@ -70,7 +70,7 @@ function openProjection() {
   const scope = effectScope()
   const input = reactive({
     nodes: [item],
-    edges: [],
+    edges: [] as PlanningEdge[],
     scopeRootId: null,
     open: true,
     scopeKind: 'all' as const,
@@ -185,6 +185,27 @@ describe('graph worker lifecycle', () => {
     finish(1)
     await settle()
     expect(drawnIds(projection)).toEqual(['work-3'])
+    scope.stop()
+  })
+
+  it('follows a block to what it holds only while its source is open', async () => {
+    const { input, projection, scope, selected } = openProjection()
+    input.edges = [
+      { from: 'work-1', to: 'work-2', kind: 'blocks' },
+      { from: 'work-2', to: 'work-3', kind: 'blocks' },
+    ]
+    input.nodes = [item, second, third]
+    projection.showDone.value = true
+    await settle()
+    finish(workers.length - 1)
+    await settle()
+    selected.value = 'work-1'
+    const lit = () => [...(projection.focusSet.value?.ids ?? [])].sort()
+    expect(lit()).toEqual(['work-1', 'work-2', 'work-3'])
+    // The task in the middle finishes: it holds the last one no longer.
+    input.nodes = [item, { ...second, open: false }, third]
+    await settle()
+    expect(lit()).toEqual(['work-1', 'work-2'])
     scope.stop()
   })
 

@@ -355,7 +355,7 @@ function drawnLines(
     if (from.inside.includes(to.at) || to.inside.includes(from.at)) continue
     const id = `${from.at}>${to.at}`
     const line = lines.get(id)
-    const stored = { from: link.from, to: link.to }
+    const stored = { from: link.from, to: link.to, kind: link.kind }
     lines.set(
       id,
       line

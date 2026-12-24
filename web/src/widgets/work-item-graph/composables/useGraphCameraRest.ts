@@ -57,7 +57,7 @@ const CAMERA_REST: InjectionKey<CameraRestState> = Symbol('graph-camera-rest')
 
 /** Hand where the camera of the flow `flowId` last came to rest to everything under this component. */
 export function provideGraphCameraRest(flowId: string) {
-  const { dimensions, viewport } = useVueFlow({ id: flowId })
+  const { dimensions, viewport } = useVueFlow(flowId)
   const now = (): CameraRest => ({
     far: workFillsAt(viewport.value.zoom),
     scale: liveMarkScaleAt(viewport.value.zoom),

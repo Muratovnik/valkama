@@ -94,7 +94,7 @@ export function placedSample(): GraphLayout {
         source: first.work_item_id,
         target: second.work_item_id,
         kind: 'blocks',
-        links: [{ from: first.work_item_id, to: second.work_item_id }],
+        links: [{ from: first.work_item_id, to: second.work_item_id, kind: 'blocks' }],
         points: [
           { x: 280, y: cardMiddle },
           { x: 320, y: cardMiddle },
@@ -105,9 +105,11 @@ export function placedSample(): GraphLayout {
         source: second.work_item_id,
         target: largest.work_item_id,
         kind: 'discovered-from',
-        links: targets
-          .slice(0, 2)
-          .map((target) => ({ from: second.work_item_id, to: target.work_item_id })),
+        links: targets.slice(0, 2).map((target) => ({
+          from: second.work_item_id,
+          to: target.work_item_id,
+          kind: 'discovered-from' as const,
+        })),
         points: [
           { x: 584, y: cardMiddle },
           { x: 632, y: cardMiddle },

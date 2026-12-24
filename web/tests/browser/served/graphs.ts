@@ -112,6 +112,30 @@ export function blockLiveSpace() {
 }
 
 /**
+ * `read` with a chain of blocks through its folded work under no goal: the first task there
+ * that `chosen` blocks is what every link from that work comes from, and each of those blocks. A
+ * card lights past its own lines only along blocks, and the lines stand where they stood.
+ */
+export function chainedThrough(read: ReturnType<typeof blockLiveSpace>['read'], chosen: string) {
+  const { links, work_items: items } = read
+  const loose = new Set(
+    items
+      .filter((item) => item.parent_id === null && !WORK_ITEM_TREE.isContainer(item))
+      .map((item) => item.work_item_id),
+  )
+  const held = links.find((link) => link.from === chosen && loose.has(link.to))
+  if (!held) throw new Error('the chosen card blocks a task under no goal')
+  return {
+    ...read,
+    links: links.map((link) => {
+      const [source, target] =
+        link.kind === 'discovered-from' ? [link.to, link.from] : [link.from, link.to]
+      return loose.has(source) && !loose.has(target) ? { ...held, from: held.to, to: target } : link
+    }),
+  }
+}
+
+/**
  * Every open task of the broad space worked on and held by an agent, so every two
  * neighbouring cards the field draws carry the ring and the sign, wherever the layout set
  * them: one over another, side by side, and under a frame's header.

@@ -29,7 +29,7 @@ import {
 } from './graphFieldCamera.ts'
 import { nearestOn, pointAlong, pointsOf } from './graphLineRoute.ts'
 import type { Point } from './graphLineRoute.ts'
-import { blockLiveSpace } from './served/graphs.ts'
+import { blockLiveSpace, chainedThrough } from './served/graphs.ts'
 import { test } from './test.ts'
 
 const space = blockLiveSpace()
@@ -417,7 +417,8 @@ test("the chosen card's own lines keep every chevron in a bundle, the rest of th
   page,
 }) => {
   const chosen = space.linked.work_item_id
-  const near = await openNearCard(page, space.read, chosen, 0.65)
+  const read = chainedThrough(space.read, chosen)
+  const near = await openNearCard(page, read, chosen, 0.65)
   // Far enough out that lines run within reach of each other's chevrons.
   expect(await zoomOutUnder(page, near / 3)).toBeGreaterThan(WORK_FILL_ZOOM)
   await page.locator(`[data-walk-target="${chosen}"]`).focus()

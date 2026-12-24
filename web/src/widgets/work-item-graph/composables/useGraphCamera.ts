@@ -98,9 +98,7 @@ interface CameraInput {
 }
 
 export function useGraphCamera(input: CameraInput) {
-  const { dimensions, setViewport, viewport, viewportRef, vueFlowRef } = useVueFlow({
-    id: input.flowId,
-  })
+  const { dimensions, setViewport, viewport, viewportRef, vueFlowRef } = useVueFlow(input.flowId)
   /** The field's size and its floor, read together: a width that crosses a phone's moves both. */
   const field = (): GraphFieldSize => ({
     ...dimensions.value,

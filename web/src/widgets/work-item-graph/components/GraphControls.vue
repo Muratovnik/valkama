@@ -33,9 +33,7 @@ const { flowId, overview, partial } = defineProps<{
 }>()
 const emit = defineEmits<{ 'fit': []; 'read-node': [] }>()
 const { t } = useI18n()
-const { maxZoom, minZoom, viewport, zoomIn, zoomOut } = useVueFlow({
-  id: flowId,
-})
+const { maxZoom, minZoom, viewport, zoomIn, zoomOut } = useVueFlow(flowId)
 const atMax = computed(() => viewport.value.zoom >= maxZoom.value)
 const atMin = computed(() => viewport.value.zoom <= minZoom.value)
 const descriptionId = useId()
