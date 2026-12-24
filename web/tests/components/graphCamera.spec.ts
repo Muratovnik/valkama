@@ -1,4 +1,4 @@
-import { nextTick, ref } from 'vue'
+import { nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
@@ -11,30 +11,18 @@ import GraphView from '@/widgets/work-item-graph/components/GraphView.vue'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
-const camera = vi.hoisted(() => ({
-  fitView: vi.fn().mockResolvedValue(true),
-  setViewport: vi.fn().mockResolvedValue(true),
-  initialized: false,
-  mounts: vi.fn(),
-}))
-const dimensions = ref({ width: 1200, height: 680 })
-const viewport = ref({ x: 0, y: 0, zoom: 1 })
-const zoomLimits = { minZoom: ref(0.01), maxZoom: ref(1.45) }
+/** Whether Vue Flow has told the field it is ready, and how often it was mounted. */
+const camera = { initialized: false, mounts: vi.fn() }
+const flow = vueFlowField({ width: 1200, height: 680 })
+const { dimensions, viewport } = flow
 
 vi.mock('@vue-flow/core', async (original) => ({
   ...(await original<typeof import('@vue-flow/core')>()),
-  useVueFlow: () => ({
-    ...camera,
-    ...zoomLimits,
-    dimensions,
-    viewport,
-    viewportRef: ref(null),
-    vueFlowRef: ref(null),
-    onMoveStart: vi.fn(),
-  }),
+  useVueFlow: () => flow,
 }))
 
 import { stateOf } from '../fixtures/workItem.ts'
+import { vueFlowField } from '../support/vueFlowField.ts'
 
 /** The layouts under way, so a test waits for them to end rather than for a time. */
 const layouts = vi.hoisted(() => new Set<Promise<unknown>>())
@@ -133,7 +121,7 @@ async function openGraph(items = [item], space = 'space-1', cameraMemory = {}) {
   })
   await laidOut()
   expect(graph.findComponent({ name: 'VueFlow' }).exists()).toBe(true)
-  expect(camera.setViewport).toHaveBeenCalled()
+  expect(flow.setViewport).toHaveBeenCalled()
   return graph
 }
 
@@ -147,7 +135,7 @@ describe('graph camera ownership', () => {
 
   it('places the first camera and preserves it across revision, data, and selection refreshes', async () => {
     const graph = await openGraph()
-    expect(camera.setViewport).toHaveBeenCalledTimes(1)
+    expect(flow.setViewport).toHaveBeenCalledTimes(1)
     expect(graph.get('.graph-canvas').classes()).toContain('settled')
     await graph.setProps({
       version: 2,
@@ -156,24 +144,24 @@ describe('graph camera ownership', () => {
     })
     await laidOut()
     expect(graph.attributes('aria-busy')).toBeUndefined()
-    expect(camera.setViewport).toHaveBeenCalledTimes(1)
+    expect(flow.setViewport).toHaveBeenCalledTimes(1)
     graph.unmount()
   })
 
   it('leaves the camera where it is for a new narrowing that keeps work in sight, and for its refresh', async () => {
     const other = { ...item, work_item_id: 'work-2', reference: 'TEST-2', number: 2 }
     const graph = await openGraph([item, other])
-    expect(camera.setViewport).toHaveBeenCalledTimes(1)
+    expect(flow.setViewport).toHaveBeenCalledTimes(1)
     // The queue or the search narrowed the items, and what is left stands in sight.
     await graph.setProps({ items: [other], filter: '["ready","test-2"]' })
     await laidOut()
     expect(graph.attributes('aria-busy')).toBeUndefined()
-    expect(camera.setViewport).toHaveBeenCalledTimes(1)
+    expect(flow.setViewport).toHaveBeenCalledTimes(1)
     // The same narrowing refreshed by the stream: the camera stays.
     await graph.setProps({ items: [{ ...other, revision: 1 }], version: 2 })
     await laidOut()
     expect(graph.attributes('aria-busy')).toBeUndefined()
-    expect(camera.setViewport).toHaveBeenCalledTimes(1)
+    expect(flow.setViewport).toHaveBeenCalledTimes(1)
     graph.unmount()
   })
 
@@ -184,17 +172,17 @@ describe('graph camera ownership', () => {
     viewport.value = { x: -40_000, y: -40_000, zoom: 1.2 }
     await graph.setProps({ items: [other], filter: '["ready","test-2"]' })
     await laidOut()
-    expect(camera.setViewport).toHaveBeenCalledTimes(2)
-    expect(camera.setViewport.mock.calls.at(-1)?.[0]).toMatchObject({ zoom: 1.2 })
+    expect(flow.setViewport).toHaveBeenCalledTimes(2)
+    expect(flow.setViewport.mock.calls.at(-1)?.[0]).toMatchObject({ zoom: 1.2 })
     // A switch narrows the same way: with work in sight again, it moves nothing.
-    viewport.value = camera.setViewport.mock.calls.at(-1)?.[0] as typeof viewport.value
+    viewport.value = flow.setViewport.mock.calls.at(-1)?.[0] as typeof viewport.value
     const bar = graph.getComponent(GraphBar)
     expect(bar.props('showDone')).toBe(false)
     bar.vm.$emit('update:showDone', true)
     await laidOut()
     expect(bar.props('showDone')).toBe(true)
     expect(graph.attributes('aria-busy')).toBeUndefined()
-    expect(camera.setViewport).toHaveBeenCalledTimes(2)
+    expect(flow.setViewport).toHaveBeenCalledTimes(2)
     graph.unmount()
   })
 
@@ -205,14 +193,14 @@ describe('graph camera ownership', () => {
     graph.unmount()
     camera.initialized = false
     const other = await openGraph([item], 'space-return')
-    expect(camera.setViewport.mock.calls.at(-1)?.[0]).toMatchObject({ zoom: 1 })
+    expect(flow.setViewport.mock.calls.at(-1)?.[0]).toMatchObject({ zoom: 1 })
     viewport.value = { x: 50, y: 80, zoom: 1.1 }
     other.unmount()
     camera.initialized = false
     vi.clearAllMocks()
     const again = await openGraph([item], 'space-return', memory)
-    expect(camera.setViewport).toHaveBeenCalledTimes(1)
-    expect(camera.setViewport.mock.calls[0]?.[0]).toEqual({ x: 140, y: 60, zoom: 1.2 })
+    expect(flow.setViewport).toHaveBeenCalledTimes(1)
+    expect(flow.setViewport.mock.calls[0]?.[0]).toEqual({ x: 140, y: 60, zoom: 1.2 })
     again.unmount()
   })
 
@@ -224,9 +212,9 @@ describe('graph camera ownership', () => {
     camera.initialized = false
     vi.clearAllMocks()
     const again = await openGraph([item], 'space-held-past', memory)
-    expect(camera.setViewport).toHaveBeenCalledTimes(1)
+    expect(flow.setViewport).toHaveBeenCalledTimes(1)
     // A field this small fits at the most a fit gives.
-    expect(camera.setViewport.mock.calls[0]?.[0]).toMatchObject({ zoom: 1 })
+    expect(flow.setViewport.mock.calls[0]?.[0]).toMatchObject({ zoom: 1 })
     again.unmount()
   })
 
@@ -269,12 +257,12 @@ describe('graph camera ownership', () => {
     dimensions.value = { width: 302, height: 300 }
     await flushPromises()
     await nextTick()
-    expect(camera.setViewport).toHaveBeenCalledTimes(1)
+    expect(flow.setViewport).toHaveBeenCalledTimes(1)
     viewport.value = { x: 900, y: 0, zoom: 1 }
     dimensions.value = { width: 300, height: 300 }
     await laidOut()
-    expect(camera.setViewport).toHaveBeenCalledTimes(2)
-    expect(camera.setViewport.mock.calls.at(-1)?.[0]).toMatchObject({ zoom: 1 })
+    expect(flow.setViewport).toHaveBeenCalledTimes(2)
+    expect(flow.setViewport.mock.calls.at(-1)?.[0]).toMatchObject({ zoom: 1 })
     expect(graph.get('.graph-canvas').classes()).toContain('settled')
     expect(camera.mounts).toHaveBeenCalledTimes(1)
     graph.unmount()
@@ -289,9 +277,9 @@ describe('graph camera ownership', () => {
     expect(buttons.some((button) => button.text() === 'Focus work')).toBe(false)
     await whole?.trigger('click')
     // The camera's own framing, set outright: the zoom limit, which it also sets, cannot hold it.
-    expect(camera.fitView).not.toHaveBeenCalled()
-    expect(camera.setViewport).toHaveBeenCalledTimes(2)
-    const [fit, options] = camera.setViewport.mock.calls.at(-1) as [
+    expect(flow.fitView).not.toHaveBeenCalled()
+    expect(flow.setViewport).toHaveBeenCalledTimes(2)
+    const [fit, options] = flow.setViewport.mock.calls.at(-1) as [
       { x: number; y: number; zoom: number },
       { duration: number },
     ]
@@ -300,10 +288,10 @@ describe('graph camera ownership', () => {
     expect(fit.zoom).toBeLessThanOrEqual(1)
     await graph.setProps({ scopeKind: 'none' })
     await laidOut()
-    expect(camera.setViewport).toHaveBeenCalledTimes(3)
+    expect(flow.setViewport).toHaveBeenCalledTimes(3)
     await graph.setProps({ space: 'space-2' })
     await laidOut()
-    expect(camera.setViewport).toHaveBeenCalledTimes(4)
+    expect(flow.setViewport).toHaveBeenCalledTimes(4)
     graph.unmount()
   })
 })

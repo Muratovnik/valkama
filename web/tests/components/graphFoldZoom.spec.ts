@@ -3,36 +3,26 @@
  * view raises the camera to the folded drawing's whole view, and opening it again
  * returns the zoom the operator had, unless the operator moved the camera between.
  */
-import { ref } from 'vue'
-
 import ELK from 'elkjs/lib/elk.bundled.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import type { PlanningEdge } from '@/shared/api/planningModel.ts'
 
 import { chain, drawn, id, openGraph } from '../fixtures/graphChainScope.ts'
+import { vueFlowField } from '../support/vueFlowField.ts'
 
 /** A field small enough that the open chain does not fit it at full size. */
-const dimensions = ref({ width: 640, height: 400 })
-const viewport = ref({ x: 0, y: 0, zoom: 1 })
+const flow = vueFlowField({ width: 640, height: 400 })
+const { viewport } = flow
+// The camera stands where it is put, as Vue Flow's does.
+flow.setViewport.mockImplementation((target) => {
+  viewport.value = { ...target }
+  return Promise.resolve(true)
+})
 
 vi.mock('@vue-flow/core', async (original) => ({
   ...(await original<typeof import('@vue-flow/core')>()),
-  useVueFlow: () => ({
-    fitView: vi.fn().mockResolvedValue(true),
-    // The camera stands where it is put, as Vue Flow's does.
-    setViewport: vi.fn((target: { x: number; y: number; zoom: number }) => {
-      viewport.value = { ...target }
-      return Promise.resolve(true)
-    }),
-    dimensions,
-    viewport,
-    minZoom: ref(0.01),
-    maxZoom: ref(1.45),
-    viewportRef: ref(null),
-    vueFlowRef: ref(null),
-    onMoveStart: vi.fn(),
-  }),
+  useVueFlow: () => flow,
 }))
 
 vi.mock('@/widgets/work-item-graph/utils/graphLayoutEngine.ts', () => ({
