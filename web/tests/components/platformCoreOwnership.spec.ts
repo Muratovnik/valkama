@@ -26,8 +26,8 @@ vi.mock('@/shared/api/planningChainApi.ts', async () => {
   return noChainModule()
 })
 
-vi.mock('@/shared/api/planningApi.ts', async (load) => ({
-  ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
+vi.mock('@/shared/api/planningStream.ts', async (load) => ({
+  ...(await load<typeof import('@/shared/api/planningStream.ts')>()),
   subscribePlanning: vi.fn(() => vi.fn()),
 }))
 

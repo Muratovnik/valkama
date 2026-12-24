@@ -1,11 +1,11 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { requestList } from '../support/inputRequests.ts'
 import { installBackend } from './backend.ts'
+import { exactSession } from './executionFixtures.ts'
 import { chooseInMenu, firstOnShow, inboxMenu, requestsRow, requestsSection } from './inboxPage.ts'
 import { IN_VSCODE, reviewNotes } from './openSessionFixtures.ts'
 import { globalScope, planningReadyFor, shellSpaceFor, spaceRef } from './planningFixtures.ts'
@@ -58,15 +58,7 @@ async function openDirectory(page: Page) {
   })
   await page.route('**/api/session?*', (route) =>
     route.fulfill({
-      json: {
-        kind: 'session',
-        resolved: true,
-        session: IN_VSCODE,
-        value: IN_VSCODE,
-        client_family: 'claude',
-        work_item: main.target.reference,
-        space_root: { resource_ref: planningSpaceEntity(spaceRef) },
-      },
+      json: exactSession(IN_VSCODE, main.target),
     }),
   )
   await page.route('**/api/session-transcript?*', (route) =>

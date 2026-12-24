@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { openTarget } from '@/features/session-open/openPlan.ts'
 
+import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { messages } from '@/shared/i18n/index.ts'
 import { mergeSettings } from '@/shared/lib/settings.ts'
 
@@ -59,7 +60,13 @@ describe('the owner’s own command in a browser', () => {
         status: 'mapped',
         reason: '',
         canonical_root: FOLDER,
-        resource_ref: { kind: 'planning-space', resource_id: 'x' },
+        resource_ref: planningSpaceEntity({
+          data_scope_id: '123e4567-e89b-42d3-a456-426614174000',
+          space_key: 'MAIN',
+        }),
+        effective_cwd: FOLDER,
+        session_cwd: 'C:\\work\\example-project\\web',
+        fallback: false,
       },
     })
     const outcome = await openTarget(claude, { settings })

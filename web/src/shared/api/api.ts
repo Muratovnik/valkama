@@ -1,26 +1,71 @@
 /**
- * The routes that belong to no module's own client: sessions, scopes, refs, search.
- *
- * Planning owns `planningApi.ts`, executions own `executionApi.ts` and the
- * Kernel owns `platformApi.ts`; what is left here is what a page needs that
- * belongs to none of them — the session monitor, federated search, ref
- * resolution and the live streams the shell subscribes to.
+ * The routes that belong to no module's own client: what a session and an attached commit point
+ * at. Planning owns `planningApi.ts`, executions own `executionApi.ts` and the Kernel owns
+ * `platformApi.ts`. Each answer is read through its schema, as theirs are.
  */
 
+import { fromValidator, strictObject, z } from '@/shared/api/contract.ts'
+import { validateEntityRef } from '@/shared/api/platformEntityRef.ts'
 import { secureFetch } from '@/shared/api/secureFetch.ts'
-import type { RefKind, ResolvedRef } from '@/shared/types/reference.ts'
+import type { PlanningSpaceEntityRef, ResolvedRef } from '@/shared/types/reference.ts'
 
-async function json<T>(input: string, init?: RequestInit): Promise<T> {
+const spaceEntity = fromValidator((value, path) => {
+  const entity = validateEntityRef(value, path)
+  if (entity.kind !== 'planning-space') throw new Error(`${path}: expected a planning space`)
+  return entity as PlanningSpaceEntityRef
+})
+
+const spaceRoot = strictObject({
+  status: z.enum(['mapped', 'missing', 'ambiguous', 'malformed', 'unavailable']),
+  resource_ref: spaceEntity.nullable(),
+  canonical_root: z.string().nullable(),
+  reason: z.string(),
+  effective_cwd: z.string(),
+  session_cwd: z.string(),
+  fallback: z.boolean(),
+  source: z.string().optional(),
+  validated: z.boolean().optional(),
+})
+
+const resolvedRef = strictObject({
+  kind: z.enum(['session', 'commit']),
+  value: z.string(),
+  resolved: z.boolean(),
+  detail: z.string(),
+  at: z.string().optional(),
+  client: z.string().optional(),
+  client_family: z.enum(['claude', 'codex', 'other']).optional(),
+  cwd: z.string().optional(),
+  repository: z.string().optional(),
+  session: z.string().optional(),
+  session_cwd: z.string().optional(),
+  session_folder: z.string().optional(),
+  space_root: spaceRoot.optional(),
+  status: z.string().optional(),
+  work_item: z.string().nullable().optional(),
+})
+
+const commitFiles = strictObject({
+  base: z.string(),
+  files: z.array(z.string()),
+  truncated: z.boolean(),
+  file_ids: z.array(z.string()).optional(),
+})
+/** An exact attachment compared with its first parent, or the empty tree at the root. */
+export type CommitFiles = z.infer<typeof commitFiles>
+
+const commitPatch = strictObject({ binary: z.boolean(), patch: z.string(), truncated: z.boolean() })
+export type CommitPatch = z.infer<typeof commitPatch>
+
+export const validateResolvedRef = (payload: unknown): ResolvedRef => resolvedRef.parse(payload)
+
+export const validateCommitFiles = (payload: unknown): CommitFiles => commitFiles.parse(payload)
+export const validateCommitPatch = (payload: unknown): CommitPatch => commitPatch.parse(payload)
+
+async function json(input: string, init?: RequestInit): Promise<unknown> {
   const response = await secureFetch(input, init)
   if (!response.ok) throw new Error(`${response.status} ${await response.text()}`)
-  return (await response.json()) as T
-}
-
-/** Read-only context for one ref, so a timeline row means something. */
-export function resolveRef(kind: RefKind, value: string): Promise<ResolvedRef> {
-  return json<ResolvedRef>(
-    `/api/ref?kind=${encodeURIComponent(kind)}&value=${encodeURIComponent(value)}`,
-  )
+  return response.json()
 }
 
 /**
@@ -28,36 +73,22 @@ export function resolveRef(kind: RefKind, value: string): Promise<ResolvedRef> {
  * registered root of its repository alone. A root this machine lacks is an answer that did
  * not resolve, with the reason in its detail.
  */
-export function fetchCommit(repository: string, hash: string): Promise<ResolvedRef> {
+export async function fetchCommit(repository: string, hash: string): Promise<ResolvedRef> {
   const query = new URLSearchParams({ repository, hash })
-  return json<ResolvedRef>(`/api/commit?${query.toString()}`)
+  return validateResolvedRef(await json(`/api/commit?${query.toString()}`))
 }
 
-/** An exact attachment compared with its first parent, or the empty tree at the root. */
-export interface CommitFiles {
-  base: string
-  files: string[]
-  truncated: boolean
-  file_ids?: string[]
-}
-
-export interface CommitPatch {
-  binary: boolean
-  patch: string
-  truncated: boolean
-}
-
-export function fetchCommitFiles(
+export async function fetchCommitFiles(
   repository: string,
   hash: string,
   signal: AbortSignal,
   item: string,
 ) {
   const query = new URLSearchParams({ repository, hash, item, view: 'changes' })
-  return json<CommitFiles>(`/api/commit?${query.toString()}`, { signal })
+  return validateCommitFiles(await json(`/api/commit?${query.toString()}`, { signal }))
 }
 
-export function fetchCommitPatch(
+export async function fetchCommitPatch(
   {
     repository,
     hash,
@@ -67,9 +98,9 @@ export function fetchCommitPatch(
   signal: AbortSignal,
 ) {
   const query = new URLSearchParams({ repository, hash, file, item, view: 'changes' })
-  return json<CommitPatch>(`/api/commit?${query.toString()}`, { signal })
+  return validateCommitPatch(await json(`/api/commit?${query.toString()}`, { signal }))
 }
 
-export function fetchSessionContext(id: string): Promise<ResolvedRef> {
-  return json<ResolvedRef>(`/api/session?id=${encodeURIComponent(id)}`)
+export async function fetchSessionContext(id: string): Promise<ResolvedRef> {
+  return validateResolvedRef(await json(`/api/session?id=${encodeURIComponent(id)}`))
 }

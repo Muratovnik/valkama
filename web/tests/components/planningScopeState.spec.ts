@@ -6,8 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import PlanningCardPanel from '@/pages/planning/PlanningCardPanel.vue'
 import PlanningModuleSurface from '@/pages/planning/PlanningModuleSurface.vue'
 
-import { fetchPlanning, subscribePlanning, transitionWorkItem } from '@/shared/api/planningApi.ts'
+import { fetchPlanning, transitionWorkItem } from '@/shared/api/planningApi.ts'
 import { validateReadModel } from '@/shared/api/planningModel.ts'
+import { subscribePlanning } from '@/shared/api/planningStream.ts'
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import { fetchPlatformPlanning } from '@/shared/api/platformPlanningApi.ts'
 import {
@@ -45,8 +46,11 @@ vi.mock('@/shared/api/spaceWindowApi.ts', async () => {
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
   fetchPlanning: vi.fn(),
-  subscribePlanning: vi.fn(() => vi.fn()),
   transitionWorkItem: vi.fn(),
+}))
+vi.mock('@/shared/api/planningStream.ts', async (load) => ({
+  ...(await load<typeof import('@/shared/api/planningStream.ts')>()),
+  subscribePlanning: vi.fn(() => vi.fn()),
 }))
 vi.mock('@/shared/api/platformPlanningApi.ts', () => ({
   fetchPlatformPlanning: vi.fn(),

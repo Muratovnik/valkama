@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { matchesWorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
-import { fetchSessionContext, resolveRef } from '@/shared/api/api.ts'
+import { fetchSessionContext } from '@/shared/api/api.ts'
 import { validateReadModel } from '@/shared/api/planningModel.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
 import { fetchPlatformPlanning } from '@/shared/api/platformPlanningApi.ts'
@@ -136,7 +136,7 @@ test('the Planning model retains review work beyond 2,000 items', () => {
   ).toEqual(['MAIN-2001'])
 })
 
-test('exact-session context and retained refs do not request a session fleet or event feed', async () => {
+test('exact-session context does not request a session fleet or event feed', async () => {
   const payload = {
     kind: 'session',
     value: 'exact id',
@@ -146,11 +146,7 @@ test('exact-session context and retained refs do not request a session fleet or 
   const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(JSON.stringify(payload)))
   vi.stubGlobal('fetch', fetch)
   expect(await fetchSessionContext('exact id')).toEqual(payload)
-  expect(await resolveRef('session', 'exact id')).toEqual(payload)
-  expect(fetch.mock.calls.map((call) => call[0])).toEqual([
-    '/api/session?id=exact%20id',
-    '/api/ref?kind=session&value=exact%20id',
-  ])
+  expect(fetch.mock.calls.map((call) => call[0])).toEqual(['/api/session?id=exact%20id'])
 })
 test('all spaces request the bounded space directory without full space items', async () => {
   const payload = {

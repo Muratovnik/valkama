@@ -9,9 +9,10 @@ import PlanningModuleSurface from '@/pages/planning/PlanningModuleSurface.vue'
 import { watchInspectorRefresh } from '@/widgets/work-item-inspector/utils/watchInspectorRefresh.ts'
 
 import { fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
-import { fetchPlanning, fetchWorkItem, subscribePlanning } from '@/shared/api/planningApi.ts'
+import { fetchPlanning, fetchWorkItem } from '@/shared/api/planningApi.ts'
 import { validateReadModel, validateWorkItemRecord } from '@/shared/api/planningModel.ts'
 import type { PlanningReadModel, WorkItem, WorkItemRow } from '@/shared/api/planningModel.ts'
+import { subscribePlanning } from '@/shared/api/planningStream.ts'
 import { planningSpaceEntity, planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
@@ -42,8 +43,11 @@ vi.mock('@/shared/api/planningChainApi.ts', async () => {
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
   fetchPlanning: vi.fn(),
-  subscribePlanning: vi.fn(() => vi.fn()),
   fetchWorkItem: vi.fn(),
+}))
+vi.mock('@/shared/api/planningStream.ts', async (load) => ({
+  ...(await load<typeof import('@/shared/api/planningStream.ts')>()),
+  subscribePlanning: vi.fn(() => vi.fn()),
 }))
 vi.mock('@/pages/planning/utils/inspectorView.ts', async (load) => {
   const { default: WorkItemInspector } =

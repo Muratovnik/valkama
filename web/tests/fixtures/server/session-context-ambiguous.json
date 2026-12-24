@@ -1,0 +1,25 @@
+{
+  "kind": "session",
+  "value": "00000000-0000-4000-8000-000000000021",
+  "resolved": false,
+  "status": "ambiguous",
+  "detail": "session is linked across planning spaces; its space is ambiguous",
+  "session": "00000000-0000-4000-8000-000000000021",
+  "client": "claude",
+  "client_family": "claude",
+  "cwd": "",
+  "session_cwd": "",
+  "session_folder": "",
+  "work_item": null,
+  "space_root": {
+    "resource_ref": null,
+    "status": "ambiguous",
+    "canonical_root": null,
+    "effective_cwd": "",
+    "session_cwd": "",
+    "source": "session_association",
+    "reason": "session is linked across planning spaces; an exact root is refused",
+    "fallback": false
+  },
+  "at": "2026-01-02T03:04:05Z"
+}

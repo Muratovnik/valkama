@@ -1,12 +1,13 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-import { planningSpaceEntity, planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
+import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { workspaceConversation } from './conversationReading.ts'
+import { exactSession } from './executionFixtures.ts'
 import { inSightClear } from './heldWrite.ts'
 import { firstOnShow, openRequests, requestsSection } from './inboxPage.ts'
 import { installInputRequestBackend } from './inputRequestBackend.ts'
@@ -17,7 +18,7 @@ import {
   reviewNotes,
   threeAgents,
 } from './openSessionFixtures.ts'
-import { spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
+import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 
@@ -43,15 +44,7 @@ async function openReader(page: Page, width: number, prepare?: () => Promise<unk
   await page.route('**/api/session?*', (route) => {
     const id = new URL(route.request().url()).searchParams.get('id')
     return route.fulfill({
-      json: {
-        kind: 'session',
-        resolved: true,
-        session: id,
-        value: id,
-        client_family: 'claude',
-        work_item: workItemRef.reference,
-        space_root: { resource_ref: planningSpaceEntity(spaceRef) },
-      },
+      json: exactSession(id),
     })
   })
   await page.route('**/api/session-transcript?*', (route) =>

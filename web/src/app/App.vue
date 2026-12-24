@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, shallowReactive, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AppBuildNotice from '@/app/components/AppBuildNotice.vue'
@@ -11,8 +11,6 @@ import AppRouteRecovery from '@/app/components/AppRouteRecovery.vue'
 import AppWorkspace from '@/app/components/AppWorkspace.vue'
 import AppWorkspaceConversation from '@/app/components/AppWorkspaceConversation.vue'
 import TranscriptLinkView from '@/app/components/TranscriptLinkView.vue'
-import { useWindowIcon } from '@/app/composables/requestWindowIcon.ts'
-import { conversationWindowTitle, useWindowTitle } from '@/app/composables/requestWindowTitle.ts'
 import { useAlertPresence } from '@/app/composables/useAlertPresence.ts'
 import { useAppDocuments } from '@/app/composables/useAppDocuments.ts'
 import { useAppReferenceLinks } from '@/app/composables/useAppReferenceLinks.ts'
@@ -22,6 +20,7 @@ import { useLiveWorkFeed } from '@/app/composables/useLiveWorkFeed.ts'
 import { useLiveWorkNav } from '@/app/composables/useLiveWorkNav.ts'
 import { useLocaleChoice } from '@/app/composables/useLocaleChoice.ts'
 import { cardInPlace, useModuleRouteAuthority } from '@/app/composables/useModuleRouteAuthority.ts'
+import { useModuleStages } from '@/app/composables/useModuleStages.ts'
 import { usePlatformEntryRestore } from '@/app/composables/usePlatformEntryRestore.ts'
 import { usePlatformLiveFeed } from '@/app/composables/usePlatformLiveFeed.ts'
 import { DEFAULT_ROUTE, usePlatformNavigation } from '@/app/composables/usePlatformNavigation.ts'
@@ -30,6 +29,7 @@ import { useRequestsSection } from '@/app/composables/useRequestsSection.ts'
 import { useSessionOpening } from '@/app/composables/useSessionOpening.ts'
 import { useShellKeys } from '@/app/composables/useShellKeys.ts'
 import { useShellNotice } from '@/app/composables/useShellNotice.ts'
+import { useShellPlace } from '@/app/composables/useShellPlace.ts'
 import { useShellSpaceWindow } from '@/app/composables/useShellSpaceWindow.ts'
 import { provideTranscriptShell } from '@/app/composables/useTranscriptLinks.ts'
 import { useWorkspaceEscape } from '@/app/composables/useWorkspaceEscape.ts'
@@ -60,7 +60,6 @@ import { provideSessionOpening } from '@/features/session-open/sessionOpening.ts
 import SpaceWindow from '@/features/space-window/SpaceWindow.vue'
 import WorkItemLinkPanel from '@/features/work-item-link/WorkItemLinkPanel.vue'
 
-import type { PlanningConnectionState } from '@/shared/api/planningApi.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
 import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import { inPrimaryStore } from '@/shared/api/platformPlanningRefs.ts'
@@ -72,7 +71,6 @@ import { stateForEntity } from '@/shared/lib/routeState.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
-import { cardNaming } from '@/shared/lib/shownCardTitle.ts'
 import { provideSpaceNames } from '@/shared/lib/spaceNames.ts'
 import { overlayTop } from '@/shared/ui/overlayStack.ts'
 import ReferencePreview from '@/shared/ui/ReferencePreview.vue'
@@ -146,16 +144,6 @@ const contextReady = computed(() =>
 )
 // Every surface that names a space reads the same list the finder does.
 provideSpaceNames(computed(() => contextReady.value?.spaces ?? []))
-type ModuleView = InstanceType<typeof AppModuleStage>
-const moduleViews = shallowReactive(new Map<string, ModuleView>())
-const connections = shallowReactive(new Map<string, PlanningConnectionState | null>())
-function registerModule(key: string, view: ModuleView | null) {
-  if (view) moduleViews.set(key, view)
-  else {
-    moduleViews.delete(key)
-    connections.delete(key)
-  }
-}
 const { contextState, loadContext } = usePlatformReadModels()
 
 const {
@@ -217,6 +205,25 @@ function moduleName(owner: ModuleManifest, board = false) {
   if (board) return t('modules.planning')
   return te(owner.title_key) ? t(owner.title_key) : owner.module_id
 }
+type ModuleView = InstanceType<typeof AppModuleStage>
+// The tabs ask the sections, and the sections the tabs: each reads the other only once drawn.
+const {
+  boardVisible,
+  connected,
+  connection: planningConnection,
+  holdsDialog,
+  inlineTarget,
+  keyView,
+  moduleStage,
+  registerModule,
+  stageOf,
+} = useModuleStages<ModuleView>({
+  active: () => active.value,
+  current: () => current.value,
+  ready: workspaceReady,
+  tabs: () => tabs.value,
+  visible: () => visibleKeys.value,
+})
 const {
   active,
   activeGroup,
@@ -257,7 +264,7 @@ const {
   manifests: () => modules.value,
   history: useWorkspaceHistory(repeatRoute),
   moduleDirty: (address) => requests.dirty(address),
-  moduleHoldsDialog: (key) => moduleViews.get(key)?.suspendedDialog ?? false,
+  moduleHoldsDialog: holdsDialog,
   write: writeRoute,
   translate: moduleName,
 })
@@ -280,34 +287,17 @@ watch(questionsAsked, () => {
 const { count: pendingRequestCount, followed: fromQuestions, open: openRequests } = requests
 const workspaceMinimum = computed(() => minimumSize(layout.value).width)
 const pairedWorkspace = computed(() => workspaceReady.value && layout.value.kind === 'split')
-const ownerKey = (key: string) => tabs.value.find((row) => row.key === key)?.boardKey ?? key
-const moduleStage = computed(() => moduleViews.get(ownerKey(active.value)))
-const keyView = computed(() =>
-  workspaceReady.value && current.value?.kind === 'module' ? moduleStage.value?.keyView : undefined,
-)
 const shellKeys = useShellKeys({ compact, current, layout, ready: workspaceReady, tabs })
-const inlineTarget = (key: string) => moduleViews.get(key)?.scopeTarget
 const boardFor = (key: string | undefined, reference: string) =>
-  key ? (moduleViews.get(key)?.forCard(reference, () => select(key)) ?? null) : undefined
-function boardVisible(key: string) {
-  return workspaceReady.value && visibleKeys.value.some((shown) => ownerKey(shown) === key)
-}
+  key ? (stageOf(key)?.forCard(reference, () => select(key)) ?? null) : undefined
 const openCardId = computed(() => card.value?.selectedId ?? moduleStage.value?.openCardId ?? null)
 useAlertPresence(
   () => openCardId.value,
   () => requests.shown.value,
 )
-const planningConnection = computed(
-  () =>
-    connections.get(ownerKey(active.value)) ??
-    visibleKeys.value.map((key) => connections.get(ownerKey(key))).find(Boolean) ??
-    null,
-)
 const selectedLivePlace = computed(() =>
   current.value?.kind === 'module' || current.value?.kind === 'card' ? liveShown.value : null,
 )
-const connected = (key: string, state: PlanningConnectionState | null) =>
-  connections.set(key, state)
 const askedFor = (key: string) => active.value === key && cardQuestionAsked.value
 useWorkspaceEscape(current, close)
 function followCard(key: string, address: PlatformRoute, entity?: EntityRef) {
@@ -346,34 +336,20 @@ const displayedConnection = computed(() => {
     return planningConnection.value ?? liveConnection.value ?? connectionState.value
   return liveConnection.value === 'reconnecting' ? 'reconnecting' : connectionState.value
 })
-// A missing address must not mark the default module as active.
-const routeLost = computed(
-  () => Boolean(routeFailure.value) || routeUnavailable.value?.reason === 'unknown-module',
-)
-// Wait for the remembered address before naming a restored module.
-const currentModule = computed(() =>
-  routeLost.value ||
-  workItemLink.value !== null ||
-  entryRestorePending.value ||
-  current.value?.kind === 'conversation' ||
-  current.value?.kind === 'link'
-    ? null
-    : activeModule.value,
-)
-const contextTitle = computed(() => {
-  if (workItemLink.value !== null) return t('workItemLink.contextTitle')
-  if (entryRestorePending.value) return ''
-  return routeLost.value ? t('platform.route.lostTitle') : moduleTitle.value
-})
 // A late card close can overlap a new route. Only use an item in the new route's space.
 const selectedItem = computed(() => (openCardId.value ? addressedItem.value : null))
-useWindowTitle(pendingRequestCount, () => {
-  if (documentPage.value !== null) return null
-  const title = conversationWindowTitle(current.value, t('transcript.title')) ?? contextTitle.value
-  return cardNaming(selectedItem.value) ?? title
+const { contextTitle, currentModule } = useShellPlace({
+  activeModule,
+  count: pendingRequestCount,
+  current,
+  documentPage,
+  entryRestorePending,
+  item: selectedItem,
+  moduleTitle,
+  routeFailure,
+  routeUnavailable,
+  workItemLink,
 })
-
-useWindowIcon(pendingRequestCount)
 
 const barScope = computed(() => (entryRestorePending.value ? null : operatingScope.value))
 /**

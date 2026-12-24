@@ -1,5 +1,6 @@
 /** The sessions a card's work ran in, as the server's session read answers them. */
 import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
+import type { PlanningSpaceRef, WorkItemRef } from '@/shared/api/platformPlanningRefs.ts'
 
 import { now, projectId, workItemRef } from './planningFixtures.ts'
 
@@ -57,6 +58,30 @@ export const monitorSessions = [
   },
 ]
 
+/** The root the server names for the space of a card, for a session that worked in `cwd`. */
+const spaceRootOf = (space: PlanningSpaceRef, root: string, cwd: string) => ({
+  canonical_root: root,
+  effective_cwd: root,
+  fallback: false,
+  reason: '',
+  resource_ref: planningSpaceEntity(space),
+  session_cwd: cwd,
+  status: 'mapped' as const,
+  validated: true,
+})
+
+/** One exact session of Claude that worked on this card, as the session read answers it. */
+export const exactSession = (id: string | null, card: WorkItemRef = workItemRef) => ({
+  kind: 'session',
+  value: id,
+  resolved: true,
+  detail: '',
+  session: id,
+  client_family: 'claude',
+  work_item: card.reference,
+  space_root: spaceRootOf(card.space_ref, 'C:/work/valkama', ''),
+})
+
 export function sessionContextFor(id: string | null) {
   const session = monitorSessions.find((candidate) => candidate.id === id)
   return {
@@ -71,7 +96,8 @@ export function sessionContextFor(id: string | null) {
           status: session.status,
           cwd: session.cwd,
           work_item: session.work_item,
-          space_root: session.space_root,
+          space_root:
+            session.space_root && spaceRootOf(workItemRef.space_ref, session.cwd, session.cwd),
           at: session.last_seen,
         }
       : {}),
