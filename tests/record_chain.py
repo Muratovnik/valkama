@@ -23,17 +23,21 @@ otherwise, naming the step and the path. What a step reads, conservatively:
 - a unittest run (`-m unittest`, `tests/parallel.py`, `tests/affected.py`,
   `coverage run`) reads, test module by test module, what `tests/affected.py`
   reaches; a module a change reaches counts again from a run of it that the
-  change does not reach, so a whole suite is carried by targeted reruns. After
-  changes confined to test Python files, a complete failure report can be
-  cleared by newer passes of every failed module and every module reached by
-  the changes, including importers of a test helper. A test
-  may read a file of `desktop/`, `windows/` or `.github/`, or `pyproject.toml`,
-  by its path in a way `tests/affected.py` does not read as naming it, so a
-  change of one reaches every test module (`EVERY_TEST`);
+  change does not reach, so a whole suite is carried by targeted reruns. A run of
+  `tests/affected.py` that failed before it chose a module, as one on a Python without grimp
+  does, tested nothing: a later pass of the same selection, or of the whole suite, answers
+  for it, on any interpreter, and the verdict names it. A run
+  whose report accounts for each of its failures is judged module by module as well: newer
+  passes of every module that failed, and of every one of its modules a change reached, clear
+  it, on the same program. The verdict names a module that passed with nothing it reads
+  changed. A change in `desktop/`, `windows/` or `.github/`, or of `pyproject.toml`,
+  reaches the modules `tests/affected.py` takes for its readers and no other: a test that
+  reads a file there without declaring it fails (`tests/placed_reads.py`);
 - `coverage report`, and `windows/release.py coverage-margin`, which compares
   the same data with the floor, read every Python file, the Python tools'
   configuration and whatever reaches a test module, but the TypeScript, Vue and CSS of
-  `web/` (`WEB_SOURCES`): a Python test checks one as text and runs none of it;
+  `web/` (`WEB_SOURCES`): a Python test checks one as text and runs none of it. A module
+  of `WHOLE_TREE`, which looks through every file as text, touches neither of them;
 - ruff and vulture read the Python files under the paths they name, all of them
   when they name none, and their configuration, `pyproject.toml` among it; mypy
   and lint-imports follow imports, so they read every Python file and their
@@ -70,7 +74,7 @@ otherwise, naming the step and the path. What a step reads, conservatively:
   is, so an update of it needs again the audit, those modules and `coverage
   report`, which reads them, and leaves the other steps as true as they were.
   The rest of `.github/`, the workflows the audit reads among it, touches the
-  audit, every test module and `coverage report`;
+  audit, the test modules that read it and, when there are any, `coverage report`;
 - an npm, npx or node command run in `desktop/` reads everything under `desktop/`,
   and the files outside it that its tests and its package name, `DESKTOP_READS`:
   three of the tests read their fixtures by a path that climbs out of it, and its
@@ -86,8 +90,12 @@ otherwise, naming the step and the path. What a step reads, conservatively:
 A run is carried as well by one that ran all of it under another command: a
 `vitest related` or `test:unit:files` selection by a pass of the whole `test:unit`,
 alone or in `npm test`, or of a wider selection of its kind; `mypy`, ruff and
-vulture by `python -m` of the same `.venv` and version; a release audit by the same
-one with `--owner`. A word that may narrow a run, a project or a test name, or an
+vulture by `python -m` of the same `.venv` and version; ruff over some paths by the same
+command that names those and more; a release audit by the same
+one with `--owner`. A passed selection of Vitest counts beside newer ones that ran what changed
+since: each module by `vitest related` that names it, or a test file by `test:unit:files`. A
+changed file outside the module graph, such as a fixture, leaves the selection due. A word that
+may narrow a run, a project or a test name, or an
 environment the record does not tell, leaves two commands two steps, and so does
 the worker count of a browser run, since its order may be what a repeat was for.
 
@@ -184,11 +192,6 @@ EVERY_STEP = (
     "requirements-dev.txt",
     "requirements-semgrep.txt",
 )
-#: Placed paths outside the import graph that a test module may read by its path
-#: without naming it as `tests/affected.py` reads a name, so a change in one reaches
-#: every test module. The vendored Release Kit is reached by its name instead.
-EVERY_TEST = ("desktop/", "windows/", ".github/", "pyproject.toml")
-RELEASE_KIT_FILES = frozenset({".github/relkit", ".github/relkit.pin", ".github/relkit.ps1"})
 _UNIT_KINDS = frozenset(
     {"unittest-parallel-whole", "unittest-parallel", "unittest-suite-whole", "unittest-suite"}
 )
@@ -257,7 +260,7 @@ TOOL_SETTINGS = re.compile(
     r"web/(?:(?:eslint|stylelint)[^/]*|knip\.json|\.(?:jscpd|oxlintrc|prettierrc)[^/]*"
     r"|\.prettierignore|vitest\.config\.[^/]*)"
 )
-WEB_PACKAGE = "web/package.json"
+WEB_PACKAGE = affected.WEB_PACKAGE
 #: The scripts a browser run starts: its own two, and the build the configuration runs for the
 #: `server` project. `tests/test_record_chain_checkout.py` holds every script a browser source
 #: names to one these reach.
@@ -321,6 +324,8 @@ _SCOPE_VALUED = {"ruff": frozenset(), "vulture": frozenset({"--min-confidence"})
 _QUIET_FLAGS = frozenset({"-v", "-q", "-f", "-b", "--verbose", "--quiet", "--failfast", "--buffer"})
 _MODULE_LINE = re.compile(r"^(tests(?:\.\w+)+)(?:\s+#.*)?$")
 _SELECTED = re.compile(r"^(\d+) test modules for \d+ changed files$", re.MULTILINE)
+#: The ways argparse takes `--list` of `tests/affected.py`, which runs no test.
+_LISTING = frozenset({"--l", "--li", "--lis", "--list"})
 
 
 def placed(path: str) -> bool:
@@ -333,13 +338,6 @@ def placed(path: str) -> bool:
         or PurePosixPath(path).name == ATTRIBUTES
         or (top and path.endswith(".md"))
     )
-
-
-def reaches_every_test(path: str) -> bool:
-    """Whether a change of placed `path` reaches every test module, read by its path."""
-
-    directories = tuple(name for name in EVERY_TEST if name.endswith("/"))
-    return path not in RELEASE_KIT_FILES and (path.startswith(directories) or path in EVERY_TEST)
 
 
 @dataclass(frozen=True)
@@ -419,6 +417,31 @@ def _selected(log: Path) -> frozenset[str] | bool:
         if (match := _MODULE_LINE.match(line.strip())) and module_of(match.group(1))
     }
     return frozenset(found) if said and int(said[-1]) == len(found) else False
+
+
+def _selection_words(entry: Mapping[str, object]) -> list[str] | None:
+    """What a run of `tests/affected.py` was given, None for any other step and a listing."""
+
+    argv = _argv(entry)
+    if argv and _program_name(argv[0]).startswith("python"):
+        argv = after_interpreter_options(argv[1:])
+    if not argv or base_name(argv[0]) != "affected.py" or _LISTING.intersection(argv[1:]):
+        return None
+    return argv[1:]
+
+
+def _chose_nothing(entry: Mapping[str, object], log: str) -> bool:
+    """Whether a run of `tests/affected.py` failed before it chose a module, so that no test ran.
+
+    It names the modules and then their number before it starts any test, so a log with
+    neither shows that; an empty log, as a lost one reads, shows nothing.
+    """
+
+    if _selection_words(entry) is None or entry.get("exit") in (0, None) or not log.strip():
+        return False
+    return not _SELECTED.search(log) and not any(
+        _MODULE_LINE.match(line.strip()) for line in log.splitlines()
+    )
 
 
 def _program_name(command: str) -> str:
@@ -502,8 +525,7 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path | None) -> Plac
     elif tool == "parallel.py":
         units = _parallel(arguments)
     elif tool == "affected.py":
-        # argparse accepts unambiguous prefixes. Listing modules runs no tests.
-        if not {"--l", "--li", "--lis", "--list"}.intersection(arguments):
+        if not _LISTING.intersection(arguments):
             units = _selected(logs / str(entry.get("log", ""))) if logs else frozenset()
     elif (tool, *arguments[:1]) in (("coverage", "report"), ("release.py", "coverage-margin")):
         return Placement(COVERAGE)
@@ -678,6 +700,18 @@ def _npm_script(entry: Mapping[str, object]) -> str | None:
     return None
 
 
+def _is_unit_file(name: str) -> bool:
+    """Whether `name`, a path from `web/`, is a test file of Vitest's, written literally."""
+
+    return ".." not in name.split("/") and bool(
+        re.fullmatch(
+            r"tests/(?:[\w.-]+\.(?:test|spec)\.(?:ts|mts|mjs)"
+            r"|components/(?:[\w.-]+/)*[\w.-]+\.(?:test|spec)\.ts)",
+            name,
+        )
+    )
+
+
 def _vitest_files(entry: Mapping[str, object]) -> frozenset[str]:
     """A literal selection from web/ only. Keep flags, globs and ambiguous paths exact."""
 
@@ -692,11 +726,7 @@ def _vitest_files(entry: Mapping[str, object]) -> frozenset[str]:
             name = line.strip().removeprefix("./")
             if not name:
                 continue
-            if not re.fullmatch(
-                r"tests/(?:[\w.-]+\.(?:test|spec)\.(?:ts|mts|mjs)"
-                r"|components/(?:[\w.-]+/)*[\w.-]+\.(?:test|spec)\.ts)",
-                name,
-            ) or ".." in name.split("/"):
+            if not _is_unit_file(name):
                 return frozenset()
             paths.add(name)
     return frozenset(paths)
@@ -731,6 +761,26 @@ class _Vitest:
         )
 
 
+def _run_again(paths: Iterable[str], selections: Sequence[_Vitest], top: str) -> bool:
+    """Whether `selections` ran every web test each changed path reaches.
+
+    Vitest follows its own module graph from a module `related` names, and a test file is all a
+    change of it reaches. Any other file, a fixture among them, may be read in a way neither sees.
+    """
+
+    def ran(path: str) -> bool:
+        name = path.removeprefix(affected.WEB)
+        if not affected.web_files([path], Path(top)) or not affected.in_module_graph(path):
+            return False
+        return any(
+            name in ran.files
+            and (ran.selected == "related" or (ran.selected == "files" and _is_unit_file(name)))
+            for ran in selections
+        )
+
+    return all(ran(path) for path in paths)
+
+
 #: The last command of `test:unit`: Vitest over every project and file of its configuration.
 _WHOLE_VITEST = "node tests/unitRun.ts"
 
@@ -762,9 +812,16 @@ class _Tool:
     ran: tuple[object, ...]
     path: str
     home: str | None
+    #: The paths a ruff command names, which it checks one file at a time: naming more of them
+    #: changes nothing of what it says of the others.
+    paths: frozenset[str] = frozenset()
 
-    def same(self, other: _Tool | None) -> bool:
-        if other is None or self.ran != other.ran:
+    def covers(self, other: _Tool | None) -> bool:
+        """Whether this step checked all that `other` did, in one environment."""
+
+        if other is None or self.ran != other.ran or not other.paths <= self.paths:
+            return False
+        if bool(self.paths) != bool(other.paths):
             return False
         if self.home and other.home:
             return self.home == other.home
@@ -794,10 +851,12 @@ def _installed_tool(link: Link, entry: Mapping[str, object]) -> _Tool | None:
     if not versions or not all(versions):
         return None
     where = identity(entry, str(link.tree.get("worktree", "")))[1]
+    paths = frozenset(_named_paths(tool, words) if tool == "ruff" else ())
     return _Tool(
-        (tool, tuple(words), where, *versions),
+        (tool, tuple(word for word in words if word not in paths), where, *versions),
         os.path.normcase(prefix),
         str(home) if home else None,
+        paths,
     )
 
 
@@ -889,23 +948,16 @@ def identity(entry: Mapping[str, object], worktree: str) -> tuple[object, ...]:
 
 
 class Reach:
-    """Which test modules changed paths reach, as `tests/affected.py` selects them,
-    and every one for a path any of them may read by its path (`EVERY_TEST`)."""
+    """Which test modules changed paths reach, as `tests/affected.py` selects them."""
 
-    def __init__(self, select: Callable[[list[str]], Mapping[str, str]], modules: set[str]):
+    def __init__(self, select: Callable[[list[str]], Mapping[str, str]]):
         self.select = select
-        self.modules = modules
 
     def reached(self, paths: Iterable[str]) -> dict[str, str]:
         """Each test module the paths reach, with what reaches it."""
 
         chosen = sorted(set(paths))
-        found = dict(self.select(chosen)) if chosen else {}
-        every = next((path for path in chosen if reaches_every_test(path)), None)
-        if every is not None:
-            for module in sorted(self.modules):
-                found.setdefault(module, f"may read {every} by its path")
-        return found
+        return dict(self.select(chosen)) if chosen else {}
 
 
 class ReachRefusedError(Exception):
@@ -926,8 +978,7 @@ def reach_for(top: str) -> Reach:
         )
     graph = affected.build_graph()
     sources = affected.test_sources()
-    modules = {module for module in graph.modules if affected.is_test_module(module)}
-    return Reach(lambda paths: affected.select(paths, graph, sources), modules)
+    return Reach(lambda paths: affected.select(paths, graph, sources))
 
 
 def _git(top: str, *arguments: str) -> list[str]:
@@ -1499,7 +1550,7 @@ def _handoff_paths(top: str, commit: str, current: Mapping[str, object]) -> list
 class _Handoff:
     """Worker obligations from the cumulative diff. Credit only steps the chain counts."""
 
-    def __init__(self, top: str, paths: list[str], reach: Reach | None):
+    def __init__(self, top: str, base: str, paths: list[str], reach: Reach | None):
         self.commands = {"typos", "python tests/commit_subjects.py"}
         self.modules: set[str] = set()
         self.scripts: set[str] = set()
@@ -1515,7 +1566,9 @@ class _Handoff:
                 self.commands.add("python tests/affected.py (empty selection)")
         if any(path.startswith(affected.WEB) for path in paths):
             self.scripts.update(("lint", "typecheck", "check:ui-system", "lint:dead"))
-            self.related.update(affected.web_files(paths, Path(top)))
+            root = Path(top)
+            only_scripts = affected.only_scripts_changed(root, base, "HEAD")
+            self.related.update(affected.web_files(paths, root, only_scripts=only_scripts))
 
     def credit(self, link: Link, entry: Mapping[str, object], ran: _Ran | None) -> None:
         argv = _argv(entry)
@@ -1645,7 +1698,7 @@ def _judge(
         paths = _handoff_paths(top, base, current)
         if any(path != "CLAUDE.md" and not path.startswith(".agents/rules/") for path in paths):
             reach = reach_for(top)
-        expected = _Handoff(top, paths, reach)
+        expected = _Handoff(top, base, paths, reach)
 
     found: dict[tuple[str, ...], dict[str, str]] = {}
 
@@ -1660,6 +1713,8 @@ def _judge(
 
     # Each step as placed, and for an earlier record the path that touches it.
     plain: list[tuple[Link, Mapping[str, object], tuple[object, ...], str | None]] = []
+    # What touches a step in `web/`, where changed files are all that does.
+    web_changes: dict[int, list[str]] = {}
     runs: list[tuple[Link, Mapping[str, object], _Ran, dict[str, str]]] = []
     browsed: list[_Browsed] = []
     duplicate_inputs: list[tuple[Link, str]] = []
@@ -1667,12 +1722,17 @@ def _judge(
     runtime = None
     # Mistyped commands their worker withdrew, which checked nothing either way.
     aside: list[str] = []
+    # Runs of `tests/affected.py` that failed before they chose a module.
+    unselected: list[tuple[Link, Mapping[str, object]]] = []
     for link in links:
         worktree = str(link.tree.get("worktree", ""))
         unplaced = next((path for path in link.changed if not placed(path)), link.unknown_inputs)
         for position, entry in enumerate(link.record["steps"]):
             if (why := failed_step.withdrawn(entry, link.logs())) is not None:
                 aside.append(f"{entry['name']} exit={entry['exit']} ({why})")
+                continue
+            if _chose_nothing(entry, _log_text(link, entry)):
+                unselected.append((link, entry))
                 continue
             placement = place(entry, worktree, link.logs())
             unknown = unplaced
@@ -1700,11 +1760,16 @@ def _judge(
                 browsed.append(run)
                 continue
             touched = _touched(link, placement, unknown, web_names, reached)
+            if touched is not None and placement.kind == WEB and unknown is None:
+                web_changes[id(entry)] = [
+                    path for path in link.changed if reads(WEB, path, web_names, placement.scope)
+                ]
             if "npm_runtime" in entry:
                 if runtime is None:
                     runtime = run_record.node_versions()
                 if runtime != entry["npm_runtime"]:
                     touched = "ran with another node or npm version"
+                    web_changes.pop(id(entry), None)
             if placement.kind == WEB and touched is None:
                 # The duplicate check in npm test also reads the Python suite.
                 # Rerun that script alone when the rest of the web run still counts.
@@ -1763,16 +1828,25 @@ def _judge(
         and (tests := _vitest(entry, top))
     ]
     forms = {id(entry): _installed_tool(link, entry) for link, entry, _, _ in plain}
+    # Selections of Vitest that count with what changed since run again beside them.
+    carried: dict[int, str] = {}
     valid_forms = [
         form for _, entry, _, touched in plain if touched is None and (form := forms[id(entry)])
     ]
     for link, entry, key, touched in plain:
         if touched is None or key in valid:
             continue
-        if any(form.same(forms[id(entry)]) for form in valid_forms):
+        if any(form.covers(forms[id(entry)]) for form in valid_forms):
             continue
         if key[0] == WEB and (ran_then := _vitest(entry, top)):
             if any(ran.covers(ran_then) for ran in selections):
+                continue
+            if (
+                ran_then.selected != "all"
+                and entry["exit"] == 0
+                and _run_again(web_changes.get(id(entry)) or [""], selections, top)
+            ):
+                carried[id(entry)] = f"{entry['name']} exit={entry['exit']}"
                 continue
         by_npm_test = key[0] == WEB and _npm_script(entry) in tested
         if not by_npm_test and _owner_audit(key) not in passed_keys:
@@ -1786,7 +1860,7 @@ def _judge(
     replaced: list[str] = []
     failed_keys = {key for _, entry, key, change in plain if change is None and entry["exit"]}
     for link, entry, key, touched in plain:
-        if touched is not None:
+        if touched is not None and id(entry) not in carried:
             continue
         if entry["exit"] != 0:
             program = _launcher(link, entry)
@@ -1801,7 +1875,7 @@ def _judge(
                         and candidate == key
                         and _launcher(source, other) == program
                     )
-                    or ((form := forms[id(other)]) is not None and form.same(forms[id(entry)]))
+                    or ((form := forms[id(other)]) is not None and form.covers(forms[id(entry)]))
                 )
                 and _later(source, other, link, entry)
             ]
@@ -1813,6 +1887,22 @@ def _judge(
             continue
         counting.append((link, entry))
 
+    # A run that chose no module tested nothing, on whatever interpreter, so what answers for it
+    # is a later pass of the same selection, or of the whole suite; what a change reached of that
+    # pass is judged below as of any other.
+    answered: list[str] = []
+    for link, entry in unselected:
+        if any(
+            step["exit"] == 0
+            and ran.program is not None
+            and (ran.units is None or _selection_words(step) == _selection_words(entry))
+            and _later(source, step, link, entry)
+            for source, step, ran, _ in runs
+        ):
+            answered.append(f"{entry['name']} exit={entry['exit']}")
+        else:
+            counting.append((link, entry))
+
     valid_runs = [ran for _, _, ran, _ in runs if ran.units is None or ran.units]
     for link, entry, this, touched_units in runs:
         same = [ran for ran in valid_runs if this.same_program(ran)]
@@ -1823,7 +1913,7 @@ def _judge(
                     " and no record ran it untouched"
                 )
     covered: list[_Ran] = []
-    repaired: set[int] = set()
+    repaired: dict[int, str] = {}
     for link in links:
         mine = [(entry, ran) for owner, entry, ran, _ in runs if owner is link]
         for entry, ran in mine:
@@ -1853,8 +1943,8 @@ def _judge(
                     if any(source is link for source, _ in later):
                         replaced.append(f"{entry['name']} exit={entry['exit']}")
                     continue
-                if _repaired(link, entry, ran, passed):
-                    repaired.add(id(entry))
+                if (why := _repaired(link, entry, ran, passed)) is not None:
+                    repaired[id(entry)] = why
             counting.append((link, entry))
         covered += [ran for entry, ran in mine if entry["exit"] == 0]
     repeats = _browser_repeats(browsed)
@@ -1883,7 +1973,12 @@ def _judge(
         repaired,
         {**repeats, **inherited},
         replaced,
-        [*cases, *(f"withdrawn, checked nothing: {step}" for step in aside)],
+        [
+            *cases,
+            *(f"withdrawn, checked nothing: {step}" for step in aside),
+            *(f"chose no module, then passed in a later run: {step}" for step in answered),
+            *(f"counts with the changed files run again: {step}" for step in carried.values()),
+        ],
     )
     if expected is not None and code == run_record.PASSED:
         for owner, entry in counting:
@@ -1992,7 +2087,12 @@ def _touched(
         )
         if python is not None:
             return f"reads {python}, which changed {since}"
-        module, why = next(iter(reached(link, _web_source).items()), (None, ""))
+        readers = {
+            module: why
+            for module, why in reached(link, _web_source).items()
+            if module not in affected.WHOLE_TREE
+        }
+        module, why = next(iter(readers.items()), (None, ""))
         return None if module is None else f"reads {module}, which {why} {since}"
     path = next(
         (path for path in link.changed if reads(kind, path, web_names, placement.scope)), None
@@ -2633,22 +2733,32 @@ def _known_mode(entry: Mapping[str, object]) -> bool:
     return isinstance(mode, str) and re.fullmatch("[0-9a-f]{64}", mode) is not None
 
 
-def _repaired(link: Link, entry: Mapping[str, object], ran: _Ran, newer: list[_Ran]) -> bool:
-    """A test-only fix can carry the rest of a completed run on the same interpreter."""
+def _repaired(link: Link, entry: Mapping[str, object], ran: _Ran, newer: list[_Ran]) -> str | None:
+    """What makes a finished run that failed count, None while something of it is still due.
+
+    Its log accounts for each failure, so every other module of it passed, and stands as one of
+    a passed run does. `newer` runs owe the modules that failed and, of those it ran, the ones a
+    change reached since.
+    """
 
     if (
         entry["exit"] != 1
         or not newer
-        or not ran.excluded
-        or not all(path.startswith("tests/") and path.endswith(".py") for path in link.changed)
         or {"-f", "--failfast", "-c", "--catch"}.intersection(_argv(entry))
     ):
-        return False
+        return None
     selected = None if ran.units is None else len(ran.units)
     failed = failed_modules(_log_text(link, entry), _argv(entry), selected)
     if not failed or (ran.units is not None and not failed <= ran.units):
-        return False
-    return all(any(other.covers(module) for other in newer) for module in failed | ran.excluded)
+        return None
+    own = None if ran.units is None else {module_of(unit) for unit in ran.units}
+    due = failed | {module for module in ran.excluded if own is None or module in own}
+    if not all(any(other.covers(module) for other in newer) for module in due):
+        return None
+    said = "failed modules and affected tests passed since"
+    if unstable := sorted(failed - ran.excluded):
+        said += f"; nothing {', '.join(unstable)} reads changed, so look there for what is unstable"
+    return said
 
 
 def _superseded(ran: _Ran, newer: list[_Ran]) -> bool:
@@ -2668,12 +2778,13 @@ def _verdict(
     counting: list[tuple[Link, Mapping[str, object]]],
     required: Sequence[str],
     excused: Collection[int] = (),
-    repaired: Collection[int] = (),
+    repaired: Mapping[int, str] | None = None,
     repeats: Mapping[int, str] | None = None,
     replaced: Sequence[str] = (),
     cases: Sequence[str] = (),
 ) -> tuple[int, str]:
     repeated = repeats or {}
+    mended = repaired or {}
 
     def said(entry: Mapping[str, object]) -> str:
         repeat = repeated.get(id(entry))
@@ -2682,12 +2793,12 @@ def _verdict(
             + (f" tests={entry['tests']}" if "tests" in entry else "")
             + (f" ({repeat})" if repeat else "")
             + (" (each spec that did not pass ran since)" if id(entry) in excused else "")
-            + (" (failed modules and affected tests passed since)" if id(entry) in repaired else "")
+            + (f" ({mended[id(entry)]})" if id(entry) in mended else "")
         )
 
     def failed_aside(entry: Mapping[str, object]) -> bool:
         return entry["exit"] != 0 and (
-            id(entry) in excused or id(entry) in repaired or id(entry) in repeated
+            id(entry) in excused or id(entry) in mended or id(entry) in repeated
         )
 
     lines = []

@@ -334,10 +334,10 @@ its record names. A step of an earlier record counts only when no path that
 differs between its state and the tree touches what it reads: `typos`, the
 subjects and the release audit count only from the newest; a unittest run reads,
 module by module, what `tests/affected.py` reaches, so a whole suite is carried
-by a rerun of the modules a change reaches, and a change in `desktop/`,
-`windows/`, `.github/` but its Release Kit, or `pyproject.toml`, which a test
-may read by its path,
-reaches every module; ruff and vulture read the Python files under the paths they
+by a rerun of the modules a change reaches. A test that reads a file of `desktop/`,
+`windows/` or `.github/`, or `pyproject.toml`, or starts this checkout's `valkama.py`,
+without the declaration that lets the selection find it fails, and says what to
+declare (`tests/placed_reads.py`); ruff and vulture read the Python files under the paths they
 name, and mypy and lint-imports every Python file, each with `pyproject.toml`;
 a command in `web/` reads `web/` but
 `web/dist` and every file a source there names in code, as `DESIGN.md` is by the
@@ -366,7 +366,8 @@ count for `npm test` the same way. A pass of the whole `npm run test:unit`, alon
 `npm test`, counts for a touched `vitest related` or `test:unit:files` selection, and a
 `vitest related` run for one of fewer of its sources, unless a word may narrow it, as
 `--project` does. `mypy`, ruff and vulture count for `python -m` of the same `.venv` and
-version, and `audit --history --owner` for the audit without `--owner`. Otherwise the
+version, ruff over some paths for the same command over fewer of them, and
+`audit --history --owner` for the audit without `--owner`. Otherwise the
 same step is the same words in the same directory, for
 the browser runner but its list file, whose specs `run` keeps. The chain's Python reach is this
 checkout's import graph, so a worktree's chain is checked with that worktree's
@@ -396,10 +397,15 @@ Playwright takes files in the order of their names, whatever the order of a list
 
 After a change, keep the original record and give `check` both records.
 
-- After a change confined to Python files in `tests/`, rerun every failed
-  unittest module and every module the change reaches, including importers of
-  a changed helper. Use the same interpreter. This requires a complete failure
-  summary. Repeat the original run after a product change or an early exit.
+- After a failed unittest run with a complete failure summary, rerun every
+  module that failed and every module of that run a change reached since, whatever
+  changed: `python tests/affected.py OLD..HEAD` names them. Use the same
+  interpreter. `check` names a module that then passed with nothing it reads
+  changed: it is unstable, or its surroundings were. Repeat the original run
+  after an early exit.
+- After a passed `vitest related` or `test:unit:files` selection, run only what
+  changed since: a module through `vitest related`, a test file through either. A
+  change of a fixture, a style or a configuration needs the selection again.
 - A wider passing `test:unit:files` selection covers a touched one when it
   names every earlier file explicitly. Use literal paths without filters.
 - For a shared browser input change, batches of `test:browser:allowed` must
@@ -657,8 +663,11 @@ worker, or a step the record chain sent to `integration`, found the failure.
   in a tree it makes up lists the path in `NAMES_ONLY`; a test refuses the entry
   when the module builds that path from `__file__`. Do not trim the selection by
   hand: hand-picked runs left a module that imports the change red for the next
-  worker. For `web/` it prints the `npx vitest related` command; it selects no
-  browser spec.
+  worker. For `web/` it prints the `npx vitest related` command, or
+  `npm run test:unit` when a dependency or a Vitest or Vite configuration
+  changed, since Vitest then runs whole; it selects no browser spec. A selection of
+  over a quarter of the modules runs `tests.test_web_contract_fixtures` first and
+  stops when it fails: write the fixtures anew, then run the selection.
 - A change that refuses a call it used to let through — a new guard, a new
   refusal, a narrower claim — breaks the tests whose setup makes that call,
   whatever they test. Find them with `git grep -l <tool or route> -- tests` and

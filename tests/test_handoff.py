@@ -291,6 +291,33 @@ class HandoffTests(chain.ChainCase):
         code, said = self.handoff(base, small, partial, complete)
         self.assertEqual(0, code, said)
 
+    def test_the_web_scripts_alone_ask_for_the_tests_that_read_them(self) -> None:
+        self.write("web/tests/scripts.test.ts", "import web from '../package.json'\n")
+        self.commit("test(web): read the scripts")
+        package = {**chain.PACKAGE, "dependencies": {"vue": "1"}}
+        cases = {
+            "scripts": ({**chain.PACKAGE, "scripts": {"test": "none"}}, True),
+            "dependency": (package, False),
+            "both": ({**package, "scripts": {"test": "none"}}, False),
+            "no longer an object": ([], False),
+        }
+        base = self.head()
+        for name, (changed, alone) in cases.items():
+            with self.subTest(change=name):
+                self.git("-C", str(self.repo), "reset", "-q", "--hard", base)
+                self.write("web/package.json", json.dumps(changed))
+                self.assertIs(alone, affected.only_scripts_changed(self.repo, "HEAD"))
+                self.commit("build(web): change the package")
+                self.assertIs(alone, affected.only_scripts_changed(self.repo, f"{base}..HEAD"))
+                code, said = self.handoff(base, self.record("typos", [chain.TYPOS]))
+                self.assertEqual(3, code, said)
+                asked, spared = "tests/scripts.test.ts", "package.json"
+                if not alone:
+                    asked, spared = spared, asked
+                self.assertIn(f"vitest related {asked}", said)
+                self.assertNotIn(f"vitest related {spared}", said)
+        self.assertFalse(affected.only_scripts_changed(self.repo, "HEAD"))
+
     def test_count_only_untouched_modules_and_their_replacements(self) -> None:
         base = self.change("server/app.py")
         earlier = self.record("first", [chain.MYPY, chain.UNIT])
