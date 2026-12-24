@@ -12,6 +12,10 @@ space's root is the root of that project. A projection of another format is
 malformed here, as a schema-v4 one is to a reader of schema 3. One of an older
 schema, as an earlier release left it, is refused the same way, but its reason
 says it is older rather than broken, so a caller can name the upgrade it waits for.
+
+Before the first project is registered there is no projection and no inventory: the
+registry is `absent` and knows of no projects (`known`). A projection missing beside an
+inventory was lost, and reads as `unavailable`.
 """
 
 from __future__ import annotations
@@ -57,6 +61,12 @@ def registry_path() -> str:
     return os.path.join(os.path.expanduser("~"), "AppData", "Local", "Valkama", "projects.json")
 
 
+def inventory_path() -> str:
+    """Return the path of the writer's inventory, which stands beside the projection."""
+
+    return os.path.join(os.path.dirname(registry_path()), "project-registry.toml")
+
+
 def _read_registry_bytes() -> bytes:
     with open(registry_path(), "rb") as handle:
         return handle.read()
@@ -72,13 +82,41 @@ def _result(
     }
 
 
+def known(listing: RegistryResult) -> bool:
+    """Whether the listing says which projects there are.
+
+    No project has been registered yet when the registry is `absent`: that is an answer,
+    none, as an empty registry's is. A `malformed` or `unavailable` one gives no answer,
+    and its empty `projects` must not be read as none.
+    """
+
+    return listing["status"] in {"available", "absent"}
+
+
+def _absent() -> RegistryResult:
+    """No projection: nothing registered yet, unless the inventory it is made from is there."""
+
+    try:
+        os.lstat(inventory_path())
+    except FileNotFoundError:
+        return parse_registry(None)
+    except OSError as error:
+        return _result("unavailable", reason=f"Valkama project inventory cannot be read: {error}")
+    return _result(
+        "unavailable",
+        reason="Valkama project registry is missing beside its inventory;"
+        " run valkama projects check, then valkama projects apply",
+    )
+
+
 def read_registry(*, reader: RegistryReader | None = None) -> RegistryResult:
     """Read one immutable snapshot through the fixed production path."""
 
     try:
         raw = (reader or _read_registry_bytes)()
     except FileNotFoundError:
-        return _result("absent", reason="Valkama project registry is absent")
+        # A custom reader names no files, so nothing stands beside what it did not find.
+        return _absent() if reader is None else parse_registry(None)
     except OSError as error:
         return _result("unavailable", reason=f"Valkama project registry cannot be read: {error}")
     return parse_registry(raw)
@@ -357,7 +395,7 @@ def resolve_space_root(
             reason=f"planning space resource_ref is malformed: {error}",
         )
     listing = read_registry(reader=reader)
-    if listing["status"] != "available":
+    if not known(listing):
         status = "malformed" if listing["status"] == "malformed" else "unavailable"
         return _space_result(canonical, status, reason=listing["reason"])
     matches = [

@@ -120,8 +120,8 @@ project opens in that project's home space, shown in the dialog title.
 Choosing a parent keeps the task in its parent's space instead.
 
 In a writable space in the main store, open the gear menu and choose
-**Add project…**. Search for a registered project or choose **New project
-from folder…**. Enter the full local path, check the name and identifier,
+**Add project**. Search for a registered project or choose **New project
+from folder**. Enter the full local path, check the name and identifier,
 then choose **Add to the space**. The project joins the draft. Select the
 default project and **Save** to apply the changes. Check the source space
 before moving a registered project. If it is the default there and other

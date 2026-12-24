@@ -738,6 +738,23 @@ class PlanningExactApiTests(unittest.TestCase):
             (refusal.exception.status, refusal.exception.reason),
         )
 
+    def test_a_new_installation_has_no_spaces_rather_than_an_unread_list(self) -> None:
+        fresh = store.connect(str(self.root / "fresh.sqlite3"))
+        self.addCleanup(fresh.close)
+        self.registry_path.unlink()
+        routing = PlanningRouting(
+            fresh,
+            str(self.root / "fresh.sqlite3"),
+            registry_reader=self.registry_path.read_bytes,
+        )
+        self.assertEqual(
+            ("empty", "platform.planning.noSpaces"),
+            tuple(
+                exact_api.planning_payload(routing, {"scope_kind": ["global"]})["state"][key]
+                for key in ("status", "reason")
+            ),
+        )
+
     def test_routing_reads_and_never_writes(self) -> None:
         """Building a routing and answering through it commits nothing."""
 

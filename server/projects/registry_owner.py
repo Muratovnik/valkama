@@ -53,7 +53,7 @@ class RegistryOwnerError(ValueError):
 
 
 def inventory_path() -> Path:
-    return Path(project_registry.registry_path()).with_name("project-registry.toml")
+    return Path(project_registry.inventory_path())
 
 
 def projection_path() -> Path:

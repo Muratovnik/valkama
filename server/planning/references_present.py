@@ -93,7 +93,7 @@ def existing_references(
     other file is touched.
     """
 
-    if project_registry.read_registry()["status"] != "available":
+    if not project_registry.known(project_registry.read_registry()):
         return set()
     pairs = [
         (key, int(number)) for key, number in (reference.rsplit("-", 1) for reference in references)

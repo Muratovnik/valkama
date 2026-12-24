@@ -876,7 +876,7 @@ class DoctorProjectRootsTests(unittest.TestCase):
             return {check["id"]: check for check in doctor._project_checks()}
 
     def test_an_unreadable_registry_leaves_nothing_else_to_check(self) -> None:
-        checks = self.checks({"status": "unavailable", "projects": []})
+        checks = self.checks({"status": "unavailable", "projects": [], "reason": "unread"})
         self.assertEqual(["registry"], list(checks))
         self.assertEqual("warn", checks["registry"]["status"])
 
@@ -959,13 +959,20 @@ class DoctorProjectTests(unittest.TestCase):
         self.assertEqual("planning-stores-available", found["presentation"]["code"])
 
     def test_the_registry_advice_names_valkama_projects(self) -> None:
-        with mock.patch.object(
-            project_registry, "_read_registry_bytes", side_effect=FileNotFoundError
-        ):
-            found = {check["id"]: check for check in doctor._project_checks()}["registry"]
+        found = self.checks_of(b"{")["registry"]
         self.assertEqual("warn", found["status"])
-        self.assertIn("valkama projects", found["fix"])
-        self.assertNotIn("workflow tooling", found["fix"])
+        self.assertIn("malformed", found["detail"])
+        self.assertIn("valkama projects check", found["fix"])
+
+    def test_before_the_first_project_the_registry_is_a_step_and_not_a_fault(self) -> None:
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": self._dir.name}):
+            found = {check["id"]: check for check in doctor._project_checks()}
+        self.assertEqual(["registry"], list(found))
+        self.assertEqual(
+            ("off", "registry-absent"),
+            (found["registry"]["status"], found["registry"]["presentation"]["code"]),
+        )
+        self.assertIn("Create a space", found["registry"]["fix"])
 
 
 class DoctorHookTests(unittest.TestCase):
