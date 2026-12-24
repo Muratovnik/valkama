@@ -103,8 +103,8 @@ describe('the Work filter field', () => {
       expect(option(wrapper, name).attributes('aria-selected')).toBeUndefined()
 
     await option(wrapper, 'Assignee').trigger('click')
-    // Holders by the name the claim gives; the group's name is the way back.
-    expect(options(wrapper)).toEqual(['Assignee', 'claude'])
+    // Holders by the client that holds the work; the group's name is the way back.
+    expect(options(wrapper)).toEqual(['Assignee', 'Claude Code'])
     expect(option(wrapper, 'Assignee').attributes('aria-label')).toBe(
       'Assignee: back to the facets',
     )
