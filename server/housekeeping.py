@@ -47,6 +47,11 @@ lie, a couple of seconds of work at a time with a pause between. Only the listen
 owner's port runs it: Windows spreads one file's compression over several cores, and an
 MCP process starts with every session. It holds no lock and opens no store.
 
+`start_landed` compares every attached commit with its repository's main branch
+(`planning.unlanded`) shortly after the start and every ten minutes, and throws the answer
+away: what Git said stays in the process and beside the store (`landed_known`), so the
+Volumes page finds it read. Only the listener on the owner's port does.
+
 `start_pulse` says this process is alive once a minute (`telemetry.liveness`), beside
 the store rather than in it, until the surface that started it ends. Both surfaces
 start it: an on-demand listener loads no server until its first connection, and an
@@ -75,6 +80,7 @@ from . import daily_backups, file_compression, store, store_lock, transcripts
 from .alerts import quota as quota_alerts
 from .hooks import ingest, spool
 from .planning import sweep as planning_sweep
+from .planning import unlanded
 from .quota import samples as quota_samples
 from .sqlite_snapshot import immediate_write
 from .telemetry import liveness, price_updates, usage_reread
@@ -107,6 +113,12 @@ USAGE_START_SECONDS = 5.0
 USAGE_PAUSE_SECONDS = 60.0
 #: Between its passes while history remains, which keeps it to a small share of the time.
 USAGE_BACKLOG_PAUSE_SECONDS = 5.0
+#: The thread that compares commits with the main branches, by name.
+LANDED_THREAD = "valkama-landed-commits"
+#: It waits this long before its first pass, which starts Git some hundred times.
+LANDED_START_SECONDS = 5.0
+#: Between its passes.
+LANDED_PAUSE_SECONDS = 600.0
 #: The archive compressor's thread, by name.
 ARCHIVE_COMPRESSION_THREAD = "valkama-archive-compression"
 #: It waits this long before its first portion, and between two while copies still wait.
@@ -393,6 +405,23 @@ def start_archive_compression(report: Callable[[str], None]) -> Background | Non
         compress,
         delay=ARCHIVE_COMPRESSION_BACKLOG_PAUSE_SECONDS,
     )
+
+
+def start_landed(report: Callable[[str], None]) -> Background:
+    """Keep the comparison of the attached commits with the main branches read ahead."""
+
+    path = store.db_path()
+    said: dict[str, str] = {}
+
+    def compare() -> None:
+        try:
+            with contextlib.closing(_sweep_connection(path)) as conn:
+                unlanded.read(conn, limit=0)
+            said.clear()
+        except Exception as error:  # noqa: BLE001 -- a background thread has nobody to raise to
+            _say_once(said, "", f"commits were not compared ahead: {_describe(error)}", report)
+
+    return _periodic(LANDED_THREAD, LANDED_PAUSE_SECONDS, compare, delay=LANDED_START_SECONDS)
 
 
 def start_pulse(report: Callable[[str], None]) -> Background:

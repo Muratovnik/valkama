@@ -263,6 +263,7 @@ class WhichListenerTests(ReaperHarness):
         usage = mock.Mock()
         compression = mock.Mock()
         prices = mock.Mock()
+        landed = mock.Mock()
 
         def thread(**options: object) -> mock.Mock:
             started.append(options)
@@ -278,6 +279,7 @@ class WhichListenerTests(ReaperHarness):
             mock.patch.object(http_surface.housekeeping, "start_pulse"),
             mock.patch.object(http_surface.housekeeping, "start_archive_compression", compression),
             mock.patch.object(http_surface.housekeeping, "start_prices", prices),
+            mock.patch.object(http_surface.housekeeping, "start_landed", landed),
             mock.patch.object(http_surface.housekeeping, "start_usage", usage),
             contextlib.redirect_stderr(io.StringIO()),
         ):
@@ -286,6 +288,7 @@ class WhichListenerTests(ReaperHarness):
         self.assertEqual(watchers.WATCHERS.run, options["target"])
         self.assertEqual(port == int(expected), compression.called)
         self.assertEqual(port == int(expected), prices.called)
+        self.assertEqual(port == int(expected), landed.called)
         return bool(options["kwargs"]["alerts"]), bool(usage.call_args.kwargs["alerts"])
 
     def test_another_port_does_not_cancel_a_live_run_but_restart_recovers_it(self) -> None:

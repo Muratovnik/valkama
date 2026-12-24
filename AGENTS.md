@@ -71,7 +71,7 @@ and the installer.
 
 The server lives in `server/`, split into domain and surfaces. Domain modules
 answer questions about the store and know nothing about who asked: `store`,
-`sessions`, `session_open`, `federation`, `refs`, `git_commits`, `landed`, `released`, `documents`, `runner`, `processes`,
+`sessions`, `session_open`, `federation`, `refs`, `git_commits`, `landed`, `landed_lines`, `landed_known`, `released`, `documents`, `runner`, `processes`,
 `git_worktrees`, `static_assets`, `watchers`, `shared_reads`, `app_shell`, `ui_state`, plus the
 `planning/`, `executions/`, `platform/`, `store_identity/`, `memory/`,
 `projects/`, `alerts/`, `ops/` and `telemetry/` subpackages. The four

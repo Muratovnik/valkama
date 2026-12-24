@@ -2303,6 +2303,7 @@ def serve_main(
             if compression is not None:
                 cleanup.callback(compression.stop)
             cleanup.callback(housekeeping.start_prices(_report).stop)
+            cleanup.callback(housekeeping.start_landed(_report).stop)
         cleanup.callback(housekeeping.start_usage(_report, alerts=primary).set)
         poll = quota_poll.Supervisor(
             runner_path, _report, open_store=lambda: _quota_poll_store(runner_path)

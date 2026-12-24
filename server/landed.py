@@ -10,24 +10,29 @@ change. One second can hold two commits, which is why the file is asked for. One
 lies on a branch is never taken for an old version: the branch may hold what the main one
 lacks.
 
+An integration that joins several works in one commit keeps none of this, but it keeps the
+lines, and what is left over is judged by them (`landed_lines`).
+
 The patches of a long history run to a gigabyte, so they are never all read. The files a
 commit changes come without their content, each with the hash of what it held and holds.
 Two commits that agree on all of that make one change, and two that touch different files
 never do; only between commits that touch the same files, from different content, are the
 patches read. What a commit changes never changes, so a process remembers it, and a read
-after a merge asks about the new commits alone. Nothing here writes, to the repository or
-to a store.
+after a merge asks about the new commits alone. The next process starts from what the last
+one learned, where the caller names a file for it (`landed_known`). Nothing here writes to
+the repository or to a store.
 """
 
 from __future__ import annotations
 
+import bisect
 import hashlib
 import threading
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from typing import NamedTuple
 
-from . import git_commits, git_worktrees
+from . import git_commits, git_worktrees, landed_known, landed_lines
 
 #: The names a main branch goes by where `origin` names none: a repository made here and
 #: never cloned has no other record of it.
@@ -35,6 +40,8 @@ _USUAL_NAMES = ("main", "master", "trunk")
 _HEADS = "refs/heads/"
 _REMOTES = "refs/remotes/"
 _ORIGIN = f"{_REMOTES}origin/"
+#: The bytes of a digest that stands for a commit's files.
+_DIGEST = 16
 
 
 @dataclass(frozen=True)
@@ -50,8 +57,20 @@ class Landing:
     missing: dict[str, tuple[str, ...]] = field(default_factory=dict)
     #: The hashes whose commit is no longer in the repository.
     gone: frozenset[str] = frozenset()
-    #: The hashes off the main branch that change nothing themselves: a merge, an empty commit.
+    #: The hashes off the main branch that change nothing themselves: a merge, an empty commit,
+    #: a build of files a program writes.
     unchanged: frozenset[str] = frozenset()
+
+    def only(self, hashes: frozenset[str]) -> Landing:
+        """What it says of these hashes, among those it was asked about."""
+
+        return Landing(
+            main=self.main,
+            landed=self.landed & hashes,
+            missing={value: held for value, held in self.missing.items() if value in hashes},
+            gone=self.gone & hashes,
+            unchanged=self.unchanged & hashes,
+        )
 
 
 class _Change(NamedTuple):
@@ -63,43 +82,101 @@ class _Change(NamedTuple):
     #: Of their names and of what they held and hold: equal only where the change is one.
     content: bytes
 
+    @classmethod
+    def of(cls, files: str | None) -> _Change | None:
+        """The digests of a commit's files, given as Git's raw lines."""
+
+        if files is None:
+            return None
+        return cls(_digest("\n".join(_names(files))), _digest(files))
+
 
 class _Repository:
-    """One repository's answers, kept while the process runs."""
+    """One repository's answers, kept while the process runs, and in `beside` after it."""
 
-    def __init__(self, root: str) -> None:
+    def __init__(self, root: str, name: str, beside: str | None) -> None:
         self.root = root
+        self.name = name
+        self.beside = beside
         #: One read at a time: a second one waits and finds the first one's answers here.
         self.lock = threading.Lock()
         #: What each commit changes, by hash, and the patch-id of those that had to be
         #: read. None for a commit that changes nothing itself.
-        self.changes: dict[str, _Change | None] = {}
-        self.patches: dict[str, str | None] = {}
-        #: Who wrote each commit and when, read once a commit on no branch is left over.
-        self.authors: dict[str, str] = {}
+        self.changes = landed_known.Kept("change", _pack_change, _unpack_change)
+        self.patches = landed_known.Kept("patch", landed_known.pack_text, landed_known.unpack_text)
+        #: The same of everything between a commit and an older one, by both (`_span`).
+        self.span_changes = landed_known.Kept("span", _pack_change, _unpack_change)
+        self.span_patches = landed_known.Kept(
+            "span-patch", landed_known.pack_text, landed_known.unpack_text
+        )
+        #: Who wrote each commit and when, as a digest, read once a commit on no branch is
+        #: left over.
+        self.authors = landed_known.Kept[bytes]("author", bytes, bytes)
+        #: The lines of each commit that nothing else found on the main branch.
+        self.lines = landed_lines.table()
         #: The hashes this repository did not have. Git looks through every pack for each, so
-        #: they are not asked for again; one that comes later is found on the main branch.
-        self.absent: set[str] = set()
-        self.last: tuple[object, Landing] | None = None
+        #: they are not asked for again; one that comes later is found on a branch.
+        self.absent = landed_known.Kept("absent", landed_known.pack_text, landed_known.unpack_text)
+        self.kept: tuple[landed_known.Kept, ...] = (
+            self.absent,
+            self.changes,
+            self.patches,
+            self.span_changes,
+            self.span_patches,
+            self.authors,
+            self.lines,
+        )
+        self.loaded = beside is None
+        #: The last answer, with the hashes and the branches it was for.
+        self.last: tuple[frozenset[str], dict[str, tuple[str, str]], Landing] | None = None
 
     def compare(self, hashes: frozenset[str]) -> Landing:
         with self.lock:
             refs = _refs(self.root)
-            asked = (hashes, tuple(refs.items()))
-            if self.last is None or self.last[0] != asked:
-                self.last = (asked, self._compare(hashes, refs))
-            return self.last[1]
+            if self.last is not None and self.last[1] == refs and hashes <= self.last[0]:
+                return self.last[2].only(hashes)
+            self._load()
+            answer = self._compare(hashes, refs)
+            self._keep()
+            self.last = (hashes, refs, answer)
+            return answer
+
+    def _load(self) -> None:
+        if self.loaded or self.beside is None:
+            return
+        self.loaded = True
+        tables = {table.kind: table for table in self.kept}
+        for kind, key, value in landed_known.read(self.beside, self.name):
+            if kind in tables:
+                tables[kind].load(key, value)
+
+    def _keep(self) -> None:
+        facts = [fact for table in self.kept for fact in table.unkept()]
+        # What could not be written now goes with the next read that learns something.
+        if facts and self.beside is not None and landed_known.keep(self.beside, self.name, facts):
+            for table in self.kept:
+                table.kept()
 
     def _compare(self, hashes: frozenset[str], refs: dict[str, tuple[str, str]]) -> Landing:
-        recorded = git_commits.existing(self.root, set(hashes) - self.absent)
-        self.absent |= hashes - recorded.keys()
+        recorded = git_commits.existing(self.root, set(hashes) - self.absent.keys())
+        lost = hashes - recorded.keys()
+        self.absent.learn(dict.fromkeys(lost - self.absent.keys()))
         name, tips = _main_branch(refs)
         if name is None:
             return Landing(None, gone=hashes - recorded.keys())
         listed = git_commits.git(self.root, "rev-list", "--topo-order", *tips)
         #: Each commit of the main branch by its place in it, a commit before its parents.
         main = {commit: place for place, commit in enumerate(listed.split())}
-        recorded.update((value, value) for value in hashes & self.absent if value in main)
+        if lost:
+            branches = git_commits.git(
+                self.root,
+                "rev-list",
+                "--branches",
+                "--remotes",
+                "--stdin",
+                stdin=git_commits.lines([f"^{tip}" for tip in tips]),
+            )
+            recorded.update(_whole(lost, [*main, *branches.split()]))
         outside = sorted({commit for commit in recorded.values() if commit not in main})
         missing: dict[str, tuple[str, ...]] = {}
         unchanged: set[str] = set()
@@ -122,10 +199,18 @@ class _Repository:
                 ],
                 main,
             )
+            left = [commit for commit in left if commit not in found]
+            carried, built = landed_lines.carried(
+                self.root,
+                self.lines,
+                {commit: side.base.get(commit) for commit in left if self.changes[commit]},
+                main,
+                tips,
+            )
             for commit in left:
-                if commit in found:
+                if commit in carried:
                     continue
-                if self.changes[commit] is None:
+                if self.changes[commit] is None or commit in built:
                     unchanged.add(commit)
                 else:
                     missing[commit] = tuple(holders[commit])
@@ -147,7 +232,7 @@ class _Repository:
         unread = [commit for commit in commits if commit not in self.changes]
         if unread:
             read = git_commits.changed_files(self.root, unread)
-            self.changes.update((commit, _change(read.get(commit))) for commit in unread)
+            self.changes.learn({commit: _Change.of(read.get(commit)) for commit in unread})
 
     def _made(
         self,
@@ -182,16 +267,32 @@ class _Repository:
         """The commits everything up to which, since the main branch, one commit there makes."""
 
         spans = {commit: side.base[commit] for commit in sorted(commits) if commit in side.several}
-        if not spans:
-            return set()
-        read = git_commits.span_files(self.root, spans)
+        unread = {
+            commit: base
+            for commit, base in spans.items()
+            if _span(commit, base) not in self.span_changes
+        }
+        if unread:
+            read = git_commits.span_files(self.root, unread)
+            self.span_changes.learn(
+                {_span(*pair): _Change.of(read.get(pair[0])) for pair in unread.items()}
+            )
         return self._made(
-            {commit: _change(files) for commit, files in read.items()},
+            {commit: self.span_changes[_span(commit, base)] for commit, base in spans.items()},
             main,
-            lambda likely: git_commits.span_patch_ids(
-                self.root, {commit: spans[commit] for commit in likely}
-            ),
+            lambda likely: self._span_patches({commit: spans[commit] for commit in likely}),
         )
+
+    def _span_patches(self, spans: dict[str, str]) -> dict[str, str | None]:
+        unread = {
+            commit: base
+            for commit, base in spans.items()
+            if _span(commit, base) not in self.span_patches
+        }
+        if unread:
+            read = git_commits.span_patch_ids(self.root, unread)
+            self.span_patches.learn({_span(*pair): read.get(pair[0]) for pair in unread.items()})
+        return {commit: self.span_patches[_span(commit, base)] for commit, base in spans.items()}
 
     def _rewritten(self, commits: list[str], main: dict[str, int]) -> set[str]:
         """The commits the main branch has another version of: one of the same author and
@@ -201,8 +302,9 @@ class _Repository:
             return set()
         unread = [commit for commit in (*main, *commits) if commit not in self.authors]
         if unread:
-            self.authors.update(git_commits.authored(self.root, unread))
-        written: dict[str, list[str]] = {}
+            read = git_commits.authored(self.root, unread)
+            self.authors.learn({commit: _digest(author) for commit, author in read.items()})
+        written: dict[bytes, list[str]] = {}
         for commit in main:
             written.setdefault(self.authors[commit], []).append(commit)
         alike = {
@@ -213,8 +315,8 @@ class _Repository:
         if not alike:
             return set()
         asked = {*alike, *(version for versions in alike.values() for version in versions)}
-        read = git_commits.changed_files(self.root, sorted(asked))
-        names = {commit: set(_names(files)) for commit, files in read.items()}
+        files = git_commits.changed_files(self.root, sorted(asked))
+        names = {commit: set(_names(listed)) for commit, listed in files.items()}
         return {
             commit
             for commit, versions in alike.items()
@@ -229,7 +331,7 @@ class _Repository:
             read = git_commits.patch_ids(
                 self.root, "--no-walk=unsorted", "--stdin", stdin=git_commits.lines(unread)
             )
-            self.patches.update((commit, read.get(commit)) for commit in unread)
+            self.patches.learn({commit: read.get(commit) for commit in unread})
         return {commit: self.patches[commit] for commit in commits}
 
 
@@ -310,12 +412,31 @@ class _Side:
         return found
 
 
-def _change(files: str | None) -> _Change | None:
-    """The digests of a commit's files, given as Git's raw lines."""
+def _whole(hashes: Iterable[str], commits: list[str]) -> dict[str, str]:
+    """The one of these commits each recorded hash is the beginning of; none for two."""
 
-    if files is None:
-        return None
-    return _Change(_digest("\n".join(_names(files))), _digest(files))
+    ordered = sorted(commits)
+    found = {}
+    for value in hashes:
+        at = bisect.bisect_left(ordered, value)
+        alike = [commit for commit in ordered[at : at + 2] if commit.startswith(value)]
+        if len(alike) == 1:
+            found[value] = alike[0]
+    return found
+
+
+def _span(commit: str, base: str) -> str:
+    """The key of what lies between a commit and an older one."""
+
+    return f"{commit} {base}"
+
+
+def _pack_change(change: _Change | None) -> bytes:
+    return b"" if change is None else change.names + change.content
+
+
+def _unpack_change(value: bytes) -> _Change | None:
+    return _Change(value[:_DIGEST], value[_DIGEST:]) if value else None
 
 
 def _names(files: str) -> list[str]:
@@ -325,7 +446,7 @@ def _names(files: str) -> list[str]:
 
 
 def _digest(text: str) -> bytes:
-    return hashlib.blake2b(text.encode("utf-8", "surrogateescape"), digest_size=16).digest()
+    return hashlib.blake2b(text.encode("utf-8", "surrogateescape"), digest_size=_DIGEST).digest()
 
 
 def _short(ref: str) -> str:
@@ -368,15 +489,19 @@ def _main_branch(refs: dict[str, tuple[str, str]]) -> tuple[str | None, list[str
     return (names[0], tips) if tips else (None, [])
 
 
-_REPOSITORIES: dict[str, _Repository] = {}
+_REPOSITORIES: dict[tuple[str, str | None], _Repository] = {}
 _REGISTER = threading.Lock()
 
 
-def compare(root: str, hashes: Iterable[str]) -> Landing:
+def compare(root: str, hashes: Iterable[str], beside: str | None = None) -> Landing:
     """Which of these recorded hashes have not reached the main branch of the repository at
-    `root`. Raises `git_commits.GitReadError` when Git cannot read it."""
+    `root`. Raises `git_commits.GitReadError` when Git cannot read it.
 
-    key = git_worktrees.canonical(root)
+    `beside` is the file that keeps what was learned for the next process (`landed_known`);
+    without one it is forgotten with this one.
+    """
+
+    name = git_worktrees.canonical(root)
     with _REGISTER:
-        repository = _REPOSITORIES.setdefault(key, _Repository(root))
+        repository = _REPOSITORIES.setdefault((name, beside), _Repository(root, name, beside))
     return repository.compare(frozenset(hashes))

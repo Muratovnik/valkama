@@ -157,7 +157,7 @@ def render(payload: dict) -> str:
 
 # SQLite sidecars also belong to each of the small databases beside the store.
 _STORE_SUFFIX = re.compile(
-    r"(?:\.liveness|\.tunnel-misses-[a-f0-9]{32})?(?:-wal|-shm|-journal)?"
+    r"(?:\.liveness|\.landed|\.tunnel-misses-[a-f0-9]{32})?(?:-wal|-shm|-journal)?"
     r"|\.(?:migration|runner|quota-poll|transcript-sweep)\.lock|\.(?:quota-poll|prices)\.json"
 )
 
