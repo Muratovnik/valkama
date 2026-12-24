@@ -540,6 +540,7 @@ source = [
   "tests.legacy_lock",
   "tests.parallel",
   "tests.run_record",
+  "tests.shards",
   "tests.worktree",
 ]
 data_file = ".cache/coverage/data"

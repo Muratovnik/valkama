@@ -610,6 +610,15 @@ cannot read a total, so a total well above the floor fails nothing. The gates
 and CI run it; the release check does not, since a release needs the floor to
 hold.
 
+CI runs the suite in shards, one job each: `tests/parallel.py --shard I/N`, N the
+length of the matrix in `.github/workflows/ci.yml`, divided by the hosted seconds in
+`tests/shard_seconds.json`. The coverage job runs `--join`, which refuses shards that
+are not together the whole suite and names each module left out, and only then reads
+the floor. A new module needs no entry in that file: it runs in some shard. When the
+shards of a run differ much in time, `gh run download RUN --dir tmp/shards` and
+`python tests/parallel.py --reweigh tmp/shards` write the file again. A shard is for
+CI: the record chain takes a run of one for no module.
+
 One trap worth knowing: coverage records line numbers and resolves them against
 the file as it is when the report runs. Reformat a measured file before
 reporting and the figure is nonsense — the floor fired once on a two-line
