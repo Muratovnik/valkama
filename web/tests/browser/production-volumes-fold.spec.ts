@@ -70,7 +70,19 @@ async function positions(frame: Locator) {
 }
 
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
-for (const locale of ['ru-RU', 'en-US'])
+/** Whether nothing lies over a row's number and over its title. Runs in the page. */
+const partsInSight = (row: Element) =>
+  ['reference', 'title'].map((name) => {
+    const element = row.querySelector(`[data-part="${name}"]`)
+    if (!element) throw new Error('Missing name')
+    const { x, y } = element.getBoundingClientRect()
+    return element.contains(document.elementFromPoint(x + 2, y + 2))
+  })
+
+for (const { locale, spent } of [
+  { locale: 'ru-RU', spent: 'Потрачено' },
+  { locale: 'en-US', spent: 'Spent' },
+])
   test.describe(`Goal tree in ${locale}`, () => {
     test.use({ locale })
     for (const width of [1280, 1024])
@@ -104,7 +116,6 @@ for (const locale of ['ru-RU', 'en-US'])
       page,
     }, info) => {
       const frame = await open(page, 320)
-      const spent = locale === 'ru-RU' ? 'Потрачено' : 'Spent'
       await frame.locator('thead').getByRole('combobox').press('Enter')
       await page.getByRole('option', { name: spent, exact: true }).click()
       await expect(
@@ -119,15 +130,7 @@ for (const locale of ['ru-RU', 'en-US'])
       await first.press('ArrowDown')
       const stage = frame.locator('tbody tr').nth(1)
       await expect(stage).toBeFocused()
-      const exposed = await stage.evaluate((row) =>
-        ['reference', 'title'].map((name) => {
-          const element = row.querySelector(`[data-part="${name}"]`)
-          if (!element) throw new Error('Missing name')
-          const { x, y } = element.getBoundingClientRect()
-          return element.contains(document.elementFromPoint(x + 2, y + 2))
-        }),
-      )
-      expect.soft(exposed).toEqual([true, true])
+      expect.soft(await stage.evaluate(partsInSight)).toEqual([true, true])
       expect(await frame.evaluate((box) => box.scrollWidth - box.clientWidth)).toBe(0)
       await page.screenshot(shot(info, `goal-keys-${locale}.png`))
     })

@@ -182,6 +182,6 @@ export const costsMore = ({ flat, tree }: CostPair) =>
  */
 export async function pairedCosts(read: () => Promise<CostPair>, most = 3): Promise<CostPair[]> {
   const pairs = [await read()]
-  while (pairs.length < most && pairs.every(costsMore)) pairs.push(await read())
+  while (pairs.length < most && pairs.every((pair) => costsMore(pair))) pairs.push(await read())
   return pairs
 }
