@@ -164,6 +164,14 @@ environment, name the stand. Give every
 background check its stand this way: `heavy-gate quiet` ends what it started, so a stand
 that a `serve` of its own left there is gone before the next command.
 
+The sweep writes each section at each width as it is done, under `--out`. A run cut off
+loses only the sections being walked: ask it again with the same `--out` and options while
+the same stand still serves, and it goes on from there (`run.resumed` counts the parts
+taken over). Another build, another store copy or an edit to the sweep starts from
+nothing, so the command above, which ends its stand, leaves the parts to read but not to go
+on from. For a long sweep start the stand by `serve` without `--` in a run of its own and
+stop it afterwards.
+
 The sweep asks the heavy-process gate for its `--workers` count and uses the granted count.
 `--widths`, `--sections` and `--periods` narrow it; `--marks` sets how many
 marks of each sort it samples. It walks the measure the page opens on unless
