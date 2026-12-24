@@ -128,15 +128,18 @@ export const measureUnplaced = (page: Page, names: readonly string[]) =>
     }
   }, names)
 
-/** The target stands at the top end corner of the heading, even when its title wraps. */
+/** How far each gear stands from the top end corner of its card's inside, beside the heading. */
 export const gearOffsets = (page: Page) =>
   page.locator('[data-part="configure"]').evaluateAll((gears) =>
     gears.map((gear) => {
-      const title = gear.closest('article')?.querySelector('header')?.getBoundingClientRect()
-      const box = gear.getBoundingClientRect()
-      return title
-        ? Math.max(Math.abs(box.right - title.right), Math.abs(box.top - title.top))
-        : Number.NaN
+      const card = gear.closest('article')
+      if (!card) return Number.NaN
+      const [inside, box] = [card.getBoundingClientRect(), gear.getBoundingClientRect()]
+      const { paddingRight, paddingTop } = getComputedStyle(card)
+      return Math.max(
+        Math.abs(inside.right - Number.parseFloat(paddingRight) - box.right),
+        Math.abs(inside.top + Number.parseFloat(paddingTop) - box.top),
+      )
     }),
   )
 

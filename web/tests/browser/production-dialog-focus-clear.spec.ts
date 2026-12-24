@@ -51,7 +51,7 @@ import { goalSpace, placedCard } from './served/dividing.ts'
 import { ITEMS, spaceFramesRead } from './served/graphSpaceFrames.ts'
 import { spaceAnswer } from './servedAnswers.ts'
 import { installSpaceWindowBackend, longSpaceWorld } from './spaceWindowBackend.ts'
-import { openPortfolio, WORDS as SPACE_WORDS } from './spaceWindowPage.ts'
+import { openHome, WORDS as SPACE_WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
 
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
@@ -250,7 +250,7 @@ for (const { width, height } of [
         page,
       }, info) => {
         await installSpaceWindowBackend(page, longSpaceWorld())
-        await openPortfolio(page, { width, height })
+        await openHome(page, { width, height })
         await page.getByRole('button', { name: words.configure('LNG') }).click()
         const dialog = page.getByRole('dialog', { name: words.editTitle('LNG') })
         await expect(dialog.locator('[data-project]').first()).toBeVisible()

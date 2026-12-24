@@ -1,6 +1,6 @@
 /**
  * What the space window's specs share: the sizes and languages they run at, the words they
- * find the window's controls by, and opening «All spaces» at a size.
+ * find the window's controls by, and opening the home at a size.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -40,7 +40,10 @@ export const WORDS = {
       `Projects move to the new key. The key locks after the first work item (${key}‑1)`,
     projects: 'Projects',
     add: 'Add project',
+    next: 'Next',
+    back: 'Back',
     create: 'Create',
+    createBare: 'Create without projects',
     save: 'Save',
     remove: 'Remove space',
     removeGo: 'Remove',
@@ -77,7 +80,10 @@ export const WORDS = {
       `Проекты перейдут на новый ключ. После первой задачи (${key}‑1) ключ нельзя изменить`,
     projects: 'Проекты',
     add: 'Добавить проект',
+    next: 'Далее',
+    back: 'Назад',
     create: 'Создать',
+    createBare: 'Создать без проектов',
     save: 'Сохранить',
     remove: 'Удалить пространство',
     removeGo: 'Удалить',
@@ -100,8 +106,8 @@ export const WORDS = {
   },
 } as const
 
-/** «All spaces» at the size's width and height, once its cards are drawn. */
-export async function openPortfolio(page: Page, size: { height: number; width: number }) {
+/** The home at the size's width and height, once its cards are drawn. */
+export async function openHome(page: Page, size: { height: number; width: number }) {
   await page.setViewportSize({ width: size.width, height: size.height })
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
   await expect(page.locator('[data-part="configure"]').first()).toBeVisible()

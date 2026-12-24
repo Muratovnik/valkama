@@ -37,7 +37,7 @@ import {
   LONG_SPACE_NAMES,
   longSpaceWorld,
 } from './spaceWindowBackend.ts'
-import { openPortfolio, WORDS } from './spaceWindowPage.ts'
+import { openHome, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
 
 test.use({ actionTimeout: 10_000 })
@@ -87,7 +87,7 @@ const widen = (box: Locator, wide: boolean) =>
 async function openProjects(page: Page, lang: 'en' | 'ru', width: number, height: number) {
   const state = longSpaceWorld()
   await installSpaceWindowBackend(page, state)
-  await openPortfolio(page, { width, height })
+  await openHome(page, { width, height })
   await page.getByRole('button', { name: WORDS[lang].configure('LNG') }).click()
   const dialog = page.getByRole('dialog', { name: WORDS[lang].editTitle('LNG') })
   const rows = dialog.locator('[data-project]')

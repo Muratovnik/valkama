@@ -30,7 +30,7 @@ import {
   spaceWindowWorld,
 } from './spaceWindowBackend.ts'
 import { ellipsisGaps, inView } from './spaceWindowMeasures.ts'
-import { openPortfolio, WORDS } from './spaceWindowPage.ts'
+import { openHome, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
 
 // Each test opens a page of its own and gives the window's double a world of its own, sharing
@@ -140,7 +140,7 @@ for (const lang of ['en', 'ru'] as const)
 
       test('a key of a wrong form and a moved key move nothing under the key', async ({ page }) => {
         await installSpaceWindowBackend(page, longSpaceWorld())
-        await openPortfolio(page, { width, height })
+        await openHome(page, { width, height })
         await page.getByRole('button', { name: words.configure('LNG') }).click()
         const dialog = page.getByRole('dialog', { name: words.editTitle('LNG') })
         await expect(dialog.locator('[data-project]').first()).toBeVisible()
@@ -170,7 +170,7 @@ for (const lang of ['en', 'ru'] as const)
           page,
         }) => {
           await installSpaceWindowBackend(page, longSpaceWorld())
-          await openPortfolio(page, { width, height })
+          await openHome(page, { width, height })
           await page.getByRole('button', { name: words.configure('LNG') }).click()
           const dialog = page.getByRole('dialog', { name: words.editTitle('LNG') })
           await expect(dialog.locator('[data-project]').first()).toBeVisible()
@@ -193,7 +193,7 @@ for (const lang of ['en', 'ru'] as const)
           const state = longSpaceWorld()
           state.projects.unshift(LONG_TAIL)
           await installSpaceWindowBackend(page, state)
-          await openPortfolio(page, { width, height })
+          await openHome(page, { width, height })
           await page.getByRole('button', { name: words.configure('LNG') }).click()
           const dialog = page.getByRole('dialog', { name: words.editTitle('LNG') })
           await expect(dialog.locator('[data-project="long-tail"]')).toBeVisible()
@@ -215,7 +215,7 @@ for (const lang of ['en', 'ru'] as const)
       }) => {
         const state = longSpaceWorld()
         await installSpaceWindowBackend(page, state)
-        await openPortfolio(page, { width, height })
+        await openHome(page, { width, height })
         await page.getByRole('button', { name: words.configure('LNG') }).click()
         const dialog = page.getByRole('dialog', { name: words.editTitle('LNG') })
         await expect(dialog.locator('[data-project]').first()).toBeVisible()
@@ -260,7 +260,7 @@ for (const lang of ['en', 'ru'] as const)
         }) => {
           const state = world()
           await installSpaceWindowBackend(page, state)
-          await openPortfolio(page, { width, height })
+          await openHome(page, { width, height })
           await page.getByRole('button', { name: words.configure(key) }).click()
           const dialog = page.getByRole('dialog', { name: words.editTitle(key) })
           const name = dialog.getByLabel(words.name, { exact: true })
@@ -346,19 +346,20 @@ for (const lang of ['en', 'ru'] as const)
         page,
       }) => {
         await installSpaceWindowBackend(page, longSpaceWorld())
-        await openPortfolio(page, { width, height })
+        await openHome(page, { width, height })
         await page.locator('[data-part="new-space"]').click()
         const dialog = page.getByRole('dialog', { name: words.newSpace })
-        const heading = dialog.getByRole('heading', { name: words.projects, exact: true })
+        // A new space's first step ends at the key, so what stands under it is the way on.
+        const under = dialog.getByRole('button', { name: words.next, exact: true })
         const name = dialog.getByLabel(words.name, { exact: true })
         const key = dialog.getByLabel(words.key, { exact: true })
         await expect(name).toBeFocused()
         // Measured once the window has stepped up to where it rests.
         await expect(dialog).toHaveCSS('transform', 'none')
-        const start = await topOf(heading)
+        const start = await topOf(under)
         await name.pressSequentially('Ёлка')
         await expect(key).toHaveAccessibleDescription(words.keyInvalid)
-        expect.soft(await topOf(heading), 'no key from the name').toBeCloseTo(start, 1)
+        expect.soft(await topOf(under), 'no key from the name').toBeCloseTo(start, 1)
         for (const [typed, said] of [
           ['AB', words.keyHint('AB')],
           ['1B', words.keyInvalid],
@@ -368,7 +369,7 @@ for (const lang of ['en', 'ru'] as const)
         ] as const) {
           await key.fill(typed)
           await expect(key).toHaveAccessibleDescription(said)
-          expect.soft(await topOf(heading), `the key «${typed}»: ${said}`).toBeCloseTo(start, 1)
+          expect.soft(await topOf(under), `the key «${typed}»: ${said}`).toBeCloseTo(start, 1)
         }
       })
     })
