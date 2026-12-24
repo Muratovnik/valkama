@@ -13,6 +13,14 @@ export const textPlaceMessages = {
       commentOf: 'Comment on {reference}',
       changed: 'This text has changed since the link was made. The place is shown as it reads now.',
       missing: 'The text this link points to is no longer here.',
+      task: {
+        create: 'Create a task',
+        found: 'It will be linked as discovered from {reference}.',
+        nobody: 'No open task works on this section, so it will be linked to none.',
+        nowhere: 'No space holds this document’s project, so there is nowhere to create a task.',
+        unopened: 'The new-task form did not open: {reason}',
+        show: 'Open',
+      },
       form: {
         title: 'Remark on the document',
         close: 'Close the remark',
@@ -45,6 +53,14 @@ export const textPlaceMessages = {
       commentOf: 'Комментарий к {reference}',
       changed: 'Текст изменился после того, как на него сослались. Место показано в нынешнем виде.',
       missing: 'Текста, на который ведёт ссылка, здесь больше нет.',
+      task: {
+        create: 'Создать задачу',
+        found: 'Появится связь «Обнаружено из {reference}».',
+        nobody: 'Этот раздел не ведёт ни одна открытая задача, поэтому связи не будет.',
+        nowhere: 'Проекта этого документа нет ни в одном пространстве: создать задачу негде.',
+        unopened: 'Форма новой задачи не открылась: {reason}',
+        show: 'Открыть',
+      },
       form: {
         title: 'Замечание к документу',
         close: 'Закрыть замечание',
