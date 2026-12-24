@@ -22,8 +22,8 @@ which cancelled ones are still linked to block it, `cancelled_blockers`.
 
 A tree also holds what the take-next queue asks of an item and the items over it
 (`queue.withheld`): each item's category, what blocks each, which items an open
-question to the owner holds up, which goals and stages wait to be cancelled, and which
-wait for the owner's word to start.
+question to the owner holds up, which goals and stages wait to be cancelled, which
+wait for the owner's word to start, and which tasks repeats raise (`repeats`).
 
 The rule is stated once, here, over a `Tree` of loaded facts, and every read asks
 it: one item's record loads the tree below that item, and a read of many items
@@ -38,7 +38,7 @@ import sqlite3
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 
-from . import lineage, model, questions, start_word, states
+from . import lineage, model, questions, repeats, start_word, states
 
 #: What an accepted open container derives, in the order the work goes through them.
 CONTAINER_STATES = ("not_started", "in_progress", "awaiting_confirmation")
@@ -172,6 +172,9 @@ class Tree:
     #: The goals and stages that wait for the owner's word to start (`start_word`); None
     #: where the tree was loaded without them, as `asked`.
     holds: Mapping[str, start_word.Hold] | None = None
+    #: The ready tasks nobody holds that enough sessions came back to, each with their
+    #: number (`repeats.raised`); None where the tree was loaded without them, as `asked`.
+    raised: Mapping[str, int] | None = None
 
     def __post_init__(self) -> None:
         children: dict[str, list[str]] = {}
@@ -299,6 +302,13 @@ class Tree:
             raise LookupError("this tree was loaded without the holds for the owner's word")
         return self.holds.get(identity)
 
+    def repeats(self, identity: str) -> int | None:
+        """How many sessions came back to this raised task, or None for any other item."""
+
+        if self.raised is None:
+            raise LookupError("this tree was loaded without the repeats")
+        return self.raised.get(identity)
+
 
 def _node(row: sqlite3.Row | tuple[object, ...]) -> _Node:
     container = str(row[2]) == model.CONTAINER_KIND
@@ -368,6 +378,9 @@ def of_spaces(
         asked=questions.asked(conn, spaces=named),
         waiting_cancel=cancelling(conn, spaces=named),
         holds=start_word.holds(conn, spaces=named),
+        raised=repeats.raised(conn, spaces=named)
+        if page is None
+        else repeats.raised(conn, items=nodes),
     )
 
 
@@ -509,7 +522,7 @@ def of_item(conn: sqlite3.Connection, row: sqlite3.Row, category: str) -> Tree:
     if str(row["kind"]) == model.CONTAINER_KIND:
         loaded = below(conn, [identity])
         if category in model.TERMINAL_CATEGORIES:
-            return replace(loaded, asked=frozenset(), holds={})
+            return replace(loaded, asked=frozenset(), holds={}, raised={})
         above = _OVER.format(started="NULL")
         found = conn.execute(above, (identity,)) if row["parent_id"] else ()
         over = {str(one[0]): _node(one) for one in found}
@@ -518,6 +531,7 @@ def of_item(conn: sqlite3.Connection, row: sqlite3.Row, category: str) -> Tree:
             over=over,
             asked=questions.asked(conn, items=[identity]),
             holds=start_word.holds(conn, items=[identity, *over]),
+            raised={},
         )
     columns = row.keys()  # `in row` would search a Row's values, not its names
     recorded = "started_at" in columns
@@ -534,4 +548,7 @@ def of_item(conn: sqlite3.Connection, row: sqlite3.Row, category: str) -> Tree:
         asked=frozenset() if node.closed else questions.asked(conn, items=[identity]),
         waiting_cancel=frozenset() if node.closed or not over else cancelling(conn, items=over),
         holds={} if node.closed or not over else start_word.holds(conn, items=over),
+        raised=repeats.raised(conn, items=[identity])
+        if category in model.WORKABLE_CATEGORIES and not row["claim_ref"]
+        else {},
     )

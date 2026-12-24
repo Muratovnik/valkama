@@ -594,6 +594,93 @@ class WorkOrderTests(OrderCase):
         self.assertNotIn("position", columns)
 
 
+class RepeatsTests(OrderCase):
+    """A ready task nobody takes, and the sessions that keep coming back to it."""
+
+    def comment(self, tree: Tree, name: str, session: str, *, state: str = calls.CONFIRMED) -> None:
+        identity = calls.Identity(state, calls.CLAUDE_PAIR, session_id=session)
+        with calls.bind(identity, "apply_work_item_changes"):
+            service.comment_work_item(self.conn, tree.refs[name], "Met it again.", author="a")
+
+    def pair(self) -> Tree:
+        """`met` is low and younger than `other`, which is high: only repeats put it first."""
+
+        tree = self.space()
+        for name, created, priority in (
+            ("other", "2026-11-01T00:00:00Z", "high"),
+            ("met", "2026-11-02T00:00:00Z", "low"),
+        ):
+            tree.add(name, state="ready")
+            self.shape(tree, name, created=created, priority=priority)
+        return tree
+
+    def repeats(self, tree: Tree, name: str) -> int | None:
+        """What a list, a card, a preview and a search say, which must agree."""
+
+        listed = {item["reference"]: item for item in self.listed(tree)}[tree.refs[name]]
+        found = service.search_work_items(self.conn, tree.refs[name])[0]
+        said = {
+            record.get("repeats")
+            for record in (
+                listed,
+                found,
+                service.get_work_item(self.conn, tree.refs[name]),
+                service.get_work_item_brief(self.conn, tree.refs[name]),
+            )
+        }
+        self.assertEqual(1, len(said), said)
+        return said.pop()
+
+    def test_the_fifth_session_raises_the_task_over_a_higher_priority(self) -> None:
+        tree = self.pair()
+        for number in range(4):
+            self.comment(tree, "met", f"session-{number}")
+        # One session that writes much, and a call that proved none, are no new report.
+        self.comment(tree, "met", "session-0")
+        self.comment(tree, "met", "session-9", state=calls.UNCONFIRMED)
+        self.assertIsNone(self.repeats(tree, "met"))
+        self.assertEqual({"other": 1, "met": 2}, self.queue_orders(tree))
+        self.comment(tree, "met", "session-4")
+        self.assertEqual(5, self.repeats(tree, "met"))
+        self.assertEqual({"met": 1, "other": 2}, self.queue_orders(tree))
+        self.assertEqual("met", self.given(tree))
+
+    def test_urgent_work_stays_ahead_of_a_raised_task(self) -> None:
+        tree = self.pair()
+        self.shape(tree, "other", created="2026-11-01T00:00:00Z", priority="urgent")
+        for number in range(5):
+            self.comment(tree, "met", f"session-{number}")
+        self.assertEqual({"other": 1, "met": 2}, self.queue_orders(tree))
+
+    def test_a_claim_ends_the_count_and_a_return_starts_it_anew(self) -> None:
+        tree = self.pair()
+        for number in range(5):
+            self.comment(tree, "met", f"session-{number}")
+        self.assertEqual(5, self.repeats(tree, "met"))
+        # Said before the claim: the clock of the store has seconds, and a test has none.
+        self.conn.execute(
+            "UPDATE work_item_comments SET created_at = '2026-11-20T10:00:00Z'"
+            " WHERE work_item_id = ?",
+            (tree.ids["met"],),
+        )
+        service.claim_work_item(self.conn, tree.refs["met"], author="agent")
+        self.assertIsNone(self.repeats(tree, "met"))
+        service.claim_work_item(self.conn, tree.refs["met"], author="agent", release=True)
+        self.assertIsNone(self.repeats(tree, "met"))
+
+    def test_the_session_that_adds_a_repeat_hears_the_count(self) -> None:
+        tree = self.pair()
+        for number in range(4):
+            self.comment(tree, "met", f"session-{number}")
+        answer = mcp_surface.call_tool(
+            self.conn,
+            "apply_work_item_changes",
+            {"id": tree.refs["met"], "comment": {"body": "Met it again."}},
+            meta=self.session_in(Path(os.environ["VALKAMA_DB"]).parent, 5),
+        )
+        self.assertEqual(5, answer["repeats"])
+
+
 class ListOrderTests(OrderCase):
     """One total order for every read of many items, and its pages."""
 

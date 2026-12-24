@@ -56,6 +56,8 @@ def _base(item: dict) -> dict:
         **_derived(item),
         "claim_ref": item["claim_ref"],
         "claim_state": item["claim_state"],
+        # The session that adds a repeat hears that the task waits for somebody to take it.
+        **({"repeats": item["repeats"]} if item.get("repeats") else {}),
     }
 
 
