@@ -196,6 +196,37 @@ describe('a read again that fails', () => {
   })
 })
 
+describe('a read again of the overview', () => {
+  it('keeps the chart it drew, however late the period by project lands', async () => {
+    let updated = false
+    const byProject = (stretches: readonly TimedStretch[]) =>
+      stretches.map((stretch) => ({
+        ...stretch,
+        group: { ...stretch.group, project: value('sample-project') },
+      }))
+    const reads = stubAnalyticsReads((query) => {
+      const current = !query.get('from')?.includes('T')
+      if (updated && current && query.get('group_by') === 'project') return 'hold'
+      return serveUsage(byProject(updated ? MORE : WORLD), query)
+    })
+    const page = await mountAnalytics()
+    const chart = page.get('[data-region="field"]').element
+    expect(time(page)).toBe('3 h')
+
+    updated = true
+    await refresh(page)
+    // Shown now, the new figures would stand over a chart taken away.
+    expect(time(page)).toBe('3 h')
+    expect(page.get('[data-region="field"]').element).toBe(chart)
+
+    for (const read of reads.held) read.release(serveUsage(byProject(MORE), read.query))
+    await flushPromises()
+    expect(time(page)).toBe('4 h')
+    // The same element: a chart drawn anew loses the place its reader scrolled to.
+    expect(page.get('[data-region="field"]').element).toBe(chart)
+  })
+})
+
 describe('a new view', () => {
   it('whose read fails says it failed: the last view’s figures are not its own', async () => {
     const { control } = readsThatFail()
