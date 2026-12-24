@@ -505,7 +505,6 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
 
   /* A strip of choices reaches its scroll buttons into the inset its host gives (`ChoiceStrip`). */
   --space-dialog-inset: var(--size-page-inset);
-  --space-strip-before: 0px;
 
   position: relative;
 
