@@ -11,18 +11,10 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
-import { routeState, serve, showChain, smallChain } from './chainFixtures.ts'
-import {
-  blockedWorkItem,
-  identity,
-  shellSpaceFor,
-  spaceRef,
-  spaceScope,
-  workItem,
-  workItemRef,
-} from './planningFixtures.ts'
+import { routeState, serve, showChain, showOnGraph, smallChain } from './chainFixtures.ts'
+import { identity, shellSpaceFor, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { emptyBoardFor } from './planningReadFixture.ts'
-import { mapCard, sideCard, sideSpace, waitingCard } from './served/cards.ts'
+import { sideCard, sideSpace, waitingCard } from './served/cards.ts'
 import { test } from './test.ts'
 import { selectView } from './workspacePage.ts'
 
@@ -49,7 +41,7 @@ test('Back after Show on graph opens the card on its Chain, the chain in view', 
   await page.goto(cardRoute(workItemRef.reference))
   await expect(shownTab(page)).toHaveText('Overview')
   await showChain(page)
-  await page.locator('.drawer section.chain').getByRole('button', { name: 'Show on graph' }).click()
+  await showOnGraph(page)
   await expect(page.locator('[data-workspace-card]')).toBeAttached()
   await expect(page.locator('[data-workspace-card]')).toBeHidden()
   await expect(page.locator('.graph-chip')).toHaveText('With discoveries · MAIN-264 · 17')
@@ -100,7 +92,7 @@ test('return from an empty chain restores a filtered board, its scroll and the l
   })
   const position = () => lane.evaluate((element) => element.scrollTop)
   await expect.poll(position).toBe(184)
-  await page.locator('.drawer section.chain').getByRole('button', { name: 'Show on graph' }).click()
+  await showOnGraph(page)
   await expect(page.locator('.graph-chip')).toHaveText('With discoveries · MAIN-264 · 17')
   await expect(tile).toBeHidden()
   const back = page.getByRole('button', { name: 'Restore filter · Kanban' })
@@ -145,7 +137,7 @@ async function visitChain(page: Page, card: Locator) {
   const original = routeState(page)
   await card.press('Enter')
   await showChain(page)
-  await page.locator('.drawer section.chain').getByRole('button', { name: 'Show on graph' }).click()
+  await showOnGraph(page)
   const back = page.locator('.workspace-return')
   await expect(back).toBeVisible()
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
@@ -192,62 +184,11 @@ test('a chain graph returns to a list already narrowed to that chain', async ({ 
   const row = page.locator('.list-open[data-reference="MAIN-264"]')
   await row.press('Enter')
   await showChain(page)
-  await page.locator('.drawer section.chain').getByRole('button', { name: 'Show on graph' }).click()
+  await showOnGraph(page)
   await expect(page.locator('.graph-canvas.settled')).toBeVisible()
   await page.locator('.workspace-return').click()
   await expect.poll(() => routeState(page)).toEqual(state)
   await expect(row).toBeFocused()
-})
-
-test('the map keeps direct links out of the member count and restores the chosen endpoint', async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 390, height: 844 })
-  await installBackend(page)
-  const { chain, items, edges } = smallChain()
-  await serve(page, chain, items, edges)
-  await page.route('**/api/modules/planning/work-item?*', (route) =>
-    new URL(route.request().url()).searchParams.get('reference') === workItem.reference
-      ? route.fulfill({ json: mapCard })
-      : route.fallback(),
-  )
-  await page.goto(cardRoute(workItemRef.reference))
-  await showChain(page)
-  const drawer = page.locator('.drawer:visible')
-  const toggle = drawer.getByRole('button', { name: 'Relationship map · 21' })
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await expect(drawer.locator('section.chain')).toBeVisible()
-  await toggle.press('Enter')
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  const map = drawer.getByRole('list', { name: 'Relationship map' })
-  const branch = (name: string) => map.getByRole('list', { name, exact: true })
-  const other = blockedWorkItem.reference
-  for (const [source, target] of [
-    ['MAIN-264 · Part of', 'MAIN-12'],
-    ['MAIN-264 · Contains', 'MAIN-1001'],
-    ['MAIN-264 · Contains', 'MAIN-1002'],
-    ['MAIN-1001 · Led to', 'MAIN-1101'],
-    ['MAIN-1105 · Depends on', 'MAIN-1103'],
-  ] as const) {
-    await expect(branch(source).locator(`button[data-open-reference="${target}"]`)).toHaveCount(1)
-  }
-  await expect(drawer.locator('.chain-summary-line')).toContainText(
-    'Child and discovered work items 16',
-  )
-  const endpoint = branch('MAIN-264 · Depends on · Duplicated by · Relates to').getByRole(
-    'button',
-    { name: new RegExp(`^${other}\\b`, 'u') },
-  )
-  await expect(map.getByRole('button', { name: new RegExp(`^${other}\\b`, 'u') })).toHaveCount(1)
-  await endpoint.press('Enter')
-  await expect(drawer.locator('.head-reference')).toHaveText(other)
-  await page.keyboard.press('Escape')
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  await expect(endpoint).toBeFocused()
-  await expect(endpoint).toBeInViewport()
-  await toggle.press('Enter')
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await expect(drawer.locator('section.chain')).toBeVisible()
 })
 
 test('an external blocker opens in its own space and returns to the same link', async ({
@@ -272,12 +213,10 @@ test('an external blocker opens in its own space and returns to the same link', 
   await page.goto(cardRoute(workItemRef.reference))
   const drawer = page.locator('.drawer:visible')
   await drawer.getByRole('tab', { name: 'Relations' }).press('Enter')
-  for (const section of ['.node-head', '.link-groups']) {
-    const link = drawer.locator(section).getByRole('button', { name: /^SIDE-73.*Remote delivery/u })
-    await link.press('Enter')
-    await expect(drawer.locator('.head-reference')).toHaveText('SIDE-73')
-    await page.keyboard.press('Escape')
-    await expect(link).toBeFocused()
-    await expect(link).toBeInViewport()
-  }
+  const link = drawer.getByRole('button', { name: /^SIDE-73.*Remote delivery/u })
+  await link.press('Enter')
+  await expect(drawer.locator('.head-reference')).toHaveText('SIDE-73')
+  await page.keyboard.press('Escape')
+  await expect(link).toBeFocused()
+  await expect(link).toBeInViewport()
 })

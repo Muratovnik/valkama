@@ -388,16 +388,15 @@ for (const width of [1440, 390]) {
       const measure = (selector: string) =>
         node.querySelector(selector)?.getBoundingClientRect().width ?? 0
       return {
-        drawer: node.getBoundingClientRect().width,
         title: measure('.drawer-frame-pinned-title'),
         tabs: measure('.inspector-tabs'),
         text: measure('.description-copy'),
         question: measure('.drawer-frame-notices .confirm-strip'),
       }
     })
-    // The question takes the drawer's width less its insets, and the sections their text's.
-    expect(widths.question).toBeGreaterThanOrEqual(widths.drawer - 40 - 1)
+    // The band's question is read in the text's column, and the sections take it whole too.
     expect(widths.text).toBeGreaterThan(300)
+    expect(widths.question).toBeGreaterThanOrEqual(widths.text - 1)
     expect(widths.tabs).toBeGreaterThanOrEqual(widths.text - 1)
     expect(widths.title).toBeGreaterThan(0)
     await notices.getByRole('button', { name: 'Отмена' }).click()

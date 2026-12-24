@@ -44,15 +44,6 @@ export const PARAGRAPHS = Array.from({ length: 40 }, (_, index) => `Paragraph ${
 export const cardAnswer = (change: object = {}) =>
   itemAnswer(spaceScope, workItemRef, { ...workItem, ...change })
 
-export const mapCard = cardAnswer({
-  parent: 'MAIN-12',
-  links: [
-    ...workItem.links,
-    { ...workItem.links[0], kind: 'duplicates' },
-    { ...workItem.links[0], kind: 'relates-to' },
-  ],
-})
-
 export const sideSpace = { ...spaceRef, space_key: 'SIDE' }
 const sideItem = { reference: 'SIDE-73', title: 'Remote delivery', work_item_id: identity(773) }
 export const waitingCard = cardAnswer({
@@ -152,7 +143,6 @@ export const served: Served[] = [
   questions('no questions', questionsAnswer([])),
   questions('aQuestion()', questionsAnswer([aQuestion()])),
   card('memoryCard', memoryCard),
-  card('mapCard', mapCard),
   card('waitingCard', waitingCard),
   {
     name: 'served/cards.ts sideCard',

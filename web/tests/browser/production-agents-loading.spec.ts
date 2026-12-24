@@ -63,7 +63,7 @@ function layout(section: Locator) {
       }
       const header = box('.agent-group-head').top
       const agent = box('.agent').top
-      return { header, height: box('.session-usage').height, agent, distance: agent - header }
+      return { header, agent, distance: agent - header }
     })
 }
 

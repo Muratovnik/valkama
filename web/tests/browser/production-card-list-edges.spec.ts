@@ -13,7 +13,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { chainOf, mapMember } from '../fixtures/chainMap.ts'
 import { namedSession } from '../support/sessionNames.ts'
-import { serve, showChain } from './chainFixtures.ts'
+import { asGoal, serve, showChain, withDiscoveries } from './chainFixtures.ts'
 import { enableExecutionTab } from './executionFixtures.ts'
 import { frames } from './frames.ts'
 import { openMeasuredCard } from './measuredCard.ts'
@@ -55,15 +55,17 @@ const members = [
   mapMember('MAIN-120', 'review', workItemRef.reference, { title: LONG }),
   mapMember('MAIN-121', 'blocked', workItemRef.reference, { title: LONG }),
   mapMember('MAIN-130', 'done', workItemRef.reference, { title: LONG }),
-  mapMember('MAIN-131', 'done', workItemRef.reference, { title: LONG }),
+  // Found from the goal's work and filed under nothing, so the chain is more than its contents.
+  mapMember('MAIN-131', 'done', null, { title: LONG }),
 ]
 
-/** The card's chain as a card opens it: Done folded. */
+/** A goal's chain with its discoveries as a card opens it: Done folded. */
 async function openChain(page: Page, width: number) {
-  await openMeasuredCard(page, { width, height: 1000 }, {}, () =>
+  await openMeasuredCard(page, { width, height: 1000 }, { card: asGoal }, () =>
     serve(page, chainOf(ROOT, members)),
   )
   await showChain(page)
+  await withDiscoveries(page)
   const list = page.locator('.drawer section.chain .chain-members')
   await expect(list.locator('.chain-row')).toHaveCount(8 + 2)
   return list
@@ -185,10 +187,10 @@ for (const width of [1280, 390]) {
   }) => {
     const list = await openChain(page, width)
     const section = page.locator('.drawer section.chain')
-    // The tab names the section, which has no heading: its figures' words start its edge.
-    const [edge = Number.NaN] = await wordsLeft(section.locator('.chain-summary-line'))
+    // The section's heading starts its edge.
+    const [edge = Number.NaN] = await wordsLeft(section.getByRole('heading').first())
     await expect(section.locator('.chain-details-toggle')).toBeVisible()
-    // «Chart and pace» over the list and «Done» in it, one under the other.
+    // «Done» in the list and «Chart and pace» after it, one under the other.
     await expectFoldOnEdge(section.locator('.chain-details-toggle'), edge, 'chart')
     await expectFoldOnEdge(list.locator('.chain-done-toggle'), edge, 'done')
   })
@@ -264,8 +266,7 @@ test("a chain's chevrons stay inside their press, its ring and the palette's ink
 }) => {
   const list = await openChain(page, 1280)
   const section = page.locator('.drawer section.chain')
-  // The section's edge, where its figures' words start; the tab is its heading.
-  const [edge = Number.NaN] = await wordsLeft(section.locator('.chain-summary-line'))
+  const [edge = Number.NaN] = await wordsLeft(section.getByRole('heading').first())
   for (const toggle of [
     section.locator('.chain-details-toggle'),
     list.locator('.chain-done-toggle'),

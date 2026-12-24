@@ -54,7 +54,8 @@ async function read(page: Page, opener: Locator, session: string, agent: string 
   // The name's card owns Escape while it shows.
   await page.mouse.move(0, 0)
   await expect(page.locator('.reference-preview')).toHaveCount(0)
-  await page.keyboard.press('Escape')
+  // Beside a wide card the conversation leaves focus where it was: Escape is its own once in it.
+  await conversation.getByRole('region', { name: /^(Беседа|Conversation)$/u }).press('Escape')
   await expect(conversation).toHaveCount(0)
   await expect(opener).toBeVisible()
   await expect(opener).toBeFocused()
@@ -125,19 +126,19 @@ for (const locale of ['ru', 'en'] as const) {
       })
       const groups = section.locator('.agent-group')
       await expect(groups).toHaveCount(2)
-      const task = section.locator(':scope > .mcp-usage-note')
-      await expect(task).toContainText(ru ? 'По задаче' : 'This task')
-      await expect(task).toContainText('7')
-      const count = /\p{L}+\s+—\s+\d+\./gu
-      expect(await brokenWords(page, '.mcp-usage-note', count)).toEqual([])
-      const log = await address(task.getByRole('link'))
+      const task = section.getByRole('link', {
+        name: ru ? 'Журнал MCP по этой задаче' : 'MCP log for this task',
+        exact: true,
+      })
+      await expect(task).toHaveText(ru ? 'Журнал MCP 7' : 'MCP log 7')
+      expect(await brokenWords(page, '.mcp-usage', /\p{L}+\s+\d+/gu)).toEqual([])
+      const log = await address(task)
       expect(log.by).toBe('mcp_activity')
       expect(log.filters.work_item).toEqual([item.work_item_id])
       for (const [index, session] of sessions.entries()) {
         const group = groups.nth(index)
-        const note = group.locator('.mcp-usage-note')
-        await expect(note).toContainText(ru ? 'Вся сессия' : 'Whole session')
-        await expect(note).toContainText(String(writes[index]))
+        const note = group.locator('.mcp-usage')
+        await expect(note).toHaveText(`${ru ? 'Журнал MCP' : 'MCP log'} ${writes[index]}`)
         const title = PARENTS[index].title ?? ''
         await expect(nameIn(group.locator('.agent-group-head'))).toHaveText(title)
         const link = note.getByRole('link')
@@ -168,7 +169,9 @@ for (const locale of ['ru', 'en'] as const) {
           }
           return {
             start: box('.agent-group-head .session-link').left,
-            beforeAgents: box('.agent-list').top - box('.mcp-usage-note').bottom,
+            // The agents' share heads their list, so it is the next part after the links.
+            beforeAgents: box('.agent-share').top - box('.mcp-usage').bottom,
+            underShare: box('.agent-list').top - box('.agent-share').bottom,
             beforeTotals: box('.session-usage').top - box('.agent-group-head').bottom,
             bottom: box('.agent-list').bottom,
             top: box('.agent-group-head').top,
@@ -181,6 +184,7 @@ for (const locale of ['ru', 'en'] as const) {
         expect(group.beforeAgents).toBeGreaterThanOrEqual(8)
         expect(group.beforeTotals).toBeGreaterThanOrEqual(8)
         expect(between).toBeGreaterThan(group.beforeAgents)
+        expect(between).toBeGreaterThan(group.underShare)
       }
       const named = groups.first().locator('.agent').first()
       await expect(

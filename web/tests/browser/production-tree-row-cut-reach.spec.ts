@@ -31,7 +31,7 @@ import { record } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { retitledChain, serve, smallChain } from './chainFixtures.ts'
 import { focusedNode } from './focusedNode.ts'
-import { boxOf, wholeText } from './hintFramesPage.ts'
+import { boxOf, hint, wholeText } from './hintFramesPage.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -45,7 +45,7 @@ const LONG_TITLE =
 const NEXT_TITLE =
   'Move the spare parts ledger of the hangar onto the shared inventory, with the counts checked against the last audit'
 const SHORT_TITLE = 'Tidy notes'
-/** A holder whose name is cut in the holder's column. */
+/** A holder the row says only as a mark beside the state's word. */
 const HOLDER_WORDS = 'reviewer of the night shift handover notes'
 const LONG_HOLDER = `${HOLDER_WORDS} (session 4f2a91c0-0000-4000-8000-000000000001)`
 const CHAIN_TAB = { en: 'Relations', ru: 'Связи' }
@@ -72,7 +72,7 @@ function member(number: number, title: string, claim = '') {
   }
 }
 
-/** The goal's contents: a task with a cut title and a cut holder, a short one, and another cut. */
+/** The goal's contents: a task with a cut title and a holder, a short one, and another cut. */
 function contents() {
   const members = [
     member(1601, LONG_TITLE, LONG_HOLDER),
@@ -167,7 +167,6 @@ for (const locale of ['en', 'ru'] as const)
       await check(holder).toHaveCount(1)
       await check(title).toHaveText(LONG_TITLE)
       expect(await cut(title), 'the long title is cut').toBe(true)
-      expect(await cut(holder), 'the long holder is cut').toBe(true)
       expect(await cut(hinted(short).first()), 'the short title stands whole').toBe(false)
       const heard = await first.ariaSnapshot()
 
@@ -191,12 +190,8 @@ for (const locale of ['en', 'ru'] as const)
       await check(cellOf(title), '→ goes into the title’s cell').toBeFocused()
       await check(whole, 'which keeps the title whole').toHaveText(LONG_TITLE)
       await page.keyboard.press('ArrowRight')
-      await page.keyboard.press('ArrowRight')
-      await check(cellOf(holder), '→ goes on to the holder’s cell').toBeFocused()
-      await check(whole, 'which lays the holder whole').toHaveText(
-        (await holder.textContent()) ?? '',
-      )
-      await page.keyboard.press('ArrowLeft')
+      await check(cellOf(holder), '→ goes on to the state’s cell').toBeFocused()
+      await check(hint(page), 'which says who holds the task').toContainText(HOLDER_WORDS)
       await page.keyboard.press('ArrowLeft')
       await page.keyboard.press('ArrowLeft')
       await check(first, '← goes back to the row').toBeFocused()

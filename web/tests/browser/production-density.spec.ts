@@ -17,7 +17,13 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { lane, openBoard, openList, serve } from './boardPage.ts'
-import { largeChainHere, serve as serveChain, showChain } from './chainFixtures.ts'
+import {
+  asGoal,
+  largeChainHere,
+  serve as serveChain,
+  showChain,
+  withDiscoveries,
+} from './chainFixtures.ts'
 import { expectFilters, openPanel } from './filterPage.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
@@ -346,7 +352,7 @@ test('a window of 1024px keeps the view menu’s word on the row, at the field�
 
 test('a chain’s section reaches its list with no chart in the way', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
-  await installBackend(page)
+  await installBackend(page, { card: asGoal })
   await serveChain(page, largeChainHere())
   await page.goto(
     serializePlatformRoute({
@@ -356,10 +362,9 @@ test('a chain’s section reaches its list with no chart in the way', async ({ p
     }),
   )
   await showChain(page)
-  const section = page.locator('.drawer section.chain')
-  await expect(section).toBeVisible()
-  // The blockers stand between the map and the list. The remaining figures, verdict,
-  // action and heading still fit in the compact gap without the chart.
+  const section = await withDiscoveries(page)
+  // Only the blockers stand between the map and the list, each part a gap from the next:
+  // the forecast and the chart follow the work itself.
   const mapEnd = await section
     .locator('.branch-map')
     .evaluate((map) => map.getBoundingClientRect().bottom)
@@ -372,19 +377,25 @@ test('a chain’s section reaches its list with no chart in the way', async ({ p
   })
   expect(bounds.top).toBeGreaterThanOrEqual(mapEnd)
   expect(bounds.bottom).toBeLessThanOrEqual(firstRow)
-  // A third grid item adds one row gap as well as the height of its panel.
   const gap = await section
-    .locator('.chain-summary')
-    .evaluate((summary) => Number.parseFloat(getComputedStyle(summary).rowGap))
-  expect(firstRow - mapEnd - bounds.height - gap).toBeLessThanOrEqual(144)
+    .locator('.chain-body')
+    .evaluate((body) => Number.parseFloat(getComputedStyle(body).rowGap))
+  const heading = await section
+    .locator('.chain-group-title')
+    .first()
+    .evaluate((title) => title.getBoundingClientRect().height)
+  expect(firstRow - mapEnd - bounds.height - 2 * gap - heading).toBeLessThanOrEqual(12)
+  expect(await topOf(section.locator('.chain-forecast'))).toBeGreaterThan(firstRow)
   await expect(section.locator('.chain-chart')).toHaveCount(0)
-  // The scope and the way to the graph ride one row, the tab's first, above the map.
-  const scope = await section.locator('.chain-scope').boundingBox()
+  // The way to the graph rides the heading's row; the scope stands under it, over the map.
+  const heads = section.getByRole('heading').first()
   const graph = await section.getByRole('button', { name: 'Show on graph' }).boundingBox()
-  const mapTop = await section
-    .locator('.branch-map')
-    .evaluate((map) => map.getBoundingClientRect().top)
-  expect(Math.abs((scope?.y ?? 0) - (graph?.y ?? Number.NaN))).toBeLessThanOrEqual(6)
+  const title = await heads.boundingBox()
+  const middle = (box: typeof title) => (box?.y ?? Number.NaN) + (box?.height ?? 0) / 2
+  expect(Math.abs(middle(graph) - middle(title))).toBeLessThanOrEqual(2)
+  const scope = await section.locator('.chain-scope').boundingBox()
+  expect(scope?.y ?? 0).toBeGreaterThanOrEqual((title?.y ?? 0) + (title?.height ?? 0))
+  const mapTop = await topOf(section.locator('.branch-map'))
   expect((scope?.y ?? 0) + (scope?.height ?? 0)).toBeLessThanOrEqual(mapTop)
   // One action away, and opened by the keyboard as by the pointer.
   const details = section.getByRole('button', { name: 'Chart and pace' })

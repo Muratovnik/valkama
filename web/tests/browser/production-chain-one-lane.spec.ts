@@ -1,12 +1,9 @@
 import { expect } from '@playwright/test'
 
-import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
-import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
-
 import { chainOf, mapMember } from '../fixtures/chainMap.ts'
 import { installBackend } from './backend.ts'
-import { serve, showChain } from './chainFixtures.ts'
-import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
+import { asGoal, openGoalChain, serve } from './chainFixtures.ts'
+import { workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 /**
@@ -28,22 +25,14 @@ for (const width of [1280, 390]) {
     page,
   }, info) => {
     await page.setViewportSize({ width, height: 1000 })
-    await installBackend(page)
+    await installBackend(page, { card: asGoal })
     await serve(
       page,
       chainOf(ROOT, [
         mapMember('MAIN-1401', 'triage', null, { workable: true, title: 'One task' }),
       ]),
     )
-    await page.goto(
-      serializePlatformRoute({
-        module_id: 'planning',
-        scope: spaceScope,
-        entity: planningWorkItemEntity(workItemRef),
-      }),
-    )
-    await showChain(page)
-    const section = page.locator('.drawer section.chain')
+    const section = await openGoalChain(page)
     await expect(section.locator('.chain-rows')).toBeVisible()
 
     // As the eye reads it: the state is named once, in the heading of the list. The map's
@@ -66,14 +55,9 @@ for (const width of [1280, 390]) {
 
     // Further apart between the parts than within them, so they do not read as one run.
     const canvas = await section.locator('.branch-map-canvas').boundingBox()
-    const figures = await section.locator('.chain-summary').boundingBox()
-    const line = await section.locator('.chain-summary-line').boundingBox()
-    const details = await section.locator('.chain-details').boundingBox()
     const heading = await section.locator('.chain-group-title').boundingBox()
     const rows = await section.locator('.chain-rows').boundingBox()
-    expect((figures?.y ?? 0) - bottomOf(canvas)).toBeGreaterThanOrEqual(BETWEEN_PARTS)
-    expect((heading?.y ?? 0) - bottomOf(figures)).toBeGreaterThanOrEqual(BETWEEN_PARTS)
-    expect((details?.y ?? 0) - bottomOf(line)).toBeLessThanOrEqual(WITHIN_A_PART)
+    expect((heading?.y ?? 0) - bottomOf(canvas)).toBeGreaterThanOrEqual(BETWEEN_PARTS)
     expect((rows?.y ?? 0) - bottomOf(heading)).toBeLessThanOrEqual(WITHIN_A_PART)
 
     await section.screenshot({ path: info.outputPath(`chain-one-lane-${width}.png`) })

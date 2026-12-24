@@ -144,7 +144,7 @@ for (const viewport of [
 
     test('the card, its chain and its history', async ({ page }, info) => {
       await installBackend(page)
-      await serveChain(page, largeChainHere)
+      await serveChain(page, largeChainHere())
       // Code in a line and a table in a text, the two that made a row a pixel or half of one off.
       await page.route('**/api/modules/planning/work-item?*', (route) =>
         route.fulfill({

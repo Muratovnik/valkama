@@ -7,7 +7,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { chainResponse, emptyChain } from '../fixtures/chain.ts'
 import { branchedChain } from '../fixtures/chainMap.ts'
 import { installBackend } from './backend.ts'
-import { largeChainHere, serve, showChain } from './chainFixtures.ts'
+import { asGoal, largeChainHere, serve, showChain, withDiscoveries } from './chainFixtures.ts'
 import {
   blockedFullWorkItem,
   blockedWorkItem,
@@ -35,9 +35,9 @@ async function topOf(locator: Locator) {
   return box?.y ?? 0
 }
 
-const sources = ['header', 'relationship map', 'relations']
+const sources = ['header', 'relations']
 for (const [index, from] of sources.entries()) {
-  test(`Back restores the ${from} link when three links open the same task`, async ({ page }) => {
+  test(`Back restores the ${from} link when two links open the same task`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 700 })
     await installBackend(page)
     await page.goto(CARD)
@@ -232,7 +232,7 @@ test('a reader who has moved on before the member chain answers is left where th
 
 test('Back at normal speed lands once, exactly where the card was left', async ({ page }) => {
   await page.setViewportSize({ width: 1680, height: 1000 })
-  await installBackend(page)
+  await installBackend(page, { card: asGoal })
   await serve(
     page,
     branchedChain(
@@ -242,6 +242,7 @@ test('Back at normal speed lands once, exactly where the card was left', async (
   )
   await page.goto(CARD)
   await showChain(page)
+  await withDiscoveries(page)
   const drawer = visibleCard(page)
   const body = drawer.locator('.drawer-frame-body')
   await expect(drawer.locator('.branch-map-canvas')).toBeVisible()

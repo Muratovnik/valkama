@@ -10,7 +10,15 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
-import { rootFramed, routeState, serve, showChain, smallChain } from './chainFixtures.ts'
+import {
+  asGoal,
+  rootFramed,
+  routeState,
+  serve,
+  showChain,
+  smallChain,
+  withDiscoveries,
+} from './chainFixtures.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -23,9 +31,7 @@ async function chainSection(page: Page) {
   const entity = planningWorkItemEntity(workItemRef)
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: spaceScope, entity }))
   await showChain(page)
-  const section = page.locator('.drawer section.chain')
-  await expect(section).toBeVisible()
-  return section
+  return withDiscoveries(page)
 }
 
 /** The lit cards — the branch — and whether every one of them is drawn inside the flow. */
@@ -87,7 +93,7 @@ for (const [width, height, whole] of [
     page,
   }) => {
     await page.setViewportSize({ width, height })
-    await installBackend(page)
+    await installBackend(page, { card: asGoal })
     const { chain, items, edges } = smallChain()
     await serve(page, chain, items, edges)
     const section = await chainSection(page)
@@ -135,7 +141,7 @@ test('with no branch chosen the graph is framed on the root, and focus lands the
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
-  await installBackend(page)
+  await installBackend(page, { card: asGoal })
   const { chain, items, edges } = smallChain()
   await serve(page, chain, items, edges)
   const section = await chainSection(page)

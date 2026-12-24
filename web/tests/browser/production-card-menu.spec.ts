@@ -22,8 +22,8 @@ const CARD = serializePlatformRoute({
 })
 
 const WORDS = {
-  en: { more: 'More', pin: 'Pin to the live queue', close: 'Close' },
-  ru: { more: 'Ещё', pin: 'Закрепить в очереди', close: 'Закрыть' },
+  en: { more: 'More', pin: 'Pin to the top', close: 'Close' },
+  ru: { more: 'Ещё', pin: 'Закрепить вверху', close: 'Закрыть' },
 } as const
 
 /** The busy frame with the card's own item among its rows, not pinned. */
