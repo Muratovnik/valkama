@@ -1,0 +1,5 @@
+{
+  "patch": "diff --git a/docs/note.md b/docs/note.md\nnew file mode 100644\nindex 0000000..9557aa1\n--- /dev/null\n+++ b/docs/note.md\n@@ -0,0 +1 @@\n+One line.\n",
+  "binary": false,
+  "truncated": false
+}

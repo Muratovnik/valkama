@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { planningSpaceEntity, planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
+import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
@@ -11,6 +11,7 @@ import { boardRoute, cell, drag, shot } from './boardPage.ts'
 import { conversations, openFirstConversation } from './conversationReading.ts'
 import { installDocuments } from './documentBackend.ts'
 import { box } from './editorPage.ts'
+import { exactSession } from './executionFixtures.ts'
 import { installLiveStreams, rowName, sessionRow } from './liveWorkPage.ts'
 import { openCard } from './openSessionPage.ts'
 import { blockedWorkItem, identity, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
@@ -288,15 +289,7 @@ async function failFirstLookup(page: Page) {
     lookups += 1
     if (lookups === 1) return route.fulfill({ status: 503 })
     return route.fulfill({
-      json: {
-        kind: 'session',
-        resolved: true,
-        session,
-        value: session,
-        client_family: 'claude',
-        work_item: workItemRef.reference,
-        space_root: { resource_ref: planningSpaceEntity(spaceRef) },
-      },
+      json: exactSession(session),
     })
   })
   return () => lookups

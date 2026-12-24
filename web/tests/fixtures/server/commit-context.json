@@ -1,0 +1,7 @@
+{
+  "kind": "commit",
+  "value": "eb09cf30f527636e9c8e1d2b8af84fadf823313c",
+  "resolved": true,
+  "repository": "/workspace",
+  "detail": "eb09cf3 Example Fri Jan 2 03:04:05 2026 +0000\ndocs: add a note\n\n docs/note.md | 1 +\n 1 file changed, 1 insertion(+)"
+}

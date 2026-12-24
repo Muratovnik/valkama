@@ -1,0 +1,28 @@
+{
+  "kind": "session",
+  "value": "00000000-0000-4000-8000-000000000021",
+  "resolved": true,
+  "session": "00000000-0000-4000-8000-000000000021",
+  "client": "claude",
+  "client_family": "claude",
+  "cwd": "",
+  "session_cwd": "",
+  "session_folder": "",
+  "status": "active",
+  "work_item": "MAIN-1",
+  "space_root": {
+    "resource_ref": {
+      "kind": "planning-space",
+      "resource_id": "eyJkYXRhX3Njb3BlX2lkIjoiMDAwMDAwMDAtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwic3BhY2Vfa2V5IjoiTUFJTiJ9"
+    },
+    "status": "mapped",
+    "canonical_root": "/workspace",
+    "reason": "",
+    "validated": true,
+    "effective_cwd": "/workspace",
+    "session_cwd": "",
+    "fallback": false
+  },
+  "detail": "claude · active · no directory",
+  "at": "2026-01-02T03:04:05Z"
+}

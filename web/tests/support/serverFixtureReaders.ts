@@ -14,6 +14,7 @@ import { validateMcpActivity } from '@/shared/api/analyticsMcpApi.ts'
 import { validatePausesAnswer } from '@/shared/api/analyticsPausesApi.ts'
 import { validateTimelineAnswer } from '@/shared/api/analyticsTimelineApi.ts'
 import { validateWaitsAnswer } from '@/shared/api/analyticsWaitsApi.ts'
+import { validateCommitFiles, validateCommitPatch, validateResolvedRef } from '@/shared/api/api.ts'
 import { collectingSchema } from '@/shared/api/backgroundApi.ts'
 import { validateCommentWritten } from '@/shared/api/commentWriteModel.ts'
 import { validateDecisionsPage } from '@/shared/api/decisionsApi.ts'
@@ -99,6 +100,10 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'card-converted.json': (value) => validatePlanningWorkItemPayload(value),
   'card-on-word.json': (value) => validatePlanningWorkItemPayload(value),
   'card-under-on-word.json': (value) => validatePlanningWorkItemPayload(value),
+  'commit-context.json': validateResolvedRef,
+  'commit-context-missing.json': validateResolvedRef,
+  'commit-files.json': validateCommitFiles,
+  'commit-patch.json': validateCommitPatch,
   'commit-attached.json': validateAttachedCommit,
   'decisions.json': validateDecisionsPage,
   'comment-reply.json': validateCommentWritten,
@@ -148,6 +153,9 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'requests-on-word.json': validateInputRequestList,
   'requests-triage-due.json': validateInputRequestList,
   'requests.json': validateInputRequestList,
+  'session-context.json': validateResolvedRef,
+  'session-context-ambiguous.json': validateResolvedRef,
+  'session-context-missing.json': validateResolvedRef,
   'session-names.json': validateSessionNames,
   'space-settings.json': validateSpaceRecord,
   'transition-brought-back.json': (value) => validateMovedItem(value),
