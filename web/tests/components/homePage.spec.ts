@@ -55,16 +55,21 @@ const outcome = (event_id: number, reference: string, more = {}) => ({
   event_id,
   reference,
   title: `Work ${reference}`,
+  container: false,
   action: 'transitioned',
   state_category: 'completed',
   author: 'agent',
   at: new Date(NOW - event_id * 60_000).toISOString(),
   ...more,
 })
-/** What the server answers of the latest outcomes; a rejection stands for no answer. */
-let outcomes: () => Promise<Response>
+/** What the server answers of the latest events; a rejection stands for no answer. */
+let outcomes: (query: URLSearchParams) => Promise<Response>
 const answerOutcomes = (activity: unknown[]) => {
-  outcomes = async () => Response.json({ interface_version: '1', activity })
+  outcomes = async (query) =>
+    Response.json({
+      interface_version: '1',
+      activity: activity.slice(0, Number(query.get('limit'))),
+    })
 }
 
 interface Waiting {
@@ -139,9 +144,12 @@ beforeEach(() => {
   localStorage.clear()
   vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   answerOutcomes([])
-  vi.stubGlobal('fetch', async (input: string | URL | Request) =>
-    requestUrl(input).startsWith('/api/planning/activity') ? outcomes() : sessionNamesAnswer([]),
-  )
+  vi.stubGlobal('fetch', async (input: string | URL | Request) => {
+    const [path, query] = requestUrl(input).split('?')
+    return path === '/api/planning/activity'
+      ? outcomes(new URLSearchParams(query))
+      : sessionNamesAnswer([])
+  })
 })
 
 afterEach(() => {
@@ -281,11 +289,10 @@ describe('the spaces', () => {
 })
 
 describe('the latest events', () => {
-  it('tells each task once, by its newest end, and a goal filed as new', async () => {
+  it('names the end each task came to, and a goal filed as new', async () => {
     answerOutcomes([
       outcome(1, 'TASK-4'),
-      outcome(2, 'TASK-9', { action: 'created', state_category: null, title: 'Second release' }),
-      outcome(3, 'TASK-4', { state_category: 'review' }),
+      outcome(2, 'TASK-9', { action: 'created', container: true, title: 'Second release' }),
       outcome(4, 'NEW-1', { state_category: 'cancelled' }),
     ])
     const { home, rows } = mountHome()
@@ -362,7 +369,7 @@ describe('each block on its own', () => {
     await home.block('Spaces').get('.result-notice button').trigger('click')
     expect(home.home.emitted('retry')).toHaveLength(1)
     answerOutcomes([outcome(1, 'TASK-4')])
-    await home.block('Latest events').get('button').trigger('click')
+    await home.block('Latest events').get('.result-notice button').trigger('click')
     await flushPromises()
     expect(home.rows('Latest events')).toHaveLength(1)
   })

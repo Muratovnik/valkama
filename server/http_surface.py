@@ -242,7 +242,7 @@ _NOT_FRAMED = {"Content-Security-Policy": _FRAME_ANCESTORS, "X-Frame-Options": "
 
 #: The views an event stream can carry, each Planning's own. `live` carries only the
 #: live-work frame, for a page with no space stream to take it from.
-_SSE_VIEWS = frozenset({"planning", "spaces", "activity", "live"})
+_SSE_VIEWS = frozenset({"planning", "spaces", "live"})
 
 
 def _require_sse_view(view: str) -> None:
@@ -2217,14 +2217,11 @@ class Handler(BaseHTTPRequestHandler):
                         frame = frames.frame(text, event_id=revision)
                     since = None
                 else:
-                    if view == "activity":
-                        current = planning_views.activity_feed(conn)
-                    else:
-                        current = {
-                            "planning_spaces": planning_item_projects.spaces_shown(
-                                conn, planning_service.list_planning_spaces(conn)
-                            )
-                        }
+                    current = {
+                        "planning_spaces": planning_item_projects.spaces_shown(
+                            conn, planning_service.list_planning_spaces(conn)
+                        )
+                    }
                     frame = frames.frame(json.dumps(current, ensure_ascii=False))
                 if frame is not None:
                     self.wfile.write(frame)

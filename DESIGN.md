@@ -999,9 +999,13 @@ which the panel beside it already shows.
   on the card under the pointer and the keyboard, only on a space of the main store. «New space»
   stands once, in the block's heading. The grid cards used to hold eight state counts, a list of
   projects and a digest each, and nine spaces filled two screens with numbers nobody compared.
-- «Latest events» lists the newest seven ends of work in the main store: a task done, cancelled,
-  blocked or handed over for a check, and a goal filed. A task is told once, by its newest event.
-  How the work went is its card's to tell.
+- «Latest events» tells the history of the main store as one of two lists. «Outcomes» are the ends
+  of work: a task done, cancelled, blocked or handed over for a check, and a goal filed, each task
+  once, by its newest event. «Course of work» is how the work goes: filed, moved, asked, answered,
+  reported, one row for one write to a task. Links, steps and claims are the card's to tell. With
+  more than one space, a choice narrows the list to one. Both choices are kept on this device; a
+  space that is gone reads as all of them. The block shows seven rows, and «Show more» adds twenty
+  in place, up to 87: further back is the card's history. A new choice starts at seven again.
 
 Every row of the page is one template (`HomeRow`): a name of up to two lines to open, one quiet
 line of what it is and where, and how long ago at the end. Each block reads, waits, is empty and

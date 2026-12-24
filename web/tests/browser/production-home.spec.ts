@@ -10,7 +10,7 @@
 import { expect } from '@playwright/test'
 import type { Page, Route } from '@playwright/test'
 
-import type { Outcome } from '@/shared/api/activityApi.ts'
+import type { ActivityEvent } from '@/shared/api/activityApi.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
@@ -41,10 +41,11 @@ const block = (page: Page, name: 'events' | 'recent' | 'spaces' | 'waiting', lan
     .getByRole('region', { name: messages[lang].home[name], exact: true })
 const card = (page: Page, key: string) => page.locator(`[data-space="${key}"]`)
 
-const DONE: Outcome = {
+const DONE: ActivityEvent = {
   event_id: 41,
   reference: workItem.reference,
   title: workItem.title,
+  container: false,
   action: 'transitioned',
   state_category: 'completed',
   author: 'operator',
@@ -196,6 +197,81 @@ for (const waiting of BLOCKS)
     release()
     await expectRead(page, waiting)
     await expect(own.locator('[data-part="wait-mark"]')).toHaveCount(0)
+  })
+
+const SECOND = 'Second example whose name runs on past the one line of a phone'
+const ANOTHER = { ...spaceRef, space_key: 'NEXT' }
+const event = (n: number, key: string, more: Partial<ActivityEvent> = {}): ActivityEvent => ({
+  ...DONE,
+  event_id: 200 - n,
+  reference: `${key}-${n}`,
+  title: `Read the settings of environment ${n} once`,
+  at: new Date(Date.parse(now) - n * 420_000).toISOString(),
+  ...more,
+})
+const COURSE = Array.from({ length: 24 }, (_, at) => {
+  const n = at + 1
+  const [action, state_category] = (
+    [
+      ['transitioned', 'active'],
+      ['created', 'triage'],
+      ['request_created', null],
+      ['transitioned', 'completed'],
+      ['summarized', null],
+    ] as const
+  )[at % 5]
+  return event(n, n % 3 ? 'MAIN' : 'NEXT', { action, state_category })
+})
+
+for (const [lang, width] of [
+  ['en', 1440],
+  ['ru', 1440],
+  ['ru', 390],
+] as const)
+  test.describe(`the latest events in ${lang} at ${width}px`, () => {
+    test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
+
+    test('narrow to a space, tell how the work goes and keep both after a reload', async ({
+      page,
+    }, info) => {
+      const words = messages[lang].home
+      await page.setViewportSize({ width, height: 900 })
+      await installBackend(page, {
+        contextSpaces: [
+          { ...shellSpaceFor(spaceRef), name: 'Example' },
+          { ...shellSpaceFor(ANOTHER), name: SECOND },
+        ],
+        course: COURSE,
+        outcomes: COURSE.filter(({ state_category }) => state_category === 'completed'),
+      })
+      await page.goto(HOME)
+      const own = block(page, 'events', lang)
+      const rows = own.getByRole('listitem')
+      await expect(rows).toHaveCount(5)
+      await own.scrollIntoViewIfNeeded()
+      await page.screenshot(shot(info, `events-outcomes-${lang}-${width}.png`))
+      await own.getByRole('radio', { name: words.eventsKind.course }).click()
+      await expect(rows).toHaveCount(7)
+      await expect(rows.nth(1)).toContainText(`${words.event.created} · MAIN-2 · Example`)
+      await own.getByRole('button', { name: words.eventsMore }).click()
+      await expect(rows).toHaveCount(24)
+      await expect(rows.nth(7).getByRole('link')).toBeFocused()
+      await own.getByRole('combobox', { name: words.eventsSpace }).click()
+      await page.getByRole('option', { name: SECOND }).click()
+      await expect(rows).toHaveCount(7)
+      await expect(own).not.toContainText('MAIN-')
+      expect(
+        await page
+          .locator('[data-scroll-owner="home"]')
+          .evaluate((owner) => owner.scrollWidth - owner.clientWidth),
+      ).toBeLessThanOrEqual(0)
+      await own.scrollIntoViewIfNeeded()
+      await page.screenshot(shot(info, `events-course-${lang}-${width}.png`))
+      await page.reload()
+      await expect(rows).toHaveCount(7)
+      await expect(own.getByRole('radio', { name: words.eventsKind.course })).toBeChecked()
+      await expect(rows.first()).toContainText('NEXT-3')
+    })
   })
 
 test('an address of a space that is not here says so over the spaces there are', async ({

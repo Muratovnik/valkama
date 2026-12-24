@@ -1,33 +1,48 @@
-/** What came to an end lately: the newest outcomes of the primary store's history. */
+/** What happened lately: the newest events of the primary store's history, told as one list. */
 import { blankable, boundedText, strictObject, z } from '@/shared/api/contract.ts'
 import { STATE_CATEGORIES, TITLE, WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
 import { enumField, ISO } from '@/shared/api/platformApiGuards.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
 
-const outcome = z.object({
+/** The ends of work, each task told once, or how the work goes, each write told once. */
+export const ACTIVITY_KINDS = ['outcomes', 'course'] as const
+export type ActivityKind = (typeof ACTIVITY_KINDS)[number]
+
+const event = z.object({
   event_id: z.number().int().positive(),
   reference: boundedText(WORK_ITEM_REFERENCE, 20),
   title: boundedText(TITLE, 200),
-  action: z.enum(['transitioned', 'created']),
-  /** The state a transition led to; a goal or a stage filed names the one it began in. */
+  /** Whether the item is a goal or a stage. */
+  container: z.boolean(),
+  action: z.enum([
+    'created',
+    'transitioned',
+    'summarized',
+    'awaiting_confirmation',
+    'request_created',
+    'request_answered',
+    'request_declined',
+  ]),
+  /** The state a transition led to; an item filed names the one it began in. */
   state_category: enumField(STATE_CATEGORIES).nullable(),
   author: blankable(200),
   at: boundedText(ISO, 96),
 })
-const answer = strictObject({ interface_version: z.string(), activity: z.array(outcome) })
-export type Outcome = z.infer<typeof outcome>
+const answer = strictObject({ interface_version: z.string(), activity: z.array(event) })
+export type ActivityEvent = z.infer<typeof event>
 
-export const validateOutcomes = (payload: unknown): Outcome[] => answer.parse(payload).activity
+export const validateActivity = (payload: unknown): ActivityEvent[] =>
+  answer.parse(payload).activity
 
-/** The newest outcome of each task, so one that was checked and then accepted is told once. */
-export async function fetchOutcomes(count: number, signal: AbortSignal): Promise<Outcome[]> {
-  const query = new URLSearchParams({ outcomes: '1', limit: String(count * 4) })
+/** The newest events of one list, of every space or of the one its key names. */
+export async function fetchActivity(
+  { count, kind, space }: { count: number; kind: ActivityKind; space: string | null },
+  signal: AbortSignal,
+): Promise<ActivityEvent[]> {
+  const query = new URLSearchParams({ kind, limit: String(count), ...(space && { space }) })
   const { payload, response } = await readJsonResponse(`/api/planning/activity?${query}`, {
     signal,
   })
   if (!response.ok) throw new Error(`Activity: ${response.status}`)
-  const seen = new Set<string>()
-  return validateOutcomes(payload)
-    .filter(({ reference }) => !seen.has(reference) && seen.add(reference))
-    .slice(0, count)
+  return validateActivity(payload)
 }

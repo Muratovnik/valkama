@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Iterable
 
 from ..projects import project_registry
 from ..reference_sql import human_id_sql
@@ -159,37 +160,84 @@ def stale_claims(
     return abandoned
 
 
-#: What a person who was away wants told: work that came to an end or stopped short of
-#: one, and the goals and stages filed meanwhile. The rest of the history is how the work
-#: went, which its card tells.
-_OUTCOMES = (
-    " WHERE (e.action = 'transitioned'"
-    " AND s.category IN ('review', 'completed', 'cancelled', 'blocked'))"
-    f" OR (e.action = 'created' AND i.kind = '{model.CONTAINER_KIND}')"
-)
+#: The two lists the history is told as. `outcomes` is what a person who was away wants
+#: told: work that came to an end or stopped short of one, and the goals and stages filed
+#: meanwhile. `course` is how the work goes: filed, moved, asked, answered, reported. The
+#: links, steps and claims beside them are the card's to tell.
+ACTIVITY_KINDS = {
+    "outcomes": (
+        "((e.action = 'transitioned'"
+        " AND s.category IN ('review', 'completed', 'cancelled', 'blocked'))"
+        f" OR (e.action = 'created' AND i.kind = '{model.CONTAINER_KIND}'))"
+    ),
+    "course": (
+        "e.action IN ('created', 'transitioned', 'summarized', 'awaiting_confirmation',"
+        " 'request_created', 'request_answered', 'request_declined')"
+    ),
+}
+
+
+def _told_once(rows: Iterable[sqlite3.Row], kind: str, limit: int) -> list[sqlite3.Row]:
+    """The first `limit` rows a list tells, the newest first, read no further than it needs.
+
+    The outcomes tell an item once, by its newest end. The course tells one write to an item
+    once, by its newest event, or by the filing when the write filed it: a report written
+    with the close is told by the close. A write's events stand together in the history.
+    """
+
+    told: dict[tuple, sqlite3.Row] = {}
+    call = None
+    for row in rows:
+        if kind == "outcomes":
+            told.setdefault((row["work_item_id"],), row)
+            if len(told) == limit:
+                break
+            continue
+        if len(told) >= limit and (row["call_id"] is None or row["call_id"] != call):
+            break
+        call = row["call_id"]
+        # An event no call wrote is a write of its own.
+        key = (row["work_item_id"], row["id"] if call is None else f"call {call}")
+        if key not in told or row["action"] == "created":
+            told[key] = row
+    return list(told.values())[:limit]
 
 
 def activity_feed(
-    conn: sqlite3.Connection, limit: int = 100, *, outcomes: bool = False
+    conn: sqlite3.Connection,
+    limit: int = 100,
+    *,
+    kind: str | None = None,
+    space: str | None = None,
 ) -> list[dict]:
-    """The newest events across every space, as one stream; `outcomes` leaves the ends of work."""
+    """The newest events of every space or of one, as recorded or told as one of the lists."""
 
     bounded = max(1, min(int(limit), 500))
-    rows = conn.execute(
+    clauses, parameters = [], []
+    if kind is not None:
+        clauses.append(ACTIVITY_KINDS[kind])
+    if space is not None:
+        clauses.append("i.planning_space_id = ?")
+        parameters.append(read_model.space_identity(conn, space))
+    if kind is None:
+        parameters.append(bounded)
+    found = conn.execute(
         # The category comes from the state the detail names, so a reader can
         # act on "this reached review" without knowing what that space calls it.
         # Only `created` and `transitioned` name a state there: any other detail,
         # an `opened` reason or a step's text among them, may read like a key.
-        "SELECT e.*, i.number, i.title, p.key, s.category FROM work_item_events e"  # noqa: S608 - fixed SQL fragments, values bound separately
+        "SELECT e.*, i.number, i.title, i.kind, p.key, s.category FROM work_item_events e"  # noqa: S608 - fixed SQL fragments, values bound separately
         " JOIN work_items i ON i.work_item_id = e.work_item_id"
         " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
         " LEFT JOIN workflow_states s"
         "  ON e.action IN ('created', 'transitioned')"
         "  AND s.workflow_id = i.workflow_id"
-        f"  AND s.key = {event_detail.STATE_KEY_SQL}{_OUTCOMES if outcomes else ''}"
-        " ORDER BY e.id DESC LIMIT ?",
-        (bounded,),
-    ).fetchall()
+        f"  AND s.key = {event_detail.STATE_KEY_SQL}"
+        f"{' WHERE ' + ' AND '.join(clauses) if clauses else ''}"
+        f" ORDER BY e.id DESC{' LIMIT ?' if kind is None else ''}",
+        parameters,
+    )
+    rows = found.fetchall() if kind is None else _told_once(found, kind, bounded)
     return [
         {
             # The event's own row id, which is what lets a reader say "newer
@@ -199,6 +247,7 @@ def activity_feed(
             "work_item_id": row["work_item_id"],
             "reference": model.human_id(str(row["key"]), int(row["number"])),
             "title": row["title"],
+            "container": row["kind"] == model.CONTAINER_KIND,
             "action": row["action"],
             "detail": row["detail"],
             "state_category": row["category"],

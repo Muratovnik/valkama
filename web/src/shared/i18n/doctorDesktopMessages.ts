@@ -10,7 +10,7 @@ export const doctorDesktopMessages = {
       detail: 'Valkama opens in the browser.',
     },
     'desktop-app-current': {
-      title: 'Desktop app — In step with the server',
+      title: 'Desktop app — Matches the server',
       detail: 'It packs the desktop sources of release {revision}.',
     },
     'desktop-app-differs': {

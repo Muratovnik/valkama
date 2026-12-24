@@ -9,8 +9,8 @@
     "writable": true
   },
   "request": {
-    "request_id": "00000000-0000-4000-8000-000000000088",
-    "work_item_id": "00000000-0000-4000-8000-000000000089",
+    "request_id": "00000000-0000-4000-8000-000000000092",
+    "work_item_id": "00000000-0000-4000-8000-000000000093",
     "reference": "MAIN-41",
     "title": "Export of the old route",
     "kind": "decision",
@@ -63,7 +63,7 @@
                   "state": "triage",
                   "step_text": "The route answers 410"
                 },
-                "step": "00000000-0000-4000-8000-000000000090",
+                "step": "00000000-0000-4000-8000-000000000094",
                 "text": "Tick «The route answers 410» on MAIN-41 «Export of the old route»"
               },
               {

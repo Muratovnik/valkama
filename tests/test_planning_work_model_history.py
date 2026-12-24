@@ -188,11 +188,31 @@ class FeedCategoryTests(HistoryCase):
         # A step whose text is a state's key moves nothing.
         self.event("a", "checklist_completed", "done")
         ended = self.event("a", "transitioned", "done")
-        feed = views.activity_feed(self.conn, outcomes=True)
-        self.assertEqual([ended, looked, filed], [entry["event_id"] for entry in feed])
-        self.assertEqual(
-            [ended], [e["event_id"] for e in views.activity_feed(self.conn, 1, outcomes=True)]
-        )
+        self.assertGreater(ended, looked)
+        # An item is told once, by its newest end.
+        self.assertEqual([ended, filed], self.told("outcomes"))
+        self.assertEqual([ended], self.told("outcomes", 1))
+
+    def test_the_course_tells_one_write_to_an_item_once(self) -> None:
+        self.tree.add("a", state="done")
+        self.tree.add("b", state="dev")
+        filing, close = self.call("session-a"), self.call("session-a")
+        filed = self.event("a", "created", "triage", filing)
+        self.event("a", "transitioned", "dev", filing)
+        other = self.event("b", "created", "triage", filing)
+        asked = self.event("a", "request_created", "11111111-1111-4111-8111-111111111111")
+        answered = self.event("a", "request_answered", "11111111-1111-4111-8111-111111111111")
+        self.event("a", "summarized", "", close)
+        self.event("a", "linked", "blocks TASK-9", close)
+        ended = self.event("a", "transitioned", "done", close)
+        # The report and the link of the close stand behind it; the filing tells its own start.
+        self.assertEqual([ended, answered, asked, other, filed], self.told("course"))
+        self.assertEqual([ended, answered], self.told("course", 2))
+        # The write the last row belongs to is read whole, so its filing is what tells it.
+        self.assertEqual([ended, answered, asked, other, filed], self.told("course", 5))
+
+    def told(self, kind: str, limit: int = 100) -> list[int]:
+        return [e["event_id"] for e in views.activity_feed(self.conn, limit, kind=kind)]
 
 
 if __name__ == "__main__":

@@ -1564,7 +1564,8 @@ class _Scenario:
                 self.http, self.space_ref["data_scope_id"], _settle
             ),
             # What the work above came to, as the home page lists it.
-            "activity-outcomes": self.http("/api/planning/activity?outcomes=1&limit=8"),
+            "activity-outcomes": self.http("/api/planning/activity?kind=outcomes&limit=8"),
+            "activity-course": self.http("/api/planning/activity?kind=course&limit=30"),
             # After them all too: the cards it files take numbers no answer above holds.
             **self.written(),
             # After them all as well, for the same reason: work put off until new comments.

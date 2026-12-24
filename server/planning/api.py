@@ -248,13 +248,18 @@ def _graph(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
 
 
 def _activity(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
-    chosen = _first(parameters, "outcomes")
-    if chosen not in (None, "1"):
-        raise PlanningHttpError(400, "invalid_request", "outcomes is 1 or absent")
+    kind = _first(parameters, "kind")
+    if kind is not None and kind not in views.ACTIVITY_KINDS:
+        raise PlanningHttpError(
+            400, "invalid_request", f"kind is one of {', '.join(views.ACTIVITY_KINDS)}, or absent"
+        )
     return {
         "interface_version": PLANNING_API_INTERFACE,
         "activity": views.activity_feed(
-            conn, PlanningHttpError.limit(parameters, 100), outcomes=chosen is not None
+            conn,
+            PlanningHttpError.limit(parameters, 100),
+            kind=kind,
+            space=_first(parameters, "space"),
         ),
     }
 

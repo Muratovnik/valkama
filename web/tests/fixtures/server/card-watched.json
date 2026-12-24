@@ -19,7 +19,7 @@
     "status": "ready",
     "payload": {
       "work_item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000083",
+        "work_item_id": "00000000-0000-4000-8000-000000000087",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-40",
         "number": 40,
@@ -82,13 +82,13 @@
           },
           {
             "action": "watch_set",
-            "detail": "00000000-0000-4000-8000-000000000084 on the signal built: wake",
+            "detail": "00000000-0000-4000-8000-000000000088 on the signal built: wake",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
               "state": "confirmed",
               "source": "claude-hook",
-              "session_id": "00000000-0000-4000-8000-000000000085",
+              "session_id": "00000000-0000-4000-8000-000000000089",
               "agent_id": null
             },
             "watch": {
@@ -111,13 +111,13 @@
           },
           {
             "action": "watch_set",
-            "detail": "00000000-0000-4000-8000-000000000086 when MAIN-40 stands 2 days with nothing new: to_triage",
+            "detail": "00000000-0000-4000-8000-000000000090 when MAIN-40 stands 2 days with nothing new: to_triage",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
               "state": "confirmed",
               "source": "claude-hook",
-              "session_id": "00000000-0000-4000-8000-000000000085",
+              "session_id": "00000000-0000-4000-8000-000000000089",
               "agent_id": null
             },
             "watch": {
@@ -136,13 +136,13 @@
           },
           {
             "action": "watch_set",
-            "detail": "00000000-0000-4000-8000-000000000087 on the signal gone: wake",
+            "detail": "00000000-0000-4000-8000-000000000091 on the signal gone: wake",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
               "state": "confirmed",
               "source": "claude-hook",
-              "session_id": "00000000-0000-4000-8000-000000000085",
+              "session_id": "00000000-0000-4000-8000-000000000089",
               "agent_id": null
             },
             "watch": {
@@ -164,13 +164,13 @@
           },
           {
             "action": "watch_cancelled",
-            "detail": "00000000-0000-4000-8000-000000000087 cancelled by the session that set it",
+            "detail": "00000000-0000-4000-8000-000000000091 cancelled by the session that set it",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
               "state": "confirmed",
               "source": "claude-hook",
-              "session_id": "00000000-0000-4000-8000-000000000085",
+              "session_id": "00000000-0000-4000-8000-000000000089",
               "agent_id": null
             },
             "watch": {
@@ -192,7 +192,7 @@
           },
           {
             "action": "watch_fired",
-            "detail": "00000000-0000-4000-8000-000000000084 the signal built came; note (untrusted text): artifacts in out/",
+            "detail": "00000000-0000-4000-8000-000000000088 the signal built came; note (untrusted text): artifacts in out/",
             "author": "valkama",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -225,7 +225,7 @@
         "subscribers": [],
         "watches": [
           {
-            "watch_id": "00000000-0000-4000-8000-000000000086",
+            "watch_id": "00000000-0000-4000-8000-000000000090",
             "on": "silence",
             "condition": "when MAIN-40 stands 2 days with nothing new",
             "condition_message": {
@@ -239,7 +239,7 @@
             "action": "to_triage",
             "wakes": "all",
             "by": {
-              "session_id": "00000000-0000-4000-8000-000000000085",
+              "session_id": "00000000-0000-4000-8000-000000000089",
               "agent_id": null
             },
             "since": "2026-01-02T03:04:05Z",

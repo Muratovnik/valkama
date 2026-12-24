@@ -495,12 +495,10 @@ EXACT_WRITES: dict[str, list[Args]] = {
 STREAMED: dict[str, Callable[[sqlite3.Connection], object]] = {
     "planning": lambda conn: views.planning_payload(conn, space=KEY),
     "spaces": lambda conn: {"planning_spaces": service.list_planning_spaces(conn)},
-    "activity": views.activity_feed,
     "live": live_frame.frame,
 }
 #: What a view holds that its check reads, by the last key of where it is and its value.
 STREAMED_HOLDS: dict[str, tuple[Callable[[Surfaces], tuple[str, object]], ...]] = {
-    "activity": (lambda _case: ("action", "opened"),),
     "live": tuple(
         lambda case, name=name: ("reference", case.refs[name]) for name in ("G", "S", "S2")
     ),

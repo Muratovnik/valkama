@@ -19,7 +19,7 @@
     "status": "ready",
     "payload": {
       "work_item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000081",
+        "work_item_id": "00000000-0000-4000-8000-000000000085",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-38",
         "number": 38,
