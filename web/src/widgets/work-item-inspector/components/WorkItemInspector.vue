@@ -330,6 +330,7 @@ const {
   changeFacts,
   notice,
   release,
+  revokeScript,
   takeOver,
   tick,
   undoLabel,
@@ -746,6 +747,7 @@ defineExpose({ close, openFrom, dirty })
               :target="target"
               :writable="writable && !busy"
               @cancel-watch="cancelWatch"
+              @revoke-script="revokeScript"
               @hold-focus="frame?.holdFocus"
               @refresh="load"
               @resume="

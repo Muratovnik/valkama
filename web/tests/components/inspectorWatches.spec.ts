@@ -28,6 +28,8 @@ import {
   serveWrites,
   useInspectorHarness,
 } from '../support/inspectorHarness.ts'
+import { broken, scripted } from '../support/scriptWatches.ts'
+import type { Watch } from '../support/scriptWatches.ts'
 import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
 
 vi.mock('@/shared/api/planningChainApi.ts', async () => {
@@ -43,7 +45,6 @@ vi.mock('@/shared/api/planningApi.ts', async (load) => ({
 const CANCEL = '/api/planning/work-item/watch/cancel'
 const SESSION = '0f1e2d3c-4b5a-4968-8778-000000000001'
 const OTHER = '0f1e2d3c-9999-4968-8778-000000000002'
-type Watch = NonNullable<WorkItem['watches']>[number]
 
 const SILENCE: Watch = {
   watch_id: '00000000-0000-4000-8000-000000000086',
@@ -71,6 +72,7 @@ const SIGNAL: Watch = {
   by: { session_id: OTHER, agent_id: 'a7f3c19e0b2d4e51' },
 }
 
+const REVOKE = '/api/planning/work-item/watch/revoke-script'
 const watched = (...watches: Watch[]): WorkItem => ({
   ...workItemFixture('Watched', 4),
   watches,
@@ -178,6 +180,67 @@ describe('the watches waiting on a card', () => {
     await flushPromises()
     expect(rows(wrapper)).toHaveLength(1)
     expect(rows(wrapper)[0].findAll('button[aria-label^="Cancel the watch"]')).toHaveLength(0)
+    wrapper.unmount()
+  })
+})
+
+const said = (wrapper: ReturnType<typeof mountInspector>) =>
+  wrapper.get('[data-watch-part="script"]').text()
+
+describe('a watch that waits on a script', () => {
+  useInspectorHarness()
+
+  it.each<[string, Watch, RegExp]>([
+    ['its approval', scripted({ state: 'asked', result: null }), /^Waits for your approval/u],
+    ['its first run', scripted({ result: null, ran_at: null }), /has not run yet$/u],
+    ['its condition', scripted({}), /^Last run Dec 10, .*the condition has not come$/u],
+    ['its next run after an error', scripted({ result: { code: 2, failure: null } }), /code 2$/u],
+    ['a runner that stopped', scripted({ runner_stopped: true }), /stopped; its last pass was/u],
+    [
+      'a runner that never passed',
+      scripted({ runner_stopped: true, runner_passed_at: null }),
+      /has never passed$/u,
+    ],
+  ])('says when it waits for %s', async (_what, watch, words) => {
+    serveWrites({})
+    const wrapper = mountInspector(watched(watch))
+    await flushPromises()
+    expect(said(wrapper)).toMatch(words)
+    wrapper.unmount()
+  })
+
+  it('says how a broken one broke, with what it wrote as text, and offers no act', async () => {
+    serveWrites({})
+    const wrapper = mountInspector(watched(broken('<b>no</b> **such** host', SIGNAL.watch_id)))
+    await flushPromises()
+    expect(said(wrapper)).toBe('the script broke 3 times in a row: it exited 2')
+    expect(wrapper.get('.watch-written').text()).toBe('<b>no</b> **such** host')
+    const names = rows(wrapper)[0]
+      .findAll('button')
+      .map((button) => button.text())
+    expect(names).toEqual(['What the script wrote (untrusted text)'])
+    wrapper.unmount()
+  })
+
+  it('takes an approval back only after asking, and offers it for an approved one alone', async () => {
+    const writes = serveWrites({ [REVOKE]: () => json(scripted({ state: 'revoked' })) })
+    const watch = scripted({})
+    const wrapper = mountInspector(
+      watched(watch, scripted({ state: 'asked' }, { watch_id: SIGNAL.watch_id })),
+    )
+    await flushPromises()
+    const revokes = wrapper
+      .findAll('button')
+      .filter((button) => button.text() === 'Take the approval back')
+    expect(revokes).toHaveLength(1)
+    await revokes[0].trigger('click')
+    expect(wrapper.get('.confirm-strip').text()).toContain('Every watch that waits on it ends')
+    expect(writes).toHaveLength(0)
+    await wrapper.get('.confirm-strip .confirm-go').trigger('click')
+    await flushPromises()
+    expect(writes).toEqual([
+      { path: REVOKE, body: { author: 'user', id: 'QA-320', watch_id: watch.watch_id } },
+    ])
     wrapper.unmount()
   })
 })

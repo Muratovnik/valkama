@@ -243,6 +243,8 @@ NOT_WORK_MODEL_KINDS: dict[str, str] = {
 KINDS_SINCE_RETIRED: dict[str, str] = {
     "GET /api/planning/volumes": "a filter of tasks: task, bug or improvement"
     " (`tests/test_planning_volumes.py` drives goal, stage, epic and container)",
+    "GET /api/planning/plan-fact": "the same filter (`tests/test_planning_plan_fact.py` drives"
+    " goal and epic)",
 }
 
 #: The names a route reads from its request; a helper it passes the request to reads them too.

@@ -129,6 +129,8 @@ def contract_prompt(prompt: str, expected_effect: str, review_mode: str) -> str:
         + "A zero exit code alone is not delivery. "
         + "When the work is done, move the item to review with to_check, what the owner is"
         + " to check: the launch does not move it."
+        + " Your first write to the card names estimate_minutes, the agent minutes left until it"
+        + " closes, with apply_work_item_changes."
         + (
             f" This is {review_mode}; return its typed review_verdict and a "
             "disposition for every finding."

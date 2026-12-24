@@ -43,6 +43,7 @@ from . import (
     owner_results,
     participants,
     participation,
+    plan_fact,
     read_model,
     requests,
     sections,
@@ -664,20 +665,28 @@ _VOLUMES_PERIOD = ("from", "to", "utc_offset", "day_offsets")
 _VOLUMES_FILTER = ("kind", "label")
 
 
-def _volumes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
-    """How much work stands in a scope and what came to a close in a period."""
+def _volumes_scope(
+    conn: sqlite3.Connection, parameters: Mapping[str, list[str]], *, taken: tuple[str, ...]
+) -> volumes.Scope:
+    """The scope a read of the Volumes page names, refusing a parameter it does not take."""
 
-    unknown = sorted(set(parameters) - {*_VOLUMES_SCOPE, *_VOLUMES_PERIOD, *_VOLUMES_FILTER})
+    unknown = sorted(set(parameters) - {*_VOLUMES_SCOPE, *taken})
     if unknown:
         raise PlanningHttpError(400, "invalid_request", f"{unknown[0]} is not a parameter")
     named = {name: _first(parameters, name) for name in _VOLUMES_SCOPE}
-    scope = volumes.scope(
+    return volumes.scope(
         conn,
         named["scope_kind"],
         data_scope_id=named["data_scope_id"],
         space_key=named["space_key"],
         project_id=named["project_id"],
     )
+
+
+def _volumes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    """How much work stands in a scope and what came to a close in a period."""
+
+    scope = _volumes_scope(conn, parameters, taken=(*_VOLUMES_PERIOD, *_VOLUMES_FILTER))
     offset = _required(parameters, "utc_offset")
     try:
         minutes = int(offset, 10)
@@ -700,6 +709,28 @@ def _volumes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> d
             "interface_version": PLANNING_API_INTERFACE,
             "volumes": volumes.read(conn, request),
         }
+
+
+def _plan_fact(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    """How the estimates agents named went, over a scope and a filter of its tasks."""
+
+    scope = _volumes_scope(conn, parameters, taken=_VOLUMES_FILTER)
+    kept = task_filter.of_store(conn, parameters.get("kind", []), parameters.get("label", []))
+    clauses, values = ((), ()) if kept is None else kept.condition()
+    where = " AND ".join(("1 = 1", *scope.clauses, *clauses))
+    return {
+        "interface_version": PLANNING_API_INTERFACE,
+        "plan_fact": plan_fact.compare(conn, where, (*scope.parameters, *values)),
+    }
+
+
+def _item_plan_fact(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    """One task's estimates beside what it took."""
+
+    return {
+        "interface_version": PLANNING_API_INTERFACE,
+        "plan_fact": plan_fact.of_item(conn, _required(parameters, "id")),
+    }
 
 
 def _goal_volumes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
@@ -763,7 +794,8 @@ TURN_RESULTS = "/api/planning/turn-results"
 #: `space_key`, and answer for the store this service writes. Every other read here
 #: takes no data scope.
 _OWNER_READS = frozenset({TURN_RESULTS, "/api/planning/space-changes"})
-SCOPED_READS = _OWNER_READS | {"/api/planning/volumes"}
+_PLAN_FACT = "/api/planning/plan-fact"
+SCOPED_READS = _OWNER_READS | {"/api/planning/volumes", _PLAN_FACT}
 
 #: The item's usage read, the one read that takes a reader of the quota.
 _ITEM_USAGE = "/api/planning/work-item/usage"
@@ -795,6 +827,8 @@ _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]]
     "/api/planning/commits/unattached": _unattached,
     "/api/planning/commits/unlanded": _unlanded,
     "/api/planning/volumes": _volumes,
+    _PLAN_FACT: _plan_fact,
+    "/api/planning/work-item/plan-fact": _item_plan_fact,
     "/api/planning/goal-volumes": _goal_volumes,
     # What the owner's space window reads; its one write has a boundary of its own,
     # since it commits the store and writes the registry in an order it chooses.
@@ -904,6 +938,8 @@ def handle_post(
         prior = _prior_write(conn, path, payload)
         if prior is not None:
             return 200, prior
+    if calls.from_agent() and _owes_estimate(path, payload):
+        service.refuse_unestimated(conn, payload["id"], _author(payload))
     # A person's act on a goal or stage that nobody hears waits for the next
     # session, in the same transaction as the act (`waiting.after_person`), which
     # the end of the write's marks leaves before a container that stopped awaiting
@@ -923,6 +959,17 @@ def handle_post(
     return 200, answer
 
 
+def _owes_estimate(path: str, payload: Mapping[str, object]) -> bool:
+    """Whether a write on one item may be the first after the queue or a launch gave it: one
+    that neither names its estimate nor hands it back."""
+
+    if not path.startswith("/api/planning/work-item/") or not isinstance(payload.get("id"), str):
+        return False
+    if path in ("/api/planning/work-item/claim", "/api/planning/work-item/apply"):
+        return payload.get(ESTIMATE) is None and payload.get("release") is not True
+    return True
+
+
 def _create(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     """A new item, then its claim, its checklist and its links, as one all-or-nothing change.
 
@@ -933,6 +980,8 @@ def _create(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     to its form before anything is created (`groups.form`).
     """
 
+    if payload.get(ESTIMATE) is not None and payload.get("claim") is not True:
+        raise model.PlanningError("estimate_minutes goes with claim: whoever takes a task names it")
     steps = _steps(payload, CREATE_GROUPS)
     if payload.get("group") is not None:
         groups.form(payload)
@@ -1166,6 +1215,7 @@ def _claim(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         force=_flag(payload, "force"),
         release=_flag(payload, "release"),
         expected_revision=_optional_int(payload, "expected_revision"),
+        estimate_minutes=payload.get("estimate_minutes"),
     )
 
 
@@ -1205,6 +1255,7 @@ def _checklist_claim(conn: sqlite3.Connection, payload: Mapping[str, object]) ->
         force=_flag(payload, "force"),
         release=_flag(payload, "release"),
         expected_revision=_optional_int(payload, "expected_revision"),
+        estimate_minutes=payload.get("estimate_minutes"),
     )
 
 
@@ -1253,6 +1304,13 @@ def _cancel_watch(conn: sqlite3.Connection, payload: Mapping[str, object]) -> di
     return service.cancel_watch(
         conn, _text(payload, "id"), payload.get("watch_id"), author=_author(payload)
     )
+
+
+def _revoke_script(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
+    """The owner takes back the approval of the script a waiting watch runs: every watch of
+    that script ends. Answers with this one's record."""
+
+    return service.revoke_watch_script(conn, _text(payload, "id"), payload.get("watch_id"))
 
 
 def _pin(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
@@ -1670,6 +1728,8 @@ _COMMENT_FIELDS = frozenset(
         "awaits_reply",
     }
 )
+#: The estimate a claim names, or on a task the caller holds a new one.
+ESTIMATE = "estimate_minutes"
 #: What a batch may change, in the order it applies them, with the fields each
 #: entry may name. The order is the contract: a closing transition is judged
 #: after the ticks and the summary sent beside it. `comment` is the one-entry
@@ -1677,6 +1737,8 @@ _COMMENT_FIELDS = frozenset(
 #: one of the two. A question's entry takes what `create_work_item_request` does.
 APPLY_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
     ("claim", frozenset()),
+    # A number, not an object: beside `claim` it is the claim's own.
+    (ESTIMATE, frozenset()),
     ("subscribe", frozenset()),
     ("update", frozenset({*model.UPDATABLE_FIELDS, "mentions"})),
     ("convert", frozenset({"to", "leftover", "force"})),
@@ -1836,7 +1898,11 @@ def _steps(
             if not isinstance(value, bool):
                 raise PlanningHttpError(400, "invalid_request", "claim must be a boolean")
             if value:
-                steps.append((group, 0, {}))
+                steps.append((group, 0, {ESTIMATE: payload.get(ESTIMATE)}))
+            continue
+        if group == ESTIMATE:
+            if payload.get("claim") is not True:
+                steps.append((group, 0, {"minutes": value}))
             continue
         if group == "subscribe":
             if not isinstance(value, bool):
@@ -1889,6 +1955,10 @@ def _forced_findings(answer: Mapping[str, object]) -> dict:
     return {"overridden": answer["overridden"]} if answer.get("overridden") else {}
 
 
+#: What a batch's claim says beside the item.
+_CLAIM_ANSWER = ("started", "warnings", "estimate", "estimate_missing")
+
+
 def _apply_step(
     conn: sqlite3.Connection,
     group: str,
@@ -1904,8 +1974,13 @@ def _apply_step(
     (`close_with_waiting`)."""
 
     if group == "claim":
-        claimed = _claim(conn, base)
-        return {name: claimed[name] for name in ("started", "warnings") if claimed.get(name)}, True
+        claimed = _claim(conn, {**entry, **base})
+        return {name: claimed[name] for name in _CLAIM_ANSWER if claimed.get(name)}, True
+    if group == ESTIMATE:
+        estimate = service.name_estimate(
+            conn, _text(base, "id"), entry["minutes"], author=_author(base)
+        )
+        return {"estimate": estimate}, estimate["minutes"]
     if group == "subscribe":
         row = read_model.item_row(conn, _text(base, "id"))
         return {}, subscriptions.subscribe(conn, row, entry["follows"])
@@ -2269,6 +2344,7 @@ _WRITES: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], dict]] =
     "/api/planning/work-item/merge": _merge,
     "/api/planning/work-item/pin": _pin,
     "/api/planning/work-item/watch/cancel": _cancel_watch,
+    "/api/planning/work-item/watch/revoke-script": _revoke_script,
     "/api/planning/work-item/summary": _summary,
     "/api/planning/work-item/comment": _comment,
     "/api/planning/work-item/report": _report,

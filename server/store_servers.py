@@ -36,7 +36,7 @@ QUIET_LIMIT_SECONDS = 2 * liveness.BREAK_SECONDS + 60
 STRANGER_SECONDS = 10.0
 _LOOK_SECONDS = 5.0
 _SCRIPTS = ("valkama.py", "valkama-launcher.py")
-_SERVERS = {"serve": "http", "mcp": "mcp"}
+_SERVERS = {"serve": "http", "mcp": "mcp", "watch-runner": "watch-runner"}
 
 
 class NotClearedError(RuntimeError):
@@ -45,6 +45,7 @@ class NotClearedError(RuntimeError):
 
 class Holder(NamedTuple):
     """One process with the store open. `role` is `http` or `mcp` for a Valkama server,
+    `watch-runner` for the process that runs the scripts of watches,
     `command` for another Valkama command, which ends by itself, and `other` for the rest."""
 
     pid: int

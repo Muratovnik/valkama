@@ -2419,6 +2419,7 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
             {
                 "id",
                 "claim",
+                "estimate_minutes",
                 "subscribe",
                 "update",
                 "convert",

@@ -49,6 +49,7 @@ from server.planning import (
     requests,
     service,
     subscriptions,
+    watch_scripts,
 )
 from server.projects import project_registry
 from server.quota import samples
@@ -571,6 +572,68 @@ class _Scenario:
             "card-watched": self.http(
                 f"/api/modules/planning/work-item?{self.scope(reference=ref)}"
             ),
+        }
+
+    def scripted(self) -> dict[str, dict]:
+        """A card with three watches on scripts: one the owner approved, which ran and waits for
+        its next run, one that waits for the owner's answer, with its question, and one that
+        broke. No file is read and nothing runs."""
+
+        ref = str(self.tool("create_work_item", space=SPACE, title="Scripted card")["reference"])
+        setter = calls.Identity(
+            state=calls.CONFIRMED,
+            source=calls.CLAUDE_HOOK,
+            session_id="6f1c2a8e-0000-4000-8000-0000000000f7",
+            client="claude",
+        )
+        # The text as it was given: the folder and the programs are nowhere on this machine.
+        given = mock.patch.object(
+            service,
+            "_fix_script",
+            side_effect=lambda _conn, _item, argv, cwd: watch_scripts.Text(tuple(argv), cwd),
+        )
+        conn = store.connect()
+        try:
+            with given:
+                with calls.bind(setter, "apply_work_item_changes"):
+                    one, two, three = (
+                        service.set_watch(
+                            conn,
+                            ref,
+                            {
+                                "on": "script",
+                                "argv": [f"C:\\tools\\{program}", "--check"],
+                                "cwd": "C:\\fixture",
+                            },
+                        )
+                        for program in ("one.exe", "two.exe", "three.exe")
+                    )
+                conn.commit()
+                self.http(
+                    "/api/planning/request/answer",
+                    {
+                        "id": one["run"]["request_id"],
+                        "answers": {"answer": "approve"},
+                        "expected_revision": 0,
+                    },
+                )
+            watch_scripts.ran(conn, one["watch_id"], watch_scripts.Run(1, None, "not yet"))
+            for _ in range(watch_scripts.MOST_ERRORS):
+                service.script_ran(conn, three["watch_id"], watch_scripts.Run(3, None, "no host"))
+            conn.commit()
+        finally:
+            conn.close()
+        question = self.http(
+            f"/api/modules/planning/request?{self.scope(id=two['run']['request_id'])}"
+        )
+        # The moment inside the sentence, which the normalizer reads only as a whole value.
+        asked = question["request"]
+        asked["prompt"] = asked["prompt"].replace(two["expires_at"], f"{_INSTANT}Z")
+        return {
+            "card-watch-scripts": self.http(
+                f"/api/modules/planning/work-item?{self.scope(reference=ref)}"
+            ),
+            "request-watch-script": question,
         }
 
     def counted(self) -> dict[str, dict]:
@@ -1591,6 +1654,8 @@ class _Scenario:
             **self.on_word(),
             # Reads alone, so they change none of the above and read the store all of it left.
             **plain_reads(self.http, ref, self.tree_refs["goal"]),
+            # A card of its own, after the reads of the whole store.
+            **self.scripted(),
         }
 
 

@@ -69,9 +69,12 @@ splitting one or a part off it, or handing items to other agents.
    of a space, or of a goal or stage with `within`, is `claim_ready_work_item`'s,
    not a pick from a list: accepted work in a ready state, never triage, in the
    board's order; a record's `withheld` says why a task is not given. A claim is
-   atomic and refuses naming the holder when someone else has the item. It also
-   starts the work, moving a triage, deferred or ready task to the first active
-   state (the acknowledgement's `started` says so): send no transition to start.
+   atomic, refuses naming the holder when someone else has the item, and starts the
+   work, moving a triage, deferred or ready task to the first active state
+   (`started` in the answer says so): send no transition to start.
+   Name `estimate_minutes` in the claim of a task or a step: agent minutes from now until it
+   closes or is ticked, subagents included, not human hours. If an answer says `estimate_due`,
+   name it in your first write; name a [new one](references/tools.md#estimates) when it was far off.
    `started.left_with_summary` means it already had a closing summary: read it and
    check what is left before doing the work again.
    Read each `project_roots` directory's instructions before editing. Coordinate `file_overlaps`
@@ -169,9 +172,8 @@ review: run it by [the triage procedure](references/triage.md).
 ## Work the item
 
 **The plan.** When the item's `source` names a plan section
-(`docs/plan.md#kb:a7f3`), read it in one call with `get_plan_section` and the
-item's `id`; `outline: true` lists the file's anchors. See
-[reading a plan section](references/tools.md#reading-a-plan-section).
+(`docs/plan.md#kb:a7f3`), [read it in one call](references/tools.md#reading-a-plan-section)
+with `get_plan_section` and the item's `id`; `outline: true` lists the file's anchors.
 
 **Checklist.** Each step is a condition the item must meet to close; the steps
 of your plan stay in your client. A `checklist` you send is the item's whole
@@ -199,7 +201,7 @@ no `force` to take, tick or release; continued, that agent claims it again.
 gives; [the tool reference](references/tools.md#one-call-several-writes) lists
 every group. Every write to an item's fields, steps, refs, commits, links,
 discussion, summary and state goes through these groups; `questions` takes what
-`create_work_item_request` does. Every group but `claim` and `subscribe` is JSON:
+`create_work_item_request` does. Every group but `claim`, `estimate_minutes` and `subscribe` is JSON:
 `comment` is `{"body": "…"}`, `summary` `{"done": "…", "next": "…"}`, `transition`
 `{"state": "…"}`. Other bare text fails in the client, as input not parsed as JSON,
 but a state's name alone is a `transition`. A refused step writes nothing and names
@@ -401,8 +403,7 @@ may add `recommended`: `accept`, `later` or `reject`. Whenever you recommend, gi
 An option of a `choice` may carry the Valkama writes the owner's choice of it makes:
 [options that carry writes](references/tools.md#options-that-carry-writes).
 
-A review of many points is one `verdict` field per proposal: see
-[the tool reference](references/tools.md#a-review-of-many-points).
+[A review of many points](references/tools.md#a-review-of-many-points) is one `verdict` field per proposal.
 
 The owner answers it in Valkama. In a field with options the answer is an option
 or an own variant (`own`): in a `choice` or `boolean` instead of an option, in a
@@ -470,14 +471,14 @@ an owner's answer names it in `following` and asks the owner nothing again.
 
 ## Merging items that are one change
 
-When two items turn out to be one change — the same finding filed twice, one
-cause found from two places — fold them into one with `merge_work_items`, as
-[the tool reference](references/tools.md#merging) says.
+When two items turn out to be one change — the same finding filed twice, one cause found
+from two places — fold them into one with [`merge_work_items`](references/tools.md#merging).
 
 ## Delegating
 
 Before you launch a worker, see that its task can be taken, and make its claim the
 first call of the worker's packet: [Handing out work](references/work-model.md#handing-out-work).
+The worker names its own estimate there. Yours, of a task you keep, counts its work too.
 A worker writes to its own item: ticks, refs, its report as the root of a thread and
 its replies there. You file and close what it reports, one item per cause. Give one agent
 several items only [as the work model allows](references/work-model.md#one-agent-several-items).
@@ -498,6 +499,5 @@ The delegating agent writes that report as the root of a thread on the item.
 
 ## When a call is refused
 
-A refusal names its code and, for a guard, the guard; what to do about each is in
-[the tool reference](references/tools.md#when-a-call-is-refused), as are the exact
-argument shapes, acknowledgements and limits.
+A refusal names its code and, for a guard, the guard; [the tool reference](references/tools.md#when-a-call-is-refused)
+says what to do about each and gives the exact argument shapes, acknowledgements and limits.

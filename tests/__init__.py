@@ -183,6 +183,7 @@ class RunKeyDouble:
 from server import launcher
 
 launcher.AUTOSTART_STORE = RunKeyDouble()
+launcher.WATCH_RUNNER_STORE = RunKeyDouble()
 
 # A test that leaves an SQLite connection, a child process or a file open fails, here
 # for every way the suite is run: `tests/parallel.py`, `unittest discover`,

@@ -767,6 +767,7 @@ class OrderTests(BatchCase):
         self.assertEqual(
             (
                 "claim",
+                "estimate_minutes",
                 "subscribe",
                 "update",
                 "convert",
@@ -989,8 +990,8 @@ class PublishedSchemaTests(unittest.TestCase):
     def test_the_description_states_the_order(self) -> None:
         tool = next(entry for entry in tools.TOOLS if entry["name"] == BATCH)
         self.assertIn(
-            "claim, subscribe, update, convert, checklist, checklist_add, checklist_ticks, refs,"
-            " commits, links, comment or comments, questions, summary, triage_seen, then one of"
+            "claim, estimate_minutes, subscribe, update, convert, checklist, checklist_add,"
+            " checklist_ticks, refs, commits, links, comment or comments, questions, summary, triage_seen, then one of"
             " transition, defer or move_out, then start",
             tool["description"],
         )

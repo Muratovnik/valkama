@@ -21,7 +21,7 @@ renamed the column, and a key that is an organization's id names that organizati
 
 `quota_samples`: one row per reading of one window that differed from the reading before
 it in its series, never rewritten. A series is what the sample is identified by (the
-organization for `poll` and `import`, the session for `statusline` and `mod`), its
+organization for `poll`, `import` and `rollout`, the session for `statusline` and `mod`), its
 account where the source named one, its seat, its window kind and, for a week of one
 model, the model. Rows older than a year are deleted by the start-up housekeeping
 (`samples.prune`).
@@ -67,10 +67,10 @@ KINDS = ("five_hour", "week", "week_model", "extra_usage", "spend_limit")
 #: The kinds that may carry money beside, or instead of, a percentage.
 MONEY_KINDS = ("extra_usage", "spend_limit")
 #: Where a sample came from: the status line command, the Claude Code mod, the poll of
-#: the usage endpoint, and history imported from a file.
-SOURCES = ("statusline", "mod", "poll", "import")
+#: the usage endpoint, history imported from a file, and Codex's own rollouts.
+SOURCES = ("statusline", "mod", "poll", "import", "rollout")
 #: The sources whose samples name an organization; the others name a session.
-BY_ORGANIZATION = ("poll", "import")
+BY_ORGANIZATION = ("poll", "import", "rollout")
 #: How long a sample is kept.
 RETENTION_DAYS = 365
 #: The windows an alert is raised for, and its levels: a share of a week spent, or the
@@ -89,19 +89,7 @@ def _listed(values: tuple[str, ...]) -> str:
     return ", ".join(f"'{value}'" for value in values)
 
 
-SCHEMA = f"""
-CREATE TABLE IF NOT EXISTS quota_accounts(
-    organization TEXT NOT NULL,
-    account_uuid TEXT NOT NULL,
-    plan TEXT,
-    PRIMARY KEY(organization, account_uuid)
-) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS quota_account_names(
-    account TEXT PRIMARY KEY CHECK(length(account) BETWEEN 1 AND {MAX_KEY_LENGTH}),
-    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND {MAX_NAME_LENGTH}),
-    updated_at TEXT NOT NULL
-) WITHOUT ROWID;
-CREATE TABLE IF NOT EXISTS quota_samples(
+SAMPLES = f"""CREATE TABLE IF NOT EXISTS quota_samples(
     id INTEGER PRIMARY KEY,
     at TEXT NOT NULL,
     source TEXT NOT NULL CHECK(source IN ({_listed(SOURCES)})),
@@ -122,7 +110,20 @@ CREATE TABLE IF NOT EXISTS quota_samples(
     CHECK(kind IN ({_listed(MONEY_KINDS)}) OR (amount IS NULL AND currency IS NULL)),
     CHECK(percent IS NOT NULL OR amount IS NOT NULL)
 );
-CREATE INDEX IF NOT EXISTS quota_samples_organization
+"""
+SCHEMA = f"""
+CREATE TABLE IF NOT EXISTS quota_accounts(
+    organization TEXT NOT NULL,
+    account_uuid TEXT NOT NULL,
+    plan TEXT,
+    PRIMARY KEY(organization, account_uuid)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS quota_account_names(
+    account TEXT PRIMARY KEY CHECK(length(account) BETWEEN 1 AND {MAX_KEY_LENGTH}),
+    name TEXT NOT NULL CHECK(length(name) BETWEEN 1 AND {MAX_NAME_LENGTH}),
+    updated_at TEXT NOT NULL
+) WITHOUT ROWID;
+{SAMPLES}CREATE INDEX IF NOT EXISTS quota_samples_organization
     ON quota_samples(organization, at) WHERE organization IS NOT NULL;
 CREATE INDEX IF NOT EXISTS quota_samples_session
     ON quota_samples(session_id, at) WHERE session_id IS NOT NULL;
@@ -176,6 +177,14 @@ def migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE quota_account_names RENAME COLUMN organization TO account")
 
 
+def sources_refused(conn: sqlite3.Connection) -> list[str]:
+    """The sources the samples' CHECK refuses: at schema 35 it did not know `rollout`."""
+
+    found = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'quota_samples'").fetchone()
+    declared = str(found[0]) if found is not None else ""
+    return [source for source in SOURCES if f"'{source}'" not in declared]
+
+
 def assert_current(conn: sqlite3.Connection) -> None:
     """Refuse to stamp a store whose names are not keyed by `account`."""
 
@@ -193,9 +202,11 @@ __all__ = [
     "MONEY_KINDS",
     "NAMES_COLUMNS",
     "RETENTION_DAYS",
+    "SAMPLES",
     "SCHEMA",
     "SCHEMA_TABLES",
     "SOURCES",
     "assert_current",
     "migrate",
+    "sources_refused",
 ]

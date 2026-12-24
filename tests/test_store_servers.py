@@ -38,6 +38,7 @@ class RoleTests(unittest.TestCase):
         for expected, program, arguments in (
             ("mcp", PYTHON, [PYTHON, release, "mcp"]),
             ("http", r"C:\Python\pythonw.exe", [PYTHON, "-B", launcher, "serve", "--on-demand"]),
+            ("watch-runner", PYTHON, [PYTHON, launcher, "watch-runner", "--at-login"]),
             ("command", PYTHON, [PYTHON, launcher, "hook", "claude", "stop"]),
             ("command", PYTHON, [PYTHON, release]),
             ("other", r"C:\Apps\sqlite-browser.exe", ["sqlite-browser.exe", release, "mcp"]),

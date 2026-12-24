@@ -63,7 +63,7 @@ class LimitsTests(CodexCase):
             self.samples(),
         )
         self.assertEqual(
-            [("import", ACCOUNT, ACCOUNT)],
+            [("rollout", ACCOUNT, ACCOUNT)],
             [
                 tuple(row)
                 for row in self.conn.execute(

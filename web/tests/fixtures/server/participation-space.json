@@ -145,6 +145,12 @@
       "value": 30,
       "own": false,
       "inherited": 30
+    },
+    {
+      "key": "estimate_required",
+      "value": "off",
+      "own": false,
+      "inherited": "off"
     }
   ],
   "labels": [

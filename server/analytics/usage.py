@@ -502,33 +502,19 @@ def _intervals(started: int, ended: int, bounds: Sequence[int]) -> range:
     return range(first, min(bisect.bisect_left(bounds, ended), last))
 
 
-def _spent(total: int, moment: int, started: int, ended: int) -> int:
-    """How much of a stretch's whole count it has spent by this moment, rounded half up.
-
-    Exact: the share of its time is a ratio of whole microseconds, and the rounding is
-    done on integers. A stretch with no length has spent nothing up to its moment and
-    everything after it.
-    """
-
-    if moment <= started:
-        return 0
-    if moment >= ended:
-        return total
-    length = ended - started
-    return (2 * total * (moment - started) + length) // (2 * length)
-
-
 def _counts_at(
     totals: Sequence[int | None], moment: int, started: int, ended: int, *, tokens_at: int | None
 ) -> list[int]:
     """Spend reasoning as output arrives. A cut with no new output spends no reasoning."""
 
-    counts = [_spent(total or 0, moment, started, ended) for total in totals]
+    counts = [item_usage.spent_by(total or 0, moment, started, ended) for total in totals]
     if tokens_at is not None:
         output = totals[tokens_at + OUTPUT]
         reasoning = totals[tokens_at + REASONING]
         if output and reasoning and reasoning <= output:
-            counts[tokens_at + REASONING] = _spent(reasoning, counts[tokens_at + OUTPUT], 0, output)
+            counts[tokens_at + REASONING] = item_usage.spent_by(
+                reasoning, counts[tokens_at + OUTPUT], 0, output
+            )
     return counts
 
 
@@ -560,16 +546,6 @@ def _cut(
         found.append((interval, share))
         low = high
     return found
-
-
-def segment_work_milliseconds(
-    started_at: str, ended_at: str, seconds: float, start: int, end: int
-) -> int:
-    """The period share of one ledger segment, using the same rounding as the summary."""
-
-    totals = [item_usage.whole_units(seconds * _MILLISECOND)]
-    parts = _cut(totals, _stored(started_at), _stored(ended_at), (start, end), tokens_at=None)
-    return int(parts[0][1][0] or 0) if parts else 0
 
 
 def _parts(row: Sequence, bounds: Sequence[int]) -> list[tuple[int, _Part]]:
@@ -639,7 +615,7 @@ def _source_edge(
                 figures.append(value)
                 continue
             prefix = whole[index] - value
-            prior = _spent(prefix, budget[index], 0, whole[index])
+            prior = item_usage.spent_by(prefix, budget[index], 0, whole[index])
             figures.append(budget[index] - prior)
             whole[index], budget[index] = prefix, prior
         if nested and (reasoning := figures[REASONING]):
@@ -648,7 +624,7 @@ def _source_edge(
         # those tokens, excluding reasoning already counted in output.
         estimated = part.figures[context_parts.ESTIMATED]
         if estimated:
-            figures[context_parts.ESTIMATED] = _spent(
+            figures[context_parts.ESTIMATED] = item_usage.spent_by(
                 estimated, context_parts.priced(figures), 0, context_parts.priced(part.figures)
             )
         shares.append(figures)

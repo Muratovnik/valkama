@@ -337,6 +337,44 @@ class AutostartTests(OnDemandCase):
         self.assertIsNone(self.run_key.command)
         self.assertEqual([], self.stopped)
 
+    def set_runner(self, enabled: bool, **options: object) -> dict[str, object]:
+        return launcher.set_watch_runner(
+            enabled,
+            self.directory,
+            platform_name="nt",
+            spawner=self.effects().spawner,
+            **options,
+        )
+
+    def test_the_runner_of_scripts_starts_at_login_and_now_only_once_enabled(self) -> None:
+        installed = self.install()
+        store = self.enterContext(mock.patch.object(launcher, "WATCH_RUNNER_STORE", RunKeyDouble()))
+        self.assertIsNone(store.command, "an install turns nothing on")
+        self.assertEqual("enabled", self.set_runner(True)["state"])
+        windowed = str(Path(str(installed["python"])).parent / launcher.WINDOWED_PYTHON)
+        command = [windowed, str(installed["shim"]), "watch-runner", "--at-login"]
+        self.assertEqual([command], self.spawned)
+        self.assertEqual(subprocess.list2cmdline(command), store.command)
+        self.assertIsNone(self.run_key.command, "the listener's own entry stays off")
+        self.assertEqual("disabled", self.set_runner(False)["state"])
+        self.assertIsNone(store.command)
+
+        self.set_runner(True)
+        self.uninstall()
+        self.assertIsNone(store.command, "nothing starts what the uninstall removed")
+
+    def test_the_runner_leaves_another_program_s_value(self) -> None:
+        self.install()
+        store = self.enterContext(mock.patch.object(launcher, "WATCH_RUNNER_STORE", RunKeyDouble()))
+        store.command = _FOREIGN_COMMAND
+        for enabled in (True, False):
+            with self.assertRaisesRegex(launcher.LauncherError, "other.exe"):
+                self.set_runner(enabled)
+        self.uninstall()
+        self.assertEqual((_FOREIGN_COMMAND, []), (store.command, self.spawned))
+        with self.assertRaisesRegex(launcher.LauncherError, "only on Windows"):
+            launcher.set_watch_runner(True, platform_name="posix")
+
     def test_it_is_a_windows_feature(self) -> None:
         self.assertEqual("unsupported", launcher.autostart_status(platform_name="posix")["state"])
         for action in (launcher.enable_autostart, launcher.disable_autostart):

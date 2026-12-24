@@ -304,7 +304,7 @@ class VocabularyTests(unittest.TestCase):
         self.assertEqual(
             ("five_hour", "week", "week_model", "extra_usage", "spend_limit"), quota_store.KINDS
         )
-        self.assertEqual(("statusline", "mod", "poll", "import"), quota_store.SOURCES)
+        self.assertEqual(("statusline", "mod", "poll", "import", "rollout"), quota_store.SOURCES)
 
     def test_every_name_a_live_source_gives_a_window_has_a_kind(self) -> None:
         expected = {

@@ -58,6 +58,7 @@ const COMMANDS: Readonly<Record<string, string | ((parameters: Parameters) => st
   'store-schema-migration': migration,
   'usage-context-uneven': REBUILD,
   'usage-reading-failed': REBUILD,
+  'watch-runner-stopped': 'valkama launcher watch-runner enable',
   'web-build-missing': 'npm ci; npm run build',
 }
 
