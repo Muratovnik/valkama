@@ -28,6 +28,7 @@ from . import (
     images,
     item_projects,
     label_hints,
+    label_topic,
     leases,
     mention_records,
     model,
@@ -633,7 +634,8 @@ TOOLS = [
         "get_planning_space",
         "Read a planning space",
         "One space and its workflow: the states, their categories, and the"
-        " transitions between them, its projects with their roots, and its launch place."
+        " transitions between them, its projects with their roots, its launch place, and"
+        " labels, the ones most open items carry."
         " Read this before asking for a state by name.",
         READ_ONLY,
         {"space": _SPACE},
@@ -1008,7 +1010,9 @@ TOOLS = [
         " One compact row per item: reference, title, kind and state, then only what"
         " says something: the priority, parent, holder and withheld of an open item,"
         " claim_state when the claim is not live, labels, and the stretch of the comment"
-        " or question holding the words when that is where they are."
+        " or question holding the words when that is where they are. try_label, when there,"
+        " names the label the query's topic stands under: list_work_items with it gives its"
+        " open_items open items, more than this page shows."
         f" A page holds {COMPACT_SEARCH_LIMIT} items a query by default and at most"
         f" {service.MAX_SEARCH_PAGE}." + _PAGING,
         READ_ONLY,
@@ -2304,7 +2308,28 @@ def _search(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object
     answer = api.handle_get(conn, "/api/planning/search", parameters)
     if answer is None:  # pragma: no cover - the path table above is closed
         raise ValueError("no planning search boundary")
-    return answer[1]
+    return _with_label_topic(conn, answer[1], parameters)
+
+
+def _with_label_topic(
+    conn: sqlite3.Connection, answer: dict, parameters: Mapping[str, list[str]]
+) -> dict:
+    """The first page of a search by words, with the label that gathers its topic, if any.
+
+    A search already narrowed by a label, of closed work alone, of one substring or of a
+    title about to be filed is not after a topic's open work.
+    """
+
+    if (
+        any(name in parameters for name in ("label", "offset"))
+        or parameters.get("open") == ["false"]
+        or "true" in (*parameters.get("exact", ()), *parameters.get("similar", ()))
+    ):
+        return answer
+    space = parameters.get("space")
+    key = None if space is None else str(read_model.space_row(conn, space[0])["key"])
+    found = label_topic.of_search(conn, parameters["q"], answer["work_items"], key)
+    return answer if found is None else answer | {"try_label": found}
 
 
 def _compact_row(conn: sqlite3.Connection, item: dict) -> dict:
@@ -2510,7 +2535,7 @@ def _space(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object:
     (shown,) = item_projects.spaces_shown(
         conn, [service.get_planning_space(conn, str(arguments["space"]))]
     )
-    return shown
+    return {**shown, "labels": label_topic.of_space(conn, str(shown["planning_space_id"]))}
 
 
 OPS: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], object]] = {

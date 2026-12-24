@@ -238,6 +238,16 @@ takes `q` once a query, and `similar=true`; it adds `any_word` only with
 `any_word=true`, which the tool always sends, so a screen's search of one `q`
 answers as before.
 
+`search_work_items` adds `try_label`, `{label, open_items}`, when the query says a
+label's name, its words side by side, at least three rows of that query and half of
+them carry it, and three or more open items carry it that the page does not show.
+`open_items` counts the open items with the label in the space searched, or in all of
+them. It is one label at most, the one the largest share of rows carries, on a first
+page only, and never with `label`, `exact`, `similar` or `open: false`. The HTTP search
+answers without it. `get_planning_space` answers `labels` over MCP: up to 30 labels that
+three or more open items of the space carry, the most used first, each `{label,
+open_items}` with the owner's `description` where there is one.
+
 `list_work_items` also takes `parent`, a work item by reference or id, and then
 lists only that item's children; the HTTP read `GET /api/planning/work-items`
 takes the same `parent` parameter. An unknown `parent` is refused with
