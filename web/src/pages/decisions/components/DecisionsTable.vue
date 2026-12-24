@@ -14,10 +14,10 @@
  * so the row says why instead, and that no reason was recorded where none was; a cancel made after
  * the owner's answer says so under it. A condition changed without a reason says that too.
  *
- * A view of more than one page of the read says over the table how many of how many are in
- * (`reading`), and then how many there are, the newest shown where they are more than the page
- * reads (`MOST`). A view of one page is counted by its group in the bar, so the line is for a
- * reader who hears the table change.
+ * The group in the bar counts the view, so the table says over itself only that it does not hold
+ * all of it: the newest of more decisions than the page reads (`MOST`), or what a failed read left.
+ * For a reader who hears the table change the line says the count, and how far the read is while
+ * more pages come (`reading`).
  *
  * The card number opens the card's overview, and the moment opens that exact event.
  * A press with a modifier or the middle button is the browser's, as for any link. Each row carries
@@ -33,7 +33,6 @@ import { useColumnSort } from '@/widgets/section-table/composables/useColumnSort
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 
-import { DECISIONS_PAGE } from '@/shared/api/decisionsApi.ts'
 import type { Decision } from '@/shared/api/decisionsApi.ts'
 import { REASONED_POINTS } from '@/shared/api/planningDecisionPoints.ts'
 import type { DecisionPoint } from '@/shared/api/planningDecisionPoints.ts'
@@ -165,8 +164,10 @@ const counts = computed(() => {
     : count
 })
 
-/** Counted by its group in the bar, a view of one page says no count of its own in sight. */
-const onePage = computed(() => props.total <= DECISIONS_PAGE)
+/** Whether the table holds, or is still to hold, less than the group's count in the bar says. */
+const partial = computed(
+  () => props.total > MOST || (!props.reading && props.total > props.items.length),
+)
 
 const chronological = computed(() => sort.value.column === 'at')
 
@@ -197,7 +198,7 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
       <p
         class="decisions-table-count"
         role="status"
-        :class="{ 'visually-hidden': onePage }"
+        :class="{ 'visually-hidden': !partial }"
       >
         {{ counts }}
       </p>

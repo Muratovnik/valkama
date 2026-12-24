@@ -7,7 +7,8 @@
  * page has no choice of its own of either, so the scope is chosen once. Its own filters stand in a
  * period bar over the table (`PeriodBar`), which stays in place while the table scrolls in its own
  * frame (`DecisionsTable`): the period — today, this week, the past four weeks or days of the
- * reader's own — the group of decisions, and one participation point of the group. The page opens
+ * reader's own — the group of decisions, a list where the bar is short, and one participation
+ * point of the group. The page opens
  * on the decisions worth checking, those an agent made itself; the work the owner gave is a choice
  * beside it, and each group says how many it holds in the scope and the period, by the server's
  * counts. The view is the page's address: a reload or a pasted link reads the same view back.
@@ -110,6 +111,18 @@ function countOf(group: DecisionGroup): string {
   return counts ? n(GROUP_POINTS[group].reduce((sum, point) => sum + counts[point], 0)) : ''
 }
 
+function chooseGroup(value: string) {
+  const group = DECISION_GROUPS.find((one) => one === value)
+  if (group) change({ group, point: null })
+}
+/** The groups as a list says them where the bar has no room for the three beside the period. */
+const listedGroups = computed(() =>
+  groups.value.map(({ label, value }) => ({ value, label: `${label} ${countOf(value)}`.trim() })),
+)
+/** Under this many ems the bar holds the groups as a list, so it stays the one line. */
+const GROUPS_ROOM = 67
+const isShort = (ems: number) => ems > 0 && ems < GROUPS_ROOM
+
 const emptyDescription = computed(() => {
   const state = read.state.value
   return state.status === 'empty' && state.reason === 'decisions.empty'
@@ -140,10 +153,38 @@ defineExpose({
       :periods="PERIODS"
       :to="view.to"
       :today="today"
-      under
       @days="(next) => change(next)"
       @period="choosePeriod"
     >
+      <template #default="{ ems }">
+        <ChoiceSelect
+          v-if="isShort(ems)"
+          class="decisions-group-list"
+          size="compact"
+          :label="t('decisions.group.label')"
+          :model-value="view.group"
+          :options="listedGroups"
+          @update:model-value="chooseGroup"
+        />
+        <SegmentedControl
+          v-else
+          class="decisions-groups"
+          size="compact"
+          :label="t('decisions.group.label')"
+          :model-value="view.group"
+          :options="groups"
+          @update:model-value="chooseGroup"
+        >
+          <template #option="{ option }">
+            {{ option.label }}
+            <span
+              class="decisions-group-count"
+              :data-group-count="option.value"
+              >{{ countOf(option.value) }}</span
+            >
+          </template>
+        </SegmentedControl>
+      </template>
       <template #end>
         <div class="decisions-actions">
           <ChoiceSelect
@@ -160,26 +201,6 @@ defineExpose({
             @click="read.refresh"
           />
         </div>
-      </template>
-      <template #under>
-        <SegmentedControl
-          class="decisions-groups"
-          size="compact"
-          :label="t('decisions.group.label')"
-          :model-value="view.group"
-          :options="groups"
-          wrap
-          @update:model-value="(group) => change({ group, point: null })"
-        >
-          <template #option="{ option }">
-            {{ option.label }}
-            <span
-              class="decisions-group-count"
-              :data-group-count="option.value"
-              >{{ countOf(option.value) }}</span
-            >
-          </template>
-        </SegmentedControl>
       </template>
     </PeriodBar>
     <ReportRoom>
@@ -226,7 +247,7 @@ defineExpose({
   transition: opacity var(--duration-quick) var(--ease-out);
 }
 
-/* The bar can move the group to another row while keeping Refresh beside the filter. */
+/* The kind and the refresh keep together at the line's end. */
 .decisions-actions {
   display: flex;
   gap: var(--space-2);
@@ -234,9 +255,9 @@ defineExpose({
   min-width: 0;
 }
 
-.decisions-groups {
-  justify-self: start;
-  max-width: 100%;
+.decisions-groups,
+.decisions-group-list {
+  flex: none;
 }
 
 /* The number's room is kept from the start, so its arrival moves no segment. */
@@ -260,14 +281,18 @@ defineExpose({
   }
 }
 
+/* On a phone the group, its kind and the refresh share the bar's second row. */
 @container (width <= 30rem) {
   .decisions-actions {
-    grid-area: 2 / 1 / 3 / -1;
+    display: contents;
   }
 
-  .decisions-groups {
-    grid-area: 3 / 1 / 4 / -1;
-    justify-self: stretch;
+  .decisions-group-list {
+    min-width: 0;
+  }
+
+  .decisions-point {
+    grid-column: 2 / 4;
   }
 }
 </style>

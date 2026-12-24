@@ -5865,8 +5865,10 @@ The shell draws that choice in the bar's first place, so it is one choice on eve
 
 Its own filters are the period, the group of decisions and their kind. The bar is the period strip
 Analytics stands on: today, this week, the past four weeks or days of the reader's own, chosen in
-the bar with the same fields and the same refusal of a last day before the first. Under it stand
-the groups, each with how many decisions it holds in the scope and the period, whatever is chosen:
+the bar with the same fields and the same refusal of a last day before the first. Beside it stand
+the groups, each with how many decisions it holds in the scope and the period, whatever is chosen.
+A bar under 67rem has no room for the three and says them as one list, so the groups never take a
+row of their own over the table:
 
 - «To check», which the page opens on: every decision an agent made itself, such as a goal
   closed, other work cancelled, a condition changed or a goal put off;
@@ -5875,8 +5877,8 @@ the groups, each with how many decisions it holds in the scope and the period, w
 - «All».
 
 The numbers are the server's and add up. Their room is kept before they arrive, so no group moves.
-Beside the period «Kind of decision» narrows the table to one participation point of the group,
-«All kinds of decision» until one is chosen or another group is, and the refresh reads the view
+At the bar's end «Kind of decision» narrows the table to one participation point of the group,
+«All kinds» until one is chosen or another group is, and the refresh reads the view
 again as of now. The period, the group, the kind and the days are the page's address, so a reload or
 a link reads the same view. A link that names a kind and no group reads that kind's decisions. A
 choice rewrites the address in place, so Back leaves
@@ -5895,8 +5897,9 @@ record the row says «No reason was recorded», as a condition removed or rewrit
 and never repeats the card's number in its place. A cancel that carries out the owner's answer says
 so under its reason. The page reads decisions
 in batches of 200. For a new view the first batch appears immediately. While
-the rest arrive only the progress count changes, so the columns keep their
-width. The table then shows all the fetched rows together. For more than 5000
+the rest arrive the refresh turns and the columns keep their
+width. The table then shows all the fetched rows together. The group counts the view, so the table
+says no count of its own while it holds all of it. For more than 5000
 decisions it shows the newest 5000 and reports the total.
 Where its columns do not fit the frame, at any width, a decision is a block of its own: when,
 the card, the decision with its reason, then the session. The order's choice over the blocks has a
