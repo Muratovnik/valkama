@@ -239,8 +239,11 @@ test('Settings reads the installation in levels, each problem with its fix', asy
   // reaches a cause before its symptoms.
   const findings = health.locator('.health-attention .health-finding')
   await expect(findings).toHaveCount(2)
-  await expect(findings.locator('.health-group')).toHaveText(['Projects', 'Connections'])
-  await expect(findings.nth(1)).toContainText('Install the build you want')
+  await expect(findings.locator('.health-finding-title')).toHaveText([
+    'The project list cannot be read',
+    'The server runs another build',
+  ])
+  await expect(findings.nth(1)).toContainText('Install this build')
   await expect(findings.nth(0)).toContainText('valkama projects check')
   const counts = health.locator('.health-countline')
   await expect(counts.nth(0)).toHaveText(/Needs attention\s*2/)
@@ -271,9 +274,16 @@ test('Settings diagnostic actions stay readable at working widths', async ({ pag
       const detail = element.querySelector('.health-detail')?.getBoundingClientRect()
       const action = element.querySelector('.health-action')?.getBoundingClientRect()
       if (!title || !detail || !action) throw new Error('Expected a complete diagnostic finding')
-      return { titleGap: detail.top - title.bottom, actionGap: action.top - detail.bottom }
+      const beside = action.left >= detail.right
+      return {
+        beside,
+        titleGap: detail.top - title.bottom,
+        // What to do stands apart from what is wrong: across the page, or under it on a phone.
+        actionGap: beside ? action.left - detail.right : action.top - detail.bottom,
+      }
     })
-    expect(spacing.titleGap).toBeGreaterThanOrEqual(10)
+    expect(spacing.beside, `the action at ${width}px`).toBe(width >= 1280)
+    expect(spacing.titleGap).toBeGreaterThanOrEqual(8)
     expect(spacing.actionGap).toBeGreaterThanOrEqual(10)
     await expectNoSilentClipping(page, `Readable diagnostics at ${width}px`)
   }

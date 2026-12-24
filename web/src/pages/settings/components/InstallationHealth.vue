@@ -15,16 +15,13 @@ import { useI18n } from 'vue-i18n'
 
 import { useDocumentVisibility } from '@vueuse/core'
 
-import DoctorCommand from '@/pages/settings/components/DoctorCommand.vue'
-import DoctorTechnical from '@/pages/settings/components/DoctorTechnical.vue'
-import { DOCTOR_FIELDS, doctorField } from '@/pages/settings/utils/doctorField.ts'
+import DoctorFinding from '@/pages/settings/components/DoctorFinding.vue'
+import { useDoctorWords } from '@/pages/settings/composables/useDoctorWords.ts'
 import type { DoctorField } from '@/pages/settings/utils/doctorField.ts'
-import { findingParameters } from '@/pages/settings/utils/doctorParameters.ts'
 
 import { fetchDoctorReport } from '@/shared/api/doctorApi.ts'
 import type {
   DoctorCheck,
-  DoctorFact,
   DoctorLevel,
   DoctorReport,
   DoctorStatus,
@@ -57,6 +54,7 @@ const emit = defineEmits<{
 }>()
 const { t, te } = useI18n()
 const moment = useMoment()
+const words = useDoctorWords()
 const report = ref<DoctorReport | null>(props.previous ?? null)
 let present = true
 onBeforeUnmount(() => {
@@ -92,13 +90,11 @@ const levels = computed<readonly DoctorLevel[]>(() =>
     checks: [...level.checks].sort((left, right) => ORDER[left.status] - ORDER[right.status]),
   })),
 )
-const findings = computed(() =>
-  levels.value.flatMap((level) => level.checks.map((check) => ({ level, check }))),
-)
+const findings = computed(() => levels.value.flatMap((level) => level.checks))
 const attention = computed(() =>
-  findings.value.filter(({ check }) => ['fail', 'unknown', 'warn'].includes(check.status)),
+  findings.value.filter(({ status }) => ['fail', 'unknown', 'warn'].includes(status)),
 )
-const optional = computed(() => findings.value.filter(({ check }) => check.status === 'off'))
+const optional = computed(() => findings.value.filter(({ status }) => status === 'off'))
 const passedLevels = computed(() =>
   levels.value
     .map((level) => ({ ...level, checks: level.checks.filter((check) => check.status === 'ok') }))
@@ -116,10 +112,15 @@ const resourceState = computed<PlatformUiState<true>>(() => {
 })
 const checkedAt = computed(() => moment(report.value?.checked_at))
 
-/** Passed checks whose detail names somebody, so a passed row says it beside the title. */
-function namedWhenPassed(check: DoctorCheck): boolean {
-  return ['hook-last-event', 'planning-write-other-clients'].includes(check.presentation.code)
-}
+/** Passed checks whose detail is news rather than the title over again: a row says it as well. */
+const NAMED_WHEN_PASSED = new Set([
+  'hook-last-event',
+  'hook-shape-new',
+  'planning-write-other-clients',
+  'quota-poll-rate-limited',
+  'record-shape-new',
+])
+const namedWhenPassed = (check: DoctorCheck) => NAMED_WHEN_PASSED.has(check.presentation.code)
 
 function tone(status: DoctorStatus): string {
   return {
@@ -134,28 +135,6 @@ function tone(status: DoctorStatus): string {
 function levelLabel(level: DoctorLevel): string {
   const key = `health.level.${level.id}`
   return te(key) ? t(key) : level.title
-}
-
-function finding(check: DoctorCheck | DoctorFact, part: 'title' | 'detail' | 'fix'): string {
-  const { code, parameters } = check.presentation
-  if (code === 'planning-write-identity' && part === 'detail') {
-    const { writes, days } = parameters
-    if (Array.isArray(writes) && writes.length === 0) return t('doctorView.noWrites', { days })
-  }
-  if (code === 'transcript-archive-attention' && part === 'fix') {
-    // The server groups three independent conditions under one warning.
-    return ['lost', 'orphans', 'pending']
-      .filter((name) => {
-        const count = parameters[name]
-        return typeof count === 'number' && count > 0
-      })
-      .map((name) => t(`health.finding.${code}.advice.${name}`))
-      .join(' ')
-  }
-  const key = `health.finding.${code}.${part}`
-  if (te(key)) return t(key, findingParameters(check, { moment, t, te }))
-  if (part === 'fix' && (!('fix' in check) || !check.fix)) return ''
-  return t(`health.findingFallback.${part}`)
 }
 
 async function load() {
@@ -193,19 +172,10 @@ const healthLabel = computed(() => {
   if (loading.value) return t('doctorView.refreshing')
   return report.value ? t(`health.overall.${report.value.status}`) : ''
 })
-/** What the press that opens the setting a finding is mended in says; nothing without one. */
-function remedyOf(check: DoctorCheck) {
-  const field = doctorField(check.presentation.code)
-  return field && t(`settings.diagnostics.${DOCTOR_FIELDS[field].press}`)
-}
-function openRemedy(check: DoctorCheck) {
-  const field = doctorField(check.presentation.code)
-  if (field) emit('open-field', field)
-}
-const checkLabel = (check: DoctorCheck) =>
-  check.status === 'unknown' ? t('doctorView.unknown') : t(`health.overall.${check.status}`)
+/** Open, the list under the line says the names itself. */
+const optionalOpen = ref(false)
 const optionalNames = computed(() =>
-  optional.value.map(({ check }) => finding(check, 'title')).join(' · '),
+  optional.value.map((check) => words(check, 'title')).join(' · '),
 )
 </script>
 
@@ -232,7 +202,9 @@ const optionalNames = computed(() =>
           <SectionHeading as="h2">{{ healthLabel }}</SectionHeading>
         </div>
         <div class="health-summary-counts">
-          <span class="health-countline"
+          <span
+            v-if="attention.length"
+            class="health-countline"
             >{{ t('settings.diagnostics.needsAttention') }}
             <CountBadge
               placement="inline"
@@ -283,86 +255,36 @@ const optionalNames = computed(() =>
             >{{ t('health.attention') }}</SectionHeading
           >
           <ul class="health-list">
-            <li
-              v-for="{ check, level } in attention"
+            <DoctorFinding
+              v-for="check in attention"
               :key="check.id"
-              class="health-finding"
-              :data-check="check.id"
-            >
-              <div class="health-finding-head">
-                <div
-                  class="health-finding-state"
-                  :data-state="tone(check.status)"
-                >
-                  <SemanticState
-                    dimension="integration-health"
-                    variant="dot"
-                    :state="tone(check.status)"
-                    :label="checkLabel(check)"
-                  />
-                  <strong class="health-finding-title">{{ finding(check, 'title') }}</strong>
-                </div>
-                <span class="health-group">{{ levelLabel(level) }}</span>
-              </div>
-              <p
-                v-if="check.status === 'unknown'"
-                class="health-detail"
-              >
-                {{ t('doctorView.unknown') }}
-              </p>
-              <p class="health-detail">{{ finding(check, 'detail') }}</p>
-              <div
-                v-if="finding(check, 'fix')"
-                class="health-action"
-              >
-                <span>{{ finding(check, 'fix') }}</span>
-                <VButton
-                  v-if="remedyOf(check)"
-                  class="doctor-open-field"
-                  size="compact"
-                  @click="openRemedy(check)"
-                  >{{ remedyOf(check) }}</VButton
-                >
-              </div>
-              <DoctorCommand :check="check" />
-              <DoctorTechnical :check="check" />
-            </li>
+              :check="check"
+              @open-field="emit('open-field', $event)"
+            />
           </ul>
         </section>
         <VDisclosure
           v-if="optional.length"
+          v-model:open="optionalOpen"
           class="health-optional"
           heading="h3"
+          reach
         >
           <template #summary>
             <span>{{ t('doctorView.off') }}</span>
-            <span class="health-optional-names">{{ optionalNames }}</span>
+            <span
+              v-if="!optionalOpen"
+              class="health-optional-names"
+              >{{ optionalNames }}</span
+            >
           </template>
           <ul class="health-list">
-            <li
-              v-for="{ check } in optional"
+            <DoctorFinding
+              v-for="check in optional"
               :key="check.id"
-              class="health-finding"
-              :data-check="check.id"
-            >
-              <strong class="health-finding-title">{{ finding(check, 'title') }}</strong>
-              <p class="health-detail">{{ finding(check, 'detail') }}</p>
-              <p
-                v-if="finding(check, 'fix')"
-                class="health-detail"
-              >
-                {{ finding(check, 'fix') }}
-              </p>
-              <VButton
-                v-if="remedyOf(check)"
-                class="doctor-open-field"
-                size="compact"
-                @click="openRemedy(check)"
-                >{{ remedyOf(check) }}</VButton
-              >
-              <DoctorCommand :check="check" />
-              <DoctorTechnical :check="check" />
-            </li>
+              :check="check"
+              @open-field="emit('open-field', $event)"
+            />
           </ul>
         </VDisclosure>
         <section
@@ -381,7 +303,7 @@ const optionalNames = computed(() =>
               class="health-passed-level"
             >
               <h4 class="health-passed-title">{{ levelLabel(level) }}</h4>
-              <ul class="health-list">
+              <ul class="health-list health-passed-rows">
                 <li
                   v-for="check in level.checks"
                   :key="check.id"
@@ -394,9 +316,9 @@ const optionalNames = computed(() =>
                     :label="t('settings.diagnostics.passed')"
                   />
                   <span
-                    >{{ finding(check, 'title')
+                    >{{ words(check, 'title')
                     }}<template v-if="namedWhenPassed(check)">
-                      · {{ finding(check, 'detail') }}</template
+                      · {{ words(check, 'detail') }}</template
                     ></span
                   >
                 </li>
@@ -408,6 +330,7 @@ const optionalNames = computed(() =>
           v-if="report?.facts.length"
           class="health-facts"
           heading="h3"
+          reach
         >
           <template #summary>{{ t('doctorView.facts') }}</template>
           <dl class="health-facts-list">
@@ -416,8 +339,8 @@ const optionalNames = computed(() =>
               :key="fact.id"
               class="health-fact"
             >
-              <dt>{{ finding(fact, 'title') }}</dt>
-              <dd class="health-detail">{{ finding(fact, 'detail') }}</dd>
+              <dt>{{ words(fact, 'title') }}</dt>
+              <dd class="health-detail">{{ words(fact, 'detail') }}</dd>
             </div>
           </dl>
         </VDisclosure>

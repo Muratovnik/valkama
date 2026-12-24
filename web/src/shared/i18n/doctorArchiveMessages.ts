@@ -6,8 +6,9 @@ export const doctorArchiveMessages = {
       detail: 'Waiting to be copied — {pending}.',
     },
     'transcript-archive-attention': {
-      title: 'Transcript archive — Check copies',
-      detail: 'Waiting — {pending}. Files without a record — {orphans}. Missing files — {lost}.',
+      title: 'The session archive needs a check',
+      detail:
+        'Missing from disk: {lost}. Without a record in the database: {orphans}. Waiting to be copied: {pending}.',
       advice: {
         lost: 'Valkama cannot recover missing files. Check the original session logs or a separate backup of the archive.',
         orphans:
@@ -16,61 +17,63 @@ export const doctorArchiveMessages = {
       },
     },
     'transcript-archive-unreadable': {
-      title: 'Transcript archive — Unavailable',
-      detail: 'Valkama could not read the record of archived sessions.',
-      fix: 'Check that the current version of Valkama can open the store, then run this check again.',
+      title: 'The session archive was not checked',
+      detail: 'Whether the copies of past sessions are intact is unknown.',
+      fix: 'Check again.',
     },
     'backups-none-yet': {
       title: 'Backups — None yet',
       detail: 'Valkama takes the first snapshot before it upgrades the store schema.',
     },
     'backups-history-unknown': {
-      title: 'Backups — History unavailable',
+      title: 'Whether a backup should exist is unknown',
       detail:
-        'No snapshot was found. Valkama cannot tell whether this store has ever been upgraded.',
-      fix: 'Check for an earlier copy of the store before the next upgrade.',
+        'There are no snapshots beside the database, and whether it was upgraded before could not be told.',
+      fix: 'Keep a copy of the database yourself before the next update of Valkama.',
     },
     'backups-unreadable': {
-      title: 'Backups — No verified snapshot',
-      detail: 'Valkama could not verify a migration snapshot for this store.',
-      fix: 'Check folder access, then compare the store, schema and images with an independent backup.',
+      title: 'The database backup could not be confirmed',
+      detail:
+        'The snapshot cannot be read or does not match this database, so it may not help after a failure.',
+      fix: 'Check access to the snapshot folder, then check again.',
     },
     'store-schema-migration': {
-      title: 'Store — Migration required',
-      detail: 'Schema {stored} needs an upgrade before you can use this build.',
-      fix: 'Stop all sessions, then run the command below.',
+      title: 'The database needs an upgrade',
+      detail:
+        'This build does not work with schema {stored}: tasks are unavailable until the upgrade.',
+      fix: 'Stop all sessions and run the command below.',
     },
     'store-schema-legacy': {
-      title: 'Store — Earlier release required',
-      detail: 'This build cannot migrate schema {stored} directly.',
-      fix: 'Keep the original store and open a separate copy with Valkama 2.9 first.',
+      title: 'The database is too old for this build',
+      detail: 'It cannot be upgraded straight from schema {stored}, and its tasks are unavailable.',
+      fix: 'Keep the database and open a copy of it in Valkama 2.9, which upgrades the schema.',
     },
     'store-schema-development': {
-      title: 'Store — Development schema {stored}',
-      detail: 'This build cannot migrate the development schema.',
-      fix: 'Keep the original store and its images. Open a separate copy with the build that created it or restore a pre-upgrade snapshot.',
+      title: 'The database is from an experimental build',
+      detail: 'It cannot be upgraded from schema {stored}, and its tasks are unavailable.',
+      fix: 'Keep the database with its images and restore the snapshot from before the upgrade.',
     },
     'planning-write-identity-fallback': {
-      title: 'Planning changes — Unverified sessions',
+      title: 'Which session changed the tasks is unknown',
       detail:
-        'In the last {hours} hours, {count} changes could not be traced to a verified session: {clients}. The latest was at {at}.',
-      fix: 'Check the client connection and hook registration, then check the source of the next change.',
+        'Such changes in the last {hours} hours: {clients}, the latest at {at}. The conversation that made them does not show them.',
+      fix: 'Restart the session that changed the tasks. If the finding comes back, the technical details give the cause.',
     },
     'planning-write-other-clients': {
-      title: 'Planning changes — Other clients',
+      title: 'Task changes — Some from other programs',
       detail:
-        'In the last {hours} hours, changes without a session came from clients other than Claude Code and Codex, such as scripts: {clients}. The latest was at {at}.',
+        'In the last {hours} hours these changed tasks without a session: {clients}. The latest change was at {at}.',
     },
   },
   ru: {
     'transcript-archive': {
-      title: 'Архив транскриптов — Сохранено {archived}',
+      title: 'Архив сессий — Копий: {archived}',
       detail: 'Ждут копирования — {pending}.',
     },
     'transcript-archive-attention': {
-      title: 'Архив транскриптов — Проверьте копии',
+      title: 'Архив сессий требует проверки',
       detail:
-        'Ждут копирования — {pending}. Файлов без записи — {orphans}. Не найдено на диске — {lost}.',
+        'Не найдено на диске: {lost}. Без записи в базе: {orphans}. Ждут копирования: {pending}.',
       advice: {
         lost: 'Valkama не может восстановить пропавшие файлы. Проверьте исходные журналы сессий или отдельную резервную копию архива.',
         orphans:
@@ -79,49 +82,48 @@ export const doctorArchiveMessages = {
       },
     },
     'transcript-archive-unreadable': {
-      title: 'Архив транскриптов — Недоступен',
-      detail: 'Valkama не смогла прочитать сведения о сохранённых сессиях.',
-      fix: 'Проверьте, открывается ли хранилище в текущей версии Valkama, и повторите проверку.',
+      title: 'Архив сессий не проверен',
+      detail: 'Неизвестно, целы ли копии прошлых сессий.',
+      fix: 'Повторите проверку.',
     },
     'backups-none-yet': {
       title: 'Резервные копии — Ещё нет',
       detail: 'Valkama сделает первый снимок перед обновлением схемы хранилища.',
     },
     'backups-history-unknown': {
-      title: 'Резервные копии — История неизвестна',
-      detail: 'Снимков нет. Установить, обновлялась ли раньше схема этого хранилища, не удалось.',
-      fix: 'Перед следующим обновлением проверьте, сохранилась ли прежняя копия хранилища.',
+      title: 'Неизвестно, должна ли быть резервная копия',
+      detail: 'Снимков рядом с базой нет, а обновлялась ли она раньше, установить не удалось.',
+      fix: 'Перед следующим обновлением Valkama сохраните копию базы сами.',
     },
     'backups-unreadable': {
-      title: 'Резервные копии — Снимок не подтверждён',
-      detail: 'Не удалось подтвердить пригодность снимка перед миграцией этого хранилища.',
-      fix: 'Проверьте доступ к папке. Сверьте хранилище, схему и изображения с независимой резервной копией.',
+      title: 'Резервная копия базы не подтверждена',
+      detail: 'Снимок не читается или не подходит к этой базе: при сбое он может не помочь.',
+      fix: 'Проверьте доступ к папке снимков и повторите проверку.',
     },
     'store-schema-migration': {
-      title: 'Хранилище — Нужна миграция',
-      detail: 'Для работы с этой сборкой нужно обновить схему {stored}.',
+      title: 'Базу нужно обновить',
+      detail: 'Эта сборка не работает со схемой {stored}: до обновления задачи недоступны.',
       fix: 'Остановите все сессии и выполните команду ниже.',
     },
     'store-schema-legacy': {
-      title: 'Хранилище — Нужна предыдущая версия',
-      detail: 'Эта сборка не поддерживает прямую миграцию со схемы {stored}.',
-      fix: 'Сохраните исходное хранилище и сначала откройте отдельную копию в Valkama 2.9.',
+      title: 'База слишком старая для этой сборки',
+      detail: 'Сразу со схемы {stored} обновить её нельзя, задачи недоступны.',
+      fix: 'Сохраните базу и откройте её копию в Valkama 2.9: та обновит схему.',
     },
     'store-schema-development': {
-      title: 'Хранилище — Экспериментальная схема {stored}',
-      detail: 'Эта сборка не поддерживает миграцию с экспериментальной схемы.',
-      fix: 'Сохраните исходное хранилище вместе с изображениями. Откройте отдельную копию в создавшей его сборке или восстановите снимок до обновления.',
+      title: 'База от экспериментальной сборки',
+      detail: 'Обновить её со схемы {stored} нельзя, задачи недоступны.',
+      fix: 'Сохраните базу вместе с изображениями и восстановите снимок, сделанный до обновления.',
     },
     'planning-write-identity-fallback': {
-      title: 'Записи в планировании — Сессия не подтверждена',
+      title: 'Неизвестно, из какой сессии меняли задачи',
       detail:
-        'За последние {hours} ч. не удалось подтвердить сессию автора для {count} записей: {clients}. Последняя запись — {at}.',
-      fix: 'Проверьте подключение клиента и регистрацию хуков. После следующего изменения проверьте его источник.',
+        'За {hours} ч. таких изменений: {clients}, последнее {at}. Они не видны в беседе, где их сделали.',
+      fix: 'Перезапустите сессию, которая меняла задачи. Если замечание вернётся, причина — в технических деталях.',
     },
     'planning-write-other-clients': {
-      title: 'Записи в планировании — Другие клиенты',
-      detail:
-        'За последние {hours} ч. без сессии писали не Claude Code и не Codex, а другие клиенты, например скрипты: {clients}. Последняя запись — {at}.',
+      title: 'Изменения задач — Есть от других программ',
+      detail: 'За {hours} ч. задачи меняли без сессии: {clients}. Последнее изменение {at}.',
     },
   },
 }

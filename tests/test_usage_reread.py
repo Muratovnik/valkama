@@ -1246,7 +1246,7 @@ class OrganizationShareTests(RereadCase):
         self.reader.execute("UPDATE usage_segments SET organization = NULL")
         check = self.check()
         self.assertEqual(
-            ("warn", "usage-organization-none"), (check["status"], check["presentation"]["code"])
+            ("off", "usage-organization-none"), (check["status"], check["presentation"]["code"])
         )
 
 

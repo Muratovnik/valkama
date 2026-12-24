@@ -27,6 +27,10 @@ READINESS = ROOT / "server" / "alerts" / "readiness.py"
 EMITTERS = {"_check", "_fact"}
 I18N = ROOT / "web" / "src" / "shared" / "i18n"
 LOCALES = ("en", "ru")
+#: The statuses the page puts under what needs attention.
+FINDINGS = ("fail", "warn", "unknown")
+#: The one finding whose advice is put together from its parts, by what the report found.
+ADVISED_IN_PARTS = "transcript-archive-attention"
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
 CHARACTER_ESCAPE = re.compile(r"u\{[0-9a-f]+\}|u[0-9a-f]{4}|x[0-9a-f]{2}", re.IGNORECASE)
 SPREADS = "..."
@@ -42,6 +46,8 @@ class Emissions:
 
     #: Each code, with the parameter keys of every call that can emit it.
     keys: dict[str, list[set[str]]] = field(default_factory=dict)
+    #: The codes a call sends as a finding: something is wrong, or could not be read.
+    findings: set[str] = field(default_factory=set)
     #: Calls this reader could not resolve, as source text.
     unresolved: list[str] = field(default_factory=list)
 
@@ -175,6 +181,10 @@ def emissions() -> Emissions:
             except (UnresolvedError, KeyError) as failure:
                 found.unresolved.append(f"{function.name}: {failure}")
                 continue
+            if call.func.id == "_check" and len(codes) == 1:
+                status = call.args[2]
+                if isinstance(status, ast.Constant) and status.value in FINDINGS:
+                    found.findings |= codes
             for code in codes:
                 found.keys.setdefault(code, []).append(keys)
     return found
@@ -397,6 +407,16 @@ class DoctorMessageTests(unittest.TestCase):
                     assert isinstance(words, dict)
                     self.assertTrue(words.get("title"), f"{code} has no title in {locale}")
                     self.assertTrue(words.get("detail"), f"{code} has no detail in {locale}")
+
+    def test_every_finding_says_what_to_do_in_both_languages(self) -> None:
+        self.assertGreater(len(self.emitted.findings), 30)
+        for locale, entries in self.catalogs.items():
+            missing = [
+                code
+                for code in sorted(self.emitted.findings)
+                if not entries[code].get("advice" if code == ADVISED_IN_PARTS else "fix")
+            ]
+            self.assertEqual([], missing, locale)
 
     def test_every_placeholder_has_a_value_at_every_call_that_emits_the_code(self) -> None:
         for locale, entries in self.catalogs.items():

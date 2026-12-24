@@ -1033,7 +1033,11 @@ class DoctorHookTests(unittest.TestCase):
     def test_an_empty_spool_and_a_silent_store_say_so(self) -> None:
         conn = store.connect()
         conn.close()
-        checks = self.by_id()
+        # A client this user has: one nobody has owes no event.
+        client = os.path.join(self._dir.name, "claude")
+        os.mkdir(client)
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": client}):
+            checks = self.by_id()
         self.assertEqual("ok", checks["hook-spool"]["status"])
         self.assertNotIn("hook-spool-rejected", checks)
         self.assertEqual("unknown", checks["hook-last-event"]["status"])
@@ -1386,7 +1390,7 @@ class DoctorStatusLineTests(unittest.TestCase):
                     self.write_settings(None if setting == "absent" else setting)
                 found = self.check()
                 self.assertEqual(
-                    ("warn", "quota-statusline-off"),
+                    ("off", "quota-statusline-off"),
                     (found["status"], found["presentation"]["code"]),
                 )
                 self.assertTrue(found["detail"].startswith("off:"))
@@ -1568,7 +1572,7 @@ class DoctorModTests(unittest.TestCase):
                     path.unlink(missing_ok=True)
                 if state is not None:
                     self.write(**state)
-                found = self.assert_state("warn", "quota-mod-off")
+                found = self.assert_state("off", "quota-mod-off")
                 self.assertTrue(found["detail"].startswith("off:"), found["detail"])
                 self.assertIn("project", found["detail"])
         self.write(enabled={self.KEY: False}, installed=[self.KEY])
@@ -1847,10 +1851,10 @@ class DoctorNotSetUpTests(unittest.TestCase):
 
 
 class OwnerLikeReportTests(unittest.TestCase):
-    """The installation the rework was for: everything works, three optional things are off.
+    """The installation the rework was for: everything works, a few optional things are off.
 
-    The configured checks pass; the two client journals and a project's docs/ folder
-    are not set up. That is a green installation, and the terminal agrees.
+    The configured checks pass; the two client journals, the desktop app, the quota poll
+    and a project's docs/ folder are not set up. That is a green installation, and the terminal agrees.
 
     Every input the doctor reads from this machine goes through a seam here: the
     home and store are throwaway, and the login listener, the notification files,
@@ -1918,12 +1922,12 @@ class OwnerLikeReportTests(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def test_the_owners_installation_is_green_with_four_checks_off(self) -> None:
+    def test_the_owners_installation_is_green_with_five_checks_off(self) -> None:
         report = doctor.diagnose(probe=False)
         every = checks_of(report)
         self.assertEqual("ok", report["status"])
         self.assertEqual(
-            {"ok": len(every) - 4, "off": 4, "warn": 0, "fail": 0, "unknown": 0},
+            {"ok": len(every) - 5, "off": 5, "warn": 0, "fail": 0, "unknown": 0},
             report["summary"],
         )
         self.assertEqual(len(every), sum(report["summary"].values()))
@@ -1931,6 +1935,7 @@ class OwnerLikeReportTests(unittest.TestCase):
             {
                 "adapter-claude-journal-telemetry": "adapter-unconfigured",
                 "adapter-codex-rollout-telemetry": "adapter-unconfigured",
+                "desktop-app": "desktop-app-absent",
                 "knowledge-roots": "knowledge-roots-missing",
                 "quota-poll": "quota-poll-off",
             },
@@ -1970,7 +1975,7 @@ class OwnerLikeReportTests(unittest.TestCase):
         with contextlib.redirect_stdout(output):
             cli.main(["doctor", "--no-probe", "--json"])
         report = json.loads(output.getvalue())
-        self.assertEqual(4, report["summary"]["off"])
+        self.assertEqual(5, report["summary"]["off"])
         self.assertEqual(2, len(report["facts"]))
 
 

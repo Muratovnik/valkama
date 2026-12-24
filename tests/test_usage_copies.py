@@ -303,6 +303,8 @@ class ReadAgainTests(ForkedCopyCase):
                 self.assertEqual(set(), self.left(session, agent))
         (check,) = [check for check in doctor._store_checks() if check["id"] == "usage-copies"]
         self.assertEqual({"requests": 1, "runs": 1}, check["presentation"]["parameters"])
+        # Counted once either way, so it is said and asks for nothing.
+        self.assertEqual(("ok", ""), (check["status"], check["fix"]))
 
     def test_the_copy_keeps_the_request_while_the_reader_cannot_open_the_original(self) -> None:
         # A rebuild of the original would be refused for its status, so it could not take

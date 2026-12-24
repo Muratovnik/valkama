@@ -584,7 +584,7 @@ def _execution_event_checks(path: str) -> list[dict]:
         ]
     checks = _write_identity_checks(fallbacks)
     observed_clients = {row[0] for row in latest}
-    for client in ("claude", "codex"):
+    for client, title in skills.CLIENT_TITLES.items():
         evidence = input_diagnostics.recent(path, client, EVENT_WINDOW_DAYS)
         if evidence is not None:
             event, reason, at = evidence
@@ -596,10 +596,12 @@ def _execution_event_checks(path: str) -> list[dict]:
                     f"{client} rejected {event} at {at}: {reason}. No session was inferred.",
                     "Compare the handler and the event shape in docs/hook-contract.md.",
                     presentation_code=f"hook-input-{reason}",
-                    parameters={"client": client, "event": event, "at": at},
+                    parameters={"client": title, "event": event, "at": at},
                 )
             )
-        if client not in observed_clients:
+        # A client this user does not have sends nothing and owes nothing, and with no
+        # event from any client the one line below says so for all of them.
+        if latest and client not in observed_clients and skills.client_home(client).is_dir():
             checks.append(
                 _check(
                     f"hook-unobserved-{client}",
@@ -608,7 +610,7 @@ def _execution_event_checks(path: str) -> list[dict]:
                     "No accepted lifecycle event from this client is recorded.",
                     "Check hook registration and permissions in the client. A quiet store cannot establish whether work is running.",
                     presentation_code="hook-input-unobserved",
-                    parameters={"client": client},
+                    parameters={"client": title},
                 )
             )
     if latest:
@@ -632,7 +634,7 @@ def _execution_event_checks(path: str) -> list[dict]:
                 },
             )
         )
-    else:
+    elif any(skills.client_home(client).is_dir() for client in skills.CLIENT_TITLES):
         checks.append(
             _check(
                 "hook-last-event",
@@ -656,7 +658,9 @@ def _shape_checks(path: str) -> list[dict]:
     form this build does not know, by client and version; nothing when all was known.
 
     A field the reader needs and did not find is a warning: what it held is not counted.
-    A kind of record or a field a client added may mean nothing, and nobody here can tell.
+    A kind of record or a field a client added is named and asks for nothing: clients add
+    them with most updates, every field the reader needs is still there, and the reader of
+    the page could only wait for a build that knows the new one.
     """
 
     since = utc.milliseconds((utc.now() - timedelta(days=EVENT_WINDOW_DAYS)).replace(microsecond=0))
@@ -716,10 +720,12 @@ def _record_shape(client: str, lost: bool, names: list[str], versions: set[str])
     return _check(
         f"record-shape-{client}-{'missing' if lost else 'new'}",
         f"{title} journal format",
-        "warn" if lost else "unknown",
+        "warn" if lost else "ok",
         f"the journal of {title} {version} {sort}: {_shown(names)}",
         "Update Valkama. If it is current, report the names above with the client version;"
-        " no transcript text is needed. Usage of these records may be missing.",
+        " no transcript text is needed. Usage of these records may be missing."
+        if lost
+        else "",
         presentation_code="record-shape-missing" if lost else "record-shape-new",
         parameters={"client": title, "version": version, "names": _shown(names)},
     )
@@ -731,11 +737,13 @@ def _hook_shape(client: str, lost: bool, names: list[str], version: str) -> dict
     return _check(
         f"hook-shape-{client}-{'missing' if lost else 'new'}",
         f"{title} hook input",
-        "warn" if lost else "unknown",
+        "warn" if lost else "ok",
         f"hook inputs of {title} {sort}: {_shown(names)}; its newest journal names version"
         f" {version or '—'}",
         "Compare the fields with docs/hook-contract.md and update Valkama. If it is current,"
-        " report the names above with the client version.",
+        " report the names above with the client version."
+        if lost
+        else "",
         presentation_code="hook-shape-missing" if lost else "hook-shape-new",
         parameters={"client": title, "version": version or "—", "names": _shown(names)},
     )
@@ -1085,13 +1093,9 @@ def _usage_copies_check(path: str) -> dict:
     return _check(
         "usage-copies",
         "Requests in more than one run",
-        "warn",
+        "ok",
         f"{requests} request(s) were met in more than one usage run: {runs} run(s) left them"
         " to the run that counts each, so each is counted once",
-        "Two transcripts holding one request means a client copied records between them."
-        " Each run_id in usage_yields is an id in usage_runs, whose path is a transcript"
-        " holding one; usage_requests.run_id leads the same way to the run that counts it."
-        " Find what wrote the copies. The totals are right either way.",
         presentation_code="usage-copies-found",
         parameters={"requests": int(requests), "runs": int(runs)},
     )
@@ -1147,7 +1151,7 @@ def _usage_organization_check(path: str) -> dict:
         return _check(
             "usage-organization",
             "Usage by organization",
-            "warn",
+            "off",
             detail,
             "Claude Code names the organization before its requests and Codex in a rollout's"
             " first record; a transcript older than that names none, and its rows stay"
@@ -1645,7 +1649,7 @@ def _status_line_source_check(others: Sequence[str]) -> dict:
         return _check(
             "quota-statusline",
             title,
-            "off" if others else "warn",
+            "off",
             "off: Claude Code's status line does not run `valkama statusline`, so no"
             f" quota is read from it.{_fed_by(others)}{scope}",
             "Make `valkama statusline` the status line command; a status line command"
@@ -1786,7 +1790,7 @@ def _mod_source_check(others: Sequence[str]) -> dict:
         return _check(
             "quota-mod",
             title,
-            "off" if others else "warn",
+            "off",
             f"off: Valkama's Claude Code mod `{MOD_NAME}` is {how}, so no quota is read"
             f" from it.{_fed_by(others)}{scope}",
             "Install and enable it as docs/guides/client-hooks.md says; the mod reads"
@@ -2101,7 +2105,7 @@ def _desktop_app_check() -> list[dict]:
             _check(
                 "desktop-app",
                 title,
-                "ok",
+                "off",
                 "not installed",
                 presentation_code="desktop-app-absent",
             )
@@ -2385,9 +2389,10 @@ _QUOTA_POLL_STATES: dict[str, tuple[str, str, str, str]] = {
     quota_poll.OK: ("quota-poll-ok", "ok", "working", ""),
     quota_poll.RATE_LIMITED: (
         "quota-poll-rate-limited",
-        "warn",
-        "paused after HTTP 429 from the usage endpoint",
-        "Nothing to do: it asks again by itself, waiting longer after each refusal.",
+        "ok",
+        "paused after HTTP 429 from the usage endpoint; it asks again by itself, waiting"
+        " longer after each refusal",
+        "",
     ),
     quota_poll.REFUSED: (
         "quota-poll-refused",
