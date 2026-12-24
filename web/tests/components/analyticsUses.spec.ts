@@ -156,16 +156,16 @@ describe('an opening of the Analytics page', () => {
   })
 })
 
-describe('a task’s side panel', () => {
-  const at = (detail: AnalyticsDetail | null) => ({
-    routeState: writeAddress({ ...DEFAULT_VIEW, detail }),
-  })
-  const task = (value: string | null): AnalyticsDetail => ({
-    kind: 'value',
-    by: 'work_item',
-    value,
-  })
+/** The page's props that stand its side panel on `detail`. */
+function at(detail: AnalyticsDetail | null) {
+  return { routeState: writeAddress({ ...DEFAULT_VIEW, detail }) }
+}
 
+function task(value: string | null): AnalyticsDetail {
+  return { kind: 'value', by: 'work_item', value }
+}
+
+describe('a task’s side panel', () => {
   it('is counted each time it opens on a task, once however long it stays', async () => {
     const reports = serve()
     const panels = () =>

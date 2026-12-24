@@ -40,6 +40,7 @@ async function pageOpenings(request: APIRequestContext) {
 }
 
 test('the Analytics page counts an opening by a person, not by a driven browser', async ({
+  context,
   page,
   request,
 }) => {
@@ -47,14 +48,15 @@ test('the Analytics page counts an opening by a person, not by a driven browser'
   valkama('projects', 'upgrade')
   const before = await pageOpenings(request)
 
-  // The driven browser first: the count waited for below is one above, so a report of this
-  // opening, sent before that one, would show as two.
+  // The driven browser first, and its tab stays open: the count waited for below is one above,
+  // so a report of its opening, sent before the person's, would show as two.
   await page.goto('/modules/analytics/global')
   await expect(page.locator('.analytics-page')).toBeVisible()
   expect(await page.evaluate(() => navigator.webdriver)).toBe(true)
-  await page.waitForLoadState('networkidle')
-  await asPersonsBrowser(page)
-  await page.reload()
-  await expect(page.locator('.analytics-page')).toBeVisible()
+
+  const person = await context.newPage()
+  await asPersonsBrowser(person)
+  await person.goto('/modules/analytics/global')
+  await expect(person.locator('.analytics-page')).toBeVisible()
   await expect.poll(() => pageOpenings(request), { timeout: 10_000 }).toBe(before + 1)
 })
