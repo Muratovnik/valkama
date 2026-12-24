@@ -22,7 +22,15 @@ from typing import cast
 from unittest import mock
 
 from server import git_worktrees, processes, store_lock
-from tests import heavy_gate, isolated, legacy_lock, ready_tree, run_record, run_record_wait
+from tests import (
+    heavy_gate,
+    isolated,
+    legacy_lock,
+    ready_tree,
+    run_record,
+    run_record_wait,
+    unit_environment,
+)
 from windows import release
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -228,19 +236,15 @@ class CheckTests(TreeCase):
         self.assertTrue(run_record.unrecordable(run_record.tree_state(copy)))
         self.assertEqual(0, self.checked(record, self.repo)[0])
 
-    def test_a_record_of_another_worktree_of_the_repository_is_refused(self) -> None:
+    def test_a_step_that_may_read_its_worktree_counts_in_no_other(self) -> None:
         # Both trees are at the same commit and clean: only which tree it is differs.
+        # What reads the commit alone counts in both, as `tests/test_commit_steps.py` says.
         record = self.record_of(self.other)
 
         code, said = self.checked(record, self.repo)
 
         self.assertEqual(run_record.REFUSED, code)
-        self.assertIn(
-            f"it was made in {git_worktrees.canonical(self.other)},"
-            f" not in {git_worktrees.canonical(self.repo)}",
-            said,
-        )
-        self.assertNotIn("commit", said)
+        self.assertIn("reads every file or commit", said)
         # The present control: that record is accepted where it was made.
         self.assertEqual(0, self.checked(record, self.other)[0])
 
@@ -431,6 +435,7 @@ class RequireTests(TreeCase):
         self,
     ) -> None:
         record = self.record_with({"typos": 0})
+        (self.other / "server" / "app.py").write_text("print('tried')\n", encoding="utf-8")
 
         code, said = self.checked(record, self.other, "typos")
 
@@ -1470,6 +1475,8 @@ class GatesRecordTests(unittest.TestCase):
             self.assertLessEqual(prior, start)
             self.assertLessEqual(start, end)
             prior = end
+            home = unit_environment.environment_home(sys.executable)
+            self.assertEqual(home, step.pop("environment_home", None))
         self.assertEqual(
             [
                 {

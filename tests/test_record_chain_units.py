@@ -6,6 +6,7 @@ import contextlib
 import io
 import json
 import os
+import shutil
 import sys
 import unittest
 import venv
@@ -673,7 +674,7 @@ class LinkedEnvironmentTests(ChainCase):
         earlier, current = self.other / ".venv", self.repo / ".venv"
         for link in (earlier, current):
             worktree.link_directory(link, shared)
-            self.addCleanup(worktree.unlink_directory, link)
+        self.addCleanup(worktree.unlink_directory, current)
         old = self.run_app(self.other, "unittest", gated=True)
         flags = ("-X", "utf8", "-B")
         flagged = self.run_app(self.other, "with-options", options=flags)
@@ -716,10 +717,27 @@ class LinkedEnvironmentTests(ChainCase):
         restored = self.run_app(self.repo, "restored")
         code, said = self.judged(restored, old)
         self.assertEqual(run_record.PASSED, code, said)
+
+        def carried(name: str) -> None:
+            with self.subTest(name):
+                code, said = self.judged(restored, kept)
+                self.assertEqual(run_record.PASSED, code, said)
+
+        # Each run kept what it ran in, so where the old one's link leads now says nothing of it.
+        kept = self.repo / "tmp" / "kept"
+        shutil.copytree(old.parent, kept)
         point(earlier, private)
-        refused(restored)
+        carried("the link leads elsewhere")
         point(earlier, shared)
-        refused(restored)
+        carried("the link was made anew")
+        refused(self.run_app(self.repo, "legacy-again"), legacy)
+        worktree.unlink_directory(earlier)
+        self.git("worktree", "remove", "--force", str(self.other))
+        carried("the worktree is gone")
+        # With the environment itself changed since, neither run says what it holds now.
+        config = shared / "pyvenv.cfg"
+        config.write_bytes(config.read_bytes() + b"\n")
+        refused(restored, kept)
 
     def test_the_environment_of_a_program_is_where_its_link_leads(self) -> None:
         shared, link = self.root / "shared" / ".venv", self.repo / ".venv"

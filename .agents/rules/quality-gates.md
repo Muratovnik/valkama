@@ -336,11 +336,14 @@ with `PermissionError`.
 
 Given several records, `check` takes them as a chain, which
 `tests/record_chain.py` states in full. One record is made at the tree as it is
-now; the others at commits HEAD descends from, in any worktree of the
+now or in another clean worktree at its commit; the others at commits HEAD descends from, in any worktree of the
 repository, since what a step ran on is its commit and the uncommitted paths
 its record names. A step of an earlier record counts only when no path that
 differs between its state and the tree touches what it reads: `typos`, the
-subjects and the release audit count only from the newest; a unittest run reads,
+subjects and the release audit count only from the very commit judged, made in this
+tree or in another clean worktree of the repository, removed since or not
+(`tests/commit_steps.py`; the audit only of the whole history and only under the same
+policy of the owner); a unittest run reads,
 module by module, what `tests/affected.py` reaches, so a whole suite is carried
 by a rerun of the modules a change reaches. A test that reads a file of `desktop/`,
 `windows/` or `.github/`, or `pyproject.toml`, or starts this checkout's `valkama.py`,

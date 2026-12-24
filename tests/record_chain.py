@@ -8,7 +8,8 @@ true as they were, since it changed nothing they read, and running them again is
 a cost with no evidence in it. A chain is several records: at least one made in
 the tree as it is now, as `check` accepts a single record, and earlier ones made
 at commits the tree's HEAD descends from, in this worktree or in another of the
-repository. What a step ran on is fixed by the commit and the content of the
+repository. Clean at the very commit judged, a record of another worktree is as good
+as one of this tree but for the steps below that may read more than the commit. What a step ran on is fixed by the commit and the content of the
 uncommitted paths its record names, not by which checkout held them, so a branch's records still
 speak for its steps after a merge whose other side changed none of their inputs.
 
@@ -19,7 +20,9 @@ otherwise, naming the step and the path. What a step reads, conservatively:
 
 - `typos`, `tests/commit_subjects.py` and the release audit read every file or
   every commit, and so does a step not placed below: they count only from a
-  record made in the tree as it is now;
+  record made in the tree as it is now. The first two, and an audit of the whole
+  history under the same policy of the owner, count as well from another clean
+  working copy of the same commit, removed since or not (`tests/commit_steps.py`);
 - a unittest run (`-m unittest`, `tests/parallel.py`, `tests/affected.py`,
   `coverage run`) reads, test module by test module, what `tests/affected.py`
   reaches; a module a change reaches counts again from a run of it that the
@@ -105,7 +108,8 @@ specs `run` kept: the part of the suite it ran. A unittest run is the one step w
 program counts too: runs on two interpreters are two pieces of evidence, so a
 run of the suite on one Python neither sets aside nor carries the touched tests
 of a run on another. Different launcher paths through linked .venv directories
-count together only with matching evidence from both runs and unchanged targets.
+count together only with matching evidence from both runs and an unchanged target,
+wherever the path itself leads by now.
 An earlier record made on uncommitted changes counts with the paths
 it names with their content: a path differs since when its content now is not
 the one the run read. One that names none, as a record made before this check
@@ -138,7 +142,15 @@ from datetime import datetime
 from pathlib import Path, PurePosixPath
 
 from server import git_worktrees
-from tests import affected, browser_cases, failed_step, run_record, unit_environment, web_mentions
+from tests import (
+    affected,
+    browser_cases,
+    commit_steps,
+    failed_step,
+    run_record,
+    unit_environment,
+    web_mentions,
+)
 from tests.failed_step import failed_modules, module_of
 from tests.step_command import (
     INTERPRETER_VALUED,
@@ -1234,6 +1246,8 @@ class Link:
     path: Path
     record: dict
     newest: bool
+    #: Made in another clean working copy of the commit judged, there still or removed since.
+    copy: bool = False
     changed: list[str] = field(default_factory=list)
     unknown_inputs: str | None = None
     gate_kinds: frozenset[str] = frozenset()
@@ -1247,6 +1261,12 @@ class Link:
     @property
     def head(self) -> str:
         return str(self.tree.get("head", ""))
+
+    @property
+    def current(self) -> bool:
+        """Whether it was made at the state judged, in whichever working copy."""
+
+        return self.newest or self.copy
 
     def logs(self) -> Path:
         return self.path.parent / "logs"
@@ -1308,7 +1328,8 @@ def _links(
                 refusals.append(f"{path}: invalid handoff evidence or tree changed during run")
                 continue
         found = run_record.differences(record["tree"], current)
-        links.append(Link(path, record, newest=not found))
+        copy = bool(found) and run_record.same_commit(record["tree"], current)
+        links.append(Link(path, record, newest=not found, copy=copy))
     return links, refusals, current
 
 
@@ -1470,7 +1491,7 @@ def _order(links: list[Link]) -> list[Link]:
     """
 
     by_finish = sorted(links, key=lambda link: str(link.record.get("finished", "")), reverse=True)
-    return sorted(by_finish, key=lambda link: not link.newest)
+    return sorted(by_finish, key=lambda link: (not link.newest, not link.copy))
 
 
 @dataclass(frozen=True)
@@ -1498,7 +1519,7 @@ def check(
             f"refused: {current['worktree']} is not a Git working tree",
             None,
         )
-    if not any(link.newest for link in links):
+    if not any(link.current for link in links):
         why = "; ".join(
             f"{link.path}: " + "; ".join(run_record.differences(link.tree, current))
             for link in links
@@ -1628,7 +1649,7 @@ class _Handoff:
                 in {"tests/affected.py", "tests/parallel.py"}
             )
         ):
-            if args[0].endswith("affected.py") and link.newest:
+            if args[0].endswith("affected.py") and link.current:
                 self.commands.discard("python tests/affected.py (empty selection)")
             self.modules = {name for name in self.modules if not ran.covers(name)}
 
@@ -1760,6 +1781,9 @@ def _judge(
                 browsed.append(run)
                 continue
             touched = _touched(link, placement, unknown, web_names, reached)
+            if link.copy and placement.kind == NEWEST and not placement.filtered:
+                if commit_steps.by_commit(entry, worktree, top):
+                    touched = None
             if touched is not None and placement.kind == WEB and unknown is None:
                 web_changes[id(entry)] = [
                     path for path in link.changed if reads(WEB, path, web_names, placement.scope)
@@ -1919,7 +1943,7 @@ def _judge(
         for entry, ran in mine:
             if entry["exit"] == 0:
                 same = [other for other in covered if ran.same_program(other)]
-                empty_selection = expected is not None and link.newest and ran.units == frozenset()
+                empty_selection = expected is not None and link.current and ran.units == frozenset()
                 retry = any(
                     step["exit"] != 0
                     and ran.can_repair(other)
@@ -2809,6 +2833,8 @@ def _verdict(
         where = (
             "the tree as it is now"
             if link.newest
+            else "another clean copy of the same commit"
+            if link.copy
             else f"{changed} path{'' if changed == 1 else 's'} changed since,"
             " none an input of what counts"
         )

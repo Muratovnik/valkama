@@ -325,6 +325,13 @@ def _changes(top: Path) -> tuple[str | None, dict[str, str]]:
     return (digest.hexdigest() if differing else None), differing
 
 
+def _repository(root: Path) -> str:
+    """The Git directory all working copies of `root`'s repository share."""
+
+    found = _git_bytes(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
+    return git_worktrees.canonical(os.fsdecode(found.rstrip(b"\r\n")))
+
+
 def tree_state(root: Path) -> dict[str, object]:
     """Which working tree `root` is, its commit, and whether and how its files differ from it."""
 
@@ -337,6 +344,7 @@ def tree_state(root: Path) -> dict[str, object]:
     changes, paths = _changes(Path(found["repository"]))
     state: dict[str, object] = {
         "worktree": found["repository"],
+        "repository": _repository(root),
         "head": found["head"],
         "branch": found["branch"],
         "dirty": changes is not None,
@@ -496,6 +504,22 @@ def differences(recorded: Mapping[str, object], current: Mapping[str, object]) -
     return found
 
 
+def same_commit(recorded: Mapping[str, object], current: Mapping[str, object]) -> bool:
+    """Whether both are clean at one commit of one repository, in whichever working copy.
+
+    A record that does not name its repository is not known to be of this one.
+    """
+
+    return bool(
+        recorded.get("head")
+        and recorded.get("head") == current["head"]
+        and recorded.get("dirty") is False
+        and current["dirty"] is False
+        and recorded.get("repository")
+        and recorded["repository"] == current.get("repository")
+    )
+
+
 #: What `check` exits with: the record is of this tree and its run passed, it is of this
 #: tree and its run failed, or it is not a record of this tree as it is now. 2 is left to
 #: argparse, which exits with it on a command line it cannot read.
@@ -615,6 +639,14 @@ def check_records(
     if found := worktree.defects(tree):
         return REFUSED, "refused: " + "; ".join(found)
     single = len(paths) == 1 and handoff is None
+    if single:
+        path = paths[0] / NAME if paths[0].is_dir() else paths[0]
+        record, _why = read(path)
+        current = tree_state(tree)
+        # Of another copy of this commit, only the chain says which steps speak for it.
+        single = record is None or not (
+            differences(record["tree"], current) and same_commit(record["tree"], current)
+        )
     if single and specs_out is None:
         return check(paths[0], tree, required)
     # Imported here: the chain reads the import graph, which a single record never needs.
@@ -950,7 +982,6 @@ def run(
             " test module or check --handoff asks for"
         )
     started = now("microseconds")
-    home = unit_environment.environment_home(started_as)
     given = {**environment, RECORD_VARIABLE: str(out)}
     pending: list[dict[str, object]] = []
     evidence: dict[str, object] = {}
@@ -970,8 +1001,6 @@ def run(
         running.unlink()
     else:
         entry = step(words, argv, cwd, running, code)
-        if home is not None:
-            entry["environment_home"] = home
         entry.update(evidence, started=started, finished=now("microseconds"))
         if lists:
             entry["lists"] = dict(lists)
