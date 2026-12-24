@@ -65,7 +65,9 @@ describe('the parent conversation on Agents', () => {
     expect(view.get('.agent-group-head').text()).toContain('Main agent')
     const children = view.get('ul').findAll('li')
     expect(children).toHaveLength(1)
-    expect(children[0].text()).toContain('Subagent')
+    // No record of its launch is kept, so its id names it and the row says how it is known.
+    expect(children[0].get('.agent-name').text()).toBe('Subagentagent000')
+    expect(children[0].get('.agent-source').text()).toContain('No record of its start is kept')
     expect(children[0].getComponent(SessionLink).props('agent')).toBe(child.agent_id)
     const onlyChild = roster([child])
     expect(onlyChild.get('.agent-group-head').text()).toContain('Session')
@@ -79,7 +81,7 @@ describe('the parent conversation on Agents', () => {
     })
     const parent = view.get('li')
     expect(parent.text()).toContain('Main agent')
-    expect(parent.findAll('.tree-agent')).toHaveLength(1)
+    expect(parent.findAll('.tree-agent').map((run) => run.text())).toEqual(['Subagent agent000'])
     expect(
       view
         .findAllComponents(SessionLink)

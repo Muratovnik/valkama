@@ -48,6 +48,7 @@ from . import (
     states,
     store,
     subscriptions,
+    timing,
     transitions,
     triage,
     volumes,
@@ -175,8 +176,8 @@ def get_work_item(
     `comments_after` keeps only the comments after that id. `threads` keeps the
     threads with the newest activity and `thread` one thread whole.
     `sessions` adds the agent sessions whose confirmed calls wrote to it, and
-    `agents` the agents standing on it and an `executor` at the claim, each step
-    and each agent, which only the card asks for. `participants` adds, to a goal
+    `agents` the agents standing on it, an `executor` at the claim, each step
+    and each agent, and its `timing`, which only the card asks for. `participants` adds, to a goal
     or a stage, the sessions working on it (`planning.participants`), which costs a
     walk of the tree under it and so no write's answer carries. Without any of these
     the answer is the complete record a screen draws from. Every form carries
@@ -199,6 +200,7 @@ def get_work_item(
         record["sessions"] = read_model.sessions(conn, str(record["work_item_id"]))
     if agents:
         planning_agents.on_card(conn, record)
+        timing.put(conn, [record])
     if participants and row["kind"] == model.CONTAINER_KIND:
         record["participants"] = working.of_container(conn, row)
     return record
@@ -359,6 +361,39 @@ def list_work_items(
                 {"key": row["space_key"], "name": row["space_name"]} if outside else None
             )
     return found
+
+
+#: What choosing an item's parent shows of a goal or a stage and checks about it.
+_PARENT_FACTS = (
+    "work_item_id",
+    "reference",
+    "number",
+    "title",
+    "kind",
+    "parent_id",
+    "open",
+    "state",
+    "container_state",
+)
+
+
+@read_model.whole_store_read()
+def open_containers(conn: sqlite3.Connection, space_id: str) -> list[dict]:
+    """The space's open goals and stages, each by the facts a choice of a parent needs.
+
+    A choice that read them out of the space's whole list waited for every item it ever had.
+    """
+
+    rows = conn.execute(
+        "SELECT i.*, p.key AS space_key FROM work_items i"
+        " JOIN workflow_states s ON s.state_id = i.state_id"
+        " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
+        " WHERE i.planning_space_id = ? AND i.kind = ? AND s.is_terminal = 0"
+        " ORDER BY i.number",
+        (space_id, model.CONTAINER_KIND),
+    ).fetchall()
+    found = read_model.briefs(conn, rows, tree=item_tree.of_spaces(conn, [space_id]))
+    return [{fact: record[fact] for fact in _PARENT_FACTS} for record in found]
 
 
 #: An item that carries a label itself, as `work_items i`.

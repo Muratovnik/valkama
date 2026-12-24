@@ -168,13 +168,13 @@ it('brings the next page under the first, each answer once, with focus on what c
   expect(wrapper.text()).not.toContain('Show 1 more')
 })
 
-it('never calls a failed read an empty one, and reads again on Refresh', async () => {
+it('never calls a failed read an empty one, and reads again by a press beside it', async () => {
   vi.mocked(fetchDecidedRequests).mockRejectedValueOnce(new Error('down'))
   const wrapper = await openDecided()
   expect(wrapper.text()).toContain('Could not read your decisions.')
   expect(wrapper.text()).not.toContain('You have not answered')
   vi.mocked(fetchDecidedRequests).mockResolvedValue(page([]))
-  await wrapper.get('button[aria-label="Refresh"]').trigger('click')
+  await wrapper.get('.decided-status button').trigger('click')
   await flushPromises()
   expect(wrapper.text()).toContain('You have not answered any questions yet')
   await search(wrapper, 'dinosaur')

@@ -238,7 +238,7 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
     ><code
       v-else-if="node.code"
       class="rich-code"
-      :class="tight(index)"
+      :class="[tight(index), isPath(node) && !node.caption && 'rich-path']"
       ><RichInlines
         v-if="node.caption"
         :nodes="node.caption" /><ReferenceWords
@@ -275,14 +275,21 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
   box-decoration-break: clone;
 }
 
-/* A path in its own face, as large as code in the text. Cloning the inset at a line break can
-   push the first directory off a line it fits, so it has none, and it breaks at the same places
-   while it resolves. */
+/* A path in its own face, as large as code in the text. Its ground reaches past the letters and
+   takes no room: as a link it has none, and a path that turned out to open something moved the
+   words after it by the inset it lost. Nor does an inset, cloned at a line break, push the first
+   directory off a line it fits. */
 .rich-path {
   padding-inline: 0;
   font-family: var(--font-family-mono);
   font-size: var(--font-size-interface);
   line-height: var(--line-height-line);
+}
+
+.rich-code.rich-path {
+  box-shadow:
+    calc(-1 * var(--space-half)) 0 var(--color-surface-recess),
+    var(--space-half) 0 var(--color-surface-recess);
 }
 
 /* A path or an identifier breaks anywhere so that it never widens the text, unless what holds
@@ -352,11 +359,11 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
 
 /* A ground is inset from its words, and beside a comma or a bracket written against it
    that inset read as a space. On a side something touches, it narrows to a sliver. */
-.rich-code.tight-start {
+.rich-code.tight-start:not(.rich-path) {
   padding-inline-start: var(--space-half);
 }
 
-.rich-code.tight-end {
+.rich-code.tight-end:not(.rich-path) {
   padding-inline-end: var(--space-half);
 }
 </style>

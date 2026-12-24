@@ -124,14 +124,14 @@ function shownRows(found: VueWrapper) {
 const row = (found: VueWrapper, reference: string) => found.get(`tr[data-reference="${reference}"]`)
 
 describe('a goal’s contents', () => {
-  it('says how much of its work stands in each state, as the read counts it', () => {
+  it('says how much of its work stands in each state', () => {
     const found = mountContents()
     const counts = (line: string) =>
       found
         .get(`[data-counts="${line}"]`)
         .findAll('[data-count]')
         .map((count) => `${count.attributes('data-count')} ${count.text()}`)
-    expect(found.get('[data-counts="category"]').text()).toContain('By state')
+    expect(found.get('[data-counts="category"]').text()).toContain('Tasks')
     expect(counts('category')).toEqual(['active In progress2', 'completed Done2'])
     // The stages' own states stand apart, under their own words.
     expect(found.get('[data-counts="container"]').text()).toContain('Goals and stages')
@@ -169,6 +169,19 @@ describe('a goal’s contents', () => {
     expect(client('MAIN-4').exists()).toBe(true)
     expect(row(found, 'MAIN-3').text()).toContain('Done')
     expect(client('MAIN-3').exists()).toBe(false)
+  })
+
+  it('sets a finding in under its task, and keeps no room for an arrow while no row has one', () => {
+    const found = mountContents(contents([member(3, 1), member(4, 3), member(7, 1)]))
+    const indents = found
+      .findAll('tbody tr')
+      .map((line) => (line.element as HTMLElement).style.getPropertyValue('--tree-row-indent'))
+    expect(shownRows(found)).toEqual(['1 MAIN-3', '2 MAIN-4', '1 MAIN-7'])
+    expect(indents).toEqual(['0', '1', '0'])
+    expect(found.findAll('.tree-arrow')).toHaveLength(1)
+    found.unmount()
+    const folding = mountContents(contents([stage(2, 'in_progress'), member(4, 2), member(7, 1)]))
+    expect(folding.findAll('.tree-arrow')).toHaveLength(3)
   })
 
   it('opens a folded stage by its arrow, and keeps the choice for the space', async () => {

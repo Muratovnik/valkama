@@ -384,10 +384,10 @@ class _Scenario:
         question = answer["waits_for_owner"]["question"]
         return self.http(f"/api/modules/planning/request?{self.scope(id=question)}")
 
-    def option_actions(self) -> dict:
+    def option_actions(self) -> dict[str, dict]:
         """A question whose options carry Valkama writes, as the owner's answer left it: the
         line under each option, and the chosen one's results, one carried out and one that
-        no longer applied."""
+        no longer applied; and the card it was asked on, whose history says each of them."""
 
         asked = str(
             self.tool(
@@ -459,7 +459,14 @@ class _Scenario:
                 "answers": {"route": "drop"},
             },
         )
-        return self.http(f"/api/modules/planning/request?{self.scope(id=question['request_id'])}")
+        return {
+            "request-option-actions": self.http(
+                f"/api/modules/planning/request?{self.scope(id=question['request_id'])}"
+            ),
+            "card-option-actions": self.http(
+                f"/api/modules/planning/work-item?{self.scope(reference=asked)}"
+            ),
+        }
 
     def triage_group(self) -> dict:
         """The question about a group of findings an agent proposes as one goal, with the
@@ -1126,10 +1133,12 @@ class _Scenario:
                 )
 
             goal = item("Tree goal", kind="goal", acceptance="assignment")
-            stage = item("Tree stage", kind="stage", parent=goal)
+            # A label of a stage: the space's own, and none of its tasks'.
+            stage = item("Tree stage", kind="stage", parent=goal, labels=["nested"])
             nested = item("Tree nested stage", kind="stage", parent=stage)
             # The goal and both stages above it read this project from it.
-            item("Tree work in the nested stage", parent=nested, projects=[PROJECT])
+            held = item("Tree work in the nested stage", parent=nested, projects=[PROJECT])
+            service.transition_work_item(conn, held, "blocked", reason="The `licence` is unsigned.")
             # Left ready with its outcome written: the board reads its mark.
             left = item("Tree work under the stage", parent=stage)
             service.set_summary(conn, left, {"done": "Written.", "next": "Nothing."})
@@ -1151,12 +1160,17 @@ class _Scenario:
         model = self.http(f"/api/planning?{urlencode(self.space_ref)}")
         # A digest of the whole answer, ids and instants included, which change run to run.
         _settle(model)
+        space = self.http(f"/api/planning/space?{urlencode(self.space_ref)}")
+        _order_moves(space["workflow"])
+        parents = self.http(f"/api/planning/space/parents?{urlencode(self.space_ref)}")
         due = self.triage_due()
         found = self.http(f"/api/modules/planning/search?{urlencode({'q': 'Tree', 'limit': '50'})}")
         # Equal matches stand in the order of their ids, which change run to run.
         found["items"].sort(key=lambda hit: int(hit["item"]["reference"].split("-")[1]))
         return {
             "planning-read-model": model,
+            "planning-space": space,
+            "planning-space-parents": parents,
             "requests-triage-due": due,
             "planning-chain-tree": self.http(
                 f"/api/planning/work-item/chain?{urlencode({'id': goal, 'scope': 'tree'})}"
@@ -1227,6 +1241,13 @@ class _Scenario:
                 'UPDATE work_items SET labels = \'["ui", "nested"]\' WHERE work_item_id = ?',
                 (under_stage,),
             )
+            # The last to move under the goal and under its stage, whichever second the writes fell on.
+            later = datetime.now(UTC) + timedelta(minutes=1)
+            conn.execute(
+                "INSERT INTO work_item_comments(work_item_id, author, body, created_at)"
+                " VALUES (?, 'claude', 'The last to move.', ?)",
+                (under_stage, later.strftime("%Y-%m-%dT%H:%M:%SZ")),
+            )
             run = conn.execute(
                 "INSERT INTO usage_runs(session_id, agent_id, client, path, first_at, last_at,"
                 " read_at) VALUES ('sess-goal', '', 'claude', 'goal.jsonl', ?, ?, ?)",
@@ -1270,6 +1291,10 @@ class _Scenario:
             "volumes-space": self.http(f"/api/planning/volumes?{self.scope(**period)}"),
             "volumes-project": self.http(
                 f"/api/planning/volumes?{self.scope(project_id=PROJECT, **period)}"
+            ),
+            # Every space at once: each category says which of them its cards lie in.
+            "volumes-everywhere": self.http(
+                f"/api/planning/volumes?{urlencode({'scope_kind': 'global', **period})}"
             ),
             # The space's tasks with the label `ui`, of either of two kinds.
             "volumes-filtered": self.http(
@@ -1565,7 +1590,7 @@ class _Scenario:
                 self.http, self.space_ref["data_scope_id"], _settle
             ),
             # What the work above came to, as the home page lists it.
-            "activity-outcomes": self.http("/api/planning/activity?list=outcomes&limit=8"),
+            "outcomes": self.http("/api/planning/outcomes?utc_offset=180&rows=8"),
             "activity-course": self.http("/api/planning/activity?list=course&limit=30"),
             # After them all too: the cards it files take numbers no answer above holds.
             **self.written(),
@@ -1588,7 +1613,7 @@ class _Scenario:
             # Last, so no reference an answer above names moves.
             **self.watched(),
             # Last of all: the two cards it files take numbers no answer above holds.
-            "request-option-actions": self.option_actions(),
+            **self.option_actions(),
             # After even those, for the same reason: a goal that waits, and a task under it.
             **self.on_word(),
             # Reads alone, so they change none of the above and read the store all of it left.

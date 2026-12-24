@@ -2,8 +2,9 @@ import { computed } from 'vue'
 
 import { useStorage } from '@vueuse/core'
 
-import { ACTIVITY_KINDS } from '@/shared/api/activityApi.ts'
-import type { ActivityKind } from '@/shared/api/activityApi.ts'
+/** What the work came to by the day, what the agents answered, or how the work goes. */
+export const EVENT_LISTS = ['outcomes', 'replies', 'course'] as const
+type EventList = (typeof EVENT_LISTS)[number]
 
 /**
  * Which of the latest events the home page tells, kept on this device: the list and the key of
@@ -22,8 +23,8 @@ export function useEventsChoice(offers: (space: string) => boolean) {
       },
     },
   )
-  const kind = computed<ActivityKind>({
-    get: () => ACTIVITY_KINDS.find((one) => one === kept.value?.kind) ?? 'outcomes',
+  const kind = computed<EventList>({
+    get: () => EVENT_LISTS.find((one) => one === kept.value?.kind) ?? 'outcomes',
     set: (next) => (kept.value = { ...kept.value, kind: next }),
   })
   const space = computed<string | null>({

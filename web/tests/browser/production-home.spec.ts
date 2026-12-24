@@ -14,6 +14,7 @@ import type { ActivityEvent } from '@/shared/api/activityApi.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
+import { ended, outcomeRow } from '../support/outcomes.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { holdBack } from './heldWrite.ts'
@@ -41,16 +42,7 @@ const block = (page: Page, name: 'events' | 'recent' | 'spaces' | 'waiting', lan
     .getByRole('region', { name: messages[lang].home[name], exact: true })
 const card = (page: Page, key: string) => page.locator(`[data-space="${key}"]`)
 
-const DONE: ActivityEvent = {
-  event_id: 41,
-  reference: workItem.reference,
-  title: workItem.title,
-  goal_or_stage: false,
-  action: 'transitioned',
-  state_category: 'completed',
-  author: 'operator',
-  at: now,
-}
+const DONE = outcomeRow(workItem.reference, { title: workItem.title, at: now })
 
 /** One question waiting, one event, and the backend's spaces with an empty second one. */
 async function serve(page: Page) {
@@ -62,7 +54,7 @@ async function serve(page: Page) {
 const READS = {
   waiting: '**/api/modules/planning/requests?*',
   spaces: '**/api/platform/planning?*',
-  events: '**/api/planning/activity?*',
+  events: '**/api/planning/outcomes?*',
 } as const
 const BLOCKS = ['waiting', 'spaces', 'events'] as const
 
@@ -188,11 +180,12 @@ for (const waiting of BLOCKS)
     })
     await page.goto(HOME)
     const own = block(page, waiting)
-    await expect(own).toHaveAttribute('aria-busy', 'true')
+    const busy = '[aria-busy="true"]'
+    await expect(own.locator(busy)).toHaveCount(1)
     await expect(own.locator('[data-part="wait-mark"]').first()).toBeVisible()
     for (const other of BLOCKS.filter((name) => name !== waiting)) {
       await expectRead(page, other)
-      await expect(block(page, other)).not.toHaveAttribute('aria-busy', 'true')
+      await expect(block(page, other).locator(busy)).toHaveCount(0)
     }
     release()
     await expectRead(page, waiting)
@@ -201,14 +194,20 @@ for (const waiting of BLOCKS)
 
 const SECOND = 'Second example whose name runs on past the one line of a phone'
 const ANOTHER = { ...spaceRef, space_key: 'NEXT' }
-const event = (n: number, key: string, more: Partial<ActivityEvent> = {}): ActivityEvent => ({
-  ...DONE,
-  event_id: 200 - n,
-  reference: `${key}-${n}`,
+/** What a row of either list says of the work numbered `n`, and when. */
+const work = (n: number, daysAgo = 0) => ({
   title: `Read the settings of environment ${n} once`,
-  at: new Date(Date.parse(now) - n * 420_000).toISOString(),
-  ...more,
+  goal_or_stage: false,
+  at: new Date(Date.parse(now) - (daysAgo * 1440 + n * 7) * 60_000).toISOString(),
 })
+const keyOf = (n: number) => `${n % 3 ? 'MAIN' : 'NEXT'}-${n}`
+/** Three days of six goals and tasks each: a day more than the block opens on, a row more a day. */
+const ENDED = Array.from({ length: 18 }, (_, at) =>
+  outcomeRow(keyOf(at + 1), {
+    ...work(at + 1, Math.floor(at / 6)),
+    ...(at % 2 ? {} : { came_to: null, goal_or_stage: true, under: ended({ completed: 3 + at }) }),
+  }),
+)
 const COURSE = Array.from({ length: 24 }, (_, at) => {
   const n = at + 1
   const [action, state_category] = (
@@ -220,7 +219,14 @@ const COURSE = Array.from({ length: 24 }, (_, at) => {
       ['summarized', null],
     ] as const
   )[at % 5]
-  return event(n, n % 3 ? 'MAIN' : 'NEXT', { action, state_category })
+  return {
+    ...work(n),
+    event_id: 200 - n,
+    reference: keyOf(n),
+    action,
+    state_category,
+    author: 'operator',
+  } satisfies ActivityEvent
 })
 
 for (const [lang, width] of [
@@ -229,25 +235,33 @@ for (const [lang, width] of [
   ['ru', 390],
 ] as const)
   test.describe(`the latest events in ${lang} at ${width}px`, () => {
-    test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
+    test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US', timezoneId: 'UTC' })
 
     test('narrow to a space, tell how the work goes and keep both after a reload', async ({
       page,
     }, info) => {
       const words = messages[lang].home
       await page.setViewportSize({ width, height: 900 })
+      await page.clock.setFixedTime(now)
       await installBackend(page, {
         contextSpaces: [
           { ...shellSpaceFor(spaceRef), name: 'Example' },
           { ...shellSpaceFor(ANOTHER), name: SECOND },
         ],
         course: COURSE,
-        outcomes: COURSE.filter(({ state_category }) => state_category === 'completed'),
+        outcomes: ENDED,
       })
       await page.goto(HOME)
       const own = block(page, 'events', lang)
       const rows = own.getByRole('listitem')
-      await expect(rows).toHaveCount(5)
+      const days = own.locator('[data-part="day"]').getByRole('heading')
+      await expect(days).toHaveText([words.today, words.yesterday])
+      await expect(rows).toHaveCount(10)
+      await own.locator('[data-part="whole-day"]').first().click()
+      await expect(rows).toHaveCount(11)
+      await own.locator('[data-part="more-events"]').click()
+      await expect(days).toHaveCount(3)
+      await expect(rows).toHaveCount(16)
       await own.scrollIntoViewIfNeeded()
       await page.screenshot(shot(info, `events-outcomes-${lang}-${width}.png`))
       await own.getByRole('radio', { name: words.eventsKind.course }).click()

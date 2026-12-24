@@ -1,0 +1,49 @@
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
+
+import { useBackgroundRefresh } from '@/shared/lib/useBackgroundRefresh.ts'
+
+/** What stands in a block's place: what it holds, or why it holds nothing yet. */
+export type BlockState = 'empty' | 'failed' | 'loading' | 'ready'
+
+/**
+ * One read behind a list of the home page: made at once, again in the background, and on a press.
+ * A background read that fails changes nothing, since what is on show is still what happened;
+ * one a press asked for says so (`failed`). `restart` drops what is on show for another choice.
+ */
+export function useHomeRead<T>(fetch: (signal: AbortSignal) => Promise<T>) {
+  const read = shallowRef<T | null>(null)
+  const failed = ref(false)
+  let request: AbortController | undefined
+
+  async function load(pressed = false) {
+    if (document.visibilityState === 'hidden') return
+    request?.abort()
+    const { signal } = (request = new AbortController())
+    failed.value = false
+    try {
+      const found = await fetch(signal)
+      if (!signal.aborted) read.value = found
+    } catch {
+      if (!signal.aborted) failed.value = pressed || read.value === null
+    }
+  }
+  function restart() {
+    read.value = null
+    void load()
+  }
+  /** The state of a list with this many rows. */
+  const stateOf = (rows: number): BlockState => {
+    if (read.value === null) return failed.value ? 'failed' : 'loading'
+    return rows ? 'ready' : 'empty'
+  }
+  void load()
+  useBackgroundRefresh(() => void load())
+  onBeforeUnmount(() => request?.abort())
+  return {
+    failed: computed(() => failed.value && read.value !== null),
+    load,
+    read,
+    restart,
+    stateOf,
+  }
+}

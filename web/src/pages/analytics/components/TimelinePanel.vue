@@ -7,6 +7,7 @@ import { useElementSize } from '@vueuse/core'
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import SectionScope from '@/pages/analytics/components/SectionScope.vue'
 import TimelineScopeSelect from '@/pages/analytics/components/TimelineScopeSelect.vue'
+import { useTimelineDetail } from '@/pages/analytics/composables/useTimelineDetail.ts'
 import { useTimelineScope } from '@/pages/analytics/composables/useTimelineScope.ts'
 import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
@@ -14,13 +15,15 @@ import type { AnalyticsView, TimelineSelection } from '@/shared/api/analyticsAdd
 import { fetchTimeline, TimelineSelectionRejected } from '@/shared/api/analyticsTimelineApi.ts'
 import type { TimelineRead } from '@/shared/api/analyticsTimelineApi.ts'
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
+import { unnamedAgent } from '@/shared/lib/agentName.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
-import { useSessionNames } from '@/shared/lib/sessionNames.ts'
+import { sessionNamesInHand, useSessionNames } from '@/shared/lib/sessionNames.ts'
+import { spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
+import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import type { StripRow, TimelineTrack } from '@/shared/ui/timelineGeometry.ts'
 import TimelineTracks from '@/shared/ui/TimelineTracks.vue'
-import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
   refreshes: number
@@ -54,7 +57,9 @@ const chooser = useTimelineScope({
 const { shown, vacant, waiting: naming } = chooser
 const frame = ref<HTMLElement | null>(null)
 const { width } = useElementSize(frame)
-const resolution = computed(() => Math.min(4096, Math.ceil(width.value / 128) * 128))
+/** The most marks across that a read may ask for. */
+const MOST_WIDTH = 4096
+const resolution = computed(() => Math.min(MOST_WIDTH, Math.ceil(width.value / 128) * 128))
 const reading = ref(false)
 const failure = ref<'scope' | 'request' | 'read' | null>(null)
 const rejection = computed(() => {
@@ -64,7 +69,26 @@ const rejection = computed(() => {
 })
 const noPeriod = ref(false)
 const reload = ref(0)
-const data = shallowRef<TimelineRead | null>(null)
+const read = shallowRef<TimelineRead | null>(null)
+const place = computed(() => ({ space: props.space, projectId: props.projectId }))
+/** What the reader zooms to, read at its own resolution and laid into the whole. */
+const detail = useTimelineDetail(read, (span, signal) => {
+  const bounds = periodBounds(props.view, new Date(now.value))
+  const selection = shown.value
+  if (!bounds || !selection) throw new Error('A part is read of a timeline on show')
+  return fetchTimeline(
+    {
+      ...bounds,
+      ...place.value,
+      from: new Date(span.start).toISOString(),
+      to: new Date(span.end).toISOString(),
+      selection,
+      width: Math.min(MOST_WIDTH, resolution.value * 2),
+    },
+    signal,
+  )
+})
+const data = detail.shown
 const now = ref(Date.now())
 const identity = computed(() =>
   JSON.stringify([
@@ -80,7 +104,7 @@ watch(
   [identity, resolution, () => props.refreshes, reload],
   async ([key], previous, cleanup) => {
     const selection = shown.value
-    if (key !== previous?.[0]) data.value = null
+    if (key !== previous?.[0]) read.value = null
     failure.value = null
     noPeriod.value = false
     reading.value = false
@@ -96,16 +120,11 @@ watch(
     reading.value = true
     try {
       const timeline = await fetchTimeline(
-        {
-          ...bounds,
-          selection,
-          width: resolution.value,
-          space: props.space,
-          projectId: props.projectId,
-        },
+        { ...bounds, ...place.value, selection, width: resolution.value },
         controller.signal,
       )
-      if (!controller.signal.aborted) data.value = timeline
+      await sessionNamesInHand(timeline.tracks.map((track) => track.session_id))
+      if (!controller.signal.aborted) read.value = timeline
     } catch (error) {
       if (!controller.signal.aborted)
         failure.value = error instanceof TimelineSelectionRejected ? error.reason : 'read'
@@ -133,7 +152,9 @@ const tracks = computed<TimelineTrack[]>(() => {
   return timeline.tracks.map((track) => ({
     id: track.id,
     session: track.agent_id ? undefined : track.session_id,
-    name: track.agent_id ? track.agent_label || t('transcript.subagent') : sessionName(track),
+    name: track.agent_id
+      ? track.agent_label || unnamedAgent(track.agent_id, t)
+      : sessionName(track),
     parentId: track.parent_id,
     selected: Boolean(
       focus.value &&
@@ -235,9 +256,6 @@ const counted = computed(() =>
 const selectedCall = computed(() =>
   tracks.value.find((track) => track.selected)?.calls.find((call) => call.selected),
 )
-const omittedCalls = computed(
-  () => data.value?.tracks.reduce((sum, track) => sum + track.calls_outside_resolution, 0) ?? 0,
-)
 const recordingLimits = computed(() => {
   const limits = data.value?.client_limits.codex ?? []
   const labels = [...new Set(limits)]
@@ -246,7 +264,11 @@ const recordingLimits = computed(() => {
     .map((key) => t(key))
   return new Intl.ListFormat(locale.value).format(labels)
 })
-const unreadTime = computed(() => data.value?.unread_agent_seconds ?? 0)
+/** Agent time of no stored timeline, said from a minute on: less of it changes no reading. */
+const unreadTime = computed(() => {
+  const unread = data.value?.unread_agent_seconds ?? 0
+  return unread < 60 ? 0 : unread * 1000
+})
 const extra = computed(() => data.value?.more_tracks.count ?? 0)
 const coverage = computed(() =>
   [
@@ -254,10 +276,15 @@ const coverage = computed(() =>
       ? t('analytics.timeline.unavailable', { count: unavailable.value }, unavailable.value)
       : '',
     extra.value ? t('analytics.timeline.extraTracks', { count: extra.value }, extra.value) : '',
+    unreadTime.value
+      ? t('analytics.timeline.unreadTime', { time: spanWords(unreadTime.value, spanWordsOf(t)) })
+      : '',
   ].filter(Boolean),
 )
 const about = computed(() => [
   t('analytics.timeline.gestures'),
+  t('analytics.timeline.detail'),
+  t('analytics.timeline.folds'),
   t('analytics.timeline.filters'),
   ...coverage.value,
 ])
@@ -276,7 +303,7 @@ const open = (reference: string) =>
     <template #beside>
       <SectionScope />
       <span
-        v-if="coverage.length || omittedCalls || unreadTime"
+        v-if="coverage.length"
         class="timeline-coverage"
         >{{ t('analytics.timeline.partial') }}</span
       >
@@ -303,18 +330,19 @@ const open = (reference: string) =>
       >
         {{ rejection }}
       </p>
-      <div
+      <ResultNotice
         v-if="failure === 'read'"
-        role="status"
+        class="timeline-coverage"
+        @retry="reload++"
+        >{{ t('analytics.timeline.readFailed') }}</ResultNotice
       >
-        <span>{{ t('analytics.timeline.readFailed') }}</span>
-        <VButton
-          variant="text"
-          size="compact"
-          @click="reload++"
-          >{{ t('analytics.timeline.retry') }}</VButton
-        >
-      </div>
+      <ResultNotice
+        v-else-if="detail.failed.value"
+        class="timeline-coverage"
+        data-note="detail-failed"
+        @retry="detail.retry"
+        >{{ t('analytics.timeline.detailFailed') }}</ResultNotice
+      >
       <TimelineTracks
         v-if="data || firstRead"
         :key="identity"
@@ -328,6 +356,7 @@ const open = (reference: string) =>
         :awaiting="awaiting"
         :loading="firstRead"
         :moment="chosenMoment"
+        @look="detail.look"
         @open="open"
       />
       <p
@@ -355,22 +384,6 @@ const open = (reference: string) =>
         data-note="recording-limits"
       >
         {{ t('analytics.timeline.recordingLimits.note', { limits: recordingLimits }) }}
-      </p>
-      <p
-        v-if="omittedCalls"
-        class="timeline-coverage"
-      >
-        {{ t('analytics.timeline.omittedCalls', { count: omittedCalls }, omittedCalls) }}
-      </p>
-      <p
-        v-if="unreadTime"
-        class="timeline-coverage"
-      >
-        {{
-          t('analytics.timeline.unreadTime', {
-            seconds: n(unreadTime, { maximumFractionDigits: 3 }),
-          })
-        }}
       </p>
     </div>
   </PanelLevel>

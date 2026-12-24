@@ -252,7 +252,7 @@ async function remove(link: Link) {
             <li
               v-for="link in group.links"
               :key="`${link.direction}-${link.work_item_id}`"
-              class="link-row"
+              class="link-row reveal-row"
             >
               <RelationTarget
                 :reference="link.reference"
@@ -273,7 +273,7 @@ async function remove(link: Link) {
               <VButton
                 v-if="writable"
                 v-tooltip.name="t('workItem.unlink')"
-                class="link-remove"
+                class="link-remove reveal"
                 variant="ghost"
                 size="inline"
                 :disabled="busy"
@@ -324,6 +324,9 @@ async function remove(link: Link) {
     />
   </div>
 </template>
+
+<style scoped src="@/shared/ui/reveal.css"></style>
+
 <style scoped>
 .relations {
   display: grid;
@@ -381,7 +384,7 @@ async function remove(link: Link) {
 }
 
 /* The row's one action has the last column, so every remove stands at the same edge
-   instead of wherever the title happened to end. */
+   instead of wherever the title happened to end, and comes up as a row's actions do. */
 .link-row {
   display: grid;
   grid-template-columns: subgrid;

@@ -236,6 +236,8 @@ function open(target: VolumesTarget) {
       unlandedOpen.value = true
       break
     }
+    // The number's own menu opens the space chosen in it.
+    case 'spaces':
     case 'none': {
       break
     }
@@ -388,6 +390,7 @@ defineExpose({
                 ref="goalsTree"
                 :goals="payload.goals"
                 :measured-from="payload.measured_from"
+                :now="snapshotTime"
                 :space="space?.space_key ?? ''"
               />
               <VolumesOutside

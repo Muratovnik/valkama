@@ -20,6 +20,7 @@ from . import (
     event_detail,
     item_projects,
     item_tree,
+    label_hints,
     leases,
     live_work,
     model,
@@ -28,6 +29,7 @@ from . import (
     service,
     standing,
     states,
+    timing,
 )
 
 READ_MODEL_INTERFACE = f"{model.PLANNING_INTERFACE}-read-model"
@@ -68,15 +70,16 @@ def planning_payload(
     # Each row names its parent by reference, one statement for them all: another
     # space's card stands under a parent this read does not hold.
     parents = read_model.parent_references(conn, (item["parent_id"] for item in items))
-    timings = standing.work_times(conn, [item["work_item_id"] for item in items if item["open"]])
+    timing.put(conn, items)
+    blocked = {
+        item["work_item_id"]: item["state"]["key"]
+        for item in items
+        if item["state"] and item["state"]["category"] == "blocked"
+    }
+    reasons = standing.blocked_reasons(conn, blocked) if blocked else {}
     for item in items:
-        if item["open"]:
-            entered, activity = timings[item["work_item_id"]]
-            # An accepted open container derives its standing from its children.
-            item["timing"] = {
-                "state_since": entered if item["state"] else None,
-                "last_activity_at": activity,
-            }
+        if item["work_item_id"] in reasons:
+            item["blocked_reason"] = reasons[item["work_item_id"]]
         item["parent"] = parents.get(str(item["parent_id"])) if item["parent_id"] else None
     links, ends = _links(conn, items)
     workflow = chosen.pop("workflow")
@@ -98,6 +101,40 @@ def planning_payload(
         # Which items an agent is at work on now: by `live_work`'s rule, and
         # only for the items that have some.
         "live_work": live_work.live_work(conn, items, settings=settings),
+    }
+
+
+def space_payload(conn: sqlite3.Connection, *, space: str) -> dict:
+    """A space without its work: what a card is drawn with, a new task is filed by and the
+    space's settings start from, none of which needs the thousands of items beside it.
+
+    `labels` are those its own items carry, each with how many carry it.
+    """
+
+    shown = service.get_planning_space(conn, space)
+    space_id = str(shown["planning_space_id"])
+    workflow = shown.pop("workflow")
+    data_scope_id = str(read_store_metadata(conn)["data_scope_id"])
+    (shown,) = item_projects.with_projects([shown], project_registry.read_registry(), data_scope_id)
+    return {
+        "interface_version": READ_MODEL_INTERFACE,
+        "planning_space": shown,
+        "workflow": workflow,
+        "labels": label_hints.in_use(conn).get(space_id, {}),
+    }
+
+
+def open_containers_payload(conn: sqlite3.Connection, *, space: str) -> dict:
+    """The space's open goals and stages, under one of which an item may be put.
+
+    Apart from `space_payload`, which every card opened by its address waits for: where a goal
+    stands is told from the whole tree under it, and only a choice of a parent asks that.
+    """
+
+    space_id = str(service.get_planning_space(conn, space)["planning_space_id"])
+    return {
+        "interface_version": READ_MODEL_INTERFACE,
+        "parents": service.open_containers(conn, space_id),
     }
 
 
@@ -160,16 +197,10 @@ def stale_claims(
     return abandoned
 
 
-#: The two lists the history is told as. `outcomes` is what a person who was away wants
-#: told: work that came to an end or stopped short of one, and the goals and stages filed
-#: meanwhile. `course` is how the work goes: filed, moved, asked, answered, reported. The
-#: links, steps and claims beside them are the card's to tell.
+#: The list the history is told as beside the whole of it. `course` is how the work goes: filed,
+#: moved, asked, answered, reported. The links, steps and claims beside them are the card's to
+#: tell, and what the work came to is told by the day (`outcomes`).
 ACTIVITY_LISTS = {
-    "outcomes": (
-        "((e.action = 'transitioned'"
-        " AND s.category IN ('review', 'completed', 'cancelled', 'blocked'))"
-        f" OR (e.action = 'created' AND i.kind = '{model.CONTAINER_KIND}'))"
-    ),
     "course": (
         "e.action IN ('created', 'transitioned', 'summarized', 'awaiting_confirmation',"
         " 'request_created', 'request_answered', 'request_declined')"
@@ -177,22 +208,17 @@ ACTIVITY_LISTS = {
 }
 
 
-def _told_once(rows: Iterable[sqlite3.Row], chosen: str, limit: int) -> list[sqlite3.Row]:
-    """The first `limit` rows a list tells, the newest first, read no further than it needs.
+def _told_once(rows: Iterable[sqlite3.Row], limit: int) -> list[sqlite3.Row]:
+    """The first `limit` rows the course tells, the newest first, read no further than it needs.
 
-    The outcomes tell an item once, by its newest end. The course tells one write to an item
-    once, by its newest event, or by the filing when the write filed it: a report written
-    with the close is told by the close. A write's events stand together in the history.
+    It tells one write to an item once, by its newest event, or by the filing when the write
+    filed it: a report written with the close is told by the close. A write's events stand
+    together in the history.
     """
 
     told: dict[tuple, sqlite3.Row] = {}
     call = None
     for row in rows:
-        if chosen == "outcomes":
-            told.setdefault((row["work_item_id"],), row)
-            if len(told) == limit:
-                break
-            continue
         if len(told) >= limit and (row["call_id"] is None or row["call_id"] != call):
             break
         call = row["call_id"]
@@ -210,7 +236,7 @@ def activity_feed(
     chosen: str | None = None,
     space: str | None = None,
 ) -> list[dict]:
-    """The newest events of every space or of one, as recorded or told as one of the lists."""
+    """The newest events of every space or of one, as recorded or told as a list."""
 
     bounded = max(1, min(int(limit), 500))
     clauses: list[str] = []
@@ -238,7 +264,7 @@ def activity_feed(
         f" ORDER BY e.id DESC{' LIMIT ?' if chosen is None else ''}",
         parameters,
     )
-    rows = found.fetchall() if chosen is None else _told_once(found, chosen, bounded)
+    rows = found.fetchall() if chosen is None else _told_once(found, bounded)
     return [
         {
             # The event's own row id, which is what lets a reader say "newer

@@ -14,6 +14,8 @@ import { inject, shallowReactive } from 'vue'
 import type { InjectionKey } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { until } from '@vueuse/core'
+
 import { fetchSessionNames, NAMED_AT_ONCE } from '@/shared/api/sessionNamesApi.ts'
 import type { NamedSession } from '@/shared/api/sessionNamesApi.ts'
 import { splitActor } from '@/shared/lib/actor.ts'
@@ -21,6 +23,8 @@ import { useMoment } from '@/shared/lib/useMoment.ts'
 
 /** How long an answer stands before a new drawing of its name asks again. */
 const FRESH_MS = 60_000
+/** The longest an answer that names sessions is held for their names. */
+const NAMED_WITHIN_MS = 1000
 /** How a record signs a subagent: `claude agent a1b2c3 (session …)`. */
 const SUBAGENT = / agent [\w.:-]+$/u
 
@@ -74,12 +78,33 @@ export function knownSession(id: string): NamedSession | null | undefined {
 }
 
 /**
+ * Resolves once the names of these sessions are in hand, for an answer that tells many of them
+ * apart to be drawn with them: a name that followed it turned «Session» into itself before the
+ * eyes, in a legend, a table and a tile at once. A read that failed, or lasts, holds nothing.
+ */
+export async function sessionNamesInHand(ids: Iterable<string>) {
+  const asked = [...new Set(ids)].filter((id) => id && knownSession(id) === undefined)
+  if (!asked.length) return
+  await until(() => asked.every((id) => known.has(id) || unread.has(id))).toBe(true, {
+    timeout: NAMED_WITHIN_MS,
+  })
+}
+
+/**
  * A holder where no words can be composed, as in a facet's hint: its conversation's title, or the
  * name the record was signed with.
  */
 export function holderTitle(raw: string): string {
   const { name, session } = splitActor(raw)
   return knownSession(session)?.title || name.replace(SUBAGENT, '')
+}
+
+/**
+ * Where a conversation ran, for the line under its name. One without a title goes by its folder
+ * already, so the line does not say it again.
+ */
+export function ranIn({ folder, title }: { folder: string; title: string | null }): string {
+  return title ? folder : ''
 }
 
 /** The words a conversation and a holder go by. */

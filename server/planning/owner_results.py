@@ -1,8 +1,14 @@
-"""Turn results the owner can still open in the native client, distinct from questions.
+"""Turn results the owner has not opened yet, distinct from questions.
 
-Only the latest completed top-level turn per local session is offered. A receipt
-in the session's stream identifies the precise execution event the person opened.
-Neither reading the list nor opening a session elsewhere answers a question.
+Only the latest completed top-level turn per local session is offered, and only while no newer
+turn of it is under way: what the session says then is not what it came to, and its own end will
+bring a result. One nobody opened within `NEWS_DAYS` is no news any more. A receipt in the
+session's stream identifies the precise execution event the person opened, by the event or by the
+moment up to which the conversation was seen. Neither reading the list nor opening a session
+elsewhere answers a question.
+
+A row names the task its turn wrote to most, or, when the turn wrote to none, the one the session
+holds, and how many more there are.
 
 A row is called what the live list calls the session (`live_sessions.names`), and says how the
 agent's last message begins, which is read from the end of the session's journal and stored
@@ -21,9 +27,11 @@ from .. import utc_time
 from ..reference_sql import human_id_sql
 from ..sqlite_snapshot import read_snapshot
 from ..store_identity.metadata import read_store_metadata
-from . import item_projects, live_sessions, model, questions, read_model, task_filter
+from . import held, item_projects, live_sessions, model, questions, read_model, task_filter
 
 LIMIT = 25
+#: How long an unopened result is news: older ones stay in their conversations.
+NEWS_DAYS = 7
 _OPENED = "owner_result_opened"
 _OWN_END = "e.kind = 'turn_end' AND COALESCE(e.agent_id, '') = ''"
 
@@ -39,11 +47,11 @@ _LATEST = (
 )
 
 # A launch names its work item explicitly. A session started outside Valkama
-# may still have written to exactly one item during the turn. Ambiguous turns
-# stay with their session and never acquire a guessed card or space.
+# may still have written to items during the turn: the one it wrote to most is what
+# the turn was about, and a finding filed on the way is not.
 # Read the turn boundaries once per result. An earlier stop at or after the
 # last prompt leaves us without evidence that this turn owns any writes.
-_ITEM_IN_TURN = """
+_ITEMS_IN_TURN = """
     WITH boundary AS MATERIALIZED (
         SELECT max(julianday(coalesce(p.occurred_at, p.received_at)))
                    FILTER (WHERE p.kind = 'prompt') AS started,
@@ -56,7 +64,7 @@ _ITEM_IN_TURN = """
           AND julianday(coalesce(p.occurred_at, p.received_at))
               <= julianday(coalesce(e.occurred_at, e.received_at))
     )
-    SELECT CASE WHEN count(DISTINCT w.work_item_id) = 1 THEN min(w.work_item_id) END
+    SELECT w.work_item_id
     FROM boundary CROSS JOIN execution_events w
     WHERE w.session_id = r.session AND w.session_id IS NOT NULL
       AND w.kind = 'planning_write' AND w.work_item_id IS NOT NULL
@@ -65,7 +73,21 @@ _ITEM_IN_TURN = """
       AND (boundary.finished IS NULL OR boundary.started > boundary.finished)
       AND julianday(w.received_at) <= julianday(coalesce(e.occurred_at, e.received_at))
       AND julianday(w.received_at) >= boundary.started
+    GROUP BY w.work_item_id ORDER BY count(*) DESC, max(w.id) DESC
 """
+#: How many items one result's turn wrote to.
+_COUNT_OF = (
+    f"SELECT (SELECT count(*) FROM ({_ITEMS_IN_TURN}))"  # noqa: S608 - constant text
+    " FROM (SELECT ? AS session) r JOIN execution_events e ON e.id = ?"
+)
+#: The newest turn of a session is over: nothing was asked of it since it ended.
+_AT_REST = (
+    "NOT EXISTS (SELECT 1 FROM execution_events later WHERE later.session_id = r.session"
+    " AND later.session_id IS NOT NULL AND later.kind = 'prompt'"
+    " AND COALESCE(later.agent_id, '') = ''"
+    " AND julianday(coalesce(later.occurred_at, later.received_at))"
+    " > julianday(coalesce(e.occurred_at, e.received_at)))"
+)
 
 
 def _validate(parameters: Mapping[str, list[str]], *extra: str) -> None:
@@ -118,10 +140,13 @@ def listing(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
         " r.client, i.title AS task,"
         f" CASE WHEN i.number IS NOT NULL THEN {human_id_sql('p.key', 'i.number')} END"
         " AS reference FROM latest r JOIN execution_events e ON e.id = r.event_id"
-        f" LEFT JOIN work_items i ON i.work_item_id = COALESCE(r.work_item_id, ({_ITEM_IN_TURN}))"
+        " LEFT JOIN work_items i ON i.work_item_id ="
+        f" COALESCE(r.work_item_id, ({_ITEMS_IN_TURN} LIMIT 1))"
         " LEFT JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
         " WHERE NOT EXISTS (SELECT 1 FROM session_events seen WHERE seen.session_id = r.session"
         " AND seen.kind = ? AND seen.detail = CAST(e.id AS TEXT))"
+        f" AND {_AT_REST} AND julianday(coalesce(e.occurred_at, e.received_at))"
+        f" > julianday('now', '-{NEWS_DAYS} days')"
         + check
         + " ORDER BY julianday(at) DESC, event_id DESC LIMIT ?"
     )
@@ -137,12 +162,30 @@ def _named(conn: sqlite3.Connection, rows: list[sqlite3.Row]) -> list[dict]:
     return [
         {
             **dict(row),
+            **_tasks(conn, row),
             "title": names[row["session"]].title,
             "folder": names[row["session"]].folder,
             "message": session_transcript.last_message(conn, row["session"]),
         }
         for row in rows
     ]
+
+
+def _tasks(conn: sqlite3.Connection, row: sqlite3.Row) -> dict:
+    """The task the result is about, and how many more its turn wrote to or its session holds."""
+
+    if row["reference"] is not None:
+        wrote = conn.execute(_COUNT_OF, (row["session"], row["event_id"])).fetchone()[0]
+        return {"more_tasks": max(0, int(wrote) - 1)}
+    holds = held.held_by_session(conn, row["session"])["items"]
+    if not holds:
+        return {"more_tasks": 0}
+    first = holds[0]
+    return {
+        "reference": first["reference"],
+        "task": first["title"],
+        "more_tasks": len(holds) - 1,
+    }
 
 
 def changes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
@@ -251,16 +294,31 @@ def _page(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict
     return page(items[-1]["event_id"] if more else max(cursor, end), items, more)
 
 
+#: The turn of a session that ended last by a moment.
+_ENDED_BY = (
+    f"SELECT e.id FROM execution_events e WHERE e.session_id = ? AND {_OWN_END}"  # noqa: S608 - constant predicate
+    " AND julianday(coalesce(e.occurred_at, e.received_at)) <= julianday(?)"
+    " ORDER BY julianday(coalesce(e.occurred_at, e.received_at)) DESC, e.id DESC LIMIT 1"
+)
+
+
 def opened(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
-    event = payload.get("event_id")
+    """Keep that a person opened a turn's result, named by its event or, by a reader who had
+    the conversation in sight, by the moment it was seen up to (`until`)."""
+
     session = payload.get("session")
-    if (
-        set(payload) != {"event_id", "session"}
-        or type(event) is not int
-        or not 1 <= event <= 2**53 - 1
-        or not isinstance(session, str)
-        or not 1 <= len(session) <= 128
-    ):
+    if not isinstance(session, str) or not 1 <= len(session) <= 128:
+        raise model.PlanningError("a turn result needs its event_id and session")
+    event = payload.get("event_id")
+    if set(payload) == {"session", "until"}:
+        until = model.text_field(payload["until"], "until", limit=64)
+        ended = conn.execute(_ENDED_BY, (session, until)).fetchone()
+        if ended is None:
+            raise model.PlanningError("unknown turn result")
+        event = int(ended[0])
+    elif set(payload) != {"event_id", "session"}:
+        raise model.PlanningError("a turn result needs its event_id and session")
+    if type(event) is not int or not 1 <= event <= 2**53 - 1:
         raise model.PlanningError("a turn result needs its event_id and session")
     found = conn.execute(
         "SELECT 1 FROM execution_events e JOIN sessions s ON s.id = e.session_id"

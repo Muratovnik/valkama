@@ -116,7 +116,7 @@ test.describe('a day of one session', () => {
     await expect(lane.locator('rect[data-stretch]')).toHaveCount(17)
     const folds = page.locator('[data-region="axis"] [data-fold]')
     await expect(folds).toHaveCount(1)
-    await expect(folds).toHaveText('⋯ 7 ч ⋯')
+    await expect(folds).toHaveText('⋯ 7 ч')
   })
 
   test('a stretch, a call and the fold each say themselves in a hint', async ({ page }) => {
@@ -180,7 +180,7 @@ test.describe('a day of one session', () => {
     await expect(first.locator('rect[data-look="human"]')).toHaveCount(0)
     await expect(main.locator('rect[data-look="human"]')).toHaveCount(1)
     await stretch(first, 1).hover()
-    await expect(hint).toContainText('Ожидание главного агента')
+    await expect(hint).toContainText('Ожидание главного агента субагентом')
     await expect(hint).toContainText('10:07–10:09')
     const { lane: second } = await laneOf(page, 'sub-2')
     await expect(stretch(second, 3)).toHaveAttribute('data-look', 'background')
@@ -437,7 +437,7 @@ test.describe('states', () => {
     await expect(openCall).toHaveAccessibleName(/Держал 10\s+мин, Шёл идёт$/u)
     await expect(page.locator('.timeline-legend [data-mark="hatch"]')).toHaveText('идёт')
     await expect(page.locator('.timeline-legend [data-mark="underline"]')).toHaveText(
-      'карточка может смениться',
+      'Карточка ещё может смениться',
     )
     await running.hover()
     await expect(page.getByRole('tooltip')).toContainText('22:40 – сейчас')

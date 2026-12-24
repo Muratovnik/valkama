@@ -38,8 +38,15 @@ const space = { data_scope_id: '123e4567-e89b-42d3-a456-426614174000', space_key
 const session = '0f8fad5b-d9cb-469f-a165-70867728950e'
 const target = { space_ref: space, reference: 'MAIN-12', writable: true }
 
-function mountShell(source: string, extra: (typeof space)[] = [], board?: typeof space) {
+/** `board` is the space of the card the text stands on; `whole` is false where no board holds it. */
+function mountShell(
+  source: string,
+  extra: (typeof space)[] = [],
+  board?: typeof space,
+  whole = true,
+) {
   const current = ref(0)
+  const openHere = vi.fn()
   const openTarget = vi.fn()
   const openSession = vi.fn()
   const say = vi.fn()
@@ -50,8 +57,8 @@ function mountShell(source: string, extra: (typeof space)[] = [], board?: typeof
           components: { RichText },
           props: { source: { type: String, required: true } },
           setup() {
-            if (board)
-              usePlanningReferenceLinks(board, validateReadModel(planningReadModel), false, vi.fn())
+            const model = whole ? validateReadModel(planningReadModel) : null
+            if (board) usePlanningReferenceLinks(board, model, false, openHere)
           },
           template: '<RichText :source="source" />',
         },
@@ -81,7 +88,7 @@ function mountShell(source: string, extra: (typeof space)[] = [], board?: typeof
       global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
     },
   )
-  return { wrapper, openTarget, openSession, say, current }
+  return { wrapper, openTarget, openSession, openHere, say, current }
 }
 
 /** A search row for one reference, as the global search answers it. */
@@ -139,6 +146,28 @@ describe('the shell layer of reference links', () => {
     await wrapper.get('a[href="/open/MAIN-264"]').trigger('click')
     await flushPromises()
     expect(openTarget).toHaveBeenCalledExactlyOnceWith({ ...target, reference: 'MAIN-264' })
+  })
+
+  it('links a number of the card’s own space where no board holds it, and opens it on that card', async () => {
+    const attached = { ...space, data_scope_id: '123e4567-e89b-42d3-a456-426614174005' }
+    const { wrapper, openTarget, openHere } = mountShell(
+      'MAIN-12 and [primary](/open/MAIN-12) and SHA-256',
+      [attached],
+      attached,
+      false,
+    )
+    const links = wrapper.findAll('a[href]')
+    expect(links.map((link) => [link.text(), link.attributes('href')])).toEqual([
+      [
+        'MAIN-12',
+        workItemAddress('', 'MAIN-12', { ...target, space_ref: attached, writable: false }),
+      ],
+      ['primary', '/open/MAIN-12'],
+    ])
+    await links[0].trigger('click')
+    expect(openHere).toHaveBeenCalledExactlyOnceWith('MAIN-12')
+    expect(openTarget).not.toHaveBeenCalled()
+    expect(searchGlobalPlanningWorkItems).not.toHaveBeenCalled()
   })
 
   it('keeps the original code span when the addressed space is unknown', () => {

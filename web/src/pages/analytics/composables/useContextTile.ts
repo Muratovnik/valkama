@@ -61,6 +61,7 @@ export function useContextTile(read: () => ContextRead) {
       ...standing('ready', className(first.klass)),
       quiet: false,
       aside: words.share(shareOf(first.figures.tokens)),
+      figure: String(classes.length),
       count: t('analytics.context.count', { count: classes.length }, classes.length),
       busy: shown.refreshing,
       shares: {

@@ -4,8 +4,9 @@
  * asks a person and the one on show, and the rest behind «More». A search looks through all.
  *
  * A name is the client's own title for the conversation, which one read brings for the whole
- * list; the list is drawn once the names are known, or after half a second without them, so it
- * does not appear under one name and change to another.
+ * list; the list is drawn once the names are known, or after half a second without them, and a
+ * name still being read then stands as an outline (`AwaitedName`), so no row appears under one
+ * name and changes to another. A list the server never sent is said to be unread, not empty.
  *
  * Opening a conversation marks its last answer as read, and so does having it on show while it
  * answers; until then a finished one keeps its sign.
@@ -19,7 +20,6 @@ import NavConversationRow from '@/widgets/app-nav/components/NavConversationRow.
 import NavMore from '@/widgets/app-nav/components/NavMore.vue'
 import NavSection from '@/widgets/app-nav/components/NavSection.vue'
 import type { NavShown, NavTarget } from '@/widgets/app-nav/composables/useNavSpaces.ts'
-import { useSeenTurns } from '@/widgets/app-nav/composables/useSeenTurns.ts'
 import { conversations, holdsWords } from '@/widgets/app-nav/utils/conversations.ts'
 import type { Conversation } from '@/widgets/app-nav/utils/conversations.ts'
 
@@ -28,6 +28,7 @@ import { useOpenPanel } from '@/features/session-open/openPress.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { focusOnNothing } from '@/shared/lib/focusRight.ts'
+import { useSeenTurns } from '@/shared/lib/seenTurns.ts'
 import { knownSession, useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { termOf } from '@/shared/lib/textFold.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
@@ -50,7 +51,7 @@ const expanded = defineModel<boolean>('expanded', { default: true })
 const FIRST = 10
 const { t } = useI18n()
 const store = useLiveWorkStore()
-const { nameOf } = useSessionNames()
+const { awaited, nameOf } = useSessionNames()
 const words = ref('')
 const query = computed(() => termOf(words.value))
 const all = ref(false)
@@ -72,6 +73,7 @@ watch(
   { immediate: true },
 )
 const waits = computed(() => store.frame === null && !store.stale)
+const isUnread = computed(() => store.frame === null && store.stale)
 const drawn = computed(() => !waits.value && (named.value || wait.shown.value))
 
 /** A session's own title, the one its client shows; else its task, where it ran, or that it is one. */
@@ -81,6 +83,11 @@ const nameRow = (row: Conversation) =>
   row.tasks[0]?.title ||
   row.folder ||
   t('liveWork.unnamed')
+
+/** Whether its name is still to come, and whether the list has waited for it already. */
+function namingOf({ session, title }: Conversation): boolean | 'late' {
+  return title || !session || !awaited(session) ? false : named.value || 'late'
+}
 
 const isCurrent = ({ session, tasks }: Conversation) =>
   session === null
@@ -93,7 +100,13 @@ const isRead = ({ session, since }: Conversation) =>
 
 const found = computed(() =>
   rows.value
-    .map((row) => ({ row, name: nameRow(row), current: isCurrent(row), seen: isRead(row) }))
+    .map((row) => ({
+      row,
+      name: nameRow(row),
+      naming: namingOf(row),
+      current: isCurrent(row),
+      seen: isRead(row),
+    }))
     .filter(({ row, name }) => holdsWords(row, name, query.value)),
 )
 const listed = computed(() =>
@@ -108,6 +121,7 @@ const moreShown = computed(
   () => !query.value && found.value.length > FIRST && (all.value || hidden.value > 0),
 )
 const caption = computed(() => {
+  if (isUnread.value) return t('liveWork.unread')
   if (!drawn.value || listed.value.length) return ''
   return t(query.value ? 'liveWork.noMatches' : 'liveWork.empty')
 })
@@ -164,10 +178,11 @@ watch(openPanel, async (now) => {
     <template #order><slot name="order" /></template>
     <template v-if="drawn">
       <NavConversationRow
-        v-for="{ row, name, current, seen } in listed"
+        v-for="{ row, name, naming, current, seen } in listed"
         :key="row.key"
         :row="row"
         :name="name"
+        :naming="naming"
         :current="current"
         :seen="seen"
         :target="target"

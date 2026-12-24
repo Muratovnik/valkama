@@ -3,7 +3,7 @@ import { expect } from '@playwright/test'
 
 import { openPanel, openReport, pageAt, record, serve, WORLD } from './analyticsPage.ts'
 import { NOW, serveLive, settled, watchPage } from './liveDouble.ts'
-import { choosePeriodListed } from './periodList.ts'
+import { chooseOwnPeriod, choosePeriodListed, dayFields, periodList } from './periodList.ts'
 import { HOUR_OF_WORK } from './served/analyticsLive.ts'
 import { serveCardTimelines } from './served/analyticsWaits.ts'
 import { test } from './test.ts'
@@ -67,21 +67,25 @@ test('custom dates at 390px leave the report reachable by keyboard', async ({ pa
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
   await serve(page, WORLD)
   const analytics = await openPanel(page, pageAt({ open: 'section' }))
-  await choosePeriodListed(page, 'Свой')
-  const dates = analytics.locator('input[type="date"]')
+  await chooseOwnPeriod(page)
+  const dates = dayFields(page)
   await expect(dates).toHaveCount(2)
   await dates.first().fill('2026-11-09')
   await dates.last().fill('2026-11-11')
   const panel = analytics.getByRole('region', { name: 'Обзор', exact: true })
   const time = panel.locator('[data-measure="time"]').filter({ hasText: /5\sдн\./u })
   await expect(time).toBeVisible()
+  // Escape puts the dates away; the list says them.
+  await page.keyboard.press('Escape')
+  await expect(dates).toHaveCount(0)
+  await expect(periodList(page)).toHaveText(/9–\u{2060}11\sнояб\./u)
   const before = await panel.boundingBox()
   await page.screenshot({ path: info.outputPath('custom-range-390.png') })
   const results = analytics.getByRole('button', { name: 'К результатам' })
   await expect(results).toBeVisible()
   await results.press('Enter')
   await expect(panel).toBeFocused()
-  await expect(dates.last()).toBeHidden()
+  await expect(periodList(page)).toBeHidden()
   const after = await panel.boundingBox()
   await record(info, 'analytics custom range', { before, after })
   expect(after?.height ?? 0).toBeGreaterThan(before?.height ?? 0)
@@ -93,9 +97,10 @@ test('custom dates at 390px leave the report reachable by keyboard', async ({ pa
   const controls = analytics.getByRole('button', { name: 'К настройкам отчёта' })
   await expect(controls).toBeFocused()
   await page.keyboard.press('Enter')
+  await expect(periodList(page)).toHaveText(/9–\u{2060}11\sнояб\./u)
+  await choosePeriodListed(page, 'Изменить дни')
   await expect(dates.first()).toHaveValue('2026-11-09')
   await expect(dates.last()).toHaveValue('2026-11-11')
-  await expect(dates.last()).toBeVisible()
 })
 
 test('a hundred tasks of a link stand by name, one is taken away at once, and Back returns it', async ({

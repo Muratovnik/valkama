@@ -45,6 +45,7 @@ import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
 import SourceCoverageNotes from '@/shared/ui/SourceCoverageNotes.vue'
 import { useTabIds } from '@/shared/ui/tabIds.ts'
@@ -391,16 +392,18 @@ const noFindings = computed(() =>
         :shown="listWait"
         announced
       />
-      <div
-        v-else-if="shown.failed || shown.partial"
-        role="status"
-      >
-        <span v-if="shown.failed">{{ t('requests.hub.findingsFailed') }}</span>
+      <template v-else>
+        <ResultNotice
+          v-if="shown.failed"
+          class="inbox-note"
+          @retry="inbox.refresh"
+          >{{ t('requests.hub.findingsFailed') }}</ResultNotice
+        >
         <SourceCoverageNotes
           v-if="tab === 'findings'"
           :coverage="shown.result?.coverage ?? []"
         />
-      </div>
+      </template>
       <p
         v-if="words.narrowed && due.length"
         class="inbox-note"

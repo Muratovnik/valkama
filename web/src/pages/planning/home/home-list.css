@@ -8,3 +8,8 @@
   border-radius: var(--radius-card);
   list-style: none;
 }
+
+/* The way to the rest stands under the rows it goes on from. */
+.home-more {
+  justify-self: start;
+}

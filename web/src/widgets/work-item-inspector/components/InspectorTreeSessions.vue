@@ -7,6 +7,7 @@ import { agentRowGroups, sessionRoster } from '@/widgets/work-item-inspector/uti
 import { injectInspectorUsage } from '@/widgets/work-item-inspector/utils/useInspectorRecord.ts'
 import { isEstimated, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
+import { unnamedAgent } from '@/shared/lib/agentName.ts'
 import SessionLink from '@/shared/ui/SessionLink.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
@@ -26,7 +27,7 @@ const groups = computed(() => {
     const roster = sessionRoster(extra, props.analytics)
     const children = roster.rows.map((row) => ({
       ...row,
-      role: t(row.childId ? 'transcript.subagent' : 'workItem.usage.role.main'),
+      role: row.childId ? unnamedAgent(row.childId, t) : t('workItem.usage.role.main'),
       facts: props.analytics && row.spent ? figures(row.spent, isEstimated(tree)) : [],
     }))
     return [{ session, heading: t(roster.heading), children }]

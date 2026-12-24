@@ -63,6 +63,14 @@ export const DETAIL_TOOLTIPS = new Map([
     'the whole id of the first value a tile names by the start of it, an account; while the name is cut, it comes first, whole',
   ],
   [
+    'pages/analytics/components/RailTile.vue <span> v-tooltip.detail="{ text: asideDetail, words: tile.aside }"',
+    'the measure the first value’s share is of, with the shares after it, where the tile shows the percent alone',
+  ],
+  [
+    'pages/analytics/components/AnalyticsRail.vue <span> v-tooltip.detail="section.tile?.count"',
+    'what the bare number beside a section’s name counts, its values, kinds or classes',
+  ],
+  [
     'pages/analytics/components/RailTile.vue <WindowBar> v-tooltip.detail="tile.meter.label"',
     'where steady use from the window start would stand now, which a quota tile draws only as a tick on its bar, and its forecast, which it draws only as a hatched tail, named here, with the share and the state the tile says',
   ],
@@ -99,10 +107,6 @@ export const DETAIL_TOOLTIPS = new Map([
     'the whole account of the rows, work on no value by name among them, and the column and way they are sorted, where the line says only how many values spent in the period and before it; while its own words are cut, they come first, whole',
   ],
   [
-    `pages/settings/components/SettingsAlerts.vue <ToggleSwitch> v-tooltip.detail="t('alerts.enabledDetail')"`,
-    'that a notification comes with the window closed too, and that a click on it opens the card; it stood as a paragraph over the group',
-  ],
-  [
     `pages/settings/components/SettingsKindColors.vue <input> v-tooltip.detail="t('settings.kindColors.kept')"`,
     'where a chosen colour is kept, which the swatch does not say; it stood as a paragraph over the group',
   ],
@@ -111,7 +115,7 @@ export const DETAIL_TOOLTIPS = new Map([
     "how a goal's figure is counted, or why it is «—», which the figure does not say",
   ],
   [
-    'pages/volumes/components/VolumesNumbers.vue <component> v-tooltip.detail="number.hint"',
+    'pages/volumes/components/VolumesNumber.vue <component> v-tooltip.detail="hint"',
     'what the number counts, what its age means, and where a press goes or why it opens nothing',
   ],
   [

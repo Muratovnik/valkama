@@ -3,12 +3,6 @@ import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
 import { agoWords, spanWords } from '@/shared/lib/timeSpan.ts'
 import type { SpanWords } from '@/shared/lib/timeSpan.ts'
 
-/** The usual length before comparing the rows in a list. */
-const AGENT_ID_START = 8
-
-/** The start of an agent's id, as its row and its run print it; a session prints its own. */
-export const agentIdStart = (id: string) => id.slice(0, AGENT_ID_START)
-
 /** The catalog's words and the locale's dates, handed in so this stays pure. */
 export interface TimeWords extends SpanWords {
   clock: (date: Date) => string

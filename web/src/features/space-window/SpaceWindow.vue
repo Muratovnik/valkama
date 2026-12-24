@@ -279,7 +279,7 @@ const submitLabel = computed(() => {
         role="alert"
       >
         <p class="space-failed-text">{{ t('spaceWindow.readFailed') }}</p>
-        <VButton @click="retry">{{ t('spaceWindow.retry') }}</VButton>
+        <VButton @click="retry">{{ t('platform.actions.retry') }}</VButton>
       </div>
       <template v-else>
         <template v-if="named && !addingProjects">

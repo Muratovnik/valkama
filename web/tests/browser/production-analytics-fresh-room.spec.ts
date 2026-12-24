@@ -11,9 +11,8 @@
  * A period that is not live keeps that room only where it costs the bar nothing else. So each
  * period that is not live is read beside a second page given the rule from before the room was
  * kept, at a spread of widths and at widths around where room kept before anything else was given
- * up once cost the line a part the line without it keeps, such as the one line beside a span of
- * days. The bar is that page's bar — its rows, its height, the field's words, the room between its
- * parts, the age's form, the reader's own days and where the field starts — and differs from it at most by the freshness 12px wider,
+ * up once cost the line a part the line without it keeps. The bar is that page's bar — its rows, its height, the field's words, the room between its
+ * parts, the age's form and where the field starts — and differs from it at most by the freshness 12px wider,
  * those 12px taken from the field beside it, or from nothing on two rows, where the field stands
  * on the row above. At 1920 every period keeps the room, at 1440 every period of the bar's
  * own: beside a span of days in English the whole age takes it there. Narrowed to a width from the
@@ -139,7 +138,7 @@ const WITHOUT_ROOM = '.analytics-bar-fresh::before { padding-inline-start: 0 !im
 /**
  * The bar's form: what it shows a reader, which the room must not change, then the freshness's
  * width and the field's, to the hundredth of a pixel, and whether the freshness stands on a row
- * under the field's, as on two rows wider than a phone.
+ * apart from the field's, as on two rows wider than a phone.
  */
 const form = (page: Page) =>
   page.evaluate(() => {
@@ -160,9 +159,7 @@ const form = (page: Page) =>
       '.analytics-filter-add',
       '.analytics-bar-fresh',
       '.analytics-refresh',
-      '.period-bar-own',
     ].flatMap((selector) => box(selector) ?? [])
-    const own = box('.period-bar-own')
     return {
       shown: {
         rows: new Set(parts.map((part) => Math.round(part.top + part.height / 2))).size,
@@ -170,12 +167,11 @@ const form = (page: Page) =>
         fieldWords: document.querySelector('.analytics-filter-add-short') ? 'short' : 'whole',
         gaps: `${getComputedStyle(line).columnGap} ${getComputedStyle(read).columnGap}`,
         age: fresh.dataset.age,
-        own: own ? round(own.width) : null,
         fieldStart: round(field.x),
       },
       fresh: round(freshBox.width),
       field: round(field.width),
-      under: freshBox.top >= field.bottom - 0.5,
+      apart: freshBox.top >= field.bottom - 0.5 || freshBox.bottom <= field.top + 0.5,
     }
   })
 
@@ -209,7 +205,7 @@ function difference(standing: Form, without: Form) {
   const reference = JSON.stringify(without.shown)
   if (shown !== reference) return `the bar ${reference} became ${shown}`
   if (near(standing.fresh, without.fresh) && near(standing.field, without.field)) return 'none'
-  const taken = without.under ? 0 : ROOM
+  const taken = without.apart ? 0 : ROOM
   return near(standing.fresh - without.fresh, ROOM) && near(without.field - standing.field, taken)
     ? 'room'
     : `the freshness ${without.fresh} became ${standing.fresh}, the field ${without.field} became ${standing.field}`

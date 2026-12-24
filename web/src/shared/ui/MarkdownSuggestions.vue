@@ -66,6 +66,8 @@ const { x, y, middlewareData } = useFloating(toRef(props, 'anchor'), list, {
 /** A field scrolled out of its panel takes its list with it. */
 const detached = computed(() => middlewareData.value.hide?.referenceHidden === true)
 const isActive = (index: number) => index === props.active
+/** As the library's lists mark theirs: the attribute stands on that row and nowhere else. */
+const highlighted = (index: number) => isActive(index) || undefined
 /** Runs of rows of one kind, each row with its place in the whole list, which the keys walk. */
 const groups = computed(() => {
   const found: { kind: SuggestionKind; rows: { index: number; row: EditorSuggestion }[] }[] = []
@@ -123,8 +125,8 @@ defineExpose({
         :key="row.key"
         class="markdown-suggestion"
         role="option"
-        :class="{ active: isActive(index) }"
         :aria-selected="isActive(index)"
+        :data-highlighted="highlighted(index)"
         @mousedown.prevent
         @mousemove="emit('point', index)"
         @click="emit('choose', index)"
@@ -163,6 +165,8 @@ defineExpose({
     </p>
   </div>
 </template>
+
+<style scoped src="./highlightedRow.css"></style>
 
 <style scoped>
 /* A sheet beside the field: the rows are the field's own continuation, so they
@@ -216,15 +220,8 @@ defineExpose({
   border-radius: var(--radius-status);
   cursor: pointer;
 
-  &.active {
+  &[data-highlighted] {
     background: var(--color-surface-hover);
-
-    /* A forced palette clears that ground, and focus stays in the field, so nothing else
-       says which row Enter takes. An edge does, as it does on `OptionGroups`' rows. */
-    @media (forced-colors: active) {
-      outline: 1px solid Highlight;
-      outline-offset: -1px;
-    }
   }
 }
 

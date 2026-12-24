@@ -20,6 +20,9 @@ import { noSessionUsage, noUsage, usageAnswer } from '../fixtures/usage.ts'
 import { decisionsDouble } from '../support/decisionsDouble.ts'
 import { requestList } from '../support/inputRequests.ts'
 import { moduleRegistrations } from '../support/moduleRegistrations.ts'
+import { outcomesAnswer } from '../support/outcomes.ts'
+import type { OutcomeRow } from '../support/outcomes.ts'
+import { openContainersOf, spaceFrameOf } from '../support/spaceFrame.ts'
 import { ALERT_SETTINGS, ALERT_STATUS_READY, TRIAL_SHOWN } from './alertsFixtures.ts'
 import { installBrowserDoubles, markBackendInstalled } from './browserDoubles.ts'
 import type { BackendFixture } from './browserDoubles.ts'
@@ -71,8 +74,8 @@ export type BackendOptions = {
    * own body is not.
    */
   longRead?: boolean
-  /** What came to an end lately in the main store, the newest first; nothing by default. */
-  outcomes?: readonly ActivityEvent[]
+  /** What came to an end lately in the main store, most first; nothing by default. */
+  outcomes?: readonly OutcomeRow[]
   /** The conversations the server knows by name; none by default, so the record's words stand. */
   sessionNames?: readonly NamedSession[]
   /** The card's item points here instead of at the plan the fixture has. */
@@ -100,10 +103,10 @@ const LONG_READ = Array.from(
 
 const SESSION_TOKEN = 'playwright-session-token'.padEnd(64, 'x')
 
-/** The list of events asked for, narrowed to its space and cut at its limit as the server does. */
-function activityAnswer({ course = [], outcomes = [] }: BackendOptions, query: URLSearchParams) {
+/** How the work went, narrowed to the space asked for and cut at its limit as the server does. */
+function activityAnswer({ course = [] }: BackendOptions, query: URLSearchParams) {
   const space = query.get('space')
-  return (query.get('list') === 'course' ? course : outcomes)
+  return course
     .filter(({ reference }) => space === null || reference.startsWith(`${space}-`))
     .slice(0, Number(query.get('limit')))
 }
@@ -168,11 +171,20 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
         return fulfill({})
       }
 
+      /** What one of a space's lesser reads takes of the space on show. */
+      const spacePart = (part: typeof openContainersOf | typeof spaceFrameOf) => {
+        const { body, status } = planningReadFor(url.searchParams, options.includeAttachedDuplicate)
+        return 'work_items' in body
+          ? fulfill(part({ ...body, ...options.space?.(body) }))
+          : fulfill(body, status)
+      }
+
       const routes: Record<string, () => Promise<void> | void> = {
         '/api/modules/planning/request/to-executor': () =>
           fulfill({ items: [], next_offset: null }, request.method() === 'GET' ? 200 : 405),
         '/api/modules/planning/requests': () => fulfill({ ...requestList([]), coverage: [] }),
         '/api/planning/turn-results': () => fulfill({ items: [], has_more: false }),
+        '/api/planning/turn-results/opened': () => fulfill({ event_id: 1 }),
         '/api/planning/space-changes': () =>
           fulfill({ items: [], cursor: 0, anchor: '0'.repeat(64), reset: false, has_more: false }),
         '/api/modules': () =>
@@ -190,6 +202,10 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
           )
           return fulfill(options.space?.(response.body) ?? response.body, response.status)
         },
+        // The space without its items: a card beside no board, a new task, the settings.
+        '/api/planning/space': () => spacePart(spaceFrameOf),
+        // Its open goals and stages: what a choice of a parent offers.
+        '/api/planning/space/parents': () => spacePart(openContainersOf),
         // Every card asks for its chain; these items head none.
         '/api/planning/work-item/chain': () =>
           fulfill(
@@ -215,6 +231,8 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
             interface_version: 'valkama-planning-api',
             activity: activityAnswer(options, url.searchParams),
           }),
+        '/api/planning/outcomes': () =>
+          fulfill(outcomesAnswer(options.outcomes ?? [], url.searchParams)),
         '/api/sessions': () => fulfill({ sessions: structuredClone(monitorSessions), inbox: [] }),
         '/api/session': () => fulfill(sessionContextFor(url.searchParams.get('id'))),
         '/api/open-plan': () => fulfill(options.openPlan?.(url.searchParams) ?? {}),

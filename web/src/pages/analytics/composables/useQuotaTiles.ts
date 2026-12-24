@@ -52,7 +52,6 @@ export function useQuotaTiles(options: {
 }) {
   const { t } = useI18n()
   const words = useQuotaWords()
-  const accountLabel = (name: string) => t('analytics.quota.tile.account', { name })
 
   /**
    * Why a section has no window to name: no account, an account in use with no five-hour window,
@@ -66,7 +65,7 @@ export function useQuotaTiles(options: {
       // said in one line, it was cut by a third at 1440 pixels.
       const account = words.accountName(current)
       return {
-        ...standing('empty', accountLabel(account)),
+        ...standing('empty', account),
         quiet: false,
         count: t('analytics.quota.tile.noFiveHours'),
         leadDetail: t('analytics.quota.panel.noFiveHours', { account }),
@@ -146,9 +145,8 @@ export function useQuotaTiles(options: {
       Number.isFinite(out)
         ? t('analytics.quota.tile.runsOut', { at: words.runOutWords(window, out, today, true) })
         : words.stateWords(window, now, quota.fresh_for_seconds)
-    const label = accountLabel(name)
     return {
-      ...standing('ready', window.kind === 'week_model' ? `${label}, ${window.model}` : label),
+      ...standing('ready', window.kind === 'week_model' ? `${name}, ${window.model}` : name),
       quiet: false,
       leadDetail: t('analytics.quota.tile.detail', {
         window: words.windowName(window),

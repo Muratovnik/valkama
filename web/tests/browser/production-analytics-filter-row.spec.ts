@@ -8,8 +8,8 @@
  * whole, under the line, four short ones on one row; with no filter there is no row, and the row
  * that comes with the first filter is the one thing that makes the bar taller, by its own height
  * and the bar's 8px gap, the panel moving down by as much. On a phone the row stands right under
- * the field's, and the reader's own days, once chosen, in a row of their own under it: the bar holds
- * no empty row for them under every other period (DESIGN.md, the Analytics bar).
+ * the field's, whatever period is chosen, and the bar beside days of the reader's own is as high as
+ * beside a week.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -76,8 +76,6 @@ const barState = (page: Page) =>
       rows: new Set(tops.map((top) => Math.round(top))).size,
       row: Math.round(row?.height ?? 0),
       rowTop: row?.top ?? Number.NaN,
-      rowBottom: row?.bottom ?? Number.NaN,
-      own: box('.period-bar-own')?.top ?? null,
       placed:
         tops.every((top) => top >= (field?.bottom ?? Number.POSITIVE_INFINITY)) &&
         chips.every((chip) => chip.getBoundingClientRect().right <= (bar?.right ?? 0) + 0.5) &&
@@ -128,9 +126,7 @@ for (const lang of ['en', 'ru'] as const)
       })
   })
 
-test('on a phone the chips stand right under the field, the days chosen under them', async ({
-  page,
-}, info) => {
+test('on a phone the chips stand right under the field in every period', async ({ page }, info) => {
   await serve(page)
   const filters = { model: ['model-a'] }
   await openWith(page, 390, {})
@@ -150,7 +146,5 @@ test('on a phone the chips stand right under the field, the days chosen under th
       0,
     )
   }
-  // The days stand under the chips, in a row the bar takes only once they are chosen.
-  expect(own.own ?? Number.NaN, 'the days under the chips').toBeGreaterThanOrEqual(own.rowBottom)
-  expect(own.bar, 'the bar beside a span of days').toBeGreaterThan(week.bar)
+  expect(own.bar, 'the bar beside a span of days').toBe(week.bar)
 })

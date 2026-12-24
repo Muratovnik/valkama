@@ -1,10 +1,13 @@
+import { defineComponent, h, nextTick, shallowRef } from 'vue'
+
 import { mount } from '@vue/test-utils'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 
 import ChainBlockers from '@/widgets/work-item-inspector/components/ChainBlockers.vue'
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { i18n } from '@/shared/i18n/index.ts'
+import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 
 import { largeGoalChain } from '../fixtures/chain.ts'
 
@@ -43,23 +46,44 @@ it('keeps every open dependency of the first obstructed step, holds and outside 
       edge(b.work_item_id, b.reference, false),
     ],
   }
-  const wrapper = mount(ChainBlockers, { props: { chain }, global: { plugins: [i18n] } })
-  expect(wrapper.findAll('button').map((b) => b.text())).toEqual([
+  const open = vi.fn()
+  const shown = shallowRef(chain)
+  const draw = () => h(ChainBlockers, { chain: shown.value })
+  // The card's own layer of reference links, as the inspector provides it.
+  const Host = defineComponent({
+    setup() {
+      provideReferenceLinks(({ value }) => ({ title: value, open: () => open(value) }))
+      return draw
+    },
+  })
+  const wrapper = mount(Host, { global: { plugins: [i18n] } })
+  const links = () => wrapper.findAll('.rich-reference')
+  expect(links().map((link) => link.text())).toEqual([
     a.reference,
     b.reference,
     c.reference,
     'OUT-9',
+  ])
+  expect(wrapper.findAll('[data-part]').map((part) => part.attributes('data-part'))).toEqual([
+    'step',
+    'blocker',
+    'blocker',
+    'blocker',
+    'reason',
   ])
   expect(wrapper.text()).toContain('codex')
   expect(wrapper.text()).toContain(`${a.reference} · ${a.title}`)
   expect(wrapper.text()).toContain('Review the account migration')
   expect(wrapper.text()).not.toContain('former-private-holder')
   expect(wrapper.text()).toContain(i18n.global.t('workItem.withheld.question'))
-  await wrapper.findAll('button')[3].trigger('click')
-  expect(wrapper.emitted('open')).toEqual([['OUT-9']])
-  await wrapper.setProps({
-    chain: { ...chain, members: [{ ...a, open: true }], edges: [edge('former', 'OUT-10', true)] },
-  })
-  expect(wrapper.find('button').exists()).toBe(false)
+  await links()[3].trigger('click')
+  expect(open.mock.calls).toEqual([['OUT-9']])
+  shown.value = {
+    ...chain,
+    members: [{ ...a, open: true }],
+    edges: [edge('former', 'OUT-10', true)],
+  }
+  await nextTick()
+  expect(wrapper.find('[data-part]').exists()).toBe(false)
   wrapper.unmount()
 })

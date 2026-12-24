@@ -16,6 +16,9 @@ import {
 import { enumField, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 import { watchSchema } from '@/shared/api/watchModel.ts'
 
+/** How a link says one item stands to another. */
+export const LINK_KINDS = ['blocks', 'discovered-from', 'duplicates', 'relates-to'] as const
+
 /**
  * Why the take-next queue does not give an item, in the order a record names them:
  * a goal or stage, not in a ready state, held, waiting on a blocker, an open question

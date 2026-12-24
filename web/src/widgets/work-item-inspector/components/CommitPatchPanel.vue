@@ -15,6 +15,7 @@ import { opensInPlace } from '@/shared/lib/linkPress.ts'
 import { documentParts } from '@/shared/lib/textReferences.ts'
 import type { DocumentReference } from '@/shared/lib/textReferences.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import ToggleChip from '@/shared/ui/ToggleChip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -203,18 +204,12 @@ const visiblePatch = computed(() => {
     >
       {{ t('commits.markFailed') }}
     </p>
-    <p
+    <ResultNotice
       v-if="failed"
       class="hint"
-      role="status"
+      @retry="load"
+      >{{ t('commits.unavailable') }}</ResultNotice
     >
-      {{ t('commits.unavailable') }}
-      <VButton
-        size="compact"
-        @click="load"
-        >{{ t('commits.retry') }}</VButton
-      >
-    </p>
     <WaitBlock
       v-else-if="held"
       form="lines"

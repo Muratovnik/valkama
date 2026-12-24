@@ -5,11 +5,17 @@
  * a summary are the agent's own words and stand as written, and what put-off work waits for is
  * said as everywhere (`untilText`).
  */
-import type { OptionActionLine } from '@/shared/api/optionActionModel.ts'
+import type { OptionActionLine, OptionActionResult } from '@/shared/api/optionActionModel.ts'
 import { untilText } from '@/shared/lib/composedText.ts'
 import type { MomentWords, Say, StateWords } from '@/shared/lib/composedText.ts'
 
 const A = 'composed.action'
+
+/** How the write ended; one not made says why, in the server's words. */
+export function endedWords(result: OptionActionResult, say: Say): string {
+  const outcome = say(`requests.optionActions.${result.outcome}`)
+  return result.why ? say('requests.optionActions.because', { outcome, why: result.why }) : outcome
+}
 
 export function actionLine(
   line: OptionActionLine,

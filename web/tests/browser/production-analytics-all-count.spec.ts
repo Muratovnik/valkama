@@ -44,7 +44,8 @@ test('the rail’s tile, «All N» and the full table count the period’s tasks
   await serve(page, WEEK)
   const analytics = await openReport(page, 1440)
   const tile = analytics.locator('.analytics-rail-entry[data-section="work_item"]')
-  await expect(tile.locator('.analytics-rail-count')).toHaveText(`${TIMED_TASKS} values`)
+  await expect(tile.locator('[data-rail-figure]')).toHaveText(`${TIMED_TASKS}`)
+  await expect(tile).toHaveAccessibleDescription(new RegExp(`^${TIMED_TASKS} values`, 'u'))
   const all = analytics.locator('.spending-bars [data-all]')
   await expect(all).toHaveText(`All ${TIMED_TASKS}`)
 

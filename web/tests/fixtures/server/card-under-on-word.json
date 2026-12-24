@@ -19,7 +19,7 @@
     "status": "ready",
     "payload": {
       "work_item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000097",
+        "work_item_id": "00000000-0000-4000-8000-000000000098",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-44",
         "number": 44,
@@ -43,7 +43,7 @@
         "waits_for": [],
         "claim_ref": "",
         "claim_state": null,
-        "parent_id": "00000000-0000-4000-8000-000000000095",
+        "parent_id": "00000000-0000-4000-8000-000000000096",
         "labels": [],
         "projects": [],
         "source": "",
@@ -105,7 +105,12 @@
           "family": "",
           "state": "none"
         },
-        "parent": "MAIN-43"
+        "timing": {
+          "state_since": "2026-01-02T03:04:05Z",
+          "last_activity_at": "2026-01-02T03:04:05Z"
+        },
+        "parent": "MAIN-43",
+        "parent_kind": "goal"
       }
     }
   }

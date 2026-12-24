@@ -23,11 +23,11 @@ from . import space_scope, usage, workers
 from .timeline_intervals import (
     BUSY,
     Interval,
+    Points,
     StateSpan,
     idle_folds,
     joined,
     overlay_hooks,
-    point_index,
     render_spans,
 )
 
@@ -716,12 +716,12 @@ def call_key(row: sqlite3.Row) -> str:
 
 
 def _shown_calls(
-    rows: Sequence[sqlite3.Row], window: Interval, points: int, focus: str | None = None
+    rows: Sequence[sqlite3.Row], window: Interval, points: Points, focus: str | None = None
 ) -> list[dict]:
-    if len(rows) > points:
+    if len(rows) > points.exact:
         leaders: dict[int, sqlite3.Row] = {}
         for row in rows:
-            index = point_index(window, millis(row["started_at"]), points)
+            index = points.index(millis(row["started_at"]))
             current = leaders.get(index)
             rank = (focus is not None and call_key(row) == focus, _call_length(row))
             if current is None or rank > (
@@ -816,8 +816,8 @@ class _Drawing:
     """What the answer draws of each run; the rest of the runs only count."""
 
     shown: frozenset[int]
-    state_points: int
-    call_points: int
+    state_points: Points
+    call_points: Points
     focused: int | None
     focused_call: str | None
 
@@ -852,13 +852,53 @@ def _draw(drawing: _Drawing, conn: sqlite3.Connection, piece: Piece) -> list[_Dr
                 "agent_id": run["agent_id"] or None,
                 "client": run["client"],
                 "parent_id": str(parent) if parent in drawing.shown else None,
-                "segments": render_spans(spans, piece.window, drawing.state_points),
+                "segments": render_spans(spans, drawing.state_points),
                 "calls": calls,
                 "calls_outside_resolution": len(call_rows) - len(calls),
                 "seconds_by_state": seconds,
             }
         drawn.append(_Drawn(seconds, busy, track))
     return drawn
+
+
+#: What a run's work is gathered by before its stretches are joined: ten minutes, by the stored
+#: moment's own first digits, well under the shortest fold.
+_GATHERED = len("2026-01-01T00:0")
+
+
+def _worked(
+    conn: sqlite3.Connection, runs: frozenset[int], window: Interval
+) -> tuple[list[Interval], float]:
+    """Where the drawn runs left the window idle, and how many times over they cross the rest.
+
+    A point is spent on every track that works in it, so the second number is what divides the
+    points an answer may hold: fifty agents of half an hour each cross the day about as often as
+    one conversation of a day, and take no more points.
+    """
+
+    rows = conn.execute(
+        "SELECT run_id, MIN(started_at), MAX(ended_at) FROM usage_run_states"
+        " WHERE run_id IN (SELECT value FROM json_each(?)) AND ended_at >= ? AND started_at < ?"
+        " AND state IN (SELECT value FROM json_each(?))"
+        " GROUP BY run_id, substr(started_at, 1, ?) ORDER BY 2",
+        (
+            json.dumps(sorted(runs)),
+            stamp(window.start),
+            stamp(window.end),
+            json.dumps(sorted(BUSY)),
+            _GATHERED,
+        ),
+    )
+    by_run: dict[int, list[Interval]] = defaultdict(list)
+    for run, started, ended in rows:
+        fitted = Interval(millis(started), millis(ended)).inside(window)
+        if fitted is not None:
+            by_run[run].append(fitted)
+    tracks = [list(joined(stretches)) for stretches in by_run.values()]
+    folds = idle_folds(window, sorted(chain.from_iterable(tracks)))
+    drawn = window.end - window.start - sum(fold.end - fold.start for fold in folds)
+    worked = sum(part.end - part.start for part in chain.from_iterable(tracks))
+    return folds, max(1.0, worked / max(1, drawn))
 
 
 def _name_agents(conn: sqlite3.Connection, tracks: Sequence[dict]) -> None:
@@ -893,11 +933,18 @@ def _read(conn: sqlite3.Connection, request: TimelineQuery, pool: str | None) ->
 
     shown_runs = sorted(current_runs, key=lambda row: not focused(row))
     shown_ids = frozenset(row["id"] for row in shown_runs[:MAX_TRACKS])
-    shown_count = max(1, len(shown_ids))
+    folds, crossed = _worked(conn, shown_ids, request.window)
+
+    def points(budget: int) -> Points:
+        exact = min(request.width, budget // max(1, len(shown_ids)))
+        return Points(
+            request.window, min(request.width, max(1, int(budget / crossed))), folds, exact
+        )
+
     drawing = _Drawing(
         shown_ids,
-        state_points=min(request.width, STATE_POINTS // shown_count),
-        call_points=min(request.width, CALL_POINTS // shown_count),
+        state_points=points(STATE_POINTS),
+        call_points=points(CALL_POINTS),
         focused=next((row["id"] for row in current_runs if focused(row)), None),
         focused_call=request.focused_call,
     )

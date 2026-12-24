@@ -8,8 +8,8 @@ export const doctorUsageMessages = {
       fix: 'Update Valkama. If it is current, send the technical details to the maintainers.',
     },
     'record-shape-new': {
-      title: '{client} sessions — New fields',
-      detail: 'Valkama does not read them yet ({version}): {names}',
+      title: 'New in {client} sessions',
+      detail: 'Version {version} brought fields Valkama does not know yet: {names}',
     },
     'hook-shape-missing': {
       title: 'Valkama cannot read all of the {client} events',
@@ -18,8 +18,8 @@ export const doctorUsageMessages = {
       fix: 'Update Valkama. If it is current, send the technical details to the maintainers.',
     },
     'hook-shape-new': {
-      title: '{client} events — New fields',
-      detail: 'Valkama does not read them yet ({version}): {names}',
+      title: 'New in {client} events',
+      detail: 'Version {version} brought fields Valkama does not know yet: {names}',
     },
     'client-shapes-unreadable': {
       title: 'Client formats were not checked',
@@ -111,8 +111,8 @@ export const doctorUsageMessages = {
       fix: 'Обновите Valkama. Если она последней версии, передайте разработчикам технические детали.',
     },
     'record-shape-new': {
-      title: 'Сессии {client} — Есть новые поля',
-      detail: 'Valkama их пока не читает ({version}): {names}',
+      title: 'Новое в сессиях {client}',
+      detail: 'В версии {version} появились поля, которых Valkama пока не знает: {names}',
     },
     'hook-shape-missing': {
       title: 'Valkama не всё читает в событиях {client}',
@@ -121,8 +121,8 @@ export const doctorUsageMessages = {
       fix: 'Обновите Valkama. Если она последней версии, передайте разработчикам технические детали.',
     },
     'hook-shape-new': {
-      title: 'События {client} — Есть новые поля',
-      detail: 'Valkama их пока не читает ({version}): {names}',
+      title: 'Новое в событиях {client}',
+      detail: 'В версии {version} появились поля, которых Valkama пока не знает: {names}',
     },
     'client-shapes-unreadable': {
       title: 'Форматы клиентов не проверены',

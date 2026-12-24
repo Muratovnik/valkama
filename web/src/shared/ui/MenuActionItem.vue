@@ -43,3 +43,4 @@ const emit = defineEmits<{ select: [] }>()
 </template>
 
 <style scoped src="./menuItem.css"></style>
+<style scoped src="./highlightedRow.css"></style>

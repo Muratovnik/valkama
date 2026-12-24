@@ -51,9 +51,9 @@ const lead = (page: VueWrapper, section: string) =>
   tile(page, section).get('.rail-tile-lead').text()
 const aside = (page: VueWrapper, section: string) =>
   tile(page, section).find('.rail-tile-aside').text()
-/** The count of values a tile says: its words, as the entry keeps the room of a count without one. */
-const count = (page: VueWrapper, section: string) =>
-  tile(page, section).find('.analytics-rail-count-words')
+/** The count of values a tile says in words, and the bare number that stands beside its name. */
+const count = (page: VueWrapper, section: string) => tile(page, section).find('[data-rail-count]')
+const figure = (page: VueWrapper, by: string) => tile(page, by).get('[data-rail-figure]').text()
 
 /** The element an id reference names, or null. */
 const byId = (id = '') => document.querySelector(`[id="${id}"]`)
@@ -108,14 +108,13 @@ describe('the tiles', () => {
   it('say a dimension’s count of values, its first value with its share and its first shares', async () => {
     const page = await openTiles()
     expect(count(page, 'work_item').text()).toBe('2 values')
-    expect(lead(page, 'work_item')).toBe('MAIN-1 One')
-    expect(aside(page, 'work_item')).toBe('75%')
+    expect([lead(page, 'work_item'), aside(page, 'work_item')]).toEqual(['MAIN-1 One', '75%'])
     expect(tile(page, 'work_item').get('.mini-share-bar').attributes('aria-label')).toBe(
       'Shares of Agent time: MAIN-1 One 75%, MAIN-2 Two 25%',
     )
     expect(count(page, 'model').text()).toBe('1 value')
-    expect(lead(page, 'model')).toBe('model-a')
-    expect(aside(page, 'model')).toBe('100%')
+    expect([figure(page, 'work_item'), figure(page, 'model')]).toEqual(['2', '1'])
+    expect([lead(page, 'model'), aside(page, 'model')]).toEqual(['model-a', '100%'])
   })
 
   it('go by the section’s name alone, and are described by their figures', async () => {
@@ -128,12 +127,12 @@ describe('the tiles', () => {
   })
 
   it('say the figures of the measure the page shows, asking nothing for it', async () => {
-    const reads = stubAnalyticsReads((query) => serveUsage(WORLD, query))
+    const { asked } = stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const page = await mountAnalytics()
-    const asked = reads.asked.length
+    const before = asked.length
     await page.setProps({ routeState: { measure: 'tokens' } })
     await flushPromises()
-    expect(reads.asked).toHaveLength(asked)
+    expect(asked).toHaveLength(before)
     // Four thousand tokens against eight thousand: half as many.
     expect(lead(page, 'overview')).toBe('4K')
     expect(aside(page, 'overview')).toBe('↓ 50%')
@@ -491,5 +490,7 @@ describe('a tile of «Now»', () => {
     // Work nobody can place is no work with no value: its tile keeps its count of none.
     expect(lead(page, 'model')).toBe('Unknown')
     expect(count(page, 'model').text()).toBe('0 known values')
+    // A bare zero over a tile with a share in it would read as nothing worked.
+    expect(figure(page, 'model')).toBe('')
   })
 })

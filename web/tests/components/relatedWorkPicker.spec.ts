@@ -265,11 +265,18 @@ describe('related task picker', () => {
     wrapper.unmount()
   })
 
-  it('keeps the query and clears busy feedback on search failure; forbids read-only writes', async () => {
+  it('keeps the query and asks it again on search failure; forbids read-only writes', async () => {
     vi.mocked(searchPlanningWorkItems).mockRejectedValue(new Error('Request timed out'))
     const wrapper = picker()
     await search(wrapper, 'retained')
     expect(wrapper.text()).toContain('The local service did not complete the request.')
+    vi.mocked(searchPlanningWorkItems).mockClear()
+    await wrapper.get('.picker-error button').trigger('click')
+    await vi.advanceTimersByTimeAsync(250)
+    await flushPromises()
+    expect(vi.mocked(searchPlanningWorkItems).mock.calls.map(([words]) => words)).toEqual([
+      'retained',
+    ])
     expect(wrapper.get('input[type="text"]').element).toHaveProperty('value', 'retained')
     await modeNew(wrapper)
     await wrapper.get('input[type="text"]').setValue('Draft')

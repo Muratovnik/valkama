@@ -141,6 +141,11 @@
           "family": "",
           "state": "none"
         },
+        "timing": {
+          "state_since": null,
+          "last_activity_at": "2026-01-02T03:04:05Z",
+          "last_activity_of": "MAIN-6"
+        },
         "participants": [
           {
             "session": "00000000-0000-4000-8000-000000000018",
@@ -161,7 +166,8 @@
             "last_seen": "2026-01-02T03:04:05Z"
           }
         ],
-        "parent": null
+        "parent": null,
+        "parent_kind": null
       }
     }
   }

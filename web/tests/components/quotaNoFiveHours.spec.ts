@@ -84,7 +84,7 @@ describe('the five hours of an account in use with no five-hour window', () => {
     const quota = quotaWith([week(2 * MINUTE)])
     const page = await open(quota)
     expect(says(page, 'quota_five_hour')).toEqual({
-      lead: 'Account Work',
+      lead: 'Work',
       aside: '',
       count: 'no window',
     })
@@ -109,18 +109,18 @@ describe('the five hours of an account in use with no five-hour window', () => {
   })
 
   it.each([
-    { locale: 'en', account: 'Account', count: 'no window' },
-    { locale: 'ru', account: 'Аккаунт', count: 'нет окна' },
+    { locale: 'en', count: 'no window' },
+    { locale: 'ru', count: 'нет окна' },
   ] as const)(
     'labels an unnamed account with no five-hour window in $locale',
-    async ({ locale, account, count }) => {
+    async ({ locale, count }) => {
       const quota = quotaWith([week(2 * MINUTE)])
       const current = quota.accounts[0]
       if (!current) throw new Error('missing account in use')
       current.name = null
       const page = await open(quota, undefined, locale)
       expect(says(page, 'quota_five_hour')).toEqual({
-        lead: `${account} ${workName(locale)}`,
+        lead: workName(locale),
         aside: '',
         count,
       })
@@ -131,7 +131,7 @@ describe('the five hours of an account in use with no five-hour window', () => {
   it('name the five hours of the account in use where they stand, as before', async () => {
     const quota = quotaWith([fiveHours(2 * MINUTE, 2 * HOUR), week(2 * MINUTE)])
     const page = await open(quota)
-    expect(says(page, 'quota_five_hour')).toMatchObject({ lead: 'Account Work', aside: '40% used' })
+    expect(says(page, 'quota_five_hour')).toMatchObject({ lead: 'Work', aside: '40% used' })
     page.unmount()
     const panel = await open(quota, 'quota_five_hour')
     expect(panel.findAll(NOTE)).toHaveLength(0)
@@ -153,7 +153,7 @@ describe('the five hours of an account in use with no five-hour window', () => {
     const quota = quotaWith([fiveHours(5 * DAY, -5 * DAY + 5 * HOUR), week(2 * MINUTE)])
     const page = await open(quota)
     expect(says(page, 'quota_five_hour')).toEqual({
-      lead: 'Account Work',
+      lead: 'Work',
       aside: '',
       count: 'no window',
     })

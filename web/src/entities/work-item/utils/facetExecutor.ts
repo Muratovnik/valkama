@@ -58,6 +58,16 @@ export function executorOf(item: Claim, live: LiveWork | null | undefined): Exec
       }
 }
 
+/**
+ * Whom a claim counts under: its client, whichever of that client's agents signed it, since an
+ * agent signs with an id of its own that a reader has nowhere to learn; anyone else by name.
+ */
+export function holderKey(claim: string): string {
+  const name = actorName(claim)
+  const client = sessionFamilyOf(name)
+  return client === 'other' ? name : client
+}
+
 /** A client's own glyph, where the interface has one; any other client is a client. */
 const CLIENT_GLYPHS: Readonly<Record<SessionFamily, IconName>> = {
   claude: 'claude',

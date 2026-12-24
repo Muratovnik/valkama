@@ -2,11 +2,11 @@
  * The reader's own period between two moments, in the real app over the browser double: «Today»
  * open, the address of three of its hours is a new place in the history. The chart then holds
  * those three hours and no other, the read asks for them by the hour and compares them with the
- * three hours right before, and the bar names the span in place of the two days, with nothing in
- * it moved, at the widths where the bar is one line and at 1024px, where it is two rows and the
- * name stands at the second row's start. Back is «Today» again, its whole day. A span
- * whose name is longer than the line has room for once it gave up all else is cut at its end,
- * the read again kept at the line's end and its whole words laid over it under the pointer.
+ * three hours right before, and the bar names the span on the segment of the reader's own period,
+ * with nothing in it moved, at the widths where the bar is one line and at 1024px, where it is two
+ * rows. Back is «Today» again, its whole day. The longest name, of hours across midnight, is
+ * whole where the bar has room for it, beside a refresh that failed too; on a narrow bar it is cut
+ * and the pointer on it shows it whole, the read again still at the line's end.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -16,6 +16,7 @@ import { openReport, pageAt, record } from './analyticsPage.ts'
 import { shot } from './boardPage.ts'
 import { wholeText } from './hintFramesPage.ts'
 import { at, NOW, serveLive } from './liveDouble.ts'
+import { ownPeriod } from './periodList.ts'
 import { TODAY } from './served/analyticsMomentSpan.ts'
 import { test } from './test.ts'
 /**
@@ -37,12 +38,14 @@ const NIGHT_ADDRESS = pageAt({
 /** What each language calls «Today» and the span, as the bar names it. */
 const WORDS = {
   en: {
+    own: 'Custom',
     today: 'Today',
     span: /^Nov\s11,\s10:00\s–\s13:00$/u,
     night: /^Nov\s10,\s22:00\s–\sNov\s11,\s01:00$/u,
     before: /09:59/u,
   },
   ru: {
+    own: 'Свой',
     today: 'Сегодня',
     span: /^11\sнояб\.,\s10:00\s?–\s?13:00$/u,
     night: /^10\sнояб\.,\s22:00\s–\s11\sнояб\.,\s01:00$/u,
@@ -79,22 +82,27 @@ const steady = (page: Page) =>
   )
 
 /**
- * The widths the span is named at, each with what the name stands beside: the periods on the one
- * line, and at 1024px, where the bar is two rows, the read again on the second; and what the
- * address holds beside the period: there the section on show, which a narrow screen opens alone.
+ * The widths the span is named at: one line, and at 1024 and 1200px two rows; and what the address holds
+ * beside the period: there the section on show, which a narrow screen opens alone.
  */
 const ROWS = [
-  [1024, '.analytics-refresh', { open: 'section' }],
-  [1200, '.period-bar-periods', {}],
-  [1440, '.period-bar-periods', {}],
-  [1920, '.period-bar-periods', {}],
+  [1024, { open: 'section' }],
+  [1200, {}],
+  [1440, {}],
+  [1920, {}],
 ] as const
+
+/** Whether the words of the reader's own period are cut on its segment. */
+const nameCut = (page: Page) =>
+  ownPeriod(page)
+    .locator('.segmented-words')
+    .evaluate((words) => words.scrollWidth > words.clientWidth)
 
 for (const lang of ['en', 'ru'] as const)
   test.describe(`a span of moments, ${lang}`, () => {
     test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
 
-    for (const [width, row, held] of ROWS)
+    for (const [width, held] of ROWS)
       test(`three hours of «Today» are read and named at ${width}px, and Back is «Today» again`, async ({
         page,
       }, info) => {
@@ -142,38 +150,25 @@ for (const lang of ['en', 'ru'] as const)
         }
         expect(asked.some((query) => query.get('compare') === 'true')).toBe(true)
 
-        // The bar names the span in place of the two days, the period chosen its own.
-        const name = analytics.locator('.period-bar-span')
+        // The bar names the span on its segment, the period chosen its own.
+        const name = ownPeriod(page)
         await expect(name).toHaveText(words.span)
-        await expect(analytics.locator('.period-bar-days')).toHaveCount(0)
+        await expect(name).toBeChecked()
         await expect(periods.getByRole('radio', { name: words.today })).not.toBeChecked()
         const after = await steady(page)
-        // The name shares the middle of the row it stands on, whole on its one line.
-        const centred = await page.evaluate((beside) => {
-          const middle = (selector: string) => {
-            const box = document.querySelector(selector)?.getBoundingClientRect()
-            return box ? box.y + box.height / 2 : Number.NaN
-          }
-          const span = document.querySelector('.period-bar-span')
-          return {
-            off: Math.abs(middle('.period-bar-span') - middle(beside)),
-            // No name at all is as wrong as a name cut short.
-            cut: !span || span.scrollWidth > span.clientWidth,
-          }
-        }, row)
+        const cut = await nameCut(page)
         await analytics
           .locator('.analytics-bar')
           .screenshot(shot(info, `analytics-moment-span-bar-${lang}-${width}.png`))
         await record(info, `moment-span ${lang} ${width}`, {
           columns: shown,
           name: await name.textContent(),
-          centred,
+          cut,
           before,
           after,
           asked: asked.map((query) => Object.fromEntries(query)),
         })
-        expect(centred.off).toBeLessThanOrEqual(1)
-        expect(centred.cut, 'the name is cut').toBe(false)
+        expect(cut, 'the name is cut').toBe(false)
         // Nothing in the bar moved, and the panel under it did not either.
         expect(after).toEqual(before)
 
@@ -182,10 +177,10 @@ for (const lang of ['en', 'ru'] as const)
         await expect.poll(() => path(page)).toBe(today)
         await expect(periods.getByRole('radio', { name: words.today })).toBeChecked()
         await expect(analytics.locator('.spending-days .period-slot')).toHaveCount(24)
-        await expect(name).toHaveCount(0)
+        await expect(name).toHaveText(words.own)
       })
 
-    test('a name longer than the line’s room is cut last, the read again at the line’s end', async ({
+    test('the longest name is cut on a narrow bar, the read again at the line’s end', async ({
       page,
     }, info) => {
       await page.clock.install({ time: NOW })
@@ -200,49 +195,28 @@ for (const lang of ['en', 'ru'] as const)
           ? route.fulfill({ status: 500, contentType: 'application/json', body: '{}' })
           : route.fallback(),
       )
-      const name = page.locator('.period-bar-span')
       const words = WORDS[lang].night
-
-      /** Whether the line ends at the read again, and whether the name is cut and laid whole. */
-      async function nameState() {
-        // The line fits once it gave up what it can, and gives nothing up for room it has.
-        await expect
-          .poll(() =>
-            page.evaluate(() => {
-              const line = document.querySelector('.period-bar-line')?.getBoundingClientRect()
-              const end = document.querySelector('.analytics-refresh')?.getBoundingClientRect()
-              return Math.round((end?.right ?? Number.POSITIVE_INFINITY) - (line?.right ?? 0))
-            }),
-          )
-          .toBeLessThanOrEqual(0)
-        const cut = await name.evaluate((element) => element.scrollWidth > element.clientWidth)
-        await name.hover()
-        const whole = wholeText(page).filter({ hasText: words })
-        // The whole name is laid over the cut one after a moment, or never: wait for it only
-        // where the name is cut.
-        await expect(whole).toHaveCount(Number(cut))
-        await page.mouse.move(0, 0)
-        return { name: await name.textContent(), cut }
-      }
-
-      // At 1320px the line has room for the name whole, and nothing is laid over it.
-      await openReport(page, 1320, NIGHT_ADDRESS)
-      await page.evaluate(() => document.fonts.ready)
-      await expect(name).toHaveText(words)
-      const wide = await nameState()
-      expect(wide.cut, 'the name cut at 1320px').toBe(false)
-
-      // At 1200px, about the narrowest window the bar is one line in, a read again that failed
-      // says so beside it, and the line has room for the name only once it gave up all else: it
-      // is cut at its end, and its whole words are laid over it.
-      const analytics = await openReport(page, 1200, NIGHT_ADDRESS)
+      const name = ownPeriod(page)
+      const analytics = await openReport(page, 1440, NIGHT_ADDRESS)
       await page.evaluate(() => document.fonts.ready)
       await expect(name).toHaveText(words)
       failing = true
       await analytics.locator('.analytics-refresh').click()
       await expect(analytics.locator('.refresh-failed')).toBeVisible()
-      const narrow = await nameState()
-      expect(narrow.cut, 'the name cut at 1200px beside a failure').toBe(true)
-      await record(info, `moment-span night ${lang}`, { wide, narrow })
+      await expect.poll(() => nameCut(page), { message: 'the name at 1440px' }).toBe(false)
+
+      await page.setViewportSize({ width: 960, height: 900 })
+      await expect(analytics.locator('.refresh-failed')).toBeVisible()
+      await expect.poll(() => nameCut(page), { message: 'the name at 960px' }).toBe(true)
+      await expect(name).toHaveText(words)
+      await name.hover()
+      await expect(wholeText(page)).toHaveText(words)
+      const past = await page.evaluate(() => {
+        const line = document.querySelector('.period-bar-line')?.getBoundingClientRect()
+        const end = document.querySelector('.analytics-refresh')?.getBoundingClientRect()
+        return Math.round((end?.right ?? Number.POSITIVE_INFINITY) - (line?.right ?? 0))
+      })
+      await record(info, `moment-span night ${lang}`, { past })
+      expect(past, 'the read again past the line').toBeLessThanOrEqual(0)
     })
   })

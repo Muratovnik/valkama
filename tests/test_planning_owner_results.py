@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import uuid
+from datetime import UTC, datetime, timedelta
 from unittest import mock
 
 from server import session_transcript, store, transcript_roots
@@ -12,6 +13,7 @@ from server.planning import (
     api,
     live_sessions,
     model,
+    owner_results,
     requests,
 )
 from server.store_identity.metadata import read_store_metadata
@@ -29,6 +31,16 @@ class ResultsCase(SessionsCase):
         self.assertIsNotNone(response)
         assert response is not None
         return response[1]["items"]
+
+    def wrote(self, session: str, item: str, when: str, count: int = 1) -> None:
+        """Writes the session itself made to an item at a moment."""
+
+        self.conn.executemany(
+            "INSERT INTO execution_events(event_uid,kind,identity_state,identity_source,"
+            "session_id,work_item_id,received_at) VALUES (?, 'planning_write',"
+            " 'confirmed','hook',?,?,?)",
+            [(str(uuid.uuid4()), session, self.identity(item), when) for _ in range(count)],
+        )
 
 
 class OwnerResultsTests(ResultsCase):
@@ -103,6 +115,7 @@ class OwnerResultsTests(ResultsCase):
                 "folder",
                 "reference",
                 "task",
+                "more_tasks",
                 "message",
             },
             set(latest),
@@ -151,35 +164,75 @@ class OwnerResultsTests(ResultsCase):
         previous, current = self.item(), self.item()
         self.hook(session, "stop", ago(minutes=10))
         self.hook(session, "user-prompt-submit", ago(minutes=8))
-        self.conn.executemany(
-            "INSERT INTO execution_events(event_uid,kind,identity_state,identity_source,"
-            "session_id,work_item_id,received_at) VALUES (?, 'planning_write',"
-            " 'confirmed','hook',?,?,?)",
-            [
-                (str(index), session, item, when)
-                for item, when, indexes in (
-                    (self.identity(previous), ago(minutes=9), range(1)),
-                    (self.identity(current), ago(minutes=6), range(1, 501)),
-                )
-                for index in indexes
-            ],
-        )
+        self.wrote(session, previous, ago(minutes=9))
+        self.wrote(session, current, ago(minutes=6), count=500)
         self.hook(session, "stop", ago(minutes=5), agent="worker")
         self.hook(session, "stop", ago(minutes=4))
-        self.hook(session, "user-prompt-submit", ago(minutes=2))
         # Leave room for several passes over the history, but not one per write.
         self.conn.set_progress_handler(lambda: 1, 500_000)
         try:
             (row,) = self.results()
         finally:
             self.conn.set_progress_handler(None, 0)
-        self.assertEqual(current, row["reference"])
+        self.assertEqual((current, 0), (row["reference"], row["more_tasks"]))
 
         # A late stop with no intervening prompt must not inherit the previous turn's writes.
         self.hook(session, "stop", ago(minutes=3), delivery="spooled")
         (late,) = self.results()
         self.assertNotEqual(row["event_id"], late["event_id"])
         self.assertIsNone(late["reference"])
+
+    def test_a_result_waits_while_a_newer_turn_is_under_way_and_ages_out(self) -> None:
+        session, old = self.opened(), self.opened()
+        aged = datetime.now(UTC) - timedelta(days=owner_results.NEWS_DAYS, minutes=5)
+        self.hook(old, "stop", aged.strftime("%Y-%m-%dT%H:%M:%S.000Z"))
+        self.hook(session, "stop", ago(minutes=9))
+        (row,) = self.results()
+        self.assertEqual(session, row["session"])
+        # A subagent's prompt is not the session's; its own is, and what it says now is no result.
+        self.hook(session, "user-prompt-submit", ago(minutes=7), agent="worker")
+        self.assertEqual([row], self.results())
+        self.hook(session, "user-prompt-submit", ago(minutes=6))
+        self.assertEqual([], self.results())
+        self.hook(session, "stop", ago(minutes=3))
+        (later,) = self.results()
+        self.assertGreater(later["event_id"], row["event_id"])
+
+    def test_a_result_is_about_the_task_its_turn_wrote_to_most_else_the_one_held(self) -> None:
+        session = self.opened()
+        worked, filed = self.item(), self.item()
+        self.hook(session, "user-prompt-submit", ago(minutes=9))
+        self.wrote(session, worked, ago(minutes=8), count=2)
+        self.wrote(session, filed, ago(minutes=8))
+        self.hook(session, "stop", ago(minutes=7))
+        (row,) = self.results()
+        self.assertEqual((worked, 1), (row["reference"], row["more_tasks"]))
+        self.hook(session, "user-prompt-submit", ago(minutes=5))
+        self.hook(session, "stop", ago(minutes=4))
+        (row,) = self.results()
+        self.assertEqual((None, None, 0), (row["reference"], row["task"], row["more_tasks"]))
+        self.claim(filed, session)
+        (row,) = self.results()
+        self.assertEqual((filed, 0), (row["reference"], row["more_tasks"]))
+
+    def test_a_conversation_seen_up_to_a_moment_opens_the_turn_that_had_ended(self) -> None:
+        session = self.opened()
+        self.hook(session, "stop", ago(minutes=9))
+        (first,) = self.results()
+
+        def seen(until: str) -> dict:
+            response = api.handle_post(self.conn, OPEN, {"session": session, "until": until})
+            assert response is not None
+            return response[1]
+
+        with self.assertRaisesRegex(model.PlanningError, "unknown turn result"):
+            seen(ago(minutes=20))
+        self.assertEqual([first], self.results())
+        self.assertEqual({"event_id": first["event_id"]}, seen(first["at"]))
+        self.assertEqual([], self.results())
+        self.hook(session, "stop", ago(minutes=3))
+        seen(first["at"])
+        self.assertEqual(1, len(self.results()))
 
     def test_opening_the_result_keeps_the_owners_question_pending(self) -> None:
         session = self.opened()
@@ -315,6 +368,19 @@ class NamedResultTests(ResultsCase):
         self.assertTrue(message.startswith("a b word word"))
         self.assertTrue(message.endswith("word…"))
         self.assertLessEqual(len(message), 601)
+
+    def test_an_answer_that_opens_with_a_table_begins_with_the_words_after_it(self) -> None:
+        table = "| Status | Check |\n|---|---|\n| Done | tests |"
+        for answer, told in (
+            (f"{table}\n\nInstalled.\n\n{table}", f"Installed.\n\n{table}"),
+            (table, table),
+            (f"Installed.\n\n{table}", f"Installed.\n\n{table}"),
+        ):
+            with self.subTest(answer=answer):
+                session = str(uuid.uuid4())
+                self.ended(said(session, answer, ends=True), session=session)
+                row = next(row for row in self.results() if row["session"] == session)
+                self.assertEqual(told, row["message"])
 
     def test_a_journal_that_did_not_change_is_not_read_again(self) -> None:
         session = str(uuid.uuid4())

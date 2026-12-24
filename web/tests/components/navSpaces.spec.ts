@@ -76,8 +76,8 @@ it('marks the board on show, and hands the mark to the conversation while one is
     frame: liveFrame([liveSpace('NEXT', [], { sessions: [session] })]),
   })
   const marks = () =>
-    [link(wrapper, 'MAIN'), link(wrapper, 'NEXT'), wrapper.get('button.row-name')].map((each) =>
-      each.attributes('aria-current'),
+    [link(wrapper, 'MAIN'), link(wrapper, 'NEXT'), wrapper.get('button[data-part="name"]')].map(
+      (each) => each.attributes('aria-current'),
     )
   expect(marks()).toEqual([undefined, 'location', undefined])
   set({ activeSession: session.session })

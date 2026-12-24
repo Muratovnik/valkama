@@ -427,6 +427,22 @@ class StoreCountTests(VolumesCase):
         self.assertEqual(1, after["triage"]["unreviewed"])
         self.assertEqual(2, self.categories(self.volumes())["triage"]["unreviewed"])
 
+    def test_every_space_is_counted_apart_only_where_every_space_is_read(self) -> None:
+        for space in ("MAIN", "ALPHA"):
+            for name, row in self.categories(self.volumes(space)).items():
+                self.assertIsNone(row["spaces"], (space, name))
+        everywhere = self.categories(self.volumes())
+        self.assertEqual(list(CATEGORIES), list(everywhere))
+        seen = set()
+        for name, row in everywhere.items():
+            counts = [one["count"] for one in row["spaces"]]
+            self.assertEqual(sum(self.tally(row).values()), sum(counts), name)
+            self.assertEqual(sorted(counts, reverse=True), counts, name)
+            for one in row["spaces"]:
+                self.assertEqual(self.scope_id, one["space_ref"]["data_scope_id"])
+                seen.add((one["space_ref"]["space_key"], one["name"]))
+        self.assertEqual({"MAIN", "ALPHA"}, {key for key, _ in seen})
+
     def test_the_oldest_card_is_the_longest_in_its_state(self) -> None:
         rows = self.rows()
         for space, project in self.READS:

@@ -1,14 +1,21 @@
 <script setup lang="ts">
 /**
  * The waits by the task they stood in and the session that waited: how long the agent stood until
- * a person answered it, until a person wrote after its turn, and on anything else, with a link to
- * the longest wait for a person on the Timeline that says what it was for. The server puts the
- * tasks that waited for a person first, so the first rows name the work a person held up. A row
- * that waited for no person has no such wait: the other groupings name the longest of the rest.
+ * a person answered it, until a person wrote after its turn, the two together, and on anything
+ * else, with a link to the longest wait for a person on the Timeline, which says how long it was
+ * and, under it, what it was for and from when to when it stood. A row that waited for no person
+ * has no such wait: the other groupings name the longest of the rest.
+ *
+ * The rows stand by how long the work waited for a person in all, as the heading over them says,
+ * and any column's heading sorts by it (`SectionTable`). In the server's order, waits on a
+ * question before any other, two of the longest waits stood behind the fold.
+ *
+ * Where the columns do not fit, as on a phone, each row stands as a block (`stack`): its name, the
+ * times it has with their column's words before each, and the longest on a line of its own.
  *
  * A row is named by its task, a link to the task's card, and under it the session. A week of work
  * holds hundreds of rows, most of which waited for no person, so the table opens on the first
- * `FIRST` and one line under it opens the rest.
+ * `FIRST` of its order and one line under it opens the rest.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -17,8 +24,10 @@ import SpendingTableLink from '@/pages/analytics/components/SpendingTableLink.vu
 import { useLineActions } from '@/pages/analytics/composables/useLineActions.ts'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 
+import SectionTable from '@/widgets/section-table/components/SectionTable.vue'
+import { useColumnSort } from '@/widgets/section-table/composables/useColumnSort.ts'
+
 import type { WaitExample, WaitReport } from '@/shared/api/analyticsWaitsApi.ts'
-import ChartTable from '@/shared/ui/ChartTable.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import { vTextRuns } from '@/shared/ui/textRuns.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -27,38 +36,48 @@ const props = defineProps<{
   emptyWords: { empty: string }
   groups: WaitReport['groups']
   label: string
-  /** An example's words, its time and its moment, and where it opens on the Timeline. */
-  example: (one: WaitExample) => { href: string; label: string }
+  /** From when to when an example stood, a line each, and where it opens on the Timeline. */
+  example: (one: WaitExample) => { href: string; stood: readonly string[] }
   /** A span of time in the format the section is read in. */
   span: (seconds: number) => string
-  /** What a state of the timeline is called. */
-  stateName: (state: string) => string
 }>()
 
-const { n, t } = useI18n()
+const { locale, n, t } = useI18n()
 const actions = useLineActions()
 const words = useSpendingWords(() =>
   props.groups.flatMap(({ subject }) => (subject ? [{ group: subject }] : [])),
 )
 
-/** How many rows stand before the rest are asked for: those that waited for a person, mostly. */
+/** How many rows stand before the rest are asked for. */
 const FIRST = 20
 const whole = ref(false)
 
-const heads = computed(() => [
-  { key: 'work', name: t('analytics.waits.byWork.work'), numeric: false },
-  { key: 'answer', name: t('analytics.waits.byWork.answer'), numeric: true },
-  { key: 'message', name: t('analytics.waits.byWork.message'), numeric: true },
-  { key: 'other', name: t('analytics.waits.byWork.other'), numeric: true },
-  { key: 'count', name: t('analytics.waits.count'), numeric: true },
-  { key: 'longest', name: t('analytics.waits.byWork.longest'), numeric: true },
-])
+const COLUMNS = ['work', 'you', 'answer', 'message', 'other', 'longest'] as const
+type Column = (typeof COLUMNS)[number]
+const headingOf = (key: Column) => t(`analytics.waits.byWork.${key}`)
+const columns = computed(() =>
+  COLUMNS.map((key) => ({
+    key,
+    text: headingOf(key),
+    numeric: key !== 'work',
+  })),
+)
+const sortWords = (column: string) => t('analytics.panel.table.sortBy', { column })
 
 /**
  * A span, or a dash where the work never waited so. Under a second is no wait: what two waits
  * leave of a third by subtraction read «0,000000000000057 s» and set its column's width.
  */
 const spanOf = (seconds: number) => (seconds >= 1 ? props.span(seconds) : '—')
+const figureOf = (key: Column, seconds: number) => ({
+  key,
+  label: headingOf(key),
+  none: seconds < 1,
+  text: spanOf(seconds),
+})
+
+/** What a wait was for, by the columns' words. */
+const kindOf = (state: string | null) => (state ? [t(`analytics.waits.byWork.kinds.${state}`)] : [])
 
 type Group = WaitReport['groups'][number]
 
@@ -69,8 +88,10 @@ function rowOf(group: Group) {
   const task = group.subject?.work_item ?? null
   const session = group.subject?.executor
   const { answer, message } = group.person ?? NO_PERSON
+  const other = (group.held ?? 0) - answer - message
   const longest = answer || message ? group.longest[0] : undefined
   const link = actions.taskLink('work_item', task)
+  const { href = '', stood = [] } = longest ? props.example(longest) : {}
   return {
     key: group.group,
     name: task ? words.valueLabel('work_item', task) : group.group,
@@ -78,14 +99,15 @@ function rowOf(group: Group) {
     link,
     tag: link ? 'a' : 'span',
     session: session ? words.valueLabel('executor', session) : '',
+    seconds: { you: answer + message, answer, message, other, longest: longest?.held ?? null },
     figures: [
-      { key: 'answer', text: spanOf(answer) },
-      { key: 'message', text: spanOf(message) },
-      { key: 'other', text: spanOf((group.held ?? 0) - answer - message) },
-      { key: 'count', text: n(group.count) },
+      figureOf('you', answer + message),
+      figureOf('answer', answer),
+      figureOf('message', message),
+      figureOf('other', other),
     ],
     longest: longest
-      ? { ...props.example(longest), state: longest.state ? props.stateName(longest.state) : '' }
+      ? { href, span: spanOf(longest.held), reason: [...kindOf(longest.state), ...stood] }
       : null,
   }
 }
@@ -96,35 +118,39 @@ function press({ link }: Row, event: MouseEvent) {
   if (link) actions.openCard(link, event)
 }
 
-const rows = computed(() =>
-  (whole.value ? props.groups : props.groups.slice(0, FIRST)).map((group) => rowOf(group)),
-)
+const {
+  sortBy,
+  lines: ordered,
+  marks,
+} = useColumnSort({
+  columns: () => COLUMNS.map((key) => ({ key, ascendingFirst: key === 'work' })),
+  first: () => 'you',
+  lines: () => props.groups.map((group) => rowOf(group)),
+  locale: () => locale.value,
+  value: (row: Row, column) =>
+    column === 'work' ? row.name : row.seconds[column as Exclude<Column, 'work'>],
+})
+const rows = computed(() => (whole.value ? ordered.value : ordered.value.slice(0, FIRST)))
 const folded = computed(() => props.groups.length > rows.value.length)
 const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.groups.length) }))
 </script>
 
 <template>
   <div class="waits-by-work">
-    <ChartTable
+    <SectionTable
+      class="waits-table"
+      :columns="columns"
       :empty="!groups.length"
+      :empty-words="emptyWords"
+      :holds="[rows]"
       :label="label"
-      :words="emptyWords"
+      :marks="marks"
+      :sort-words="sortWords"
+      flow
+      stack
+      @sort="sortBy"
     >
-      <thead>
-        <tr>
-          <th
-            v-for="head in heads"
-            :key="head.key"
-            scope="col"
-            class="chart-cell chart-heading"
-            :data-numeric="head.numeric"
-            :data-column="head.key"
-          >
-            {{ head.name }}
-          </th>
-        </tr>
-      </thead>
-      <tbody>
+      <template #rows>
         <tr
           v-for="row in rows"
           :key="row.key"
@@ -168,22 +194,33 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
             class="chart-cell"
             data-numeric="true"
             :data-column="figure.key"
+            :data-label="figure.label"
+            :data-none="figure.none"
           >
             {{ figure.text }}
           </td>
           <td
             class="chart-cell waits-longest"
             data-numeric="true"
+            :data-label="headingOf('longest')"
+            :data-none="!row.longest"
           >
             <template v-if="row.longest">
-              <ScreenLink :href="row.longest.href">{{ row.longest.label }}</ScreenLink>
-              <span class="chart-detail">{{ row.longest.state }}</span>
+              <ScreenLink :href="row.longest.href">{{ row.longest.span }}</ScreenLink>
+              <span class="waits-reason">
+                <span
+                  v-for="line in row.longest.reason"
+                  :key="line"
+                  class="chart-detail"
+                  >{{ line }}</span
+                >
+              </span>
             </template>
             <span v-else>—</span>
           </td>
         </tr>
-      </tbody>
-    </ChartTable>
+      </template>
+    </SectionTable>
     <SpendingTableLink
       v-if="folded"
       @press="whole = true"
@@ -199,7 +236,6 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
   display: grid;
   gap: var(--space-1);
   min-inline-size: 0;
-  container: waits-by-work / inline-size;
 }
 
 /* A task's title is a sentence: its column takes what the figures leave and no less than this. */
@@ -209,25 +245,43 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
   max-inline-size: 0;
 }
 
-/* The link keeps its line, and what the wait was wraps under it. */
-.waits-longest .chart-detail {
-  white-space: normal;
-}
+/* A row as a block: the name over the times, each behind its column's words, and none that says
+   there was no such wait. */
+.waits-table[data-fit='stack'] {
+  & .waits-work {
+    flex-basis: 100%;
+    max-inline-size: none;
+  }
 
-/* Beside the report's rail on a laptop's window the last column, the one that leads to the wait,
-   ran out of the frame. A heading of two words takes two lines there, and how many waits there
-   were gives its column up: the other groupings say it. */
-@container waits-by-work (inline-size < 56rem) {
-  .chart-heading {
-    vertical-align: bottom;
+  & [data-label] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-1);
+    align-items: baseline;
 
-    &[data-numeric='true'] {
-      white-space: normal;
+    &::before {
+      content: attr(data-label) / '';
+      color: var(--color-text-muted);
+      font: var(--font-detail);
     }
   }
 
-  .chart-cell[data-column='count'] {
+  & [data-none='true'] {
     display: none;
+  }
+
+  & [data-part='work-wait'] {
+    column-gap: var(--space-4);
+  }
+
+  & :is(.waits-longest, .waits-reason) {
+    flex-basis: 100%;
+  }
+
+  & .waits-reason {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space-1);
   }
 }
 </style>

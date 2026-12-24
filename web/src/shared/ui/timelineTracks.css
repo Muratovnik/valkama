@@ -44,7 +44,8 @@
   grid-column: 1 / -1;
 }
 
-.timeline-zoom-pending {
+.timeline-zoom-pending,
+.timeline-legend-held {
   visibility: hidden;
 }
 

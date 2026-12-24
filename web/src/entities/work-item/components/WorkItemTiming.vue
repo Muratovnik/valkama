@@ -27,8 +27,13 @@ const { t } = useI18n()
 const moment = useMoment()
 const wordsOf = useWorkTimingWords()
 const words = computed(() => wordsOf(props.timing))
-const lastActivity = computed(() => moment(props.timing.last_activity_at))
-const caption = computed(() => t('workTiming.activityAt', { date: lastActivity.value }))
+const caption = computed(() => {
+  const { last_activity_at: at, last_activity_of: reference } = props.timing
+  const date = moment(at)
+  return reference
+    ? t('workTiming.activityOfAt', { reference, date })
+    : t('workTiming.activityAt', { date })
+})
 const stateSince = computed(() =>
   props.timing.state_since
     ? t('workTiming.stateSince', { date: moment(props.timing.state_since) })
@@ -62,7 +67,6 @@ const primaryAt = computed(
       :timing="timing"
       :label="caption"
       :age="words.age"
-      :date="lastActivity"
       :updated="updated"
       :state-since="stateSince"
       :state="words.state"

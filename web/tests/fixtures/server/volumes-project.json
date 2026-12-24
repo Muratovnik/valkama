@@ -41,7 +41,8 @@
             "reference": "MAIN-27",
             "since": "2026-01-02T03:04:05Z"
           },
-          "unreviewed": 1
+          "unreviewed": 1,
+          "spaces": null
         },
         {
           "category": "deferred",
@@ -49,19 +50,17 @@
           "goals": 0,
           "stages": 0,
           "oldest": null,
-          "unreviewed": null
+          "unreviewed": null,
+          "spaces": null
         },
         {
           "category": "ready",
-          "tasks": 1,
+          "tasks": 0,
           "goals": 0,
           "stages": 0,
-          "oldest": {
-            "work_item_id": "00000000-0000-4000-8000-000000000038",
-            "reference": "MAIN-12",
-            "since": "2026-01-02T03:04:05Z"
-          },
-          "unreviewed": null
+          "oldest": null,
+          "unreviewed": null,
+          "spaces": null
         },
         {
           "category": "active",
@@ -69,7 +68,8 @@
           "goals": 0,
           "stages": 0,
           "oldest": null,
-          "unreviewed": null
+          "unreviewed": null,
+          "spaces": null
         },
         {
           "category": "review",
@@ -77,7 +77,8 @@
           "goals": 0,
           "stages": 0,
           "oldest": null,
-          "unreviewed": null
+          "unreviewed": null,
+          "spaces": null
         },
         {
           "category": "completed",
@@ -85,15 +86,21 @@
           "goals": 0,
           "stages": 0,
           "oldest": null,
-          "unreviewed": null
+          "unreviewed": null,
+          "spaces": null
         },
         {
           "category": "blocked",
-          "tasks": 0,
+          "tasks": 1,
           "goals": 0,
           "stages": 0,
-          "oldest": null,
-          "unreviewed": null
+          "oldest": {
+            "work_item_id": "00000000-0000-4000-8000-000000000045",
+            "reference": "MAIN-12",
+            "since": "2026-01-02T03:04:05Z"
+          },
+          "unreviewed": null,
+          "spaces": null
         },
         {
           "category": "cancelled",
@@ -101,7 +108,8 @@
           "goals": 0,
           "stages": 0,
           "oldest": null,
-          "unreviewed": null
+          "unreviewed": null,
+          "spaces": null
         }
       ],
       "task_labels": [
@@ -116,7 +124,7 @@
     },
     "goals": [
       {
-        "work_item_id": "00000000-0000-4000-8000-000000000046",
+        "work_item_id": "00000000-0000-4000-8000-000000000044",
         "reference": "MAIN-9",
         "title": "Tree goal",
         "kind": "goal",
@@ -134,11 +142,11 @@
           "by_category": {
             "triage": 0,
             "deferred": 0,
-            "ready": 1,
+            "ready": 0,
             "active": 0,
             "review": 0,
             "completed": 0,
-            "blocked": 0,
+            "blocked": 1,
             "cancelled": 0
           }
         },
@@ -192,9 +200,13 @@
           "estimated": 0,
           "unestimated": 1
         },
+        "last_activity": {
+          "at": "2026-01-02T03:04:05Z",
+          "reference": "MAIN-12"
+        },
         "children": [
           {
-            "work_item_id": "00000000-0000-4000-8000-000000000041",
+            "work_item_id": "00000000-0000-4000-8000-000000000039",
             "reference": "MAIN-10",
             "title": "Tree stage",
             "kind": "stage",
@@ -212,11 +224,11 @@
               "by_category": {
                 "triage": 0,
                 "deferred": 0,
-                "ready": 1,
+                "ready": 0,
                 "active": 0,
                 "review": 0,
                 "completed": 0,
-                "blocked": 0,
+                "blocked": 1,
                 "cancelled": 0
               }
             },
@@ -270,9 +282,13 @@
               "estimated": 0,
               "unestimated": 1
             },
+            "last_activity": {
+              "at": "2026-01-02T03:04:05Z",
+              "reference": "MAIN-12"
+            },
             "children": [
               {
-                "work_item_id": "00000000-0000-4000-8000-000000000039",
+                "work_item_id": "00000000-0000-4000-8000-000000000046",
                 "reference": "MAIN-11",
                 "title": "Tree nested stage",
                 "kind": "stage",
@@ -290,11 +306,11 @@
                   "by_category": {
                     "triage": 0,
                     "deferred": 0,
-                    "ready": 1,
+                    "ready": 0,
                     "active": 0,
                     "review": 0,
                     "completed": 0,
-                    "blocked": 0,
+                    "blocked": 1,
                     "cancelled": 0
                   }
                 },
@@ -347,6 +363,10 @@
                   "basis": 0,
                   "estimated": 0,
                   "unestimated": 1
+                },
+                "last_activity": {
+                  "at": "2026-01-02T03:04:05Z",
+                  "reference": "MAIN-12"
                 },
                 "children": []
               }

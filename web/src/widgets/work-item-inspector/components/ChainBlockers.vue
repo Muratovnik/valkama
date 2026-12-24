@@ -1,4 +1,11 @@
 <script setup lang="ts">
+/**
+ * The first task of the chain that something keeps, in the server's order of work, and what
+ * keeps it: every open item it waits for, with who is at work on that one, then what else the
+ * server says. The items are the links every text of the card writes them as.
+ *
+ * `data-part` names the task (`step`), each item it waits for (`blocker`) and each other reason.
+ */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -9,18 +16,15 @@ import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
-import VButton from '@/shared/ui/VButton.vue'
+import RichText from '@/shared/ui/RichText.vue'
 
 const props = defineProps<{ chain: WorkItemChain }>()
-const emit = defineEmits<{ open: [reference: string] }>()
 const { t } = useI18n()
 const { holderName } = useSessionNames()
 
-/** The first step that waits, in the server's work order. */
 const nextWait = computed(() => chainWaits(props.chain).at(0) ?? null)
 
-function holder(block: Block) {
-  const member = block.member
+function holder({ member }: Block) {
   if (member?.claim_ref && member.claim_state === 'live') return holderName(member.claim_ref)
   if (member && !member.claim_ref) return t('workItem.chain.blockers.unclaimed')
   return t('workItem.chain.blockers.unknown')
@@ -32,51 +36,57 @@ function holder(block: Block) {
     v-if="nextWait"
     class="chain-blockers"
   >
-    <div>
-      {{ t('workItem.chain.blockers.first') }}
-      <VButton
-        variant="ghost"
-        size="inline"
-        @click="emit('open', nextWait.item.reference)"
-        >{{ nextWait.item.reference }}</VButton
-      >
+    <p
+      class="chain-blockers-line"
+      data-part="step"
+    >
+      <span class="chain-blockers-label">{{ `${t('workItem.chain.blockers.first')} ` }}</span>
+      <RichText
+        :source="nextWait.item.reference"
+        inline
+      />
       · <span v-work-item-title="nextWait.item.title" />
-    </div>
-    <ul class="chain-blockers-list">
-      <li
-        v-for="block in nextWait.blockers"
-        :key="block.reference"
-      >
-        <VButton
-          variant="ghost"
-          size="inline"
-          @click="emit('open', block.reference)"
-          >{{ block.reference }}</VButton
-        >
-        <template v-if="block.title"> · <span v-work-item-title="block.title" /> </template>
-        · {{ holder(block) }}
-      </li>
-      <li
-        v-for="reason in nextWait.reasons"
-        :key="reason"
-      >
-        {{ t(`workItem.withheld.${reason}`) }}
-      </li>
-    </ul>
+    </p>
+    <p
+      v-for="block in nextWait.blockers"
+      :key="block.reference"
+      class="chain-blockers-line"
+      data-part="blocker"
+    >
+      <span class="chain-blockers-label">{{ `${t('workItem.chain.blockers.waits')} ` }}</span>
+      <RichText
+        :source="block.reference"
+        inline
+      />
+      <template v-if="block.title"> · <span v-work-item-title="block.title" /> </template>
+      · <span class="chain-blockers-label">{{ holder(block) }}</span>
+    </p>
+    <p
+      v-for="reason in nextWait.reasons"
+      :key="reason"
+      class="chain-blockers-line"
+      data-part="reason"
+    >
+      {{ t(`workItem.withheld.${reason}`) }}
+    </p>
   </div>
 </template>
 
 <style scoped>
 .chain-blockers {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
+  color: var(--color-text);
   font: var(--font-line);
   overflow-wrap: anywhere;
 }
 
-.chain-blockers-list {
-  padding-inline-start: var(--space-4);
+.chain-blockers-line {
   margin: 0;
+}
+
+.chain-blockers-label {
+  color: var(--color-text-muted);
 }
 </style>

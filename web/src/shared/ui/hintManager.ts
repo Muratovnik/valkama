@@ -41,7 +41,10 @@
  * - Escape closes the hint and goes no further; with no hint up it is not touched. One focus raised
  *   stays closed while focus stays, until another key moves it, whatever a width does to its anchor.
  * - A press closes the hint. Resting on what was pressed brings none back; another anchor, or
- *   another part of an area (`HintKind.isArea`), asks again.
+ *   another part of an area (`HintKind.isArea`), asks again. Until the pointer moves or the reader
+ *   scrolls, what the page puts under it in answer to the press asks for nothing (`hintPress.ts`): a
+ *   question opened from a list had its title's whole words laid over it at once, under a pointer
+ *   nobody had moved.
  * - A surface a reader works on (`HintKind.interactive`), as a card with controls and text to
  *   select is, stays for a press on it. While it holds itself up (`HintKind.holds`), as a
  *   selection being made or made on it does, neither the pointer leaving, a drag nor focus going
@@ -66,6 +69,7 @@ import { movesFocus, walkHighlight } from '@/shared/ui/highlightWalk.ts'
 import type { HighlightWalk } from '@/shared/ui/highlightWalk.ts'
 import type { HintKind, Raiser, ShownHint } from '@/shared/ui/hintKind.ts'
 import { closeUnderPopups } from '@/shared/ui/hintPopups.ts'
+import { notePress, stillAtPress, stoodAt } from '@/shared/ui/hintPress.ts'
 import { crossesReach, reachedAt } from '@/shared/ui/hintReach.ts'
 import { hearSteering, noteScrollers, scrolledByPage } from '@/shared/ui/hintScroll.ts'
 import { onWayTo } from '@/shared/ui/hintWay.ts'
@@ -294,8 +298,9 @@ function point(event: PointerEvent) {
   const moved = event.type === 'pointermove'
   // Scrolling a focused row into view can put a different row under a stationary pointer.
   // Keep the keyboard's hint until the pointer really moves.
-  const still = lastAt?.x === event.clientX && lastAt.y === event.clientY
+  const still = stoodAt(lastAt, event)
   if (still && shown.value?.by === 'focus') return
+  if (stillAtPress(event)) return
   if (still && onArea() && resolve(target, 'pointer', lastAt)?.anchor !== shown.value?.anchor) {
     slidUnder = target
     return
@@ -410,6 +415,7 @@ function clearPointer() {
 
 function press(event: PointerEvent) {
   keyed = false
+  notePress(event)
   const now = shown.value
   if (now && kinds.get(now.kind)?.interactive && onShownSurface(event.target)) return
   const under = underPointer()
@@ -522,6 +528,10 @@ export function hintAnchorGone(anchor: HTMLElement) {
   if (shown.value?.anchor === anchor) close()
 }
 
+function heardKey(event: KeyboardEvent) {
+  keyed = movesFocus(event)
+}
+
 function listen(): () => void {
   const listening = new AbortController()
   const { signal } = listening
@@ -531,13 +541,7 @@ function listen(): () => void {
   document.addEventListener('pointermove', point, captured)
   document.addEventListener('pointerout', pointerOut, captured)
   document.addEventListener('pointerdown', press, captured)
-  document.addEventListener(
-    'keydown',
-    (event: KeyboardEvent) => {
-      keyed = movesFocus(event)
-    },
-    captured,
-  )
+  document.addEventListener('keydown', heardKey, captured)
   walk = walkHighlight(signal, highlightMoved)
   // At the window, ahead of every listener on the page, so the key goes no further.
   window.addEventListener('keydown', escape, captured)
@@ -558,6 +562,7 @@ function reset() {
   stopGrace()
   lastAt = null
   leftFrom = null
+  notePress(null)
   clearTimeout(coolTimer)
   coolTimer = undefined
   shown.value = null

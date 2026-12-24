@@ -18,7 +18,7 @@ import { questionAddress, requestsRoute } from '@/features/input-requests/utils/
 
 import type { WaitingSession } from '@/shared/api/inputRequestModel.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
-import { useSessionNames } from '@/shared/lib/sessionNames.ts'
+import { ranIn, useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { spaceName, useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
@@ -59,7 +59,7 @@ const sessions = computed(() =>
   read.value.sessions.map((session) => ({
     key: `session ${session.session}`,
     at: session.since,
-    facts: [t(`liveWork.waitReason.${session.reason}`), session.reference ?? session.folder],
+    facts: [t(`liveWork.waitReason.${session.reason}`), session.reference ?? ranIn(session)],
     kind: 'answer' as const,
     route: null,
     session,
@@ -96,7 +96,6 @@ function open(row: { route: PlatformRoute | null; session: WaitingSession | null
 
 <template>
   <HomeBlock
-    form="rows"
     :title="t('home.waiting')"
     :state="state"
     :empty="t('home.waitingEmpty')"

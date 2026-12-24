@@ -2,8 +2,8 @@
 /**
  * The period's tokens by kind as a table: each kind the tokens figure counts, largest first,
  * beside its tokens in the period it is compared with and how it moved; then the row of their sum,
- * which is the «Tokens» figure of the summary; then the kinds that figure leaves out, as notes in
- * the quiet ink. An answer whose period before was not read has no column for it. Narrowed to
+ * which is the «Tokens» figure of the summary, with the same two; then the kinds that figure leaves
+ * out, as notes in the quiet ink. An answer whose period before was not read has no column for it. Narrowed to
  * accounts, a kind moves by the page's one rule beside what the read left out on no account
  * (`lineChangeOf`).
  */
@@ -13,6 +13,7 @@ import { useI18n } from 'vue-i18n'
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import { useKindWords } from '@/pages/analytics/composables/useKindWords.ts'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
+import { countedTotal } from '@/pages/analytics/utils/tokenKinds.ts'
 import type { KindLine } from '@/pages/analytics/utils/tokenKinds.ts'
 import { lineChangeOf } from '@/pages/analytics/utils/usageFigures.ts'
 import type { Spent } from '@/pages/analytics/utils/usageFigures.ts'
@@ -49,28 +50,41 @@ const beforeHead = computed(() =>
     : '',
 )
 
+/** What a line had in the period before and how it moved from there. */
+function movedOf({ count, before = null, unplaced }: Omit<KindLine, 'counted' | 'kind' | 'steps'>) {
+  const missing = count === null ? 'now' : 'before'
+  const left = unplaced === undefined ? undefined : spent(unplaced)
+  return {
+    before: kindWords.count(before),
+    change: words.lineChange(
+      'tokens',
+      count === null || before === null
+        ? { direction: 'absent', missing }
+        : lineChangeOf('tokens', spent(count), spent(before), left),
+    ),
+  }
+}
+
 const rows = computed(() =>
-  props.lines.map((line) => {
-    const before = line.before ?? null
-    const now = spent(line.count)
-    const previous = spent(before)
-    const missing = line.count === null ? 'now' : 'before'
-    const unplaced = line.unplaced === undefined ? undefined : spent(line.unplaced)
-    return {
-      key: line.kind,
-      counted: line.counted,
-      name: kindWords.name(line),
-      count: kindWords.count(line.count),
-      before: kindWords.count(before),
-      change: words.lineChange(
-        'tokens',
-        line.count === null || before === null
-          ? { direction: 'absent', missing }
-          : lineChangeOf('tokens', now, previous, unplaced),
-      ),
-    }
-  }),
+  props.lines.map((line) => ({
+    key: line.kind,
+    counted: line.counted,
+    name: kindWords.name(line),
+    count: kindWords.count(line.count),
+    ...movedOf(line),
+  })),
 )
+/** The sum of the counted kinds in the period before and how it moved, by the kinds' own rule. */
+const whole = computed(() => {
+  const sumOf = (read: (line: KindLine) => number | null | undefined) =>
+    countedTotal(props.lines.map((line) => ({ ...line, count: read(line) ?? null })))
+  const narrowed = props.lines.some(({ unplaced }) => unplaced !== undefined)
+  return movedOf({
+    count: countedTotal(props.lines),
+    before: sumOf(({ before }) => before),
+    ...(narrowed ? { unplaced: sumOf(({ unplaced }) => unplaced) } : {}),
+  })
+})
 const counted = computed(() => rows.value.filter((row) => row.counted))
 const apart = computed(() => rows.value.filter((row) => !row.counted))
 </script>
@@ -165,11 +179,20 @@ const apart = computed(() => rows.value.filter((row) => !row.counted))
           >
             {{ total }}
           </td>
-          <td
-            v-if="compared"
-            class="chart-cell"
-            colspan="2"
-          />
+          <template v-if="compared">
+            <td
+              class="chart-cell"
+              data-numeric="true"
+            >
+              {{ whole.before }}
+            </td>
+            <td
+              class="chart-cell"
+              data-numeric="true"
+            >
+              {{ whole.change }}
+            </td>
+          </template>
         </tr>
         <tr
           v-for="row in apart"

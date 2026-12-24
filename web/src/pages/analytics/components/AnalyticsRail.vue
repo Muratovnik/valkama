@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
  * The Analytics rail (data-analytics-rail) offers a destination (data-section) for each visible
- * section. Its full name (data-rail-name) has its own row, above secondary figures that may
- * include a count or quota state (data-rail-count). The order buttons never navigate.
+ * section. Beside its full name (data-rail-name) stands how many values it has, a bare number
+ * (data-rail-figure) whose words a reader is given with the entry's figures (data-rail-count); a
+ * section of the quota has the state of its window on a line of its own instead (data-rail-state).
+ * The order buttons never navigate.
  *
  * A section is a place on the page, so the rail is navigation — a landmark of buttons, the one on
  * show marked as the page — rather than a value chosen in a field. Every entry is a box at rest,
@@ -29,12 +31,13 @@ import { moveArrayElement } from '@vueuse/integrations/useSortable'
 import RailTile from '@/pages/analytics/components/RailTile.vue'
 import type { RailTileModel } from '@/pages/analytics/composables/useRailTiles.ts'
 
-import { isQuotaSection, OVERVIEW, PAUSES_SECTION } from '@/shared/api/analyticsAddress.ts'
+import { isQuotaSection, OVERVIEW } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsSection } from '@/shared/api/analyticsAddress.ts'
 import { listOrder, mergeOrder, orderStorage } from '@/shared/lib/listOrder.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { listOrderActions } from '@/shared/ui/listOrderActions.ts'
 import OrderGrip from '@/shared/ui/OrderGrip.vue'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
@@ -135,16 +138,17 @@ const entries = computed(() =>
     const section = sectionById.value.get(value)
     if (!section) return []
     const tile = props.tiles[section.value]
-    const accountLine = isQuotaSection(section.value) || value === 'seat'
+    const quota = isQuotaSection(value)
+    const accountLine = quota || value === 'seat'
     return {
       ...section,
       tile,
       nameId: `${ids}-${section.value}-name`,
       tileId: tile ? `${ids}-${section.value}-tile` : undefined,
       chart: chartOf(section.value),
-      showCount: value !== OVERVIEW && value !== PAUSES_SECTION,
+      quota,
       accountLine,
-      wrapLead: accountLine || value === 'work_item' || (!props.list && value === 'executor'),
+      wrapLead: value === 'work_item' || (!props.list && value === 'executor'),
     }
   }),
 )
@@ -208,6 +212,12 @@ defineExpose({ focusSelected, revealSelected })
               data-rail-name
               >{{ section.label }}</span
             >
+            <span
+              v-tooltip.detail="section.tile?.count"
+              class="analytics-rail-figure"
+              data-rail-figure
+              >{{ section.tile?.figure }}</span
+            >
             <VIcon
               v-if="list"
               class="analytics-rail-chevron"
@@ -221,16 +231,17 @@ defineExpose({ focusSelected, revealSelected })
             class="analytics-rail-figures"
           >
             <span
-              v-if="section.showCount"
-              class="analytics-rail-count"
-              data-rail-count
+              v-if="section.quota"
+              class="analytics-rail-state"
+              data-rail-state
+              >{{ section.tile.count }}</span
             >
-              <span
-                v-if="section.tile.count"
-                class="analytics-rail-count-words"
-                >{{ section.tile.count }}</span
-              >
-            </span>
+            <span
+              v-else-if="section.tile.count"
+              class="visually-hidden"
+              data-rail-count
+              >{{ section.tile.count }}</span
+            >
             <RailTile
               :account-line="section.accountLine"
               :wrap-lead="section.wrapLead"
@@ -259,7 +270,7 @@ defineExpose({ focusSelected, revealSelected })
    column that scrolls on its own and holds what it scrolls, a copy for a reader placed out of
    sight among it too. It keeps its scrollbar's room whether it scrolls or not, so a window too
    low for its sections narrows no entry. Beside the panel its width leaves room for the
-   panel's charts. Long entries use a second line for the count instead of shrinking the name.
+   panel's charts.
    Its entries' edge stands on the page's left line, the module
    name's inset in `AppContextBar.vue` (`AnalyticsView`). */
 .analytics-rail {
@@ -356,13 +367,22 @@ defineExpose({ focusSelected, revealSelected })
 
 .analytics-rail-name {
   min-width: 0;
-  margin-inline-end: auto;
   color: var(--color-text);
   overflow-wrap: anywhere;
 }
 
-/* Keep the count's line before its first read so arriving figures leave the list still. */
-.analytics-rail-count {
+/* The number of values keeps its room before its first read, so that a name wraps the same with it
+   and without. */
+.analytics-rail-figure {
+  flex: 1 0 auto;
+  min-inline-size: 3ch;
+  color: var(--color-text-tertiary);
+  font: var(--font-detail);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The state of a window keeps its line, so arriving words leave the list still. */
+.analytics-rail-state {
   min-block-size: 1lh;
   color: var(--color-text-tertiary);
   font: var(--font-detail);

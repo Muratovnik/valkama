@@ -133,7 +133,8 @@ describe('a row', () => {
     ['ru', '', 'Explore', ['Тип: Explore', 'Тип: Explore']],
     ['en', 'Explore', 'Explore', ['Type: Explore', 'Type: Explore']],
     ['en', 'Export', '', ['Export', '']],
-    ['en', '', '', ['Subagent', '']],
+    // With neither, the start of its id tells it from the next one.
+    ['en', '', '', ['a4d2c8f1', '']],
   ] as const)('in %s names "%s" and type "%s" once', (locale, label, agent_type, [title, type]) => {
     const part = mountAgents([agent({ label, agent_type })], locale)
     const role = locale === 'ru' ? 'Субагент' : 'Subagent'

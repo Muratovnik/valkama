@@ -144,8 +144,8 @@ const partialNote = computed(() => {
 
 const costLabel = computed(() =>
   composition.value?.total.micro != null && usage.value?.rows.some((row) => row.unpriced_tokens > 0)
-    ? t('analytics.figures.partialCost')
-    : t('analytics.context.cost'),
+    ? t('analytics.figures.partialApiCost')
+    : t('analytics.figures.apiCost'),
 )
 const periodFigures = computed(() => {
   const total = composition.value?.total

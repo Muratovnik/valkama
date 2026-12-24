@@ -39,7 +39,8 @@
             "reference": "MAIN-1",
             "since": "2026-01-02T03:04:05Z"
           },
-          "unreviewed": 5
+          "unreviewed": 5,
+          "spaces": null
         },
         {
           "category": "deferred",
@@ -51,19 +52,21 @@
             "reference": "MAIN-19",
             "since": "2026-01-02T03:04:05Z"
           },
-          "unreviewed": null
+          "unreviewed": null,
+          "spaces": null
         },
         {
           "category": "ready",
-          "tasks": 2,
+          "tasks": 1,
           "goals": 0,
           "stages": 0,
           "oldest": {
             "work_item_id": "00000000-0000-4000-8000-000000000038",
-            "reference": "MAIN-12",
+            "reference": "MAIN-13",
             "since": "2026-01-02T03:04:05Z"
           },
-          "unreviewed": null
+          "unreviewed": null,
+          "spaces": null
         },
         {
           "category": "active",
@@ -75,7 +78,8 @@
             "reference": "MAIN-3",
             "since": "2026-01-02T03:04:05Z"
           },
-          "unreviewed": null
+          "unreviewed": null,
+          "spaces": null
         },
         {
           "category": "review",
@@ -83,7 +87,8 @@
           "goals": 0,
           "stages": 0,
           "oldest": null,
-          "unreviewed": null
+          "unreviewed": null,
+          "spaces": null
         },
         {
           "category": "completed",
@@ -91,15 +96,21 @@
           "goals": 0,
           "stages": 0,
           "oldest": null,
-          "unreviewed": null
+          "unreviewed": null,
+          "spaces": null
         },
         {
           "category": "blocked",
-          "tasks": 0,
+          "tasks": 1,
           "goals": 0,
           "stages": 0,
-          "oldest": null,
-          "unreviewed": null
+          "oldest": {
+            "work_item_id": "00000000-0000-4000-8000-000000000045",
+            "reference": "MAIN-12",
+            "since": "2026-01-02T03:04:05Z"
+          },
+          "unreviewed": null,
+          "spaces": null
         },
         {
           "category": "cancelled",
@@ -107,7 +118,8 @@
           "goals": 0,
           "stages": 0,
           "oldest": null,
-          "unreviewed": null
+          "unreviewed": null,
+          "spaces": null
         }
       ],
       "task_labels": [
@@ -207,9 +219,13 @@
           "estimated": 0,
           "unestimated": 1
         },
+        "last_activity": {
+          "at": "2026-01-02T03:04:05Z",
+          "reference": "MAIN-6"
+        },
         "children": [
           {
-            "work_item_id": "00000000-0000-4000-8000-000000000043",
+            "work_item_id": "00000000-0000-4000-8000-000000000041",
             "reference": "MAIN-5",
             "title": "Its stage",
             "kind": "stage",
@@ -288,6 +304,10 @@
               "basis": 0,
               "estimated": 0,
               "unestimated": 1
+            },
+            "last_activity": {
+              "at": "2026-01-02T03:04:05Z",
+              "reference": "MAIN-6"
             },
             "children": []
           }
@@ -375,10 +395,14 @@
           "estimated": 0,
           "unestimated": 1
         },
+        "last_activity": {
+          "at": "2026-01-02T03:04:05Z",
+          "reference": "MAIN-8"
+        },
         "children": []
       },
       {
-        "work_item_id": "00000000-0000-4000-8000-000000000046",
+        "work_item_id": "00000000-0000-4000-8000-000000000044",
         "reference": "MAIN-9",
         "title": "Tree goal",
         "kind": "goal",
@@ -396,11 +420,11 @@
           "by_category": {
             "triage": 0,
             "deferred": 0,
-            "ready": 2,
+            "ready": 1,
             "active": 0,
             "review": 0,
             "completed": 1,
-            "blocked": 0,
+            "blocked": 1,
             "cancelled": 1
           }
         },
@@ -458,9 +482,13 @@
           "estimated": 0,
           "unestimated": 2
         },
+        "last_activity": {
+          "at": "2026-01-02T03:04:05Z",
+          "reference": "MAIN-13"
+        },
         "children": [
           {
-            "work_item_id": "00000000-0000-4000-8000-000000000041",
+            "work_item_id": "00000000-0000-4000-8000-000000000039",
             "reference": "MAIN-10",
             "title": "Tree stage",
             "kind": "stage",
@@ -478,11 +506,11 @@
               "by_category": {
                 "triage": 0,
                 "deferred": 0,
-                "ready": 2,
+                "ready": 1,
                 "active": 0,
                 "review": 0,
                 "completed": 0,
-                "blocked": 0,
+                "blocked": 1,
                 "cancelled": 0
               }
             },
@@ -536,9 +564,13 @@
               "estimated": 0,
               "unestimated": 2
             },
+            "last_activity": {
+              "at": "2026-01-02T03:04:05Z",
+              "reference": "MAIN-13"
+            },
             "children": [
               {
-                "work_item_id": "00000000-0000-4000-8000-000000000039",
+                "work_item_id": "00000000-0000-4000-8000-000000000046",
                 "reference": "MAIN-11",
                 "title": "Tree nested stage",
                 "kind": "stage",
@@ -556,11 +588,11 @@
                   "by_category": {
                     "triage": 0,
                     "deferred": 0,
-                    "ready": 1,
+                    "ready": 0,
                     "active": 0,
                     "review": 0,
                     "completed": 0,
-                    "blocked": 0,
+                    "blocked": 1,
                     "cancelled": 0
                   }
                 },
@@ -613,6 +645,10 @@
                   "basis": 0,
                   "estimated": 0,
                   "unestimated": 1
+                },
+                "last_activity": {
+                  "at": "2026-01-02T03:04:05Z",
+                  "reference": "MAIN-12"
                 },
                 "children": []
               }
@@ -702,6 +738,10 @@
           "estimated": 0,
           "unestimated": 1
         },
+        "last_activity": {
+          "at": "2026-01-02T03:04:05Z",
+          "reference": "MAIN-17"
+        },
         "children": [
           {
             "work_item_id": "00000000-0000-4000-8000-000000000036",
@@ -784,6 +824,10 @@
               "basis": 0,
               "estimated": 0,
               "unestimated": 1
+            },
+            "last_activity": {
+              "at": "2026-01-02T03:04:05Z",
+              "reference": "MAIN-17"
             },
             "children": []
           }
@@ -870,6 +914,10 @@
           "estimated": 0,
           "unestimated": 1
         },
+        "last_activity": {
+          "at": "2026-01-02T03:04:05Z",
+          "reference": "MAIN-24"
+        },
         "children": []
       },
       {
@@ -940,6 +988,10 @@
         "commits": 0,
         "commits_unknown_repository": 0,
         "remaining": null,
+        "last_activity": {
+          "at": "2026-01-02T03:04:05Z",
+          "reference": "MAIN-25"
+        },
         "children": []
       }
     ],

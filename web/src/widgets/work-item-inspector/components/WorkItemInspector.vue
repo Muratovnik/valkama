@@ -22,6 +22,7 @@ import InspectorRenameDialog from '@/widgets/work-item-inspector/components/Insp
 import InspectorTriageDecision from '@/widgets/work-item-inspector/components/InspectorTriageDecision.vue'
 import InspectorWriteActions from '@/widgets/work-item-inspector/components/InspectorWriteActions.vue'
 import { agentCount } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
+import { provideCardWrite } from '@/widgets/work-item-inspector/utils/cardWrite.ts'
 import { followGuard } from '@/widgets/work-item-inspector/utils/guardStep.ts'
 import { provideInspectorHistory } from '@/widgets/work-item-inspector/utils/inspectorHistory.ts'
 import type { InspectorReturn } from '@/widgets/work-item-inspector/utils/inspectorReturn.ts'
@@ -187,6 +188,7 @@ watch(
 )
 
 const busy = ref(false)
+provideCardWrite(busy)
 const frame = ref<InstanceType<typeof DrawerFrame> | null>(null)
 // A write disables the control it was sent from, a step's box or Stop: focus comes back to it.
 useFocusThroughWait(
@@ -417,6 +419,8 @@ const known = computed(() =>
 const identified = computed(() => !missing.value && (!pending.value || known.value !== null))
 const headless = computed(() => pending.value && known.value === null)
 const outline = computed(() => (known.value ? 'cardBody' : 'card'))
+/** The host's space moves with its stream; beside none, the card's own record says them. */
+const times = computed(() => props.timing ?? item.value?.timing)
 const title = computed(() => item.value?.title || known.value?.title || props.reference)
 /** One number is said once: the bar's place covers the review's while the view is all triage. */
 const triagePlaced = computed(() => {
@@ -497,7 +501,7 @@ const { revealQuestion } = useQuestionReveal({
 const close = () => void leave(() => emit('close'))
 
 const dirty = computed(() => unsaved.value.length > 0)
-defineExpose({ close, openFrom, dirty })
+defineExpose({ close, openFrom, dirty, item })
 </script>
 
 <template>
@@ -567,7 +571,7 @@ defineExpose({ close, openFrom, dirty })
         :item="item ?? known"
         :reference="reference"
         :resource-ref="resourceRef"
-        :timing="timing"
+        :timing="times"
         @extra-date="extraDate = $event"
       />
     </template>
@@ -632,14 +636,14 @@ defineExpose({ close, openFrom, dirty })
       />
       <!-- The date a phone's identity line has no room for: last, since it answers least. -->
       <span
-        v-if="extraDate && !timing"
+        v-if="extraDate && !times"
         class="inspector-updated"
         >{{ extraDate }}</span
       >
       <WorkItemTiming
-        v-if="extraDate && timing"
+        v-if="extraDate && times"
         class="inspector-timing"
-        :timing="timing"
+        :timing="times"
         :updated-at="item.updated_at"
         standalone
       />
@@ -739,7 +743,7 @@ defineExpose({ close, openFrom, dirty })
               :item="payload"
               :reread="reloaded"
               :target="target"
-              :writable="writable && !busy"
+              :writable="writable"
               @cancel-watch="cancelWatch"
               @hold-focus="frame?.holdFocus"
               @refresh="load"
@@ -778,7 +782,7 @@ defineExpose({ close, openFrom, dirty })
                 :space="resourceRef.resource_id"
                 :item="payload"
                 :reread="reloaded"
-                :writable="writable && !busy"
+                :writable="writable"
                 @graph="(shown) => emit('chain', shown)"
                 @open="openFrom"
               >

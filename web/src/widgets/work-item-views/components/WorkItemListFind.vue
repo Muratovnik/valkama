@@ -3,7 +3,7 @@
  * The list's own find (`useListFind.ts`) around the list it searches: the list
  * is the slot, and its bar (`WorkItemListFindBar.vue`) stands over it while it is
  * open, under the head and clear of the scroll bar, at the room this frame
- * measures for both. The list hands over its scroller, its rows in their order
+ * measures for both, or under the row it found there. The list hands over its scroller, its rows in their order
  * and the words each row prints (`listRowWords.ts`).
  */
 import { computed, shallowRef, toRef, useTemplateRef } from 'vue'
@@ -42,9 +42,10 @@ useResizeObserver(root, () => {
 const room = computed(() => ({
   '--list-gutter': `${gutter.value}px`,
   '--list-head-size': `${props.list.headSize.value}px`,
+  '--list-find-under': `${under.value}px`,
 }))
 
-const { at, close, input, open, searching, step, total, type } = useListFind<WorkItemBrief>({
+const { at, close, input, open, searching, step, total, type, under } = useListFind<WorkItemBrief>({
   bar: () => bar.value?.element() ?? null,
   focusBar: () => bar.value?.takeFocus(),
   key: (item) => item.work_item_id,
@@ -84,6 +85,7 @@ const { at, close, input, open, searching, step, total, type } = useListFind<Wor
    tall, and no scroll bar. The bar asks this frame how wide the list is. */
 .work-item-list-frame {
   --list-gutter: 0px;
+  --list-find-under: 0px;
   --list-head-size: var(--size-control-height);
 
   position: relative;

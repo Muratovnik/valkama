@@ -165,7 +165,7 @@ function choosePriority(priority: string) {
 const labelsShown = computed(() => props.item.labels.length > 0 || props.writable)
 
 const context = computed(() => ({
-  parentKind: props.parent?.kind,
+  parentKind: props.parent?.kind ?? props.item.parent_kind,
   parentReference: props.parent?.reference ?? props.item.parent,
 }))
 /** The one fact an item can lack; the others say their own word for having none. */

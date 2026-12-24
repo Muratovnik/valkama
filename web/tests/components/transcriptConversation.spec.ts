@@ -160,7 +160,7 @@ it('keeps the conversation on a failed prepend and resumes from the same cursor'
     expect(get).toHaveBeenCalledTimes(2)
     expect(wrapper.get('li').text()).toContain('recent')
     const retry = wrapper.get('button')
-    expect(retry.text()).toBe(i18n.global.t('transcript.retry'))
+    expect(retry.text()).toBe(i18n.global.t('platform.actions.retry'))
     await retry.trigger('click')
     await flushPromises()
     expect(wrapper.findAll('li p').map((p) => p.text())).toEqual(['older', 'recent'])
@@ -190,7 +190,7 @@ it('fills a short feed without scrolling and stops on a stalled history cursor',
     await flushPromises()
     expect(get).toHaveBeenCalledTimes(2)
     expect(wrapper.get('li').text()).toContain('recent')
-    expect(wrapper.get('button').text()).toBe(i18n.global.t('transcript.retry'))
+    expect(wrapper.get('button').text()).toBe(i18n.global.t('platform.actions.retry'))
   } finally {
     wrapper.unmount()
   }

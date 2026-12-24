@@ -324,9 +324,12 @@ for (const width of WIDTHS)
     await page.keyboard.press('Escape')
     await expect.poll(() => path(page)).toBe(byModel)
     await expect(days).toHaveAttribute('data-shown', 'chart')
-    // The focus is back on the segment, whose hint the key brings; the next Escape closes it.
+    // The focus is back on the segment, and neither it nor the pointer nobody has moved since its
+    // press brings a hint; moved, the pointer does, and the next Escape closes that alone.
     await expect(stack).toBeFocused()
     const hint = page.getByRole('tooltip')
+    await expect(hint).toHaveCount(0)
+    await page.mouse.move(point.x + 2, point.y + 2)
     await expect(hint).toHaveCount(1)
     await page.keyboard.press('Escape')
     await expect(hint).toHaveCount(0)

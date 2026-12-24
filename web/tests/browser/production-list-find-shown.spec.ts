@@ -100,6 +100,30 @@ test('previous, next and close have independent targets in a narrow find bar', a
       .toBe(true)
 })
 
+for (const width of [1440, 390])
+  test(`the row found at the start of a list stands whole clear of the bar (${width}px)`, async ({
+    page,
+  }) => {
+    const { count, field } = await openShort(page, 'en', width)
+    const place = () => barOf(page).evaluate((bar) => bar.getBoundingClientRect().top)
+    const home = await place()
+    const bottomOf = (index: number) =>
+      listOf(page)
+        .locator('tbody tr', { has: page.locator(`[data-reference="${reference(index)}"]`) })
+        .evaluate((row) => row.getBoundingClientRect().bottom)
+    expect(await bottomOf(0), 'the bar opens over the first row').toBeGreaterThan(home)
+
+    await field.fill(reference(0))
+    await expect(count).toHaveText('1 of 1')
+    await expect.poll(async () => (await place()) - (await bottomOf(0))).toBe(8)
+    // Far down the list a match comes to the middle, and the bar to its own place.
+    await field.fill('Quartz sample 60')
+    await expect(count).toHaveText('1 of 1')
+    await stillFrames(page)
+    await expectCurrentIn(page, 60, true, 'Quartz sample 60')
+    expect(await place()).toBe(home)
+  })
+
 // Windows whose list stands each fit beside these rows: a fit stands where its table fits.
 for (const { fit, locale, none, width } of [
   { fit: 'full', locale: 'en', none: 'No matches', width: 1920 },

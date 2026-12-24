@@ -32,6 +32,7 @@ import {
 import { eventSchema } from '@/shared/api/planningEventActions.ts'
 import {
   lapsedClaimField,
+  LINK_KINDS,
   recordObject,
   stepText,
   waitingShape,
@@ -46,6 +47,7 @@ import {
 } from '@/shared/api/planningSpaceModel.ts'
 import { actor, callField, holderField, serverText, workLabel } from '@/shared/api/planningText.ts'
 import { enumField, ID, invalid, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
+import { verificationSchema } from '@/shared/api/workItemVerification.ts'
 export { WORK_ITEM_REFERENCE } from '@/shared/api/contract.ts'
 export {
   deliverySchema,
@@ -53,6 +55,7 @@ export {
   summarySchema,
   toldSchema,
 } from '@/shared/api/planningCommentModel.ts'
+export { LINK_KINDS } from '@/shared/api/planningRecordRules.ts'
 
 export const PLANNING_READ_MODEL = 'valkama-planning-read-model' as const
 
@@ -67,24 +70,16 @@ export const STATE_CATEGORIES = [
   'cancelled',
 ] as const
 /** A task kind, or a container: a goal, or a stage when it stands under a parent. */
-export const WORK_ITEM_KINDS = ['bug', 'goal', 'improvement', 'stage', 'task'] as const
+export const WORK_ITEM_KINDS = ['goal', 'stage', 'task', 'bug', 'improvement'] as const
 /**
  * What an accepted open goal or stage derives from the work under it, in the order the
  * work goes through them. It stands in no state a reader sees: its `state` is null.
  */
 export const CONTAINER_STATES = ['not_started', 'in_progress', 'awaiting_confirmation'] as const
 /** Why accepted work was accepted. */
-const ACCEPTANCE_BASES = [
-  'owner',
-  'assignment',
-  'inherited',
-  'label_rule',
-  'agent',
-  'migrated',
-] as const
+const BASES = ['owner', 'assignment', 'inherited', 'label_rule', 'agent', 'migrated'] as const
 export const MAX_LABELS = 32
 export const PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const
-export const LINK_KINDS = ['blocks', 'discovered-from', 'duplicates', 'relates-to'] as const
 const REF_KINDS = ['memory', 'session', 'url'] as const
 
 export const STATE_KEY = /^[a-z][a-z0-9-]{0,31}$/u
@@ -134,13 +129,10 @@ const workItemBriefShape = {
   container_state: enumField(CONTAINER_STATES).nullable(),
   /** Why and when the work was accepted; null while it is not. */
   acceptance: strictObject({
-    basis: enumField(ACCEPTANCE_BASES),
+    basis: enumField(BASES),
     at: boundedText(ISO, 96),
   }).nullable(),
-  /**
-   * Only on an item waiting for a triage review: when a review marked it seen and who,
-   * both null while none did.
-   */
+  /** Only on an item waiting for a triage review: when one marked it seen and who, or nulls. */
   triage_stack: strictObject({
     seen_at: boundedText(ISO, 96).nullable(),
     seen_by: holderField().nullable(),
@@ -151,6 +143,8 @@ const workItemBriefShape = {
   waits_for: boundedList(boundedText(WORK_ITEM_REFERENCE, 20), 500),
   /** The cancelled items still linked to block it; only on open work, and only when there are any. */
   cancelled_blockers: boundedList(boundedText(WORK_ITEM_REFERENCE, 20), 500).optional(),
+  /** What was said as it came to the blocked state it stands in, in a space's rows and the full record. */
+  blocked_reason: boundedText(/^[^\u{0}]{1,512}$/u, 1024).optional(),
   claim_ref: actor(),
   claim_state: claimStateField(),
   parent_id: boundedText(UUID, 36).nullable(),
@@ -167,10 +161,12 @@ const workItemBriefShape = {
   revision: positiveInt(true),
   created_at: boundedText(ISO, 96),
   updated_at: boundedText(ISO, 96),
-  /** Recorded work in the space's view. Derived container states have no entry of their own. */
+  /** In a space's rows and on the card. Derived container states have no entry of their own. */
   timing: strictObject({
     state_since: boundedText(ISO, 96).nullable(),
     last_activity_at: boundedText(ISO, 96),
+    /** On a goal or a stage, the item under it that moved last; null when it was itself. */
+    last_activity_of: boundedText(WORK_ITEM_REFERENCE, 20).nullable().optional(),
   }).optional(),
   /** Workable now: its space's take-next queue may give it, and `withheld` is empty. */
   workable: z.boolean(),
@@ -210,6 +206,18 @@ const workItemBriefSchema = recordObject({
   ...workItemBriefShape,
   comment_count: positiveInt(true),
   parent: parentField(),
+})
+/** An open goal or stage by the facts a choice of a parent shows and checks. */
+export const openContainerSchema = strictObject({
+  work_item_id: workItemBriefShape.work_item_id,
+  reference: workItemBriefShape.reference,
+  number: workItemBriefShape.number,
+  title: workItemBriefShape.title,
+  kind: workItemBriefShape.kind,
+  parent_id: workItemBriefShape.parent_id,
+  open: workItemBriefShape.open,
+  state: workItemBriefShape.state,
+  container_state: workItemBriefShape.container_state,
 })
 /**
  * A row of a list read, the board's among them: the brief record and its place in its
@@ -373,34 +381,10 @@ const workItemAgentSchema = strictObject({
   executor: executorSchema.optional(),
 })
 
-const checkRunSchema = strictObject({
-  id: positiveInt(),
-  command: z.string().min(1).max(400),
-  exit_code: z.number().int().nullable(),
-  recorded_at: boundedText(ISO, 96),
-  revision: positiveInt(true),
-  head: blankable(64),
-  project_id: z.string().min(1),
-  state: enumField(['current', 'failed', 'stale', 'unknown'] as const),
-})
-const conditionResultSchema = z.union([
-  checkRunSchema,
-  strictObject({
-    state: enumField(['skipped', 'stale'] as const),
-    reason: z.string().min(1).max(400),
-  }),
-  strictObject({ state: enumField(['unknown', 'stale'] as const) }),
-])
-const verificationSchema = strictObject({
-  runs: boundedList(checkRunSchema, 12),
-  conditions: z.record(boundedText(UUID, 36), conditionResultSchema),
-  unmentioned_paths: z.array(z.string().min(1)),
-  incomplete: z.boolean(),
-})
-
 const workItemShape = {
   ...workItemBriefShape,
   parent: parentField(),
+  parent_kind: enumField(WORK_ITEM_KINDS).nullable().optional(),
   agents: z.array(workItemAgentSchema).optional(),
   claim: claimSchema.nullable(),
   /** Who `last_claim_ref` names and what opening them would reach: only the card reads it. */
@@ -455,7 +439,7 @@ const movedItemSchema = recordObject({
   brought_back: z.array(boundedText(WORK_ITEM_REFERENCE, 20)).optional(),
 })
 
-const workflowSchema = strictObject({
+export const workflowSchema = strictObject({
   workflow_id: boundedText(UUID, 36),
   name: boundedText(TITLE, 200),
   initial_state_id: boundedText(UUID, 36),
@@ -547,6 +531,7 @@ const readModelSchema = strictObject({
 export type WorkflowState = z.infer<typeof workflowStateSchema>
 export type ContainerState = (typeof CONTAINER_STATES)[number]
 export type WorkItemBrief = z.infer<typeof workItemBriefSchema>
+export type OpenContainer = z.infer<typeof openContainerSchema>
 export type WorkItemRow = z.infer<typeof workItemRowSchema>
 export type WorkItem = z.infer<typeof workItemSchema>
 export type WorkItemAgent = z.infer<typeof workItemAgentSchema>

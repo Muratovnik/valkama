@@ -75,6 +75,16 @@ const categorySchema = strictObject({
   stages: count().nullable(),
   oldest: oldestSchema.nullable(),
   unreviewed: count().nullable(),
+  /** In a read of every space, how many of its cards lie in each, the most first; else null. */
+  spaces: z
+    .array(
+      strictObject({
+        space_ref: fromValidator(validatePlanningSpaceRef),
+        name: title(),
+        count: positiveInt(),
+      }),
+    )
+    .nullable(),
 }).refine((row) => (row.unreviewed === null) === (row.category !== 'triage'), {
   message: 'expected the unreviewed cards of triage alone',
 })
@@ -222,6 +232,8 @@ const goalRowShape = {
   /** Records of commits of no known repository: one commit may stand as two abbreviations. */
   commits_unknown_repository: count(),
   remaining: remainingSchema.nullable(),
+  /** The item of it that moved last, itself among them, and when. */
+  last_activity: strictObject({ at: boundedText(ISO, 96), reference: reference() }).nullable(),
 }
 
 /** A row stands in a state or derives one, never both; it shows a count or says why not. */

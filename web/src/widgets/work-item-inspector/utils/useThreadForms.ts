@@ -226,7 +226,7 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
   function sendSteps(
     key: string,
     entry: number,
-    card: Pick<WorkItem, 'checklist' | 'revision'>,
+    card: () => Pick<WorkItem, 'checklist' | 'revision'>,
     points: string[],
   ) {
     failedAt.value = { form: 'steps', key }

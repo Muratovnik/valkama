@@ -218,7 +218,7 @@ describe('a session waiting in its client', () => {
         waitingSession(),
         waitingSession({
           session: '88888888-8888-4888-8888-888888888888',
-          title: null,
+          folder: 'packing',
           reason: 'permission',
           since: '2026-10-24T10:00:00Z',
           reference: null,
@@ -237,7 +237,7 @@ describe('a session waiting in its client', () => {
     expect(asked).toContain('6 мин')
     expect(permission).toContain('ждёт разрешения')
     expect(permission).toContain('2 ч')
-    expect(permission).toContain('Сессия без привязки к задаче')
+    expect(permission).toContain('packing')
     // Sessions alone are something to answer: the section does not call itself empty over them.
     expect(wrapper.text()).not.toContain('Нет вопросов')
     await present(rows[0], 'row').get('a').trigger('click')

@@ -48,7 +48,7 @@ export async function openRail(page: Page, width: number, height = 800) {
   const row = taskRow(page, 'LONG-1')
   await row.scrollIntoViewIfNeeded()
   await pass(page, 300)
-  const title = row.getByText(LONG_TITLE, { exact: true })
+  const title = row.locator('[data-tooltip]').filter({ hasText: LONG_TITLE })
   await expect(title).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
   await expect

@@ -15,9 +15,9 @@
  * there is something to read in how it ended: a changed answer, one that carried nothing out and
  * one whose status was asked for. With none left open it stays, and focus goes to how it ended.
  *
- * A refresh the reader asked for that fails puts focus on the sentence saying
- * so, unless they have moved focus since they asked; one the poll started leaves
- * focus where it is.
+ * A refresh the reader asked for that fails puts focus on what says so (`RequestReadStanding`),
+ * unless they have moved focus since they asked; one the poll started leaves focus where it is,
+ * and the failure of a first read in its place.
  *
  * A question that stopped waiting can be removed from here. The one after it comes on show, or
  * the one before, and with none left focus goes to the way to read the list again.
@@ -54,6 +54,7 @@ import RequestCard from '@/features/input-requests/components/RequestCard.vue'
 import RequestIndex from '@/features/input-requests/components/RequestIndex.vue'
 import RequestKindSubject from '@/features/input-requests/components/RequestKindSubject.vue'
 import RequestListNotes from '@/features/input-requests/components/RequestListNotes.vue'
+import RequestReadStanding from '@/features/input-requests/components/RequestReadStanding.vue'
 import RequestRecommendedAll from '@/features/input-requests/components/RequestRecommendedAll.vue'
 import type { AnswerRead } from '@/features/input-requests/composables/useInputRequests.ts'
 import { useKindTabs } from '@/features/input-requests/composables/useKindTabs.ts'
@@ -75,11 +76,12 @@ import type { RequestDraft } from '@/features/input-requests/utils/validateAnswe
 import type { InputRequestEntry, InputRequestList } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { FailureWords } from '@/shared/lib/failureWords.ts'
-import { grantFocus, NO_FOCUS_RIGHT } from '@/shared/lib/focusRight.ts'
+import { focusOnNothing, grantFocus, NO_FOCUS_RIGHT } from '@/shared/lib/focusRight.ts'
 import type { FocusRight } from '@/shared/lib/focusRight.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
@@ -178,13 +180,15 @@ const incomplete = computed(() => props.partial || Boolean(props.result?.has_mor
 const drafted = computed(() =>
   props.entries.some((entry) => holdsDraft(entry.request, props.drafts[requestIdentity(entry)])),
 )
+/** A refresh the reader pressed is still running; its failure is theirs to hear about. */
+const asked = ref(false)
 /**
  * The first read, said as every wait is (`loadingPresence`): nothing for a read that
  * answers quickly, and once said, long enough to be read, with what it found held back
  * meanwhile. A poll with an answer on screen is no wait.
  */
 const { shown: firstShown, held: firstHeld } = useLoadingPresence(
-  () => props.loading && !props.result,
+  () => props.loading && !props.result && (!props.failed || asked.value),
 )
 /** What the reading of a question no list brought came to, said in its place. */
 const { shown: seekingShown } = useLoadingPresence(() => props.seeking === 'reading')
@@ -319,22 +323,28 @@ type CardHandle = {
   sendSeen: (draft: RequestDraft, right: FocusRight, seen: number) => Promise<Outcome>
   takeFocus: () => void
 }
-const errorLine = ref<HTMLElement | null>(null)
-/** A refresh the reader pressed is still running; its failure is theirs to hear about. */
-const asked = ref(false)
+const readStanding = ref<InstanceType<typeof RequestReadStanding> | null>(null)
 let refreshRight = NO_FOCUS_RIGHT
 function expectRefresh() {
   asked.value = true
   refreshRight = grantFocus()
+}
+function retry() {
+  expectRefresh()
+  emit('refresh')
 }
 watch(
   () => props.loading,
   async (loading) => {
     if (loading || !asked.value) return
     asked.value = false
-    if (!props.failed) return
+    if (props.failed) await until(firstHeld).toBe(false)
     await nextTick()
-    refreshRight.take(() => moveFocus(errorLine.value))
+    // What was asked may have taken the press with it, so focus goes to the way to ask again.
+    refreshRight.take(() => {
+      if (props.failed) readStanding.value?.takeFocus()
+      else if (focusOnNothing()) emit('empty')
+    })
   },
 )
 async function dismiss(entry: InputRequestEntry) {
@@ -392,6 +402,7 @@ const recordDraft = (record: QuestionRecord) => draftFor(record.entry)
 /** Absent once the list is read: a false one is still a state a reader hears. */
 const busyMark = computed(() => props.loading || undefined)
 const onShow = (key: string) => key === chosenKey.value
+const unread = computed(() => props.failed && !props.result && !firstHeld.value)
 const announcedOnly = computed(() => waiting.value > 0 && !props.failed && !firstHeld.value)
 const statusText = computed(() => {
   if (firstHeld.value) return ''
@@ -490,28 +501,14 @@ defineExpose({
       :shown="firstShown"
       announced
     />
-    <div
-      v-if="statusText || waiting"
-      class="request-toolbar"
-      :class="{ 'visually-hidden': announcedOnly }"
-    >
-      <p
-        v-if="failed"
-        ref="errorLine"
-        class="request-error focus-landing"
-        role="alert"
-        tabindex="-1"
-      >
-        {{ statusText }}
-      </p>
-      <p
-        v-else-if="statusText"
-        class="request-status"
-        role="status"
-      >
-        {{ statusText }}
-      </p>
-    </div>
+    <RequestReadStanding
+      ref="readStanding"
+      :failed="failed"
+      :quiet="announcedOnly"
+      :unread="unread"
+      :words="statusText"
+      @retry="retry"
+    />
     <template v-if="!firstHeld">
       <RequestListNotes :result="result" />
       <div
@@ -595,6 +592,12 @@ defineExpose({
             :shown="seekingShown"
             announced
           />
+          <ResultNotice
+            v-else-if="seeking === 'failed'"
+            class="request-status"
+            @retry="emit('refresh')"
+            >{{ seekingText }}</ResultNotice
+          >
           <p
             v-else-if="seeking"
             class="request-status"
@@ -729,25 +732,9 @@ defineExpose({
   container-type: inline-size;
 }
 
-/* How the reading stands, over the list and over what the day's answers hold. */
-.request-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-  align-items: center;
-  margin-inline-start: var(--space-inbox-side);
-}
-
-.request-status,
-.request-error {
-  flex: 1 1 10ch;
-  min-width: min(10ch, 100%);
+.request-status {
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
-}
-
-.request-error {
-  color: var(--color-danger);
 }
 </style>

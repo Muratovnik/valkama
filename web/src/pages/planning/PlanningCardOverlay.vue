@@ -4,9 +4,9 @@
  *
  * The address names the card as the board's does, as the work-item entity of the module's own
  * route, so Back closes it and a reload reopens it over the same view. The card is the board's
- * card: it reads its own record, and what it takes from its space — the states it may move to,
- * its parent, the labels a label is attached from — comes from one read of that space beside it,
- * into places the card already holds for them, as it does on the board.
+ * card: it reads its own record, and what it takes from its space — the states it may move to
+ * and the labels a label is attached from — comes from the board where the page holds one, and
+ * else from a read of that space without its items, into places the card already holds for them.
  *
  * The card opens in its own space whatever the page stands in, as a reference press found it.
  *
@@ -43,9 +43,8 @@ import {
 } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
-import { CutoverPendingError, fetchPlanning } from '@/shared/api/planningApi.ts'
+import { CutoverPendingError } from '@/shared/api/planningApi.ts'
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
-import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
 import { planningSpaceRoute } from '@/shared/api/planningTarget.ts'
 import type { PlatformContextReady } from '@/shared/api/platformApiTypes.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
@@ -57,6 +56,8 @@ import {
   sameSpace,
 } from '@/shared/api/platformPlanningRefs.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
+import { fetchSpaceFrame } from '@/shared/api/spaceFrameApi.ts'
+import type { SpaceFrame } from '@/shared/api/spaceFrameApi.ts'
 import { historyEventId } from '@/shared/api/turnResultApi.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
 import { referenceSpaceKey } from '@/shared/lib/referenceLinks.ts'
@@ -68,7 +69,7 @@ const props = defineProps<{
   entity: EntityRef | undefined
   primaryWriteScopeId: string | null
   scope: OperatingScope
-  /** A board still mounting owns the space read too. Only an absent board leaves it to the card. */
+  /** The board of the card's space, where the page holds one; null while it is still mounting. */
   board?:
     | (ReturnType<InstanceType<typeof PlanningModuleSurface>['forCard']> & { show: () => void })
     | null
@@ -139,11 +140,14 @@ const writable = computed(() =>
   inPrimaryStore(props.primaryWriteScopeId, space.value?.data_scope_id),
 )
 
-/** The card's space, read once per space it opens in and again after the card changed it. */
-const snapshot = shallowRef<PlanningReadModel | null>(null)
-const model = computed(() =>
-  props.board === undefined ? snapshot.value : (props.board?.model ?? null),
-)
+/** The card's space as its board holds it, whole; null with no board, or before the board's read. */
+const model = computed(() => props.board?.model ?? null)
+/**
+ * The space without its items, read here while no board holds it: what a card is written with, its
+ * workflow and labels. The whole read of an old space takes seconds, and the card neither waits
+ * for its board's nor asks for one.
+ */
+const frame = shallowRef<SpaceFrame | null>(null)
 const reading = ref(false)
 const spaceKey = computed(() => (bound.value ? JSON.stringify(bound.value.item.space_ref) : ''))
 let generation = 0
@@ -152,20 +156,19 @@ async function readSpace() {
   const asked = generation
   const target = bound.value
   if (!target) {
-    snapshot.value = null
+    frame.value = null
     reading.value = false
     return
   }
   reading.value = true
   try {
-    const next = await fetchPlanning(target.item.space_ref)
-    if (asked !== generation) return
-    snapshot.value = next.planning_space ? next : null
-    if (!next.planning_space) emit('notice', t('workItem.noSpace'))
+    const next = await fetchSpaceFrame(target.item.space_ref)
+    if (asked === generation) frame.value = next
   } catch (error) {
     if (asked !== generation) return
-    snapshot.value = null
-    emit('notice', spaceUnread(error))
+    frame.value = null
+    // A board beside the card reads the same space and says so itself.
+    if (props.board === undefined) emit('notice', spaceUnread(error))
   } finally {
     if (asked === generation) reading.value = false
   }
@@ -177,18 +180,18 @@ function spaceUnread(error: unknown): string {
   return t(message.key, message.params ?? {})
 }
 watch(
-  [spaceKey, () => props.board !== undefined, () => !props.suspended] as const,
-  ([key, owned, visible], [oldKey]) => {
-    if (key !== oldKey || owned) snapshot.value = null
-    if (owned) {
+  [spaceKey, () => model.value !== null, () => !props.suspended] as const,
+  ([key, held, visible], [oldKey]) => {
+    if (key !== oldKey) frame.value = null
+    if (held) {
       generation += 1
       reading.value = false
-    } else if (visible !== false) void readSpace()
+    } else if (visible) void readSpace()
   },
   { immediate: true },
 )
 
-const { openRecord, parent } = useOpenCardModel(model, open)
+const { openRecord, parent } = useOpenCardModel(model, open, frame)
 
 function show(reference: string | null) {
   showPlanningCard(space.value, reference, writable.value, emit)
@@ -254,9 +257,11 @@ function visitFrom(board: NonNullable<typeof props.board>) {
 }
 
 /** The work item whose card is on show, by the id a sender of alerts knows it by. */
-const selectedId = computed(() => openRecord.value?.work_item_id ?? null)
+const selectedId = computed(
+  () => openRecord.value?.work_item_id ?? panel.value?.shownItem?.work_item_id ?? null,
+)
 
-/** What the open card is read and written with here, from the one read of its space. */
+/** What the open card is read and written with here: from its board, or from its space alone. */
 const shownCard = computed((): PlanningCardProps | null =>
   open.value && resourceRef.value && bound.value
     ? {
@@ -264,8 +269,8 @@ const shownCard = computed((): PlanningCardProps | null =>
         resourceRef: resourceRef.value,
         projectId: bound.value.projectId,
         refreshToken: 0,
-        workflow: model.value?.workflow ?? null,
-        spaceReading: props.board === null || reading.value,
+        workflow: (model.value ?? frame.value)?.workflow ?? null,
+        spaceReading: reading.value,
         writable: writable.value,
         parent: parent.value,
         kind: openRecord.value?.kind,
@@ -295,7 +300,7 @@ defineExpose({ selectedId, dirty, close, suspendedDialog })
     :suspended="suspended"
     :move="board?.move"
     :identity="identity"
-    :label="openRecord?.title || open || ''"
+    :label="openRecord?.title || panel?.shownItem?.title || open || ''"
     :trail="trail"
     :card="shownCard"
   />

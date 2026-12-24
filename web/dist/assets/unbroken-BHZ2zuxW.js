@@ -1,1 +1,0 @@
-var e=e=>e.replaceAll(` `,`\xA0`),t=e=>e.replaceAll(/–(?=\d)/gu,`–⁠`);export{e as n,t};

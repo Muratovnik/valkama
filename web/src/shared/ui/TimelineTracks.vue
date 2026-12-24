@@ -20,6 +20,9 @@
  * or with Shift moves along. Buttons above the tracks zoom out, in and back to the whole scope at
  * every width, for a reader with neither keys nor a wheel at hand.
  *
+ * A part zoomed into holds the rows of the tracks that worked in it, once it has stood still, and
+ * says how many did not (`tracksInPart`).
+ *
  * Besides ready, the tracks stand in four states: waiting for their read, the place held by
  * empty lanes that breathe once the wait has lasted, each held row (`data-placeholder="row"`) standing
  * where a read row will; empty, said in words; read in part, a line over them
@@ -64,6 +67,7 @@ import { callMarks, columnHint, stateMarks, stripMarks } from '@/shared/ui/timel
 import TimelineOverview from '@/shared/ui/TimelineOverview.vue'
 import TimelineZoom from '@/shared/ui/TimelineZoom.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import { tracksInPart, useStillPart } from '@/shared/ui/tracksInPart.ts'
 import TreeRowLead from '@/shared/ui/TreeRowLead.vue'
 import { useListKeys } from '@/shared/ui/useListKeys.ts'
 import WaitStatus from '@/shared/ui/wait/WaitStatus.vue'
@@ -89,7 +93,11 @@ const props = withDefaults(
   { counted: null, loading: false, strip: () => [] },
 )
 
-const emit = defineEmits<{ open: [reference: string] }>()
+const emit = defineEmits<{
+  /** The part on show changed; null while the whole is. */
+  look: [part: Span | null]
+  open: [reference: string]
+}>()
 const { shown: waitSeen } = useLoadingPresence(() => props.loading)
 
 const { d, n, t } = useI18n()
@@ -215,6 +223,19 @@ function endPan(event: PointerEvent) {
 }
 
 const shown = computed(() => shownSpan(view.value, field.value))
+watch([whole, () => shown.value.start, () => shown.value.end], ([all, start, end]) =>
+  emit('look', all ? null : { start, end }),
+)
+const still = useStillPart(() => (whole.value ? null : shown.value))
+const selectedTrack = computed(() => props.tracks.find((track) => track.selected)?.id)
+/** The track whose row holds the focus, which no zoom takes from under the keyboard. */
+const heldTrack = ref<string>()
+const inPart = computed(() =>
+  tracksInPart(props.tracks, still.value, {
+    kept: [selectedTrack.value, heldTrack.value],
+    now: props.now,
+  }),
+)
 const closest = computed(() => view.value.perMs >= MOST_PER_MS)
 const atStart = computed(() => view.value.offset <= 0)
 const atEnd = computed(() => shown.value.end >= props.scope.end)
@@ -232,6 +253,8 @@ const shownWords = computed(() =>
    them it writes is the axis's to place (`TimelineAxis`). */
 /** A scope of one day names its moments by the clock; one of several names each day's first. */
 const days = computed(() => !oneDay(props.scope.start, props.scope.end))
+/** A day by its date at midnight, where the hour says nothing, and with its hour later in it. */
+const dayName = (at: number) => d(at, new Date(at).setHours(0, 0, 0, 0) === at ? 'monthDay' : 'day')
 const ticks = computed(() => {
   if (props.loading) return []
   let day = ''
@@ -239,7 +262,7 @@ const ticks = computed(() => {
     const date = new Date(tick.at).toDateString()
     const first = days.value && date !== day
     day = date
-    return { at: tick.at, day: first, text: first ? d(tick.at, 'day') : clock(tick.at), x: tick.x }
+    return { at: tick.at, day: first, text: first ? dayName(tick.at) : clock(tick.at), x: tick.x }
   })
 })
 const foldMarks = computed(() =>
@@ -266,7 +289,7 @@ const items = computed<RowItem[]>(() => [
     place,
     row,
   })),
-  ...props.tracks.flatMap((track) => [
+  ...inPart.value.tracks.flatMap((track) => [
     { id: track.id, kind: 'track' as const, track },
     ...(track.calls.length ? [{ id: `${track.id}:calls`, kind: 'calls' as const, track }] : []),
   ]),
@@ -284,7 +307,6 @@ function order(left: RowItem, right: RowItem) {
 /** The reader's folds, by row; a track nobody folded is open at the top and folded deeper. */
 const folded = ref(new Map<string, boolean>())
 const itemOf = computed(() => new Map(items.value.map((item) => [item.id, item])))
-const selectedTrack = computed(() => props.tracks.find((track) => track.selected)?.id)
 const selectedPath = computed(() => {
   const path = new Set<string>()
   const tracks = new Map(props.tracks.map((track) => [track.id, track]))
@@ -384,12 +406,13 @@ function keepLane(id: string, lane: unknown) {
   else lanes.delete(id)
 }
 
-/* The legend: each look the tracks draw, its swatch in the look's shape, whole, low or an outline,
-   the hatch while a stretch runs, the underline of a card that may still move. */
+/* The legend, over the rows it reads: each look the tracks draw, its swatch in the look's shape,
+   whole, low or an outline, the hatch while a stretch runs, the underline of a card that may
+   still move. While the first read waits the legend of every look, unseen, holds its lines. */
 const segments = computed(() => props.tracks.flatMap((track) => track.segments))
 const legend = computed<PeriodSeries[]>(() => {
   const drawnLooks = new Set([...marks.value.values()].flat().map((mark) => mark.look))
-  return LOOKS.filter((look) => drawnLooks.has(look)).map((look) => ({
+  return LOOKS.filter((look) => props.loading || drawnLooks.has(look)).map((look) => ({
     key: look,
     label: t(`analytics.timeline.looks.${look}`),
     ...paintOf(look),
@@ -456,6 +479,11 @@ function rowAttrs(line: Line) {
     'role': 'row',
     'tabindex': keys.tabStop(line.id),
   }
+}
+function holdTrack(event: FocusEvent) {
+  const row = (event.target as HTMLElement).closest<HTMLElement>('[data-id]')
+  const item = itemOf.value.get(row?.dataset.id ?? '')
+  heldTrack.value = item?.kind === 'strip' ? undefined : item?.track.id
 }
 const laneTabStop = (line: Line) => keys.tabStop(line.id)
 const toggle = (line: Line) => keys.toggle(line.id)
@@ -543,6 +571,13 @@ const { height: headHeight } = useElementSize(head)
           @dblclick="chosen = null"
         />
       </div>
+      <ChartLegend
+        class="timeline-legend"
+        :class="{ 'timeline-legend-held': loading }"
+        :series="legend"
+        :hatch="hatchName"
+        :underline="underlineName"
+      />
       <div
         v-if="loading"
         class="timeline-rows timeline-rows-loading"
@@ -573,6 +608,8 @@ const { height: headHeight } = useElementSize(head)
         class="timeline-rows"
         v-bind="treeGridAttrs({ rowCount: rows.length, windowed: false })"
         :aria-label="label"
+        @focusin="holdTrack"
+        @focusout="heldTrack = undefined"
         @wheel="wheel"
       >
         <tbody class="timeline-rows-body">
@@ -631,13 +668,13 @@ const { height: headHeight } = useElementSize(head)
           </tr>
         </tbody>
       </table>
-      <ChartLegend
-        v-if="!loading"
-        class="timeline-legend"
-        :series="legend"
-        :hatch="hatchName"
-        :underline="underlineName"
-      />
+      <p
+        v-if="inPart.idle"
+        class="timeline-counted"
+        data-note="idle-tracks"
+      >
+        {{ t('analytics.timeline.idleTracks', { count: inPart.idle }, inPart.idle) }}
+      </p>
     </div>
   </figure>
 </template>

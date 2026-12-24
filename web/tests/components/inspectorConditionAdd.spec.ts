@@ -1,12 +1,15 @@
+import { defineComponent, h, ref, shallowRef } from 'vue'
+
 /**
  * Conditions added on an open card. The oracle is the request: a person adds a condition where the
  * conditions stand, a line is a condition, the ones the item has keep their ids, a refused write
- * keeps what was typed, and nothing is offered where nothing can be written.
+ * keeps what was typed, and one asked for during the card's own write goes after it.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import InspectorConditionAdd from '@/widgets/work-item-inspector/components/InspectorConditionAdd.vue'
+import { provideCardWrite } from '@/widgets/work-item-inspector/utils/cardWrite.ts'
 
 import { setWorkItemChecklist } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
@@ -34,10 +37,10 @@ function itemWith(...texts: string[]): WorkItem {
   return item
 }
 
-function open(props: { item?: WorkItem; writable?: boolean } = {}) {
+function open(props: { item?: WorkItem } = {}) {
   const reread = vi.fn(() => Promise.resolve())
   const page = mount(InspectorConditionAdd, {
-    props: { item: itemWith('The file opens'), writable: true, reread, ...props },
+    props: { item: itemWith('The file opens'), reread, ...props },
     global: { plugins: [createAppI18n('en')] },
     attachTo: document.body,
   })
@@ -47,6 +50,9 @@ function open(props: { item?: WorkItem; writable?: boolean } = {}) {
 afterEach(() => {
   vi.mocked(setWorkItemChecklist).mockReset()
 })
+
+/** The card read again after a write, for a test that asks nothing of it. */
+const landed = () => Promise.resolve()
 
 describe('a condition added on the card', () => {
   it('sends each line as a condition after the ones the item has, and gives the button back', async () => {
@@ -110,13 +116,32 @@ describe('a condition added on the card', () => {
     page.unmount()
   })
 
-  it('offers nothing where nothing can be written, and stands disabled while a write goes on', async () => {
-    const closed = open({ writable: false })
-    expect(closed.page.findAll('button')).toHaveLength(0)
-    closed.page.unmount()
-    const { page } = open()
-    await page.setProps({ writable: false })
-    expect(getButton(page, 'Add a condition').attributes('disabled')).toBeDefined()
+  it('goes after the write the card has under way, on the revision that write leaves', async () => {
+    vi.mocked(setWorkItemChecklist).mockResolvedValue(itemWith())
+    const writing = ref(true)
+    const item = shallowRef(itemWith('The file opens'))
+    const draw = () => h(InspectorConditionAdd, { item: item.value, reread: landed })
+    const Card = defineComponent({
+      setup() {
+        provideCardWrite(writing)
+        return draw
+      },
+    })
+    const page = mount(Card, {
+      global: { plugins: [createAppI18n('en')] },
+      attachTo: document.body,
+    })
+    await getButton(page, 'Add a condition').trigger('click')
+    await page.get('textarea').setValue('The totals agree')
+    await getButton(page, 'Add 1 condition').trigger('submit')
+    await flushPromises()
+    expect(setWorkItemChecklist).not.toHaveBeenCalled()
+    item.value = { ...item.value, revision: 8 }
+    writing.value = false
+    await flushPromises()
+    expect(vi.mocked(setWorkItemChecklist).mock.calls.map(([sent]) => sent)).toEqual([
+      expect.objectContaining({ expected_revision: 8 }),
+    ])
     page.unmount()
   })
 })

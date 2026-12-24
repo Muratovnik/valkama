@@ -8,7 +8,7 @@
 export const contextSourceMessages = {
   en: {
     classes: {
-      base: 'Base',
+      base: 'System part',
       instructions: 'Instructions',
       skill: 'Skills',
       tool: 'Tools',
@@ -36,7 +36,7 @@ export const contextSourceMessages = {
   },
   ru: {
     classes: {
-      base: 'Основа',
+      base: 'Системная часть',
       instructions: 'Инструкции',
       skill: 'Навыки',
       tool: 'Инструменты',

@@ -12,6 +12,7 @@ import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import readModel from '../fixtures/server/planning-read-model.json'
 import { participationDouble } from './participationDouble.ts'
 import type { ParticipationDoubleState, Write } from './participationDouble.ts'
+import { spaceFrameOf } from './spaceFrame.ts'
 
 type Answer = { body: unknown; status: number }
 type Double = ReturnType<typeof participationDouble>
@@ -32,8 +33,10 @@ export const REFUSED = (message: string): Answer => ({
   body: { error: { code: 'invalid', message } },
 })
 
-const attachedModel = {
-  ...readModel,
+/** The space's own read, without its items: the launch place and the labels they carry. */
+export const spaceRead = spaceFrameOf(readModel)
+const attachedSpace = {
+  ...spaceRead,
   planning_space: { ...readModel.planning_space, launch_place: 'item_project' },
 }
 const isAttached = (url: URL) => url.searchParams.get('data_scope_id') === ATTACHED.data_scope_id
@@ -86,10 +89,10 @@ function serve(double: Double, options: ServeOptions) {
         },
       )
     }
-    if (url.pathname === '/api/planning' && options.readSpace)
+    if (url.pathname === '/api/planning/space' && options.readSpace)
       return json(await options.readSpace())
-    if (url.pathname === '/api/planning')
-      return json({ status: 200, body: isAttached(url) ? attachedModel : readModel })
+    if (url.pathname === '/api/planning/space')
+      return json({ status: 200, body: isAttached(url) ? attachedSpace : spaceRead })
     return new Response('{}', { status: 404 })
   })
   vi.stubGlobal('fetch', fetchMock)

@@ -224,7 +224,8 @@ def work_item_payload(
     instead, the one a space's list carries, whose size does not grow with the
     item's history: what a preview of a reference draws. Both carry `parent`, the
     reference of the item over it (`read_model.parent_reference`), null for a root:
-    this read takes a reference, so `parent_id` alone cannot read that item.
+    this read takes a reference, so `parent_id` alone cannot read that item. The whole
+    record names that item's kind too, `parent_kind`: a card beside no board draws it.
     """
 
     brief = "brief" in parameters
@@ -245,6 +246,8 @@ def work_item_payload(
         try:
             work_item = item_loader(store, work_item_ref["reference"])
             work_item["parent"] = read_model.parent_reference(store, work_item["parent_id"])
+            if not brief:
+                work_item["parent_kind"] = read_model.kind_of(store, work_item["parent_id"])
         except model.StoreSchemaError as error:
             raise PlatformHttpError(409, "unavailable", model.STORE_SCHEMA_MISMATCH) from error
         except (ValueError, KeyError) as error:

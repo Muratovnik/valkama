@@ -590,6 +590,11 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
   min-width: 0;
 }
 
+/* Why a task is blocked, on a line of its own that is cut at the row's edge. */
+.list-reason {
+  flex: 1 0 100%;
+}
+
 /* The columns whose values run long stop at a measure, and the cell's padding is
    outside it; the cell is one line (`.one-line`), and the whole name or path is its
    hover while the cell cuts it. */

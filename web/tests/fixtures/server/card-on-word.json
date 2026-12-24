@@ -19,7 +19,7 @@
     "status": "ready",
     "payload": {
       "work_item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000095",
+        "work_item_id": "00000000-0000-4000-8000-000000000096",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-43",
         "number": 43,
@@ -48,7 +48,7 @@
         "closed_at": null,
         "last_claim_ref": null,
         "start_on_word": {
-          "request_id": "00000000-0000-4000-8000-000000000096",
+          "request_id": "00000000-0000-4000-8000-000000000097",
           "revision": 0,
           "since": "2026-01-02T03:04:05.000000Z"
         },
@@ -106,7 +106,7 @@
           },
           {
             "action": "request_created",
-            "detail": "00000000-0000-4000-8000-000000000096",
+            "detail": "00000000-0000-4000-8000-000000000097",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -129,8 +129,14 @@
           "family": "",
           "state": "none"
         },
+        "timing": {
+          "state_since": null,
+          "last_activity_at": "2026-01-02T03:04:05Z",
+          "last_activity_of": "MAIN-44"
+        },
         "participants": [],
-        "parent": null
+        "parent": null,
+        "parent_kind": null
       }
     }
   }

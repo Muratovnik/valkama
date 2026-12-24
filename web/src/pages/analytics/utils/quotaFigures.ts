@@ -13,7 +13,8 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
  *
  * A section of the quota is its five hours, or its week with each model's week beside it. A
  * window counts toward the tightest only while it stands: its reset is still ahead, or it has
- * named none. Of those the tightest is the one nearest its limit by its forecast (`tightest`):
+ * named none. Of those one read within the last day comes before one nobody has worked under since
+ * (`inUse`), and the tightest is the one nearest its limit by its forecast (`tightest`):
  * one that runs out before its reset first, the earliest run-out first (`runOut`); then the one
  * whose forecast ends highest at the reset; then the one most spent, and a window with no forecast
  * ranks by its share after those with one. At the same share a fresh one stands before a silent
@@ -84,6 +85,30 @@ export const stateAt = (
   freshFor: number,
 ): QuotaWindow['state'] =>
   now - Date.parse(window.latest.at) <= freshFor * 1000 ? 'fresh' : 'silent'
+
+/** How long after its latest reading a window still counts as one in use, in ms. */
+const IN_USE = 24 * 3_600_000
+
+/**
+ * Whether work runs under the window: it was read within the day before the answer's moment `at`
+ * (ms). A week spent to 98 % two days ago stood for the whole quota while the account at work
+ * that morning was a line further down.
+ */
+const inUse = (window: QuotaWindow, at: number) => at - Date.parse(window.latest.at) <= IN_USE
+
+/**
+ * The accounts of a section as its panel lists them: those with a window in use, then those with
+ * one nobody has worked under for a day, then those with none, each in the answer's order.
+ */
+export function listedAccounts(quota: Quota, section: QuotaSection): QuotaAccount[] {
+  const at = Date.parse(quota.now)
+  const place = (account: QuotaAccount) => {
+    const windows = sectionWindows(account, section)
+    if (!windows.length) return 2
+    return windows.some((window) => inUse(window, at)) ? 0 : 1
+  }
+  return [...quota.accounts].sort((one, other) => place(one) - place(other))
+}
 
 /**
  * When a week's slower pace spends the window, in ms: the range's low end is what that pace
@@ -208,8 +233,8 @@ function forecastTop(window: QuotaShareWindow): number {
 }
 
 /**
- * Whether window `one` stands nearer its limit than `other`, its forecast taken at the answer's
- * moment `at`: one with a forecast before one with none; of those with one, one that runs out
+ * Whether window `one` is to be named before `other`, their forecasts taken at the answer's
+ * moment `at`: one in use before one that is not; one with a forecast before one with none; of those with one, one that runs out
  * before its reset before one that lasts, the earlier run-out first, then the higher end at the
  * reset; then the higher share, and at the same share a fresh one (`fresh`) before a silent one.
  * Neither, where they are alike.
@@ -220,6 +245,7 @@ function nearer(
   at: number,
   fresh: (window: QuotaWindow) => boolean,
 ): boolean {
+  if (inUse(one, at) !== inUse(other, at)) return inUse(one, at)
   const forecast = one.forecast !== null
   if (forecast !== (other.forecast !== null)) return forecast
   if (forecast) {

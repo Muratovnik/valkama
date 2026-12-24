@@ -112,6 +112,8 @@ test('a week silent by its reset ends its line at its last reading, which the po
 }, info) => {
   const panel = await open(page, 'quota_week')
   const window = panel.locator('[data-account="Work"] [data-window="week"]')
+  // An account read within the last day stands before it.
+  await window.scrollIntoViewIfNeeded()
   const silent = await measure(window)
   await record(info, 'ended-week', silent)
   // Past its reset: no «now», no forecast, its two readings.

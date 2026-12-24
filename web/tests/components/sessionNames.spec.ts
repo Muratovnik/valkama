@@ -13,18 +13,15 @@ import { i18n } from '@/shared/i18n/index.ts'
 
 import { requestEntry } from '../support/inputRequests.ts'
 import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
+import { turnResult } from '../support/turnResult.ts'
 
-const ROW = {
-  event_id: 1,
+const ROW = turnResult(1, {
   session: '01a29a4e-67c5-7000-8000-000000000003',
   client: 'codex',
-  at: '2024-01-05T18:00:00Z',
   reference: 'MAIN-2',
   task: 'Demo stand',
-  title: null,
   folder: 'orchard',
-  message: null,
-}
+})
 const global = { plugins: [i18n], stubs: { OpenAction: true } }
 const STARTED = new Date(2024, 0, 5, 18, 40).toISOString()
 

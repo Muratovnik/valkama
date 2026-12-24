@@ -1,9 +1,12 @@
 <script setup lang="ts">
 /**
- * The panel of the pauses before model requests: how much of the prompt cache a request read after
- * a pause of each length, a table per environment — the client, the role, the model and the
- * sign-in — with a line per bucket its requests fell in and a line of their sum (`pauseTables`),
- * so the five-minute and one-hour cliffs read as the step between two named lines. Every table
+ * The panel of the pauses before model requests: after a pause of what length the prompt cache is
+ * lost, an environment a block — the client, the role, the model and the sign-in — with a line per
+ * bucket its requests fell in (`pauseTables`), so the five-minute and one-hour cliffs read as the
+ * step between two named lines. A bar is the share of the bucket's requests that lost the cache,
+ * on one scale down the section, with how many of how many beside it and the block's sum by its
+ * heading. By their count the requests drew one bar, of the shortest pause, and said nothing of
+ * the loss. The table says the rest of a line's figures and closes on their sum. Every table
  * has the same seven columns at the same widths
  * (`COLUMNS`), so a column stands at the same edges down the whole section; the column of cold
  * requests sent while background work ran says «—» where the client does not tell that work.
@@ -188,42 +191,44 @@ const COLUMNS = {
   least: '34rem',
 }
 const HEADS = ['requests', 'read', 'written', 'cold', 'background', 'cost'] as const
+/** The cost's place in a line, whose cell also says what it leaves out. */
+const COST_CELL = HEADS.indexOf('cost')
 const heads = computed(() => HEADS.map((head) => t(`analytics.pauses.heads.${head}`)))
 
 /**
  * A line's cells in the heads' order; the cold requests sent while background work ran are «—»
  * where the client does not tell it.
  */
-function cells(figures: PauseFigures, backgroundKnown: boolean, total = false) {
+function cells(figures: PauseFigures, backgroundKnown: boolean) {
   return [
     count(figures.requests),
     shareOf(figures.readShare),
     shareOf(figures.writeShare),
     count(figures.cold),
     backgroundKnown ? count(figures.backgroundCold ?? 0) : ABSENT,
-    costLabel(figures, total),
+    figures.cost === null ? t('analytics.pauses.noPrice') : usageWords.cost(figures.cost),
   ]
 }
 
-function costLabel(figures: PauseFigures, total: boolean) {
-  const cost = figures.cost === null ? t('analytics.pauses.noPrice') : usageWords.cost(figures.cost)
-  if (!figures.requests || (!total && (figures.cost === null || !figures.unpricedRequests)))
-    return cost
-  return t('analytics.pauses.partialPrice', {
-    cost,
-    priced: count(figures.requests - figures.unpricedRequests),
-    total: count(figures.requests),
-  })
-}
+/** What a line's cost leaves out: its requests with no price, unless it says that none has one. */
+const unpriced = ({ cost, unpricedRequests }: PauseFigures) =>
+  cost !== null && unpricedRequests
+    ? t('analytics.pauses.unpriced', { count: count(unpricedRequests) })
+    : ''
 
-const reportTables = computed(() => {
+/** How many of a line's requests lost the cache, and what share of them that is. */
+const lostShare = ({ cold, requests }: PauseFigures) => cold / requests
+const lost = (figures: PauseFigures) =>
+  t('analytics.pauses.lost', {
+    cold: count(figures.cold),
+    total: count(figures.requests),
+    share: words.share(lostShare(figures)),
+  })
+
+const tables = computed(() => {
   const read = pausesRead.value
-  return read.status === 'ready'
-    ? new Map(PAUSE_WAITS.map((kind) => [kind, pauseTables(read.pauses, kind)]))
-    : new Map<PauseWait, PauseTable[]>()
-})
-const tables = computed(() =>
-  (reportTables.value.get(wait.value) ?? []).map((table) => {
+  if (read.status !== 'ready') return []
+  return pauseTables(read.pauses, wait.value).map((table) => {
     const name = environment(table)
     return {
       key: table.key,
@@ -232,26 +237,20 @@ const tables = computed(() =>
       rows: table.lines.map(({ bucket, figures }) => ({
         key: bucket,
         label: bucketName(bucket),
-        value: figures.requests,
-        valueText: count(figures.requests),
+        value: lostShare(figures),
+        valueText: lost(figures),
       })),
       lines: table.lines.map((line) => ({
         bucket: line.bucket,
         name: bucketName(line.bucket),
         cells: cells(line.figures, table.backgroundKnown),
+        unpriced: unpriced(line.figures),
       })),
-      total: cells(table.total, table.backgroundKnown, true),
+      lost: lost(table.total),
+      total: cells(table.total, table.backgroundKnown),
+      unpriced: unpriced(table.total),
     }
-  }),
-)
-
-/** The longest bar of every wait type, which the bars of the one on show are drawn against. */
-const distributionMax = computed(() => {
-  let max = 0
-  for (const tables of reportTables.value.values())
-    for (const table of tables)
-      for (const line of table.lines) max = Math.max(max, line.figures.requests)
-  return max
+  })
 })
 </script>
 
@@ -334,14 +333,24 @@ const distributionMax = computed(() => {
             <template #heading>
               <span v-whole-words="table.name" />
             </template>
+            <template
+              v-if="shown === 'chart'"
+              #beside
+            >
+              <span
+                class="pauses-chart-caption"
+                data-part="lost"
+                >{{ table.lost }}</span
+              >
+            </template>
             <RankedBars
               v-if="shown === 'chart'"
               :label="t('analytics.pauses.distribution', { environment: table.name })"
               :rows="table.rows"
-              :distribution-max="distributionMax"
+              :distribution-max="1"
               :words="{
                 category: t('analytics.pauses.heads.pause'),
-                value: t('analytics.pauses.heads.requests'),
+                value: t('analytics.pauses.heads.cold'),
                 empty: t('analytics.pauses.none'),
               }"
               dense
@@ -391,6 +400,12 @@ const distributionMax = computed(() => {
                     data-numeric="true"
                   >
                     {{ cell }}
+                    <span
+                      v-if="line.unpriced && index === COST_CELL"
+                      class="pauses-unpriced"
+                      data-part="unpriced"
+                      >{{ line.unpriced }}</span
+                    >
                   </td>
                 </tr>
                 <tr
@@ -410,6 +425,12 @@ const distributionMax = computed(() => {
                     data-numeric="true"
                   >
                     {{ cell }}
+                    <span
+                      v-if="table.unpriced && index === COST_CELL"
+                      class="pauses-unpriced"
+                      data-part="unpriced"
+                      >{{ table.unpriced }}</span
+                    >
                   </td>
                 </tr>
               </tbody>
@@ -444,6 +465,13 @@ const distributionMax = computed(() => {
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-name);
+}
+
+/* On a line of its own: beside the cost it ran past the column and was cut. */
+.pauses-unpriced {
+  display: block;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 .pauses-panel-note {

@@ -45,8 +45,10 @@ const compared = ref('')
 const newer = computed(() => editing.value && compared.value !== revision.value)
 const previewing = ref(false)
 const historyOpen = ref(false)
-watch(revision, () => {
-  historyOpen.value = false
+// A step ticked or a state set moves the revision and leaves the text the writer compared with.
+watch([revision, () => props.item.description], ([now, text], [before, was]) => {
+  if (now !== before) historyOpen.value = false
+  if (text === was && compared.value === before) compared.value = now
 })
 const editor = ref<InstanceType<typeof MarkdownEditor> | null>(null)
 const opener = ref<InstanceType<typeof VButton> | null>(null)
@@ -138,13 +140,12 @@ function closeEditor() {
 }
 function save() {
   if (!props.writable || !editing.value || newer.value || long.value || uploading.value) return
-  const expectedRevision = props.item.revision
   void submit(
     () =>
       updateWorkItemDescription({
         id: props.item.work_item_id,
         description: draft.value,
-        expected_revision: expectedRevision,
+        expected_revision: Number(compared.value),
         ...mentions.told(),
       }),
     () => {
@@ -221,7 +222,6 @@ const draftTitle = computed(() =>
     />
     <form
       v-if="editing"
-      v-show="writable"
       class="description-form"
       @submit.prevent="save"
     >
@@ -329,6 +329,8 @@ const draftTitle = computed(() =>
 }
 
 .description-copy {
+  --rich-table-reach: var(--drawer-table-reach, 0px);
+
   margin: 0;
   font: var(--font-reading);
   overflow-wrap: anywhere;

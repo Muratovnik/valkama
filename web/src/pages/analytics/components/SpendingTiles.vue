@@ -17,7 +17,8 @@
  * It takes the place of the figure's line and keeps it with nothing to draw, so a new answer
  * changes the columns' heights and nothing around them.
  *
- * That the cost is an estimate and not a bill, and what the tokens count, the section's «ⓘ» says
+ * The cost's name says what prices it is at, since a reader with a subscription pays no such sum.
+ * That it is an estimate and not a bill, and what the tokens count, the section's «ⓘ» says
  * (`useSectionCaveats`); tokens with no price are said in words under the cost, never folded into
  * a zero: a cost of nothing and a cost nobody knows are different.
  * A change is an arrow and words, never a colour alone. A period before with nothing in it says
@@ -133,8 +134,9 @@ const tiles = computed(() =>
 
 function tileLabel(value: Measure) {
   if (value === 'tokens') return t('analytics.figures.newTokens')
-  const { total } = figures.value
-  return partialCost(value, total) ? t('analytics.figures.partialCost') : words.measure(value)
+  if (value === 'time') return words.measure(value)
+  const partial = partialCost(value, figures.value.total)
+  return t(partial ? 'analytics.figures.partialApiCost' : 'analytics.figures.apiCost')
 }
 
 const byValue = computed(() => new Map(tiles.value.map((tile) => [tile.value, tile])))

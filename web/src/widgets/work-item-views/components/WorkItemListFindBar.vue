@@ -5,7 +5,7 @@
  *
  * It stands over the list's top end corner, under the head, as the browser's
  * find bar stands over a page: the rows scroll under it, the head's sorts stay
- * in reach, and opening it moves nothing. It is a search landmark with its own
+ * in reach, and opening it moves nothing. A row it found there it steps under. It is a search landmark with its own
  * name; the count is a polite status, so a step is heard as «3 of 12» and a term
  * that matches nothing as «No matches», and the field is described by it.
  *
@@ -165,12 +165,12 @@ defineExpose({
 
 <style scoped>
 /* Over the list's top end corner, under its head and clear of its scroll bar, at the
-   room the frame declares for both (`WorkItemListFind.vue`); as wide as a term and its
+   room the frame declares for both (`WorkItemListFind.vue`), or under the found row; as wide as a term and its
    count need, and no wider than the list leaves. A floating surface, lifted as a
    choice list is. */
 .list-find {
   position: absolute;
-  inset-block-start: calc(var(--list-head-size) + var(--space-2));
+  inset-block-start: calc(var(--list-head-size) + var(--space-2) + var(--list-find-under));
   inset-inline-end: calc(var(--list-gutter) + var(--space-2));
   z-index: 2;
   display: flex;

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * The panel of a section of the subscription quota, its five hours or its week: each account the
- * quota read knows, with every window of the section (`QuotaAccount`): those with a window in it
- * first, then those with none, each in the answer's order.
+ * quota read knows, with every window of the section (`QuotaAccount`), those work runs under
+ * first (`listedAccounts`).
  *
  * It reads the quota (`useQuotaRead`), not the page's usage: the filters do not apply to it, and the
  * period reaches only each window's step line, which draws every window of the period up to the
@@ -35,7 +35,7 @@ import { useSectionCaveats } from '@/pages/analytics/composables/useSectionCavea
 import {
   accountKey,
   answerMoment,
-  sectionWindows,
+  listedAccounts,
   withoutFiveHours,
 } from '@/pages/analytics/utils/quotaFigures.ts'
 import { sectionLines } from '@/pages/analytics/utils/quotaLine.ts'
@@ -68,13 +68,9 @@ const state = computed<PlatformUiState<Quota>>(() => {
 })
 
 /** An account with no window in the section says so in a line: over the figures it hid them. */
-const accounts = computed(() => {
-  const { read, section } = props
-  const known = read.status === 'ready' ? read.quota.accounts : []
-  const reports = (account: Quota['accounts'][number]) =>
-    sectionWindows(account, section).length > 0
-  return [...known.filter((one) => reports(one)), ...known.filter((one) => !reports(one))]
-})
+const accounts = computed(() =>
+  props.read.status === 'ready' ? listedAccounts(props.read.quota, props.section) : [],
+)
 
 const title = computed(() => words.sectionName(props.section))
 /** That the account in use reports no five-hour window, in the five hours' section; none else. */

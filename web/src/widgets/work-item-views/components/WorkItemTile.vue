@@ -16,7 +16,8 @@
  * the words the sheet shows. While the clamp cuts it, its whole words are laid over
  * those lines instead, while the pointer rests on those lines, never on the rest of the
  * sheet, and on the focus a key brings the open target (`v-tooltip.clipped`); the card says
- * it whole. The label line offers the full set in place when any chip would
+ * it whole. Under the title of a blocked task stands why, two lines of it, from what was written
+ * as it was blocked (`BlockedReason`): the column says only that it is. The label line offers the full set in place when any chip would
  * be cut. The executor is the
  * glyph of the client that holds it, then what that client's session is doing, as
  * the side panel draws it (`SessionSign`): one ring whose inside says the state, an
@@ -47,6 +48,7 @@
 import { computed, h, ref, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import BlockedReason from '@/entities/work-item/components/BlockedReason.vue'
 import { drawHead, drawMarks } from '@/entities/work-item/components/drawMarks.ts'
 import WorkItemTiming from '@/entities/work-item/components/WorkItemTiming.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
@@ -172,6 +174,7 @@ const stageWords = computed(() =>
     ? t('workItem.grouped.stage', { reference: props.stage.reference, title: props.stage.title })
     : '',
 )
+const reasonId = `${id}-reason`
 const factsId = `${id}-facts`
 const timingId = `${id}-timing`
 /**
@@ -184,6 +187,7 @@ const describedBy = computed(() => {
     leadId.value ?? '',
     props.stage ? stageId : '',
     exceptions.value ? exceptionsId : '',
+    props.item.blocked_reason ? reasonId : '',
     props.item.timing ? timingId : '',
     factRun.value.length ? factsId : '',
     props.hintId ?? '',
@@ -241,6 +245,12 @@ const describedBy = computed(() => {
         class="tile-title"
       />
     </button>
+    <BlockedReason
+      v-if="props.item.blocked_reason"
+      :id="reasonId"
+      class="tile-reason"
+      :reason="props.item.blocked_reason"
+    />
     <span
       v-if="props.opened"
       class="tile-opened"
@@ -372,6 +382,7 @@ const describedBy = computed(() => {
    card all the same. */
 .tile-lead,
 .tile-exceptions,
+.tile-reason,
 .tile-timing {
   position: relative;
   z-index: 1;

@@ -6,21 +6,21 @@ import { useStoredRecord, windowRecords } from '@/pages/settings/composables/use
 
 import { participationRefusal, writeLaunchPlace } from '@/shared/api/participationApi.ts'
 import type { LaunchPlace } from '@/shared/api/participationApi.ts'
-import { fetchPlanning } from '@/shared/api/planningApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
-import { byUse } from '@/shared/lib/byUse.ts'
+import { fetchSpaceFrame } from '@/shared/api/spaceFrameApi.ts'
+import { byCount } from '@/shared/lib/byUse.ts'
 
 function placeRecord(ref: PlanningSpaceRef, failureText: ReturnType<typeof useSettingFailureText>) {
   // A slow answer for another space must never replace the current suggestions.
-  const labels = shallowRef<readonly string[] | null>(null)
+  const labels = shallowRef<Readonly<Record<string, number>> | null>(null)
   let latest = 0
   const record = useStoredRecord<LaunchPlace, 'launch'>({
     read: async () => {
       const request = ++latest
-      const model = await fetchPlanning(ref)
-      if (model.planning_space?.key !== ref.space_key) throw new Error('the space is not there')
-      if (request === latest) labels.value = model.work_items.flatMap((item) => item.labels)
-      return model.planning_space.launch_place
+      const space = await fetchSpaceFrame(ref)
+      if (space.planning_space.key !== ref.space_key) throw new Error('the space is not there')
+      if (request === latest) labels.value = space.labels
+      return space.planning_space.launch_place
     },
     write: (place) => writeLaunchPlace(ref, place),
     refused: (error) => participationRefusal(error) !== null,
@@ -39,7 +39,7 @@ const useRecords = windowRecords<ReturnType<typeof placeRecord>>()
  * The launch place is a field of the space's record with its own write, not a value of the
  * participation setting, so it has its own queue, its own way back on a refusal and its own
  * refresh from the answer, and a refused participation write never touches it. Both come
- * from one read of the space, the one the board takes.
+ * from one read of the space without its items.
  */
 export function useSpacePlace(space: () => PlanningSpaceRef | null) {
   const failureText = useSettingFailureText()
@@ -70,7 +70,7 @@ export function useSpacePlace(space: () => PlanningSpaceRef | null) {
     /** Null until it has been read, and with no space chosen. */
     place: computed(() => stored.value?.record.value ?? null),
     loadFailed: computed(() => stored.value?.loadFailed.value ?? false),
-    labels: computed(() => byUse(stored.value?.labels.value ?? [], locale.value)),
+    labels: computed(() => byCount(Object.entries(stored.value?.labels.value ?? {}), locale.value)),
     /** Whether the space's labels have been read; with no space chosen there are none to read. */
     labelsRead: computed((): 'failed' | 'reading' | 'read' => {
       const place = stored.value

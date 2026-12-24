@@ -11,13 +11,13 @@
  *
  * Beside the reader's own span of days or of moments, in either language, the read again stands
  * inside the bar at every width from 1024 to 1920px: the line gives up its words, its room between
- * parts and the word around the age, and never a day. At each width the bar's controls stand
+ * parts and the word around the age. At each width the bar's controls stand
  * where they stood when the age was 5 s, however old it grows: the freshness is one width.
  *
- * Below 50rem, at 1024, 1100 and 1106px, the bar beside that span is the two rows of a preset's,
- * in either language and at an age of 5 s or 59 min: the periods and the filters, then the ends at
- * the second row's start and the read again at its end, the days whole, the bar as high as the
- * week's and «Now»'s and the panel where it was.
+ * Below 58rem, at 1024, 1100 and 1220px, the bar beside that span is the two rows of a preset's,
+ * in either language and at an age of 5 s or 59 min: the periods and the filters, then the read
+ * again at the second row's end, the bar as high as the week's and «Now»'s and the panel where it
+ * was.
  *
  * The age is measured where its letters are drawn, against every box that would hide what it
  * covers, rather than by a box's scroll width, which misses a cut of a fraction of a pixel.
@@ -255,9 +255,6 @@ const OWN = {
   moments: { period: 'custom', from: '2026-11-11T12:00', to: '2026-11-11T14:00' },
 } as const
 
-/** The fields of its days each own period stands as: its first and last day, or none. */
-const FIELDS: Record<keyof typeof OWN, number> = { days: 2, moments: 0 }
-
 /** The youngest and the oldest age of the same hour: the freshness keeps one width for both. */
 const SPREAD = [5000, 59 * 60_000] as const
 
@@ -307,10 +304,10 @@ for (const lang of ['en', 'ru'] as const)
   })
 
 /**
- * Windows the bar is two rows in beside the app's navigation: 1024px, where the periods and two
- * days alone take nearly all of the line, and 1106px, the widest, its bar just under 50rem.
+ * Windows the bar is two rows in beside the app's navigation: 1024px and 1220px,
+ * its bar just under 58rem.
  */
-const TWO_ROWS = [1024, 1100, 1106] as const
+const TWO_ROWS = [1024, 1100, 1220] as const
 
 /** Where the bar's parts stand down the page and across it, its height and the panel's top. */
 const rowsOf = (page: Page) =>
@@ -327,12 +324,7 @@ const rowsOf = (page: Page) =>
       line: box('.period-bar-line'),
       periods: box('.period-bar-periods'),
       filters: box('.analytics-filter-add'),
-      own: box('.period-bar-own'),
       refresh: box('.analytics-refresh'),
-      days: [...document.querySelectorAll('.analytics-bar input[type="date"]')].map((field) => {
-        const { left, right } = field.getBoundingClientRect()
-        return { left, right }
-      }),
     }
   })
 
@@ -353,15 +345,10 @@ async function openSection(page: Page, width: number, address: Record<string, st
 
 /**
  * The bar of the reader's own period is the two rows of a preset's: the periods and the filters,
- * then the ends at the second row's start and the read again at its end, the bar as high as the
- * week's and «Now»'s, and the panel where it was.
+ * then the read again at the second row's end, the bar as high as the week's and «Now»'s, and the
+ * panel where it was.
  */
-function expectTwoRows(
-  name: string,
-  own: Rows,
-  { now, week }: { now: Rows; week: Rows },
-  fields: number,
-) {
+function expectTwoRows(name: string, own: Rows, { now, week }: { now: Rows; week: Rows }) {
   expect(own.bar, `${name}: the bar's height against the week's`).toBe(week.bar)
   expect(own.bar, `${name}: the bar's height against «Now»'s`).toBe(now.bar)
   expect(own.panel, `${name}: the panel's top`).toBe(week.panel)
@@ -371,42 +358,22 @@ function expectTwoRows(
     Math.abs(middle(own.filters) - middle(own.periods)),
     `${name}: the filters' row`,
   ).toBeLessThanOrEqual(0.5)
-  // The ends under the periods, at the second row's start.
-  expect(own.own?.top, `${name}: the ends beside the periods`).toBeGreaterThanOrEqual(
+  // The read again under the periods, at the second row's end.
+  expect(own.refresh?.top, `${name}: the read again beside the periods`).toBeGreaterThanOrEqual(
     own.periods?.bottom ?? Number.NaN,
   )
-  expect(
-    Math.abs((own.own?.left ?? Number.NaN) - line.left),
-    `${name}: the ends' start`,
-  ).toBeLessThanOrEqual(0.5)
-  // The read again on that row, at its end.
-  expect(
-    Math.abs(middle(own.refresh) - middle(own.own)),
-    `${name}: the read again's row`,
-  ).toBeLessThanOrEqual(0.5)
   expect(
     Math.abs((own.refresh?.right ?? Number.NaN) - line.right),
     `${name}: the read again's end against the line's`,
   ).toBeLessThanOrEqual(0.5)
-  // Each day as wide as a date of the widest figures needs beside its picker, its 8.25rem at the
-  // root's 16px (`PeriodOwnDays`), and inside the line: the two days of a span of days, none
-  // of a span between two moments, which its name stands for.
-  expect(own.days, `${name}: the days' fields`).toHaveLength(fields)
-  for (const day of own.days) {
-    expect(day.right - day.left, `${name}: a day's field`).toBeGreaterThanOrEqual(8.25 * 16)
-    expect(day.left, `${name}: a day before the line`).toBeGreaterThanOrEqual(line.left - 0.5)
-    expect(day.right, `${name}: a day past the line`).toBeLessThanOrEqual(line.right + 0.5)
-  }
 }
 
 for (const lang of ['en', 'ru'] as const)
-  test.describe(`the bar below 50rem beside an own period, ${lang}`, () => {
+  test.describe(`the bar below 58rem beside an own period, ${lang}`, () => {
     test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
 
     for (const [own, address] of Object.entries(OWN))
-      test(`is the two rows of a preset's, the ends under the periods, by ${own}`, async ({
-        page,
-      }, info) => {
+      test(`is the two rows of a preset's, by ${own}`, async ({ page }, info) => {
         // At each width two presets, then the own period at each age.
         test.setTimeout(sweepLimit({ loads: TWO_ROWS.length * (2 + SPREAD.length) }))
         await page.clock.install({ time: NOW })
@@ -429,7 +396,7 @@ for (const lang of ['en', 'ru'] as const)
             seen[name] = { week, now, rows, age: drawn }
             expectOnLine(name, parts)
             expectWholeAge(drawn)
-            expectTwoRows(name, rows, { week, now }, FIELDS[own as keyof typeof OWN])
+            expectTwoRows(name, rows, { week, now })
             at.push(parts)
           }
           const [young, old] = at

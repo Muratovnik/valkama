@@ -27,7 +27,6 @@ import { figureOf, measureOf } from '@/pages/analytics/utils/usageFigures.ts'
 import type { LineChange, SpendingLine, Spent } from '@/pages/analytics/utils/usageFigures.ts'
 import { isSeveral, valueKind } from '@/pages/analytics/utils/usageValues.ts'
 
-import { agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
@@ -35,6 +34,7 @@ import type { UsageDimension, UsageGroupValue, UsageStep } from '@/shared/api/an
 import { aliasOf } from '@/shared/lib/accountAliases.ts'
 import { accountLabel } from '@/shared/lib/accountLabel.ts'
 import type { AnsweredNames } from '@/shared/lib/accountLabel.ts'
+import { agentIdStart } from '@/shared/lib/agentName.ts'
 import { spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { referencedTitleRuns } from '@/shared/lib/titleRuns.ts'
 import { heldRange } from '@/shared/lib/unbroken.ts'

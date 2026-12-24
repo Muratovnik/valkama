@@ -82,6 +82,22 @@ describe('a graph node', () => {
     expect(plain.get('.flow-node-state .semantic-state').text()).toBe('In progress')
   })
 
+  it('says why it is blocked in its holder’s place, and to a reader both', () => {
+    const blocked_reason = 'Waits for the `export` key'
+    const wrapper = card({ node: node('dev', { blocked_reason, claim_ref: 'codex' }) })
+    expect(wrapper.get('[data-part="blocked-reason"] .one-line').text()).toBe(
+      'Waits for the export key',
+    )
+    expect(wrapper.find('.flow-node-owner').exists()).toBe(false)
+    const name = wrapper.get('.flow-node-card').attributes('aria-label')
+    expect(name).toContain('Waits for the export key')
+    expect(name).toContain('codex')
+
+    const open = card({ node: node('dev', { claim_ref: 'codex' }) })
+    expect(open.find('[data-part="blocked-reason"]').exists()).toBe(false)
+    expect(open.find('.flow-node-owner').exists()).toBe(true)
+  })
+
   it('reads its head as every surface does — kind, reference, high or urgent — as glyphs that do not filter', () => {
     const wrapper = card({
       node: node('dev', { priority: 'urgent', kind: 'bug', claim_ref: 'codex' }),

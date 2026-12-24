@@ -383,25 +383,26 @@ class ChainBoundaryTests(ChainFixture):
                 self.assertEqual(self.refs[by_id[edge["from"]]], edge["reference"])
                 self.assertIsNone(edge["state_unavailable"])
 
-    def test_the_series_is_cumulative_over_the_days_anything_changed(self) -> None:
+    def test_the_series_is_cumulative_over_the_days_a_task_changed(self) -> None:
+        # E, a goal among the members, is counted on no day.
         self.assertEqual(
             [
                 {"day": "2026-10-10", "created": 3, "closed": 0, "total": 3, "closed_total": 0},
                 {"day": "2026-10-20", "created": 2, "closed": 1, "total": 5, "closed_total": 1},
-                {"day": "2026-10-26", "created": 2, "closed": 0, "total": 7, "closed_total": 1},
-                {"day": "2026-10-27", "created": 1, "closed": 0, "total": 8, "closed_total": 1},
-                {"day": "2026-10-28", "created": 1, "closed": 0, "total": 9, "closed_total": 1},
-                {"day": "2026-10-29", "created": 0, "closed": 1, "total": 9, "closed_total": 2},
-                {"day": "2026-10-30", "created": 1, "closed": 1, "total": 10, "closed_total": 3},
-                {"day": "2026-10-31", "created": 0, "closed": 1, "total": 10, "closed_total": 4},
+                {"day": "2026-10-26", "created": 1, "closed": 0, "total": 6, "closed_total": 1},
+                {"day": "2026-10-27", "created": 1, "closed": 0, "total": 7, "closed_total": 1},
+                {"day": "2026-10-28", "created": 1, "closed": 0, "total": 8, "closed_total": 1},
+                {"day": "2026-10-29", "created": 0, "closed": 1, "total": 8, "closed_total": 2},
+                {"day": "2026-10-30", "created": 1, "closed": 1, "total": 9, "closed_total": 3},
+                {"day": "2026-10-31", "created": 0, "closed": 1, "total": 9, "closed_total": 4},
             ],
             self.read(id=self.refs["R"])["series"],
         )
 
     def test_recent_reads_the_last_seven_days_and_names_the_trend(self) -> None:
         for today, created, closed, trend in (
-            # 10-25..10-31: E, E1, E2, F, D2 created; E1, D2, F closed.
-            ("2026-10-31", 5, 3, "growing"),
+            # 10-25..10-31: E1, E2, F, D2 created, E a goal; E1, D2, F closed.
+            ("2026-10-31", 4, 3, "growing"),
             # 10-28..11-03: F, D2 created; E1, D2, F closed.
             ("2026-11-03", 2, 3, "converging"),
             # 10-27..11-02: E2, F, D2 created and E1, D2, F closed.

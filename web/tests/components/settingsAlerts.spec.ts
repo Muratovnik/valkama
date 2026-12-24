@@ -83,28 +83,26 @@ describe('SettingsAlerts settings', () => {
     },
   )
 
-  // No paragraph stands over the group: what the switch does not show is its detail hint.
+  // In a hint of the switch's own the words lay over the name and the description of its row.
   it.each([
     [
       'en',
-      'Windows can show notifications for the selected events even when Valkama is closed. Clicking a work item notification opens its card.',
+      'They come even when the Valkama window is closed. Clicking one about a task opens its card.',
     ],
     [
       'ru',
-      'Windows может показывать оповещения о выбранных событиях даже при закрытом окне Valkama. Клик по оповещению о задаче открывает её карточку.',
+      'Приходят и при закрытом окне Valkama. Клик по оповещению о задаче открывает её карточку.',
     ],
   ])(
-    'says on the switch that a notification comes with the window closed (%s)',
+    'says under the switch’s name that a notification comes with the window closed (%s)',
     async (locale, words) => {
       serve()
       const wrapper = await mountAlerts(locale)
-      const toggle = wrapper.get('[role="switch"]')
-      expect(toggle.attributes('data-tooltip')).toBe(words)
-      expect(toggle.attributes('data-tooltip-kind')).toBe('detail')
-      // On the switch, and in no paragraph under the group's heading.
+      expect(wrapper.get('.settings-row-hint').text()).toContain(words)
+      expect(wrapper.get('[role="switch"]').attributes('data-tooltip')).toBeUndefined()
+      // In the row, and in no paragraph under the group's heading.
       expect(groupHeads(wrapper)).toHaveLength(1)
       for (const head of groupHeads(wrapper)) expect(head.said).toBe(head.heading)
-      expect(wrapper.text()).not.toContain(words)
     },
   )
 

@@ -2,7 +2,7 @@
   "interface_version": "valkama-planning-api",
   "chain": {
     "root": {
-      "work_item_id": "00000000-0000-4000-8000-000000000039",
+      "work_item_id": "00000000-0000-4000-8000-000000000046",
       "reference": "MAIN-11",
       "title": "Tree nested stage",
       "kind": "stage",
@@ -13,7 +13,7 @@
       },
       "above": [
         {
-          "work_item_id": "00000000-0000-4000-8000-000000000046",
+          "work_item_id": "00000000-0000-4000-8000-000000000044",
           "reference": "MAIN-9",
           "title": "Tree goal",
           "kind": "goal",
@@ -22,7 +22,7 @@
           "container_state": "in_progress"
         },
         {
-          "work_item_id": "00000000-0000-4000-8000-000000000041",
+          "work_item_id": "00000000-0000-4000-8000-000000000039",
           "reference": "MAIN-10",
           "title": "Tree stage",
           "kind": "stage",
@@ -36,9 +36,9 @@
     "total": 1,
     "closed": 0,
     "open": 1,
-    "workable": 1,
+    "workable": 0,
     "by_category": {
-      "ready": 1
+      "blocked": 1
     },
     "by_container_state": {},
     "by_project": [
@@ -73,14 +73,14 @@
     },
     "members": [
       {
-        "work_item_id": "00000000-0000-4000-8000-000000000038",
+        "work_item_id": "00000000-0000-4000-8000-000000000045",
         "reference": "MAIN-12",
         "title": "Tree work in the nested stage",
         "kind": "task",
         "state": {
-          "key": "ready",
-          "name": "Ready",
-          "category": "ready",
+          "key": "blocked",
+          "name": "Blocked",
+          "category": "blocked",
           "is_terminal": false
         },
         "open": true,
@@ -90,8 +90,8 @@
         "parent_reference": "MAIN-11",
         "created_at": "2026-01-02T03:04:05Z",
         "closed_at": null,
-        "workable": true,
-        "queue_order": 1
+        "workable": false,
+        "queue_order": null
       }
     ],
     "edges": []

@@ -26,6 +26,10 @@
  * A closed bar costs nothing: no words are read, nothing is observed or marked.
  * An open one reads every row's words once for the term, and again only when
  * the rows or what they print change; a key typed into the term only matches.
+ *
+ * The bar lies over the rows' end, so it steps under the row it found where the two
+ * would meet: the row's state and dates stand at that end, and at the start of the list
+ * no scroll can clear them.
  */
 import { computed, nextTick, onBeforeUnmount, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
@@ -56,6 +60,16 @@ function isF(event: KeyboardEvent): boolean {
 
 /** How many times a match brought to the middle is set right once the scroll stops. */
 const SETTLE_TRIES = 4
+/** What the bar leaves between itself and the row it steps under. */
+const UNDER_ROW = 8
+
+/** How far under its place the bar goes to clear the row of a match, or 0 where they do not meet. */
+function stepUnder(range: Range | null, home: { bottom: number; top: number }, end: number) {
+  const row = range?.startContainer.parentElement?.closest('tr')?.getBoundingClientRect()
+  if (!row || row.top >= home.bottom || row.bottom <= home.top) return 0
+  const under = row.bottom + UNDER_ROW - home.top
+  return home.bottom + under <= end ? under : 0
+}
 
 interface ListFind<Row> {
   list: { center: (index: number) => void; placeOf: (id: string) => number }
@@ -125,6 +139,8 @@ export function useListFind<Row>({ bar, focusBar, key, list, root, rows, words }
   /** The match being brought to the middle, until the scroll settles on it. */
   let placing: ListMatch | null = null
   let tries = 0
+  /** How far under its place the bar stands, in pixels. */
+  const under = shallowRef(0)
 
   // Every row's words, folded. They follow the rows and what the rows print, never the
   // term: a key typed into it only matches again.
@@ -182,7 +198,21 @@ export function useListFind<Row>({ bar, focusBar, key, list, root, rows, words }
     return found
   }
 
-  /** Whether a match stands whole in the room under the head, clear of the bar. */
+  /** Where the bar stands with no row to clear. */
+  function barHome() {
+    const box = bar()?.getBoundingClientRect()
+    if (!box) return null
+    const { bottom, left, right, top } = box
+    return { bottom: bottom - under.value, left, right, top: top - under.value }
+  }
+
+  function clearRow(range: Range | null) {
+    const home = barHome()
+    const end = root.value?.getBoundingClientRect().bottom ?? 0
+    under.value = home ? stepUnder(range, home, end) : 0
+  }
+
+  /** Whether a match stands whole in the room under the head, clear of the bar's own place. */
   function inSight(range: Range): boolean {
     const element = root.value
     if (!element) return false
@@ -191,9 +221,9 @@ export function useListFind<Row>({ bar, focusBar, key, list, root, rows, words }
     const top = frame.top + element.clientTop
     const left = frame.left + element.clientLeft
     const head = element.querySelector('th.list-head')?.getBoundingClientRect().bottom ?? top
-    const cover = bar()?.getBoundingClientRect()
+    const cover = barHome()
     const covered =
-      cover !== undefined &&
+      cover !== null &&
       box.top < cover.bottom &&
       box.bottom > cover.top &&
       box.left < cover.right &&
@@ -235,7 +265,9 @@ export function useListFind<Row>({ bar, focusBar, key, list, root, rows, words }
     const before = element.scrollTop
     if (Math.abs(off) >= 1 && tries >= 0) element.scrollTop += off
     // Set right, stopped at an end of the list, or given up: a later scroll is the reader's.
-    if (element.scrollTop === before) placing = null
+    if (element.scrollTop !== before) return
+    placing = null
+    clearRow(paint())
   }
   useEventListener(root, 'scrollend', settle)
   // A reader who takes the scroll in hand takes it from the find too.
@@ -250,7 +282,10 @@ export function useListFind<Row>({ bar, focusBar, key, list, root, rows, words }
     const range = paint()
     const now = current.value
     placing = null
-    if (!now || (range && inSight(range))) return
+    if (!now || (range && inSight(range))) {
+      clearRow(range)
+      return
+    }
     list.center(now.place)
     placing = now
     tries = SETTLE_TRIES
@@ -297,6 +332,7 @@ export function useListFind<Row>({ bar, focusBar, key, list, root, rows, words }
 
   function close() {
     open.value = false
+    under.value = 0
     const target =
       returnTo?.isConnected === true
         ? returnTo
@@ -339,5 +375,6 @@ export function useListFind<Row>({ bar, focusBar, key, list, root, rows, words }
     searching,
     total: computed(() => matches.value.length),
     type,
+    under,
   }
 }

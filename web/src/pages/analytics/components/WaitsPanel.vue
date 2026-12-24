@@ -22,13 +22,13 @@ import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import { fetchWaits, WAIT_GROUPS } from '@/shared/api/analyticsWaitsApi.ts'
 import type { WaitExample, WaitGroup, WaitReport } from '@/shared/api/analyticsWaitsApi.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
-import { useMoment } from '@/shared/lib/useMoment.ts'
+import { useMoment, useMomentSpan } from '@/shared/lib/useMoment.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import RankedBars from '@/shared/ui/RankedBars.vue'
+import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
-import VButton from '@/shared/ui/VButton.vue'
 import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
@@ -40,8 +40,9 @@ const props = defineProps<{
   stateBytes?: number
 }>()
 const emit = defineEmits<{ selection: [selection: TimelineSelection | undefined] }>()
-const { d, n, t } = useI18n()
+const { n, t } = useI18n()
 const moment = useMoment()
+const momentsSpan = useMomentSpan()
 const words = useSpendingWords()
 reportAnalyticsUse('waits_open')
 const columns = ['name', 'held', 'background', 'ran', 'count', 'median', 'p90', 'longest'] as const
@@ -144,6 +145,13 @@ const emptyRanking = computed(() => {
     empty: t(stateRows.value.length ? 'analytics.waits.emptyGroup' : 'analytics.waits.empty'),
   }
 })
+/** That some of the runs were not measured; nothing where every one was. */
+const partly = computed(() => {
+  const coverage = data.value?.coverage
+  return coverage && coverage.current < coverage.total
+    ? t('analytics.waits.coverage', coverage)
+    : ''
+})
 /** Each grouping's heading, which by work names the order the rows stand in. */
 const RANKINGS = ['analytics.waits.byWork.ranking', 'analytics.waits.ranking'] as const
 const ranking = computed(() => t(RANKINGS[grouping.value === 'work' ? 0 : 1]))
@@ -158,12 +166,14 @@ const measuredCount = (group: WaitReport['groups'][number]) =>
     ? n(group.count)
     : t('analytics.waits.measured', { measured: n(group.holding_measured), total: n(group.count) })
 /**
- * How long an example held and when it began. One that was already on when the period began is
- * cut at its edge: the edge's own time would read as the wait's beginning, so it is said instead.
+ * Whether an example was already on when the period began, so that it is cut at the period's edge:
+ * the edge's own time would read as the wait's beginning, so that is said instead.
  */
-const exampleLabel = (example: WaitExample, began = moment(example.at)) => {
-  const cut = Date.parse(example.at) <= Date.parse(data.value?.from ?? '')
-  return `${elapsedWords(example.held)} · ${cut ? t('analytics.waits.earlier') : began}`
+const isCut = (example: WaitExample) => Date.parse(example.at) <= Date.parse(data.value?.from ?? '')
+/** How long an example held and when it began. */
+const exampleLabel = (example: WaitExample) => {
+  const began = isCut(example) ? t('analytics.waits.earlier') : moment(example.at)
+  return `${elapsedWords(example.held)} · ${began}`
 }
 const about = computed(() => [t('analytics.waits.about.ended'), t('analytics.waits.about.person')])
 
@@ -184,11 +194,15 @@ function exampleHref(example: WaitExample) {
     props.routeScope,
   )
 }
-/** An example in the table by work, whose rows need the width a year would take. */
-const exampleLink = (example: WaitExample) => ({
-  href: exampleHref(example),
-  label: exampleLabel(example, d(new Date(example.at), 'day')),
-})
+/** An example in the table by work: its place on the Timeline, and from when to when it stood. */
+function standOf(example: WaitExample) {
+  const from = new Date(example.at)
+  const to = new Date(from.valueOf() + (example.held ?? 0) * 1000)
+  const stood = isCut(example)
+    ? [t('analytics.waits.byWork.began'), t('analytics.waits.byWork.ended', { at: moment(to) })]
+    : [momentsSpan(from, to)]
+  return { href: exampleHref(example), stood }
+}
 </script>
 
 <template>
@@ -210,18 +224,11 @@ const exampleLink = (example: WaitExample) => ({
         :title="t('analytics.timeline.noPeriod')"
         compact
       />
-      <div
+      <ResultNotice
         v-if="failed"
-        role="status"
+        @retry="reload++"
+        >{{ t('analytics.waits.failed') }}</ResultNotice
       >
-        {{ t('analytics.waits.failed') }}
-        <VButton
-          variant="text"
-          size="compact"
-          @click="reload++"
-          >{{ t('analytics.timeline.retry') }}</VButton
-        >
-      </div>
       <PanelLevel
         level="group"
         :title="ranking"
@@ -243,11 +250,10 @@ const exampleLink = (example: WaitExample) => ({
           <WaitsByWork
             v-if="byWork"
             :key="identity"
-            :example="exampleLink"
+            :example="standOf"
             :groups="byWork.groups"
             :label="ranking"
             :span="elapsedWords"
-            :state-name="stateName"
             :empty-words="emptyRanking"
           />
           <ChartTable
@@ -333,11 +339,11 @@ const exampleLink = (example: WaitExample) => ({
           </ChartTable>
         </WaitPlace>
         <p
-          v-if="data"
+          v-if="partly"
           class="waits-note"
           data-part="waits-coverage"
         >
-          {{ t('analytics.waits.coverage', data.coverage) }}
+          {{ partly }}
         </p>
       </PanelLevel>
       <PanelLevel

@@ -760,7 +760,8 @@
               "reference": "ALPHA-8",
               "since": "2026-01-02T03:04:05Z"
             },
-            "unreviewed": 1
+            "unreviewed": 1,
+            "spaces": null
           },
           {
             "category": "deferred",
@@ -768,7 +769,8 @@
             "goals": 0,
             "stages": 0,
             "oldest": null,
-            "unreviewed": null
+            "unreviewed": null,
+            "spaces": null
           },
           {
             "category": "ready",
@@ -776,7 +778,8 @@
             "goals": 0,
             "stages": 0,
             "oldest": null,
-            "unreviewed": null
+            "unreviewed": null,
+            "spaces": null
           },
           {
             "category": "active",
@@ -784,7 +787,8 @@
             "goals": 0,
             "stages": 0,
             "oldest": null,
-            "unreviewed": null
+            "unreviewed": null,
+            "spaces": null
           },
           {
             "category": "review",
@@ -792,7 +796,8 @@
             "goals": 0,
             "stages": 0,
             "oldest": null,
-            "unreviewed": null
+            "unreviewed": null,
+            "spaces": null
           },
           {
             "category": "completed",
@@ -800,7 +805,8 @@
             "goals": 1,
             "stages": 0,
             "oldest": null,
-            "unreviewed": null
+            "unreviewed": null,
+            "spaces": null
           },
           {
             "category": "blocked",
@@ -808,7 +814,8 @@
             "goals": 0,
             "stages": 0,
             "oldest": null,
-            "unreviewed": null
+            "unreviewed": null,
+            "spaces": null
           },
           {
             "category": "cancelled",
@@ -816,7 +823,8 @@
             "goals": 0,
             "stages": 0,
             "oldest": null,
-            "unreviewed": null
+            "unreviewed": null,
+            "spaces": null
           }
         ],
         "task_labels": [
@@ -898,6 +906,10 @@
           "commits": 0,
           "commits_unknown_repository": 0,
           "remaining": null,
+          "last_activity": {
+            "at": "2026-01-02T03:04:05Z",
+            "reference": "ALPHA-6"
+          },
           "children": []
         }
       ],
@@ -1120,7 +1132,8 @@
             "goals": null,
             "stages": null,
             "oldest": null,
-            "unreviewed": 0
+            "unreviewed": 0,
+            "spaces": null
           },
           {
             "category": "deferred",
@@ -1128,7 +1141,8 @@
             "goals": null,
             "stages": null,
             "oldest": null,
-            "unreviewed": null
+            "unreviewed": null,
+            "spaces": null
           },
           {
             "category": "ready",
@@ -1136,7 +1150,8 @@
             "goals": null,
             "stages": null,
             "oldest": null,
-            "unreviewed": null
+            "unreviewed": null,
+            "spaces": null
           },
           {
             "category": "active",
@@ -1144,7 +1159,8 @@
             "goals": null,
             "stages": null,
             "oldest": null,
-            "unreviewed": null
+            "unreviewed": null,
+            "spaces": null
           },
           {
             "category": "review",
@@ -1152,7 +1168,8 @@
             "goals": null,
             "stages": null,
             "oldest": null,
-            "unreviewed": null
+            "unreviewed": null,
+            "spaces": null
           },
           {
             "category": "completed",
@@ -1160,7 +1177,8 @@
             "goals": null,
             "stages": null,
             "oldest": null,
-            "unreviewed": null
+            "unreviewed": null,
+            "spaces": null
           },
           {
             "category": "blocked",
@@ -1168,7 +1186,8 @@
             "goals": null,
             "stages": null,
             "oldest": null,
-            "unreviewed": null
+            "unreviewed": null,
+            "spaces": null
           },
           {
             "category": "cancelled",
@@ -1176,7 +1195,8 @@
             "goals": null,
             "stages": null,
             "oldest": null,
-            "unreviewed": null
+            "unreviewed": null,
+            "spaces": null
           }
         ],
         "task_labels": [

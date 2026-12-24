@@ -2,6 +2,7 @@
 
 import { groupHistory } from '@/widgets/work-item-inspector/utils/historyRecords.ts'
 
+import type { OptionActionEvent } from '@/shared/api/optionActionModel.ts'
 import type { DecisionPoint } from '@/shared/api/planningDecisionPoints.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { WatchEvent } from '@/shared/api/watchModel.ts'
@@ -24,6 +25,8 @@ export interface ActivityEntry {
   titleKey: string
   action?: string
   eventId?: number
+  /** On an action of a chosen option, what it was and how it ended. */
+  option?: OptionActionEvent
   /** The participation point an agent's own decision marked the event with; absent on any other. */
   point?: DecisionPoint
   reference?: Ref
@@ -52,6 +55,7 @@ export function eventEntry(event: Event, key: string): ActivityEntry {
     detail: event.detail,
     ...(event.point ? { point: event.point } : {}),
     ...(event.watch ? { watch: event.watch } : {}),
+    ...(event.option ? { option: event.option } : {}),
   }
 }
 

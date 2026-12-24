@@ -207,6 +207,8 @@ export interface PeriodSeries extends MarkAction, SeriesSwatch {
    * it stands as the lane's lower band, and its legend's swatch as the swatch's lower half.
    */
   height?: 'low'
+  /** What a series that stands for several values holds, in words, which its key's hint says. */
+  holds?: string
   /** The end of a pair's `label` that stays whole while the rest gives way (`PairName`). */
   labelEnd?: string
   /** The label as the runs it is drawn in, where it holds a work item's title (`RankedRow`). */

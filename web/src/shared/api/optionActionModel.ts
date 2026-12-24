@@ -9,8 +9,9 @@
  * Strict like every planning contract: a key or a kind nobody declared is refused, so the
  * lists grow with the server's in the same release.
  */
-import { boundedText, strictObject, z } from '@/shared/api/contract.ts'
-import { LINK_KINDS, summarySchema, WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
+import { boundedText, strictObject, WORK_ITEM_REFERENCE, z } from '@/shared/api/contract.ts'
+import { summarySchema } from '@/shared/api/planningCommentModel.ts'
+import { LINK_KINDS } from '@/shared/api/planningRecordRules.ts'
 import { serverText } from '@/shared/api/planningText.ts'
 
 /** The writes an option may carry, and nothing else: no script, no command. */
@@ -56,11 +57,22 @@ export const optionActionSchema = strictObject({
   text: serverText(),
 })
 
-/** One action of the chosen option as the answer left it: `why` is null for one carried out. */
-const optionActionResultSchema = strictObject({
+const resultShape = {
   outcome: z.enum(OPTION_ACTION_OUTCOMES),
   why: serverText().nullable(),
-}).refine((result) => (result.outcome === 'carried_out') === (result.why === null), 'Invalid why')
+}
+type Ended = { outcome: (typeof OPTION_ACTION_OUTCOMES)[number]; why: string | null }
+/** Only an action that was not made says why. */
+const saysWhy = ({ outcome, why }: Ended) => (outcome === 'carried_out') === (why === null)
+
+/** One action of the chosen option as the answer left it: `why` is null for one carried out. */
+const optionActionResultSchema = strictObject(resultShape).refine(saysWhy, 'Invalid why')
+
+/** The same on the event the action records on the item, with the action's line beside it. */
+export const optionActionEventSchema = strictObject({
+  line: optionActionLineSchema,
+  ...resultShape,
+}).refine(saysWhy, 'Invalid why')
 
 /** The results by field, in the order of the chosen option's actions. */
 export const optionResultsSchema = z.record(
@@ -71,3 +83,4 @@ export const optionResultsSchema = z.record(
 export type OptionAction = z.infer<typeof optionActionSchema>
 export type OptionActionLine = z.infer<typeof optionActionLineSchema>
 export type OptionActionResult = z.infer<typeof optionActionResultSchema>
+export type OptionActionEvent = z.infer<typeof optionActionEventSchema>

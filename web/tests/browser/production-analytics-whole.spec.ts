@@ -24,6 +24,7 @@ import {
   shortfalls,
 } from './analyticsPage.ts'
 import { brokenWords } from './brokenWords.ts'
+import { expectNoSilentClipping } from './overflow.ts'
 import { test } from './test.ts'
 
 const WIDTHS = [390, 1024, 1280, 1440, 1920]
@@ -72,7 +73,7 @@ for (const locale of ['ru-RU', 'en-US']) {
           await page.goto(pageAt({ by }))
           // Wait for real figures, since the rail reserves their room during the read.
           await expect(
-            page.locator('[data-rail-count]').filter({ hasText: /\S/u }).first(),
+            page.locator('[data-rail-figure]').filter({ hasText: /\S/u }).first(),
           ).toBeVisible()
           await expect(page.locator(`[data-section="${by}"]`)).toHaveAttribute(
             'aria-current',
@@ -81,31 +82,22 @@ for (const locale of ['ru-RU', 'en-US']) {
           await expect(page.locator('[data-analytics-rail] [aria-busy="true"]')).toHaveCount(0)
           await page.evaluate(() => document.fonts.ready)
           const names = await shortfalls(page, '[data-rail-name]')
-          const counts = await shortfalls(page, '[data-rail-count]')
-          const accounts = await shortfalls(page, '[data-rail-account="true"]')
-          // Nine fixed sections and the ten dimensions. The overview, pauses, timeline,
-          // waits and MCP activity have no count.
+          const figures = await shortfalls(page, '[data-rail-figure]')
+          const states = await shortfalls(page, '[data-rail-state]')
+          // Nine fixed sections and the ten dimensions, each with its number's place beside its
+          // name, and the state of the two quota windows under theirs.
           expect(names).toHaveLength(19)
-          expect(counts).toHaveLength(14)
-          // The account and both quota windows have room for the account with its reset time.
-          expect(accounts).toHaveLength(3)
-          const cropped = await page.locator('[data-rail-account="true"]').evaluateAll((found) =>
-            found.flatMap((name) => {
-              const range = document.createRange()
-              range.selectNodeContents(name)
-              const bottom = name.getBoundingClientRect().bottom
-              return [...range.getClientRects()].some((line) => line.bottom > bottom + 0.5)
-                ? [name.textContent.trim()]
-                : []
-            }),
-          )
-          expect(cropped, `account lines cut vertically at ${width}px`).toEqual([])
-          // The account is the seat dimension. The account dimension names organizations.
-          await expect(
-            page.locator('[data-section="seat"] [data-rail-account="true"]'),
-          ).toBeVisible()
-          seen[`${width} ${by}`] = { names, counts, accounts }
-          for (const name of [...names, ...counts, ...accounts])
+          expect(figures).toHaveLength(19)
+          expect(states).toHaveLength(2)
+          // The account and both quota windows name their account on one line, the seat dimension
+          // being the account's: a name past it ends in an ellipsis, which its hint says whole.
+          const accounts = page.locator('[data-rail-account="true"]')
+          await expect(accounts).toHaveCount(3)
+          const lines = await accounts.evaluateAll((all) => all.map((name) => name.clientHeight))
+          expect(Math.max(...lines), 'an account name takes one line').toBeLessThanOrEqual(20)
+          await expectNoSilentClipping(page, `rail at ${width}px`, '[data-analytics-rail]')
+          seen[`${width} ${by}`] = { names, figures, states }
+          for (const name of [...names, ...figures, ...states])
             expect(name.short, `«${name.text}» at ${width}px`).toBeLessThanOrEqual(0.01)
         }
       }

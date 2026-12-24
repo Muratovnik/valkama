@@ -1,0 +1,111 @@
+{
+  "interface_version": "valkama-planning-read-model",
+  "parents": [
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000017",
+      "reference": "MAIN-4",
+      "number": 4,
+      "title": "Goal with participants",
+      "kind": "goal",
+      "parent_id": null,
+      "open": true,
+      "state": null,
+      "container_state": "in_progress"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000041",
+      "reference": "MAIN-5",
+      "number": 5,
+      "title": "Its stage",
+      "kind": "stage",
+      "parent_id": "00000000-0000-4000-8000-000000000017",
+      "open": true,
+      "state": null,
+      "container_state": "in_progress"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000034",
+      "reference": "MAIN-7",
+      "number": 7,
+      "title": "Live goal",
+      "kind": "goal",
+      "parent_id": null,
+      "open": true,
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "container_state": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000044",
+      "reference": "MAIN-9",
+      "number": 9,
+      "title": "Tree goal",
+      "kind": "goal",
+      "parent_id": null,
+      "open": true,
+      "state": null,
+      "container_state": "in_progress"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000039",
+      "reference": "MAIN-10",
+      "number": 10,
+      "title": "Tree stage",
+      "kind": "stage",
+      "parent_id": "00000000-0000-4000-8000-000000000044",
+      "open": true,
+      "state": null,
+      "container_state": "not_started"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000046",
+      "reference": "MAIN-11",
+      "number": 11,
+      "title": "Tree nested stage",
+      "kind": "stage",
+      "parent_id": "00000000-0000-4000-8000-000000000039",
+      "open": true,
+      "state": null,
+      "container_state": "not_started"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000035",
+      "reference": "MAIN-15",
+      "number": 15,
+      "title": "Tree goal not accepted yet",
+      "kind": "goal",
+      "parent_id": null,
+      "open": true,
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "container_state": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000036",
+      "reference": "MAIN-16",
+      "number": 16,
+      "title": "Tree stage not accepted yet",
+      "kind": "stage",
+      "parent_id": "00000000-0000-4000-8000-000000000035",
+      "open": true,
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "container_state": null
+    }
+  ]
+}

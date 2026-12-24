@@ -216,6 +216,8 @@ const NO_VALUE = undefined
   </div>
 </template>
 
+<style scoped src="./highlightedRow.css"></style>
+
 <style scoped>
 /* The choice list's surface: the overlay edge is the one line it draws. */
 .option-groups {
@@ -302,8 +304,6 @@ const NO_VALUE = undefined
   &[data-highlighted] {
     color: var(--color-text);
     background: var(--color-surface-hover);
-    outline: 1px solid var(--color-focus-ring);
-    outline-offset: -1px;
   }
 }
 
@@ -348,11 +348,6 @@ const NO_VALUE = undefined
       forced-color-adjust: none;
     }
   }
-
-  &[data-highlighted] {
-    outline: 1px solid var(--color-focus-ring);
-    outline-offset: -1px;
-  }
 }
 
 .option-row {
@@ -368,8 +363,6 @@ const NO_VALUE = undefined
 
   &[data-highlighted] {
     background: var(--color-surface-hover);
-    outline: 1px solid var(--color-focus-ring);
-    outline-offset: -1px;
   }
 }
 

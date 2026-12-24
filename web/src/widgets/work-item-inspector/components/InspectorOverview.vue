@@ -7,6 +7,7 @@ import InspectorDescription from '@/widgets/work-item-inspector/components/Inspe
 import InspectorDiscussion from '@/widgets/work-item-inspector/components/InspectorDiscussion.vue'
 import InspectorWatches from '@/widgets/work-item-inspector/components/InspectorWatches.vue'
 import StepSaid from '@/widgets/work-item-inspector/components/StepSaid.vue'
+import { useCardWrite } from '@/widgets/work-item-inspector/utils/cardWrite.ts'
 import { provideCardSteps } from '@/widgets/work-item-inspector/utils/entrySteps.ts'
 import { checklistProgress } from '@/widgets/work-item-inspector/utils/inspectorActivity.ts'
 import { isBlocked } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
@@ -127,6 +128,8 @@ function taskFrom({ key, place, text }: SelectedText): TaskPassage | null {
     text,
   }
 }
+/** The card's own write is under way: what would send another waits, and all of it stands. */
+const saving = useCardWrite()
 const checklistSection = ref<HTMLElement | null>(null)
 const checklistHead = ref<InstanceType<typeof SectionHeader> | null>(null)
 function discussStep(stepId: string) {
@@ -315,7 +318,7 @@ defineExpose({
             type="button"
             role="checkbox"
             :class="{ done: step.done }"
-            :disabled="!writable"
+            :disabled="!writable || saving"
             :aria-checked="step.done"
             @click="emit('tick', step.id, !step.done)"
           >
@@ -364,6 +367,7 @@ defineExpose({
             v-if="writable && step.by_previous_holder"
             class="step-confirm"
             size="compact"
+            :disabled="saving"
             :aria-label="
               t('workItem.closeActions.mark.confirmStep', { step: plainText(step.text) })
             "
@@ -373,11 +377,10 @@ defineExpose({
         </li>
       </ul>
       <InspectorConditionAdd
-        v-if="item.open"
+        v-if="item.open && writable"
         :key="item.work_item_id"
         :item="item"
         :reread="reread"
-        :writable="writable"
         @refresh="emit('refresh')"
       />
     </section>

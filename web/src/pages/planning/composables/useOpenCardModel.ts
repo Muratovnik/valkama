@@ -1,19 +1,24 @@
 /**
- * What the open card takes from the space's model rather than from its own read: its record as
- * the board has it, its parent's reference and kind, which the card's record names only by id,
- * and the labels a label is attached from on it.
+ * What the open card takes from its space rather than from its own read: its record as the board
+ * has it, its parent there, and the labels a label is attached from on it. A card beside no board
+ * has the space without its items (`frame`), which knows the labels alone.
  */
 import { computed } from 'vue'
 import type { Ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { provideSpaceLabels } from '@/features/work-item-labels/spaceLabels.ts'
 
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
+import type { SpaceFrame } from '@/shared/api/spaceFrameApi.ts'
+import { byCount, byUse } from '@/shared/lib/byUse.ts'
 
 export function useOpenCardModel(
   model: Ref<PlanningReadModel | null | undefined>,
   open: Ref<string | null | undefined>,
+  frame?: Ref<SpaceFrame | null>,
 ) {
+  const { locale } = useI18n()
   const openRecord = computed(() =>
     model.value?.work_items.find((item) => item.reference === open.value),
   )
@@ -26,6 +31,13 @@ export function useOpenCardModel(
     const found = id && model.value?.work_items.find((item) => item.work_item_id === id)
     return found ? { reference: found.reference, kind: found.kind } : null
   })
-  provideSpaceLabels(() => model.value?.work_items)
+  provideSpaceLabels(() =>
+    model.value
+      ? byUse(
+          model.value.work_items.flatMap((item) => item.labels),
+          locale.value,
+        )
+      : byCount(Object.entries(frame?.value?.labels ?? {}), locale.value),
+  )
   return { openRecord, parent }
 }

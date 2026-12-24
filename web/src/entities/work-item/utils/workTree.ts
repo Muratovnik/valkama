@@ -45,11 +45,11 @@ export function goalPath(item: WorkItemBrief, byId: ReadonlyMap<string, WorkItem
  * The work over an item, nearest first, as `byId` holds it: a parent the map does not
  * hold ends the walk, and so does a loop, which a store edited by hand can carry.
  */
-export function ancestorsOf(
-  item: WorkItemBrief,
-  byId: ReadonlyMap<string, WorkItemBrief>,
-): WorkItemBrief[] {
-  const found: WorkItemBrief[] = []
+export function ancestorsOf<Item extends Pick<WorkItemBrief, 'parent_id' | 'work_item_id'>>(
+  item: Item,
+  byId: ReadonlyMap<string, Item>,
+): Item[] {
+  const found: Item[] = []
   const seen = new Set([item.work_item_id])
   let parent = item.parent_id === null ? undefined : byId.get(item.parent_id)
   while (parent !== undefined && !seen.has(parent.work_item_id)) {

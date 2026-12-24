@@ -511,8 +511,12 @@ export function axisTicks(field: TimeField, view: TimeView): AxisTick[] {
   const ticks: AxisTick[] = []
   let at = roundFrom(shown.start, step)
   while (at <= shown.end) {
-    // At second resolution skip a whole night at once. Its exact edges are valid ticks.
-    const gap = field.folds.find((fold) => at > fold.start && at < fold.end)
+    // At second resolution skip a whole night at once. Its exact edges are valid ticks, but for
+    // the start of a scope that opens on a fold: nothing happened there, and its name took the
+    // place of the fold's length.
+    const gap = field.folds.find(
+      (fold) => at < fold.end && (at > fold.start || fold.start <= field.scope.start),
+    )
     if (gap) {
       at = roundFrom(gap.end, step)
       continue

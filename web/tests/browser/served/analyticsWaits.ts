@@ -112,7 +112,14 @@ export const WORK_WAITS = [
   work(task(103, 'Count the lanterns'), 'subagent', 30_000, {}),
 ]
 
-const byGroup = (by: string | null) => (by === 'work' ? WORK_WAITS : ranking(by))
+/** More waits than a window holds, the longest first. */
+export const MANY_WAITS = Array.from({ length: 9 }, (_, at) =>
+  work(task(201 + at, `Stack the crates of row ${at + 1}`), 'human.question', 4000 - at * 60, {
+    answer: 4000 - at * 60,
+  }),
+)
+
+const byGroup = (by: string | null, works = WORK_WAITS) => (by === 'work' ? works : ranking(by))
 
 const ranking = (by: string | null) => [
   {
@@ -142,7 +149,8 @@ const ranking = (by: string | null) => [
   ...(by === 'tool' ? [backgroundOnly] : []),
 ]
 
-export async function serveWaits(page: Page) {
+/** The waits, by work those of `works`. */
+export async function serveWaits(page: Page, works = WORK_WAITS) {
   const requests: URLSearchParams[] = []
   const opens: string[] = []
   await page.route('**/api/analytics/uses', (route) => {
@@ -168,7 +176,7 @@ export async function serveWaits(page: Page) {
           scope: query.get('scope') ?? 'all',
           coverage: { current: 1, total: 2 },
           seconds_by_state: TOTALS,
-          groups: byGroup(by),
+          groups: byGroup(by, works),
         },
       },
     })
@@ -198,7 +206,7 @@ export async function serveWaits(page: Page) {
           seconds_by_state: holdsMoment ? { tool: 14 } : {},
           agent_seconds: holdsMoment ? 16 : 0,
           timeline_agent_seconds: holdsMoment ? 14 : 0,
-          unread_agent_seconds: holdsMoment ? 2 : 0,
+          unread_agent_seconds: holdsMoment ? 120 : 0,
           more_tracks: { count: 0, seconds_by_state: {} },
           idle_folds: [],
         },

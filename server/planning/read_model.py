@@ -37,6 +37,7 @@ from . import (
     leases,
     mentions,
     model,
+    option_history,
     participation,
     questions,
     queue,
@@ -1082,12 +1083,13 @@ def _returned_from_review(
 
 
 def _put_off(conn: sqlite3.Connection, identity: str, state: Mapping | None) -> dict:
-    """`deferred`, the condition of an item put off, or `returned`, why one in triage came
-    back; each only while it holds, and neither of any other item.
+    """`deferred`, the condition of an item put off, `returned`, why one in triage came
+    back, or `blocked_reason`, what was said as it was blocked; each only while it holds, and
+    none of any other item.
 
     Read from the condition's row and the history, so a full record and the card carry
-    them, never a brief record. Reading writes nothing: a condition that has come stands
-    until a write brings the item back.
+    them, and of the brief records only a space's rows (`views`), `blocked_reason` alone.
+    Reading writes nothing: a condition that has come stands until a write brings the item back.
     """
 
     category = None if state is None else state["category"]
@@ -1097,6 +1099,9 @@ def _put_off(conn: sqlite3.Connection, identity: str, state: Mapping | None) -> 
     if category == "triage":
         came = deferral.returned(conn, identity)
         return {} if came is None else {"returned": came}
+    if category == "blocked" and state is not None:
+        said = standing.blocked_reasons(conn, {identity: str(state["key"])}).get(identity)
+        return {} if said is None else {"blocked_reason": said}
     return {}
 
 
@@ -1278,6 +1283,7 @@ CARD_FIELDS = (
     "cancelled_blockers",
     "deferred",
     "returned",
+    "blocked_reason",
     "workable",
     "withheld",
     "left_with_summary",
@@ -1446,6 +1452,15 @@ def card_step(step: Mapping[str, object]) -> dict:
         "done": step["done"],
         **{mark: step[mark] for mark in CARD_STEP_MARKS if step.get(mark)},
     }
+
+
+def kind_of(conn: sqlite3.Connection, work_item_id: object) -> str | None:
+    """The kind a reader sees of an item, by its id; None for no item, as over a root."""
+
+    row = conn.execute(
+        "SELECT kind, parent_id FROM work_items WHERE work_item_id = ?", (work_item_id,)
+    ).fetchone()
+    return None if row is None else model.outward_kind(row["kind"], row["parent_id"])
 
 
 def parent_reference(conn: sqlite3.Connection, parent_id: object) -> str | None:
@@ -1821,8 +1836,9 @@ def _events(
 ) -> list[dict]:
     """An item's history, oldest first: every event, or only the newest `limit`.
 
-    An event an agent's own decision marked carries the mark's `point`, and a watch's
-    event the words a person reads it in (`watches.history`); any other has neither key.
+    An event an agent's own decision marked carries the mark's `point`, a watch's event
+    the words a person reads it in (`watches.history`), and one of a chosen option's action
+    what that action did (`option_history.history`); any other has none of these keys.
     """
 
     exact = "" if event_id is None else " AND e.id = ?"
@@ -1860,6 +1876,7 @@ def _events(
             shown["event_id"] = event_id
         found.append(shown)
     watches.history(conn, found)
+    option_history.history(conn, identity, found)
     return found
 
 

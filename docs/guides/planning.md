@@ -161,16 +161,19 @@ Select **Start** in a row to let agents take its work. To start them all, select
 the reason, and you can try it again. A row that names another goal above it keeps
 waiting until you start that one too.
 
-## Opening a turn result
+## Reading what an agent answered
 
-Open **Needs my answer** and select **New**. Under each result's conversation
-name stands what its turn said. Select the name to read the conversation, which
-leaves the result unread. Select **Show older results** to continue through the list.
+Open **Needs my answer** and select **New**, or select **Replies** under **Latest
+events** on the home page. Under each conversation's name stands how its last answer
+begins. Select the name to read the conversation: opened from here or from anywhere
+else, it leaves the list in both the browser and desktop. Select **Show older
+replies** to continue through the list.
 
-Select **Mark as read** to remove that turn from the list in both the
-browser and desktop. A later turn from the same session appears again.
-Reading or marking a result leaves the question waiting until someone answers it.
-The navigation badge counts what waits for you and leaves unopened results out.
+Select **Mark as read** to remove an answer without opening its conversation. A later
+answer from the same session appears again. A conversation whose next turn is already
+under way waits for that turn to end, and an answer older than seven days leaves the
+list. Reading or marking an answer leaves a question waiting until someone answers it.
+The navigation badge counts what waits for you and leaves unread replies out.
 
 ## Coordinating edits to a file
 

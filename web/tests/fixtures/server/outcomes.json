@@ -1,0 +1,60 @@
+{
+  "interface_version": "valkama-planning-api",
+  "days": [
+    {
+      "day": "2026-01-02",
+      "ended": {
+        "completed": 1,
+        "review": 0,
+        "blocked": 0,
+        "cancelled": 0,
+        "filed": 0
+      },
+      "rows": [
+        {
+          "reference": "ALPHA-6",
+          "title": "Goal finished inside the period",
+          "came_to": "completed",
+          "goal_or_stage": true,
+          "under": {
+            "completed": 0,
+            "review": 0,
+            "blocked": 0,
+            "cancelled": 0,
+            "filed": 0
+          },
+          "at": "2026-01-02T03:04:05Z"
+        }
+      ],
+      "left": 0
+    },
+    {
+      "day": "2026-01-02",
+      "ended": {
+        "completed": 0,
+        "review": 0,
+        "blocked": 0,
+        "cancelled": 1,
+        "filed": 0
+      },
+      "rows": [
+        {
+          "reference": "ALPHA-5",
+          "title": "Cancelled inside the period",
+          "came_to": "cancelled",
+          "goal_or_stage": false,
+          "under": {
+            "completed": 0,
+            "review": 0,
+            "blocked": 0,
+            "cancelled": 0,
+            "filed": 0
+          },
+          "at": "2026-01-02T03:04:05Z"
+        }
+      ],
+      "left": 0
+    }
+  ],
+  "more": true
+}

@@ -172,7 +172,8 @@ class ClientSignalsTests(unittest.TestCase):
                 self.assertEqual([], inputs(target, changed))
 
     def shapes(self) -> dict:
-        return {row["id"]: row for row in doctor._shape_checks(self.database)}
+        rows = [*doctor._shape_checks(self.database), *doctor._shape_facts(self.database)]
+        return {row["id"]: row for row in rows}
 
     def test_an_accepted_input_with_other_fields_is_recorded_and_named(self) -> None:
         whole = {
@@ -190,7 +191,9 @@ class ClientSignalsTests(unittest.TestCase):
         found = self.shapes()
         self.assertEqual({"hook-shape-claude-missing", "hook-shape-claude-new"}, set(found))
         lost, added = found["hook-shape-claude-missing"], found["hook-shape-claude-new"]
-        self.assertEqual(("warn", "ok"), (lost["status"], added["status"]))
+        # What a client added is told as a fact: it passes nothing and asks for nothing.
+        self.assertEqual("warn", lost["status"])
+        self.assertNotIn("status", added)
         self.assertEqual(
             {"client": "Claude Code", "version": "—", "names": "session-end: transcript_path"},
             lost["presentation"]["parameters"],
@@ -247,7 +250,8 @@ class JournalShapeTests(Case):
     """A journal whose records changed is read as far as it can be, and the doctor says so."""
 
     def shapes(self) -> dict:
-        return {row["id"]: row for row in doctor._shape_checks(self.store_path)}
+        rows = [*doctor._shape_checks(self.store_path), *doctor._shape_facts(self.store_path)]
+        return {row["id"]: row for row in rows}
 
     def reply(self, at: float, usage: object, **row: object) -> str:
         message = {"id": f"reply-{at}", "model": "made-up", "content": [], "usage": usage}
@@ -284,7 +288,9 @@ class JournalShapeTests(Case):
         found = self.shapes()
         self.assertEqual({"record-shape-claude-missing", "record-shape-claude-new"}, set(found))
         lost, added = found["record-shape-claude-missing"], found["record-shape-claude-new"]
-        self.assertEqual(("warn", "ok"), (lost["status"], added["status"]))
+        # What a client added is told as a fact: it passes nothing and asks for nothing.
+        self.assertEqual("warn", lost["status"])
+        self.assertNotIn("status", added)
         self.assertEqual(
             {
                 "client": "Claude Code",

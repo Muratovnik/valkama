@@ -23,12 +23,15 @@ const props = defineProps<{
   facts: readonly string[]
   route: PlatformRoute | null
   title: string
+  /** The facts are words to read, such as an answer, and take two lines. */
+  said?: boolean
 }>()
 const emit = defineEmits<{ open: [] }>()
 const { t } = useI18n()
 const now = useMinuteClock()
 const ago = computed(() => agoWords(Date.parse(props.at), now.value, spanWordsOf(t)))
 const line = computed(() => props.facts.filter(Boolean).join(' · '))
+const cut = computed(() => (props.said ? 'two-lines' : 'one-line'))
 const link = computed(() =>
   props.route
     ? ({ tag: 'a', href: serializePlatformRoute(props.route) } as const)
@@ -61,7 +64,7 @@ function press(event: MouseEvent) {
       <slot name="mark" />
       <span
         v-tooltip.clipped="line"
-        class="one-line"
+        :class="cut"
         >{{ line }}</span
       >
     </span>

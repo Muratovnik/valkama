@@ -33,11 +33,13 @@ import { liveMarksAt, workGoesOn } from '@/widgets/work-item-graph/utils/graphLi
 import type { LiveMarks } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 import { nodeMarkerState } from '@/widgets/work-item-graph/utils/graphNodeMarker.ts'
 
+import BlockedReason from '@/entities/work-item/components/BlockedReason.vue'
 import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 import { holderRef, printsFacet } from '@/entities/work-item/utils/facets.ts'
 
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
+import { plainText } from '@/shared/lib/richText.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { statePresentation } from '@/shared/lib/uiSystem.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
@@ -105,6 +107,9 @@ const ownerLabel = computed(() => t(node.open ? 'graph.claimedBy' : 'workItem.pr
  */
 const holder = computed(() => holderRef(node))
 
+/** Why a blocked card stands, in the holder's place: what to do about it is said there. */
+const reason = computed(() => (live ? undefined : node.blocked_reason))
+
 /**
  * The head reads as every surface reads an item: the kind, the reference, high or
  * urgent, then the state or what stands in its place, which gives way first when
@@ -129,6 +134,7 @@ const accessibleName = computed(() =>
     stateName(node),
     ...(parentReference ? [`${t('workItem.parent')} ${parentReference}`] : []),
     ...(readinessLabel.value ? [readinessLabel.value] : []),
+    ...(node.blocked_reason ? [plainText(node.blocked_reason)] : []),
     ...(holder.value ? [`${ownerLabel.value} ${holderName(holder.value)}`] : []),
     ...(live ? [liveWord(live, true)] : []),
     ...(root ? [t('graph.rootLabel')] : []),
@@ -256,8 +262,13 @@ const liveStyle = computed(() =>
         v-tooltip.clipped="node.title"
         class="flow-node-title"
       />
+      <BlockedReason
+        v-if="reason"
+        :reason="reason"
+        line
+      />
       <span
-        v-if="holder || live"
+        v-else-if="holder || live"
         class="flow-node-owner"
       >
         <template v-if="holder">

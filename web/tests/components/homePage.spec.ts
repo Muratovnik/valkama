@@ -29,6 +29,8 @@ import { useRecentStore } from '@/shared/stores/recentStore.ts'
 
 import { WAIT_MARK } from '../fixtures/waits.ts'
 import { requestEntry, waitingSession } from '../support/inputRequests.ts'
+import { ended, outcomeRow, outcomesAnswer } from '../support/outcomes.ts'
+import type { OutcomeRow } from '../support/outcomes.ts'
 import { asked } from '../support/purposeQuestions.ts'
 import { requestUrl } from '../support/request.ts'
 import { sessionNamesAnswer } from '../support/sessionNames.ts'
@@ -51,25 +53,10 @@ const space = (space_key: string, title: string) => ({
 const SPACES = [space('TASK', 'Example'), space('NEW', 'New space')]
 const listed = (spaces = SPACES) => uiReady<PlatformPlanningReady>({ planning_spaces: [], spaces })
 
-const outcome = (event_id: number, reference: string, more = {}) => ({
-  event_id,
-  reference,
-  title: `Work ${reference}`,
-  goal_or_stage: false,
-  action: 'transitioned',
-  state_category: 'completed',
-  author: 'agent',
-  at: new Date(NOW - event_id * 60_000).toISOString(),
-  ...more,
-})
-/** What the server answers of the latest events; a rejection stands for no answer. */
+/** What the server answers of what the work came to; a rejection stands for no answer. */
 let outcomes: (query: URLSearchParams) => Promise<Response>
-const answerOutcomes = (activity: unknown[]) => {
-  outcomes = async (query) =>
-    Response.json({
-      interface_version: '1',
-      activity: activity.slice(0, Number(query.get('limit'))),
-    })
+const answerOutcomes = (rows: readonly OutcomeRow[]) => {
+  outcomes = async (query) => Response.json(outcomesAnswer(rows, query))
 }
 
 interface Waiting {
@@ -138,7 +125,7 @@ const titles = (home: Home) =>
   home.rows('Waiting for you').map((row) => row.get('.row-title').text())
 const cards = (home: Home) => home.block('Spaces').findAll('[data-space]')
 const words = (home: Home, title: string) =>
-  home.block(title).get('[role="status"], .block-notice').text()
+  home.block(title).get('[role="status"], .state-notice').text()
 
 beforeEach(() => {
   localStorage.clear()
@@ -146,7 +133,7 @@ beforeEach(() => {
   answerOutcomes([])
   vi.stubGlobal('fetch', async (input: string | URL | Request) => {
     const [path, query] = requestUrl(input).split('?')
-    return path === '/api/planning/activity'
+    return path === '/api/planning/outcomes'
       ? outcomes(new URLSearchParams(query))
       : sessionNamesAnswer([])
   })
@@ -289,16 +276,23 @@ describe('the spaces', () => {
 })
 
 describe('the latest events', () => {
-  it('names the end each task came to, and a goal filed as new', async () => {
+  it('names the end each task came to, a goal filed as new, and what ended under a goal', async () => {
     answerOutcomes([
-      outcome(1, 'TASK-4'),
-      outcome(2, 'TASK-9', { action: 'created', goal_or_stage: true, title: 'Second release' }),
-      outcome(4, 'NEW-1', { state_category: 'cancelled' }),
+      outcomeRow('TASK-2', {
+        came_to: null,
+        goal_or_stage: true,
+        title: 'First release',
+        under: ended({ completed: 3, cancelled: 1 }),
+      }),
+      outcomeRow('TASK-4'),
+      outcomeRow('TASK-9', { came_to: 'filed', goal_or_stage: true, title: 'Second release' }),
+      outcomeRow('NEW-1', { came_to: 'cancelled' }),
     ])
     const { home, rows } = mountHome()
     await flushPromises()
     const list = rows('Latest events')
     expect(list.map((row) => row.get('.row-title').text())).toEqual([
+      'First release',
       'Work TASK-4',
       'Second release',
       'Work NEW-1',
@@ -307,6 +301,7 @@ describe('the latest events', () => {
       Array.from(row.get('.row-line').element.children, (fact) => fact.textContent?.trim()),
     )
     expect(facts).toEqual([
+      ['Under it: 3 done, 1 cancelled · TASK-2 · Example'],
       ['Done', 'TASK-4 · Example'],
       ['New goal · TASK-9 · Example'],
       ['Cancelled', 'NEW-1 · New space'],
@@ -316,7 +311,7 @@ describe('the latest events', () => {
   })
 
   it('keeps what is on show when a later read fails', async () => {
-    answerOutcomes([outcome(1, 'TASK-4')])
+    answerOutcomes([outcomeRow('TASK-4')])
     const { home, rows } = mountHome()
     await flushPromises()
     outcomes = async () => new Response('{}', { status: 500 })
@@ -331,11 +326,11 @@ describe('each block on its own', () => {
     outcomes = () => new Promise(() => {})
     const home = mountHome({ portfolio: uiLoading(), waiting: { read: false } })
     const waits = ['Waiting for you', 'Spaces', 'Latest events'].map((title) => home.block(title))
-    expect(waits.map((block) => block.attributes('aria-busy'))).toEqual(['true', 'true', 'true'])
+    expect(waits.map((block) => block.findAll('[aria-busy="true"]').length)).toEqual([1, 1, 1])
     expect(waits.some((block) => block.find(WAIT_MARK).exists())).toBe(false)
     await vi.advanceTimersByTimeAsync(500)
     expect(waits.every((block) => block.find(WAIT_MARK).exists())).toBe(true)
-    expect(home.block('Opened recently').attributes('aria-busy')).toBeUndefined()
+    expect(home.block('Opened recently').find('[aria-busy="true"]').exists()).toBe(false)
   })
 
   it('says each absence in one line', async () => {
@@ -343,7 +338,7 @@ describe('each block on its own', () => {
     await flushPromises()
     expect(
       ['Waiting for you', 'Opened recently', 'Spaces', 'Latest events'].map((title) =>
-        home.block(title).get('.block-notice').text(),
+        home.block(title).get('.state-notice').text(),
       ),
     ).toEqual([
       'Nothing waits for your answer',
@@ -368,7 +363,7 @@ describe('each block on its own', () => {
     expect(home.total.refresh).toHaveBeenCalledOnce()
     await home.block('Spaces').get('.result-notice button').trigger('click')
     expect(home.home.emitted('retry')).toHaveLength(1)
-    answerOutcomes([outcome(1, 'TASK-4')])
+    answerOutcomes([outcomeRow('TASK-4')])
     await home.block('Latest events').get('.result-notice button').trigger('click')
     await flushPromises()
     expect(home.rows('Latest events')).toHaveLength(1)

@@ -25,8 +25,9 @@ import type { InjectionKey } from 'vue'
 
 import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
 import { fetchUsage, usageParameters } from '@/shared/api/analyticsApi.ts'
-import type { Usage, UsageFilters, UsageQuery } from '@/shared/api/analyticsApi.ts'
+import type { ReadInit, Usage, UsageFilters, UsageQuery } from '@/shared/api/analyticsApi.ts'
 import { createViewQueries } from '@/shared/api/viewQueries.ts'
+import { sessionNamesInHand } from '@/shared/lib/sessionNames.ts'
 
 /**
  * What the context strip narrows the page to: a space by its key, and a project in it. Both are
@@ -58,6 +59,17 @@ export interface SharedUsage {
 
 const received = new WeakMap<Usage['total'], Date>()
 export const receivedAt = (usage: Usage) => received.get(toRaw(usage.total))
+
+/** The answer to `query` once the names of the sessions it tells apart are in hand too. */
+async function readNamed(query: UsageQuery, init: ReadInit) {
+  const usage = await fetchUsage(query, init)
+  await sessionNamesInHand(
+    usage.rows.flatMap(({ group: { executor } }) =>
+      executor?.id && !executor.title ? [executor.id] : [],
+    ),
+  )
+  return usage
+}
 
 const currentPeriod = (usage: Usage): Usage => ({ ...usage, comparison: null })
 
@@ -115,7 +127,7 @@ export function createSharedUsage(
           if (request.aborted || !current() || viewKey() !== view) throw error
         }
       }
-      const result = await fetchUsage(query, { signal: request, priority })
+      const result = await readNamed(query, { signal: request, priority })
       received.set(result.total, new Date())
       return result
     })
@@ -140,7 +152,7 @@ const unshared: SharedUsage = {
   viewKey: () => null,
   now: () => new Date(),
   peek: () => {},
-  read: (query, signal, priority) => fetchUsage(query, { signal, priority }),
+  read: (query, signal, priority) => readNamed(query, { signal, priority }),
   renew: () => {},
 }
 

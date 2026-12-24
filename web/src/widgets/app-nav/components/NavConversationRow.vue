@@ -9,6 +9,9 @@
  * the server keeps, so a conversation on no task has none.
  *
  * A row the frame dropped stays where it stood, muted, while the pointer or focus is on it.
+ *
+ * Contract hooks: the row is `data-nav-conversation` with its key, and `data-part` names its
+ * `name` (what a press opens), the `title` in it, the `line` under it and the `task` linked there.
  */
 import { computed, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -33,6 +36,7 @@ import type { SessionFamily } from '@/shared/lib/settings.ts'
 import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
+import AwaitedName from '@/shared/ui/AwaitedName.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -43,6 +47,8 @@ const props = defineProps<{
   /** It is the page on show: the conversation, or the card of a task no session is behind. */
   current: boolean
   name: string
+  /** Its name is being read, and what stands for it is not shown: `late` once that has lasted. */
+  naming: boolean | 'late'
   row: Conversation
   /** The reader has opened it since its last turn ended. */
   seen: boolean
@@ -194,6 +200,7 @@ onBeforeUnmount(() => {
       :is="link.tag"
       v-bind="link"
       class="row-name"
+      data-part="name"
       :aria-description="sentence"
       @click="press"
       @auxclick="press"
@@ -201,10 +208,14 @@ onBeforeUnmount(() => {
       <span
         v-tooltip.clipped="name"
         class="row-title one-line"
-        >{{ name }}</span
+        data-part="title"
+        ><AwaitedName :waiting="naming">{{ name }}</AwaitedName></span
       >
     </component>
-    <span class="row-line">
+    <span
+      class="row-line"
+      data-part="line"
+    >
       <span
         v-if="line.state"
         v-tooltip.clipped="line.state"
@@ -222,6 +233,7 @@ onBeforeUnmount(() => {
         v-if="line.task && row.session && !touch"
         v-tooltip.detail="tasksHint"
         class="row-fact row-task"
+        data-part="task"
         tabindex="-1"
         :href="taskHref"
         @click="openTask"

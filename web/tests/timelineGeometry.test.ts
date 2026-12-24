@@ -355,6 +355,14 @@ describe('the axis', () => {
     near(ticks[2]?.x ?? Number.NaN, 256, 'x of 17:00')
   })
 
+  test('a scope that opens on a fold names its first moment where the fold ends', () => {
+    const opened = { ...field, folds: [{ start: field.scope.start, end: at(16) }] }
+    assert.deepEqual(
+      axisTicks(opened, whole).map((tick) => tick.at),
+      [at(16), at(17), at(18)],
+    )
+  })
+
   test('a closer zoom names moments a smaller round step apart', () => {
     // Eight pixels a minute: ten minutes are 80 pixels, the first step with room. The field
     // shows 09:00 to the fold's end; 09:40 stands where the fold's mark starts and 16:00, at the

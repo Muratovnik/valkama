@@ -39,6 +39,7 @@ export const analyticsValueMessages = {
     },
     deleted: 'Deleted task',
     other: 'Other, {count} more | Other, {count} more',
+    restNames: '{names} and {count} more',
   },
   ru: {
     none: {
@@ -73,5 +74,6 @@ export const analyticsValueMessages = {
     },
     deleted: 'Удалённая задача',
     other: 'Остальное, ещё {count} | Остальное, ещё {count} | Остальное, ещё {count}',
+    restNames: '{names} и ещё {count}',
   },
 }

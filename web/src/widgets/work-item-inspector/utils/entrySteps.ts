@@ -57,7 +57,7 @@ export function useEntrySteps(entry: () => ThreadComment, threadKey: () => strin
     else forms.show(threadKey(), 'steps', event, entry().id)
   }
   function send(chosen: string[]) {
-    if (card) forms.sendSteps(threadKey(), entry().id, card.item(), chosen)
+    if (card) forms.sendSteps(threadKey(), entry().id, card.item, chosen)
   }
   return { added, card, forms, offered, open, points, press, send }
 }
