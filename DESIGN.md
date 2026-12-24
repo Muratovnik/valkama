@@ -1708,7 +1708,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   named, while ↓ and ↑ go to the same place of the next chart and the one before; a legend's key
   held unseen is not walked to. Tab stopped on every row that opened something and on none that
   only showed, so a keyboard reader never read the hint of a row, a small chart's period or a
-  legend entry that did not act. Each
+  legend entry that did not act. The legend's entry for the rest of a stack, «Other, 7 more»,
+  names in its hint what the rest holds, the first eight values and how many past them: the
+  table was the only place that said it. Each
   has a table twin (`RankedBarsTable`, `PeriodColumnsTable`, `SmallMultiplesTable`) that holds
   every number its chart draws and opens what the chart opens; a page shows it beside the
   chart or instead of it, and a twin wider than its column scrolls sideways in its own frame
@@ -2080,7 +2082,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   quarter toward the ground, the background's blue being too near the sixth hue solid. Every
   filled look stands at 3:1 or more on the ground, as a chart's mark does, so a wait is quiet by
   its height, not by a faint colour. Within a height a look is told apart by its colour, its
-  hint and the legend, which names each look the lanes draw beside a swatch in its tone and its
+  hint and the legend, which stands over the rows, since a long tree puts anything under it out of
+  sight, and keeps its line while the first read is on. It names each look the lanes draw beside a swatch in its tone and its
   shape — whole, the lower half, an outline: every wait for a person is one look, and every wait
   for another agent, a subagent or the main session, is another, the hint saying which. A pixel of
   a track's lane that a state thinner than a pixel stands in shows one look: the one that took the
@@ -2095,8 +2098,12 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   that names its length on the axis in its largest unit, «⋯ 7 h ⋯», whole in its hint; a
   stretch the fold holds whole draws nothing, and the keys pass it. The axis writes each of its
   words only where it keeps a space from every other and stands inside the axis: a fold's length
-  first, then each day's first moment, then the other moments, and a fold with no room for its
-  length its bare «⋯». The overview above the axis compares activity with the
+  first, then each day's first moment, midnight by its date alone, then the other moments, and a fold with no room for its
+  length its bare «⋯». A track's width is spent on the time work was done: a fold takes one mark
+  of it, so a quiet night does not leave the hours around it in coarse blocks. A part zoomed
+  into is read again in its own detail once the zoom has stood still for a moment, and the
+  marks already drawn stay until it arrives; when that read fails a line over the tracks says so,
+  with «Retry». The overview above the axis compares activity with the
   busiest interval. Drag to select a range in the full overview, or Shift-drag
   to select a new range at any zoom. Drag either edge to resize it. Drag the
   frame or the time ruler to pan, or double-click the overview to reset. While
@@ -4917,7 +4924,7 @@ page selection. Timeline uses the period, space, project and what the reader cho
 including for sessions. Spending filters narrow Waits and leave Timeline unchanged.
 
 Timeline and Waits choose whose time they show by name (`TimelineScopeSelect`): «Conversation» or
-«Tasks and goals», and Waits «Entire period» too, then the names in a field that finds them, the
+«Tasks and goals», and Waits «All work» too, then the names in a field that finds them, the
 values that worked in the period, most time first. A choice is taken as it is made, with no button
 to press after it. Timeline opens on the conversation that worked most, so the section never
 stands empty over a form. A goal chosen reads everything under it. The two sections once asked for
@@ -4943,16 +4950,22 @@ names its task, a link to its card, over its session, and says apart how long th
 until a person answered it, until a person wrote after its turn, and on anything else. The order
 is by whole minutes of the first, then by the second, then by all of it, and the heading over the
 rows names it: «Which sessions waited longest for your answer». «Longest wait for you» is the longest
-of a row's two waits for a person: it says what it was, a question, a permission or a message, and
-opens its exact moment on the Timeline within the current Analytics view. A row that waited for no
-person has a dash there. It once put any answer before every message, and a row that waited 14 min
+of a row's two waits for a person: how long it was, a link to its exact moment on the Timeline
+within the current Analytics view, and under it, each on its line, what it was for, a question, a
+permission or the end of a turn, and from when to when it stood, «12 Nov, 14:05–14:28». Beside the
+span its beginning alone read as the moment of the answer. A row that waited for no person has a dash there.
+On a phone each row stands as a block, the task and its session over the times it has, each behind
+its column's words, and the longest wait on a line of its own: scrolled sideways, that column was
+the last to be reached. It once put any answer before every message, and a row that waited 14 min
 for a message said its longest wait was 1 min. A span under a minute has two figures, «1.3 s»: a
 choice between that and whole seconds stood in the head and changed no answer. A wait already on
-when the period began says «began before the period» in the place of its moment, which was the period's own
-edge and read as one. Under a second is no wait and reads as a dash. Beside the report's rail on a
+when the period began says «began before the period» and when it ended in the place of its moments, the first
+of which was the period's own edge and read as one. Under a second is no wait and reads as a dash. Beside the report's rail on a
 laptop the headings of two words take two lines and the count of waits gives its column up, which
-the other groupings say. The states are named by nouns, «A question
-to a person», since the report holds only waits that ended. The table opens on twenty rows and «Show all N» opens the rest. A
+the other groupings say. The states are named by nouns and by the reader they waited for, «Wait for
+your answer to a question», since the report holds only waits that ended and its table speaks of
+the same waits as «Waited for you». A line under the table says how many runs were measured only
+where not every one was. The table opens on twenty rows and «Show all N» opens the rest. A
 notice that comes while the only open call is a question to the person is that question, not a
 permission. The other groupings, by state, tool, command, program and hook, keep holding time and
 running time in columns of their own. The «ⓘ» says that a wait is in the report once it has ended:
@@ -5250,8 +5263,10 @@ client and host support that identification. A generic app or editor stays gener
 The handle appears on hover or focus and stays visible on touch devices.
 Drag it to reposition a section, or activate it to move one place up or down
 or restore the default order. The order persists on the device. A section hidden in one scope keeps
-its slot when the reader moves other sections there. Names may wrap. The heading only keeps
-room for a count on sections that use one. In the narrowest list, the count has a separate line.
+its slot when the reader moves other sections there. Names may wrap. The number of values a section
+has stands beside its name in the quiet ink, «Project 12», and keeps its room before it is read, so
+no name wraps when it arrives. In words of its own, «12 values», it took a line of every tile; the
+words are its hint and the first of what a screen reader hears of the tile.
 
 «Pauses and lost cache» starts with what its name asks: of the requests after a pause of each
 length, how many lost the cache, as a bar of their share with «3 of 4 · 75 %» beside it and the
@@ -5339,8 +5354,10 @@ and so is a split chosen in its heading, so Back returns the split before; a per
 the bar or a measure replaces the step. The rail and
 the panel stand side by side only while the panel keeps 640 pixels; narrower, a section takes
 the rail's place and a way back stands over it. A plain address opens the overview.
-The count has its own line, separated from the leading value. When a breakdown has only
-unknown values, zero refers explicitly to the number of known values. A task name has two lines
+When a breakdown has only unknown values no number stands beside its name, since a bare zero over a
+share would read as nothing worked; a screen reader hears «0 known values». Only a quota's tile has a
+line of words under its name, the state of its window. The hint of the first value's share names the
+measure it is a share of. A task name has two lines
 even in the narrow list. Keyboard focus and hover show the whole name when it is cut.
 
 The rail's entries, ranked rows and table rows keep the same bounds at rest,
@@ -5365,10 +5382,11 @@ The overview compares three separate cells, 12px apart on the page ground.
 Agent time, tokens and the cost estimate at API prices each show their change against the period
 before and, beside its figure, its own measure as a small trend over the steps of the
 period chart (`MiniTrend`, words as the rail's tile says them), and the chosen cell sets the
-measure of the spending views. A cell says how much, how it moved and what an hour took, and no
+measure of the spending views. The cost's cell is named «Cost at API prices», since a reader on a
+subscription pays no such sum and took «Cost» for a bill. A cell says how much, how it moved and what an hour took, and no
 more: the kinds of the tokens have a section of their own, and listed in the cell they made the row
 two lines taller over every breakdown. Under its change the tokens cell and the cost cell say
-what an hour of agent time took of them beside the period before's, «$17.9 an agent hour, was 8.1»; a
+what an hour of agent time took of them beside the period before's, «$17.9 an agent hour, was $8.1»; a
 period with no agent time has no such line
 and a period before with none gives no «was», the line's place kept either way, and the chart
 draws no second axis for it. Under the same two measures a step's hint says its own hour price
@@ -5552,7 +5570,7 @@ one before a silent one. The share alone once chose, and named an account at 72%
 would end at 81% over one at 6% that ran out before its reset. The forecast alone chose next, and
 named a week spent to 98% two days before over the account work ran on that morning. The icon by the
 clock keeps the same order. The tile names it by its account's
-name, with its share, beside the section's name when it runs out where it does — a week by its
+name on one line, whole in its hint where it is cut, with its share, beside the section's name when it runs out where it does — a week by its
 day alone, «runs out ~Nov 24», since the rail is as wide as its entries need and the part of the
 day widened it by a fifth, which the bar's words add — and its state in words where it does not,
 and a thin `WindowBar` showing the measured share alone. Its hint and the full panel explain

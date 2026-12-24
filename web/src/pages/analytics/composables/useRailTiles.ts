@@ -44,7 +44,7 @@ export interface RailTileModel {
   aside: string
   /** Whether the next read is asked while the words on show stay. */
   busy: boolean
-  /** How many values worked, said beside the section's name; empty for the overview. */
+  /** How many values worked, in words, or the state of a quota's window; empty for the overview. */
   count: string
   /** The tile's first words: the total, the first value, or what the tile stands at. */
   lead: string
@@ -54,6 +54,8 @@ export interface RailTileModel {
   /** Where the tile stands: its figures, a first read, no data, or a read that failed. */
   state: 'empty' | 'failed' | 'loading' | 'ready'
   trend: { label: string; points: TrendPoint[] } | null
+  /** How many values worked, the bare number that stands beside the section's name. */
+  figure?: string
   /** What the lead leaves out, for its hint: a titled session's client and the start of its id. */
   leadDetail?: string
   /** The lead in runs, where it names a task by its title (`lineRuns`): its code is code. */
@@ -101,7 +103,7 @@ export function useRailTiles(options: {
   scope: () => UsageScope
   view: () => AnalyticsView
 }) {
-  const { t } = useI18n()
+  const { n, t } = useI18n()
   const accountNames = useAccountNamesStore()
   const kindWords = useKindWords()
   const rail = useRailReads(options)
@@ -145,11 +147,15 @@ export function useRailTiles(options: {
     }
   }
 
-  /** An unknown value can account for the whole measure without a single named category. */
+  /**
+   * How many values worked, as a number and in words. An unknown value can account for the whole
+   * measure without a single named category: that is said in words alone, since a bare zero beside
+   * a tile with a share in it would read as nothing worked.
+   */
   function valueCount(count: number, first: SpendingLine) {
-    if (count === 0 && first.kind === 'none') return ''
-    if (count === 0 && first.kind === 'unknown') return t('analytics.rail.noKnownValues')
-    return t('analytics.rail.values', { count }, count)
+    if (count === 0)
+      return { count: first.kind === 'unknown' ? t('analytics.rail.noKnownValues') : '' }
+    return { figure: n(count), count: t('analytics.rail.values', { count }, count) }
   }
 
   function dimensionTile(dimension: UsageDimension, read: RailRead | undefined, measure: Measure) {
@@ -188,7 +194,7 @@ export function useRailTiles(options: {
       leadRuns: words.lineRuns(dimension, first.line),
       quiet: first.line.kind !== 'category',
       aside: first.share === null ? words.figure(measure, first.line.spent) : share(first.share),
-      count: valueCount(figures.count, first.line),
+      ...valueCount(figures.count, first.line),
       busy: read.refreshing,
       shares: {
         label: t('analytics.rail.shares', {
@@ -219,6 +225,7 @@ export function useRailTiles(options: {
       ...standing('ready', kindWords.name(first)),
       quiet: false,
       aside: share(shareOf(first.count)),
+      figure: n(counted.length),
       count: t('analytics.kinds.count', { count: counted.length }, counted.length),
       busy: shown.status === 'degraded',
       shares: {

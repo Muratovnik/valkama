@@ -63,6 +63,14 @@ export const DETAIL_TOOLTIPS = new Map([
     'the whole id of the first value a tile names by the start of it, an account; while the name is cut, it comes first, whole',
   ],
   [
+    'pages/analytics/components/RailTile.vue <span> v-tooltip.detail="{ text: asideDetail, words: tile.aside }"',
+    'the measure the first value’s share is of, with the shares after it, where the tile shows the percent alone',
+  ],
+  [
+    'pages/analytics/components/AnalyticsRail.vue <span> v-tooltip.detail="section.tile?.count"',
+    'what the bare number beside a section’s name counts, its values, kinds or classes',
+  ],
+  [
     'pages/analytics/components/RailTile.vue <WindowBar> v-tooltip.detail="tile.meter.label"',
     'where steady use from the window start would stand now, which a quota tile draws only as a tick on its bar, and its forecast, which it draws only as a hatched tail, named here, with the share and the state the tile says',
   ],

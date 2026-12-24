@@ -58,7 +58,7 @@ describe('the tiles', () => {
     expect(tile(tiles, 'tokens').text).toContain('Newly processed tokens')
     expect(tile(tiles, 'cost').figure).toBe('≈\u{A0}$12.50')
     // Named as what it is; the «≈» says it is an estimate, and the section's «ⓘ» of what.
-    expect(tile(tiles, 'cost').text).toMatch(/^Cost ≈/u)
+    expect(tile(tiles, 'cost').text).toMatch(/^Cost at API prices ≈/u)
     expect(tile(tiles, 'cost').text).not.toContain('not a bill')
   })
 
@@ -88,7 +88,7 @@ describe('the tiles', () => {
     const earlier = { ...NOW, cost: 100 }
     const full = tile(mountTiles(current, earlier), 'cost')
     expect(full.text).toContain('50%')
-    expect(full.text).toContain('$100 an agent hour, was 66.7')
+    expect(full.text).toContain('$100 an agent hour, was $66.7')
     const zero = tile(mountTiles(current, { ...earlier, cost: 0 }), 'cost')
     expect(zero.text).toContain('Nothing spent in Nov 2 – 8 to compare with')
     expect(zero.text).not.toContain('%')
@@ -241,7 +241,7 @@ describe('the tiles', () => {
     expect(cost.text).toContain('57 tokens without a price')
     expect(cost.text).not.toMatch(/\$\s*0/)
     const partly = mountTiles({ ...NOW, unpriced: 1 }, null)
-    expect(tile(partly, 'cost').text).toMatch(/^Partial cost ≈/u)
+    expect(tile(partly, 'cost').text).toMatch(/^Partial cost at API prices ≈/u)
     expect(tile(partly, 'cost').text).toContain(
       'Excluded from the estimate: 1 token without a price',
     )

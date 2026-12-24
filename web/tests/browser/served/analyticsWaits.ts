@@ -198,7 +198,7 @@ export async function serveWaits(page: Page) {
           seconds_by_state: holdsMoment ? { tool: 14 } : {},
           agent_seconds: holdsMoment ? 16 : 0,
           timeline_agent_seconds: holdsMoment ? 14 : 0,
-          unread_agent_seconds: holdsMoment ? 2 : 0,
+          unread_agent_seconds: holdsMoment ? 120 : 0,
           more_tracks: { count: 0, seconds_by_state: {} },
           idle_folds: [],
         },

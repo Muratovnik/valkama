@@ -6,8 +6,8 @@
  * (`MiniShareBar`) or that one window's measured use (`WindowBar`).
  *
  * The account and both quota windows show an account name (data-rail-account="true")
- * with its reset time. Their share stands beside the bar. Account and task names have
- * two lines even when the list fills a narrow screen. Executor names have two beside the report.
+ * with its reset time, on a line across the tile, and their share beside the bar. A task's name has
+ * two lines even when the list fills a narrow screen, a session's has two beside the report.
  * Every state reserves the same name and chart space, even before there are words or a chart, so a tile
  * never moves its neighbours when its figures arrive, change or say they could not be read.
  * A note under the chart says what the figures leave out, as the accounts no source read: a tile
@@ -32,16 +32,19 @@ import WaitOutline from '@/shared/ui/wait/WaitOutline.vue'
 import WindowBar from '@/shared/ui/WindowBar.vue'
 
 const props = defineProps<{
-  /** Keep the whole line for an account and its reset time. */
+  /** Give an account and its reset time the whole line, and the share the bar's. */
   accountLine: boolean
   /** The chart the tile draws, which sets the height kept for it in every state. */
   chart: 'shares' | 'trend' | 'window'
   tile: RailTileModel
-  /** Reserve two lines for an account, task or narrow leading name. */
+  /** Reserve two lines for a task or a narrow leading name. */
   wrapLead: boolean
 }>()
 
 const leadLines = computed(() => (props.wrapLead ? 'two-lines' : 'one-line'))
+
+/** What the share beside the lead is a share of: the words of the bar under it. */
+const asideDetail = computed(() => props.tile.shares?.label ?? props.tile.meter?.label)
 
 /** Whether the tile waits for figures: its first read, or the next while the last ones stay. */
 const busy = computed(() =>
@@ -95,7 +98,7 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
       >
       <span
         v-if="tile.aside && !shown"
-        v-tooltip.clipped="tile.aside"
+        v-tooltip.detail="{ text: asideDetail, words: tile.aside }"
         class="rail-tile-aside one-line"
         >{{ tile.aside }}</span
       >
@@ -237,16 +240,6 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
 .rail-tile-lead-wrap .rail-tile-line {
   align-items: start;
   block-size: 2lh;
-}
-
-.rail-tile-account.rail-tile-lead-wrap {
-  grid-template-rows: auto 1lh;
-  align-content: start;
-  min-block-size: calc(3lh + var(--space-1));
-
-  & .rail-tile-lead {
-    text-wrap: balance;
-  }
 }
 </style>
 

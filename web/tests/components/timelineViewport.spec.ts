@@ -29,6 +29,25 @@ describe('the visible interval of a timeline', () => {
     page.unmount()
   })
 
+  it('tells the part it comes to, for its own marks to be read, and nothing for the whole', async () => {
+    const page = timeline()
+    await page.get('[data-zoom="in"]').trigger('click')
+    const [part] = page.emitted<[{ end: number; start: number } | null]>('look')?.at(-1) ?? []
+    expect(part?.start).toBeGreaterThan(scope.start)
+    expect(part?.end).toBeLessThan(scope.end)
+    await page.get('[data-zoom="whole"]').trigger('click')
+    expect(page.emitted('look')?.at(-1)).toEqual([null])
+    page.unmount()
+  })
+
+  it('names the colours over the rows they are drawn in', () => {
+    const page = timeline()
+    const legend = page.get('.timeline-legend').element
+    const rows = page.get('.timeline-rows').element
+    expect(legend.compareDocumentPosition(rows)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    page.unmount()
+  })
+
   it('follows new work only after zooming back out to the whole scope', async () => {
     const page = timeline()
     const whole = () => page.get<HTMLButtonElement>('[data-zoom="whole"]').element.disabled

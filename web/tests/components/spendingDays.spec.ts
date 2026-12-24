@@ -13,6 +13,7 @@ import { accountChanges, dayColumns, stackLines } from '@/pages/analytics/utils/
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
 import type { Usage } from '@/shared/api/analyticsApi.ts'
 import PeriodColumns from '@/shared/ui/PeriodColumns.vue'
+import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import {
   momentAt,
@@ -92,6 +93,24 @@ describe('the days', () => {
     expect(legend).toContain('No task')
     expect(legend).toContain('Unknown')
     expect(legend).toContain('Other, 2 more')
+  })
+
+  it.each([
+    ['whole while they are few', 7, 'Task 6, MAIN-7 Task 7'],
+    ['the first eight and how many more past them', 15, 'MAIN-13 Task 13 and 2 more'],
+  ])('say what the rest holds in its key’s hint, %s', (_, tasks, ends) => {
+    const stretches = Array.from({ length: tasks }, (_unused, index) => ({
+      day: 0,
+      group: { work_item: task(index + 1, `Task ${index + 1}`) },
+      spend: { seconds: (30 - index) * 60 },
+    }))
+    const page = mountDays(week(stretches))
+    const hint = (key: string) =>
+      tooltipOf(page.get(`.chart-legend [data-series="${key}"]`).element)?.text ?? ''
+    expect(hint('other').endsWith(ends)).toBe(true)
+    expect(hint('other')).toContain('MAIN-6 Task 6')
+    // A series of one value holds nothing but itself.
+    expect(hint(`v:${task(1, '').id}`)).not.toContain('Task')
   })
 
   // «Other, 1 more» left a reader of a project's rail tile looking for it in the legend.

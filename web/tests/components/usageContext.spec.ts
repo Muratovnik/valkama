@@ -154,7 +154,7 @@ describe('what the context went to', () => {
       ['Instructions: Project file', '50%', '≈\u{A0}$1.00'],
       ['Hooks: SessionStart', '30%', '≈\u{A0}$1.00'],
       ['Skill list', '15%', '≈\u{A0}$1.00'],
-      ['Base', '5%', '≈\u{A0}$1.00'],
+      ['System part', '5%', '≈\u{A0}$1.00'],
       ['Person: Messages', '<\u{A0}1%', 'no data'],
     ])
   })

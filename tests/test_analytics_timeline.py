@@ -11,6 +11,7 @@ from server.analytics import api, timeline, usage
 from server.analytics.timeline_intervals import (
     FOLD_AFTER_MS,
     Interval,
+    Points,
     StateSpan,
     idle_folds,
     overlay_hooks,
@@ -63,10 +64,44 @@ class ClockPartitionTests(unittest.TestCase):
             StateSpan(Interval(3, 5), HOOK, 2),
             StateSpan(Interval(5, 9), TOOL, 4),
         ]
-        points = render_spans(rows, Interval(0, 9), 2)
+        points = render_spans(rows, Points(Interval(0, 9), 2))
         self.assertEqual(
             [point["seconds_by_state"] for point in points], [{MODEL: 3, HOOK: 2}, {TOOL: 4}]
         )
+
+    def test_the_points_cover_the_time_that_is_drawn_and_a_fold_takes_one(self) -> None:
+        # Four hours of work in a window of a hundred, cut into eight points of half an hour.
+        hour = 3_600_000
+        window, fold = Interval(0, 100 * hour), Interval(4 * hour, 100 * hour)
+        rows = [
+            StateSpan(
+                Interval(at * hour // 4, (at + 1) * hour // 4), MODEL if at % 4 < 2 else TOOL, 900
+            )
+            for at in range(16)
+        ]
+        rows.append(StateSpan(Interval(4 * hour, 100 * hour), HUMAN_PROMPT, 96 * 3600))
+        drawn = render_spans(rows, Points(window, 8, [fold]))
+        self.assertEqual(
+            [(point["start"], point["end"], point["state"]) for point in drawn],
+            [
+                (at * hour // 2, (at + 1) * hour // 2, MODEL if at % 2 == 0 else TOOL)
+                for at in range(8)
+            ]
+            + [(4 * hour, 100 * hour, HUMAN_PROMPT)],
+        )
+
+    def test_a_wait_across_many_points_is_one_mark_with_its_whole_time(self) -> None:
+        rows = [
+            StateSpan(Interval(0, 10), MODEL, 10),
+            StateSpan(Interval(10, 90), HUMAN_PROMPT, 80),
+            StateSpan(Interval(90, 100), MODEL, 10),
+        ]
+        drawn = render_spans(rows, Points(Interval(0, 100), 10))
+        self.assertEqual(
+            [(point["state"], point["start"], point["end"], point["seconds"]) for point in drawn],
+            [(MODEL, 0, 10, 10), (HUMAN_PROMPT, 10, 90, 80), (MODEL, 90, 100, 10)],
+        )
+        self.assertEqual(drawn[1]["seconds_by_state"], {HUMAN_PROMPT: 80})
 
     def test_pauses_clip_to_claims_but_work_stays_and_session_labels_the_rest(self) -> None:
         rows = [
@@ -266,6 +301,44 @@ class ScopeReadsTests(UsageStore):
         self.assertEqual(
             (selected["id"], selected["tool"], selected["held_background"]),
             ("inspected", "read", 2),
+        )
+
+    def test_a_long_idle_stretch_takes_no_marks_from_the_work_beside_it(self) -> None:
+        # Two hours of work, a state each quarter of an hour, in a window of a hundred hours.
+        run, quarter = self.add_run("session"), 900
+        self.conn.execute("UPDATE usage_runs SET reading=? WHERE id=?", (READING, run))
+        self.conn.executemany(
+            "INSERT INTO usage_run_states(run_id, ordinal, state, started_at, ended_at, seconds)"
+            " VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                (
+                    run,
+                    half,
+                    MODEL if half // 2 % 2 == 0 else TOOL,
+                    stamp(half * quarter / 2),
+                    stamp((half + 1) * quarter / 2),
+                    quarter / 2,
+                )
+                for half in range(16)
+            ],
+        )
+        [track] = api._timeline(
+            self.conn,
+            {
+                "scope": ["session"],
+                "id": ["session"],
+                "from": [stamp(0)],
+                "to": [stamp(400 * quarter)],
+                "width": ["8"],
+            },
+        )["timeline"]["tracks"]
+        start = timeline.millis(stamp(0))
+        self.assertEqual(
+            [
+                ((one["start"] - start) / 1000, (one["end"] - start) / 1000, one["state"])
+                for one in track["segments"]
+            ],
+            [(at * quarter, (at + 1) * quarter, MODEL if at % 2 == 0 else TOOL) for at in range(8)],
         )
 
     def test_cli_and_http_report_the_same_item_hours_as_usage(self) -> None:

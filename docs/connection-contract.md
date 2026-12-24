@@ -3376,6 +3376,9 @@ The `timeline` member holds the drawn `tracks`, work-item state and holding
 strips, coverage and clock totals. `more_tracks` reports how many runs were
 rolled up and their state totals. `coverage.unavailable` gives reasons runs
 have no current timeline. `client_limits` names unavailable client measurements.
+A track holds about `width` marks, spent on the time its runs worked: the hours no run
+worked, folded in the drawing, take one mark. A stretch of the period read alone, by a
+narrower `from` and `to`, is therefore finer than the same stretch inside the whole.
 
 `GET /api/analytics/waits` requires `from` and `to`. It accepts the same scope
 reference parameters, or reads across the period when the scope is omitted.

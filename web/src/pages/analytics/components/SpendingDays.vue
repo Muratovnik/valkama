@@ -180,7 +180,20 @@ function hourPriceOf(spent: ReturnType<typeof spentOf>) {
 function seriesName({ folded, line }: StackLine) {
   return line
     ? words.lineLabel(props.by, line)
-    : t('analytics.values.other', { count: folded }, folded)
+    : t('analytics.values.other', { count: folded.length }, folded.length)
+}
+
+/** How many of the values a rest holds its key's hint names, the largest first. */
+const NAMED = 8
+/** What the rest of a stack holds, for its key's hint; nothing for a series of one value. */
+function restHolds({ folded }: StackLine) {
+  if (!folded.length) return {}
+  const names = folded
+    .slice(0, NAMED)
+    .map((line) => words.lineLabel(props.by, line))
+    .join(', ')
+  const count = folded.length - NAMED
+  return { holds: count > 0 ? t('analytics.values.restNames', { names, count }) : names }
 }
 
 /** A series' name in runs where it holds a task's title. */
@@ -202,6 +215,7 @@ const series = computed(() =>
   stacked.value.map((one) => ({
     ...one,
     label: seriesName(one),
+    ...restHolds(one),
     ...(one.line ? { labelEnd: words.lineEnd(one.line), labelRuns: seriesRuns(one.line) } : {}),
     ...(one.line ? marks.markOf(one.line) : {}),
   })),

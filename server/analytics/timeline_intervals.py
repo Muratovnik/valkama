@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Sequence
 from typing import NamedTuple
@@ -100,23 +101,41 @@ def idle_folds(window: Interval, busy: Iterable[Interval]) -> list[Interval]:
     return folds
 
 
-def point_index(window: Interval, position: int, points: int) -> int:
-    length = max(1, window.end - window.start)
-    return min(points - 1, max(0, (position - window.start) * points // length))
+class Points:
+    """The window cut into stretches of time, each drawn as one mark where it holds several.
+
+    About `count` equal stretches cover the time the page draws. An idle fold is one stretch of its
+    own, since it is drawn as one mark: a share of the whole window per point left the fourteen
+    hours a conversation worked in four days with a tenth of its points, a mark an hour long each.
+    A track of at most `exact` marks is drawn as it is stored.
+    """
+
+    def __init__(
+        self, window: Interval, count: int, folds: Sequence[Interval] = (), exact: int = 0
+    ) -> None:
+        drawn, reached = [], window.start
+        for fold in folds:
+            drawn.append(Interval(reached, fold.start))
+            reached = fold.end
+        drawn.append(Interval(reached, window.end))
+        worked = sum(max(0, part.end - part.start) for part in drawn)
+        step = max(1, -(-worked // max(1, count)))
+        starts = {start for part in drawn for start in range(part.start, part.end, step)}
+        starts.update((window.start, *(fold.start for fold in folds)))
+        self.exact = exact
+        self._edges = [*sorted(starts), max(window.end, window.start + 1)]
+
+    def index(self, position: int) -> int:
+        return min(len(self._edges) - 2, max(0, bisect_right(self._edges, position) - 1))
+
+    def interval(self, index: int) -> Interval:
+        return Interval(self._edges[index], self._edges[index + 1])
 
 
-def _point_window(window: Interval, index: int, points: int) -> Interval:
-    length = window.end - window.start
-    return Interval(
-        window.start + -(-(length * index) // points),
-        window.start + -(-(length * (index + 1)) // points),
-    )
-
-
-def render_spans(spans: Sequence[StateSpan], window: Interval, points: int) -> list[dict]:
+def render_spans(spans: Sequence[StateSpan], points: Points) -> list[dict]:
     """Keep exact spans when they fit and otherwise retain the seconds of each state per point."""
 
-    if len(spans) <= points:
+    if len(spans) <= points.exact:
         return [
             {
                 "start": row.interval.start,
@@ -132,16 +151,39 @@ def render_spans(spans: Sequence[StateSpan], window: Interval, points: int) -> l
     bins: dict[int, list[StateSpan]] = defaultdict(list)
     for row in spans:
         start, end = row.interval
-        first = point_index(window, start, points)
+        first = points.index(start)
         if start == end:
             bins[first].append(row)
             continue
-        final = point_index(window, end - 1, points)
+        final = points.index(end - 1)
         for index in range(first, final + 1):
-            part = row.inside(_point_window(window, index, points))
+            part = row.inside(points.interval(index))
             if part is not None:
                 bins[index].append(part)
-    return [_sample(bins[index]) for index in sorted(bins)]
+    drawn: list[dict] = []
+    for index in sorted(bins):
+        sample = _sample(bins[index])
+        if drawn and _continues(drawn[-1], sample):
+            _extend(drawn[-1], sample)
+        else:
+            drawn.append(sample)
+    return drawn
+
+
+def _continues(before: dict, sample: dict) -> bool:
+    """Whether two neighbouring points draw as one mark: a long wait crosses many of them."""
+
+    return before["end"] == sample["start"] and all(
+        before[key] == sample[key]
+        for key in ("state", "work_item_id", "provisional", "outside_claim")
+    )
+
+
+def _extend(before: dict, sample: dict) -> None:
+    before["end"] = sample["end"]
+    before["seconds"] += sample["seconds"]
+    for state, seconds in sample["seconds_by_state"].items():
+        before["seconds_by_state"][state] = before["seconds_by_state"].get(state, 0) + seconds
 
 
 def _sample(rows: Sequence[StateSpan]) -> dict:

@@ -9,7 +9,8 @@ export const analyticsFigureMessages = {
   en: {
     noTokens: 'No tokens',
     newTokens: 'Newly processed tokens',
-    partialCost: 'Partial cost',
+    apiCost: 'Cost at API prices',
+    partialApiCost: 'Partial cost at API prices',
     costExcluded: 'Excluded from the estimate: {tokens}',
     noPrice: 'No price',
     noBackground: 'No background',
@@ -25,7 +26,7 @@ export const analyticsFigureMessages = {
     perHour: {
       cost: '${now}/h',
       costTile: '${now} an agent hour',
-      costWas: '${now} an agent hour, was {was}',
+      costWas: '${now} an agent hour, was ${was}',
       costDetail: 'An estimate at API prices of an hour of agent time',
       tokens: '{now}/h',
       tokensTile: '{now} an agent hour',
@@ -36,7 +37,8 @@ export const analyticsFigureMessages = {
   ru: {
     noTokens: 'Нет токенов',
     newTokens: 'Новые токены',
-    partialCost: 'Неполная стоимость',
+    apiCost: 'Стоимость по ценам API',
+    partialApiCost: 'Неполная стоимость по ценам API',
     costExcluded: 'В оценку не входят: {tokens}',
     noPrice: 'Нет цены',
     noBackground: 'Нет фона',
@@ -53,7 +55,7 @@ export const analyticsFigureMessages = {
     perHour: {
       cost: '{now}\u{A0}$/ч',
       costTile: 'на час агента {now}\u{A0}$',
-      costWas: 'на час агента {now}\u{A0}$, было {was}',
+      costWas: 'на час агента {now}\u{A0}$, было {was}\u{A0}$',
       costDetail: 'Оценка по ценам API на час работы агентов',
       tokens: '{now}/ч',
       tokensTile: 'на час агента {now}',

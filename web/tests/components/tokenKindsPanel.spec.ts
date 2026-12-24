@@ -54,7 +54,7 @@ describe('the panel of the tokens by kind', () => {
       ['Input', '3M', '1M', '↑ 200%'],
       ['Output', '1.8M', '600K', '↑ 200%'],
       ['Cache write for 5 min', '1.2M', '400K', '↑ 200%'],
-      ['Total', '6M', ''],
+      ['Total', '6M', '2M', '↑ 200%'],
       ['Cache read', '60M', '20M', '↑ 200%'],
       ['Reasoning', '600K', '200K', '↑ 200%'],
     ])

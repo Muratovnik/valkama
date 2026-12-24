@@ -107,12 +107,12 @@ describe('the quota tiles', () => {
     const page = await mountAnalytics()
     // The five hours run out forty minutes on, so the tile says when in place of its state.
     expect(says(page, 'quota_five_hour')).toEqual({
-      lead: `Account ${SEATED_NAME}`,
+      lead: SEATED_NAME,
       aside: '74% used',
       count: 'runs out at 15:10',
     })
     expect(says(page, 'quota_week')).toEqual({
-      lead: `Account ${NIGHT_NAME}`,
+      lead: NIGHT_NAME,
       aside: '88% used',
       count: 'reading 3\u{A0}h\u{A0}ago',
     })
@@ -145,7 +145,7 @@ describe('the quota tiles', () => {
     })
     const zero = await mountAnalytics()
     expect(says(zero, 'quota_five_hour')).toEqual({
-      lead: `Account ${NIGHT_NAME}`,
+      lead: NIGHT_NAME,
       aside: '0% used',
       count: 'up to date',
     })
@@ -157,7 +157,7 @@ describe('the quota tiles', () => {
     stubAnalyticsReads(usage, () => quotaAnswer(quotaAt(NOW.getTime() - 5 * HOUR)))
     const reset = await mountAnalytics()
     expect(says(reset, 'quota_five_hour').lead).toBe('Quota window ended at 13:30')
-    expect(says(reset, 'quota_week').lead).toBe(`Account ${NIGHT_NAME}`)
+    expect(says(reset, 'quota_week').lead).toBe(NIGHT_NAME)
   })
 
   it('say that the quota could not be read, while the other tiles show their figures', async () => {

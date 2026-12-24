@@ -61,12 +61,9 @@ export function notYet(start: string, lastEventAt: string | null) {
   return lastEventAt === null || Date.parse(start) > Date.parse(lastEventAt)
 }
 
-/**
- * A series of the stack: the line it draws, or «other» for the values it does not name, `folded`
- * of them.
- */
+/** A series of the stack: the line it draws, or «other» for the values it does not name (`folded`). */
 export interface StackLine extends PeriodSeries {
-  folded: number
+  folded: readonly SpendingLine[]
   line: SpendingLine | null
 }
 
@@ -140,10 +137,10 @@ export function stackLines(source: StackSource) {
     slot: slots.get(line.key) ?? (line.kind === 'category' ? 'other' : 'apart'),
     gaps: neutralGaps(line),
     line,
-    folded: 0,
+    folded: [],
   }))
   if (rest.length > alone.length)
-    series.push({ key: 'other', label: '', slot: 'other', line: null, folded: rest.length })
+    series.push({ key: 'other', label: '', slot: 'other', line: null, folded: rest })
   return series
 }
 

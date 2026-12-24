@@ -64,7 +64,7 @@ const scopeWords = {
     unavailable: 'The timeline could not load',
     request: 'This timeline request was rejected. Check the period and what is chosen.',
     scope: 'This choice could not be opened. Choose another conversation, task or goal.',
-    retry: 'Try again',
+    retry: 'Retry',
     states: ['Accepted', 'Ready', 'Done', 'Cancelled'],
   },
   ru: {
@@ -234,7 +234,7 @@ for (const [width, choosePeriod] of [
     )
     await expect(page.getByRole('heading', { name: 'Waits', exact: true })).toBeVisible()
     await expect(page.locator('[data-part="waits-coverage"]')).toHaveText(
-      'Measured runs in scope: 1 of 2, before filtering time and calls.',
+      'Not every run is measured: 1 of 2.',
     )
     const chart = page.getByRole('figure', { name: 'Time by state' })
     await expect(chart.locator('.ranked-value')).toHaveText(['2 min', '1 min'])
@@ -268,9 +268,19 @@ for (const [width, choosePeriod] of [
     ])
     await expect(works.first().getByRole('cell').first()).toHaveText('7 h 12 min')
     await expect(works.nth(1).getByRole('cell').first()).toHaveText('23 min')
-    await expect(works.nth(1)).toContainText('Question to a person')
-    // The last waited for no person, so it has no longest wait for one.
-    await expect(works.last().getByRole('cell').last()).toHaveText('—')
+    // The longest wait says how long it was, and under it what for and from when to when.
+    await expect(works.first().getByRole('cell').last()).toHaveText(
+      /^7\sh\s12\smin\s*After its turn\s*Nov 11, 12:30\s–\s7:42\sPM$/u,
+    )
+    await expect(works.nth(1).getByRole('cell').last()).toHaveText(
+      /^23\smin\s*Question\s*Nov 11, 12:30\s–\s12:53\sPM$/u,
+    )
+    // Every column is in sight without scrolling sideways, on a phone as blocks.
+    const frame = byWork.locator('..')
+    expect(await frame.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThan(2)
+    await expect(works.first().getByRole('link').last()).toBeInViewport({ ratio: 1 })
+    // The last waited for no person, so it has no longest wait for one; a block leaves the cell out.
+    await expect(works.last().locator('[data-label="Longest wait for you"]')).toHaveText('—')
     const table = page.getByRole('table', { name: 'Ranked waits' })
     const group = page.getByRole('combobox', { name: 'Group by' })
     const groupTop = () => group.evaluate((element) => element.getBoundingClientRect().top)
@@ -299,7 +309,7 @@ for (const [width, choosePeriod] of [
       '0 s · Nov 11, 12:30 PM',
     ])
     await expect(page.locator('[data-part="waits-coverage"]')).toHaveText(
-      'Measured runs in scope: 1 of 2, before filtering time and calls.',
+      'Not every run is measured: 1 of 2.',
     )
     await expect(shell.getByRole('cell')).toHaveText([
       '10 s',
@@ -336,14 +346,15 @@ for (const [width, choosePeriod] of [
     })
     await expect(concurrentCall).toBeVisible()
     await expect(concurrentCall).not.toHaveAttribute('data-selected', '')
-    await expect(
-      page.getByText('1 call left out of this read. Zoom shows only loaded calls.'),
-    ).toBeVisible()
     await expect(page.getByText('1 run awaiting processing')).toBeVisible()
     await expect(page.locator('[data-note="recording-limits"]')).toHaveText(
       'Codex does not record hook durations, permission waits, and background work for the timeline.',
     )
-    await expect(page.getByText('Agent time without timeline measurements: 2 s')).toBeVisible()
+    // What the read left out is the section's own detail.
+    await page.getByRole('button', { name: 'About this section', exact: true }).click()
+    await expect(page.getByRole('tooltip')).toContainText(
+      'Agent time without timeline measurements: 2 min',
+    )
     await expect
       .poll(() => opens.filter((kind) => kind === 'waits_open' || kind === 'timeline_open'))
       .toEqual(['waits_open', 'timeline_open'])
