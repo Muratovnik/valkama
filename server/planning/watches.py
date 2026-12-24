@@ -58,6 +58,8 @@ CONDITIONS = WATCH_CONDITIONS
 #: the word every schema keeps for the category alone.
 ACTIONS = ("wake", "to_triage", "ask")
 _STORED = dict(zip(ACTIONS, WATCH_ACTIONS, strict=True))
+#: The action that moves the item when it fires, as `Spec` and the store hold it.
+TO_TRIAGE = _STORED["to_triage"]
 _NAMED = {stored: named for named, stored in _STORED.items()}
 WAKES = WATCH_WAKES
 #: How long a watch waits unless told, and the longest it may wait.

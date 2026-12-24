@@ -807,6 +807,7 @@ match is weak, and an item with no attached commit cannot show.
 | `store_busy` | Other sessions were writing and nothing of the call was written: send the same call again. |
 | A claim held by another | Take other work, or take it over only on an instruction (`force: true`). |
 | A claim held by a holder `of your own session` | You are a subagent and your session holds the task. Handed one step, take it with `claim_work_item_checklist_item`; handed the whole task, send `force: true`. |
+| `held by …, of your own session, and only its holder may …` | You are a subagent, and the card is your session's or another agent's: its state, fields, summary and the wording of its steps are the holder's. Tick your step and report in a comment. Handed the whole task, claim it with `force: true`, then send the write again. |
 | `workflow_guard` with `[executor]` | Claim the item or a step before moving it to an active state. |
 | `workflow_guard` with `[acceptance]` | Send `acceptance: "assignment"` only on the owner's word; otherwise leave the item to the owner to accept. |
 | `workflow_guard` with `[checklist]` or `[summary]` | Tick what was done, move undone work to an item of its own, record the summary, then close. |
@@ -814,7 +815,7 @@ match is weak, and an item with no attached commit cannot show.
 | `workflow_guard` with `[new_item]` | Create the item, then move it. |
 | `workflow_guard` with `[review_question]` | Send `to_check`, what the owner is to check. |
 | `workflow_guard` with `[question]` | Wait for the owner's answer, or withdraw a question you asked. |
-| `workflow_guard` with `[children]` | Close, cancel or move out what is open under it; it then awaits confirmation. |
+| `workflow_guard` with `[children]` | Close, cancel or move out what is open under it; it then awaits confirmation. What its ticked steps name may be done already: check it and close it rather than move it out. |
 | `cancel_list` | Read the list, then send the same transition with `cancels` set to `list_token`. |
 | `owner_only` | The owner answers this question in Valkama: leave it. Every question with a purpose but a `consent` request is theirs, and so is every question a waiting write carries. |
 | `not_asker` | Only the session that asked withdraws the question; one Valkama asked ends with the write that ends its wait. |

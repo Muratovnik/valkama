@@ -1513,6 +1513,7 @@ def update_work_item(
     """
 
     row = _row_for_write(conn, reference, expected_revision)
+    _refuse_kept(conn, row, "edit it")
     changes = item_projects.named(projects)
     if changes is not None:
         item_projects.require_nameable(changes, container=row["kind"] == model.CONTAINER_KIND)
@@ -2104,6 +2105,7 @@ def delete_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     # Under the lock, so a child created meanwhile is counted here and refused
     # in words, rather than met by the DELETE as a raw FOREIGN KEY failure.
     row = _row_for_write(conn, reference, None)
+    _refuse_kept(conn, row, "delete it")
     children = conn.execute(
         "SELECT COUNT(*) FROM work_items WHERE parent_id = ?", (str(row["work_item_id"]),)
     ).fetchone()[0]
@@ -2266,8 +2268,9 @@ def transition_work_item(
     (`closing.cancel_list`, `_cancel_under`); `force` does not carry it. A close names
     the open items it left with nothing open blocking them as `freed`.
 
-    `gated` says the move is the caller's own write, as a surface takes it, which meets
-    the owner's setting of the space: an agent's cancel of an item filed outside its
+    `gated` says the move is the caller's own write, as a surface takes it. A subagent's
+    is refused on an item its own session's conversation, or another running agent,
+    holds (`claim`, `_kept_card`). It also meets the owner's setting of the space: an agent's cancel of an item filed outside its
     own work is the owner's to make where `cancel_outside` says `human`, and then it
     is not made but waits for their answer (`_cancel_point`, `waits_for_owner`). A cancel
     of work other live sessions do asks those sessions (`cancel_shared`): with the owner
@@ -2485,6 +2488,7 @@ def _transition(
         # The setting gives the goal its basis before the `acceptance` refusal reads it,
         # so a move that waits for the owner is checked as it would be made now.
         gives = model.AGENT_BASIS
+    settings = participation.load(conn)
     refusals, warnings = transitions.findings(
         conn,
         row,
@@ -2494,10 +2498,15 @@ def _transition(
         to_check=check,
         following=followed,
         author=author,
-        settings=participation.load(conn),
+        settings=settings,
     )
     refusals = [finding for finding in refusals if finding[0] not in spared]
+    if gated:
+        refusals = _kept_findings(conn, row, cancel, settings) + refusals
     transitions.refuse(refusals, force, expected_refusal=expected_refusal)
+    if row["kind"] == model.CONTAINER_KIND and target["category"] == "completed":
+        strayed = closing.left_open(conn, row)
+        warnings += [strayed] if strayed else []
     # Past every other refusal, so the list it hands over is the last thing in the way.
     cancelling = _cancel_listing(
         conn, row, current, target, cancels, confirms_preview=confirms_preview
@@ -2629,6 +2638,20 @@ def _transition(
         if name in answer and not answer[name]:
             del answer[name]
     return answer
+
+
+def _kept_findings(
+    conn: sqlite3.Connection, row: sqlite3.Row, cancel: bool, settings: participation.Settings
+) -> list[transitions.Finding]:
+    """What a subagent's own move changes that others of its session hold (`_kept_card`):
+    the item, and with a cancelled goal or stage the work under it the cancel closes."""
+
+    rows = [(row, "move it to another state")]
+    if cancel and row["kind"] == model.CONTAINER_KIND:
+        listing = closing.cancel_list(conn, row)
+        rows += [(found, "cancel it") for found in (listing.rows if listing is not None else ())]
+    kept = (_kept_card(conn, found, doing, settings=settings) for found, doing in rows)
+    return [("claim", refusal) for refusal in kept if refusal is not None]
 
 
 # -- putting work off -----------------------------------------------------------
@@ -2931,7 +2954,8 @@ def set_watch(
     """`watch`: put a watch on the item for the session the call proved; its record.
 
     The condition is checked as it stands now (`watches.check`): one that cannot come
-    or has come already is refused, and so is a watch past the limits (`watches.put`).
+    or has come already is refused, and so is a watch past the limits (`watches.put`). One
+    that moves the item to triage changes the card, as a move there does (`_kept_card`).
     """
 
     if not isinstance(entry, Mapping):
@@ -2944,6 +2968,8 @@ def set_watch(
         resolve_item=lambda named: read_model.item_row(conn, named),
         resolve_request=lambda named: _request_row(conn, named),
     )
+    if spec.action == watches.TO_TRIAGE:
+        _refuse_kept(conn, row, "set a watch that moves it to triage")
     return watches.put(conn, row, spec, author=author)
 
 
@@ -4123,6 +4149,36 @@ def _kept_from_agent(
     )
 
 
+def _kept_card(
+    conn: sqlite3.Connection, row: sqlite3.Row, doing: str, *, settings: participation.Settings
+) -> str | None:
+    """Why the calling subagent does not change the card itself, or None when it may.
+
+    The card is its holder's: its state, its fields, its summary, and which steps it closes
+    on. A subagent handed one step, or none, adds its work to a card its session's own
+    conversation or another running agent holds (`_kept_from_agent`): comments, links,
+    commits, questions, ticks and new steps. It changes the card once the whole task is
+    its own, by a forced claim or its holder's release.
+    """
+
+    lease = leases.lease(conn, row, settings=settings)
+    if lease is None or not _kept_from_agent(conn, lease, calls.current()):
+        return None
+    return (
+        f"{read_model.reference(conn, row)} is held by {lease.holder}, of your own session, and"
+        f" only its holder may {doing}: tick your step and report in a comment; when the whole"
+        " task was handed to you, take it first with claim_work_item and force"
+    )
+
+
+def _refuse_kept(conn: sqlite3.Connection, row: sqlite3.Row, doing: str) -> None:
+    """Refuse a write to the card itself that takes no `force` (`_kept_card`)."""
+
+    kept = _kept_card(conn, row, doing, settings=participation.load(conn))
+    if kept is not None:
+        raise model.PlanningError(kept)
+
+
 def _already_held(
     conn: sqlite3.Connection, row: sqlite3.Row, held: str, kept: bool
 ) -> model.PlanningError:
@@ -4996,7 +5052,9 @@ def set_checklist(
     its claim, tick, author and `by_previous_holder`, as stored, so appending
     to a checklist is sending it with
     the new steps after the old. Only a claimed or completed step the new list
-    leaves out needs `force`, because only dropping one discards its state.
+    leaves out needs `force`, because only dropping one discards its state. So does a
+    list that takes off or rewords any step of a card another of the subagent's own
+    session holds (`_kept_card`); one that only ticks and adds is the subagent's work.
 
     A step sent done that was not done is recorded as done by the caller, with
     the `checklist_completed` event a tick would write, so setting a step done
@@ -5089,6 +5147,13 @@ def set_checklist(
         replacement.append(same)
     removed = [step for step in existing if step["id"] not in kept]
     changed = [entry for entry in reworded if not entry.clarifies]
+    kept_card = (
+        _kept_card(conn, row, "take off or reword its steps", settings=participation.load(conn))
+        if removed or reworded
+        else None
+    )
+    if kept_card is not None and not force:
+        raise model.PlanningError(kept_card)
     # An agent's own change of a goal's or stage's steps is a point of the owner's setting.
     point = gated and calls.from_agent() and row["kind"] == model.CONTAINER_KIND
     why = _steps_reason(reason, needed=point and bool(removed or changed))
@@ -5121,6 +5186,8 @@ def set_checklist(
         removed, changed = [], []
     elif dropped:
         guards.append("checklist_discard")
+    if kept_card is not None:
+        guards.append("claim")
     for step in completed:
         step["done_by"] = label
         step[model.PREVIOUS_HOLDER] = False
@@ -5872,13 +5939,15 @@ def held_elsewhere(
     *,
     doing: str = "merge it",
 ) -> dict[str, str]:
-    """The claims of other sessions a write would override, by item id; refused without `force`.
+    """The claims of others a write would override, by item id; refused without `force`.
 
     Moving steps into an item someone else holds changes their work, and closing
     an item someone else holds ends it, so a merge needs `force`, and so does an
     action that takes the item from its holder's work (`split`). `doing` says what
     `force` would do anyway, in the refusal. An abandoned lease (`leases.abandoned`)
-    is nobody's work any more and does not stand in the way.
+    is nobody's work any more and does not stand in the way. To a subagent the claim of
+    its own session's conversation, or of another agent still running, is another's too
+    (`_kept_card`).
     """
 
     actor = model.actor(author)
@@ -5887,8 +5956,13 @@ def held_elsewhere(
     settings = participation.load(conn)
     for row in rows:
         lease = leases.lease(conn, row, settings=settings)
-        if lease is None or leases.abandoned(lease) or leases.held_by(lease, caller, actor):
+        if lease is None or leases.abandoned(lease):
             continue
+        kept = _kept_card(conn, row, doing, settings=settings)
+        if kept is None and leases.held_by(lease, caller, actor):
+            continue
+        if kept is not None and not force:
+            raise model.PlanningError(kept)
         if not force:
             raise model.PlanningError(
                 f"{read_model.reference(conn, row)} is held by {lease.holder};"
@@ -6466,7 +6540,13 @@ def set_summary(
     *,
     expected_revision: int | None = None,
     author: str | None = None,
+    gated: bool = False,
 ) -> dict:
+    """Record the item's current summary. `gated` says it is the caller's own write, as a
+    surface takes it: a subagent's is refused on a card another of its session holds."""
+
+    if gated:
+        _refuse_kept(conn, _row_for_write(conn, reference, expected_revision), "record its summary")
     return report_work_item(
         conn,
         reference,

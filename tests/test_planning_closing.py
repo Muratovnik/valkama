@@ -315,6 +315,57 @@ class ChildrenTests(Tree):
         self.assertIn("and 2 more", message)
 
 
+class NamedByStepsTests(Tree):
+    """Work a ticked step of the goal names may be done already, whatever its state says."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.named, self.closed, self.moved, self.other, self.unticked = (
+            self.made(title, parent=self.goal) for title in ("n", "c", "m", "o", "u")
+        )
+        steps = [
+            {"text": f"W2 ({self.named.lower()}, {self.closed}): shipped", "done": True},
+            {"text": f"W3: {self.moved}; not {self.other}0", "done": True},
+            f"W4: {self.unticked}",
+        ]
+        self.person(APPLY, id=self.goal, checklist={"items": steps, "force": True})
+
+    def test_the_refusal_says_which_open_work_the_ticked_steps_name(self) -> None:
+        self.close(AS_A, self.closed)
+        with self.assertRaises(api.PlanningHttpError) as caught:
+            self.agent(
+                "apply_work_item_changes",
+                AS_C,
+                id=self.goal,
+                summary=DONE,
+                transition={"state": "done"},
+            )
+        self.assertIn(
+            f"Its ticked steps name {self.named}, {self.moved}: check each, and close what is"
+            " done rather than move it out",
+            str(caught.exception),
+        )
+
+    def test_closing_the_goal_names_the_done_work_moved_out_of_it_and_closes_none(self) -> None:
+        elsewhere = self.made("G2", "goal")
+        self.person(APPLY, id=elsewhere, transition={"state": "ready"})
+        self.close(AS_A, self.closed)
+        for reference in (self.named, self.other, self.unticked):
+            self.person(APPLY, id=reference, move_out={"reason": "clearing the way"})
+        self.person(UPDATE, id=self.moved, parent=elsewhere)
+        self.agent("apply_work_item_changes", AS_C, id=self.goal, comment={"body": "Checking"})
+        step = service.get_work_item(self.conn, self.goal)["checklist"][2]
+        self.person(APPLY, id=self.goal, checklist_ticks=[{"item_id": step["id"], "done": True}])
+        self.person(APPLY, id=self.unticked, summary=DONE, transition={"state": "cancelled"})
+        answer = self.confirm(AS_C, self.goal)
+        self.assertIn(
+            f"{self.goal} has ticked steps naming work that left it and is still open:"
+            f" {self.named}; check each, and close what is done",
+            answer["warnings"],
+        )
+        self.assertTrue(service.get_work_item(self.conn, self.named)["open"])
+
+
 class EnteringTests(Tree):
     def setUp(self) -> None:
         super().setUp()
