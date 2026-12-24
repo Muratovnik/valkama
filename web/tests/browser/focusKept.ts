@@ -33,11 +33,10 @@ function watchFocus(report: string) {
       return
     }
     looking = false
+    const [tag, classes] = [held?.localName ?? '', held?.getAttribute('class') ?? '']
     const name = held?.getAttribute('aria-label') ?? held?.textContent?.trim().slice(0, 60)
     const say = Reflect.get(window, report) as ((what: string) => Promise<void>) | undefined
-    void say?.(
-      `<${held?.localName ?? ''} class="${held?.getAttribute('class') ?? ''}"> «${name ?? ''}»`,
-    )
+    void say?.(`<${tag} class="${classes}"> «${name ?? ''}»`)
     held = null
   }
   const start = () => {
