@@ -205,8 +205,9 @@ export function useSpendingWords(rows?: ExecutionRows) {
    * day, by its clock times, «20:26 – 21:25», the end being the last minute it holds. Clock times
    * alone read as today's, so a short period not wholly within today names its day before them:
    * the same hours of yesterday «Today» is compared with are «Nov 10, 00:00 – 15:59». A line
-   * breaks only after a dash set apart: never inside a date or a range written close
-   * (`heldRange`), and never with the dash starting a line.
+   * breaks only after a dash: never inside a date or a range of days written close (`heldRange`),
+   * and never with the dash starting a line. Each clock time reads whole on a line of its own, and
+   * a table's head for today's hours stands on two.
    */
   function period(from: string, to: string) {
     let options = DATE
@@ -216,7 +217,7 @@ export function useSpendingWords(rows?: ExecutionRows) {
       .formatRange(named(from), named(to, -1))
       .replaceAll(/\s/gu, NO_BREAK)
       .replace(`–${NO_BREAK}`, '– ')
-    return heldRange(range)
+    return options === DATE ? heldRange(range) : range
   }
 
   /**
