@@ -1723,7 +1723,8 @@ class Handler(BaseHTTPRequestHandler):
             # so asking the port would be the server checking itself and
             # reporting a match it cannot fail. `valkama doctor` runs it from
             # outside, where the answer means something.
-            body = json.dumps(doctor.diagnose(probe=False), ensure_ascii=False)
+            # Nor does it wait for a recovery point of a gigabyte to be read whole.
+            body = json.dumps(doctor.diagnose(probe=False, wait=False), ensure_ascii=False)
             self._send(200, body.encode("utf-8"), "application/json")
         elif url.path == "/api/scopes":
             self._send_federated()

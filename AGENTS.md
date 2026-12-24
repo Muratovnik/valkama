@@ -87,7 +87,8 @@ point, `store_lock` serializes the processes doing any of it, `store_rename` car
 store off the former product name, and `store_steps` runs a migration as named
 steps and postconditions in one transaction and reports each with its time. Those
 five take what they need as arguments, because a second answer to "where is the store" is the failure the
-one configuration resolution exists to end.
+one configuration resolution exists to end. `snapshot_readings` reads a recovery point
+whole for the doctor and keeps when it did.
 
 `planning/` owns spaces, workflows, items and links. Keep the dependency one
 way. `planning/service.py` writes, and `planning/read_model.py` shapes the

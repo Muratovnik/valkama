@@ -17,6 +17,7 @@ import shutil
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -29,6 +30,7 @@ from server import (
     file_compression,
     processes,
     runner,
+    snapshot_readings,
     store,
     store_backups,
     store_lock,
@@ -508,7 +510,7 @@ class DoctorBackupTests(unittest.TestCase):
         reading = store_backups.integrity_check
         with (
             mock.patch.object(store_backups, "integrity_check", side_effect=reading) as read,
-            mock.patch.object(doctor.time, "monotonic", return_value=1000.0) as clock,
+            mock.patch.object(snapshot_readings.time, "time", return_value=1000.0) as clock,
         ):
             for _ in range(3):
                 self.assertEqual("backups-available", self.check()["presentation"]["code"])
@@ -522,6 +524,58 @@ class DoctorBackupTests(unittest.TestCase):
             for _ in range(2):
                 self.assertEqual("backups-unreadable", self.check()["presentation"]["code"])
             self.assertEqual(4, read.call_count)
+
+    def test_the_listener_answers_while_a_snapshot_is_read_and_keeps_when_it_was(self) -> None:
+        schema25.build(self.path)
+        point = pathlib.Path(store.migrate_release_3_1()["recovery_point"])
+        reading, go_on = threading.Event(), threading.Event()
+        whole = store_backups.integrity_check
+
+        def report() -> dict:
+            return doctor._backup_check(self.path, wait=False)
+
+        def finish() -> None:
+            go_on.set()
+            for thread in threading.enumerate():
+                if thread.name == "valkama-snapshot-reading":
+                    thread.join(10)
+
+        def slow(conn: sqlite3.Connection, *, source: str) -> None:
+            reading.set()
+            go_on.wait(10)
+            whole(conn, source=source)
+
+        self.addCleanup(finish)
+        with mock.patch.object(store_backups, "integrity_check", side_effect=slow) as read:
+            for _ in range(2):
+                self.assertEqual("backups-reading", report()["presentation"]["code"])
+            self.assertTrue(reading.wait(5))
+            finish()
+            found = report()["presentation"]
+            self.assertEqual("backups-available", found["code"])
+            self.assertEqual(1, read.call_count)
+            # The next listener knows nothing but what the first one kept.
+            snapshot_readings._known.clear()
+            self.assertEqual(found, report()["presentation"])
+            self.assertEqual(1, read.call_count)
+            # A day later it still answers at once, with that reading, and reads again.
+            kept = pathlib.Path(self.backups, snapshot_readings.FILE)
+            size, changed, read_at = json.loads(kept.read_bytes())[point.name]
+            old = {point.name: [size, changed, read_at - 2 * 24 * 60 * 60]}
+            kept.write_text(json.dumps(old), encoding="utf-8")
+            snapshot_readings._known.clear()
+            before = report()["presentation"]
+            self.assertEqual("backups-available", before["code"])
+            self.assertLess(before["parameters"]["read_at"], found["parameters"]["read_at"])
+            finish()
+            self.assertEqual(2, read.call_count)
+            # Damage found in the background is said by the reports that follow.
+            os.utime(point, ns=(0, point.stat().st_mtime_ns + 1_000_000_000))
+            read.side_effect = RuntimeError("snapshot integrity check failed")
+            self.assertEqual("backups-reading", report()["presentation"]["code"])
+            finish()
+            self.assertEqual("backups-unreadable", report()["presentation"]["code"])
+            finish()
 
     def test_a_quarantined_copy_is_not_a_recovery_point(self) -> None:
         schema25.build(self.path)
