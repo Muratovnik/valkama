@@ -3807,8 +3807,9 @@ many it holds. One item that waits is named and several are a number; of several
 obstacles the one that holds the most is named and the rest are «ещё 2 препятствия». Work put off,
 stopped by an outside cause or waiting for the owner's word waits too, and so does a stage whose
 finished work is to be confirmed. With nothing waiting the line ends in «ничего не мешает»; with
-all of it closed it says «Закрыто 19 из 19 · ждёт подтверждения», the second part only while the goal
-awaits that; an empty goal says «Внутри пока нет задач.». The first part opens the contents in
+all of it closed it says «Закрыто 19 из 19» and whose word the close waits for: «подтверждают агенты, не
+позже чем через сутки спросят вас», «ждёт вашего подтверждения» once the question stands in the inbox,
+«подтвердит следующая сессия» after it was left to one; an empty goal says «Внутри пока нет задач.». The first part opens the contents in
 «Связи», and a named item opens as a number in text does. The line keeps its height before its
 answer comes and shows no figure until then: a slow read stands as an outline, a failed one says that
 the contents could not be read, with «Повторить», and a failed refresh keeps the last answer and says so.

@@ -23,7 +23,11 @@ export const workItemChainMessages = {
         obstacle:
           '{reference} is in the way, holding {count} task | {reference} is in the way, holding {count} tasks',
         others: '{count} more obstacle | {count} more obstacles',
-        confirmation: 'awaiting confirmation',
+        confirmation: {
+          agents: 'agents confirm it, within a day you are asked',
+          owner: 'awaiting your confirmation',
+          next: 'the next session confirms it',
+        },
       },
       further: 'Further along the chain',
       dependency: { incoming: 'Depends on', outgoing: 'Required by' },
@@ -119,7 +123,11 @@ export const workItemChainMessages = {
         obstacle:
           'мешает {reference}: держит {count} задачу | мешает {reference}: держит {count} задачи | мешает {reference}: держит {count} задач',
         others: 'ещё {count} препятствие | ещё {count} препятствия | ещё {count} препятствий',
-        confirmation: 'ждёт подтверждения',
+        confirmation: {
+          agents: 'подтверждают агенты, не позже чем через сутки спросят вас',
+          owner: 'ждёт вашего подтверждения',
+          next: 'подтвердит следующая сессия',
+        },
       },
       further: 'Дальше по цепочке',
       dependency: { incoming: 'Зависит от', outgoing: 'От этой задачи зависят' },

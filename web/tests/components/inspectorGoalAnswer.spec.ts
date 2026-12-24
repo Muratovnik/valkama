@@ -207,22 +207,39 @@ describe('what a goal answers under its title', () => {
     }
   })
 
-  it('has a line of its own for a clear goal, one awaiting confirmation and an empty one', async () => {
+  it('has a line of its own for a clear goal and an empty one', async () => {
     const held = task(2, { withheld: ['held'], claim_ref: 'codex', claim_state: 'live' })
     serve(answerWith([task(1), held, done(3)]))
     const clear = await open()
     expect(said(clear)).toEqual(['2 of 3 open', '1 ready to start', 'nothing in the way'])
     clear.unmount()
 
-    serve(answerWith([done(1), done(2)]))
-    const closed = await open({ ...GOAL, container_state: 'awaiting_confirmation' })
-    expect(said(closed)).toEqual(['2 of 2 closed', 'awaiting confirmation'])
-    closed.unmount()
-
     serve(answerWith([]))
     const empty = await open()
     expect(said(empty)).toEqual(['Nothing under it yet.'])
     expect(line(empty).find('button').exists()).toBe(false)
+  })
+
+  it.each([
+    [{}, 'agents confirm it, within a day you are asked'],
+    [{ asked: id(90) }, 'awaiting your confirmation'],
+    [
+      { asked: id(90), left_for_next_session: '2026-10-30T10:00:00Z' },
+      'the next session confirms it',
+    ],
+  ])('says whose word a finished goal waits for (%o)', async (over, words) => {
+    serve(answerWith([done(1), done(2)]))
+    const confirmation = {
+      since: '2026-10-29T10:00:00Z',
+      steps: 0,
+      cancelled: [],
+      moved_out: [],
+      asked: null,
+      left_for_next_session: null,
+      ...over,
+    }
+    const closed = await open({ ...GOAL, container_state: 'awaiting_confirmation', confirmation })
+    expect(said(closed)).toEqual(['2 of 2 closed', words])
   })
 
   it('says no figure until the first answer, and says a failed read with a way to ask again', async () => {

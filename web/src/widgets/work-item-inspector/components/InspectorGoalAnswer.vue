@@ -29,7 +29,7 @@ import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{
   contents: ChainReading
-  item: Pick<WorkItem, 'container_state' | 'reference'>
+  item: Pick<WorkItem, 'confirmation' | 'container_state' | 'reference'>
 }>()
 const emit = defineEmits<{
   /** The work itself was asked for: the contents in Relations. */
@@ -99,6 +99,12 @@ function openParts(answer: WorkItemChain) {
   }
 }
 
+/** Whose word the close waits for: the owner is asked only once the sessions working there kept silent. */
+const confirmer = computed(() => {
+  if (props.item.confirmation?.left_for_next_session) return 'next'
+  return props.item.confirmation?.asked ? 'owner' : 'agents'
+})
+
 /** The parts after the first that this answer has, by name, in the order they are read. */
 const parts = computed(() => {
   if (!chain.value) return []
@@ -109,7 +115,7 @@ const parts = computed(() => {
         confirmation:
           chain.value.total > 0 &&
           props.item.container_state === 'awaiting_confirmation' &&
-          t('workItem.chain.answer.confirmation'),
+          t(`workItem.chain.answer.confirmation.${confirmer.value}`),
       }
   return Object.entries(said).flatMap(([key, text]) => (text ? { key, text } : []))
 })
