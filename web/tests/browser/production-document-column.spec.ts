@@ -12,8 +12,8 @@ import { test } from './test.ts'
  * block of code free to widen both ways; beside a card, from the pane's start as before.
  */
 
-/** The column a page used to be, which a table or code may still take and no more. */
-const OLD_COLUMN = 56 * 16
+/** The column a page of figures stands in, which a table or code may take and no more. */
+const PAGE_COLUMN = 1296
 
 interface Box {
   left: number
@@ -73,7 +73,9 @@ for (const width of [1920, 1500, 1280])
       expect(scrolled).toBe(0)
     })
 
-    test('lets a table and code widen both ways, as far as the old column', async ({ page }) => {
+    test('lets a table and code widen both ways, as far as the column of a page', async ({
+      page,
+    }) => {
       await openPage(page, 'docs/plan.md')
       await expect(page.locator('.document-text .rich-table-frame')).toBeVisible()
       const { text } = await edges(page)
@@ -81,7 +83,7 @@ for (const width of [1920, 1500, 1280])
         const { start, end } = overhang(wide, text)
         expect(start).toBeGreaterThan(0)
         expect(Math.abs(start - end)).toBeLessThanOrEqual(1)
-        expect(wide.right - wide.left).toBeLessThanOrEqual(OLD_COLUMN)
+        expect(wide.right - wide.left).toBeLessThanOrEqual(Math.min(PAGE_COLUMN, width))
       }
     })
 

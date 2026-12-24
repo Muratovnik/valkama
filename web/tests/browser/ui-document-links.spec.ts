@@ -134,12 +134,13 @@ test.describe('a path as a control', () => {
     run.answer()
     const link = page.locator('[data-paragraph="2"] .rich-reference', { hasText: 'web/src' })
     await expect(link).toBeVisible()
-    // What is drawn is the code's ground, which the link holds; the link's own box also
-    // holds the band a pointer presses, which the words do not take room for.
-    const after = await link.locator('.rich-code').boundingBox()
-    expect(after?.x).toBeCloseTo(before?.x ?? -1, 0)
-    expect(after?.y).toBeCloseTo(before?.y ?? -1, 0)
-    expect(after?.width).toBeCloseTo(before?.width ?? -1, 0)
+    // A link's words stand on no ground, so they take the room the code's ground had round them and
+    // no more: the words after them never step further than that, nor to another line.
+    const after = await link.locator('.rich-path').boundingBox()
+    const ground = (before?.width ?? 0) - (after?.width ?? 0)
+    expect(ground, 'the ground round the words').toBeGreaterThanOrEqual(0)
+    expect(ground, 'the ground round the words').toBeLessThanOrEqual(8)
+    expect(Math.abs((after?.x ?? 0) - (before?.x ?? 0))).toBeLessThanOrEqual(ground)
     // What the server did not confirm is never a control.
     await expect(control(page, 'owner/repo')).toHaveCount(0)
     await expect(control(page, 'client/server/protocol')).toHaveCount(0)

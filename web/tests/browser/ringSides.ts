@@ -56,12 +56,16 @@ async function ringSides(page: Page, ringed: Locator) {
       const { data } = brush.getImageData(0, 0, image.width, image.height)
       function isRing(index: number) {
         let off = 0
+        let whole = 0
         let difference = 0
         for (let channel = index; channel < index + 3; channel += 1) {
           off += Math.abs(data[channel] - expected[channel])
+          whole += expected[channel]
           difference += Math.abs(data[channel] - behind[channel])
         }
-        return off < 60 && difference >= 20
+        // A hint's shadow may take a seventh of the ink. It takes a share, so a light ring
+        // loses more levels to it than a dark one does.
+        return off < whole / 7 && difference >= 20
       }
       const sides = { bottom: 0, left: 0, right: 0, top: 0 }
       for (let y = 0; y < image.height; y += 1)

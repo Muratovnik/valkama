@@ -175,10 +175,11 @@ test('a route handed over to a card read from the keyboard shows where focus wen
   await page.keyboard.press('Tab')
   await expect(firstControl(drawer)).toBeFocused()
   await handOver(page, OTHER_CARD)
-  await expect(drawer.locator('.head-reference')).toHaveText(blockedWorkItem.reference)
-  const first = firstControl(drawer)
-  await expect(first).toBeFocused()
-  expect(await ringed(first)).toBe(true)
+  // The new card says which one it is at once, before its controls are read.
+  const reference = drawer.locator('.head-reference')
+  await expect(reference).toHaveText(blockedWorkItem.reference)
+  await expect(reference).toBeFocused()
+  expect(await ringed(reference)).toBe(true)
 })
 
 /**

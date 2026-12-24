@@ -61,12 +61,13 @@ test('in the app, a source that is not Markdown goes to the editor by the plan, 
   await expect(page.locator('.document-drawer')).toHaveCount(0)
 })
 
-test('a source that holds no path is text: nothing to press and nothing asked', async ({
+test('a source that holds no path is text: nothing to press and nothing asked of it', async ({
   page,
 }) => {
   const asked: string[] = []
   page.on('request', (request) => {
-    if (request.url().includes('/api/documents/')) asked.push(request.url())
+    const url = new URL(request.url())
+    if (url.pathname.startsWith('/api/documents/')) asked.push(...url.searchParams.getAll('path'))
   })
   const text = 'Notion: the migration plan'
   const drawer = await openCard(page, { source: text })
@@ -76,7 +77,9 @@ test('a source that holds no path is text: nothing to press and nothing asked', 
   await expect(row.locator('.ref-value')).toHaveText(text)
   await expect(row.getByRole('button')).toHaveCount(0)
   await expect(row.getByRole('link')).toHaveCount(0)
-  expect(asked).toEqual([])
+  // The description's own paths are asked about, which shows that a question would be seen.
+  expect(asked.length).toBeGreaterThan(0)
+  expect(asked.filter((path) => path.includes('Notion') || path.includes('migration'))).toEqual([])
 })
 
 test('the row of Relations breaks no accessibility rule', async ({ page }) => {

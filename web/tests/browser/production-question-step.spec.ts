@@ -68,20 +68,18 @@ async function folds(page: Page, at: Point, opened: Awaited<ReturnType<typeof th
 // On a phone 844px tall the browser's scroll anchoring holds everything below still as the
 // first question folds: nothing rises, so there is no press to guard. A taller phone puts the
 // question itself at the top, and what is under it rises.
-for (const [width, height, options, pointerOffset] of [
-  [1680, 1050, 5, 0],
-  [390, 932, 6, -12],
+for (const [width, height] of [
+  [1680, 1050],
+  [390, 932],
 ] as const) {
   test(`at ${width} a question folding brings no refusal under a pointer aimed at Send in another`, async ({
     page,
   }) => {
-    const opened = await threeInCard(page, options, width, height)
+    const opened = await threeInCard(page, 5, width, height)
     const { requests, second, third } = opened
     await raise(page, third)
     await choose(page, second)
-    const middle = await inMiddle(send(second))
-    // On the phone the third button rises into the upper half of the second one's box.
-    const at = { x: middle.x, y: middle.y + pointerOffset }
+    const at = await inMiddle(send(second))
     await page.mouse.move(at.x, at.y)
     expect(await under(page, at)).toBe('The second question: Send')
     await folds(page, at, opened)

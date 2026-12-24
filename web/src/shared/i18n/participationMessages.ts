@@ -123,10 +123,10 @@ export const participationMessages = {
       closest: 'Ближайший набор: {name}',
       expected: 'В ближайшем наборе: {value}',
       names: {
-        minimal: 'Минимальное',
+        minimal: 'Минимум',
         default: 'По умолчанию',
-        maximal: 'Максимальное',
-        manual: 'Ручная работа',
+        maximal: 'Максимум',
+        manual: 'Вручную',
       },
     },
     deciders: { agent: 'Агент', human: 'Человек' },

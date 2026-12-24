@@ -35,10 +35,11 @@ test('on a wide page the text keeps a reading measure, and a table takes the col
       text: node.getBoundingClientRect().width,
     }
   })
-  // About seventy letters to a line, where the whole column held over a hundred.
+  // The measure a conversation is read in, under a hundred letters to a line, where the whole
+  // column held half as many again.
   expect(letters).toBeGreaterThan(60)
-  expect(letters).toBeLessThanOrEqual(76)
-  // A table is scanned across, not read along, and keeps the column's width.
+  expect(letters).toBeLessThanOrEqual(100)
+  // A table is scanned across, not read along: it goes past the text's ends for its columns.
   expect(table).toBeGreaterThan(text * 1.4)
 })
 

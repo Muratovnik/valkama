@@ -140,7 +140,7 @@ const working = (at: number) => {
   }
 }
 
-test('a goal on a phone starts every part on one edge, and its date under the properties', async ({
+test('a goal on a phone starts every part on one edge, and its date stands in its bar', async ({
   page,
 }) => {
   const drawer = await openCard(page, 'ru', 390, {
@@ -150,14 +150,15 @@ test('a goal on a phone starts every part on one edge, and its date under the pr
   })
   const date = drawer.locator('time[datetime="2026-04-04T10:17:00Z"]')
   await expect(date).toBeVisible()
-  const { card, state, tabs, title } = await places(drawer)
+  const { card, state, title } = await places(drawer)
   const when = await box(date)
   expect(title.x - card.x).toBe(12)
   expect(state.x).toBe(title.x)
-  expect(when.x).toBeCloseTo(title.x, 0)
-  // After what the goal is and what holds for it, and still in the head.
-  expect(when.y).toBeGreaterThan(state.bottom)
-  expect(when.y).toBeLessThan(tabs.y)
+  // The date ends the line that says which goal it is, right before the bar's controls.
+  const controls = await box(drawer.locator('[data-drawer-controls]'))
+  expect(when.right).toBeLessThanOrEqual(controls.x)
+  expect(controls.x - when.right).toBeLessThanOrEqual(16)
+  expect(when.bottom).toBeLessThanOrEqual(title.y)
 
   // A comma follows the name it ends, with no control's room between them.
   const people = drawer.locator('[data-participant]')

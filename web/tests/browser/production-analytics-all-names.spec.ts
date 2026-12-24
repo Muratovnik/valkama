@@ -177,10 +177,8 @@ for (const width of [1440, 1024])
     expect(longSession.lines, "the session's long name on two lines").toBe(2)
     expect(letters(longSession.shown).startsWith(letters('Draw the')), longSession.shown).toBe(true)
     expect(longSession.detail?.lines, 'its detail on one line').toBe(1)
-    const detail = 'claude · 00000041'
-    const shownDetail = letters(longSession.detail?.shown ?? '')
-    expect(shownDetail).toMatch(/^claude·\d/u)
-    expect(letters(detail).startsWith(shownDetail)).toBe(true)
+    const detail = 'claude'
+    expect(letters(longSession.detail?.shown ?? '')).toBe(detail)
     expect(longSession.detail?.top ?? 0, 'its detail under the name').toBeGreaterThanOrEqual(
       longSession.nameBottom - 1,
     )

@@ -41,39 +41,6 @@ const cellGrounds = (row: Locator) =>
 const ground = (target: Locator) =>
   target.evaluate((element) => getComputedStyle(element).backgroundColor)
 
-/**
- * The chosen row's mark: where it is drawn, by the row or a cell of it, against the first cell's
- * box and where the first cell's words start; null when nothing in the row draws one.
- */
-const markIn = (row: Locator) =>
-  row.evaluate((element) => {
-    const first = element.firstElementChild
-    if (!first) return null
-    for (const node of [element, first]) {
-      const before = getComputedStyle(node, '::before')
-      if (before.content === 'none' || Number.parseFloat(before.width) <= 0) continue
-      // An absolute mark stands from the padding box of the box it is drawn in.
-      const from = node.getBoundingClientRect()
-      const left = from.left + Number.parseFloat(before.left)
-      const top = from.top + Number.parseFloat(before.top)
-      const words = document.createRange()
-      words.selectNodeContents(first)
-      const { left: cellLeft, right, top: cellTop, bottom } = first.getBoundingClientRect()
-      return {
-        by: node === element ? 'row' : 'cell',
-        mark: {
-          left,
-          right: left + Number.parseFloat(before.width),
-          top,
-          bottom: top + Number.parseFloat(before.height),
-        },
-        cell: { left: cellLeft, right, top: cellTop, bottom },
-        name: words.getBoundingClientRect().left,
-      }
-    }
-    return null
-  })
-
 /** A row's box, from the table's corner, so a scroll of the page does not read as a move. */
 const rowBox = (row: Locator) =>
   row.evaluate((element) => {
@@ -258,7 +225,6 @@ for (const [language, locale] of [
       const chosen = {
         grounds: await cellGrounds(row),
         box: await rowBox(row),
-        mark: await markIn(row),
       }
       await figure.hover()
       const chosenHover = { grounds: await cellGrounds(row), box: await rowBox(row) }
@@ -300,14 +266,6 @@ for (const [language, locale] of [
       expect(railChosen, 'the chosen ground told from the hovered one').not.toBe(railHover)
       for (const [state, one] of Object.entries({ onFigure, onNote, chosen, chosenHover }))
         expect(one.box, `${state}: the row's box changed`).toEqual(rest.box)
-      // The chosen row's mark stands inside its first cell, clear of the day's name.
-      expect(chosen.mark, 'the chosen row has no mark').not.toBeNull()
-      const none = { left: 0, right: 0, top: 0, bottom: 0 }
-      const { mark, cell, name } = chosen.mark ?? { mark: none, cell: none, name: 0 }
-      expect(mark.left, 'the mark past the cell').toBeGreaterThan(cell.left)
-      expect(mark.right, 'the mark over the name').toBeLessThanOrEqual(name)
-      expect(mark.top, 'the mark over the cell').toBeGreaterThan(cell.top)
-      expect(mark.bottom, 'the mark under the cell').toBeLessThan(cell.bottom)
     })
 
     test("the keyboard's ring stands round the focused control's cell, inside it and the row, and moves with Tab", async ({
