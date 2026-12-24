@@ -8,9 +8,24 @@ from .store_identity import ownership
 # tests/test_hooks_statusline.py pins this against store.STORE_SCHEMA_VERSION.
 SCHEMA_VERSION = 35
 
+#: What the write-ahead log is cut back to once it has outgrown it. SQLite starts the
+#: log over after each checkpoint that finishes, about every 4 MB, but never shortens the
+#: file: a reader that stayed through a large write left it at its largest for good. At
+#: sixteen times the usual size no ordinary write is ever cut, only what such a reader leaves.
+JOURNAL_LIMIT_BYTES = 64 * 1024 * 1024
+
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     import sqlite3
+
+
+def limit_journal(conn: sqlite3.Connection) -> None:
+    """Have this connection cut the log back to the limit when it starts it over.
+
+    The setting is the connection's own: the store keeps none of it.
+    """
+
+    conn.execute(f"PRAGMA journal_size_limit={JOURNAL_LIMIT_BYTES}")
 
 
 # The light hook cannot import the domain schemas. A contract test pins these

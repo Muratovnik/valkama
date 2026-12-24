@@ -138,7 +138,9 @@ the same way in a directory with no Git history of its own. The server
 writes to `logs/serve.log`. `serve` warns before it starts when `web/dist` may be
 older than `web/src`; rebuild before you look at the interface it serves. A store copy holds your real data, so it goes with
 the profile when the server stops or dies. It stays on disk while the server is
-running, however long that is: run `stop` when you are done. A copy of a store
+running, however long that is: run `stop` when you are done. Point a server or a script of
+your own at such a copy too, never at the live store: a reader left open there keeps the
+store's write-ahead log from starting over, and the log grows with every write. A copy of a store
 Valkama 2.9 left is carried to this build's schema before the server starts, by the
 commands of the migration itself run on the copy and your copied project registry:
 `projects upgrade`, `projects map-items` and `migrate work-model`. Each writes its

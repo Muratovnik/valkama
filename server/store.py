@@ -1058,6 +1058,7 @@ def connect(path: str | None = None) -> sqlite3.Connection:
                 )
 
             conn.execute("PRAGMA journal_mode=WAL")
+            store_shape.limit_journal(conn)
             steps.begin("its schema steps")
             with schema_change(
                 conn, committing=lambda: store_steps.SlowSteps("the check of its references")

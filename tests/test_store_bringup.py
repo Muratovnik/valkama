@@ -21,7 +21,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from unittest import mock
 
-from server import store, store_lock, store_steps
+from server import store, store_lock, store_shape, store_steps
 from server.planning import calls, decisions, model, service, words
 from server.planning import store as planning_store
 
@@ -313,6 +313,42 @@ class HolderTests(unittest.TestCase):
         self.record.mkdir()
         with store_lock.migration_lock(self.path):
             self.assertEqual("which process holds it is not known", self.refusal())
+
+
+class JournalLimitTests(Harness):
+    MB = 1024 * 1024
+
+    def size(self) -> int:
+        return os.path.getsize(self.path + "-wal")
+
+    def test_the_journal_a_reader_let_grow_is_cut_back_and_an_ordinary_one_is_not(self) -> None:
+        limit = 8 * self.MB
+        with mock.patch.object(store_shape, "JOURNAL_LIMIT_BYTES", limit):
+            conn = store.connect()
+        self.addCleanup(conn.close)
+        conn.execute("CREATE TABLE ballast (x BLOB)")
+
+        def write(count: int, size: int) -> list[int]:
+            sizes = []
+            for _ in range(count):
+                conn.execute("INSERT INTO ballast VALUES (zeroblob(?))", (size,))
+                conn.commit()
+                sizes.append(self.size())
+            return sizes
+
+        with contextlib.closing(sqlite3.connect(self.path, isolation_level=None)) as reader:
+            reader.execute("BEGIN")
+            reader.execute("SELECT COUNT(*) FROM ballast").fetchone()
+            self.assertGreater(write(12, self.MB)[-1], limit + self.MB)
+        # The first write finishes the checkpoint; the next starts the log over.
+        self.assertEqual(limit, write(3, 10)[-1])
+        # Ordinary writes, some of which start it over again, leave the file as it is.
+        self.assertEqual({limit}, set(write(10, self.MB)))
+
+    def test_an_opened_store_limits_its_journal(self) -> None:
+        with contextlib.closing(store.connect()) as conn:
+            limit = conn.execute("PRAGMA journal_size_limit").fetchone()[0]
+        self.assertEqual(64 * self.MB, limit)
 
 
 class SlowOpenTests(Harness):
