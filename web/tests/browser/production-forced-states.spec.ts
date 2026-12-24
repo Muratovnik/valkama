@@ -6,7 +6,13 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installAlerts, TRIAL_SHOWN } from './alertsFixtures.ts'
 import { installBackend } from './backend.ts'
 import { installDiscussionBackend } from './discussionBackend.ts'
-import { blockedWorkItem, planningSpace, spaceScope, workItem } from './planningFixtures.ts'
+import {
+  blockedWorkItem,
+  globalScope,
+  planningSpace,
+  spaceScope,
+  workItem,
+} from './planningFixtures.ts'
 import { test } from './test.ts'
 
 const SETTINGS = serializePlatformRoute({ module_id: 'settings', scope: spaceScope })
@@ -15,6 +21,7 @@ const ALERTS = serializePlatformRoute({
   scope: spaceScope,
   state: { section: 'alerts' },
 })
+const HOME = serializePlatformRoute({ module_id: 'planning', scope: globalScope })
 const BOARD = serializePlatformRoute({ module_id: 'planning', scope: spaceScope })
 
 /** How far around a control is read, so an edge drawn on its border is inside the picture. */
@@ -175,11 +182,11 @@ for (const colorScheme of ['dark', 'light'] as const) {
       expect(ring.ink).not.toBe(ring.fill)
     }
 
-    // The first entry is the planning module, which is not where Settings is.
+    // The first entry is the home page, which is not where Settings is.
     const entry = page.locator('.nav-item').first()
     await expect(entry).not.toHaveAttribute('aria-current', 'page')
     const elsewhere = await drawn(page, entry)
-    await page.goto(BOARD)
+    await page.goto(HOME)
     await expect(entry).toHaveAttribute('aria-current', 'page')
     const here = await drawn(page, entry)
     expect(await apartOutsideWords(page, elsewhere, here), 'the current page').toBeGreaterThan(

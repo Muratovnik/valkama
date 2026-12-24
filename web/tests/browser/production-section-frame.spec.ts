@@ -36,6 +36,8 @@ const SECTIONS = {
 /** How wide a section grows (DESIGN.md); one that is not named takes the whole panel. */
 const COLUMNS: Partial<Record<keyof typeof SECTIONS, number>> = {
   overview: 1296,
+  // The list, the gap and the question beside it, which stand in the middle together.
+  requests: 320 + 24 + 688,
   analytics: 1296,
   decisions: 1296,
   volumes: 1296,

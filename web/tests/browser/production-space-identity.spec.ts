@@ -4,7 +4,7 @@ import { expect } from '@playwright/test'
 import { present } from '../support/present.ts'
 import { identity } from './planningFixtures.ts'
 import { installSpaceWindowBackend, spaceWindowWorld } from './spaceWindowBackend.ts'
-import { openPortfolio, WORDS } from './spaceWindowPage.ts'
+import { openHome, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
 
 const words = WORDS.en
@@ -14,7 +14,7 @@ test('changing the default does not rename a space back after another window edi
 }) => {
   const state = spaceWindowWorld()
   await installSpaceWindowBackend(page, state)
-  await openPortfolio(page, { width: 1280, height: 800 })
+  await openHome(page, { width: 1280, height: 800 })
   await page.getByRole('button', { name: words.configure('ATL') }).click()
   const dialog = page.getByRole('dialog', { name: words.editTitle('ATL') })
   await dialog.locator('[data-project="atlas-api"] [data-part="default"]').check()
@@ -38,7 +38,7 @@ test('a new empty space using a removed key and name survives the old confirmati
 }) => {
   const state = spaceWindowWorld()
   await installSpaceWindowBackend(page, state)
-  await openPortfolio(page, { width: 390, height: 844 })
+  await openHome(page, { width: 390, height: 844 })
   await page.getByRole('button', { name: words.configure('DRF') }).click()
   const dialog = page.getByRole('dialog', { name: words.editTitle('DRF') })
   await dialog.getByRole('button', { name: words.remove }).click()

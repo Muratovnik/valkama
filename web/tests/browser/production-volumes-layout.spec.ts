@@ -371,8 +371,14 @@ for (const lang of ['en', 'ru'] as const)
         }
         const goalsFit = await tableFit(page, words.goals)
         expect(goalsFit).not.toBeNull()
-        // Even the deeply nested title keeps its reading width beside the labelled measures.
-        expect.soft(goal.title).toBeGreaterThanOrEqual(WORDS_LEAST - 0.5)
+        // Even the deeply nested title keeps its reading width beside the labelled measures, but in
+        // a table whose columns fit at their least alone: there it gives way to its longest word.
+        expect
+          .soft(
+            goalsFit?.fit === 'least' || goal.title >= WORDS_LEAST - 0.5,
+            `the deepest title ${goal.title}px, the table ${goalsFit?.fit}`,
+          )
+          .toBe(true)
         expect.soft(goalsFit?.broken).toEqual([])
         expect.soft(goal.detailOff).toBeLessThanOrEqual(0.5)
         expect.soft(goal.referenceOff).toBeLessThanOrEqual(0.5)
@@ -407,9 +413,9 @@ test('sort headings stay with the visible figures until the last goal leaves', a
   const frame = page.locator('[data-region="table-frame"]').filter({ has: last })
   const panel = page.locator('.volumes-panel')
   const headings = frame.getByRole('columnheader')
-  const sort = headings.nth(4)
+  const sort = headings.nth(3)
   const button = sort.getByRole('button')
-  await expect(headings).toHaveCount(7)
+  await expect(headings).toHaveCount(5)
   await button.press('Enter')
   await expect(sort).toHaveAttribute('aria-sort', 'descending')
 
@@ -422,7 +428,7 @@ test('sort headings stay with the visible figures until the last goal leaves', a
         const positions = await top()
         return positions.map((y) => Math.abs(y - edge) <= 1)
       })
-      .toEqual(Array.from({ length: 7 }, () => true))
+      .toEqual(Array.from({ length: 5 }, () => true))
   await frame.evaluate((box) => box.scrollIntoView({ block: 'start' }))
   await pinned()
   await panel.evaluate((box) => box.scrollBy(0, 160))

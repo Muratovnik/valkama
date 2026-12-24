@@ -179,9 +179,9 @@ test('a folded rail beside a pair opens its spaces in a menu beside it and moves
   const railBefore = await rail.boundingBox()
   expect(railBefore?.width).toBe(64)
 
-  const show = rail.getByRole('button', { name: 'Show spaces', exact: true })
+  const show = rail.getByRole('button', { name: 'Spaces', exact: true })
   await show.press('Enter')
-  const menu = page.getByRole('menu', { name: 'Show spaces' })
+  const menu = page.getByRole('menu', { name: 'Spaces', exact: true })
   await expect(menu).toBeVisible()
   const entries = menu.getByRole('menuitem')
   await expect(entries).toHaveText(['Main', 'New space'])

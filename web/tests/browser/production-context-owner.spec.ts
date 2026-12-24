@@ -7,7 +7,7 @@ import { globalScope, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { openScope, scopeButton, viewButton } from './workspacePage.ts'
 
-test('The Spaces tab, rail and logo open the same overview and Back restores board shortcuts', async ({
+test('The home’s tab, its entry in the panel and the logo open the one page and Back restores board shortcuts', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 })
@@ -23,16 +23,16 @@ test('The Spaces tab, rail and logo open the same overview and Back restores boa
   const address = page.url()
   await page
     .getByRole('tablist', { name: 'Open tabs' })
-    .getByRole('tab', { name: 'Spaces', exact: true })
+    .getByRole('tab', { name: 'Home', exact: true })
     .click()
   await expect(viewButton(page)).toBeHidden()
-  const overview = page.getByRole('main', { name: 'Spaces' })
+  const overview = page.getByRole('main', { name: 'Home' })
   await expect(overview).toBeVisible()
   await expect(overview.locator('[data-part="open-space"]')).toHaveCount(2)
   for (const entry of [
     page
       .getByRole('navigation', { name: 'Sections' })
-      .getByRole('button', { name: 'Spaces', exact: true })
+      .getByRole('button', { name: 'Home', exact: true })
       .and(page.locator('.module-planning')),
     page.getByRole('button', { name: 'Valkama', exact: true }),
   ]) {
@@ -41,7 +41,7 @@ test('The Spaces tab, rail and logo open the same overview and Back restores boa
     await expect(viewButton(page)).toBeVisible()
     await entry.press('Enter')
     await expect(overview).toBeVisible()
-    await expect(page.getByRole('tab', { name: 'Spaces', selected: true })).toHaveCount(1)
+    await expect(page.getByRole('tab', { name: 'Home', selected: true })).toHaveCount(1)
   }
   await page.goBack()
   await expect(page).toHaveURL(address)

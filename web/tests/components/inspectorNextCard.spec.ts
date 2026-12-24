@@ -42,7 +42,7 @@ const SPACE: PlanningReadModel = {
   planning_spaces: [],
   planning_space: null,
   workflow: boardWorkflow,
-  work_items: [FIRST, SECOND],
+  work_items: [FIRST, SECOND].map((item) => ({ ...item, comment_count: 0, queue_order: null })),
   links: [],
   stale_claims: [],
 }

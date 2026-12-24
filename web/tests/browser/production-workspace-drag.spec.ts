@@ -6,7 +6,7 @@ import { installBackend } from './backend.ts'
 import { boardRoute, shot } from './boardPage.ts'
 import { box as bounds } from './editorPage.ts'
 import { frames } from './frames.ts'
-import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
+import { installLiveStreams, rowName, sessionRow } from './liveWorkPage.ts'
 import { identity, spaceRef, workItem } from './planningFixtures.ts'
 import { serveTitles } from './sessionNamesRoute.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
@@ -52,9 +52,8 @@ test('a long tab keeps both the shared beginning and its own words as the strip 
   const sessions = titles.map((title, i) => liveSession(identity(101 + i), { title }))
   await serveTitles(page, titles, (i) => identity(101 + i))
   await streams.live(liveFrame([liveSpace(spaceRef.space_key, [], { sessions })]))
-  await unfoldConversations(page, spaceRef.space_key)
   for (const [i, title] of titles.entries()) {
-    await page.locator(`[data-nav-session="${identity(101 + i)}"]`).press('Enter')
+    await rowName(sessionRow(page, identity(101 + i)), title).press('Enter')
     await expect(
       page.getByRole('tab', { selected: true, name: new RegExp(title, 'u') }),
     ).toBeVisible()

@@ -23,7 +23,7 @@ import { openReport, pageAt, record, serve as serveAnalytics, serveTask } from '
 import { installBackend } from './backend.ts'
 import { openBoard, openList } from './boardPage.ts'
 import { tokenInk } from './contrast.ts'
-import { openRail, openSingleLine } from './cutRailPage.ts'
+import { openRail } from './cutRailPage.ts'
 import { pass, watched, watchHints, wholeText as whole } from './hintFramesPage.ts'
 import { identity } from './planningFixtures.ts'
 import { worked } from './served/overviewPage.ts'
@@ -234,11 +234,11 @@ for (const width of [1440, 1024]) {
       await page.addInitScript(() => localStorage.setItem('valkama-locale', 'en'))
     })
 
-    test('a title the rail cuts reads on over the rail, holds while pointed at and opens its row', async ({
+    test('a name the left panel cuts reads on over it, holds while pointed at and opens its row', async ({
       page,
     }, info) => {
-      const { row, title } = await openSingleLine(page, width)
-      const rows = '.nav-row, .nav-tree-head'
+      const { row, title } = await openRail(page, width)
+      const rows = '[data-nav-conversation], [data-nav-space]'
       const { laid } = await pointAt(page, title, rows)
       expectLaid(laid, width)
       // Past the rail, the far end of the text keeps it up, as anywhere on it does.
@@ -251,7 +251,7 @@ for (const width of [1440, 1024]) {
       await pass(page, 500)
       await expect(whole(page)).toBeVisible()
 
-      const link = row.locator('a.nav-row-link')
+      const link = row.getByRole('link')
       const href = (await link.getAttribute('href')) ?? ''
       expect(href).not.toBe('')
       await check(page, info, {
@@ -272,7 +272,7 @@ for (const width of [1440, 1024]) {
       // Tall enough for the whole list: a scrolled one settles elsewhere as its titles unwrap,
       // and another row comes under the pointer.
       const { edge, title } = await openRail(page, width, 1600)
-      await pointAt(page, title, '.nav-row')
+      await pointAt(page, title, '[data-nav-conversation]')
       // Widened from the keyboard, the pointer resting where it was: the title stands whole.
       await edge.focus()
       await page.keyboard.press('End')

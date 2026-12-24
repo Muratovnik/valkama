@@ -7,7 +7,7 @@
  *
  * One representative of each way a name is laid out: a column's head, a lane's heading, a list
  * row, the card's state, a relation's row, a chain's member, a graph card and a frame's
- * header, a row of the task finder, and a row of the side panel's work.
+ * header, a row of the task finder, and a pinned task among the side panel's conversations.
  *
  * The space renames its «Dev» by the read itself: every answer the app reads names the state
  * as the renamed workflow would, so each surface is served the fixture it is usually served.
@@ -25,7 +25,7 @@ import { graphRoute, serve as serveChain, smallChain, smallGoalChain } from './c
 import { settled } from './documentBeside.ts'
 import { motionsEnded } from './frames.ts'
 import { serveWide } from './laneWideFixture.ts'
-import { installLiveStreams } from './liveWorkPage.ts'
+import { conversationList, conversationsButton, installLiveStreams } from './liveWorkPage.ts'
 import { spaceRef, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -129,7 +129,7 @@ const ROWS = [
   '.flow-node-line',
   '.graph-frame-line',
   '[role="option"]',
-  '.nav-row',
+  '[data-nav-conversation]',
 ].join(', ')
 
 /**
@@ -151,14 +151,11 @@ const cutFaults = (owner: Element) => {
   if (!cut && text.right <= right + 0.5) return []
   const whole = owner.textContent?.trim() ?? ''
   const hint = owner.closest<HTMLElement>('[data-tooltip]')
-  // A phone shows no hints: a side panel's row there says its words whole as its name.
-  const named = owner.closest('.nav-row-touch')?.querySelector('[aria-label]')
-  const said = [hint?.dataset.tooltip, named?.getAttribute('aria-label')]
   return [
     ...(cut && getComputedStyle(owner).textOverflow === 'ellipsis'
       ? []
       : [['is cut without an ellipsis', by].filter(Boolean).join(' by ')]),
-    ...(said.some((words) => words?.includes(whole)) ? [] : ['is cut and no hint says it whole']),
+    ...(hint?.dataset.tooltip?.includes(whole) ? [] : ['is cut and no hint says it whole']),
   ]
 }
 
@@ -218,11 +215,12 @@ const meetFaults = (owner: Element, rows: string) => {
     range.selectNodeContents(node)
     for (const box of drawn(other, range.getClientRects())) meets(box, other)
   }
+  // A row's action out of sight until it is wanted lies over the line's end and covers nothing.
   for (const glyph of row.querySelectorAll('svg, .state-dot'))
     if (
       !glyph.contains(owner) &&
       !owner.contains(glyph) &&
-      getComputedStyle(glyph).visibility !== 'hidden'
+      glyph.checkVisibility({ opacityProperty: true, visibilityProperty: true })
     )
       for (const box of drawn(glyph, [glyph.getBoundingClientRect()])) meets(box, glyph)
   return found
@@ -404,7 +402,7 @@ async function readSurface(page: Page, surface: Surface, naming: Naming, locale:
     await expect(dialog.getByRole('option')).toHaveCount(1)
     return check(dialog, naming, locale, where)
   }
-  // The side panel's work: a closed pinned row says its state as its word.
+  // Among the conversations a pinned task nobody works on says its state as its word.
   await installBackend(page)
   const streams = await installLiveStreams(page)
   await page.goto(boardRoute())
@@ -430,24 +428,23 @@ async function readSurface(page: Page, surface: Surface, naming: Naming, locale:
   )
   // Sent first: a space's stream is sent it as it opens, and the shell's own closes then.
   await expect.poll(() => streams.open()).toHaveLength(1)
-  return check(await railRows(page), naming, locale, where)
+  await showConversations(page)
+  return check(conversationList(page), naming, locale, where)
 }
 
 /**
- * The rows of the side panel's work: beside the page on a desktop, and on a phone in the panel
- * its rail opens over the page, as a person opens it.
+ * The conversations: beside the page on a desktop, and on a phone in the panel the top bar opens
+ * over the page, as a person opens it.
  */
-async function railRows(page: Page) {
-  const beside = page.locator('.nav-work-list')
-  if (await beside.isVisible()) return beside
-  await page.locator('.nav-work-rail').click()
-  const panel = page.locator('.side-panel-body')
-  await expect(panel.locator('.nav-row').first()).toBeVisible()
-  await settled(panel)
+async function showConversations(page: Page) {
+  const list = conversationList(page)
+  if (await list.isVisible()) return
+  await conversationsButton(page).click()
+  await expect(list.locator('[data-nav-conversation]').first()).toBeVisible()
+  await settled(list)
   await expect
-    .poll(() => panel.evaluate((body) => body.getBoundingClientRect().left))
+    .poll(() => list.evaluate((body) => body.getBoundingClientRect().left))
     .toBeGreaterThanOrEqual(0)
-  return panel
 }
 
 const cardRoute = () =>

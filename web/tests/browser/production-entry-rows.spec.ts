@@ -16,11 +16,11 @@ import { root } from './threadFixtures.ts'
 
 const topOf = (target: Locator) => target.evaluate((node) => node.getBoundingClientRect().top)
 
-/** The lines a time is drawn on inside `line`, found by its day, year and clock. */
+/** The lines a time is drawn on inside `line`, found by its day, its clock and the year of another one. */
 const timeLines = (line: Locator) =>
   line.evaluate((node) => {
     const text = node.textContent ?? ''
-    const found = /\d{1,2}\s\S+\s\d{4}(?:\s\S+)?,?\s\d{1,2}:\d{2}/u.exec(text)
+    const found = /\d{1,2}\s[^\s,]+(?:\s\d{4}(?:\s\S+)?)?,?\s\d{1,2}:\d{2}/u.exec(text)
     if (!found) throw new Error(`No time in «${text}»`)
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
     for (let at = walker.nextNode(); at; at = walker.nextNode()) {

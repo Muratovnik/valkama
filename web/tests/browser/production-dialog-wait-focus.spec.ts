@@ -25,7 +25,7 @@ import {
   LONG_SPACE_NAMES,
   longSpaceWorld,
 } from './spaceWindowBackend.ts'
-import { openPortfolio, WORDS } from './spaceWindowPage.ts'
+import { openHome, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
 
 for (const { width, height } of [
@@ -46,7 +46,7 @@ for (const { width, height } of [
           await held
           await route.fallback()
         })
-        await openPortfolio(page, { width, height })
+        await openHome(page, { width, height })
         await page.getByRole('button', { name: words.configure('LNG') }).click()
         const dialog = page.getByRole('dialog', { name: words.editTitle('LNG') })
         await expect(dialog.locator('[data-project]').first()).toBeVisible()

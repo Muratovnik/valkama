@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { shot } from './boardPage.ts'
-import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
+import { installLiveStreams, rowName, sessionRow } from './liveWorkPage.ts'
 import { identity, spaceRef } from './planningFixtures.ts'
 import { serveTitles } from './sessionNamesRoute.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
@@ -19,10 +19,9 @@ async function openTabs(page: Page) {
   const sessions = titles.map((title, i) => liveSession(identity(101 + i), { title }))
   await serveTitles(page, titles, (i) => identity(101 + i))
   await streams.live(liveFrame([liveSpace(spaceRef.space_key, [], { sessions })]))
-  await unfoldConversations(page, spaceRef.space_key)
   const strip = page.locator('[data-workspace-tabs]')
   for (const [i, title] of titles.entries()) {
-    await page.locator(`[data-nav-session="${identity(101 + i)}"]`).press('Enter')
+    await rowName(sessionRow(page, identity(101 + i)), title).press('Enter')
     await expect(strip.getByRole('tab', { selected: true })).toContainText(title)
   }
   const tabs = strip.getByRole('tab')

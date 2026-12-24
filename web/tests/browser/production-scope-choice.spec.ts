@@ -309,11 +309,11 @@ for (const width of [1280, 760, 390]) {
         await page.goto(
           serializePlatformRoute({ module_id: 'planning', scope: globalScope, state: { view } }),
         )
-        const portfolio = visibleWorkspace(page)
-        const heading = portfolio.getByRole('heading', { name: 'Пространства', level: 1 })
+        const home = visibleWorkspace(page)
+        const heading = home.getByRole('heading', { name: 'Главная', level: 1 })
         await expect(heading).toBeAttached()
-        await expect(portfolio.locator('[data-scope-choice]')).toHaveCount(0)
-        await portfolio
+        await expect(home.locator('[data-scope-choice]')).toHaveCount(0)
+        await home
           .getByRole('article')
           .filter({ hasText: 'MAIN' })
           .locator('[data-part="open-space"]')

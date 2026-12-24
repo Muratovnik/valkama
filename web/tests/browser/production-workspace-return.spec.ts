@@ -19,6 +19,7 @@ import {
   choose,
   CONVERSATION,
   destination,
+  FOLDER,
   openConversation,
   openTabs,
   place,
@@ -209,12 +210,12 @@ test('a session’s number reaches no address, page title or request for a page'
   })
   const streams = await serveSections(page)
   await page.goto(firstSpace())
-  // The live queue calls a session nobody named by its number, and its tab does not.
+  // A conversation nobody named goes by its folder on its row, its tab and the page's title.
   const start = SESSION.slice(0, 8)
   await serveSessionNames(page, [])
-  await openConversation(page, streams, `Codex · ${start}`)
-  await expect(openTabs(page).last()).toHaveAccessibleName('Conversation')
-  await expect(page).toHaveTitle(/Conversation · Valkama$/u)
+  await openConversation(page, streams, null)
+  await expect(openTabs(page).last()).toHaveAccessibleName(FOLDER)
+  await expect(page).toHaveTitle(new RegExp(`${FOLDER} · Valkama$`, 'u'))
   await page.reload()
   await expect(page.locator('.transcript-feed')).toBeVisible()
   await page.goBack()

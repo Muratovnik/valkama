@@ -3,7 +3,7 @@
  * draws it after its executor's client glyph, at that glyph's size and on its middle, and a graph
  * node draws it before its word, one box for every state and on the word's middle; the graph's key
  * names each sign a node shows with the node's own glyph at the node's own size. The side panel
- * draws the same signs (`production-live-work-signs.spec.ts`).
+ * draws the same signs (`production-conversation-rows.spec.ts`).
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'

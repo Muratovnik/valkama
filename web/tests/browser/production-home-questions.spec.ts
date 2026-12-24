@@ -1,3 +1,8 @@
+/**
+ * The way from the home page to the questions and back, in the real app: the panel's «Needs my
+ * answer» opens them, a space chosen there keeps its own, what is new stands one tab away, and
+ * the home page and a space's board are left as they stood.
+ */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
@@ -6,7 +11,6 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { requestList } from '../support/inputRequests.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
-import { addressState, expectFilters, resetFilters } from './filterPage.ts'
 import {
   chooseInMenu,
   firstOnShow,
@@ -25,7 +29,6 @@ import {
   planningReadyFor,
   shellSpaceFor,
   spaceRef,
-  workItem,
 } from './planningFixtures.ts'
 import { asked, installQuestions, routeField, send } from './questionBackend.ts'
 import { test } from './test.ts'
@@ -87,7 +90,7 @@ test.describe('space ownership across a shared project', () => {
         directory.spaces = spaces.map(({ space_key, name }) => {
           const [row] = planningReadyFor({ ...spaceRef, space_key }).spaces
           if (!row) throw new Error('Missing space')
-          return { ...row, title: name, numbers: { ...row.numbers, waiting_owner: 1 } }
+          return { ...row, title: name }
         })
         return route.fulfill({
           json: {
@@ -97,7 +100,7 @@ test.describe('space ownership across a shared project', () => {
           },
         })
       })
-      await page.goto(portfolio)
+      await page.goto(home)
       const hub = requestsSection(page)
       await requestsRow(page).tap()
       await expect(hub.locator('.request-row')).toHaveCount(2)
@@ -122,7 +125,7 @@ test.describe('space ownership across a shared project', () => {
   }
 })
 
-const portfolio = serializePlatformRoute({ module_id: 'planning', scope: globalScope })
+const home = serializePlatformRoute({ module_id: 'planning', scope: globalScope })
 async function waitingLast(page: Page) {
   const pending = asked({ fields: [routeField] })
   const [main] = planningReadyFor().spaces
@@ -134,7 +137,6 @@ async function waitingLast(page: Page) {
     work_item_count: 0,
     default_project: null,
     projects: [],
-    numbers: { triage: 0, ready: 0, active: 0, review: 0, blocked: 0, waiting_owner: 0 },
   }))
   const contextSpaces = [
     ...idle.map((space) => ({
@@ -154,14 +156,6 @@ async function waitingLast(page: Page) {
   await page.route('**/api/platform/planning?*', (route) => {
     if (new URL(route.request().url()).searchParams.get('directory_only') !== 'true')
       return route.fallback()
-    const numbers = {
-      triage: 1,
-      ready: 0,
-      active: 2,
-      review: 0,
-      blocked: 0,
-      waiting_owner: Number(pending.request.status === 'pending'),
-    }
     return route.fulfill({
       json: {
         interface_version: 'valkama-planning',
@@ -169,12 +163,12 @@ async function waitingLast(page: Page) {
         state: {
           interface_version: 'valkama-ui-state',
           status: 'ready',
-          payload: { spaces: [...idle, { ...main, numbers }], planning_spaces: [] },
+          payload: { spaces: [...idle, main], planning_spaces: [] },
         },
       },
     })
   })
-  await page.goto(portfolio)
+  await page.goto(home)
   return requests
 }
 
@@ -206,7 +200,7 @@ test('retry saves the opened turn without reopening it or answering a question',
         : { event_id: 32, message: 'Following turn' }
     return route.fulfill({ json: { items: [{ ...turn, ...row }], has_more: false } })
   })
-  await page.goto(portfolio)
+  await page.goto(home)
   await requestsRow(page).click()
   const hub = requestsSection(page)
   await expect(inboxTab(hub, 'news')).toHaveText('New 1')
@@ -233,21 +227,16 @@ for (const size of [
 ]) {
   const { width } = size
 
-  test(`the menu narrows the questions to a space, with what is new one tab away at ${width}`, async ({
+  test(`the menu narrows the questions to a space and the way home and back keeps both at ${width}`, async ({
     page,
   }, info) => {
     await page.setViewportSize(size)
     const requests = await waitingLast(page)
-    const cards = page.locator('.portfolio-space')
-    await expect(cards).toHaveCount(8)
-    const main = cards.first()
-    await expect(main.locator('.space-key')).toHaveText('MAIN')
+    await expect(page.locator('[data-part="open-space"]')).toHaveCount(8)
+    const main = page.locator('[data-space="MAIN"]').getByRole('link')
+    await expect(main).toBeVisible()
     const inbox = requestsRow(page)
     await expect(inbox).toBeInViewport({ ratio: 1 })
-    const details = main.getByRole('button', { name: 'Space contents' })
-    await details.click()
-    await expect(main.getByText('Own cards: 2', { exact: true })).toBeVisible()
-    await details.click()
     await expect(page.locator('[data-part="new-space"]')).toBeVisible()
     await page.screenshot(shot(info, `waiting-${width}.png`))
     await inbox.press('Enter')
@@ -256,7 +245,7 @@ for (const size of [
     // The rail stays beside the tab it opened, and so does the keyboard on it, there and back.
     await expect(inbox).toBeFocused()
     await page.goBack()
-    await expect(details).toBeVisible()
+    await expect(main).toBeVisible()
     await expect(inbox).toBeFocused()
     await inbox.press('Enter')
     const selected = hub.getByRole('tab', { selected: true })
@@ -287,10 +276,9 @@ for (const size of [
     await expect(hub.locator('.request-state')).toContainText('You answered')
     expect(requests.writes).toHaveLength(1)
     const tabs = page.getByRole('tablist', { name: 'Open tabs' })
-    const home = tabs.getByRole('tab', { name: 'Spaces', exact: true })
-    await home.click()
+    const start = tabs.getByRole('tab', { name: 'Home', exact: true })
+    await start.click()
     await expect(hub).toBeHidden()
-    const resume = main.getByRole('button', { name: 'Open space MAIN' })
     await inbox.click()
     await leaveQuestion(hub)
     await expect(selected).toHaveText('Answer 0')
@@ -298,117 +286,20 @@ for (const size of [
     await expect(selected).toHaveText('New 0')
     await expect(hub.getByText('No unopened turn results.')).toBeVisible()
     // The tab is left as it stood: what is new is still on show.
-    await home.click()
+    await start.click()
     await inbox.click()
     await expect(selected).toHaveText('New 0')
     await expect(tabs.getByRole('tab', { name: 'Needs my answer', exact: true })).toHaveCount(1)
-    await home.click()
-    await resume.click()
+    await start.click()
+    await main.click()
     const filter = page.getByRole('combobox', { name: 'Filter work' })
     await filter.fill('MAIN-264')
     await inbox.click()
     await expect(hub).toBeVisible()
     await page.goBack()
     await expect(filter).toHaveValue('MAIN-264')
-    await home.click()
-    await resume.click()
+    await start.click()
+    await main.click()
     await expect(filter).toHaveValue('MAIN-264')
   })
 }
-
-test('«Awaiting answer» on a card opens the questions of that space and a zero takes no row', async ({
-  page,
-}) => {
-  const requests = await waitingLast(page)
-  const main = page.getByRole('article').first()
-  await expect(main.locator('[data-number]')).toHaveCount(4)
-  await expect(page.getByRole('article').nth(1).locator('[data-number]')).toHaveCount(3)
-  const row = main.locator('[data-number="waiting_owner"]')
-  await expect(row).toHaveAccessibleName('Awaiting answer (1) · Open what waits for you in MAIN')
-  await row.press('Enter')
-  const hub = requestsSection(page)
-  await expect(hub.getByText('On the board of Main')).toBeVisible()
-  await expect(hub.getByRole('tab', { selected: true })).toHaveText('Answer 1')
-  const read = requests.reads
-    .map((raw) => new URLSearchParams(raw))
-    .find((query) => query.get('scope_kind') === 'space')
-  expect([read?.get('space_key'), read?.get('other_spaces')]).toEqual(['MAIN', 'true'])
-  // The keyboard's place went out of sight with the page, so its own tab takes it, and the page's
-  // tab gives it back to what opened the section.
-  const tabs = page.getByRole('tablist', { name: 'Open tabs' })
-  await expect(tabs.getByRole('tab', { name: /^Needs my answer/u })).toBeFocused()
-  await tabs.getByRole('tab', { name: 'Spaces', exact: true }).click()
-  await expect(row).toBeFocused()
-})
-
-test('a card unfolds alone and the others keep the height they rest at', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 900 })
-  await waitingLast(page)
-  const cards = page.getByRole('article')
-  await expect(cards).toHaveCount(8)
-  const heights = () =>
-    cards.evaluateAll((all) => all.map((card) => Math.round(card.getBoundingClientRect().height)))
-  /** How many heights each row of cards holds: one where they stand level. */
-  const shapes = () =>
-    cards.evaluateAll((all) => {
-      const boxes = all.map((card) => card.getBoundingClientRect())
-      return [...new Set(boxes.map(({ top }) => top))].map(
-        (row) => new Set(boxes.filter(({ top }) => top === row).map(({ height }) => height)).size,
-      )
-    })
-  const rest = await heights()
-  expect(await shapes()).toEqual([1, 1, 1])
-  const main = cards.first()
-  await main.getByRole('button', { name: 'Space contents' }).click()
-  await expect(main.getByText('Own cards: 2', { exact: true })).toBeVisible()
-  const [opened, ...others] = await heights()
-  expect(opened).toBeGreaterThan(rest[0])
-  expect(others).toEqual(rest.slice(1))
-  // Narrower, the cards rest at another height, and still the open one alone stands taller.
-  await page.setViewportSize({ width: 900, height: 900 })
-  await expect.poll(shapes).toEqual([2, 1, 1, 1])
-  await main.getByRole('button', { name: 'Space contents' }).click()
-  await expect.poll(shapes).toEqual([1, 1, 1, 1])
-})
-
-test('a status opens its board filter and reset brings the other categories back', async ({
-  page,
-}) => {
-  await installBackend(page)
-  await page.route('**/api/platform/planning?*', (route) => {
-    if (new URL(route.request().url()).searchParams.get('directory_only') !== 'true')
-      return route.fallback()
-    const { spaces } = planningReadyFor()
-    return route.fulfill({
-      json: {
-        interface_version: 'valkama-planning',
-        scope: globalScope,
-        state: {
-          interface_version: 'valkama-ui-state',
-          status: 'ready',
-          payload: {
-            spaces: spaces.map((space) => ({
-              ...space,
-              numbers: { ...space.numbers, triage: 0, active: 2 },
-            })),
-            planning_spaces: [],
-          },
-        },
-      },
-    })
-  })
-  await page.goto(portfolio)
-  await page.locator('[data-number="triage"]').press('Enter')
-  await expectFilters(page, 1)
-  expect(addressState(page)).toEqual({ cat: 'triage' })
-  await expect(page.getByText('No tasks match these filters')).toBeVisible()
-  await expect(page.getByText(workItem.title, { exact: true })).toHaveCount(0)
-  await resetFilters(page).click()
-  await expect(page.getByText(workItem.title, { exact: true }).first()).toBeVisible()
-  await page.goBack()
-  await expect(page.locator('[data-number="active"]')).toBeVisible()
-  await page.locator('[data-number="active"]').click()
-  await expectFilters(page, 1)
-  expect(addressState(page)).toEqual({ cat: 'active' })
-  await expect(page.getByText(workItem.title, { exact: true }).first()).toBeVisible()
-})

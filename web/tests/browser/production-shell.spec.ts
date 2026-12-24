@@ -50,12 +50,14 @@ test('cold start honors the saved server-side route preference', async ({ page }
   await expect(page.locator('.route-recovery')).toHaveCount(0)
 })
 
-test('«All spaces» opens a space using the current context wire contract', async ({ page }) => {
+test('the home page opens a space using the current context wire contract', async ({ page }) => {
   const { platformReads } = await installBackend(page)
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
-  const space = page.locator('.portfolio-space').filter({ hasText: planningSpace.name })
-  await expect(space).toBeVisible()
-  await space.getByRole('button', { name: /Open space/i }).click()
+  await page
+    .getByRole('article')
+    .filter({ hasText: planningSpace.name })
+    .locator('[data-part="open-space"]')
+    .click()
   await expect(page).toHaveURL(SPACE_ADDRESS)
   await expectBoardOf(page, spaceRef.space_key)
   await expect(page.locator('.work-item-board')).toBeVisible()
@@ -89,7 +91,7 @@ function openReferenceReader(page: Page): () => string | null {
  * the test keeps every generated test asserting one thing unconditionally.
  */
 const ROUTE_MARKERS: Record<string, string> = {
-  'planning:global': '.portfolio-space',
+  'planning:global': '[data-part="open-space"]',
   'planning:space': '.work-item-board',
 }
 
@@ -107,7 +109,7 @@ for (const moduleId of PLATFORM_MODULE_IDS) {
       })
       await page.goto(href)
       await expect(page.locator('.app-shell')).toBeVisible()
-      await expect(page.locator(':is(.nav-item, .work-action)[aria-current="page"]')).toHaveCount(1)
+      await expect(page.locator('[data-navigation] nav [aria-current]')).toHaveCount(1)
       await expect(page).toHaveURL(new RegExp(`/modules/${moduleId}/${scopeKind}`))
       await expect(page.locator(marker)).toBeVisible()
       expect(errors).toEqual([])
@@ -137,11 +139,12 @@ test('a planning space switches between board, graph, and list', async ({ page }
   await expect(page).toHaveURL(/state=/)
 })
 
-test('«All spaces» lists every space and opens the exact one', async ({ page }) => {
+test('the home page lists every space and opens the exact one', async ({ page }) => {
   await installBackend(page)
   await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
-  await expect(page.locator('.portfolio-space')).toHaveCount(1)
-  await page.getByRole('button', { name: /Open space/i }).click()
+  const spaces = page.locator('[data-part="open-space"]')
+  await expect(spaces).toHaveCount(1)
+  await spaces.click()
   await expect(page).toHaveURL(SPACE_ADDRESS)
   await expect(page.locator('.work-item-board')).toBeVisible()
 })
@@ -360,12 +363,15 @@ test('a missing space is named, and only the existing space chosen instead is re
       scope: { kind: 'space', space_ref: { data_scope_id: dataScopeId, space_key: 'GONE' } },
     }),
   )
-  await expect(page.locator('.planning-missing-space')).toContainText('GONE')
+  await expect(page.getByRole('main', { name: 'Home' })).toContainText('GONE')
   await page.clock.runFor(1000)
   expect(prefsWrites).toEqual([])
 
-  const space = page.locator('.portfolio-space').filter({ hasText: planningSpace.name })
-  await space.getByRole('button', { name: /Open space/i }).click()
+  await page
+    .getByRole('article')
+    .filter({ hasText: planningSpace.name })
+    .locator('[data-part="open-space"]')
+    .click()
   await expect(page).toHaveURL(SPACE_ADDRESS)
   await page.clock.runFor(1000)
   await expect

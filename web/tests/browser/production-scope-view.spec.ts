@@ -157,9 +157,9 @@ test('a filter and a chain stay with their space, and Back finds them there', as
   expect(addressState(page)).toEqual({ view: 'list' })
   await expect(page.getByRole('combobox', { name: 'Filter work' })).toHaveValue('')
 
-  // Back passes the page of spaces the way there went through.
+  // Back passes the home page the way there went through.
   await page.goBack()
-  await expect(visibleWorkspace(page).locator('.portfolio-space')).toHaveCount(2)
+  await expect(visibleWorkspace(page).locator('[data-part="open-space"]')).toHaveCount(2)
   await page.goBack()
   await expect(page).toHaveURL(left)
   await expectBoardOf(page, spaceRef.space_key)

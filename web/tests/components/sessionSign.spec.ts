@@ -107,7 +107,7 @@ describe('a session’s sign', () => {
    * The component suite draws no style, so the motion and palette rules are read from the
    * component's own block: the turning sign stops where the reader asked for less motion,
    * and a forced palette gives every sign its host's ink. A browser spec watches both run
-   * (`production-live-work-layout.spec.ts`).
+   * (`production-conversation-rows.spec.ts`).
    */
   const style = (() => {
     const source = fs.readFileSync(

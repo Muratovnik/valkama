@@ -3,8 +3,8 @@
  *
  * The oracle is the window's contract in DESIGN.md («The space window») and in the connection
  * contract («The owner's space window»): «New space» and each main-store card's «Configure
- * space» open it; a new space takes the server's key for its name, or says why a name gives
- * none; excluding the default needs a confirmed replacement, and another space's
+ * space» open it, and creating one is `production-space-create.spec.ts`'s; excluding the default
+ * needs a confirmed replacement, and another space's
  * default that keeps others is offered but not choosable; a key stands as text once the space
  * has issued a number; only an empty space offers Remove, after a question; one save sends
  * the intended change; a refusal keeps what was typed and says why in the reader's language, and
@@ -19,7 +19,6 @@ import { expect } from '@playwright/test'
 
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { holdBack } from './heldWrite.ts'
 import { identity } from './planningFixtures.ts'
 import {
   installSpaceWindowBackend,
@@ -27,16 +26,16 @@ import {
   spaceWindowWorld as world,
 } from './spaceWindowBackend.ts'
 import { describedText, measureDialog } from './spaceWindowMeasures.ts'
-import { openPortfolio, SIZES, WORDS } from './spaceWindowPage.ts'
+import { openHome, SIZES, WORDS } from './spaceWindowPage.ts'
 import { test } from './test.ts'
-import { expectBoardOf, openScope, scopeButton } from './workspacePage.ts'
+import { openScope, scopeButton } from './workspacePage.ts'
 
 test('the rail edits its own space without switching boards and creates separately', async ({
   page,
 }) => {
   const state = world()
   await installSpaceWindowBackend(page, state)
-  await openPortfolio(page, { width: 1440, height: 900 })
+  await openHome(page, { width: 1440, height: 900 })
   await page.locator('[data-nav-space="ATL"]').getByRole('link').click()
   const selected = page.locator('[data-nav-space="ATL"]').getByRole('link')
   await expect(selected).toHaveAttribute('aria-current', 'location')
@@ -55,7 +54,10 @@ test('the rail edits its own space without switching boards and creates separate
   await page.keyboard.press('Escape')
   await expect(menu).toBeFocused()
   await expect(selected).toHaveAttribute('aria-current', 'location')
-  await page.locator('.spaces-heading').getByRole('button', { name: WORDS.en.newSpace }).click()
+  await page
+    .locator('[data-nav-spaces]')
+    .getByRole('button', { name: WORDS.en.newSpace, exact: true })
+    .click()
   const create = page.getByRole('dialog', { name: WORDS.en.newSpace })
   await expect(create.getByLabel(WORDS.en.name, { exact: true })).toHaveValue('')
   expect(state.saves).toEqual([])
@@ -63,7 +65,6 @@ test('the rail edits its own space without switching boards and creates separate
 
 for (const size of SIZES) {
   const words = WORDS[size.lang]
-  const failedHint = size.lang === 'ru' ? /сервер не ответил/u : /the server did not answer/u
   const tag = `${size.lang} ${size.width}`
   const defaultHint =
     size.lang === 'ru'
@@ -77,108 +78,14 @@ for (const size of SIZES) {
   test.describe(`the space window, ${size.lang} at ${size.width}px`, () => {
     test.use({ locale: size.lang === 'ru' ? 'ru-RU' : 'en-US' })
 
-    test('a new name cannot be saved with the previous automatic key', async ({ page }) => {
-      const state = world()
-      await installSpaceWindowBackend(page, state)
-      await openPortfolio(page, size)
-      await page.locator('[data-part="new-space"]').click()
-      const dialog = page.getByRole('dialog', { name: words.newSpace })
-      const name = dialog.getByLabel(words.name, { exact: true })
-      const key = dialog.getByLabel(words.key, { exact: true })
-      const create = dialog.getByRole('button', { name: words.create })
-      await name.fill('Aurora')
-      await expect(key).toHaveValue('AUR')
-      await expect(create).toBeEnabled()
-      const requested = holdBack()
-      const { held, release } = holdBack()
-      await page.route(
-        '**/api/planning/space/key?*',
-        async (route) => {
-          requested.release()
-          await held
-          await route.fulfill({ status: 503, json: {} })
-        },
-        { times: 1 },
-      )
-      await name.fill('Reef')
-      await requested.held
-      await expect(key).toHaveValue('')
-      await expect(create).toBeDisabled()
-      release()
-      await expect(key).toHaveAccessibleDescription(failedHint)
-      await expect(create).toBeDisabled()
-
-      await name.fill('Orion')
-      await expect(key).toHaveValue('ORI')
-      await expect(create).toBeEnabled()
-
-      await page.route('**/api/planning/space/key?*', (route) => route.abort())
-      const failed = page.waitForEvent('requestfailed', (request) =>
-        request.url().includes('/api/planning/space/key?'),
-      )
-      await name.fill('Бета')
-      await failed
-      await expect(key).toHaveValue('')
-      await expect(create).toBeDisabled()
-      await name.press('Enter')
-      expect(state.saves).toEqual([])
-      await key.fill('BTA')
-      await name.fill('Beta')
-      await expect(key).toHaveValue('BTA')
-      await expect(create).toBeEnabled()
-    })
-
-    test('creates a space: a Cyrillic name gives no key, a typed one does, a project joins as the default', async ({
-      page,
-    }, info) => {
-      const state = world()
-      await installSpaceWindowBackend(page, state)
-      await openPortfolio(page, size)
-      await expect(page.locator('[data-part="unplaced"]')).toContainText('lighthouse')
-      await page.locator('[data-part="new-space"]').click()
-      const dialog = page.getByRole('dialog', { name: words.newSpace })
-      await expect(dialog.getByLabel(words.name, { exact: true })).toBeFocused()
-      await dialog.getByLabel(words.name, { exact: true }).fill('Атлас')
-      await expect(dialog.getByLabel(words.key, { exact: true })).toHaveAccessibleDescription(
-        words.keyInvalid,
-      )
-      // The key's form is said once, by the reason: a hint that says it again is a second
-      // sentence about one rule.
-      const keyWords = await describedText(dialog.getByLabel(words.key, { exact: true }))
-      expect(keyWords.match(words.keyRule), keyWords).toHaveLength(1)
-      await expect(dialog.getByRole('button', { name: words.create })).toBeDisabled()
-      await dialog.getByLabel(words.key, { exact: true }).fill('ats')
-      await expect(dialog.getByLabel(words.key, { exact: true })).toHaveValue('ATS')
-      await dialog.getByRole('button', { name: words.add, exact: true }).click()
-      await dialog.getByRole('combobox', { name: words.add }).click()
-      await page.getByRole('option', { name: /lighthouse/u }).click()
-      await expect(
-        dialog.locator('[data-project="lighthouse"] [data-part="default"]'),
-      ).toBeChecked()
-      await measureDialog(page, info, `create ${tag}`, size.width)
-      await dialog.getByRole('button', { name: words.create }).click()
-      await expect(dialog).toBeHidden()
-      expect(state.saves).toEqual([
-        {
-          name: 'Атлас',
-          key: 'ATS',
-          expected_registry: { lighthouse: { space: null, default: false } },
-          projects: [{ project_id: 'lighthouse', default: true }],
-          new_projects: [],
-          author: 'user',
-        },
-      ])
-      await expectBoardOf(page, 'ATS')
-    })
-
-    test('the portfolio and a report create a space and the report configures its own space', async ({
+    test('the home and a report create a space and the report configures its own space', async ({
       page,
     }) => {
       const state = world()
       await installSpaceWindowBackend(page, state)
-      await openPortfolio(page, size)
+      await openHome(page, size)
       const create = page
-        .getByRole('main', { name: /Spaces|Пространства/u })
+        .getByRole('main')
         .getByRole('button', { name: words.newSpace, exact: true })
       await expect(create).toHaveCount(1)
       await expect(create).toBeInViewport()
@@ -276,7 +183,7 @@ for (const size of SIZES) {
         page.locator('[data-nav-space="ATL"]').getByRole('button', { name: /ATL/ }),
       ).toHaveCount(0)
       await expect(
-        page.locator('.spaces-heading').getByRole('button', { name: words.newSpace }),
+        page.locator('[data-nav-spaces]').getByRole('button', { name: words.newSpace }),
       ).toHaveCount(0)
       await expect(choices.getByRole('button', { name: words.configureEntry })).toHaveCount(0)
       await expect(choices.getByRole('button', { name: addProject })).toHaveCount(0)
@@ -287,7 +194,7 @@ for (const size of SIZES) {
     }, info) => {
       const state = world()
       await installSpaceWindowBackend(page, state)
-      await openPortfolio(page, size)
+      await openHome(page, size)
       await page.getByRole('button', { name: words.configure('ATL') }).click()
       const dialog = page.getByRole('dialog', { name: words.editTitle('ATL') })
       await expect(dialog.locator('[data-project]')).toHaveCount(2)
@@ -368,7 +275,7 @@ for (const size of SIZES) {
     }, info) => {
       const state = world()
       await installSpaceWindowBackend(page, state)
-      await openPortfolio(page, size)
+      await openHome(page, size)
       await page.getByRole('button', { name: words.configure('DRF') }).click()
       let dialog = page.getByRole('dialog', { name: words.editTitle('DRF') })
       const key = dialog.getByLabel(words.key, { exact: true })
@@ -413,15 +320,15 @@ for (const size of SIZES) {
       state.projects = state.projects.filter((project) => project.space !== 'ATL')
       state.registryRefuses = 'busy'
       await installSpaceWindowBackend(page, state)
-      await openPortfolio(page, size)
+      await openHome(page, size)
       await page.locator('[data-part="new-space"]').click()
       const dialog = page.getByRole('dialog', { name: words.newSpace })
       await dialog.getByLabel(words.name, { exact: true }).fill('Atlas')
       await expect(dialog.getByLabel(words.key, { exact: true })).toHaveValue('ATL')
-      await dialog.getByRole('button', { name: words.add, exact: true }).click()
+      await dialog.getByRole('button', { name: words.next, exact: true }).click()
       await dialog.getByRole('combobox', { name: words.add }).click()
       await page.getByRole('option', { name: /lighthouse/u }).click()
-      await dialog.getByRole('button', { name: words.create }).click()
+      await dialog.getByRole('button', { name: words.create, exact: true }).click()
       const edit = page.getByRole('dialog', { name: words.editTitle('ATL') })
       await expect(edit.locator('[data-part="notice"]')).toHaveText(words.busy)
       await expect(edit.locator('[data-project="lighthouse"]')).toHaveCount(1)

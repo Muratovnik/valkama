@@ -1,7 +1,8 @@
 /**
- * The shell's chrome on its first frames, while the module list, the projects and the list of
- * work going on now are still on their way: every value it shows is the final one, or its
- * place stands empty, and nothing on the rail moves when the rows come.
+ * The shell's chrome on its first frames, while the module list, the projects and the
+ * conversations are still on their way: every value it shows is the final one, or its place
+ * stands empty, and neither a destination nor the heading of the spaces under them moves when
+ * the rest comes.
  *
  * At launch the context bar said the module's id, `planning`, until the module list had been
  * read, and «Global» over a project's address until the projects had; the rail drew
@@ -55,7 +56,7 @@ function sampleChrome() {
   const sample = () => {
     const rail: Record<string, [number, number]> = {}
     for (const node of document.querySelectorAll(
-      '.app-nav-frame :is(.work-action, .nav-item, .nav-group-heading)',
+      '[data-navigation] nav :is(.work-action, .nav-item, [data-nav-spaces] [aria-controls][aria-keyshortcuts])',
     )) {
       if (!drawn(node)) continue
       const box = node.getBoundingClientRect()
@@ -143,7 +144,7 @@ async function launch(
   await expect.poll(() => streams.open()).not.toHaveLength(0)
   await pause(holds.frame)
   await streams.live(busyFrame())
-  await expect(page.locator('.nav-work-list .nav-row').first()).toBeVisible()
+  await expect(page.locator('[data-nav-conversation]').first()).toBeVisible()
   if (scope === null) {
     await expect(page.locator('[data-section-name]')).toHaveText(/\S/u)
     await expect(page.locator('[data-scope-choice]')).toHaveCount(0)
@@ -268,12 +269,12 @@ test('the stream the shell starts with closes once the space’s stream has deli
   await page.goto(BOARD)
   await expect.poll(() => streams.open()).toEqual(['/api/events?view=live&turns=1'])
   await streams.live(busyFrame())
-  await expect(page.locator('.nav-work-list .nav-row').first()).toBeVisible()
+  await expect(page.locator('[data-nav-conversation]').first()).toBeVisible()
   // The space's stream opens after the read; until it delivers, the start's stream stays.
   await expect.poll(() => streams.open()).toHaveLength(2)
   await streams.live(busyFrame())
   await expect.poll(() => streams.open()).toEqual([expect.stringContaining('view=planning')])
-  await expect(page.locator('.nav-work-list .nav-row').first()).toBeVisible()
+  await expect(page.locator('[data-nav-conversation]').first()).toBeVisible()
   expect(await streams.made()).toEqual([
     '/api/events?view=live&turns=1',
     expect.stringContaining('view=planning'),

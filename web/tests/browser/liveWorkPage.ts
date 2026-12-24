@@ -1,7 +1,7 @@
 /**
- * The live-work list in the browser: an `EventSource` that counts what a tab opens and
- * delivers `event: live` frames as the server does, the pin's route, and the rail's rows as
- * the specs read them.
+ * The conversations of the left panel in the browser: an `EventSource` that counts what a tab
+ * opens and delivers `event: live` frames as the server does, the pin's route, and the panel's
+ * rows as the specs read them.
  *
  * The server sends a stream the current frame when it opens and every later one to each
  * stream that is open. Here the current frame is the last one a spec delivered or the pin
@@ -10,43 +10,11 @@
  * streams at its start, and the shell closes its own once the space's stream has delivered:
  * a frame sent at open is what ends that, as it does against the server.
  *
- * Installed after the backend, whose quiet stream it replaces.
+ * Installed after the backend, whose stream of an empty frame it replaces.
  */
-import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import type { LiveFrame } from '@/shared/api/liveFrameModel.ts'
-
-/**
- * A space's head stands as tall as a row, and so do its fold and the quiet rows' fold: no
- * button's own floor.
- */
-export async function headsHold(page: Page, within: string, rowHeight: number) {
-  const heads = await page
-    .locator(within)
-    .evaluate((root) =>
-      [...root.querySelectorAll('.nav-tree-head, .nav-tree-fold, .nav-fold-toggle')].map(
-        (node) => node.getBoundingClientRect().height,
-      ),
-    )
-  expect(heads.length).toBeGreaterThan(0)
-  for (const height of heads) expect(Math.abs(height - rowHeight)).toBeLessThanOrEqual(0.5)
-}
-
-/** The title has the row's whole width, and the agent count stands on the line under it. */
-export async function titleOwnsTheLine(row: Locator) {
-  const parts = ['.nav-row-link', '.nav-row-title', '.nav-row-detail', '.nav-row-meta']
-  const [link, title, detail, count] = await Promise.all(
-    parts.map((part) => row.locator(part).boundingBox()),
-  )
-  if (!link || !title || !count || !detail)
-    throw new Error('an active row needs a title, count and status')
-  expect(title.x + title.width).toBeCloseTo(link.x + link.width, 0)
-  expect(detail.y).toBeGreaterThanOrEqual(title.y + title.height - 1)
-  expect(detail.x).toBeCloseTo(title.x, 0)
-  expect(count.y).toBeGreaterThanOrEqual(detail.y - 1)
-  expect(count.x + count.width).toBeLessThanOrEqual(detail.x + detail.width + 0.5)
-}
 
 export interface LiveStreams {
   /** Mark the last frame stale without removing its destinations. */
@@ -174,27 +142,36 @@ export async function servePins(page: Page, answer: (body: unknown) => LiveFrame
   return sent
 }
 
-/** Open every fold of a list, so that every row of the frame stands in it. */
-export async function openFolds(page: Page, within: string) {
-  for (const fold of await page.locator(`${within} .nav-fold-toggle`).all()) await fold.click()
-  await page.mouse.move(0, 0)
-}
+/** The bar over the page on a phone, whose button opens the conversations in a panel. */
+export const conversationsButton = (page: Page) =>
+  page.locator('[data-navigation]').getByRole('button', { name: /^(?:Conversations|Беседы),/u })
 
-/** Open the conversations of a space in the rail, which stand folded to their number. */
-export async function unfoldConversations(page: Page, space: string) {
-  const fold = page
-    .locator(`[data-nav-space="${space}"]`)
-    .getByRole('button', { name: /^(?:Conversations in|Беседы в)/u })
-  await expect(fold).toHaveAttribute('aria-expanded', 'false')
-  await fold.click()
-  await expect(fold).toHaveAttribute('aria-expanded', 'true')
-}
+/** The conversations as the panel of the left lists them, or as they stand over the page. */
+export const conversationList = (page: Page) => page.locator('[data-nav-conversations]')
+export const conversationSheet = (page: Page) =>
+  page.getByRole('dialog', { name: /^(?:Conversations|Беседы)$/u })
 
-/** The rail's row of an item, by its reference, in the list or in the phone's panel. */
-export const liveRow = (page: Page, reference: string, within = '.nav-work-list') =>
-  page.locator(`${within} .nav-row`, {
-    has: page.locator(`.nav-row-link[aria-label^="${reference} "]`),
-  })
+/** A conversation's row, by its session. */
+export const sessionRow = (page: Page, session: string) =>
+  page.locator(`[data-nav-conversation="session:${session}"]`)
+
+/** The row of a task no session is behind, by its reference. */
+export const taskRow = (page: Page, reference: string) =>
+  page.locator(`[data-nav-conversation="item:${reference}"]`)
+
+/** What opens a row: a conversation by a press, a task on its own by a link to its card. */
+export const rowName = (row: Locator, title: string) =>
+  row
+    .getByRole('button', { name: title, exact: true })
+    .or(row.getByRole('link', { name: title, exact: true }))
+
+/** Everything else a row offers stands in its one menu. */
+export async function openRowMenu(row: Locator) {
+  await row
+    .getByRole('button', { name: /^(?:What to do with the conversation|Действия с беседой)$/u })
+    .click()
+  return row.page().getByRole('menu')
+}
 
 /**
  * Nothing in the list draws a ring or an edge while the keyboard has not reached it. The
@@ -232,19 +209,26 @@ export function nothingRinged(page: Page, within: string) {
   })
 }
 
-export function extraScrollers(page: Page) {
-  return page.locator('.app-nav-shell').evaluate((shell) =>
-    [shell, ...shell.querySelectorAll<HTMLElement>('*')]
-      .filter((node) => !node.matches('[data-nav-activity], [data-nav-spaces]'))
-      .filter(
-        (node) =>
-          node.scrollHeight > node.clientHeight + 1 || node.scrollWidth > node.clientWidth + 1,
-      )
-      .filter(
-        (node) =>
-          ['auto', 'scroll'].includes(getComputedStyle(node).overflowY) ||
-          ['auto', 'scroll'].includes(getComputedStyle(node).overflowX),
-      )
-      .map((node) => node.className.toString()),
+/**
+ * Everything in the left panel that scrolls, and whether it holds both sections: the panel scrolls
+ * as a whole, so the one scroller there is holds them.
+ */
+export const panelScrollers = (page: Page) =>
+  page.locator('[data-navigation]').evaluate((shell) =>
+    [shell, ...shell.querySelectorAll('*')]
+      .filter((node) => {
+        const { overflowX, overflowY } = getComputedStyle(node)
+        const along = node.scrollHeight > node.clientHeight + 1
+        const across = node.scrollWidth > node.clientWidth + 1
+        return (
+          (along && ['auto', 'scroll'].includes(overflowY)) ||
+          (across && ['auto', 'scroll'].includes(overflowX))
+        )
+      })
+      .map((node) => ({
+        across: node.scrollWidth - node.clientWidth,
+        holdsBoth: Boolean(
+          node.querySelector('[data-nav-spaces]') && node.querySelector('[data-nav-conversations]'),
+        ),
+      })),
   )
-}

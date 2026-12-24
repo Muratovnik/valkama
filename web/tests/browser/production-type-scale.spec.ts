@@ -77,7 +77,11 @@ const texts = (page: Page) =>
 /** The innermost rows of the lists and tables on the page, by what they are and how tall. */
 const rows = (page: Page) =>
   page.evaluate(() =>
-    [...document.querySelectorAll('li:not(:has(li)), tr, [role="option"], [role="menuitem"]')]
+    [
+      ...document.querySelectorAll(
+        'li:not(:has(li)), tr, [role="option"], [role="menuitem"], [data-nav-conversation], [data-nav-space]',
+      ),
+    ]
       .filter((row) => row.checkVisibility() && row.getBoundingClientRect().height > 1)
       .map((row) => ({
         height: row.getBoundingClientRect().height,
@@ -215,7 +219,7 @@ for (const viewport of [
     })
   })
 
-test('the queue and the spaces of the rail', async ({ page }, info) => {
+test('the conversations and the spaces of the left panel', async ({ page }, info) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page)
   const streams = await installLiveStreams(page)
@@ -237,6 +241,7 @@ test('the queue and the spaces of the rail', async ({ page }, info) => {
       ),
     ]),
   )
-  await expect(page.locator('.nav-work-list .nav-row')).toHaveCount(3)
-  await expectScale(page, info, 'the rail', 3)
+  await expect(page.locator('[data-nav-conversation]')).toHaveCount(3)
+  await expect(page.locator('[data-nav-space]')).toHaveCount(1)
+  await expectScale(page, info, 'the left panel', 4)
 })

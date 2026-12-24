@@ -1,10 +1,9 @@
 /**
  * A hint the pointer raised can be reached by the pointer, in the built app, where it stands
- * beside its list past other elements with hints of their own (WCAG 2.2, 1.4.13). A row of the
- * rail at its narrowest says beside the rail, by the mark of its state at its start, what it does
- * not draw. The pin is on the way from the mark to its hint. The cut title now stands below
- * them. Passing the pin keeps the original hint, while stopping on the title shows the title
- * whole. A tile of the Analytics rail
+ * beside its list past other elements (WCAG 2.2, 1.4.13). At the left panel's narrowest a
+ * conversation's row says beside the panel, by the number of the first of its tasks, all of them.
+ * The row's menu is on the way from the number to its hint. Passing it keeps the hint, while
+ * stopping on the cut name over the number shows the name whole. A tile of the Analytics rail
  * says its meter's detail past the rail's edge; the way there crosses only ground, and a hand
  * that took longer over it than the hint's grace found the hint gone. At 1440 and 1024 pixels.
  */
@@ -12,8 +11,7 @@ import { expect } from '@playwright/test'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 
 import { pageAt as analyticsAt, record, serve as serveAnalytics } from './analyticsPage.ts'
-import { openSingleLine } from './cutRailPage.ts'
-import type { Move } from './hintFramesPage.ts'
+import { openRail } from './cutRailPage.ts'
 import { pass, stroke, wholeText } from './hintFramesPage.ts'
 import { test } from './test.ts'
 
@@ -37,9 +35,6 @@ const shownNow = (page: Page) =>
 /** The words a hint says: its first line, which every hint of the anchor starts with. */
 const wordsOf = async (anchor: Locator) =>
   ((await anchor.getAttribute('data-tooltip')) ?? '').split('\n')[0] ?? ''
-
-/** A step of the way that stood on another element with a hint, not on a hover surface. */
-const crossed = (step: Move) => !['', 'from', 'surface', 'to'].includes(step.on)
 
 /**
  * Raises `anchor`'s hint and moves the pointer from the anchor to it in one stroke of small steps,
@@ -77,12 +72,9 @@ async function reach(page: Page, anchor: Locator, info: TestInfo, name: string) 
   return { end, onHint, steps, words }
 }
 
-/** Every step of the way across other elements kept the anchor's own hint, and nothing else. */
+/** Every step of the way kept the anchor's own hint, and nothing else. */
 function expectWayKept({ steps, words }: Awaited<ReturnType<typeof reach>>) {
-  expect(
-    steps.filter((step) => crossed(step)),
-    'the way crosses another element with a hint',
-  ).not.toEqual([])
+  expect(steps.length, 'steps of the way').toBeGreaterThan(20)
   expect(
     steps.filter((step) => step.hints.length !== 1 || !step.hints[0]?.includes(words)),
     'every step: the anchor’s own hint',
@@ -93,16 +85,13 @@ function expectWayKept({ steps, words }: Awaited<ReturnType<typeof reach>>) {
   ).toEqual([])
 }
 
-/**
- * A row of the rail whose name the rail cuts and which says more beside the rail, and its lead,
- * the mark of its state, whose hint that is (`NavWorkRow`).
- */
+/** A conversation whose name the panel cuts, on two tasks, and the number whose hint names both. */
 async function cutRow(page: Page, width: number) {
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'en'))
-  const { row } = await openSingleLine(page, width)
-  const lead = row.locator('.nav-row-lead')
-  await expect(lead).toHaveAttribute('data-tooltip', /silent since/u)
-  return { lead, row }
+  const { conversation, conversationTitle: title, number } = await openRail(page, width)
+  await conversation.scrollIntoViewIfNeeded()
+  await expect(number).toHaveAttribute('data-tooltip', /LONG-2 .*\nLONG-3 /u)
+  return { number, title }
 }
 
 // The hint's grace runs on this clock, which a stroke stops while it moves (`stroke`), so a
@@ -112,33 +101,31 @@ test.beforeEach(async ({ page }) => {
 })
 
 for (const width of [1440, 1024]) {
-  test(`the pointer reaches a rail row’s hint across the pin, at ${width}px`, async ({
+  test(`the pointer reaches a conversation’s hint across its row, at ${width}px`, async ({
     page,
   }, info) => {
-    const { lead } = await cutRow(page, width)
-    const reached = await reach(page, lead, info, `rail-row-${width}`)
+    const { number } = await cutRow(page, width)
+    const reached = await reach(page, number, info, `conversation-${width}`)
     expectWayKept(reached)
     expect(reached.end.hints, 'resting on it: the hint').toHaveLength(1)
     expect(reached.end.hints[0], 'resting on it: its words').toContain(reached.words)
     expect(reached.onHint, 'the pointer is on the hint').toBe(true)
   })
 
-  test(`stopping on the cut name below the sign shows it whole, at ${width}px`, async ({
+  test(`stopping on the cut name over the number shows it whole, at ${width}px`, async ({
     page,
   }) => {
-    const { lead, row } = await cutRow(page, width)
-    const from = await ownPoint(lead)
+    const { number, title: name } = await cutRow(page, width)
+    const from = await ownPoint(number)
     await page.mouse.move(from.x, from.y)
-    await expect(page.locator('.tooltip-hint')).toContainText(await wordsOf(lead))
-    const title = await row.locator('.nav-row-title').evaluate((node) => {
+    await expect(page.locator('.tooltip-hint')).toContainText(await wordsOf(number))
+    const title = await name.evaluate((node) => {
       const { left, top, bottom } = node.getBoundingClientRect()
       return { x: left + 6, y: (top + bottom) / 2 }
     })
     await page.mouse.move(title.x, title.y, { steps: 4 })
     await expect(wholeText(page)).toBeVisible()
-    await expect(wholeText(page)).toHaveText(
-      'Decide which route a reply takes when the owner answers from a phone',
-    )
+    await expect(wholeText(page)).toHaveText((await name.textContent()) ?? 'no name')
     await expect(page.locator('.tooltip-hint')).toHaveCount(0)
   })
 

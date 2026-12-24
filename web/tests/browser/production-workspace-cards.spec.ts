@@ -114,6 +114,6 @@ test('the board closes from its own end while another tab stands before it', asy
   // The press goes to what a person sees at the tab's end, not to where the button claims to be.
   await page.mouse.click(tab.x + tab.width - 18, tab.y + tab.height / 2)
   await expect(openTabs(page)).toHaveCount(2)
-  await expect(openTabs(page).first()).toHaveAccessibleName('Spaces')
+  await expect(openTabs(page).first()).toHaveAccessibleName('Home')
   await expect(openTabs(page).last()).toContainText('MAIN-900')
 })

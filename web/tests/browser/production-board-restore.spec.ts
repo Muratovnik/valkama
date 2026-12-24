@@ -48,7 +48,7 @@ for (const [width, height] of [
   })
 }
 
-test('the ordinary space action resumes a board, but a named view, reload and a status open exactly their selection', async ({
+test('the ordinary space action resumes a board, but a named view, a reload and an address of a status open exactly their selection', async ({
   page,
 }) => {
   await leaveBoard(page)
@@ -78,8 +78,7 @@ test('the ordinary space action resumes a board, but a named view, reload and a 
   await page.reload()
   await expect(field(page)).toHaveValue('')
   expect(routeState(page)).toEqual(named)
-  await page.goto('/modules/planning/global')
-  await space.locator('[data-number="triage"]').click()
+  await page.goto(firstSpace({ cat: 'triage' }))
   await expect(field(page)).toHaveValue('')
   expect(routeState(page)).toEqual({ cat: 'triage' })
 })
