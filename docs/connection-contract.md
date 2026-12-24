@@ -746,6 +746,7 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `steps_asked` | `reference`, `kind`, `title`, `removed` (texts), `rewritten` (`[{from, to}]`), `reason` |
 | `group_asked` | `count`, `title` |
 | `watch_fired` | `reference`, `condition` (the watch's `condition_message`): a watch set to ask the owner fired |
+| `script_asked` | `reference`, `every` (minutes), `timeout` (seconds), `until`, `shown` (the block with the script's whole text), `files` (how many it fixes), `contents` (their blocks, `null` when they do not fit), `before` (`refused`, `revoked` or `null`): a watch waits on a [script](#scripts-of-watches) |
 
 | Key of an option's action | Values |
 | --- | --- |
@@ -776,6 +777,7 @@ key is the condition's own name, `on`:
 | `silence` | `reference` or `question`, the other `null` (both `null` once the item was deleted), `days` |
 | `moment` | `at` (the stored time), `quota` (`true` for a quota window's reset) |
 | `signal` | `signal` (the signal's name) |
+| `script` | `command` (its arguments in a line, shortened), `every` (minutes) |
 
 How a watch ended is composed when it ends and stored with it (`outcome_key` and
 `outcome_values` of `work_item_watches`, schema 33), `null` on a watch that ended before:
@@ -787,6 +789,9 @@ How a watch ended is composed when it ends and stored with it (`outcome_key` and
 | `silent` | `question` (`null` for an item), `days`, `did`: fired, the item or the question stood that long with nothing new |
 | `moment` | `at`, `quota`, `did`: fired, the moment came or the quota window reset |
 | `signal` | `signal`, `did`: fired, the signal came |
+| `script` | `did`: fired, the script exited 0 |
+| `script_broken` | `failure` (`exit`, `timeout` or `start`), `code` (or `null`), `errors` (in a row): expired, the script erred |
+| `script_refused`, `script_revoked` | none: expired, the owner refused the script or took the approval back |
 | `ran_out` | none: expired, its time ran out before the condition came |
 | `deleted` | none: expired, the item it waited on was deleted |
 | `closed` | `reference`, `closed` (the state's key it closed in), `state`: expired, the item closed elsewhere |
@@ -4406,6 +4411,39 @@ from the command line and exits 1 on a refusal.
 answers with the watch as it ended: `state: "cancelled"`, `ended_at`, `outcome` and
 `outcome_message`.
 
+#### Scripts of watches
+
+A watch on `script` waits until a script exits 0. The server never runs one: the MCP server
+and the listener do not load the module that does, which an import contract in
+`pyproject.toml` holds. `valkama watch-runner`, a process of its own and one per store,
+passes every minute and runs what is due.
+
+The text of a script is its program's absolute path, its arguments, its folder resolved through
+links, and the digests of the files in the folders its arguments name. Its SHA-256 is the
+`hash` the owner approves, and a row of `watch_scripts` keeps the text and the word on it:
+
+- Setting the watch puts a question to the owner, `script_asked`, that the server writes from
+  the text. Characters that do not print or that reorder a line stand by their codes.
+- Only an answer given in the browser approves. A run needs the approval's call in
+  `execution_events` to be the browser's, so neither an agent's answer, with `force` or
+  without, nor a state written by itself approves anything.
+- The text is read from the disk again at the answer, and again before each run. Another
+  hash does not run; its watches wait on a question about the new text.
+- `POST /api/planning/work-item/watch/revoke-script` takes the browser's credential and
+  `{"id": "MAIN-20", "watch_id": "…"}`, takes back the approval of that watch's script and
+  ends every watch on it. `script_not_approved` (409) says no approval stands.
+  `valkama watch-runner revoke HASH` does it from a terminal.
+
+The boundary holds against what an agent asks Valkama to do. It does not hold against a process
+that already runs with the owner's rights, which can write the store or the script's files.
+
+The item's record carries such a watch's `run`: `hash`, `state` (`asked`, `approved`, `refused`
+or `revoked`), `request_id`, `every_minutes`, `ran_at`, `result` (`code` and `failure`, or
+`null`), `untrusted_output`, `errors`, `runner_passed_at` and `runner_stopped`, which is `true`
+when an approved script waits and the runner has not passed for five minutes. A watch whose
+script broke stays in `watches` until its `expires_at`. `valkama doctor` reports the runner
+only while an approved script waits.
+
 ### Subscriptions
 
 **Since 2.6.** An agent session hears what other sessions write on the items it
@@ -5314,6 +5352,7 @@ A pass runs its steps in order, each in a transaction of its own:
 | `subscriptions` | removes every [subscription](#subscriptions) and mute whose session lapsed |
 | `returns` | brings back [work put off](#putting-work-off) whose day or time passed, or whose item closed by a path that did not bring it back, one call of `valkama` under the tool `deferral-return` per item |
 | `watches` | ends the [watches](#watches) whose moment came, whose silence lasted its days, whose condition can no longer come, or whose time ran out, one call of `valkama` under the tool `watch` per watch |
+| `scripts` | asks the owner again about a [script](#scripts-of-watches) a waiting watch waits on whose question closed without an answer, under the tool `watch-script` |
 | `commits` | takes the commit records no client hook took within an hour, each decided by its session, and deletes those that change nothing, as the [hook contract](hook-contract.md#taking-the-records) describes; a record it applied is deleted at the next pass |
 | `confirmations` | asks the owner to confirm a goal or stage that awaits confirmation with no live session working there, or unconfirmed a day after its wait began, once in a period of waiting, under the tool `confirmation-question`; and records the wait, with its event, of one a write left unrecorded (see [Completing a goal or stage](#completing-a-goal-or-stage)) |
 

@@ -80,14 +80,15 @@ that one transaction wrote them. The event inherits the mark's full precision.
 The report counts `events`, `marks` and `decisions_filled`. After the upgrade,
 search the card's History for a decision.
 
-The last three steps bring every store to schema 36. `named-estimates` creates the
+The last four steps bring every store to schema 36. `named-estimates` creates the
 empty table of the estimates agents name as they take work, and builds the
 events and the owner's participation setting again, every row kept, so that they take
 the event `estimated` and the switch `estimate_required`, which is off until the
 owner turns it on. `closing-indexes` adds two indexes of the history, from which a board
 reads its closed items. `quota-sources` builds the quota samples again so that a sample can
 name `rollout`, a Codex rollout, as its source. A sample an earlier build read from a
-rollout stays `import`.
+rollout stays `import`. `watch-scripts` creates the empty tables of watches' scripts and
+builds the table of watches again, every row kept, so that a watch can wait on one.
 
 #### When discussion history does not match
 
