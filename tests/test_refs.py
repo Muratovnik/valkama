@@ -320,7 +320,9 @@ class RefKindTests(unittest.TestCase):
         return int(captured["code"]), bytes(captured["body"])
 
     def test_unavailable_store_returns_the_platform_error(self) -> None:
-        with mock.patch.object(http_surface, "connect", side_effect=RuntimeError("internal")):
+        with mock.patch.object(
+            http_surface, "connect_for_read", side_effect=RuntimeError("internal")
+        ):
             code, body = self.get("kind=url&value=docs")
         self.assertEqual(500, code)
         self.assertEqual("error", json.loads(body)["status"])

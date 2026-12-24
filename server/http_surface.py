@@ -1558,7 +1558,7 @@ class Handler(BaseHTTPRequestHandler):
             self._lead_to(text, _QUESTIONS_ROUTE, query)
             return
         try:
-            conn = connect()
+            conn = connect_for_read()
             try:
                 location = planning_interactions.work_item_location(
                     PlanningRouting(conn, db_path()), text
@@ -1710,7 +1710,7 @@ class Handler(BaseHTTPRequestHandler):
             )
 
     def _send_federated(self, query: str | None = None) -> None:
-        primary = self._open_store()
+        primary = self._open_store(read=True)
         if primary is None:
             return
         with contextlib.closing(primary):
@@ -1726,7 +1726,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json(200, answer)
 
     def _send_reference(self, parameters: Mapping[str, list[str]]) -> None:
-        conn = self._open_store()
+        conn = self._open_store(read=True)
         if conn is None:
             return
         with contextlib.closing(conn):
@@ -1765,7 +1765,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, str(error).encode("utf-8"), "text/plain")
 
     def _send_session(self, session_id: str) -> None:
-        session_store = self._open_store()
+        session_store = self._open_store(read=True)
         if session_store is None:
             return
         try:
@@ -1869,7 +1869,7 @@ class Handler(BaseHTTPRequestHandler):
         except http_security.RequestRefusedError as error:
             self._send_json(error.status, {"error": {"code": error.code}}, headers=_IMAGE_HEADERS)
             return
-        conn = self._open_store()
+        conn = self._open_store(read=True)
         if conn is None:
             return
         try:
@@ -1935,7 +1935,7 @@ class Handler(BaseHTTPRequestHandler):
         except http_security.RequestRefusedError as error:
             self._refuse(error)
             return
-        conn = self._open_store()
+        conn = self._open_store(read=True)
         if conn is None:
             return
         try:
@@ -1966,7 +1966,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Last-Event-ID") is not None:
             since = None
         with contextlib.ExitStack() as cleanup:
-            conn = self._open_store()
+            conn = self._open_store(read=True)
             if conn is None:
                 return
             cleanup.callback(conn.close)

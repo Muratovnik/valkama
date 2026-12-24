@@ -656,7 +656,7 @@ class HttpSecurityBoundaryTests(unittest.TestCase):
             for failure in (RuntimeError("store secret"), ValueError("store secret")):
                 with (
                     self.subTest(path=path, failure=type(failure).__name__),
-                    mock.patch.object(http_surface, "connect", side_effect=failure),
+                    mock.patch.object(http_surface, "connect_for_read", side_effect=failure),
                 ):
                     status, response_headers, body = self.request("GET", path, host=self.authority)
                     self.assertEqual(500 if isinstance(failure, RuntimeError) else 400, status)
