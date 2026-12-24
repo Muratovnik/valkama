@@ -610,6 +610,19 @@ def _planning_cancel_preview(call: _Call) -> _Answer:
         return _generic_failure(503)
 
 
+def _asks_work(
+    parameters: Mapping[str, list[str]],
+) -> tuple[Mapping[str, list[str]], bool]:
+    """A read's parameters without `work`, and whether it asks what the work on each task is.
+
+    A page of an earlier build takes no field it does not know, so only a page that asks for
+    these gets them.
+    """
+
+    rest = {key: value for key, value in parameters.items() if key != "work"}
+    return rest, parameters.get("work") == ["true"]
+
+
 def _planning_read(call: _Call) -> _Answer | None:
     # A read that names its scope exactly answers it itself; the rest take the read model's.
     exact = {"data_scope_id", "space_key"} & call.parameters.keys()
@@ -627,18 +640,19 @@ def _planning_read(call: _Call) -> _Answer | None:
                 400, "invalid_request", "Exact scope is supported by the Planning model read"
             )
         routing = PlanningRouting(call.store(), db_path())
+        parameters, work = _asks_work(call.parameters)
 
         def load(conn: sqlite3.Connection, key: str, project: str | None) -> _Answer:
             if conn is call.conn and call.handoff is not None:
                 stream = PlanningStream()
-                first = stream.refresh(conn, space=key, project=project)
+                first = stream.refresh(conn, space=key, project=project, work=work)
                 if first is not None:
                     return _read_model_answer(first, (call.handoff, stream))
             return _read_model_answer(
-                planning_views.planning_payload(conn, space=key, project=project)
+                planning_views.planning_payload(conn, space=key, project=project, work=work)
             )
 
-        return routing.planning_read_model(call.parameters, load)
+        return routing.planning_read_model(parameters, load)
     # Planning reads an item's usage, Quota its share of each week and Analytics what its
     # context held; the usage reads join them here, as the exact card read is handed its loader.
     answer = planning_api.handle_get(
@@ -697,20 +711,22 @@ def _analytics_write(call: _Call) -> _Answer | None:
     return analytics_api.handle_post(call.store(), call.path, call.payload)
 
 
-def _card_record(conn: sqlite3.Connection, reference: str) -> dict:
+def _card_record(conn: sqlite3.Connection, reference: str, *, work: bool = False) -> dict:
     """What the card draws: the item, the agents on it and who works on a goal or stage.
 
     No tool answer carries the agents, and `get_work_item` none of the participants.
     """
 
-    return planning_service.get_work_item(conn, reference, agents=True, participants=True)
+    return planning_service.get_work_item(
+        conn, reference, agents=True, participants=True, work=work
+    )
 
 
 def _planning_exact_read(call: _Call) -> _Answer | None:
     primary = call.store()
 
-    def load_card(conn: sqlite3.Connection, reference: str) -> dict:
-        card = _card_record(conn, reference)
+    def load_card(conn: sqlite3.Connection, reference: str, *, work: bool = False) -> dict:
+        card = _card_record(conn, reference, work=work)
         if conn is primary:
             author_sessions.enrich(conn, {"work_item": card})
         return card
@@ -1900,6 +1916,7 @@ class Handler(BaseHTTPRequestHandler):
         except ui_state.PlatformHttpError as error:
             self._answer(ui_state.error_response(error))
             return
+        parameters, work = _asks_work(parameters)
         exact = bool({"project", "data_scope_id", "space_key"} & parameters.keys())
         if exact and (view != "planning" or len(parameters.get("view", [view])) != 1):
             self._send_json(400, {"error": "Exact scope requires one Planning view"})
@@ -1917,6 +1934,7 @@ class Handler(BaseHTTPRequestHandler):
             exact_parameters=scoped if exact else None,
             since=None if since is None else since[0],
             turns=parameters.get("turns") == ["1"],
+            work=work,
         )
 
     def _send_private_read(
@@ -2070,6 +2088,7 @@ class Handler(BaseHTTPRequestHandler):
         exact_parameters: Mapping[str, list[str]] | None = None,
         since: str | None = None,
         turns: bool = False,
+        work: bool = False,
     ) -> None:
         """Push one live read model on every database change; clients never poll.
 
@@ -2153,7 +2172,7 @@ class Handler(BaseHTTPRequestHandler):
                     if exact_parameters is not None and since is not None
                     else None
                 )
-                followed = ("board", space, _first_value(exact_parameters or {}, "project"))
+                followed = ("board", space, _first_value(exact_parameters or {}, "project"), work)
                 board_read = cleanup.enter_context(follow(followed, connect_shared, seed))
             last_read: float
 
@@ -2177,17 +2196,19 @@ class Handler(BaseHTTPRequestHandler):
 
                 def read(shared: sqlite3.Connection, last: _Board | None) -> _Board:
                     if last is not None:
-                        model = last.checked.refresh(shared, space=key, project=project)
+                        model = last.checked.refresh(shared, space=key, project=project, work=work)
                         return (
                             last if model is None else _Board(last.checked, *read_model_text(model))
                         )
                     checked = PlanningStream()
-                    first = checked.refresh(shared, space=key, project=project)
+                    first = checked.refresh(shared, space=key, project=project, work=work)
                     return _Board(checked, *read_model_text(first or {}))
 
                 if board_read is None or selected is not conn:
                     # Attached stores may have an older schema and are reopened on each read.
-                    model = planning_views.planning_payload(selected, space=key, project=project)
+                    model = planning_views.planning_payload(
+                        selected, space=key, project=project, work=work
+                    )
                     return time.monotonic(), *read_model_text(model)
                 registry = project_registry.read_registry()
                 found = board_read.read(read, max_age=STREAM_REREAD_SECONDS, beside=registry)

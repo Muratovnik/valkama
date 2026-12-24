@@ -841,7 +841,11 @@ TOOLS = [
         " checklist step with by_previous_holder was ticked by a holder whose claim"
         " lapsed: tick it again to confirm it before review or closing. lapsed_claim"
         " names the holder whose claim the sweep released, why and when, until the next"
-        " claim.",
+        " claim. work, on a task at work, says whether anybody works on it now or did in the"
+        " last half hour, since when nobody has, and what it waits for: question, blocked,"
+        " unmerged, merged, not_started or idle. The last three with no work for a day go"
+        " back to the queue. unmerged_work, on a task nobody holds, names the commits an"
+        " earlier holder left off the main branch and who that was.",
         READ_ONLY,
         {
             "id": WORK_ITEM_REFERENCE,
@@ -917,7 +921,9 @@ TOOLS = [
         " adds withheld, why the queue does not give it. left_with_summary marks an open task"
         " nobody holds that already has a closing summary: read it before taking the task."
         " repeats: how many sessions wrote on a ready task nobody took, from"
-        f" {repeats.RAISED_AT} on."
+        f" {repeats.RAISED_AT} on. work, on a task at work, says whether anybody works on it"
+        " and what it waits for; unplaced_agents counts the subagents that work on no known"
+        " task."
         " With space, the list holds that"
         " space's items and other spaces' items that name one of its projects, marked"
         " other_space. project keeps the items that name that project, in every space"
@@ -2178,17 +2184,17 @@ def _claim_ready(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> o
 
 
 def _get(
-    path: str, *names: str, unwrap: str | None = None
+    path: str, *names: str, unwrap: str | None = None, **fixed: str
 ) -> Callable[[sqlite3.Connection, Mapping[str, object]], object]:
     """Turn named arguments into query parameters, and answer with the thing asked for.
 
     A read that names one entity returns that entity rather than an envelope
     around it, so a tool answer reads the same whether it came from a read or
-    from the write that produced it.
+    from the write that produced it. `fixed` are parameters every call sends.
     """
 
     def run(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object:
-        parameters = {
+        parameters = {name: [value] for name, value in fixed.items()} | {
             name: [str(arguments[name])]
             for name in names
             if name in arguments and arguments[name] is not None
@@ -2360,6 +2366,9 @@ def _compact_row(conn: sqlite3.Connection, item: dict) -> dict:
         row["queue_order"] = item["queue_order"]
     if item["withheld"]:
         row["withheld"] = item["withheld"]
+    # Whether anybody works on it, and what it waits for.
+    if item.get("work"):
+        row["work"] = {name: value for name, value in item["work"].items() if value is not None}
     # Its work may be done already: the summary is read before the task is taken.
     if item.get("left_with_summary"):
         row["left_with_summary"] = True
@@ -2566,6 +2575,7 @@ OPS: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], object]] = {
             "label",
             "limit",
             "offset",
+            work="true",
         )
     ),
     "get_work_item_chain": _chain,

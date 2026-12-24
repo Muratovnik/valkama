@@ -17,7 +17,7 @@ from typing import Any
 from unittest import mock
 
 from server import git_commits, housekeeping, landed, landed_known, processes, store
-from server.planning import api, commits, model, service, unlanded
+from server.planning import api, commits, landings, model, service, unlanded
 from server.projects import project_registry
 from tests.test_released import PROJECT, SPACE, ReleasedTestCase
 
@@ -619,6 +619,37 @@ class KeptTests(UnlandedCase):
         self.git(self.repo, "fetch", "--quiet", other, "feat-other:feat-other")
         [item] = self.listed()["items"]
         self.assertEqual(["feat-other"], item["commits"][0]["branches"])
+
+    def test_the_pass_ahead_keeps_what_git_says_of_the_commits_of_open_work(self) -> None:
+        here = self.commit(self.repo, "feat: here")
+        [side] = self.branch("feat-side", "feat: on the side")
+        self.item("Under way", here, side, ("nowhere", "a" * 40, "feat: elsewhere"))
+
+        def known(recorded: str, project: str = PROJECT) -> dict | None:
+            return landings.known(self.conn).get(landings.key((project, recorded)))
+
+        self.assertIsNone(known(side), "a commit nobody asked about is not called missing")
+        unlanded.ahead(self.conn)
+        self.assertEqual(
+            {"state": "missing", "main": "main", "branches": ["feat-side"], "branches_total": 1},
+            known(side),
+        )
+        self.assertEqual({"state": "landed", "at": None}, known(here))
+        self.assertEqual({"state": "none"}, known("a" * 40, "nowhere"))
+        # A repository Git cannot read this time says nothing new.
+        with mock.patch.object(landed, "compare", side_effect=git_commits.GitReadError("busy")):
+            unlanded.ahead(self.conn)
+        self.assertEqual("missing", (known(side) or {})["state"])
+        self.git(self.repo, "merge", "--no-ff", "-m", "chore: merge", "feat-side")
+        unlanded.ahead(self.conn)
+        merged = known(side) or {}
+        self.assertEqual("landed", merged["state"])
+        self.assertRegex(str(merged["at"]), r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$")
+        # Without a main branch nothing is compared, and nothing waits for a merge.
+        self.git(self.repo, "switch", "-c", "other")
+        self.git(self.repo, "branch", "-D", "main")
+        unlanded.ahead(self.conn)
+        self.assertEqual([{"state": "none"}] * 2, [known(here), known(side)])
 
     def test_the_listener_reads_ahead_of_the_page(self) -> None:
         self.closed("Side", *self.branch("feat-side", "feat: one"))

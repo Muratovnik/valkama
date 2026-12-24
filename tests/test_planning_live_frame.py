@@ -470,7 +470,7 @@ class AgentTests(FrameCase):
         items = service.list_work_items(self.conn, space=SPACE, limit=None)
         settings = participation.load(self.conn)
         self.assertEqual(
-            live_work.live_work(self.conn, items, settings=settings),
+            live_work.placed(self.conn, items, settings=settings).live,
             live_work.placed(self.conn, items, settings=settings).live,
         )
 

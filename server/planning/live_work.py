@@ -139,7 +139,7 @@ live subagent with no write of its own adds one read for each number its label n
 store an earlier build wrote may lack what they ask for, and then the map is empty
 rather than an error.
 
-`placed` is the same read, and the map it gives is this one. Beside it, it says where
+`placed` reads the map, and beside it says where
 each live subagent stands, on one item by `ladder`'s order, which session each item's
 state comes from, and what every session heard from within `LIVE_QUIET` is doing and
 on what, which the live-work frame (`live_frame`) lists and `task_work` reads the last
@@ -346,7 +346,9 @@ _ATTEMPTS = (
 )
 
 
-def _holds_everything(conn: sqlite3.Connection) -> bool:
+def holds_everything(conn: sqlite3.Connection) -> bool:
+    """Whether this store, which an earlier build may have written, has all these reads ask."""
+
     return int(conn.execute(_HOLDS_EVERYTHING).fetchone()[0]) == _COLUMNS_ASKED
 
 
@@ -785,22 +787,6 @@ def _outdoes(first: dict | None, second: dict) -> bool:
     )
 
 
-def live_work(
-    conn: sqlite3.Connection, items: Iterable[Mapping], *, settings: participation.Settings
-) -> dict[str, dict]:
-    """The items with live work on them, each with its state; see the module's rule.
-
-    `items` are records as a list read presents them: an id, a claim and a checklist. One
-    with no `claim_ref` has its claim read.
-    `settings` is the read's snapshot of the participation setting.
-    """
-
-    listed = list(items)
-    if not listed:
-        return {}
-    return placed(conn, listed, settings=settings).live
-
-
 def placed(
     conn: sqlite3.Connection,
     items: Iterable[Mapping],
@@ -808,9 +794,11 @@ def placed(
     settings: participation.Settings,
     held_steps: Mapping[str, str] | None = None,
 ) -> Placement:
-    """The map `live_work` gives, with where each live subagent stands and what each session does.
+    """The items with live work on them, each with its state, with where each live subagent
+    stands and what each session does; see the module's rule.
 
-    One read for both: the map is the graph's, unchanged, and the rest is what the
+    `items` are records as a list read presents them: an id, a claim and a checklist. One
+    with no `claim_ref` has its claim read. The map is the graph's, and the rest is what the
     live-work frame lists. A subagent stands where `ladder` places it: the item of
     its latest write since it last started, else an open step it holds, the item its
     packet names first, the first item its label names, or its session's one hold. A
@@ -823,7 +811,7 @@ def placed(
     """
 
     listed = list(items)
-    if not _holds_everything(conn):
+    if not holds_everything(conn):
         return Placement({})
     order = [str(item["work_item_id"]) for item in listed]
     identities = json.dumps(order)

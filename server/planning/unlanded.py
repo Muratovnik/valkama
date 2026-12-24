@@ -28,7 +28,8 @@ Every commit is asked of Git, which takes seconds the first time, so the read is
 its own: the Volumes read never waits for it. The store is read first, and no transaction is
 open while Git runs. What Git said is kept beside the store (`landed_known`), so only the
 first read after an upgrade goes through the whole history, and the listener makes that one
-itself (`housekeeping.start_landed`).
+itself (`housekeeping.start_landed`). In the same pass it asks about the commits of every open
+task and keeps the answers (`ahead`, `landings`), for the reads that say what a task waits for.
 """
 
 from __future__ import annotations
@@ -42,7 +43,7 @@ from typing import Any, NamedTuple
 from .. import git_commits, landed, landed_known, utc
 from ..projects import project_registry
 from ..store_identity import metadata
-from . import commits, item_projects, item_tree, model, read_model, standing
+from . import commits, item_projects, item_tree, landings, model, read_model, standing
 
 #: How long after its close an item joins the list.
 AFTER = timedelta(days=1)
@@ -92,6 +93,7 @@ def read(
     project: str | None = None,
     limit: int = LIMIT,
     now: datetime | None = None,
+    keep_open: bool = False,
 ) -> dict[str, Any]:
     """The items of a space, of a project in it or of the whole store: `total`, `recent`,
     `items`, `unchecked` and `still_open`.
@@ -100,7 +102,8 @@ def read(
     every item with missing code, `recent` those of them closed in the last thirty days, and
     `items` holds the `limit` of them closed last, newest first, so the recent ones lead, each
     with its missing commits alone. `still_open` counts and lists the open ones whose code is
-    all there, the longest untouched first.
+    all there, the longest untouched first. `keep_open` also asks about the commits of every
+    open task of the store and keeps what Git said of them (`landings`).
     """
 
     if not 0 <= limit <= MOST:
@@ -114,8 +117,19 @@ def read(
     scope = _scope(conn, space, project, listing)
     closed = _closed(conn, scope, moment)
     opened = _untouched(conn, scope, moment)
+    under_way = _of_open(conn) if keep_open else []
     store = metadata.database_file(conn)
-    answers = _asked([*closed, *opened], listing, landed_known.path_for(store) if store else None)
+    answers = _asked(
+        [*closed, *opened, *under_way], listing, landed_known.path_for(store) if store else None
+    )
+    if keep_open:
+        said = (((row["project_id"], str(row["hash"])), _answer(answers, row)) for row in under_way)
+        # A repository Git could not read this time says nothing new of its commits.
+        landings.keep(
+            conn,
+            ((commit, _landing(one)) for commit, one in said if one.reason != UNREADABLE),
+            utc.seconds(moment),
+        )
     names = {str(entry["project_id"]): str(entry["display_name"]) for entry in listing["projects"]}
     items: dict[str, dict[str, Any]] = {}
     reasons: dict[str, set[str]] = {}
@@ -154,6 +168,27 @@ def read(
         "unchecked": [{"reason": name, "items": count} for name, count in counts.items() if count],
         "items": list(items.values())[:limit],
         "still_open": _still_open(conn, opened, answers, names, limit),
+    }
+
+
+def ahead(conn: sqlite3.Connection) -> None:
+    """Ask Git everything a read of this store will need to know, and keep what it said."""
+
+    read(conn, limit=0, keep_open=True)
+
+
+def _landing(answer: _Answer) -> landings.Landing:
+    """An answer as the reads of open work take it."""
+
+    if answer.reason is not None:
+        return {"state": landings.NONE}
+    if answer.branches is None:
+        return {"state": landings.LANDED}
+    return {
+        "state": landings.MISSING,
+        "main": answer.main,
+        "branches": list(answer.branches[:MOST_BRANCHES]),
+        "branches_total": len(answer.branches),
     }
 
 
@@ -254,6 +289,14 @@ _FROM = (
     " JOIN workflow_states s ON s.state_id = i.state_id"
     " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
 )
+
+
+def _of_open(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """The commits of every open item."""
+
+    return conn.execute(
+        f"SELECT c.project_id, c.hash{_FROM} WHERE s.is_terminal = 0 AND c.rewritten_to IS NULL"
+    ).fetchall()
 
 
 def _untouched(conn: sqlite3.Connection, scope: _Scope, moment: datetime) -> list[sqlite3.Row]:

@@ -48,6 +48,7 @@ from . import (
     states,
     store,
     subscriptions,
+    task_work,
     transitions,
     triage,
     volumes,
@@ -169,6 +170,7 @@ def get_work_item(
     sessions: bool = False,
     agents: bool = False,
     participants: bool = False,
+    work: bool = False,
 ) -> dict:
     """One item in full; `comments` and `events` keep only the newest of each.
 
@@ -178,40 +180,49 @@ def get_work_item(
     `agents` the agents standing on it and an `executor` at the claim, each step
     and each agent, which only the card asks for. `participants` adds, to a goal
     or a stage, the sessions working on it (`planning.participants`), which costs a
-    walk of the tree under it and so no write's answer carries. Without any of these
+    walk of the tree under it and so no write's answer carries. `work` adds what is said of
+    the work on a task (`task_work`) and what it left unmerged. Without any of these
     the answer is the complete record a screen draws from. Every form carries
     `mentions`, the newest `read_model.HTTP_MENTIONS` comments on other items that
     named this one, oldest first, and `mentions_total`.
     """
 
     row = read_model.item_row(conn, reference)
-    record = read_model.present(
-        conn,
-        row,
-        full=True,
-        comments=comments,
-        comments_after=comments_after,
-        threads=threads,
-        thread=thread,
-        events=events,
-    )
+    with read_model.for_work(work):
+        record = read_model.present(
+            conn,
+            row,
+            full=True,
+            comments=comments,
+            comments_after=comments_after,
+            threads=threads,
+            thread=thread,
+            events=events,
+        )
     if sessions:
         record["sessions"] = read_model.sessions(conn, str(record["work_item_id"]))
     if agents:
         planning_agents.on_card(conn, record)
     if participants and row["kind"] == model.CONTAINER_KIND:
         record["participants"] = working.of_container(conn, row)
+    if work:
+        task_work.on_item(conn, record, settings=participation.load(conn))
     return record
 
 
-def get_work_item_brief(conn: sqlite3.Connection, reference: str) -> dict:
+def get_work_item_brief(conn: sqlite3.Connection, reference: str, *, work: bool = False) -> dict:
     """One item as a space's list carries it: no history, no agents.
 
     What a glance at an item needs — its state, title, holder, steps and dates —
     costs the same however long its discussion is, which the full record cannot.
+    `work` adds what the list adds under the same name.
     """
 
-    return read_model.present(conn, read_model.item_row(conn, reference))
+    with read_model.for_work(work):
+        record = read_model.present(conn, read_model.item_row(conn, reference))
+    if work:
+        task_work.put(conn, [record], settings=participation.load(conn))
+    return record
 
 
 def list_work_items(
@@ -397,26 +408,37 @@ def list_work_items_page(
     limit: int = 200,
     offset: int = 0,
     label: str | None = None,
+    work: bool = False,
 ) -> dict:
-    """One page of `list_work_items`, saying whether more follow and from where."""
+    """One page of `list_work_items`, saying whether more follow and from where.
+
+    `work` gives each task at work its `work` (`task_work`) and the page
+    `unplaced_agents`: the subagents that work on no known task, in the space or in all.
+    """
 
     size = max(1, min(int(limit), MAX_LIST_PAGE))
-    found = list_work_items(
-        conn,
-        space=space,
-        state=state,
-        category=category,
-        kind=kind,
-        owner=owner,
-        parent=parent,
-        project=project,
-        triage_stack=triage_stack,
-        other_spaces=other_spaces,
-        limit=size + 1,
-        offset=offset,
-        label=label,
-    )
-    return _page(found[:size], size, offset, truncated=len(found) > size)
+    with read_model.for_work(work):
+        found = list_work_items(
+            conn,
+            space=space,
+            state=state,
+            category=category,
+            kind=kind,
+            owner=owner,
+            parent=parent,
+            project=project,
+            triage_stack=triage_stack,
+            other_spaces=other_spaces,
+            limit=size + 1,
+            offset=offset,
+            label=label,
+        )
+    page = _page(found[:size], size, offset, truncated=len(found) > size)
+    if work:
+        placement = task_work.put(conn, page["work_items"], settings=participation.load(conn))
+        key = None if space is None else str(read_model.space_row(conn, space)["key"])
+        page["unplaced_agents"] = task_work.unplaced(conn, placement, key)
+    return page
 
 
 def search_work_items(

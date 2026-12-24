@@ -510,6 +510,30 @@ def lapsed_claims(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row]) -> dict
     )
 
 
+_EVERY_LAPSE = contextvars.ContextVar("planning_every_lapse", default=False)
+
+
+@contextlib.contextmanager
+def for_work(asked: bool = True) -> Iterator[None]:
+    """A read whose caller knows the `work` of a task and the reasons that come with it.
+
+    A page of an earlier build refuses a reason it does not know, and with it the whole
+    space, so any other read says of a task nobody worked on that its claim ran out.
+    """
+
+    token = _EVERY_LAPSE.set(asked)
+    try:
+        yield
+    finally:
+        _EVERY_LAPSE.reset(token)
+
+
+def _told_lapse(lapsed: dict | None) -> dict | None:
+    if lapsed is None or lapsed["reason"] != leases.CLAIM_IDLE or _EVERY_LAPSE.get():
+        return lapsed
+    return {**lapsed, "reason": leases.LEASE_EXPIRED}
+
+
 def _lapsed(
     conn: sqlite3.Connection, unheld: list[str], *, allow_missing_events: bool = False
 ) -> dict[str, dict]:
@@ -1225,13 +1249,15 @@ def _record(
     if (repeated := facts.repeats(identity)) is not None:
         record["repeats"] = repeated
     if page is not None:
-        record["lapsed_claim"] = page.lapsed.get(identity)
+        record["lapsed_claim"] = _told_lapse(page.lapsed.get(identity))
     else:
         # Asked only of open work nobody holds, the one kind that can have it: the
         # state is read already, and a brief read's statement count is bounded.
         unheld = not row["claim_ref"] and not state["is_terminal"]
         record["lapsed_claim"] = (
-            _lapsed(conn, [identity], allow_missing_events=True).get(identity) if unheld else None
+            _told_lapse(_lapsed(conn, [identity], allow_missing_events=True).get(identity))
+            if unheld
+            else None
         )
     return record, lease, steps
 
@@ -1280,6 +1306,8 @@ CARD_FIELDS = (
     "returned",
     "workable",
     "withheld",
+    "work",
+    "unmerged_work",
     "left_with_summary",
     "repeats",
     "returned_from_review",
@@ -1363,7 +1391,12 @@ def card(
     reader above this module counts: the questions, which `requests` reads.
     """
 
-    record, lease, steps = _record(conn, row, full=True)
+    with for_work():
+        record, lease, steps = _record(conn, row, full=True)
+    # What says who works on a task reads who holds what everywhere, and stands above this.
+    from . import task_work
+
+    task_work.on_item(conn, record, settings=participation.load(conn))
     state = record["state"]
     found = {
         **record,
