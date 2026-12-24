@@ -4,7 +4,7 @@ Routed from `AGENTS.md`. Read this before touching the toolchain, the test
 suite, or any number a gate compares against. The gate command list itself
 stays in `AGENTS.md`; this file is why each gate exists and how it bites.
 
-`npm test` runs oxlint, ESLint, Prettier, Stylelint, vue-tsc, the UI-system
+`npm test` runs Prettier, Stylelint, oxlint, ESLint, vue-tsc, the UI-system
 guard, knip and jscpd before the suites; `npm run format` applies the two
 formatters. Prettier checks `web/` only, so the root `DESIGN.md` is outside
 the format check, and `web/.prettierignore` names it. `npm run test:browser`
@@ -515,7 +515,12 @@ its own, such as a source snapshot, is skipped with its reason and exit code 3,
 and `gates` refuses the step there, so neither reads as a pass.
 `python tests/commit_subjects.py --install-hook`, once per clone, has Git refuse
 such a subject before the commit exists, in every worktree of the clone. A
-checkout older than the hook commits as before.
+checkout older than the hook commits as before. The same command installs a
+`pre-commit` hook, `web/tests/webFiles.ts staged`: Prettier and Stylelint over the
+staged content of `web/`, a file staged in part judged as the commit would hold it.
+It takes about two seconds, and none for a commit with nothing under `web/`. It
+never changes the index. A commit that must hold a file as it is goes with
+`git -c hook.valkama-web-format.enabled=false commit`; the gates check it all the same.
 
 An npm gate on modules its lockfile does not pin fails in a way that reads as a
 defect in the code, so neither runner lets that happen, each in its own way.
@@ -641,9 +646,18 @@ worker, or a step the record chain sent to `integration`, found the failure.
   `web/tests/support/serverKeysUnread.ts`, which only shrinks. The web refuses a key it
   does not know instead of dropping it: the page and the server ship as one release,
   and a dropped key becomes a false statement on the screen.
+- Before a commit under `web/` run `npm run check:files -- --changed`, or name the
+  files: Prettier, Stylelint, oxlint and ESLint over them with the thresholds of
+  `npm run lint`, and the UI system for a file of `src/`, in some ten seconds
+  against minutes for the whole. `--changed` also takes a file whose line endings
+  on the disk differ from Git's, which `git status` does not show and
+  `npm run lint` fails on.
 - Format only the files the commit changed (`ruff format <path> …`,
-  `npx prettier --write <path> …`), never a directory or a glob: other branches
-  of the same tree are being edited in other worktrees.
+  `npm run format:files -- <path> …` in `web/`), never a directory or a glob: other
+  branches of the same tree are being edited in other worktrees. `format:files`
+  refuses a word that is no file before it writes. A bare `ruff format` or
+  `npx prettier --write` does not: PowerShell's `@files` splats a lone string into
+  letters, and its `.` is the whole directory. Splat `$files = @(…)`.
 - Size ratchets fail only when their check runs, so check the room before
   editing: the body of `server/skill/valkama/SKILL.md` under 500 lines as
   `tests.test_skill_content` counts them, and a web file within the limits of

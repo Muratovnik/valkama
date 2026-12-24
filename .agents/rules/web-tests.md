@@ -70,8 +70,9 @@ its warnings as on its errors. Two of its rules shape a test's body: no `if`,
 ternary or `switch` among a test's steps (`playwright/no-conditional-in-test`)
 and no `expect` under one (`playwright/no-conditional-expect`), so a branch the
 test needs goes into a helper outside the test's body or into a test of its own.
-Run `npx eslint <spec>` in `web/` before the first browser run of a new or
-changed spec: a finding after the run costs the run again.
+Run `npm run check:files -- <spec>` in `web/` before the first browser run of a new or
+changed spec: a finding after the run costs the run again. A bare `npx eslint <spec>`
+ends with 0 on a warning that `npm run lint` fails on.
 
 When many tests fail at once, sort every failure before changing anything:
 
