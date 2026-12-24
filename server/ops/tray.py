@@ -120,7 +120,9 @@ def _spawn(script: str, icon: str, session_mutex: str) -> subprocess.Popen[bytes
     environment["VALKAMA_PORT"] = port
     # These parameters are a contract between releases: a session started on
     # one release starts the script of the release it switched to.
-    return subprocess.Popen(
+    # Outside the client's job, or the app opened from the icon would close with the
+    # client. The tray needs no job to end: it watches the session's mutex.
+    return processes.start_outside_job(
         [
             "pwsh",
             "-NoLogo",

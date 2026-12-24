@@ -51,4 +51,9 @@ after 5 seconds, then 30, then 2 minutes. After the third restart it stays gone
 until another session or release shows it; ten minutes of work start the count
 again.
 
+Closing the agent client leaves the window open and its server running. The tray
+starts outside the client's Windows job object, so whatever is opened from the icon
+is outside it too. A client whose job forbids that keeps the icon and the
+window inside; then both close with the client.
+
 Set `VALKAMA_NO_TRAY=1` to turn it off.
