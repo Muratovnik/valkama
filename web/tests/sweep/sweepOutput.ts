@@ -21,9 +21,13 @@ export function sweepParts(
 }
 
 /** Recheck each component after the browser run. Never create a directory through a link. */
-export function sweepWriter(scratch: string, out: string): (report: string) => void {
+export function sweepWriter(
+  scratch: string,
+  out: string,
+  name = 'sweep.json',
+): (report: string) => void {
   const parts = sweepParts(scratch, out)
-  const target = path.join(out, 'sweep.json')
+  const target = path.join(out, name)
   function prepare() {
     let dir = path.resolve(scratch)
     for (const part of ['', ...parts]) {
@@ -40,7 +44,7 @@ export function sweepWriter(scratch: string, out: string): (report: string) => v
     // Replace the entry, so even another hard link to an earlier report is left intact.
     const staging = mkdtempSync(path.join(out, '.sweep-'))
     try {
-      const next = path.join(staging, 'sweep.json')
+      const next = path.join(staging, name)
       writeFileSync(next, report, { flag: 'wx', mode: 0o600 })
       renameSync(next, target)
     } finally {

@@ -16,6 +16,7 @@ import { join, win32 } from 'node:path'
 import { test } from 'vitest'
 
 import { sweepParts, sweepWriter } from './sweep/sweepOutput.ts'
+import { conditionsKey, sweepPartsStore } from './sweep/sweepParts.ts'
 
 test('the output must be a strict child of tmp on the same drive or share', () => {
   const root = 'C:/work/tmp'
@@ -60,6 +61,47 @@ test('links at startup and links substituted while the browser runs cannot redir
     const save = sweepWriter(scratch, second)
     symlinkSync(elsewhere, join(second, 'sweep.json'), 'junction')
     assert.throws(() => save('changed'))
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('a run cut off goes on from the first section not done, under its own conditions alone', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'valkama-sweep-'))
+  try {
+    const scratch = join(root, 'tmp')
+    const out = join(scratch, 'run')
+    const jobs = ['1440 quota/week', '1440 *', '390 quota/week', '390 *']
+    /** Walks the jobs in turn as a run does; `cut` is the job it dies on, `fails` one it could not read. */
+    async function run(copy: string, { cut = '', fails = '' } = {}) {
+      const key = conditionsKey({ identity: 'build', data: copy })
+      const parts = sweepPartsStore<{ job: string; notes: string[] }>(scratch, out, key)
+      const walked: string[] = []
+      const report: unknown[] = []
+      for (const job of jobs) {
+        const { part } = await parts.take(job, () => {
+          if (job === cut) return Promise.reject(new Error('cut off'))
+          walked.push(job)
+          return Promise.resolve({ job, notes: job === fails ? [`failed: ${job}`] : [] })
+        })
+        report.push(part)
+      }
+      return { parts, report, walked }
+    }
+    const whole = await run('whole')
+    await assert.rejects(run('first', { cut: jobs[2], fails: jobs[1] }), /cut off/)
+
+    const other = await run('second')
+    assert.deepEqual(other.walked, jobs)
+    const resumed = await run('first')
+    assert.deepEqual(resumed.walked, jobs.slice(1))
+    assert.equal(resumed.parts.resumed(), 1)
+    assert.deepEqual(resumed.report, whole.report)
+    const begun = new Date()
+    assert.ok(resumed.parts.earliest(begun) <= begun)
+
+    for (const { parts } of [whole, other, resumed]) parts.clear()
+    assert.deepEqual(readdirSync(out), [])
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
