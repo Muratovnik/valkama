@@ -46,9 +46,7 @@ const { t } = useI18n()
 
 /** The summary the owner's confirmation writes, for a goal or a stage that has none. */
 const summary = computed(() =>
-  props.item.summary
-    ? undefined
-    : { done: t('workItem.closeActions.report.confirmed') },
+  props.item.summary ? undefined : { done: t('workItem.closeActions.report.confirmed') },
 )
 const ticked = ref<ReadonlySet<string>>(new Set())
 const ticks = computed(

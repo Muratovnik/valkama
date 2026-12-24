@@ -22,11 +22,11 @@ const emit = defineEmits<{ locale: [locale: 'en' | 'ru'] }>()
 const { t } = useI18n()
 const { settings } = storeToRefs(useSettingsStore())
 
-const agentProgressDefault = computed(() =>
-  settings.value.agentProgress === DEFAULT_SETTINGS.agentProgress
-    ? undefined
-    : t(`settings.agentProgress.${DEFAULT_SETTINGS.agentProgress ? 'on' : 'off'}`),
-)
+const agentProgressDefault = computed(() => {
+  const initial = DEFAULT_SETTINGS.agentProgress
+  if (settings.value.agentProgress === initial) return undefined
+  return t(`settings.agentProgress.${initial ? 'on' : 'off'}`)
+})
 const stateNamesDefault = computed(() =>
   settings.value.stateNames === DEFAULT_SETTINGS.stateNames
     ? undefined

@@ -38,7 +38,9 @@ const uploading = provideEditorUploads()
 const titleId = useId()
 const form = ref<HTMLFormElement | null>(null)
 const field = ref<InstanceType<typeof MarkdownEditor> | null>(null)
-const ready = computed(() => text.value.trim() !== '' && !overLimit(text.value, TEXT_LIMITS.outcome))
+const ready = computed(
+  () => text.value.trim() !== '' && !overLimit(text.value, TEXT_LIMITS.outcome),
+)
 const title = computed(() => t(props.closing ? 'workItem.closing.title' : 'workItem.outcome'))
 const action = computed(() => t(props.closing ? 'workItem.closing.send' : 'workItem.closing.save'))
 
@@ -88,7 +90,6 @@ defineExpose({
     <MarkdownEditor
       ref="field"
       v-model="text"
-      hide-label
       :label="t('workItem.outcome')"
       :placeholder="t('workItem.closing.placeholder')"
       :suggest="suggest"
@@ -96,6 +97,7 @@ defineExpose({
       :maxlength="TEXT_LIMITS.outcome"
       :disabled="pending"
       :error="error"
+      hide-label
       @chose="emit('chose', $event)"
       @submit="send"
     >
