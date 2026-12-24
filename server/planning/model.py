@@ -924,13 +924,21 @@ def new_checklist_item(text: object) -> dict:
 
 #: The longest each field of a summary may be.
 SUMMARY_LIMIT = 4000
+#: What the store keeps as `next` of a summary a person wrote as one text. The field is never
+#: blank there, so a build that takes no blank one still reads the item; every read answers it
+#: blank (`stored_summary`).
+NEXT_NOT_SAID = "Not said."
 
 
-def summary(value: object, *, required: bool = True) -> dict | None:
+def summary(value: object, *, required: bool = True, one_text: bool = False) -> dict | None:
     """What was done, why when the choice is not obvious, and what comes next.
 
     `friction` is what got in the way of the work itself, apart from the result:
     `none`, or a line per hindrance. It is kept as given, `none` included.
+
+    `one_text` takes a summary of `done` alone, which a person closes work with, and gives
+    it `NEXT_NOT_SAID`. An agent's is refused without `next`, since the next agent reads
+    that field on its own.
     """
 
     if value in (None, "", {}):
@@ -949,10 +957,19 @@ def summary(value: object, *, required: bool = True) -> dict | None:
         raise PlanningError(f"work_item.summary has unknown field(s): {', '.join(sorted(unknown))}")
     record = {
         "done": multiline_field(value.get("done"), "work_item.summary.done", limit=SUMMARY_LIMIT),
-        "next": multiline_field(value.get("next"), "work_item.summary.next", limit=SUMMARY_LIMIT),
+        "next": multiline_field(
+            value.get("next", "" if one_text else None),
+            "work_item.summary.next",
+            limit=SUMMARY_LIMIT,
+        )
+        or (NEXT_NOT_SAID if one_text else ""),
     }
     if not record["done"] or not record["next"]:
-        raise PlanningError("a summary states what was done and what comes next")
+        raise PlanningError(
+            "a summary states what was done"
+            if one_text
+            else "a summary states what was done and what comes next"
+        )
     why = value.get("why")
     if why:
         record["why"] = multiline_field(why, "work_item.summary.why", limit=SUMMARY_LIMIT)
@@ -961,6 +978,15 @@ def summary(value: object, *, required: bool = True) -> dict | None:
         text = multiline_field(friction, "work_item.summary.friction", limit=SUMMARY_LIMIT)
         if text:
             record["friction"] = text
+    return record
+
+
+def stored_summary(value: object) -> dict | None:
+    """The summary the store keeps, its `next` blank where a person said none; None when none."""
+
+    record = summary(value, required=False)
+    if record is not None and record["next"] == NEXT_NOT_SAID:
+        record["next"] = ""
     return record
 
 

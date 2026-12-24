@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * A report or the closing summary: what was done, why when it says, and what comes next.
+ * A report or the closing summary: what was done, why when it says, and what comes next. A
+ * person's outcome is one text and stands as it is, under the name its place already gives it.
  *
  * Its friction, what hindered the work itself, stands last and quieter than the result, and
  * not at all where there was none: `none` is what an agent writes for nothing to report.
@@ -18,10 +19,20 @@ const friction = computed(() => {
   const text = props.report.friction?.trim() ?? ''
   return text.toLowerCase() === 'none' ? '' : text
 })
+const oneText = computed(() => !props.report.next && !props.report.why && !friction.value)
 </script>
 
 <template>
-  <dl class="report">
+  <div
+    v-if="oneText"
+    class="report-value"
+  >
+    <RichText :source="report.done" />
+  </div>
+  <dl
+    v-else
+    class="report"
+  >
     <div class="report-field">
       <dt class="report-term">{{ t('workItem.summaryDone') }}</dt>
       <dd class="report-value"><RichText :source="report.done" /></dd>
@@ -33,7 +44,10 @@ const friction = computed(() => {
       <dt class="report-term">{{ t('workItem.summaryWhy') }}</dt>
       <dd class="report-value"><RichText :source="report.why" /></dd>
     </div>
-    <div class="report-field">
+    <div
+      v-if="report.next"
+      class="report-field"
+    >
       <dt class="report-term">{{ t('workItem.summaryNext') }}</dt>
       <dd class="report-value"><RichText :source="report.next" /></dd>
     </div>

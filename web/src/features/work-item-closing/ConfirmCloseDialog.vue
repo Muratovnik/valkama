@@ -48,10 +48,7 @@ const { t } = useI18n()
 const summary = computed(() =>
   props.item.summary
     ? undefined
-    : {
-        done: t('workItem.closeActions.report.confirmed'),
-        next: t('workItem.closeActions.report.complete'),
-      },
+    : { done: t('workItem.closeActions.report.confirmed') },
 )
 const ticked = ref<ReadonlySet<string>>(new Set())
 const ticks = computed(

@@ -292,7 +292,6 @@ describe("a goal's cancel", () => {
       reason: 'The plan changed',
       summary: {
         done: 'Cancelled by the owner.',
-        next: 'Nothing: it was cancelled.',
         why: 'The plan changed',
       },
     })
@@ -363,7 +362,6 @@ describe("confirming a goal's close", () => {
       ticks: [step(2, false).id, step(3, true).id],
       summary: {
         done: 'Confirmed by the owner: all work under it is closed.',
-        next: 'Nothing: the work under it is closed.',
       },
     })
     expect(wrapper.emitted('done')).toHaveLength(1)

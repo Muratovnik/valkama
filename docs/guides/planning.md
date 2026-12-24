@@ -220,7 +220,7 @@ decisions and changes of decision, open History on the card. Agents can read
 reports show in the discussion with “What was done / Why / What comes next”: an
 agent's closing summary is one, and in the card any of them can be selected as
 the task outcome. Closing a task
-that has no outcome asks a person for one: what was done and what comes next. The task's
+that has no outcome asks a person for one, in a single text. The task's
 history has filters, date groups and expandable details. Its
 search covers the records loaded for that task.
 

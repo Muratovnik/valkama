@@ -482,7 +482,8 @@ export async function updateWorkItemFacts(input: {
 export async function publishWorkItemReport(input: {
   id: string
   make_current: boolean
-  report: { done: string; next: string; friction?: string; why?: string }
+  /** A person's outcome is one text; the server reads it back with an empty `next`. */
+  report: { done: string }
   author?: string
   expected_revision?: number
   /** The other items the report tells, by reference; a number in it tells nobody. */

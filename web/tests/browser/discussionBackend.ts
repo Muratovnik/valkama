@@ -144,7 +144,8 @@ export async function installDiscussionBackend(page: Page) {
     else if (path.endsWith('/update')) item.description = String(body.description)
     else if (path.endsWith('/summary/select')) selectSummary(item, body)
     else {
-      const report = body.report as { done: string; next: string; why?: string }
+      // A person's report is one text, which every read answers with an empty `next`.
+      const report = { next: '', ...(body.report as { done: string }) }
       const entry: WorkItem['comments'][number] = {
         id: nextId(item),
         author: 'user',

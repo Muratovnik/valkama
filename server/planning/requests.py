@@ -1763,7 +1763,7 @@ def _drop(
     `reason`, or else the note when it fits."""
 
     reference = read_model.reference(conn, item)
-    said = model.summary(item["summary"], required=False)
+    said = model.stored_summary(item["summary"])
     kept = "" if said is None else str(said.get("done") or "").strip()
     summary = {"done": kept or done, "next": then}
     if note:

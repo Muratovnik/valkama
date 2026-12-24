@@ -14,6 +14,7 @@ next write sees what the last one left.
 
 from __future__ import annotations
 
+import json
 import os
 import sqlite3
 import subprocess
@@ -24,7 +25,7 @@ from pathlib import Path
 from unittest import mock
 
 from server import mcp_surface, store
-from server.planning import api, calls, leases, model, person_events, service
+from server.planning import api, calls, leases, model, person_events, read_model, service
 
 SESSION = "019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e"
 CHILD = "019a3c2e-9999-7c11-9e0f-2f4b6d8a1c3e"
@@ -485,6 +486,40 @@ class WhatCountsTests(Harness):
         events = self.window()
         self.assertEqual(["report"], [event["kind"] for event in events])
         self.assertEqual("Decided against it", events[0]["text"])
+
+    def test_a_person_closes_work_with_one_text_and_an_agent_does_not(self) -> None:
+        refused = self.refused_agent(
+            "apply_work_item_changes", id=self.ref, summary={"done": "Agreed on the call."}
+        )
+        self.assertIn("summary.next", refused)
+        for path in ("report", "summary"):
+            with self.subTest(path=path):
+                self.person(
+                    f"/api/planning/work-item/{path}",
+                    id=self.ref,
+                    **{path: {"done": "Agreed on the call."}},
+                    **(
+                        {
+                            "make_current": True,
+                            "expected_revision": int(
+                                read_model.item_row(self.conn, self.ref)["revision"]
+                            ),
+                        }
+                        if path == "report"
+                        else {}
+                    ),
+                )
+                read = self.agent("get_work_item", id=self.ref, parts=["card", "comments"])
+                said = {"done": "Agreed on the call.", "next": ""}
+                self.assertEqual(said, read["summary"])
+                self.assertEqual(said, read["comments"][0]["report"])
+        # The record itself keeps no blank field: the build before this one refuses to read one.
+        [kept] = self.conn.execute(
+            "SELECT DISTINCT summary FROM work_items WHERE work_item_id = ?", (self.id,)
+        ).fetchall()
+        self.assertEqual(model.NEXT_NOT_SAID, json.loads(kept[0])["next"])
+        with self.assertRaises(model.PlanningError):
+            self.person("/api/planning/work-item/summary", id=self.ref, summary={"done": " "})
 
     def test_selecting_an_earlier_report_is_told_on_its_own(self) -> None:
         # Written below every surface: only the person's selection is under test.

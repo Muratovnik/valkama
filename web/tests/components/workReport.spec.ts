@@ -78,3 +78,16 @@ describe('a report’s friction', () => {
     expect(wrapper.find('.report-friction').exists()).toBe(false)
   })
 })
+
+describe('a person’s outcome', () => {
+  it('stands as its one text, with no labels and no empty fields', () => {
+    const wrapper = shown({ done: 'Agreed on the call.', next: '' })
+    expect(wrapper.text()).toBe('Agreed on the call.')
+    expect(terms(wrapper)).toEqual([])
+  })
+
+  it('names what it did and why once it has a reason, and no next step', () => {
+    const wrapper = shown({ done: 'Cancelled by the owner.', next: '', why: 'Not needed' })
+    expect(terms(wrapper)).toEqual(['What was done', 'Why this way'])
+  })
+})
