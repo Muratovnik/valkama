@@ -97,6 +97,46 @@ class SharedReadsTests(unittest.TestCase):
             read.read(self.compute, max_age=60, beside="after")
             self.assertEqual(2, self.computed)
 
+    def test_a_request_shares_only_an_answer_begun_after_it_asked(self) -> None:
+        reading, go_on = threading.Event(), threading.Event()
+        found: dict[str, list[str]] = {}
+
+        def slow(conn: sqlite3.Connection, last: list[str] | None) -> list[str]:
+            answer = self.compute(conn, last)
+            reading.set()
+            go_on.wait(5)
+            return answer
+
+        def ask(name: str) -> None:
+            with self.follow() as read:
+                found[name] = read.read(slow, max_age=0).value
+
+        first = threading.Thread(target=ask, args=("first",))
+        first.start()
+        self.assertTrue(reading.wait(5))
+        # Committed after the first one read: whoever asks from now on must see it.
+        self.write("UPDATE said SET word = 'two'")
+        later = [threading.Thread(target=ask, args=(f"later {n}",)) for n in range(3)]
+        asked = threading.Semaphore(0)
+        clock = time.monotonic
+
+        def counted() -> float:
+            if threading.current_thread() in later:
+                asked.release()
+            return clock()
+
+        with mock.patch.object(time, "monotonic", counted):
+            for thread in later:
+                thread.start()
+            for _ in later:
+                self.assertTrue(asked.acquire(timeout=5))
+            go_on.set()
+            for thread in (first, *later):
+                thread.join(10)
+        self.assertEqual(["one"], found.pop("first"))
+        self.assertEqual({f"later {n}": ["two"] for n in range(3)}, found)
+        self.assertEqual(2, self.computed)
+
     def test_the_last_follower_closes_the_connection(self) -> None:
         with self.follow() as read:
             with self.follow():

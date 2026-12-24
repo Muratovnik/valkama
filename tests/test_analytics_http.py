@@ -9,6 +9,7 @@ import os
 import socket
 import sqlite3
 import threading
+from typing import Any
 from unittest import mock
 from urllib.parse import urlencode
 
@@ -82,6 +83,45 @@ class AnalyticsHttpTests(UsageStore):
             {self.reference, None},
             {row["group"]["work_item"]["reference"] for row in usage["rows"]},
         )
+
+    def test_pages_opened_together_do_not_each_wait_for_a_computation_of_their_own(self) -> None:
+        path = self.usage_path(**{"from": day(0), "to": day(1), "group_by": "work_item"})
+        reading, go_on = threading.Event(), threading.Event()
+        collect, follow = usage._collect, self.server.shared_reads.follow
+        followed = threading.Semaphore(0)
+        answers: list[dict] = []
+
+        def slow(*arguments: Any, **named: Any) -> Any:
+            reading.set()
+            go_on.wait(5)
+            return collect(*arguments, **named)
+
+        def counted(*arguments: Any, **named: Any) -> Any:
+            followed.release()
+            return follow(*arguments, **named)
+
+        def page() -> None:
+            answers.append(self.get(path)[2]["usage"]["total"])
+
+        with (
+            mock.patch.object(usage, "_collect", side_effect=slow) as collected,
+            mock.patch.object(self.server.shared_reads, "follow", counted),
+        ):
+            pages = [threading.Thread(target=page) for _ in range(5)]
+            pages[0].start()
+            self.assertTrue(reading.wait(5))
+            for each in pages[1:]:
+                each.start()
+            for _ in pages:
+                self.assertTrue(followed.acquire(timeout=5))
+            go_on.set()
+            for each in pages:
+                each.join(10)
+        self.assertEqual(5, len(answers))
+        self.assertEqual(2 * HOUR, answers[0]["agent_seconds"])
+        self.assertTrue(all(answer == answers[0] for answer in answers))
+        # Two, unless a page's thread was held up between its question and its wait.
+        self.assertLess(collected.call_count, 5)
 
     def test_an_unavailable_socket_probe_keeps_the_requested_answer(self) -> None:
         path = self.usage_path(**{"from": day(0), "to": day(1), "group_by": "work_item"})
