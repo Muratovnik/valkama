@@ -616,6 +616,9 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path | None) -> Plac
     )
 
 
+_WHOLE_TREE_ONLY = (
+    "reads every file or commit, so it counts only from a record of the tree as it is now"
+)
 #: What reads every file or every commit by design, which `unread` has nothing to say of.
 _WHOLE_READERS = frozenset({"typos", "commit_subjects.py", "relkit"})
 
@@ -865,7 +868,7 @@ def _installed_tool(link: Link, entry: Mapping[str, object]) -> _Tool | None:
     versions = [tools.get(name) for name in ("python", tool)] if isinstance(tools, dict) else []
     if not versions or not all(versions):
         return None
-    where = identity(entry, str(link.tree.get("worktree", "")))[1]
+    where = identity(entry, link.worktree(entry))[1]
     paths = frozenset(_named_paths(tool, words) if tool == "ruff" else ())
     return _Tool(
         (tool, tuple(word for word in words if word not in paths), where, *versions),
@@ -1282,6 +1285,9 @@ class Link:
     def logs(self) -> Path:
         return self.path.parent / "logs"
 
+    def worktree(self, entry: Mapping[str, object]) -> str:
+        return run_record.worktree_of(self.record, entry)
+
 
 @dataclass
 class _Ran:
@@ -1611,7 +1617,7 @@ class _Handoff:
         argv = _argv(entry)
         if not argv or not entry.get("cwd"):
             return
-        root = str(link.tree["worktree"])
+        root = link.worktree(entry)
         where = _directory(entry)
         program = base_name(argv[0]).lower().removesuffix(".exe").removesuffix(".cmd")
         args = argv[1:]
@@ -1718,7 +1724,7 @@ def _launcher(link: Link, entry: Mapping[str, object]) -> str | None:
     argv = _argv(entry)
     if not argv:
         return None
-    return _unit_program(argv[0], entry.get("cwd"), str(link.tree["worktree"]))
+    return _unit_program(argv[0], entry.get("cwd"), link.worktree(entry))
 
 
 def _judge(
@@ -1762,7 +1768,6 @@ def _judge(
     # Runs of `tests/affected.py` that failed before they chose a module.
     unselected: list[tuple[Link, Mapping[str, object]]] = []
     for link in links:
-        worktree = str(link.tree.get("worktree", ""))
         unplaced = next((path for path in link.changed if not placed(path)), link.unknown_inputs)
         for position, entry in enumerate(link.record["steps"]):
             if (why := failed_step.withdrawn(entry, link.logs())) is not None:
@@ -1771,6 +1776,7 @@ def _judge(
             if _chose_nothing(entry, _log_text(link, entry)):
                 unselected.append((link, entry))
                 continue
+            worktree = link.worktree(entry)
             placement = place(entry, worktree, link.logs())
             unknown = unplaced
             if unknown is None and _step_gate_changed(placement.kind, entry, link.gate_kinds):
@@ -1796,10 +1802,12 @@ def _judge(
             ):
                 browsed.append(run)
                 continue
-            touched = _touched(link, placement, unknown, web_names, reached)
-            if link.copy and placement.kind == NEWEST and not placement.filtered:
-                if commit_steps.by_commit(entry, worktree, top):
-                    touched = None
+            if link.current and placement.kind == NEWEST:
+                # Of a copy only what reads the commit alone speaks for the tree judged.
+                by_commit = not placement.filtered and commit_steps.by_commit(entry, worktree, top)
+                touched = None if worktree == top or by_commit else _WHOLE_TREE_ONLY
+            else:
+                touched = _touched(link, placement, unknown, web_names, reached)
             if touched is not None and placement.kind == WEB and unknown is None:
                 web_changes[id(entry)] = [
                     path for path in link.changed if reads(WEB, path, web_names, placement.scope)
@@ -2052,7 +2060,7 @@ def _on_base(link: Link, entry: Mapping[str, object], ran: _Ran | None, base: st
         failed = failed_modules(_log_text(link, entry), _argv(entry), selected)
         if not failed or failed & ran.excluded:
             return None
-    tree = str(link.tree.get("worktree", ""))
+    tree = link.worktree(entry)
     why, what = failed_step.differs_from_base(entry, link.logs(), tree, ran is not None)
     return None if why is not None else f"fails the same way on the base {base[:9]}: {what}"
 
@@ -2111,9 +2119,7 @@ def _touched(
     kind = placement.kind
     since = f"since {link.head}"
     if kind == NEWEST:
-        return (
-            "reads every file or commit, so it counts only from a record of the tree as it is now"
-        )
+        return _WHOLE_TREE_ONLY
     if unplaced is not None:
         return f"may read {unplaced}, which changed {since} and which no rule places"
     if kind == COVERAGE:
@@ -2439,7 +2445,7 @@ def _finished_selection(text: str, selection: tuple[int, int]) -> bool:
 
 
 def _browser_step(link: Link, entry: Mapping[str, object], position: int) -> _Browsed | None:
-    found = _suite_run(entry, str(link.tree.get("worktree", "")))
+    found = _suite_run(entry, link.worktree(entry))
     if found is None:
         return None
     run = _Browsed(link, entry, position, *found)
@@ -2655,12 +2661,11 @@ def single_record_browser_repeats(path: Path, record: dict) -> dict[int, str]:
     """The same browser repeat rule when `check` has only one exact record."""
 
     link = Link(path, record, newest=True)
-    worktree = str(link.tree.get("worktree", ""))
     return _browser_repeats(
         [
             run
             for position, entry in enumerate(record["steps"])
-            if place(entry, worktree, link.logs()).kind == BROWSER
+            if place(entry, link.worktree(entry), link.logs()).kind == BROWSER
             and (run := _browser_step(link, entry, position)) is not None
         ]
     )
@@ -2670,11 +2675,10 @@ def failed_browser_specs(path: Path, record: dict, name: str) -> tuple[frozenset
     """The known failing spec names of one browser step in an exact record."""
 
     link = Link(path, record, newest=True)
-    worktree = str(link.tree.get("worktree", ""))
     for position, entry in enumerate(record["steps"]):
         if entry["name"] != name:
             continue
-        if place(entry, worktree, link.logs()).kind != BROWSER:
+        if place(entry, link.worktree(entry), link.logs()).kind != BROWSER:
             return frozenset(), f"step {name} is not a recorded browser run"
         if (run := _browser_step(link, entry, position)) and (specs := run.named_failures()):
             if all(

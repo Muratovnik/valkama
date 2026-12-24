@@ -1,6 +1,6 @@
 """Run the gates, or a server, inside a throwaway profile.
 
-    python tests/isolated.py gates --out DIR [--only NAME ...] [--owner] [--allow-dirty] [--keep-going]
+    python tests/isolated.py gates --out DIR [--only NAME ...] [--owner] [--allow-dirty | --snapshot] [--keep-going]
     python tests/isolated.py serve --out DIR [--seed | --store-copy [SOURCE] | --no-registry]
         [--build] [--dist DIR_OR_REVISION] [-- COMMAND ...]
     python tests/isolated.py browser-at --out DIR --revision REV --specs FILE
@@ -87,7 +87,8 @@ Each rule here is a way a hand-written wrapper went wrong:
 - A tree with uncommitted changes, untracked files among them, is refused before
   the first step, naming the files: its record holds only while those same
   changes stand, and a run of many minutes ended in a record the committed tree
-  refused. `--allow-dirty` runs there all the same.
+  refused. `--allow-dirty` runs there all the same. `--snapshot` runs the steps in a
+  disposable worktree of HEAD (`tests/snapshot.py`), so this one is free meanwhile.
 - The tree is compared with that first reading after each step, and a changed one ends
   the run: another session merged into the checkout twice while its gates ran, and
   the steps left read, for up to an hour, a tree the record does not name.
@@ -1837,7 +1838,13 @@ def _parser() -> argparse.ArgumentParser:
     gates_command.add_argument(
         "--owner", action="store_true", help="have the release audit enforce the owner policy"
     )
-    gates_command.add_argument(
+    where = gates_command.add_mutually_exclusive_group()
+    where.add_argument(
+        "--snapshot",
+        action="store_true",
+        help="run in a disposable worktree of HEAD, so edits and commits here cannot spoil the run",
+    )
+    where.add_argument(
         "--allow-dirty",
         action="store_true",
         help="run in a tree with uncommitted changes, whose record holds only for those changes",
@@ -1960,6 +1967,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         assert source is not None
         return profile(out, source, options.copy, registry_files())
     out.mkdir(parents=True, exist_ok=True)
+    if options.command == "gates" and options.snapshot:
+        environment = dict(os.environ)  # before the `tests` package moves it
+        from tests import snapshot
+
+        given = ["gates", *(["--owner"] if options.owner else [])]
+        given += ["--keep-going"] if options.keep_going else []
+        given += ["--only", *options.only] if options.only else []
+        return snapshot.run(ROOT, "tests/isolated.py", given, out, environment)
     if options.command == "gates":
         return gates(
             select_steps(options.only, owner=options.owner),

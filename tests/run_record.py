@@ -1,6 +1,6 @@
 """The record a run of checks leaves, and the check of one against a tree.
 
-    python tests/run_record.py run --out DIR [--name NAME] [--cwd DIR] [--allow-dirty] -- COMMAND ...
+    python tests/run_record.py run --out DIR [--name NAME] [--cwd DIR] [--allow-dirty | --snapshot] -- COMMAND ...
     python tests/run_record.py check RECORD [RECORD ...] [--tree DIR] [--require NAME ...] [--handoff BASE] [--specs-out FILE]
     python tests/run_record.py cases OLD NEW
     python tests/run_record.py on-base DIR STEP --base BASE
@@ -470,8 +470,15 @@ def step(
 
 
 def write(
-    out: Path, record: Mapping[str, object], steps: Sequence[Mapping[str, object]], result: int
+    out: Path,
+    record: Mapping[str, object],
+    steps: Sequence[Mapping[str, object]],
+    result: int,
+    changed: list[str] | None = None,
 ) -> Path:
+    """Write the record. `changed` says how the tree of the last step differs from the start,
+    when the caller looked; the worktree the record names may be another and gone by now."""
+
     path = out / NAME
     finished = {
         **record,
@@ -484,7 +491,9 @@ def write(
         # A step that rewrites tracked files, as `web-build` does `web/dist`, leaves a tree
         # no check accepts this record for, and this is what then says why. The steps
         # before it, which `TREE_CHANGED` marks none of, ran on the tree the record names.
-        finished["changed_by_run"] = differences(tree, tree_state(Path(str(tree["worktree"]))))
+        if changed is None:
+            changed = differences(tree, tree_state(Path(str(tree["worktree"]))))
+        finished["changed_by_run"] = changed
     path.write_text(json.dumps(finished, indent=2) + "\n", encoding="utf-8", newline="\n")
     return path
 
@@ -557,7 +566,8 @@ def same_commit(recorded: Mapping[str, object], current: Mapping[str, object]) -
 PASSED, FAILED, REFUSED = 0, 1, 3
 RUN_HELP = f"""Run COMMAND as a step of the record in DIR and exit with its exit code.
 
-The step joins the record in DIR while this checkout is as that record says, and
+The step joins the record in DIR while this checkout is as that record says, or is
+another clean copy of its commit, as each snapshot is, and
 a new record replaces it otherwise, so the checks one state of the tree needs,
 run one after another or at the same time, make one record.
 
@@ -569,7 +579,9 @@ npm run lint:dup in web, without repeating Vitest.
 A tree with uncommitted changes, untracked files among them, is refused before
 the command starts, naming the files, with exit code {REFUSED}: its record would
 hold only while the tree has those same changes. --allow-dirty runs it all the
-same. A web build that would change the tracked web/dist is refused with that
+same. --snapshot runs the command in a disposable worktree of HEAD, so you can go on
+editing and committing here while it runs; it takes some eight seconds more, and a file
+of the ignored tmp/ that the command reads is then named by its whole path. A web build that would change the tracked web/dist is refused with that
 code too, --allow-dirty or not. A worktree that breaks a rule of parallel work, a copy of npm modules where
 a link to the main checkout's was due or a commit that carries web/dist under a
 subject not starting build(web), is refused before the command starts with exit
@@ -623,19 +635,29 @@ def read(path: Path) -> tuple[dict | None, str]:
     return record, ""
 
 
+def worktree_of(record: Mapping[str, object], entry: Mapping[str, object]) -> str:
+    """The worktree a step ran in: the record's, or its own when it joined from another copy."""
+
+    tree = record.get("tree")
+    recorded = tree.get("worktree", "") if isinstance(tree, Mapping) else ""
+    return str(entry.get("worktree") or recorded)
+
+
 def _describing(
-    path: Path, tree: Path, state: Mapping[str, object] | None = None
+    path: Path, tree: Path, state: Mapping[str, object] | None = None, *, copies: bool = False
 ) -> tuple[dict | None, str]:
     """The record at `path` when it describes `tree` as it is now, or None and why it does not.
 
-    `state` is `tree` as `tree_state` read it, when that is the state to compare with.
+    `state` is `tree` as `tree_state` read it, when that is the state to compare with. With
+    `copies` a record of another clean copy of the commit, such as a snapshot, describes it too.
     """
 
     record, why = read(path)
     if record is None:
         return None, why
-    found = differences(record["tree"], tree_state(tree) if state is None else state)
-    if found:
+    current = tree_state(tree) if state is None else state
+    found = differences(record["tree"], current)
+    if found and not (copies and same_commit(record["tree"], current)):
         changed = record.get("changed_by_run")
         left = (
             f"; the run it records changed the tree itself: {'; '.join(changed)}" if changed else ""
@@ -678,7 +700,7 @@ def check_records(
         single = record is None or not (
             same_commit(record["tree"], current)
             if differences(record["tree"], current)
-            else any(entry.get(TREE_CHANGED) for entry in record["steps"])
+            else any(entry.get(TREE_CHANGED) or "worktree" in entry for entry in record["steps"])
         )
     if single and specs_out is None:
         return check(paths[0], tree, required)
@@ -709,7 +731,7 @@ def failed_specs(path: Path, name: str, tree: Path, out: Path | None = None) -> 
 
     if path.is_dir():
         path /= NAME
-    record, why = _describing(path, tree)
+    record, why = _describing(path, tree, copies=True)
     if record is not None:
         specs, why = record_chain.failed_browser_specs(path, record, name)
         if specs:
@@ -1176,7 +1198,7 @@ def _add_steps(
     """
 
     path = out / NAME
-    record, why = _describing(path, root, tree)
+    record, why = _describing(path, root, tree, copies=True)
     steps: list[Mapping[str, object]] = []
     if (changed := differences(tree, tree_state(root))) and pending:
         # A stage before the last had its own look at the tree as it ended.
@@ -1188,6 +1210,9 @@ def _add_steps(
         record = begin(root, tools, tree, started)
     else:
         steps = list(record["steps"])
+        if record["tree"]["worktree"] != tree["worktree"]:
+            for entry in pending:
+                entry["worktree"] = tree["worktree"]
     for entry in pending:
         label = _step_name(str(entry["name"]), {str(old["name"]) for old in steps})
         running = out / "logs" / str(entry["log"])
@@ -1204,7 +1229,7 @@ def _add_steps(
             " --snapshot to go on working here meanwhile"
         )
     result = 0 if all(entry["exit"] == 0 for entry in settled(steps)) else 1
-    return label, write(out, record, steps, result)
+    return label, write(out, record, steps, result, changed)
 
 
 def spec_arguments(argv: Sequence[str]) -> Iterator[tuple[int, int, str]]:
@@ -1279,7 +1304,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=Path.cwd(),
         help="where COMMAND runs and a relative path of its program starts; by default here",
     )
-    running.add_argument(
+    place = running.add_mutually_exclusive_group()
+    place.add_argument(
+        "--snapshot",
+        action="store_true",
+        help="run in a disposable worktree of HEAD, so edits and commits here cannot spoil the run",
+    )
+    place.add_argument(
         "--allow-dirty",
         action="store_true",
         help="run in a tree with uncommitted changes, whose record holds only for those changes",
@@ -1403,6 +1434,21 @@ def main(argv: Sequence[str] | None = None) -> int:
         if not command:
             parser.error("name the command to run after --")
         out = options.out.resolve()
+        if options.snapshot:
+            from tests import snapshot
+
+            given = ["run"]
+            for flag, value in (("--name", options.name), ("--watch", options.watch)):
+                given += [flag, value] if value is not None else []
+            return snapshot.run(
+                ROOT,
+                "tests/run_record.py",
+                given,
+                out,
+                environment,
+                cwd=options.cwd.resolve(),
+                command=command,
+            )
         status = None
         if options.watch is not None:
             from tests.run_record_wait import RunStatus

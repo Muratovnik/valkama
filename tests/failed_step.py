@@ -274,7 +274,7 @@ def _step(path: Path, name: str, tree: Path) -> tuple[dict | None, str]:
 
     from tests import run_record
 
-    record, why = run_record._describing(path, tree)
+    record, why = run_record._describing(path, tree, copies=True)
     if record is None:
         return None, why
     entry = next((entry for entry in record["steps"] if entry["name"] == name), None)
@@ -282,7 +282,7 @@ def _step(path: Path, name: str, tree: Path) -> tuple[dict | None, str]:
         return None, f"{path} has no step {name}"
     if entry["exit"] in (0, None):
         return None, f"step {name} did not fail: exit={entry['exit']}"
-    return entry, ""
+    return {**entry, "worktree": run_record.worktree_of(record, entry)}, ""
 
 
 def _mark(path: Path, name: str, key: str, value: Mapping[str, object]) -> None:
@@ -351,7 +351,9 @@ def on_base(
         commit = record_chain.base_commit(str(tree), base)
     except record_chain.ReachRefusedError as error:
         return refused(str(error))
-    placement = record_chain.place(entry, str(tree), logs)
+    # A step of a snapshot ran elsewhere, and its log names files there.
+    ran_in = str(entry["worktree"])
+    placement = record_chain.place(entry, ran_in, logs)
     tested = placement.kind == record_chain.UNITS
     modules: set[str] = set()
     if tested:
@@ -370,7 +372,7 @@ def on_base(
             f"{name} may stop before it reports all it has, so a failure of it on the base"
             " would not say that nothing else fails here"
         )
-    root = git_worktrees.canonical(tree)
+    root = git_worktrees.canonical(ran_in)
     where = os.path.relpath(git_worktrees.canonical(str(entry["cwd"])), root)
     main = worktree.main_checkout(tree)
     place = main / "tmp" / "worktrees" / f"on-base-{commit[:9]}-{os.getpid()}"
@@ -398,7 +400,7 @@ def on_base(
         except worktree.RefusalError as error:
             run_record._say(f"left in place: {error}")
     _mark(path, name, "on_base", proof)
-    why_not, what = differs_from_base({**entry, "on_base": proof}, logs, str(tree), tested)
+    why_not, what = differs_from_base({**entry, "on_base": proof}, logs, ran_in, tested)
     if why_not is not None:
         return run_record.FAILED, f"{name} exit={entry['exit']} stands: {why_not} ({log})"
     return run_record.PASSED, f"{name} fails the same way on {commit}: {what} ({log})"
