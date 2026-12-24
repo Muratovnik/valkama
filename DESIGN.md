@@ -3976,7 +3976,7 @@ plan, the agent time since the first estimate and what the newest one leaves, «
 up» with the excess rather than a figure under zero. An open task says beside them how long similar
 tasks took to close, 85% of its project and kind, or of its kind where those are fewer than twenty.
 That is history: a term is never worked out of the estimate. A closed task says how long it took
-itself. Every estimate stands in a list folded under them, the new ones and those of steps too, with
+itself. Every estimate stands in a list folded under them, the new ones and those of conditions too, with
 who named it. A task nobody estimated shows none of it.
 A section of a card that holds nothing and offers nothing is absent, rather than a
 heading and a sentence saying so on the first screen: the «Agents» tab and «Conditions»

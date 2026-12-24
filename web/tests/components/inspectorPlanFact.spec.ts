@@ -164,7 +164,9 @@ describe('a task’s estimates on its card', () => {
     expect(plan).toMatch(/^Plan 45 min.*model-a.*Spent after it: 1 h 10 min$/u)
     expect(plan).not.toContain('Build the export')
     expect(again).toMatch(/^Estimated again, left 30 min.*Build the export.*: 20 min$/u)
-    expect(step).toMatch(/^Step Write the test 10 min.*Build the export.*with other steps/u)
+    expect(step).toMatch(
+      /^Condition Write the test 10 min.*Build the export.*with other conditions/u,
+    )
   })
 
   it('takes the whole kind where the project has too few, and says when none has enough', async () => {

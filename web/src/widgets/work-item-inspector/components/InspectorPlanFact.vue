@@ -150,8 +150,8 @@ const estimates = computed(() => {
     ...shown.steps.map((one, at) => ({
       id: `step-${at}`,
       kind: 'step',
-      label: t('workItem.planFact.step'),
-      step: one.text ?? t('workItem.planFact.noStep'),
+      label: t('workItem.planFact.condition'),
+      step: one.text ?? t('workItem.planFact.noCondition'),
       minutes: planned(one.minutes),
       who: who(one),
       model: null,

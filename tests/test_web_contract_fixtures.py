@@ -1345,8 +1345,9 @@ class _Scenario:
         }
 
     def plan_facts(self) -> dict[str, object]:
-        """A task estimated twice and one of its steps, and how the estimates of the space
-        went: one closed task planned at ten minutes that took five of the hour it stood open."""
+        """A task estimated twice and one of its steps, and how the estimates of the space went:
+        twenty closed tasks, the fewest that are compared, each planned at ten minutes and done
+        in five of the hour it stood open. One is of the project, the others of none."""
 
         who = calls.Identity(
             state=calls.CONFIRMED,
@@ -1358,14 +1359,7 @@ class _Scenario:
         )
         conn = store.connect()
         try:
-            open_task, closed = (
-                str(
-                    service.create_work_item(conn, space=SPACE, title=title, projects=[PROJECT])[
-                        "reference"
-                    ]
-                )
-                for title in ("Task estimated twice", "Task that kept to its plan")
-            )
+            open_task = self.titled(conn, "Task estimated twice")
             service.set_checklist(conn, open_task, ["A step of its own"])
             [step] = service.get_work_item(conn, open_task)["checklist"]
             for minutes in (45, 30):
@@ -1373,34 +1367,12 @@ class _Scenario:
                     service.claim_work_item(conn, open_task, estimate_minutes=minutes)
             with calls.bind(who, "claim_work_item_checklist_item"):
                 service.claim_checklist_item(conn, open_task, step["id"], estimate_minutes=5)
-            service.set_summary(conn, closed, {"done": "Kept to it.", "next": "Nothing."})
-            # The closed one's hour, on a clock of its own.
-            taken = datetime(2026, 11, 20, 10, tzinfo=UTC)
-            with (
-                mock.patch.object(utc, "now", return_value=taken),
-                calls.bind(who, "claim_work_item"),
-            ):
-                service.claim_work_item(conn, closed, estimate_minutes=10)
-            with (
-                mock.patch.object(utc, "now", return_value=taken + timedelta(hours=1)),
-                calls.bind(who, "apply_work_item_changes"),
-            ):
-                service.transition_work_item(conn, closed, "completed")
-            item = read_model.item_row(conn, closed)["work_item_id"]
-            # An event takes its moment from the store's clock, not from the one above.
-            for action, hour in (("claimed", 10), ("transitioned", 11)):
-                conn.execute(
-                    "UPDATE work_item_events SET created_at = ?"
-                    " WHERE work_item_id = ? AND action = ?",
-                    (f"2026-11-20T{hour}:00:00Z", item, action),
-                )
-            conn.execute(
-                "INSERT INTO usage_segments(run_id, session_id, model, effort, started_at,"
-                " ended_at, seconds, work_item_id, input_tokens, quality)"
-                " SELECT MIN(id), ?, 'claude-opus-5-5', 'high', '2026-11-20T10:05:00.000Z',"
-                " '2026-11-20T10:10:00.000Z', 300, ?, 40, 'observed' FROM usage_runs",
-                (who.session_id, item),
-            )
+            closed = [
+                self.titled(conn, "Task that kept to its plan", (PROJECT,)),
+                *(self.titled(conn, f"Task {at} that kept to its plan") for at in range(2, 21)),
+            ]
+            for reference in closed:
+                self.keep_to_plan(conn, reference, who)
             conn.commit()
         finally:
             conn.close()
@@ -1410,9 +1382,47 @@ class _Scenario:
         read["plan_fact"]["calendar_seconds"] = 3600.0
         return {
             "plan-fact-item": read,
-            "plan-fact-closed-item": self.http(f"{path}?{urlencode({'id': closed})}"),
+            "plan-fact-closed-item": self.http(f"{path}?{urlencode({'id': closed[0]})}"),
             "plan-fact": self.http(f"/api/planning/plan-fact?{self.scope()}"),
         }
+
+    @staticmethod
+    def titled(conn: sqlite3.Connection, title: str, projects: tuple[str, ...] = ()) -> str:
+        """The number of a new task of the space."""
+
+        return str(
+            service.create_work_item(conn, space=SPACE, title=title, projects=[*projects])[
+                "reference"
+            ]
+        )
+
+    @staticmethod
+    def keep_to_plan(conn: sqlite3.Connection, reference: str, who: calls.Identity) -> None:
+        """Take a task at ten minutes and close it an hour later, five minutes of work in."""
+
+        service.set_summary(conn, reference, {"done": "Kept to it.", "next": "Nothing."})
+        taken = datetime(2026, 11, 20, 10, tzinfo=UTC)
+        with mock.patch.object(utc, "now", return_value=taken), calls.bind(who, "claim_work_item"):
+            service.claim_work_item(conn, reference, estimate_minutes=10)
+        with (
+            mock.patch.object(utc, "now", return_value=taken + timedelta(hours=1)),
+            calls.bind(who, "apply_work_item_changes"),
+        ):
+            service.transition_work_item(conn, reference, "completed")
+        item = read_model.item_row(conn, reference)["work_item_id"]
+        # An event takes its moment from the store's clock, not from the one above.
+        for action, hour in (("claimed", 10), ("transitioned", 11)):
+            conn.execute(
+                "UPDATE work_item_events SET created_at = ? WHERE work_item_id = ? AND action = ?",
+                (f"2026-11-20T{hour}:00:00Z", item, action),
+            )
+        conn.execute(
+            "INSERT INTO usage_segments(run_id, session_id, model, effort, started_at,"
+            " ended_at, seconds, work_item_id, input_tokens, quality)"
+            " SELECT MIN(id), ?, 'claude-opus-5-5', 'high', '2026-11-20T10:05:00.000Z',"
+            " '2026-11-20T10:10:00.000Z', 300, ?, 40, 'observed' FROM usage_runs",
+            (who.session_id, item),
+        )
 
     def open_plans(self) -> dict[str, object]:
         """What a click is told to do: each form of a plan, for the files `documents` wrote."""
