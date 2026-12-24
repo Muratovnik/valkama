@@ -4,8 +4,9 @@ At each point an agent decides something the owner may want to decide instead --
 a finding outside the accepted goal, a goal it proposes, a cancel, a close -- the
 setting says `agent` (it goes ahead) or `human` (it waits for the owner). Two
 switches say whether the queue hands out work and whether the reminder to triage
-shows. A third switch, whether taking work needs an estimate, and four numbers stand beside them, outside the sets. A set names a value for every point and
-switch; changing one of them leaves the set's name behind, as `custom`.
+shows. A set names a value for every point and these switches; changing one of them
+leaves the set's name behind, as `custom`. Outside the sets stand a third switch,
+whether taking work needs an estimate, and four numbers.
 
 There is one common setting, and a space overrides single values of it and inherits
 the rest, later changes of the common ones included. A key with no row takes the

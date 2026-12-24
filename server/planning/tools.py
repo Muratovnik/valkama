@@ -1303,8 +1303,8 @@ TOOLS = [
                     "to": {"type": "string", "enum": list(model.PUBLIC_KINDS)},
                     "leftover": {
                         "type": "object",
-                        "description": "The new task a held task leaves, or one nobody holds when"
-                        " this is sent: its title, by default the task's own, and"
+                        "description": "The new task a held task leaves, or a task nobody holds"
+                        " when this is sent: its title, by default the task's own, and"
                         " the item_ids of the steps that go there.",
                         "properties": {
                             "title": _text(model.MAX_TITLE),
