@@ -5,6 +5,7 @@ import { expect, vi } from 'vitest'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
 import { deferred } from '../fixtures/workItem.ts'
+import { requestUrl } from '../support/request.ts'
 
 /** The page and the shell share the result of the same outstanding request. */
 export async function checkReportRefresh(
@@ -16,7 +17,7 @@ export async function checkReportRefresh(
   const fetch = vi.mocked(globalThis.fetch)
   /** The reads of the report, apart from the names of the sessions it draws. */
   const reads = () =>
-    fetch.mock.calls.filter(([url]) => !String(url).startsWith('/api/planning/sessions'))
+    fetch.mock.calls.filter(([url]) => !requestUrl(url).startsWith('/api/planning/sessions'))
   fetch.mockClear().mockReturnValueOnce(request.promise)
   const button = page.get<HTMLButtonElement>('button[aria-label="Refresh"]')
   const readyIcon = button.get('svg').html()

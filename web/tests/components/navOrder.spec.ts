@@ -1,15 +1,10 @@
-import { createPinia, setActivePinia } from 'pinia'
-
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
-
-import { busyFrame, liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
-import { foldRail, mountRail, rail, SCOPE, unmountRails } from '../support/navRail.ts'
+import { liveFrame } from '../support/liveFrame.ts'
+import { foldRail, mountRail, spaceRow, spacesOf, unmountRails } from '../support/navRail.ts'
 
 beforeEach(() => {
-  setActivePinia(createPinia())
   localStorage.clear()
 })
 
@@ -19,7 +14,7 @@ afterEach(() => {
 })
 
 it('carries a copy of the row and commits only when released over a peer', async () => {
-  const wrapper = mountRail('live')
+  const wrapper = mountRail().wrapper
   const handle = wrapper.get('[aria-label="Move Analytics"]')
   const peer = wrapper.get('.module-volumes')
   const row = handle.element.closest<HTMLElement>('[data-order-row]')
@@ -52,14 +47,14 @@ it('carries a copy of the row and commits only when released over a peer', async
   expect(wrapper.emitted('navigate')).toBeUndefined()
 })
 
-it('moves modules across headings and keeps the order on the folded rail', async () => {
-  let wrapper = mountRail('live')
+it('moves destinations and keeps the order on the folded rail', async () => {
+  let wrapper = mountRail().wrapper
   const labels = () => wrapper.findAll('.app-nav .nav-item-label').map((item) => item.text())
   const moveDown = { key: 'ArrowDown', altKey: true, shiftKey: true }
   const original = labels()
-  expect(original.slice(0, 4)).toEqual(['Spaces', 'Analytics', 'Agent decisions', 'Volumes'])
+  expect(original.slice(0, 4)).toEqual(['Home', 'Analytics', 'Agent decisions', 'Volumes'])
   const work = wrapper.get<HTMLButtonElement>('.module-planning')
-  expect(wrapper.find('[aria-label="Move Spaces"]').exists()).toBe(true)
+  expect(wrapper.find('[aria-label="Move Home"]').exists()).toBe(true)
   expect(wrapper.get('.module-settings').attributes('aria-keyshortcuts')).toBeUndefined()
   for (const id of ['planning', 'analytics', 'decisions', 'volumes']) {
     const destination = wrapper.get(`.module-${id}`)
@@ -68,15 +63,15 @@ it('moves modules across headings and keeps the order on the folded rail', async
   work.element.focus()
   await work.trigger('keydown', moveDown)
   await flushPromises()
-  expect(labels().slice(0, 3)).toEqual(['Analytics', 'Spaces', 'Agent decisions'])
+  expect(labels().slice(0, 3)).toEqual(['Analytics', 'Home', 'Agent decisions'])
   expect(document.activeElement).toBe(work.element)
   expect(work.attributes('aria-current')).toBe('page')
   expect(wrapper.emitted('navigate')).toBeUndefined()
   unmountRails()
   foldRail()
-  wrapper = mountRail('live')
-  expect(labels().slice(0, 3)).toEqual(['Analytics', 'Spaces', 'Agent decisions'])
-  expect(wrapper.find('[aria-label="Move Spaces"]').exists()).toBe(false)
+  wrapper = mountRail().wrapper
+  expect(labels().slice(0, 3)).toEqual(['Analytics', 'Home', 'Agent decisions'])
+  expect(wrapper.find('[aria-label="Move Home"]').exists()).toBe(false)
   const analytics = wrapper.get<HTMLButtonElement>('.module-analytics')
   analytics.element.focus()
   await analytics.trigger('keydown', moveDown)
@@ -87,122 +82,57 @@ it('moves modules across headings and keeps the order on the folded rail', async
   expect(wrapper.emitted('navigate')).toEqual([['analytics']])
 })
 
-it('moves either list by its heading and remembers the order and folds', async () => {
-  const frame = busyFrame()
-  let { wrapper } = rail(frame)
-  const headings = () => wrapper.findAll('.nav-entry-fold, .spaces-toggle')
-  const work = () => wrapper.get<HTMLButtonElement>('.nav-entry-fold')
-  const spaces = () => wrapper.get<HTMLButtonElement>('.spaces-toggle')
-  const move = { altKey: true, shiftKey: true, key: 'ArrowDown' }
-  expect(headings()[0].element).toBe(work().element)
-  await work().trigger('click')
-  work().element.focus()
-  await work().trigger('keydown', move)
+const moveDown = { key: 'ArrowDown', altKey: true, shiftKey: true }
+
+it('swaps the two sections by their headings, and keeps their order and folds', async () => {
+  const headings = () =>
+    wrapper.findAll<HTMLButtonElement>('section button[aria-expanded].section-name')
+  const names = () => headings().map((heading) => heading.text())
+  let { wrapper } = mountRail({ frame: liveFrame([]) })
+  expect(names()).toEqual(['Spaces', 'Conversations'])
+  const [spaces] = headings()
+  await spaces.trigger('click')
+  spaces.element.focus()
+  await spaces.trigger('keydown', moveDown)
   await flushPromises()
-  expect(headings()[0].element).toBe(spaces().element)
-  expect(document.activeElement).toBe(work().element)
+  expect(names()).toEqual(['Conversations', 'Spaces'])
+  expect(document.activeElement).toBe(spaces.element)
   unmountRails()
-  wrapper = rail(frame).wrapper
-  expect(headings()[0].element).toBe(spaces().element)
-  expect(work().attributes('aria-expanded')).toBe('false')
-  spaces().element.focus()
-  await spaces().trigger('keydown', move)
-  await flushPromises()
-  expect(headings()[0].element).toBe(work().element)
-  expect(document.activeElement).toBe(spaces().element)
-})
-
-it('keeps a personal order without changing queue urgency, scope or selection', async () => {
-  const next = liveSpace('NEXT', [], { sessions: [liveSession('review')] })
-  const main = liveSpace('MAIN', [], {
-    sessions: [
-      liveSession('first', { title: 'Release notes', asks: true }),
-      liveSession('second', { title: 'Review design' }),
-    ],
-  })
-  const store = useLiveWorkStore()
-  store.accept(liveFrame([main, next]))
-  let wrapper = mountRail('live')
-  const spaces = () =>
-    wrapper.findAll('[data-nav-space]').map((row) => row.attributes('data-nav-space'))
-  const chats = () =>
-    wrapper
-      .findAll('[data-nav-space="MAIN"] [data-nav-session]')
-      .map((row) => row.attributes('data-nav-session'))
-  const moveDown = { key: 'ArrowDown', altKey: true, shiftKey: true }
-  const section = wrapper.get<HTMLAnchorElement>('[data-nav-space="MAIN"] header a')
-  expect(section.attributes('aria-keyshortcuts')).toContain('Alt+Shift+ArrowDown')
-  section.element.focus()
-  await section.trigger('keydown', moveDown)
-  await flushPromises()
-  expect(spaces()).toEqual(['NEXT', 'MAIN'])
-  expect(document.activeElement).toBe(section.element)
-  const first = wrapper.get<HTMLButtonElement>('[data-nav-session="first"]')
-  expect(first.attributes('aria-keyshortcuts')).toContain('Alt+Shift+ArrowUp')
-  first.element.focus()
-  await first.trigger('keydown', moveDown)
-  await flushPromises()
-  expect(chats()).toEqual(['second', 'first'])
-  expect(document.activeElement).toBe(first.element)
-  expect(wrapper.emitted('open-session')).toBeUndefined()
-  expect(wrapper.emitted('go')).toBeUndefined()
-  expect(wrapper.get('[data-nav-node="space:MAIN"] .nav-row').text()).toContain('Release notes')
-  store.accept(liveFrame([main]))
-  await flushPromises()
-  expect(spaces()).toEqual(['MAIN'])
-  store.accept(liveFrame([main, next]))
-  await flushPromises()
-  expect(spaces()).toEqual(['NEXT', 'MAIN'])
-  expect(chats()).toEqual(['second', 'first'])
-  unmountRails()
-  wrapper = mountRail('live')
-  await wrapper.setProps({
-    activeSession: 'first',
-    currentSpace: { data_scope_id: SCOPE, space_key: 'MAIN' },
-  })
-  expect(spaces()).toEqual(['NEXT', 'MAIN'])
-  expect(chats()).toEqual(['second', 'first'])
-  expect(wrapper.get('[data-nav-session="first"]').attributes('aria-current')).toBe('page')
-  await wrapper.get('[data-nav-session="second"]').trigger('keydown', moveDown)
-  expect(chats()).toEqual(['first', 'second'])
-  expect(wrapper.get('[data-nav-session="first"]').attributes('aria-current')).toBe('page')
-  expect(localStorage.getItem('valkama-nav-order')).not.toMatch(/Release notes|first|second/u)
-})
-
-/** A space's conversations as the device remembers their fold. */
-const node = (key: string) => `chats:${SCOPE}-${key}`
-
-it('folds conversations to their number until the reader opens them, and remembers that', async () => {
-  const store = useLiveWorkStore()
-  const sessions = [liveSession('one'), liveSession('two')]
-  store.accept(liveFrame(['MAIN', 'KEPT', 'SHUT'].map((key) => liveSpace(key, [], { sessions }))))
-  // As written while every space started unfolded: a fold said so, and so could an opening.
-  localStorage.setItem(
-    'valkama-nav-open',
-    JSON.stringify({ [node('KEPT')]: true, [node('SHUT')]: false }),
-  )
-  let wrapper = mountRail('live')
-  const space = (key: string) => wrapper.get(`[data-nav-space="${key}"]`)
-  const shown = (key: string) =>
-    space(key)
-      .findAll('[data-nav-session]')
-      .map((row) => row.isVisible())
-  expect(['MAIN', 'KEPT', 'SHUT'].map((key) => shown(key))).toEqual([
-    [false, false],
-    [true, true],
-    [false, false],
+  wrapper = mountRail({ frame: liveFrame([]) }).wrapper
+  expect(names()).toEqual(['Conversations', 'Spaces'])
+  expect(headings().map((heading) => heading.attributes('aria-expanded'))).toEqual([
+    'true',
+    'false',
   ])
-  expect(space('MAIN').get('[data-nav-count]').text()).toBe('2')
-  const fold = () => space('MAIN').get('header button')
-  expect(fold().attributes('aria-description')).toBe('2 conversations')
-  const name = () => space('MAIN').get('header a').attributes('aria-current')
-  expect(name()).toBeUndefined()
-  await wrapper.setProps({ activeSession: 'one' })
-  expect(name()).toBe('location')
-  await fold().trigger('click')
-  expect(shown('MAIN')).toEqual([true, true])
-  expect(name()).toBeUndefined()
-  wrapper.unmount()
-  wrapper = mountRail('live')
-  expect(shown('MAIN')).toEqual([true, true])
+})
+
+it('keeps the reader’s order of spaces as they come and go, and no name of any on the device', async () => {
+  const keys = ['MAIN', 'NEXT', 'OPS']
+  const { wrapper } = mountRail({ spaces: keys })
+  const main = spaceRow(wrapper, 'MAIN').get<HTMLAnchorElement>('a')
+  expect(main.attributes('aria-keyshortcuts')).toContain('Alt+Shift+ArrowDown')
+  main.element.focus()
+  await main.trigger('keydown', moveDown)
+  await flushPromises()
+  expect(spacesOf(wrapper)).toEqual(['NEXT', 'MAIN', 'OPS'])
+  expect(document.activeElement).toBe(main.element)
+  expect(wrapper.emitted('go')).toBeUndefined()
+  unmountRails()
+  expect(spacesOf(mountRail({ spaces: ['MAIN', 'OPS'] }).wrapper)).toEqual(['MAIN', 'OPS'])
+  unmountRails()
+  expect(spacesOf(mountRail({ spaces: [...keys, 'LAST'] }).wrapper)).toEqual([
+    'NEXT',
+    'MAIN',
+    'OPS',
+    'LAST',
+  ])
+  expect(localStorage.getItem('valkama-nav-order')).not.toMatch(/MAIN|NEXT|OPS/u)
+})
+
+it('brings the rest into sight when a space is moved past the first five', async () => {
+  const six = ['ALFA', 'BRAVO', 'CHARLIE', 'DELTA', 'ECHO', 'FOXTROT']
+  const { wrapper } = mountRail({ spaces: six })
+  await spaceRow(wrapper, 'ECHO').get('a').trigger('keydown', moveDown)
+  await flushPromises()
+  expect(spacesOf(wrapper)).toEqual(['ALFA', 'BRAVO', 'CHARLIE', 'DELTA', 'FOXTROT', 'ECHO'])
 })

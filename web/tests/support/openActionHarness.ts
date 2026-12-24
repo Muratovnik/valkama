@@ -18,6 +18,7 @@ import { provideOpenPanel } from '@/features/session-open/openPress.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 import { knownSession } from '@/shared/lib/sessionNames.ts'
 
+import { requestUrl } from './request.ts'
 import { namedSession, sessionNamesAnswer } from './sessionNames.ts'
 
 export const SESSION = '6f1c2a8e-0000-4000-8000-000000000001'
@@ -71,7 +72,7 @@ export function answerPlans(...bodies: unknown[]) {
     return new Response(JSON.stringify(body), { status: 200 })
   })
   vi.stubGlobal('fetch', async (...request: Parameters<typeof fetch>) =>
-    String(request[0]).startsWith('/api/planning/sessions')
+    requestUrl(request[0]).startsWith('/api/planning/sessions')
       ? sessionNamesAnswer([namedSession(SESSION, { title: NAME })])
       : reads(...request),
   )

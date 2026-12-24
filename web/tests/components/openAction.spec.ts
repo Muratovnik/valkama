@@ -28,6 +28,7 @@ import {
   vscode,
   windowSteps,
 } from '../support/openActionHarness.ts'
+import { requestUrl } from '../support/request.ts'
 
 const terminalPlan = () =>
   plan(
@@ -278,7 +279,7 @@ describe('"always open in" is named while it is on', () => {
     await flushPromises()
     const why = 'opens in VS Code — by your setting'
     expect(read(wrapper)).toMatchObject({ description: why, shown: 'Open in VS Code' })
-    expect(String(reads.mock.calls[0])).toContain('always=vscode')
+    expect(requestUrl(reads.mock.calls[0][0])).toContain('always=vscode')
     wrapper.unmount()
   })
 
@@ -322,7 +323,7 @@ describe('reading the plan before a press', () => {
     const reads = answerPlans(plan(vscode, { ...vscode, source: 'recorded' }, windowSteps))
     const wrapper = mountAction()
     await flushPromises()
-    expect(String(reads.mock.calls[0])).toContain('surface=desktop')
+    expect(requestUrl(reads.mock.calls[0][0])).toContain('surface=desktop')
     expect(openSession).not.toHaveBeenCalled()
     wrapper.unmount()
   })

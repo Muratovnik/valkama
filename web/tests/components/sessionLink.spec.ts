@@ -17,6 +17,7 @@ import SessionLink from '@/shared/ui/SessionLink.vue'
 
 import { deferred } from '../fixtures/workItem.ts'
 import { hintOf } from '../support/hint.ts'
+import { requestUrl } from '../support/request.ts'
 import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
 import { openedTranscript } from '../support/transcriptOpening.ts'
 
@@ -168,7 +169,7 @@ it('names many sessions of one screen in one read, and keeps the names for the n
     })
   const first = screen()
   await flushPromises()
-  expect(asked.mock.calls.map(([url]) => String(url))).toEqual([
+  expect(asked.mock.calls.map(([url]) => requestUrl(url))).toEqual([
     `/api/planning/sessions?session_id=${ids[0]}&session_id=${ids[1]}`,
   ])
   first.unmount()

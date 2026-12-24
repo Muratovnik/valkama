@@ -51,10 +51,7 @@ test('platformRoute is the sole route owner for the six-module shell', () => {
   assert.doesNotMatch(app, /builtinManifest|OFFLINE_MODULE_FALLBACK/)
   assert.match(nav, /\bnavigation_group\b/)
   assert.match(nav, renders('NavModuleList'))
-  assert.match(
-    sourceCode('widgets/app-nav/components/NavModuleList.vue'),
-    /platform\.navigation\.groups/,
-  )
+  assert.match(sourceCode('widgets/app-nav/components/NavModuleList.vue'), /title_key/)
   assert.doesNotMatch(app, /moduleRoute|kanban-scope:|improvements_scope/)
   assert.doesNotMatch(nav, /useStorage|localStorage|navigation-collapsed|goal-index-collapsed/)
 })
@@ -146,8 +143,8 @@ test('planning projects three views from one read of the space', () => {
   // server computes the order of work, and nothing places an item by hand:
   // planningMoves.test.ts.
   assert.match(planningSurface, calls('usePlanningMoves'))
-  // `open-space` is the portfolio's own event; the surface's part is routing it on.
-  assert.match(planningSurface, renders('PlanningPortfolioFrame'))
+  // `open-space` is the home page's own event; the surface's part is routing it on.
+  assert.match(planningSurface, renders('HomePage'))
   assert.match(planningSurface, /'open-space'\s*:\s*\[/)
   assert.match(itemList, /workItem\.listEmpty/)
   assert.doesNotMatch(planningSurface, /fetchDashboard|fetchBoard/)

@@ -94,6 +94,7 @@ const workspace = {
     '<div class="workspace-probe" :data-stale="stale" :data-reading="reading"><span v-for="item in model.work_items" :key="item.reference">{{ item.title }}</span><button v-if="writable" class="write-probe">Write</button></div>',
 }
 
+const homeReads = { HomeEvents: true, HomeWaiting: true }
 function surface(open = false, scope: OperatingScope = spaceScope) {
   return mount(PlanningModuleSurface, {
     props: {
@@ -109,7 +110,7 @@ function surface(open = false, scope: OperatingScope = spaceScope) {
         PlanningWorkspace: workspace,
         WorkItemInspector: true,
         WorkItemComposer: true,
-        PlanningPortfolio: true,
+        ...homeReads,
       },
     },
   })
@@ -415,16 +416,21 @@ describe('an address that names a space this workstation does not have', () => {
       },
       global: {
         plugins: [createI18n({ legacy: false, locale: 'en', messages })],
-        stubs: { PlanningWorkspace: true, WorkItemInspector: true, WorkItemComposer: true },
+        stubs: {
+          PlanningWorkspace: true,
+          WorkItemInspector: true,
+          WorkItemComposer: true,
+          ...homeReads,
+        },
       },
     })
     await flushPromises()
     expect(wrapper.text()).toContain('Space NONE was not found. Choose a space below.')
     expect(wrapper.text()).not.toContain('Retry')
-    // The picker is «All spaces», the directory of every space.
+    // The page is the home, whose spaces are the directory of every one.
     expect(vi.mocked(fetchPlatformPlanning)).toHaveBeenCalledOnce()
     expect(fetchPlanning).not.toHaveBeenCalled()
-    expect(wrapper.find('[data-scroll-owner="planning-portfolio"]').exists()).toBe(true)
+    expect(wrapper.find('[data-scroll-owner="home"]').exists()).toBe(true)
     // No space is open, so no space stream is opened, and the shell's own
     // connection is the one the rail shows.
     expect(vi.mocked(subscribePlanning)).not.toHaveBeenCalled()
