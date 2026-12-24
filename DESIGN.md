@@ -5304,10 +5304,11 @@ The overview compares three separate cells, 12px apart on the page ground.
 Agent time, tokens and the cost estimate at API prices each show their change against the period
 before and, beside its figure, its own measure as a small trend over the steps of the
 period chart (`MiniTrend`, words as the rail's tile says them), and the chosen cell sets the
-measure of the spending views. A cell says how much, how it moved and what an hour took, and no
+measure of the spending views. The cost's cell is named «Cost at API prices», since a reader on a
+subscription pays no such sum and took «Cost» for a bill. A cell says how much, how it moved and what an hour took, and no
 more: the kinds of the tokens have a section of their own, and listed in the cell they made the row
 two lines taller over every breakdown. Under its change the tokens cell and the cost cell say
-what an hour of agent time took of them beside the period before's, «$17.9 an agent hour, was 8.1»; a
+what an hour of agent time took of them beside the period before's, «$17.9 an agent hour, was $8.1»; a
 period with no agent time has no such line
 and a period before with none gives no «was», the line's place kept either way, and the chart
 draws no second axis for it. Under the same two measures a step's hint says its own hour price

@@ -250,6 +250,7 @@ describe('a change narrowed to an account whose organization placed work on no a
       ['Input', 'Unknown before'],
       ['Output', 'Unknown before'],
       ['Cache write for 5 min', 'Unknown before'],
+      ['Total', 'Unknown before'],
       ['Cache read', 'Unknown before'],
       ['Reasoning', 'Unknown before'],
     ])
@@ -257,6 +258,7 @@ describe('a change narrowed to an account whose organization placed work on no a
       ['Input', '↑ 100%'],
       ['Output', '↑ 100%'],
       ['Cache write for 5 min', '↑ 100%'],
+      ['Total', '↑ 100%'],
       ['Cache read', '↑ 100%'],
       ['Reasoning', '↑ 100%'],
     ])
