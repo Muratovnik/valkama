@@ -49,6 +49,7 @@
  * and 760.
  */
 import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import type { SortMark } from '@/widgets/section-table/composables/useColumnSort.ts'
 import { useHeldHeight } from '@/widgets/section-table/composables/useHeldHeight.ts'
@@ -97,8 +98,6 @@ const props = withDefaults(
     slack?: boolean
     /** Where its columns do not fit, each row stands as a block of its cells rather than scrolling. */
     stack?: boolean
-    /** Labels the sort controls where the table draws records as blocks. */
-    stackSortLabel?: string
     /** The rows are a tree's, every one of them drawn (`ChartTable`). */
     tree?: boolean
     /** Where two lines over its figures do not fit, the page's cells wrap before it scrolls. */
@@ -113,7 +112,6 @@ const props = withDefaults(
     rest: 'names',
     slack: false,
     stack: false,
-    stackSortLabel: undefined,
     tree: false,
     wrap: false,
   },
@@ -155,7 +153,11 @@ const fit = useTableFit(root, [() => props.holds, () => props.held], () => {
   return props.wrap ? { ...rule.value, otherwise: 'wrap' } : rule.value
 })
 useVisibleHead(head, () => fit.value === 'stack')
-const stackSort = computed(() => (fit.value === 'stack' ? props.stackSortLabel : undefined))
+/** What stands before the sort buttons once they are a line over the blocks, not headings. */
+const { t } = useI18n()
+const stackSort = computed(() =>
+  fit.value === 'stack' ? t('workItem.viewMenu.sorting') : undefined,
+)
 /** A frame that would scroll up and down by less than a row stands at its table's height. */
 useHeldHeight(root, [() => props.holds, () => props.held], () => props.slack)
 
@@ -402,14 +404,18 @@ defineExpose({ reveal })
   position: sticky;
   inset-block-start: 0;
   z-index: 3;
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+  padding: var(--space-1) var(--space-3);
   background: var(--color-chart-table-ground, var(--color-canvas));
   box-shadow: inset 0 -1px var(--color-rule);
 }
 
+/* The label and the buttons share their lines: over them it took a line of a phone's few. */
 .section-table-head[data-stack-sort]::before {
   content: attr(data-stack-sort) / '';
-  display: block;
-  padding: var(--space-2) var(--space-3) 0;
+  flex: none;
   color: var(--color-text-muted);
   font: var(--font-detail);
 }
@@ -421,8 +427,7 @@ defineExpose({ reveal })
 .section-table[data-fit='stack'] .table-head {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  padding: var(--space-2) var(--space-3);
+  gap: 0 var(--space-4);
 
   & .chart-cell {
     position: static;
