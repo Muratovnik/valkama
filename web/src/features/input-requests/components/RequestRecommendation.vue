@@ -13,6 +13,7 @@ import { choosesIn } from '@/features/input-requests/utils/validateAnswers.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { labelled } from '@/shared/lib/sentences.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
+import RichText from '@/shared/ui/RichText.vue'
 
 const props = defineProps<{ answer: RecommendedAnswer }>()
 const { t } = useI18n()
@@ -41,8 +42,11 @@ const details = computed(() => {
     return [
       {
         id: field.id,
-        line: labelled(field.label, title),
-        suggested: !own && !choosesIn({ answers: picked }, field.id),
+        line:
+          labelled(field.label, title) +
+          (own || choosesIn({ answers: picked }, field.id)
+            ? ''
+            : ` · ${t('requests.record.suggested')}`),
         note: checked.fieldNotes[field.id],
         actions,
       },
@@ -57,30 +61,19 @@ const details = computed(() => {
     v-for="item in details"
     :key="item.id"
   >
-    <span class="proposed-line"
-      >{{ item.line
-      }}<span v-if="item.suggested"> · {{ t('requests.record.suggested') }}</span></span
-    >
-    <span
+    <RichText :source="item.line" />
+    <RichText
       v-if="item.note"
-      class="proposed-line"
-      >{{ t('requests.fieldNoteSaid', { text: item.note }) }}</span
-    >
+      :source="t('requests.fieldNoteSaid', { text: item.note })"
+    />
     <RequestOptionActions
       v-if="item.actions.length"
       :actions="item.actions"
       complete
     />
   </template>
-  <span
+  <RichText
     v-if="note"
-    class="proposed-line"
-    >{{ t('requests.questionNoteSaid', { text: note }) }}</span
-  >
+    :source="t('requests.questionNoteSaid', { text: note })"
+  />
 </template>
-
-<style scoped>
-.proposed-line {
-  white-space: pre-wrap;
-}
-</style>

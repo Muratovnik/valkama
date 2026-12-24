@@ -38,6 +38,7 @@ import EntryAction from '@/shared/ui/EntryAction.vue'
 import EntryHead from '@/shared/ui/EntryHead.vue'
 import type MarkdownEditor from '@/shared/ui/MarkdownEditor.vue'
 import MetaLine from '@/shared/ui/MetaLine.vue'
+import RichText from '@/shared/ui/RichText.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -161,13 +162,15 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
       class="thread-quote"
     >
       <strong>{{ quoteLabel }}</strong>
-      <p class="thread-quote-text">{{ root.checklist_item_text }}</p>
+      <RichText
+        class="thread-quote-text"
+        :source="root.checklist_item_text ?? ''"
+      />
     </blockquote>
     <CollapsibleText
       v-if="root.kind === 'comment'"
       class="thread-text"
       :text="root.body"
-      keep-table-words
     />
     <InspectorCommentMove
       v-for="move in root.moves"
@@ -243,9 +246,6 @@ const authorIdentity = computed(() => (root.value.by_person ? null : root.value.
 }
 
 .thread-quote-text {
-  margin: 0;
   font: var(--font-reading);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
 }
 </style>

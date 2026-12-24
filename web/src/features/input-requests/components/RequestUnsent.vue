@@ -8,6 +8,8 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import RichText from '@/shared/ui/RichText.vue'
+
 const props = defineProps<{
   /** What was still being written. */
   unsent: string
@@ -28,19 +30,17 @@ const unsentNote = computed(() => {
     class="request-unsent"
   >
     <p class="request-unsent-note">{{ unsentNote }}</p>
-    <p
+    <RichText
       v-for="line in unsentChosen"
       :key="line"
       class="request-unsent-text"
-    >
-      {{ line }}
-    </p>
-    <p
+      :source="line"
+    />
+    <RichText
       v-if="unsent"
       class="request-unsent-text"
-    >
-      {{ unsent }}
-    </p>
+      :source="unsent"
+    />
   </div>
 </template>
 
@@ -58,10 +58,7 @@ const unsentNote = computed(() => {
 }
 
 .request-unsent-text {
-  margin: 0;
   color: var(--color-text-muted);
   font: var(--font-reading);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
 }
 </style>

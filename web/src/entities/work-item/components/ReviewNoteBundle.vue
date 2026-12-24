@@ -9,6 +9,7 @@ import type { ReviewNote } from '@/entities/work-item/utils/reviewNotes.ts'
 import { fetchCommitPatch } from '@/shared/api/api.ts'
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
+import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ rows: ReviewNote[]; draft?: boolean; target?: PlanningTarget }>()
@@ -116,10 +117,10 @@ const expanded = (index: number) => opened.value === index
         }}
         · <code>{{ revisionFor(row) }}</code></span
       >
-      <p class="message">{{ row.comment }}</p>
+      <RichText :source="row.comment" />
       <pre
         v-if="row.quote !== undefined"
-        class="message"
+        class="lines"
         >{{ row.quote }}</pre>
       <p
         v-if="historical(row)"
@@ -156,7 +157,7 @@ const expanded = (index: number) => opened.value === index
         </p>
         <pre
           v-else
-          class="message"
+          class="lines"
           >{{ excerpt }}</pre>
       </template>
     </li>
@@ -174,6 +175,12 @@ const expanded = (index: number) => opened.value === index
 
 .message {
   margin: 0;
+}
+
+/* The file's own lines, as they stand in it. */
+.lines {
+  margin: 0;
+  font: var(--font-code);
   white-space: pre-wrap;
 }
 </style>

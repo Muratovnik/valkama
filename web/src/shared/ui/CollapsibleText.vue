@@ -9,21 +9,19 @@
  * its height is held until the toggle is pressed. The toggle appears only when
  * something is actually hidden.
  *
- * What is held is either `text` — markdown, drawn by `RichText`, or the words as
- * written when `format` is `plain` — or whatever the default slot holds, such as
- * a work report's three sections; `resetKey` then says when the content is new
- * and the hold starts again.
+ * What is held is either `text`, drawn by `RichText`, or whatever the default slot
+ * holds, such as a work report's three sections; `resetKey` then says when the content
+ * is new and the hold starts again.
  *
  * The height is counted in lines of the host's type, and then ends at the last
- * line it holds whole. Plain text lines up with that count by itself; markdown
- * does not — list gaps, code and a heading's weight shift the lines — and a
- * held list used to end through the middle of a line of text, half of it
- * showing above the toggle.
+ * line it holds whole: the gaps between blocks shift the lines of a text, and a
+ * held list used to end through the middle of one, half of it showing above the
+ * toggle.
  *
  * The host sets the type on this component's root, the way it would on the
  * paragraph this replaces.
  */
-import { computed, nextTick, onMounted, ref, useSlots, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useResizeObserver } from '@vueuse/core'
@@ -33,19 +31,14 @@ import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
   defineProps<{
-    format?: 'markdown' | 'plain'
-    keepTableWords?: boolean
     lines?: number
     resetKey?: string | number
     text?: string
   }>(),
-  { text: '', format: 'markdown', keepTableWords: false, lines: 8, resetKey: undefined },
+  { text: '', lines: 8, resetKey: undefined },
 )
 
 const { t } = useI18n()
-const slots = useSlots()
-/** Words kept as written, line breaks and all, rather than read as markdown. */
-const plain = computed(() => !slots.default && props.format === 'plain')
 const expanded = ref(false)
 const overflowing = ref(false)
 const body = ref<HTMLElement | null>(null)
@@ -133,17 +126,12 @@ const toggleLabel = computed(() =>
     <div
       ref="body"
       class="collapsible-text"
-      :class="{ clamped: !expanded, plain }"
+      :class="{ clamped: !expanded }"
       :style="cutStyle"
       @focusin="reveal"
     >
       <slot>
-        <template v-if="format === 'plain'">{{ props.text }}</template>
-        <RichText
-          v-else
-          :source="props.text"
-          :keep-table-words="keepTableWords"
-        />
+        <RichText :source="props.text" />
       </slot>
     </div>
     <VButton
@@ -174,10 +162,6 @@ const toggleLabel = computed(() =>
 .collapsible-text {
   min-width: 0;
   overflow-wrap: anywhere;
-
-  &.plain {
-    white-space: pre-wrap;
-  }
 
   &.clamped {
     max-height: var(--collapsible-cut);

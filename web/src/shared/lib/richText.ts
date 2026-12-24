@@ -17,9 +17,9 @@
  * texts used to be shown with `pre-wrap` and a report written as one fact per
  * line must not run together into one paragraph.
  *
- * Headings keep no level. The text sits under a section heading the card
- * already owns, and an agent's `#` must not outrank it in the card's outline,
- * so a heading is drawn as an emphasised paragraph.
+ * A heading keeps its level, which is how it is drawn. Whether it is a heading of the
+ * page's outline too is for the place it stands in to say (`RichBlocks`): a card's text
+ * sits under a section the card owns, and an agent's `#` must not outrank it there.
  *
  * A link with no scheme names a file, so it is a candidate like a path written
  * in the text (`textReferences.ts`) and carries no address at all: the tree can
@@ -27,7 +27,7 @@
  *
  * `parseRichDocument` reads a whole Markdown file by the same tree and the same
  * trust boundary, and differs where a file is not a card's text: lines wrap by
- * width, headings have levels and anchors, comments are hidden, front matter is
+ * width, headings have anchors, comments are hidden, front matter is
  * facts, and each top block knows the source lines it came from.
  */
 import GithubSlugger from 'github-slugger'
@@ -80,8 +80,8 @@ type RichHeadingLevel = 2 | 3 | 4 | 5 | 6
 export type RichBlock =
   /** `language` is the fence's first word, where it names one. */
   | { kind: 'code'; text: string; language?: string }
-  /** `level` and `slug` come only from `parseRichDocument`. */
-  | { children: RichInline[]; kind: 'heading'; level?: RichHeadingLevel; slug?: string }
+  /** `level` is one under the file's own, whose `#` stands under the reader's title. */
+  | { children: RichInline[]; kind: 'heading'; level: RichHeadingLevel; slug?: string }
   | { children: RichInline[]; kind: 'paragraph' }
   | { items: RichListItem[]; kind: 'list'; ordered: boolean; start: number }
   | { children: RichBlock[]; kind: 'quote' }
@@ -336,12 +336,12 @@ function listItem(item: Tokens.ListItem, reading: DocumentReading | null): RichL
 
 function heading(token: Tokens.Heading, reading: DocumentReading | null): RichBlock {
   const children = inlines(token.tokens, reading)
-  if (!reading) return { kind: 'heading', children }
+  const level = Math.min(token.depth + 1, 6) as RichHeadingLevel
+  if (!reading) return { kind: 'heading', children, level }
   // From its words, without a comment that stood in it, and with no space after
   // them: a space would end the slug in a hyphen.
   const slug = reading.slugger.slug(inlineWords(children).trim())
   if (slug) reading.anchors.push(slug)
-  const level = Math.min(token.depth + 1, 6) as RichHeadingLevel
   return { kind: 'heading', children, level, slug }
 }
 

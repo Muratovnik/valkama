@@ -256,6 +256,15 @@
   --space-12: 48px;
   --space-24: 96px;
 
+  /* The rhythm of a text drawn from Markdown, in every place that draws one: between its
+     blocks, before a heading, between a heading and what it heads, and between the items of a
+     list. One step for all of them set a heading as far from its own text as from the text
+     before it, and a long answer read as one grey block. */
+  --space-text-block: var(--space-3);
+  --space-text-heading: var(--space-5);
+  --space-text-headed: var(--space-2);
+  --space-text-item: var(--space-1);
+
   /* Motion, in two durations and one curve.
      The values are Open Props' (MIT, open-props.style), copied rather than
      depended on: this is one product on one platform and the whole need is

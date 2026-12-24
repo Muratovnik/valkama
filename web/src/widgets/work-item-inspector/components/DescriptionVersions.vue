@@ -10,6 +10,7 @@ import type { DescriptionHistory } from '@/shared/api/descriptionVersions.ts'
 import { updateWorkItemDescription } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ item: WorkItem; reread: () => Promise<unknown> }>()
@@ -131,15 +132,17 @@ const cannotRestore = (description: string) =>
         }}</span>
         <template v-if="selected === version.revision">
           <p class="version-note">{{ t('workItem.versions.current') }}</p>
-          <pre
+          <RichText
             tabindex="0"
             class="version-text"
-            >{{ item.description || t('workItem.noDescription') }}</pre>
+            :source="item.description || t('workItem.noDescription')"
+          />
           <p class="version-note">{{ t('workItem.versions.previous') }}</p>
-          <pre
+          <RichText
             tabindex="0"
             class="version-text"
-            >{{ version.description || t('workItem.noDescription') }}</pre>
+            :source="version.description || t('workItem.noDescription')"
+          />
           <VButton
             variant="secondary"
             size="compact"
@@ -177,8 +180,6 @@ const cannotRestore = (description: string) =>
   padding: var(--space-2);
   margin: 0;
   font: var(--font-reading);
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
   background: var(--color-surface-recess);
   overflow: auto;
   border-radius: var(--radius-control);

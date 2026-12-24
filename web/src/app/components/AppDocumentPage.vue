@@ -87,7 +87,7 @@ watch(place, (shown) => {
   /* One column down a wide window, as wide as a line of the text: the head and the status
      line start and end where the text does. A column of 56rem with the text kept to its
      start left the head's actions 300 px past the end of every line. */
-  --document-measure: 58ch;
+  --document-measure: var(--size-reading-column);
   --document-inset: max(var(--space-6), calc((100% - var(--document-measure)) / 2));
   --document-refusal-width: var(--document-measure);
 

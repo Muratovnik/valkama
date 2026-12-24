@@ -36,6 +36,7 @@ import {
   SIDED_TOOLTIPS,
 } from './ui-system/native-titles.mjs'
 import { ONE_LINE_COPIES, scanOneLineCopies } from './ui-system/one-line.mjs'
+import { RAW_TEXTS, scanRawTexts } from './ui-system/raw-text.mjs'
 import { scanRevealCopies } from './ui-system/reveal.mjs'
 import { scanScrollers } from './ui-system/scrollers.mjs'
 import { COPIED_PAINT, scanSemanticStateOwnership } from './ui-system/semantic-states.mjs'
@@ -69,6 +70,7 @@ export function scanUiTree(root = defaultSourceRoot) {
   const details = product ? DETAIL_TOOLTIPS : new Map()
   const sided = product ? SIDED_TOOLTIPS : new Map()
   const sessionIds = product ? SESSION_IDS : new Map()
+  const rawTexts = product ? RAW_TEXTS : new Map()
   const stateReads = product ? STATE_NAME_READS : new Map()
   const oneLines = product ? ONE_LINE_COPIES : new Map()
   return [
@@ -89,6 +91,7 @@ export function scanUiTree(root = defaultSourceRoot) {
     ...scanTooltipImports(sources),
     ...scanStateNames(sources, stateReads),
     ...scanSessionIds(sources, sessionIds),
+    ...scanRawTexts(sources, rawTexts),
     ...scanTreeRoles(sources),
     ...scanControlSizes(sources, sizes),
     ...scanFocusRingWidths(sources),

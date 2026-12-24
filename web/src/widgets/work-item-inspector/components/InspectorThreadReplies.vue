@@ -89,7 +89,6 @@ const toggleLabel = computed(() =>
 const writing = computed(() => isOpen(props.threadKey, 'reply'))
 const addressed = computed(() => props.replies.find((reply) => reply.id === replyTo.value))
 const canReply = computed(() => props.writable && props.parent !== null)
-const inComment = computed(() => props.parent !== null && 'reply_to' in props.parent)
 const replyError = computed(
   () => replyIntent.message(props.threadKey) || errorAt(props.threadKey, 'reply'),
 )
@@ -190,7 +189,6 @@ function unconfirmedOf(reply: ThreadComment) {
           class="reply-text"
           :text="reply.body"
           :lines="6"
-          :keep-table-words="inComment"
         />
         <InspectorCommentMove
           v-for="move in reply.moves"

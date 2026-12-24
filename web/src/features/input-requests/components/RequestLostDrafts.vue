@@ -25,7 +25,6 @@ const { t } = useI18n()
       <p class="lost-draft-note">{{ t('requests.hub.lostDraft') }}</p>
       <CollapsibleText
         class="lost-draft-text"
-        format="plain"
         :lines="3"
         :text="text"
       />

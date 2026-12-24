@@ -69,15 +69,8 @@ const usesHead = (index: number) => index === 0 && titleInHead.value
 
 /** On a page the sole title is h1. Its sections start directly at h2.
  * The same title in a drawer is h2 and keeps the file's usual outline. */
-const sectionLevel = { 2: 2, 3: 2, 4: 3, 5: 4, 6: 5 } as const
-const singles = computed(() => {
-  const promote = props.centred && titleInHead.value
-  return props.document.blocks.map(({ block }) =>
-    promote && block.kind === 'heading' && block.level
-      ? [{ ...block, level: sectionLevel[block.level] }]
-      : [block],
-  )
-})
+const outline = computed(() => (props.centred && titleInHead.value ? 'own' : 'under'))
+const singles = computed(() => props.document.blocks.map(({ block }) => [block]))
 
 /** A table or a block of code is scanned, not read along, and takes the column's width. */
 const isWide = (index: number) => {
@@ -179,7 +172,7 @@ defineExpose({ box: (index: number) => boxes()[index] ?? null, bring, indexOf, t
       <RichBlocks
         v-show="!usesHead(index)"
         :blocks="blocks"
-        document
+        :outline="outline"
       />
     </div>
   </div>
@@ -193,12 +186,10 @@ defineExpose({ box: (index: number) => boxes()[index] ?? null, bring, indexOf, t
 }
 
 /* The text is a grid with named lines, the layout breakout of Ryan Mulligan's "Layout
-   Breakouts with CSS Grid": what is read along takes `content`, a reading measure of about
-   seventy letters, and a table or a block of code may take `full`, since a table is
+   Breakouts with CSS Grid": what is read along takes `content`, the width of every text read
+   from the top down, and a table or a block of code may take `full`, since a table is
    scanned across rather than read along and a line of code cannot wrap. In a pane or a
-   drawer both start where the pane's content does, and `full` runs on to its end. A `ch`
-   is a zero, wider than the average letter: 58 of them hold 71–75 letters of English and
-   67–71 of Russian in this face.
+   drawer both start where the pane's content does, and `full` runs on to its end.
 
    Code inside a list item stands in the list's block, which is not wide; it may still reach
    past the text's end as far as `full` runs on, and `--rich-wide-reach` tells it how far.
@@ -206,7 +197,7 @@ defineExpose({ box: (index: number) => boxes()[index] ?? null, bring, indexOf, t
    measure is a registered length, so its `ch` is counted in the text's font and not the
    code's. */
 .document-text {
-  --document-text-measure: 58ch;
+  --document-text-measure: var(--size-reading-column);
   --rich-wide-reach: max(0px, 100cqi - var(--document-text-measure));
 
   display: grid;
@@ -214,7 +205,7 @@ defineExpose({ box: (index: number) => boxes()[index] ?? null, bring, indexOf, t
     [full-start content-start] min(var(--document-text-measure), 100%)
     [content-end] minmax(0, 1fr)
     [full-end];
-  row-gap: var(--space-3);
+  row-gap: var(--space-text-block);
   width: 100%;
   min-width: 0;
   max-width: 88ch;
@@ -273,11 +264,15 @@ defineExpose({ box: (index: number) => boxes()[index] ?? null, bring, indexOf, t
     max-width: 100%;
   }
 
-  /* The room above a heading is what says a section begins: the gap between blocks alone
-     set it as close to the text before as to the text it heads. It stands outside the
-     box, so a mark on the heading holds the heading and not the room. */
+  /* The rhythm of `RichBlocks`, between boxes of one block each: the grid gives the step
+     between blocks, and a heading asks for more before it and less after. The room stands
+     outside the box, so a mark on the heading holds the heading and not the room. */
   &.starts-section {
-    margin-block-start: var(--space-4);
+    margin-block-start: calc(var(--space-text-heading) - var(--space-text-block));
+  }
+
+  .starts-section + & {
+    margin-block-start: calc(var(--space-text-headed) - var(--space-text-block));
   }
 
   &.is-title {
@@ -301,7 +296,11 @@ defineExpose({ box: (index: number) => boxes()[index] ?? null, bring, indexOf, t
   }
 
   &.is-target.starts-section {
-    margin-block-start: calc(var(--space-4) - var(--space-1));
+    margin-block-start: calc(var(--space-text-heading) - var(--space-text-block) - var(--space-1));
+  }
+
+  .starts-section + &.is-target {
+    margin-block-start: calc(var(--space-text-headed) - var(--space-text-block) - var(--space-1));
   }
 
   &:focus-visible {

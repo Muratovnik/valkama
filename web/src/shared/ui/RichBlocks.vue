@@ -1,16 +1,17 @@
 <script setup lang="ts">
 /**
- * The block half of `RichText`: paragraphs, lists, quotes, code and tables.
+ * The block half of `RichText`: paragraphs, headings, lists, quotes, code and tables, drawn
+ * one way in a card, a comment, a question, a conversation and a file.
  *
- * One container and one gap between its blocks, so a list inside a quote keeps
- * the rhythm of the text around it. A heading is a paragraph in the strong
- * weight: the section this text stands in owns the outline (see `richText.ts`).
+ * The room between blocks is what groups them: a heading stands further from the text before
+ * it than from the text it heads (`--space-text-*`), and a list inside a quote keeps the
+ * rhythm of the text around it. A frame too wide for its content is a named stop on the
+ * keyboard's way (`keyScroll`).
  *
- * `document` is a whole Markdown file read on its own, which owns its outline: a
- * heading is a heading there, at the level `parseRichDocument` gave it, a frame too
- * wide for its content is a named stop on the keyboard's way (`keyScroll`), and a table's
- * columns take the width their words ask for. A card never passes it, and nothing it draws
- * changes.
+ * A heading is drawn by its level and is a paragraph to a screen reader, since the section
+ * this text stands in owns the outline. `outline` is a file read on its own, which owns it:
+ * `under` stands under the reader's title, and `own` is under the file's first heading, which
+ * the page made its title, so every section moves up a rank. The drawing is the same in each.
  */
 import { useId } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -25,12 +26,11 @@ type List = Extract<RichBlock, { kind: 'list' }>
 const props = withDefaults(
   defineProps<{
     blocks: readonly RichBlock[]
-    document?: boolean
     /** The blocks stand in a list item, which is what lets their code reach past it. */
     inItem?: boolean
-    keepTableWords?: boolean
+    outline?: 'own' | 'under'
   }>(),
-  { document: false, inItem: false, keepTableWords: false },
+  { inItem: false, outline: undefined },
 )
 defineOptions({ name: 'RichBlocks' })
 
@@ -41,7 +41,6 @@ const { t } = useI18n()
  * a table of counts leaves the one over its labels empty, and a head with none says "table".
  */
 const tableFrame = (table: Table) => {
-  if (!props.document && !props.keepTableWords) return false
   const columns = table.header.map((cell) => inlineWords(cell).trim()).filter(Boolean)
   return columns.length
     ? t('textFrames.table', { columns: columns.join(', ') })
@@ -50,7 +49,7 @@ const tableFrame = (table: Table) => {
 type Code = Extract<RichBlock, { kind: 'code' }>
 /** A fence that names its language names the frame too. */
 const codeFrame = ({ language }: Code) =>
-  props.document && (language ? t('textFrames.codeIn', { language }) : t('textFrames.code'))
+  language ? t('textFrames.codeIn', { language }) : t('textFrames.code')
 
 const vKeyScroll = keyScroll
 const id = useId()
@@ -65,11 +64,14 @@ function cellClass(align: RichAlign, cell: RichInline[]) {
   return {
     center: align === 'center',
     end: align === 'right',
-    single: (props.document || props.keepTableWords) && !/\s/u.test(inlineWords(cell)),
+    single: !/\s/u.test(inlineWords(cell)),
   }
 }
 type Heading = Extract<RichBlock, { kind: 'heading' }>
-const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
+function headingTag({ level }: Heading) {
+  if (!props.outline) return 'p'
+  return `h${props.outline === 'own' ? Math.max(level - 1, 2) : level}`
+}
 </script>
 
 <template>
@@ -89,18 +91,12 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
       </p>
       <component
         :is="headingTag(block)"
-        v-else-if="block.kind === 'heading' && document"
-        class="rich-document-heading"
-        :class="`level-${block.level ?? 2}`"
+        v-else-if="block.kind === 'heading'"
+        class="rich-heading"
+        :class="`level-${block.level}`"
       >
         <RichInlines :nodes="block.children" />
       </component>
-      <p
-        v-else-if="block.kind === 'heading'"
-        class="rich-paragraph rich-heading"
-      >
-        <RichInlines :nodes="block.children" />
-      </p>
       <pre
         v-else-if="block.kind === 'code'"
         v-key-scroll="codeFrame(block)"
@@ -112,8 +108,7 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
       >
         <RichBlocks
           :blocks="block.children"
-          :document="document"
-          :keep-table-words="keepTableWords"
+          :outline="outline"
           :in-item="inItem"
         />
       </blockquote>
@@ -141,8 +136,7 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
           <RichBlocks
             :id="itemId(index, position)"
             :blocks="item.children"
-            :document="document"
-            :keep-table-words="keepTableWords"
+            :outline="outline"
             in-item
           />
         </li>
@@ -155,7 +149,6 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
         v-else-if="block.kind === 'table'"
         v-key-scroll="tableFrame(block)"
         class="rich-table-frame"
-        :class="{ 'keeps-words': document || keepTableWords }"
       >
         <table class="rich-table">
           <thead>
@@ -197,45 +190,32 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
 .rich-blocks {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
   min-width: 0;
 }
 
-.rich-paragraph {
+.rich-paragraph,
+.rich-heading {
   margin: 0;
   overflow-wrap: anywhere;
 }
 
+/* A heading is as large as the text it stands in, which is the host's to set, and is told by
+   its weight and by the room before it: a size of its own outranked the card's. */
 .rich-heading {
   font-weight: 600;
-}
-
-/* A file's own outline, a step apart per level and all under the viewer's title. */
-.rich-document-heading {
-  margin: 0;
-  font: var(--font-heading);
-  overflow-wrap: anywhere;
-
-  &.level-3 {
-    font-weight: 500;
-  }
 
   &:is(.level-4, .level-5, .level-6) {
-    font: var(--font-label);
+    font-weight: 500;
   }
 
   &:is(.level-5, .level-6) {
-    font-weight: 500;
-  }
-
-  &.level-6 {
     color: var(--color-text-muted);
   }
 }
 
 .rich-pre {
   position: relative;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3);
   margin: 0;
   font: var(--font-code);
   white-space: pre;
@@ -267,7 +247,7 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
    lists keep them. */
 .rich-list {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-text-item);
   padding-inline-start: var(--space-6);
   margin: 0;
   list-style: disc;
@@ -301,9 +281,8 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
   border-top: 1px solid var(--color-rule);
 }
 
-/* A wide table scrolls inside its own frame rather than widening the card. The reading
-   profile holds words whole and scrolls sooner: a table squeezed to fit broke them mid-word. Each
-   column there asks for as much as its words take on one line and gives way only down to a
+/* A wide table scrolls inside its own frame rather than widening the card. It holds words
+   whole and scrolls sooner: a table squeezed to fit broke them mid-word. Each column asks for as much as its words take on one line and gives way only down to a
    measure a line of prose reads at, so the measure holds only in a table with no room for
    more: held always, it wrapped the words beside the empty half of their own column. A
    shorter column keeps its words' width, since one floor for every column set them all
@@ -313,36 +292,29 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
 .rich-table-frame {
   position: relative;
   max-width: 100%;
+  overflow-wrap: normal;
   overflow-x: auto;
+}
 
-  &.keeps-words {
-    overflow-wrap: normal;
+.rich-cell-words {
+  --rich-inline-wrap: normal;
+  --rich-cell-measure: 32ch;
 
-    & .rich-cell-words {
-      --rich-inline-wrap: normal;
-      --rich-cell-measure: 32ch;
+  display: block;
+  min-width: calc-size(max-content, min(size, var(--rich-cell-measure)));
 
-      display: block;
-      min-width: calc-size(max-content, min(size, var(--rich-cell-measure)));
+  /* A browser without `calc-size` holds every column to the measure. */
+  @supports not (width: calc-size(auto, size)) {
+    width: max-content;
+    min-width: min-content;
+    max-width: var(--rich-cell-measure);
+  }
 
-      /* A browser without `calc-size` holds every column to the measure. */
-      @supports not (width: calc-size(auto, size)) {
-        width: max-content;
-        min-width: min-content;
-        max-width: var(--rich-cell-measure);
-      }
-    }
-
-    & .rich-cell.single {
-      white-space: nowrap;
-    }
-
-    /* On a phone that measure is the whole frame, and a column of labels set at it hid
-       every column after it: beside others a column takes at most part of the text's
-       width. A longer word still widens it. */
-    & .rich-cell:not(:only-child) > .rich-cell-words {
-      --rich-cell-measure: min(32ch, 60cqi);
-    }
+  /* On a phone that measure is the whole frame, and a column of labels set at it hid
+     every column after it: beside others a column takes at most part of the text's
+     width. A longer word still widens it. */
+  .rich-cell:not(:only-child) > & {
+    --rich-cell-measure: min(32ch, 60cqi);
   }
 }
 
@@ -379,11 +351,33 @@ const headingTag = (heading: Heading) => `h${heading.level ?? 2}`
   font-weight: 600;
 }
 
+.rich-cell.single {
+  white-space: nowrap;
+}
+
 .rich-cell.center {
   text-align: center;
 }
 
 .rich-cell.end {
   text-align: end;
+}
+
+/* The rhythm, last so that it outweighs each block's own margin. A list inside an item
+   follows the item's words as the next item would. */
+.rich-blocks > * + * {
+  margin-block-start: var(--space-text-block);
+}
+
+.rich-blocks.in-item > * + .rich-list {
+  margin-block-start: var(--space-text-item);
+}
+
+.rich-blocks > * + .rich-heading {
+  margin-block-start: var(--space-text-heading);
+}
+
+.rich-blocks > .rich-heading + * {
+  margin-block-start: var(--space-text-headed);
 }
 </style>
