@@ -2,12 +2,17 @@
 
 // The app's icon by the clock: while it stands, closing the last window leaves the app
 // running. It is off until the person switches it on in Settings. It shows the tightest
-// subscription quota window (`quota_icon.js`), read from the listener once a minute.
+// subscription quota window (`quota_icon.js`), read from the listener once a minute. How many
+// questions wait for the owner stands in its hint and menu (`waiting_questions.js`) and not in
+// the drawing: a second number at 16 pixels would read as the quota.
 
 const { drawIcon, iconHint, iconLook } = require('./quota_icon')
+const { waitingLine } = require('./waiting_questions')
 
 /** The listener's own reader looks for new readings once a minute, so no reading is missed. */
 const READ_MS = 60_000
+/** The pointer over the icon asks for the questions again, unless they were just read. */
+const HOVER_READ_MS = 5_000
 /** Windows' tray icon at 100 %; another scale of the main screen multiplies it. */
 const ICON_SIZE = 16
 
@@ -34,17 +39,22 @@ const WORDS = {
 
 /**
  * Put the icon up. `readGlance` answers the quota at a glance, or null when the listener
- * gave none; `sign` tells Valkama's other processes that it stands (`icon_sign.js`);
+ * gave none, and `readWaiting` the questions waiting for the owner, or null likewise; `sign` tells Valkama's other processes that it stands (`icon_sign.js`);
  * `isMini` says whether the small window of the limits is switched on; `actions` are the
  * app's: `toggleLimits` and `openLimits` show the limits beside the icon's bounds they are
- * handed, `mini` switches the small window, `open` shows the app's window, `remove` switches
+ * handed, `mini` switches the small window, `open` shows the app's window, `questions` the
+ * questions in it, `remove` switches
  * the icon off, and `quit` ends the app.
  */
-function showTrayIcon({ electron, locale, actions, sign, isMini, readGlance }) {
+function showTrayIcon({ electron, locale, actions, sign, isMini, readGlance, readWaiting }) {
   const { Menu, Tray, nativeImage, nativeTheme, screen } = electron
   /** The last glance the listener gave, and whether the latest read of it failed. */
   let glance = null
   let failed = false
+  /** The questions as last read: null when that read failed, undefined before the first. */
+  let waiting
+  let askedAt = 0
+  let asked = 0
   let down = false
 
   function image() {
@@ -58,7 +68,10 @@ function showTrayIcon({ electron, locale, actions, sign, isMini, readGlance }) {
   function draw() {
     if (down) return
     tray.setImage(image())
-    tray.setToolTip(iconHint(glance, locale(), { failed }))
+    // Before the first answer nothing is said, and a listener that does not answer says so itself.
+    const silent = waiting === undefined || (waiting === null && failed)
+    const lead = silent ? '' : waitingLine(waiting, locale())
+    tray.setToolTip(iconHint(glance, locale(), { failed, lead }))
   }
 
   async function read() {
@@ -68,11 +81,28 @@ function showTrayIcon({ electron, locale, actions, sign, isMini, readGlance }) {
     draw()
   }
 
+  async function readQuestions() {
+    askedAt = Date.now()
+    const own = (asked += 1)
+    const answer = await readWaiting()
+    // A slower read started earlier must not bring an answered question back.
+    if (own !== asked) return
+    waiting = answer
+    draw()
+  }
+
+  function readAll() {
+    void read()
+    void readQuestions()
+  }
+
   function menu() {
     const words = WORDS[locale()]
+    const questions = waitingLine(waiting, locale())
     return Menu.buildFromTemplate([
       // First, since Enter on the icon opens this menu: the limits are two presses away.
       { label: words.limits, click: () => actions.openLimits(tray.getBounds()) },
+      ...(questions ? [{ label: questions, click: actions.questions }] : []),
       { label: words.open, click: actions.open },
       { type: 'separator' },
       { label: words.mini, type: 'checkbox', checked: isMini(), click: actions.mini },
@@ -82,11 +112,14 @@ function showTrayIcon({ electron, locale, actions, sign, isMini, readGlance }) {
   }
 
   tray.setToolTip('Valkama')
-  void read()
-  const timer = setInterval(() => void read(), READ_MS)
+  readAll()
+  const timer = setInterval(readAll, READ_MS)
   timer.unref() // the icon keeps the app running, not this
   screen.on('display-metrics-changed', draw)
   nativeTheme.on('updated', draw)
+  tray.on('mouse-move', () => {
+    if (!down && Date.now() - askedAt >= HOVER_READ_MS) void readQuestions()
+  })
   tray.on('click', () => actions.toggleLimits(tray.getBounds()))
   // Built for each opening, in the language the workspace speaks then. The keyboard's
   // way in arrives here too: Windows sends an icon of this kind Enter as a mouse button.
@@ -110,4 +143,4 @@ function showTrayIcon({ electron, locale, actions, sign, isMini, readGlance }) {
   }
 }
 
-module.exports = { READ_MS, WORDS, showTrayIcon }
+module.exports = { HOVER_READ_MS, READ_MS, WORDS, showTrayIcon }

@@ -41,6 +41,7 @@
       "startup_log.js",
       "startup_page.js",
       "tray_icon.js",
+      "waiting_questions.js",
       "package.json"
     ],
     "directories": { "output": "release" },

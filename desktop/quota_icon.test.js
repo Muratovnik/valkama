@@ -95,6 +95,7 @@ test('the hint has a line for each account, with what the forecast says', () => 
   assert.match(iconHint(old, 'en'), /^Older readings\nWork:/)
   assert.equal(iconHint({ tightest: null, accounts: [] }, 'en'), 'No quota readings')
   assert.equal(iconHint(null, 'en', { failed: true }), 'Valkama does not answer')
+  assert.equal(iconHint(null, 'en', { lead: 'First' }), 'First\nNo quota readings')
 })
 
 test('what does not fit in the hint is counted, and no line is cut in half', () => {
@@ -102,9 +103,11 @@ test('what does not fit in the hint is counted, and no line is cut in half', () 
     account(`Account number ${index}`, ['five_hour', 10 + index], ['week', 20 + index]),
   )
   for (const locale of ['en', 'ru']) {
-    const lines = iconHint({ ...glanceOf('lasts', 10), accounts }, locale)
-    assert.ok(lines.length <= HINT_LENGTH, `${lines.length}`)
-    const [last, ...whole] = lines.split('\n').toReversed()
+    const hint = iconHint({ ...glanceOf('lasts', 10), accounts }, locale, { lead: 'First' })
+    assert.ok(hint.length <= HINT_LENGTH, `${hint.length}`)
+    const [lead, ...lines] = hint.split('\n')
+    assert.equal(lead, 'First')
+    const [last, ...whole] = lines.toReversed()
     assert.ok(whole.length >= 1)
     for (const line of whole) assert.match(line, /^Account number \d: .*%$/)
     assert.match(last, new RegExp(String(accounts.length - whole.length)))
