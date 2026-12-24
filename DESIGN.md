@@ -1384,10 +1384,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
 
 ## Shared component grammar
 
-- **Table in a text:** a table in a conversation, a comment or a document keeps each cell on
-  one line while the table fits its text's column. Where it does not, a column gives way down
-  to 32 characters, and beside other columns to 60% of the text's width, and past that the
-  table scrolls inside its own frame. An identifier is never broken.
+- **Table in a text:** a table keeps each cell on one line while the table fits its text's
+  column. Where it does not, a column gives way down to 32 characters, and beside other
+  columns to 60% of the text's width, and past that the table scrolls inside its own frame.
+  An identifier is never broken, and no word is.
 - **Rows and tables:** repeated comparable records use aligned columns. The
   whole row is the disclosure target when it opens a detail surface. A row's
   action stands under the words that name the row, in the columns read first,
@@ -2460,10 +2460,21 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   folder of the project, as a path written in the text or in a code span does,
   and a link of any other scheme keeps its words and loses its address. Nothing
   reaches `v-html`. A single line break stays one, because these texts were `pre-wrap`
-  before and agents write one fact per line. In a card a markdown heading is an
-  emphasised paragraph: the section the text stands in owns the outline. A
-  document the viewer shows keeps its headings as headings. Code, hashes and
-  ids are set in the metadata font.
+  before and agents write one fact per line. A heading is as large as the text round it and
+  heavier: 600 for the first ranks, then 500, then 500 in the muted ink. In a card it is an
+  emphasised paragraph, since the section the text stands in owns the outline; a document
+  the viewer shows keeps its headings as headings of that rank. Code, hashes and ids are
+  set in the metadata font.
+  One text looks the same in a card, a conversation, a question and a file. The room
+  between its blocks is four tokens: 12px between blocks (`--space-text-block`), 20 before
+  a heading and 8 after it (`--space-text-heading`, `--space-text-headed`), 4 between the
+  items of a list (`--space-text-item`). A conversation once kept words whole in its tables
+  and a card did not, a file had headings of three sizes, and a recommendation, a closing
+  report and an unsent answer stood as raw paragraphs with their asterisks showing. So a
+  text is drawn by `RichText` or, held to some lines, by `CollapsibleText` over it, with no
+  option for how it looks, and `check:ui-system` refuses a file that keeps line breaks as
+  written unless it is registered with what it shows that is not prose: a command's output,
+  a patch, a file's lines (`raw-text.mjs`).
 - **References in free text** link only where they resolve, and each owner of
   that knowledge answers for its own: the open space for its items, the card for
   its own space (through its draft guard and Back) and for the commits and
@@ -2514,7 +2525,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   nobody, whoever began the read. At `/doc?project=…&path=…#…` the
   document is the whole window with nothing of the shell: the address follows the reader, a
   work item's number is text, and there is nothing to close. There the head and the text stand
-  in one column as wide as a line of the text, 58ch, in the middle of the window, and a table
+  in the reading column, 688px, in the middle of the window, and a table
   or a block of code wider than that grows by the same on both sides, as far as the 56rem
   column the page used to be and never past the window; a pane or a drawer keeps the text at
   its start. The head names the project and
@@ -4635,12 +4646,21 @@ card. Show the other sessions counted by the whole tree in their own group.
 
 Open a conversation at the newest entries. Keep following the end through
 layout changes until the reader scrolls away. Offer Go to latest even on
-a finished transcript. Fold subagents under their count and keep a path back
-to the parent and earlier branches. Show the last tool and its description
-for visible direct children of an active session when previews are enabled.
-Once either session ends, keep only what the expanded row already showed.
-Clear those details when previews are disabled or the row closes. Keep
-arguments and results behind a deliberate action.
+a finished transcript.
+
+A conversation's agents stand in a pane beside it, opened by a button of its head that holds
+their number and turns while one of them works. Those at work come first, each with its last
+call, then the finished ones, the latest first, and each row has its age. A press on one, there
+or on its line in the journal, opens its conversation in the same pane; the arrow goes back to
+the agent that launched it or to the list, onto the row it was opened from. The pane takes about
+a third of the width from 1040px of room and covers the conversation below that. Agents the
+client runs for itself, a suggested reply or a title, are not listed: more than half of what the
+store knows is such, and none of it was launched by the conversation. An agent's report, which
+its client records as a call, is shown as the answer it is.
+Show the last tool and its description for visible direct children of an active session when
+previews are enabled. Once either session ends, keep only what the row already showed.
+Clear those details when previews are disabled. Keep arguments and results behind a deliberate
+action.
 Mark options, strings and operators in a recognised command with their own
 code colours. A command's result has a separate status.
 
@@ -4945,20 +4965,34 @@ list, so an answer arriving opens once and nothing that follows it folds it. A r
 does not say so, as older ones do not, folds like any long message, at 16 lines. Messages
 are set at 15/24 (`--font-reading`), as a card's description and a question are.
 
-A call and its result are one row, at the call's place, even when other calls stand between
-them. A row is 28px high with no gap to the next, its name in the regular weight of the
-words around it, and it opens to both the input and the result. A failed call, one waiting
-for its result and one with no result say so in words. The other outcomes are a dot with a hint.
-Fold a run of adjacent calls that have their results into one expandable
-summary with the count and names. Keep failures, unmatched calls, child
-navigation and messages visible. Expanding a group reads no input or output.
-Hold an opened or focused row in place as results arrive. When a previous
-page only extends a folded run without increasing its height, offer to load
-the next page explicitly. Keep the supplied description where available.
-Timed calls show seconds. Each detail keeps its own time and full pair ID where
-available. Long tool names and messages can be expanded with the
-keyboard. Each input and result opens separately. Long output scrolls in a focusable area
-limited to 18 lines or 38% of the viewport height, whichever is smaller.
+Who speaks is told by the place: the person's message stands in a bubble at the line's end,
+and what the agent says runs down the column, with no caption; a screen reader is told in words.
+The time stands under what the person said and under the answer that ended a turn, and under
+anything else it comes up with the pointer. A message has what the person wrote and nothing the
+client put into it, and a message sent in the middle of a turn stands where it was sent.
+Between two turns there are 32px, between what the agent said and what it did 20, and between
+two lines of the log 8.
+
+A call and its result are one line, at the call's place, even when other calls stand between
+them. It says what was done in the agent's own words, else what the call was about: a file, the
+words looked for. A run of adjacent calls folds into one phrase that counts what they did, what
+changed something first: «3 правки, 5 команд, ещё 6». Failures fold with the rest, and how many
+there were stands on the line with a red dot, in the ink of the line: an agent's command fails
+in every other run, and red words on every run said that nothing could be trusted. A call going
+on now, a launch of an agent and a message are never folded. Expanding a run reads no input or
+output. Hold an opened or focused line in place as results arrive.
+A call opens to what was run and what it printed in one frame, a line between them, each with
+its own copy button. A shell's command stands behind a `$` that is not copied. Output longer
+than 16 lines or 38% of the window's height scrolls inside the frame. A call the journal keeps
+nothing more about is a line that does not open.
+
+What is before the loaded entries loads by itself while less than 700px of them stands above,
+and nothing says so unless the reader has come to the first entry and still waits. A button to
+load more appears only after a failure, or after 300 pages have filled less than that room.
+Down the left side of the column stands a mark for each message of the person's in the whole
+conversation, loaded or not, from the second on, lit while its turn is on screen. Pointing at a
+mark or walking to it with the arrows shows how the message begins and how the answer to it
+does, and a press goes there. A panel with less than 48px beside the column has no marks.
 
 Only a unique call and result with the same full pair id across the loaded
 pages can supply each other's information. A missing or ambiguous match leaves
@@ -4967,11 +5001,11 @@ last message waits for its result. A result can arrive without a known success o
 Show the request and filenames for a recognised attachment list. Keep the original
 message available and show unfamiliar formats in full. An activity indicator follows
 the last entry in a short conversation and stays in view while a long one scrolls.
-It uses the live flag when the turn state is unknown. A skipped record keeps a separate
-warning even after work ends. A failed refresh has its own recovery action.
-The child session list collects sessions referenced by loaded entries.
-Each child still opens from its own row in the conversation. The session
-heading offers a copy button for the full id.
+It uses the live flag when the turn state is unknown, and says what is being done now only
+once the line of that call is out of sight. A record with pictures in it is read without them,
+however long they make it. How many records could not be read stands at the end of the line of
+state, in quiet ink. A failed refresh has its own recovery action. The session heading offers a
+copy button for the full id.
 
 How long a run waited for its own background work after its turn ended is «Background» («Фон»):
 not work, so no figure of work, total or share counts it, and it stands beside work under that
