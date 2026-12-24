@@ -20,7 +20,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from server.planning import participation
+from server.planning import calls, participation, triage_check
 from tests.test_planning_pending_actions import OTHER
 from tests.test_planning_triage_groups import GroupHarness
 
@@ -249,6 +249,151 @@ class ReviewTests(ReviewHarness):
         self.assertEqual([older], self.stack("unseen"))
         self.assertEqual("cancelled", self.category(repeat))
         self.assertIn(("duplicates", "outgoing", older), self.links(repeat))
+
+
+class CheckTests(ReviewHarness):
+    """The proposals of a review held against the cards, before its writes and after them."""
+
+    def proposal(self, item: str, action: str = "mark_seen", **fields: object) -> dict:
+        return {
+            "reference": item,
+            "revision": self.card(item)["revision"],
+            "priority": "low",
+            "labels": ["export", "tests"],
+            "action": action,
+            "why": "Read on the card",
+            **fields,
+        }
+
+    def check(self, *proposals: object) -> list[dict]:
+        return triage_check.check(self.conn, "ALPHA", proposals)
+
+    def test_what_a_write_left_out_is_named_though_the_stack_is_empty(self) -> None:
+        """A member of a new group and an item moved under an accepted goal, each written
+        without its labels: the stack holds neither, and the check names both."""
+
+        member, other, moved = self.found("Export: field A", "Export: field B", "Export: field C")
+        goal = self.filed("Exports are whole", kind="goal", by=calls.browser())
+        proposals = [
+            self.proposal(member, "group", target="fields", answer="later"),
+            self.proposal(other, "group", target="fields", answer="later"),
+            self.proposal(moved, "move_under_goal", target=goal),
+        ]
+        before = self.check(*proposals)
+        fields = {"labels_add": ["export", "tests"], "priority": "low"}
+        self.assertEqual(
+            [
+                (member, "write", fields, "group"),
+                (other, "write", fields, "group"),
+                (moved, "write", {**fields, "parent": goal}, "move_under_goal"),
+            ],
+            [(row["reference"], row["status"], row["update"], row["action"]) for row in before],
+        )
+
+        # Somebody's own label is on the first member, and the second is written whole.
+        self.tool("apply_work_item_changes", id=member, update={"labels_add": ["export", "own"]})
+        for item in (member, other):
+            self.tool("apply_work_item_changes", id=item, update={"priority": "low"})
+        self.tool("apply_work_item_changes", id=other, update={"labels_add": ["export", "tests"]})
+        self.group([member, other], "later", group={"until": UNTIL})
+        self.tool("apply_work_item_changes", id=moved, update={"parent": goal})
+        self.assertEqual([], self.stack("unseen"))
+
+        first, second, third = self.check(*proposals)
+        self.assertEqual((member, "changed"), (first["reference"], first["status"]))
+        self.assertEqual(
+            {"labels_add": {"proposed": ["tests"], "now": ["export", "own"]}}, first["differs"]
+        )
+        self.assertNotIn("action", first)
+        # What waits for the owner alone is told apart from what did not arrive.
+        self.assertEqual({"reference": other, "status": "waits"}, second)
+        self.assertEqual({"labels_add", "priority"}, set(third["differs"]))
+
+    def test_a_later_decision_is_shown_and_never_offered_to_be_written_over(self) -> None:
+        [item] = self.found("Export drops the last row")
+        proposal = self.proposal(item)
+        self.tool("apply_work_item_changes", id=item, by=OTHER, update={"priority": "high"})
+        [row] = self.check(proposal)
+        self.assertEqual("changed", row["status"])
+        self.assertEqual({"proposed": "low", "now": "high"}, row["differs"]["priority"])
+        self.assertNotIn("update", row)
+        self.assertNotIn("expected_revision", row)
+        self.assertEqual("high", self.card(item)["priority"])
+
+    def test_an_item_of_several_points_is_not_dropped_on_the_answer_to_most(self) -> None:
+        [item] = self.found("Notes of one run")
+        self.tool(
+            "apply_work_item_changes",
+            id=item,
+            update={
+                "description": "Notes:\n- the header is only a contract\n"
+                "- the list counts 40 rows more than ran\n  - nested evidence\n"
+                "```\n- a line of a log\n```\n1. a mutant survives"
+            },
+            checklist=["The order of keys is settled"],
+        )
+        held = [
+            "the header is only a contract",
+            "the list counts 40 rows more than ran",
+            "a mutant survives",
+            "The order of keys is settled",
+        ]
+        drop = self.proposal(item, "group", target="old notes", answer="drop")
+        self.assertEqual(held, self.check(drop)[0]["points"])
+        some = {**drop, "points": ["A contract, no defect", " ", "Test added", "Settled"]}
+        self.assertEqual(
+            {"reference": item, "status": "unanswered", "points": [held[1]]}, self.check(some)[0]
+        )
+        whole = {**some, "points": ["No defect", "Same on the base", "Test added", "Settled"]}
+        kept = {**drop, "answer": "do"}
+        for proposal in (whole, kept):
+            self.assertEqual(["write"], [row["status"] for row in self.check(proposal)])
+
+    def test_a_proposal_that_cannot_be_carried_out_is_named_before_any_write(self) -> None:
+        a, b, c, d = self.found("One", "Two", "Three", "Four")
+        rows = self.check(
+            self.proposal(a, labels=[]),
+            self.proposal(b),
+            self.proposal(b),
+            self.proposal(c, "merge", target="ALPHA-999"),
+            "no object",
+        )
+        self.assertEqual(
+            [(a, "invalid"), (b, "invalid"), (b, "invalid"), (c, "invalid"), (None, "invalid")],
+            [(row["reference"], row["status"]) for row in rows[:5]],
+        )
+        self.assertIn("labels", rows[0]["why"])
+        self.assertEqual([{"reference": d, "status": "no_proposal"}], rows[5:])
+
+    def test_a_review_written_whole_leaves_nothing(self) -> None:
+        older, repeat, left = self.found("Export drops a row", "A row is dropped", "Terse help")
+        proposals = [
+            self.proposal(older),
+            {
+                "reference": repeat,
+                "revision": self.card(repeat)["revision"],
+                "action": "merge",
+                "target": older,
+            },
+            self.proposal(left),
+        ]
+        actions = [row["action"] for row in self.check(*proposals)]
+        self.assertEqual(["mark_seen", "merge", "mark_seen"], actions)
+        for row in self.check(*proposals):
+            if row["update"]:
+                self.tool(
+                    "apply_work_item_changes",
+                    id=row["reference"],
+                    update=row["update"],
+                    expected_revision=row["expected_revision"],
+                )
+        self.merge(older, repeat)
+        self.leave(older)
+        self.assertEqual([left], [row["reference"] for row in self.check(*proposals)])
+        self.leave(left)
+        self.assertEqual([], self.check(*proposals))
+        self.assertEqual("cancelled", self.category(repeat))
+        self.assertEqual(["export", "tests"], self.card(older)["labels"])
 
 
 if __name__ == "__main__":

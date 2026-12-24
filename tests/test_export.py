@@ -9,6 +9,7 @@ import sqlite3
 import tempfile
 import time
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
@@ -169,15 +170,25 @@ class CompleteExportTests(unittest.TestCase):
             for row in planning_service.list_planning_spaces(self.conn)
             if row["key"] == self.BIG
         )
-        listing = planning_service.list_work_items(self.conn, space=self.BIG, limit=None)
-        statements: list[str] = []
-        self.conn.set_trace_callback(statements.append)
-        try:
-            exported = export._every_item(self.conn, space)
-        finally:
-            self.conn.set_trace_callback(None)
+
+        def comment_reads(read: Callable[[], list]) -> tuple[list, int]:
+            statements: list[str] = []
+            self.conn.set_trace_callback(statements.append)
+            try:
+                found = read()
+            finally:
+                self.conn.set_trace_callback(None)
+            return found, sum("work_item_comments" in statement for statement in statements)
+
+        listing, by_briefs = comment_reads(
+            lambda: planning_service.list_work_items(self.conn, space=self.BIG, limit=None)
+        )
+        exported, by_ids = comment_reads(lambda: export._every_item(self.conn, space))
         self.assertEqual([item["work_item_id"] for item in listing], exported)
-        self.assertFalse(any("work_item_comments" in statement for statement in statements))
+        # The order itself reads the comments once, for the repeats that raise a task; a
+        # brief reads them again.
+        self.assertEqual(1, by_ids)
+        self.assertGreater(by_briefs, by_ids)
 
     def test_every_item_of_every_space_is_exported_once(self) -> None:
         payload = export.export_installation(self.conn)

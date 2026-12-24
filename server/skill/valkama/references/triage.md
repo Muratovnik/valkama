@@ -104,22 +104,28 @@ Use the same proposal fields for every batch:
 | Field | What to provide |
 |---|---|
 | `reference`, `revision` | The inventory item and the revision reviewed |
-| `priority`, `labels` | The proposed values, using the tool's field names |
+| `priority`, `labels` | The proposed values, using the tool's field names; not for `merge` |
 | `action` | `merge`, `decide_repeat`, `move_under_goal`, `check_home`, `keep_parent`, `move_out`, `group`, `review_goal` or `mark_seen` |
 | `target` | The survivor, older repeat, accepted goal or stage, or proposed group key, where the action needs one |
+| `answer` | For `group`: the group's `do`, `later` or `drop` |
+| `points` | For a `drop` of an item with two or more `points` in the inventory: one answer for each, in their order. An item with a point nobody checked is not dropped |
 | `why` | Evidence for the action. For a move, cite the plan unit or the accepting goal's condition |
 
 Use a unique group key across batches and write the intended outcome and
-conditions once for that key. Before writing, reconcile the proposals against
-the inventory so every reference has one disposition and every group has its
-actual members. Re-read changed cards and the target of a proposed move.
+conditions once for that key. Save the proposals as JSON Lines and, before writing,
+run `valkama triage check --space KEY FILE`. Settle its `invalid`, `no_proposal` and
+`unanswered` rows first. A `write` row gives the `update` and `expected_revision` to
+send as they are. For a `changed` row re-read the card: a later decision there
+stands, so correct the proposal and its `revision`, not the card, unless your own
+write moved it; an empty `differs` leaves only the `action` to do. Re-read the
+target of a proposed move.
 `move_under_goal` uses `apply_work_item_changes` with `update.parent`, subject
 to the existing rules for writes into accepted goals and stages.
 
-After a batch of writes, read back the changed fields, parents, links and
-comments through the normal item reads and compare them against the proposals.
-Keep writes that wait for the owner separate from changes already present on
-the card. Finish with the unseen-stack check in step 8.
+After a batch of writes run the same check: what it still prints did not arrive, a
+member of a new group without its label among it, and `waits` rows wait for the
+owner. The review is written when it exits 0. Finish with the unseen-stack check
+in step 8.
 
 ## Capacity for accepted work
 

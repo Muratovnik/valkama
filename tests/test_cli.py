@@ -498,6 +498,39 @@ class TriageExportTests(CliTestCase):
         self.assertEqual({ambiguous}, {end["reference"] for end in by_ref[repeat]["links"]})
         self.assertIsNone(by_ref[repeat]["parent"])
 
+    def test_check_exits_nonzero_until_the_proposals_have_arrived(self) -> None:
+        item = self.item("Экспорт теряет строку", description="- one\n- two")
+        self.assertEqual(["one", "two"], self.rows()[0]["points"])
+        proposals = Path(self.home.name) / "proposals.jsonl"
+        proposal = {
+            "reference": item,
+            "revision": service.get_work_item(self.conn, item)["revision"],
+            "priority": "low",
+            "labels": ["экспорт"],
+            "action": "mark_seen",
+        }
+        proposals.write_text(json.dumps(proposal, ensure_ascii=False) + "\n\n", encoding="utf-8")
+        command = ("triage", "check", "--space", SPACE_KEY, str(proposals))
+        printed, said = io.StringIO(), io.StringIO()
+        with (
+            contextlib.redirect_stdout(printed),
+            contextlib.redirect_stderr(said),
+            self.assertRaises(SystemExit) as left,
+        ):
+            cli.main(list(command))
+        self.assertEqual(1, left.exception.code)
+        row = json.loads(printed.getvalue())
+        self.assertEqual({"labels_add": ["экспорт"], "priority": "low"}, row["update"])
+        self.assertIn("1 proposals: write 1", said.getvalue())
+
+        service.update_work_item(self.conn, item, labels_add=["экспорт"], priority="low")
+        service.mark_triage(self.conn, item, True, author="reviewer")
+        self.conn.commit()
+        self.assertEqual("", self.invoke(*command))
+        proposals.write_text("{", encoding="utf-8")
+        with self.assertRaisesRegex(SystemExit, "triage check: "):
+            self.invoke(*command)
+
     def test_empty_space_prints_nothing_and_a_refusal_exits_nonzero(self) -> None:
         self.assertEqual("", self.invoke("triage", "export", "--space", SPACE_NAME))
         with self.assertRaisesRegex(SystemExit, "triage export: no planning space named ABSENT"):

@@ -25,6 +25,7 @@ python valkama.py <command> [options]
 | `skill install\|status\|uninstall [--client claude\|codex]... [--launcher-directory DIR] [--force]` | install, inspect or remove the Valkama skill where each client finds it; `--force` is for `install` and `uninstall`; see [`SERVICE.md`](../../SERVICE.md#install-the-skill) |
 | `summary [--space KEY]` | a short Planning-space report, meant for session hooks |
 | `triage export --space KEY` | the unseen triage stack as JSON Lines, for a large review |
+| `triage check --space KEY FILE` | what a review's proposals and the cards still differ in; see [`triage check`](#triage-check) |
 | `released --space KEY --repo PATH --range A..B [--json]` | list the open work items whose attached commits went into a release range; see [`released`](#released) |
 | `released --before-prepare --repo PATH --product NAME --version X.Y.Z [--space KEY] [--json]` | refuse while an open bug is bound to that release; see [`released --before-prepare`](#released---before-prepare) |
 | `git-hook install\|status\|uninstall [--json] [--launcher-directory DIR]` | install, inspect or remove Valkama's Git commit hook in the global Git configuration; see [The Git commit hook](client-hooks.md#the-git-commit-hook) |
@@ -68,7 +69,29 @@ Each row includes the item's `reference`, `priority`, `labels`, `projects`,
 `description` is the first 600 characters and `description_chars` counts the
 full text. `similar` uses the existing Planning search hints to list possible
 repeats among open items in the same space. Verify their cause and place before
-proposing a merge.
+proposing a merge. `points` lists the outermost list entries of the description and
+the open steps: what an item of several observations holds.
+
+## `triage check`
+
+`triage check --space KEY FILE` holds the proposals of a triage review, one JSON
+object a line, against the cards, in one read-only transaction. Run it before the
+writes to get what to write, and after them to find what did not arrive. It prints
+one JSON object for each item that is not settled, by `status`:
+
+| `status` | Meaning |
+|---|---|
+| `invalid` | the proposal cannot be carried out as written; `why` says what it lacks |
+| `no_proposal` | the item waits in the stack and no proposal names it |
+| `unanswered` | a group answered `drop` would end an item of two or more points; `points` are the ones without an answer |
+| `write` | the card is at the revision the review read: `update` and `expected_revision` are the fields to write, `action` and `target` what is left to do |
+| `changed` | the card was written since: `differs` holds the `proposed` value of each field beside the one there `now`, and nothing is offered to write |
+| `split` | the members of one group stand under different parents |
+| `waits` | everything arrived, and the owner has yet to answer about the item or its goal |
+
+A label the proposal does not name is never reported. It exits 1 while a row other
+than `waits` is left, and says the counts on stderr. The fields of a proposal are in
+[the triage procedure](../../server/skill/valkama/references/triage.md#large-stacks).
 
 ## `released`
 
