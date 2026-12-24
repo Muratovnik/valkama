@@ -10,7 +10,8 @@
  * one of its conversation where nobody named it.
  *
  * Where nothing can be opened, another store's record or a holder who is no session, the words
- * the record was signed with stand as text.
+ * the record was signed with stand as text. While the name is being read those words are kept from
+ * sight for a moment: drawn at once, «claude» turned into the conversation's name before the eyes.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -37,7 +38,7 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const reader = useTranscriptOpening()
-const { nameOf, subagentOf } = useSessionNames()
+const { awaited, nameOf, subagentOf } = useSessionNames()
 
 const words = computed(() => {
   if (props.name) return props.name
@@ -46,6 +47,7 @@ const words = computed(() => {
     ? subagentOf(conversation || props.fallback || '')
     : conversation || props.fallback || t('session.plain')
 })
+const naming = computed(() => !props.name && awaited(props.session ?? ''))
 const target = computed(() =>
   props.session &&
   reader.available(props.session, props.client) &&
@@ -93,7 +95,7 @@ provideReferenceLinks((reference, parent) => {
 <template>
   <span
     class="session-link"
-    :class="{ 'has-sign': sign }"
+    :class="{ 'has-sign': sign, 'is-naming': naming }"
     ><span
       v-if="sign"
       v-tooltip.name="doing"
@@ -118,6 +120,17 @@ provideReferenceLinks((reference, parent) => {
     display: inline-flex;
     gap: var(--space-2);
     align-items: baseline;
+  }
+}
+
+/* A read that takes longer than half a second, or fails, leaves the record's own words. */
+.is-naming {
+  animation: session-words var(--duration-quick) 0.5s backwards;
+}
+
+@keyframes session-words {
+  from {
+    opacity: 0;
   }
 }
 

@@ -101,7 +101,12 @@ export async function transcriptFixture(
       return route.fulfill({
         json: {
           state: 'ready',
-          tools: [{ name: 'Inspect', description: 'Check the menu labels' }],
+          // Three, the most an answer holds and what an agent at work has nearly from its start.
+          tools: [
+            { name: 'Read', description: 'Read the menu' },
+            { name: 'Edit', description: 'Rename the entries' },
+            { name: 'Inspect', description: 'Check the menu labels' },
+          ],
         },
       })
     }

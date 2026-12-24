@@ -19,12 +19,6 @@ export const mcpActivityMessages = {
     open: 'Журнал MCP',
     openItem: 'Журнал MCP по этой задаче',
     openSession: 'Журнал MCP по сессии {session}',
-    scope: {
-      item: 'По задаче',
-      tree: 'С подзадачами',
-      chain: 'Вся цепочка',
-      session: 'Вся сессия',
-    },
     intro:
       'Успешный вызов инструмента записи может ничего не изменить. В числе изменённых задач каждая карточка с сохранённой правкой учитывается один раз.',
     tunnelNote:
@@ -80,12 +74,6 @@ export const mcpActivityMessages = {
     open: 'MCP log',
     openItem: 'MCP log for this task',
     openSession: 'MCP log for session {session}',
-    scope: {
-      item: 'This task',
-      tree: 'Including subtasks',
-      chain: 'Whole chain',
-      session: 'Whole session',
-    },
     intro:
       'A successful write tool call may leave the task unchanged. Each task with a recorded change counts once.',
     tunnelNote:

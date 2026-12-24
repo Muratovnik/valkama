@@ -47,8 +47,9 @@ export const transcriptMessages = {
     noProgress: 'Tool activity unavailable.',
     active: 'Session active',
     copy: 'Copy session ID',
-    copied: 'Session ID copied',
-    copyFailed: 'Could not copy the session ID',
+    copyAgent: 'Copy agent ID',
+    copied: 'ID copied',
+    copyFailed: 'Could not copy the ID',
     verifiedOnly:
       'Only entries explicitly associated with this branch are available. Earlier records may lack a branch identifier.',
     empty: 'No messages in this part of the conversation yet.',
@@ -133,8 +134,9 @@ export const transcriptMessages = {
     noProgress: 'Вызовы инструментов недоступны.',
     active: 'Сессия активна',
     copy: 'Скопировать ID сессии',
-    copied: 'ID сессии скопирован',
-    copyFailed: 'Не удалось скопировать ID сессии',
+    copyAgent: 'Скопировать ID агента',
+    copied: 'ID скопирован',
+    copyFailed: 'Не удалось скопировать ID',
     verifiedOnly:
       'Доступны только записи, в которых указана эта ветка. В старых записях идентификатор ветки мог отсутствовать.',
     empty: 'В этой части беседы пока нет сообщений.',

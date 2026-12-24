@@ -56,7 +56,6 @@ export const workItemFactMessages = {
     },
     commits: {
       many: 'Commits',
-      show: 'Show commit {commit}',
       manual: 'attached by hand',
       files: 'Changed files',
       openWorkingFile: 'Open working copy',
@@ -149,7 +148,6 @@ export const workItemFactMessages = {
     },
     commits: {
       many: 'Коммиты',
-      show: 'Показать коммит {commit}',
       manual: 'прикреплён вручную',
       files: 'Изменённые файлы',
       openWorkingFile: 'Открыть рабочую копию',

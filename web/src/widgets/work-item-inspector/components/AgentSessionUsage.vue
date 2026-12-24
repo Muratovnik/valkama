@@ -7,7 +7,7 @@
  * here. What the background is, its figure says when pointed at, focused or pressed, as the
  * tab's figures above it do (`WhyWords`).
  *
- * Its three rows hold their room while the read runs, so that the agents under them do not move
+ * Its three rows and the line of its links hold their room while the read runs, so that the agents under them do not move
  * when it answers: a session that worked says its background even where there was none, «no
  * background», so the background's row is there whatever the answer. A session with no read has
  * no rows, and no zeros. Only a session with no work on no item answers with fewer rows than
@@ -150,7 +150,14 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
     </p>
   </div>
   <p
-    v-if="timeline || visibleSession?.mcp?.writes"
+    v-if="held"
+    aria-hidden="true"
+    class="session-links"
+  >
+    <span class="session-links-place" />
+  </p>
+  <p
+    v-else-if="timeline || visibleSession?.mcp?.writes"
     class="session-links"
   >
     <ScreenLink
@@ -183,6 +190,7 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
 
 .session-progress {
   grid-template-columns: subgrid;
+  grid-column: 1 / -1;
 
   &[aria-hidden] {
     visibility: hidden;
@@ -211,6 +219,11 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
   align-items: baseline;
   margin: 0;
   font: var(--font-detail);
+}
+
+/* Every session that worked answers with its timeline: the line it stands on is kept for it. */
+.session-links-place {
+  block-size: 1lh;
 }
 
 @container drawer (width < 560px) {

@@ -119,9 +119,12 @@ it('stands on the words the record was signed with until the read answers', asyn
   })
   await flushPromises()
   expect(waiting.text()).toBe('claude-fable')
+  // Read out, and kept from sight for the moment the read usually takes.
+  expect(waiting.classes()).toContain('is-naming')
   answer.resolve(sessionNamesAnswer([namedSession(session, { title: 'Build the demo' })]))
   await flushPromises()
   expect(waiting.text()).toBe('Build the demo')
+  expect(waiting.classes()).not.toContain('is-naming')
   waiting.unmount()
 })
 

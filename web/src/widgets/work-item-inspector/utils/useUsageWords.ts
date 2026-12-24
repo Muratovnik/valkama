@@ -128,12 +128,22 @@ export function useUsageWords() {
     return time(usage.agent_seconds, isEstimated(usage))
   }
 
-  /** The agents' own sum only where it reads otherwise than the time that passed. */
+  /**
+   * The agents' own sum only where it reads otherwise than the time that passed. Two under a
+   * minute that differ by a second or more are both said in seconds: «<1 min» twice would hide it.
+   */
   function durations(usage: ItemUsage) {
     const { elapsed_seconds: elapsed, agent_seconds: agents } = usage
+    const estimated = isEstimated(usage)
+    const both = elapsed > 0 && agents > 0
+    const [passed, worked] = [elapsed, agents].map((time) => Math.max(1, Math.round(time)))
+    if (both && Math.max(passed, worked) < 60 && passed !== worked) {
+      const mark = estimated ? ESTIMATE : ''
+      return { elapsed: mark + preciseSpan(passed), agents: mark + preciseSpan(worked) }
+    }
     return {
-      elapsed: time(elapsed, isEstimated(usage)),
-      agents: elapsed > 0 && agents > 0 && span(agents) === span(elapsed) ? '' : agentTime(usage),
+      elapsed: time(elapsed, estimated),
+      agents: both && span(agents) === span(elapsed) ? '' : agentTime(usage),
     }
   }
 

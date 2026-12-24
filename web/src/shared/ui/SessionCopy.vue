@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Copies a session's whole id. */
+/** Copies the whole id of a session, or of an agent it started, which has an id of its own. */
 import { useI18n } from 'vue-i18n'
 
 import CopyButton from '@/shared/ui/CopyButton.vue'
@@ -7,6 +7,7 @@ import CopyButton from '@/shared/ui/CopyButton.vue'
 withDefaults(
   defineProps<{
     session: string
+    agent?: string | null
     detail?: string
     size?: 'compact' | 'inline'
   }>(),
@@ -19,8 +20,8 @@ const { t } = useI18n()
   <CopyButton
     class="session-copy"
     :size="size"
-    :text="session"
-    :label="t('transcript.copy')"
+    :text="agent || session"
+    :label="t(agent ? 'transcript.copyAgent' : 'transcript.copy')"
     :detail="detail"
     :copied="t('transcript.copied')"
     :refused="t('transcript.copyFailed')"

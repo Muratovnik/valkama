@@ -92,6 +92,9 @@ export function useSessionNames() {
     return `${session.folder || client} · ${moment(session.started_at)}`
   }
 
+  /** Whether the name is asked for and not answered yet. */
+  const awaited = (id: string) => Boolean(id) && local() && knownSession(id) === undefined
+
   /** A subagent nobody named, by the conversation it works for. */
   const subagentOf = (conversation: string) =>
     [t('transcript.subagent'), conversation].filter(Boolean).join(' · ')
@@ -106,5 +109,5 @@ export function useSessionNames() {
     return SUBAGENT.test(name) ? subagentOf(conversation) : conversation
   }
 
-  return { holderName, nameOf, subagentOf }
+  return { awaited, holderName, nameOf, subagentOf }
 }

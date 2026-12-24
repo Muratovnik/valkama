@@ -159,9 +159,7 @@ for (const locale of ['en', 'ru'] as const) {
           await expect(usage).toHaveClass(/is-waiting/u)
           await expect(usage).toHaveAttribute('aria-busy', 'true')
           await expect(progress).toBeVisible()
-          await expect(progress).toContainText(
-            locale === 'ru' ? 'Загружаем расходы сессии' : 'Loading session usage',
-          )
+          await expect(progress).toContainText(locale === 'ru' ? 'Загрузка' : 'Loading')
           expect(await narrowUsageRows(section)).toEqual([])
           await expect.poll(() => animations(progress)).toBeGreaterThan(0)
           waiting = await layout(section)

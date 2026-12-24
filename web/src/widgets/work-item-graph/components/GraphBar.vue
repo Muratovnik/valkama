@@ -135,5 +135,10 @@ const switchShown = computed(() => props.chain !== null && props.hiddenDone > 0)
     gap: var(--space-2);
     padding-block-end: var(--space-1);
   }
+
+  /* A finger's target reaches past the key's sign, and the field's edge is no place for it. */
+  .graph-frontier-count {
+    padding-inline-end: var(--space-2);
+  }
 }
 </style>

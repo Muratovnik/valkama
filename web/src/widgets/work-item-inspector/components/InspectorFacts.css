@@ -5,13 +5,14 @@
   /* Peer values read in one ink. The state dot and priority glyph retain their tones. */
   --color-state-label: var(--color-text-muted);
   --color-facet-quiet: var(--color-text-muted);
+  --space-fact-reach: max(0px, var(--reach-target) - var(--size-control-height));
 
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
 
   /* The rows stand close, as one group: a chip is drawn shorter than its row, which is air
      enough. A finger's target is taller than the row, and there they stand apart by the rest. */
-  gap: max(0px, var(--reach-target) - var(--size-control-height)) var(--space-4);
+  gap: var(--space-fact-reach) var(--space-4);
   align-items: baseline;
   min-width: 0;
 }

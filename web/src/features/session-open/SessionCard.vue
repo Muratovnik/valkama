@@ -65,7 +65,10 @@ const action = computed(() => (props.target.agent_id ? t('open.action.parent') :
     </p>
     <p class="session-card-line">
       <span class="session-card-id">{{ id }}</span>
-      <SessionCopy :session="id" />
+      <SessionCopy
+        :session="target.session_id"
+        :agent="target.agent_id"
+      />
     </p>
     <OpenAction
       class="session-card-open"

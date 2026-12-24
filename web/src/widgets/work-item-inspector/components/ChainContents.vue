@@ -173,12 +173,6 @@ defineExpose({ reveal })
         :aria-label="t('workItem.chain.contents.table', { reference: chain.root.reference })"
         v-bind="treeGridAttrs({ rowCount: rows.length + 1, windowed: false })"
       >
-        <!-- The columns' widths: a fixed table takes them from its first row, which here is
-             the hidden head's, so they stand on the columns themselves. -->
-        <colgroup>
-          <col class="contents-col-work" />
-          <col class="contents-col-state" />
-        </colgroup>
         <thead class="visually-hidden">
           <tr>
             <th scope="col">{{ t('workItem.chain.contents.work') }}</th>
@@ -244,7 +238,6 @@ defineExpose({ reveal })
   display: grid;
   gap: var(--space-3);
   min-width: 0;
-  container: chain-contents / inline-size;
 }
 
 /* A line of counts, each a state's dot and word with its figure, wrapping between counts
@@ -283,8 +276,19 @@ defineExpose({ reveal })
 .contents-table {
   width: calc(100% + 2 * var(--space-fill-inset));
   margin-inline: calc(-1 * var(--space-fill-inset));
-  table-layout: fixed;
   border-collapse: collapse;
+}
+
+/* The state's column is as wide as its longest word, and the work takes the rest: a share of the
+   width cut the word on a phone and left the column half empty beside a tab. A cell of no width
+   of its own is what lets a title end in «…» instead of widening the table. */
+.contents-work {
+  width: 100%;
+  max-width: 0;
+}
+
+.contents-state {
+  white-space: nowrap;
 }
 
 .contents-row {
@@ -313,10 +317,6 @@ defineExpose({ reveal })
   }
 }
 
-.contents-col-work {
-  width: 74%;
-}
-
 .contents-work-line {
   display: flex;
   gap: var(--space-2);
@@ -332,19 +332,5 @@ defineExpose({ reveal })
 
 .contents-title {
   min-width: 0;
-}
-
-.contents-col-state {
-  width: 26%;
-}
-
-@container chain-contents (width < 480px) {
-  .contents-col-work {
-    width: 62%;
-  }
-
-  .contents-col-state {
-    width: 38%;
-  }
 }
 </style>

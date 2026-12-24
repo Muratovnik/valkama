@@ -3062,7 +3062,8 @@ where it names none or could name two. A commit is not a ref: the refs above it 
 sessions, memory records and links.
 
 Opening a memory reference reads the attached record in place. Keep its label and identifier
-visible while loading. Display returned text as plain text and mark a shortened record.
+visible while loading. A record's text is drawn as Markdown, as every other text is; mark a
+shortened record.
 Distinguish a missing record from an unavailable service and offer a retry where it helps.
 The Memory tab searches project documents separately. A search with no matches says what
 was searched and keeps the query available for correction.
@@ -3699,8 +3700,9 @@ one under another, and scroll with the text: the names in a column as wide as th
 values on one edge beside them. Beside the text, in a column of their own at a wide card's end,
 they stood far from the name they describe and moved between two places as the card's width
 changed.
-Keep 8px between facts and a fine rule with 8px on each side
-between the properties and the people working on the item. On a blocked item,
+The facts stand row to row: a row is as tall as a control and its chip shorter, which is air
+enough, and under a finger the rows stand apart by what its target needs. A fine rule with 8px on
+each side stands between the properties and the people working on the item. On a blocked item,
 keep the state, reason and person responsible together before the other properties.
 Each fact starts with its name in the quiet ink, in the column on one edge,
 «Приоритет», «Состояние», «Метки», «Исполнитель» or «Ранее отвечал», «Подписаны»
@@ -3792,8 +3794,8 @@ What has to be answered or read wherever the reader is — a refusal, each of it
 reasons in the reader's language with the step that answers it, a failed write, the question before a takeover or before a draft is lost — stands in a
 band between the bar and the scroller, at full width, however far down the write was made.
 Its height follows what it says and never the scroller. Overview names each
-open blocker, for example «Ждёт MAIN-12». A wait belongs to the state. Keep
-8px between the state and its reasons and 12px before the next fact, including
+open blocker, for example «Ждёт MAIN-12». A wait belongs to the state: its
+reasons stand right under the state's row, with 8px before the next fact, including
 in a split pane and when a reason wraps. Deferred work shows the return condition
 and the whole reason for the wait beside the state, with nothing to press to read it.
 An accepted goal or stage whose start is left to the
@@ -4910,7 +4912,7 @@ words looked for. A run of adjacent calls folds into one phrase that counts what
 changed something first: «3 правки, 5 команд, ещё 6». Failures fold with the rest, and how many
 there were stands on the line with a red dot, in the ink of the line: an agent's command fails
 in every other run, and red words on every run said that nothing could be trusted. A call going
-on now, a launch of an agent and a message are never folded. Expanding a run reads no input or
+on now, a launch whose agent can be opened and a message are never folded. Expanding a run reads no input or
 output. Hold an opened or focused line in place as results arrive.
 A call opens to what was run and what it printed in one frame, a line between them, each with
 its own copy button. A shell's command stands behind a `$` that is not copied. Output longer

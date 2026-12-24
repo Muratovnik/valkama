@@ -24,6 +24,7 @@ const showWait = computed(() => active.value && shown.value)
     v-if="enabled"
     ref="region"
     class="agent-progress"
+    :class="{ 'is-waiting': !progress || held }"
     :aria-busy="busy"
   >
     <template v-if="!progress || held">
@@ -55,6 +56,12 @@ const showWait = computed(() => active.value && shown.value)
   color: var(--color-text-muted);
   font: var(--font-detail);
   overflow-wrap: anywhere;
+}
+
+/* The heading and the three calls an agent at work has nearly from its start. */
+.is-waiting {
+  align-content: start;
+  min-block-size: calc(4lh + 3 * var(--space-1));
 }
 
 .agent-tool {

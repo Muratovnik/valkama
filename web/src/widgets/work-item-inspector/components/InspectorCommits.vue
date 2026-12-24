@@ -42,7 +42,6 @@ const when = useMoment()
           class="commit-name"
           variant="text"
           size="inline"
-          :aria-label="t('commits.show', { commit: commitName(commit) })"
           flush
           @click="peek(commit)"
         >

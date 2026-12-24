@@ -39,15 +39,19 @@ const CARD = serializePlatformRoute({
   entity: planningWorkItemEntity(workItemRef),
 })
 
-const ROW_GAP = 8
-/** A rule with one row gap on either side separates properties from people. */
-const GROUP_GAP = 2 * ROW_GAP + 1
+/** A rule with 8px on either side separates properties from people. */
+const GROUP_GAP = 2 * 8 + 1
 /** The height of a compact control, which every fact of a row stands at. */
 const ROW_HEIGHT = 36
 const WIDE = 1280
 const PHONE = 390
+/** The rows stand close; under a finger they part by what its target needs past the row. */
+const ROW_GAP = { [WIDE]: 0, [PHONE]: 8 } as const
 /** Between the five facts, the holder's after the labels. */
-const GAPS = [ROW_GAP, ROW_GAP, GROUP_GAP, ROW_GAP]
+const gapsAt = (width: keyof typeof ROW_GAP) => {
+  const row = ROW_GAP[width]
+  return [row, row, GROUP_GAP, row]
+}
 const BLOCKED_ROWS = ['Состояние', 'Ответственный', 'Приоритет', 'Метки']
 
 interface Opened {
@@ -137,12 +141,13 @@ const waitingOn = (card: object, title: string) => ({
   links: workItem.links.map((link) => ({ ...link, title })),
 })
 
-async function expectWaitSpacing(drawer: Locator) {
+/** `gap` is the room between two rows at the page's width. */
+async function expectWaitSpacing(drawer: Locator, gap = 0) {
   const reason = await box(drawer.locator('[data-hindrance="link"]'))
   const state = await box(row(drawer, 'Состояние').value)
   const holder = await box(row(drawer, 'Ответственный').value)
-  expect(reason.y - state.bottom).toBeCloseTo(8, 0)
-  expect(holder.y - reason.bottom).toBeCloseTo(12, 0)
+  expect(reason.y - state.bottom).toBeCloseTo(gap, 0)
+  expect(holder.y - reason.bottom).toBeCloseTo(gap + 8, 0)
   // Under the state's value, on the edge the values share.
   expect(reason.x).toBeCloseTo(state.x, 0)
   return reason.height
@@ -189,7 +194,7 @@ for (const width of [WIDE, PHONE] as const) {
     await expect(reason).toContainText(`Ждёт ${blockedWorkItem.reference}`)
     await expect(reason).toContainText(blockedWorkItem.title)
     await expect(reason).toBeInViewport({ ratio: 1 })
-    await expectWaitSpacing(drawer)
+    await expectWaitSpacing(drawer, ROW_GAP[width])
     await expect(row(drawer, 'Ответственный').value).toBeInViewport()
     const priority = await box(row(drawer, 'Приоритет').label)
     expect(await bottomOf(reason)).toBeLessThanOrEqual(priority.y)
@@ -231,7 +236,7 @@ for (const width of [WIDE, PHONE] as const) {
       expect(value.x - labels[index].right, names[index]).toBeGreaterThanOrEqual(8)
     }
     const gaps = values.slice(1).map((value, index) => value.y - values[index].bottom)
-    expect(gaps.map((gap) => Math.round(gap))).toEqual(GAPS)
+    expect(gaps.map((gap) => Math.round(gap))).toEqual(gapsAt(width))
     // Each name stands on its value's line, in the quiet ink.
     const quiet = await tokenInk(page, '--color-text-muted')
     for (const name of names) {

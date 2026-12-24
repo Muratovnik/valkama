@@ -166,7 +166,11 @@ for (const words of languages) {
           await expect(caption).toContainText(title)
           // An agent opened by itself stands under the name of the conversation it belongs to.
           await expect.soft(reader.locator('.transcript-owner')).toHaveText([...owner])
-          await expect(reader.locator('.session-copy')).toHaveAttribute('aria-description', id)
+          // Each is copied by the id its own record goes by.
+          await expect(reader.locator('.session-copy')).toHaveAttribute(
+            'aria-description',
+            agent ?? id,
+          )
           const read = calls.slice(before).find((query) => !query.has('progress'))
           expect(read?.get('session_id')).toBe(id)
           expect(read?.get('agent_id')).toBe(agent)

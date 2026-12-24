@@ -16,6 +16,7 @@ import TranscriptConversation from '@/features/session-open/TranscriptConversati
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
@@ -39,6 +40,7 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 const factsOf = useSessionFacts()
+const { nameOf } = useSessionNames()
 /** The name of the conversation the reader was opened on, for the tab that holds it. */
 const facts = computed(() => factsOf(props.target))
 watch(
@@ -57,8 +59,8 @@ const agentsButton = useTemplateRef<HTMLElement>('agentsButton')
 const jumps = computed(() => (props.active ? (main.value?.jumps ?? []) : []))
 /** A page keeps the conversation it was opened on, so another one is another page. */
 const mainKey = computed(() => branchKey(props.target))
-/** The conversation an agent opened by itself belongs to, by the name its opener knew. */
-const owner = computed(() => props.target.agent_id && props.target.sessionTitle)
+/** The conversation an agent opened by itself belongs to. */
+const owner = computed(() => (props.target.agent_id ? nameOf(props.target.session_id) : ''))
 
 const agentsOpen = ref(false)
 let trigger: HTMLElement | null = null
@@ -139,7 +141,8 @@ async function closeAgents() {
       </span>
       <SessionCopy
         size="compact"
-        :session="target.agent_id ?? target.session_id"
+        :session="target.session_id"
+        :agent="target.agent_id"
       />
       <VMenu
         v-if="jumps.length"
