@@ -22,6 +22,7 @@ import { toClipboard } from '@/shared/lib/copyNote.ts'
 import type { NoticeKind, SayNotice } from '@/shared/lib/notice.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import type { ReferenceLink } from '@/shared/lib/referenceLinks.ts'
+import { splitPlace } from '@/shared/lib/textPlace.ts'
 import { documentParts, suffixTarget } from '@/shared/lib/textReferences.ts'
 import type { DocumentParts, DocumentReference } from '@/shared/lib/textReferences.ts'
 
@@ -172,9 +173,13 @@ export function useDocumentLinks(
   function openTitle(answer: Confirmed, query: DocumentParts, written: string): string | null {
     if (!attemptFor(answer)) return null
     if (answer.status === 'file' && answer.markdown) {
-      if (answer.relative !== shown?.()) return t('documentLinks.openDocument', { path: written })
-      return query.suffix
-        ? t('documentLinks.goToPlace', { place: query.suffix })
+      // A passage named under the anchor is an address of its own, and no words for a reader.
+      const { anchor, place } = splitPlace(query.suffix)
+      const named = place ? written.split(':~:', 1)[0].replace(/#$/u, '') : written
+      if (answer.relative !== shown?.()) return t('documentLinks.openDocument', { path: named })
+      if (anchor) return t('documentLinks.goToPlace', { place: anchor })
+      return place
+        ? t('documentLinks.goToPassage', { words: place.start })
         : t('documentLinks.goToStart')
     }
     const path = written.slice(0, written.length - query.suffix.length)

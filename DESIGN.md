@@ -2469,6 +2469,32 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   at both sides; an anchor the file no longer has is said in the head's status line. A link
   to another Markdown file opens in the same place, and a file read again when the window
   returns keeps the reader's place by the heading above it.
+- **A passage as an address:** a passage selected in a document, a description or a comment
+  has one, written the way a browser writes a link to text: the section or the text it stands
+  in, then `:~:text=`, its words and the few letters before and after them; a long passage by
+  its two ends. It lives in the text that carries the link and nowhere else, so nothing is
+  stored beside it. Followed inside the product, such a link opens the document or the card,
+  brings held-back lines and replies out, scrolls to the passage and marks its words with
+  `--color-find-match`; a mark is never the only word of it, since what is not as it was is
+  said. Words changed between the same neighbours are marked where they stand now and the text
+  says the passage has changed; a passage that is gone leaves the reader at its section, and
+  the text says so. A document's own window opened from outside comes to the section alone,
+  since a browser keeps that part of an address from the page.
+- **Doing something with a passage:** `SelectionActions` owns the one small bar that comes
+  up under a selection once it rests, inside its own pane and in the top layer, so no panel
+  cuts it. Its first action is its host's and its last copies the link. Tab goes from the
+  selected words to the bar, Escape puts the bar away and leaves the words selected and the
+  card open, a scroll takes it away, and by touch its buttons are 44 px. In a card the action
+  quotes the passage with its link into the next comment, or into the reply to the comment it
+  is from, after whatever is written there already. It is sent by the field's own button.
+- **A remark on a document** is a comment on a task, never a change to the file: the head's
+  «Leave a remark» takes the section at the top of the view, and the bar takes the passage.
+  The dialog shows the passage, the remark's field and the task that gets it. A task whose
+  source names the section comes first, the nearest section before the ones round it, one at
+  work before one waiting and a goal last. With several, one is chosen, the others are told of
+  the comment and the dialog names them: a copy in each would split one conversation. With
+  none, the dialog says nobody works on the section and the person chooses any open task; no
+  task is made for it, since a new one has nobody to hear the remark.
 - **A reference's card:** `ReferencePreview` owns the one card per window shown
   for a work item's number in free text. When it shows and goes is the hint manager's (Hints):
   half a second after the pointer rests on it, at once while a hint or a card is up or has just

@@ -62,6 +62,9 @@ export function useEditorSuggestions(options: {
     if (trigger.value?.query === query && trigger.value.start === start) return
     trigger.value = { query, start }
     cancel()
+    // The rows answer the query before this one: left open, one of them could be taken for it.
+    choices.value = []
+    searched.value = false
     timer = setTimeout(() => {
       const controller = new AbortController()
       request = controller

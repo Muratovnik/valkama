@@ -5,6 +5,7 @@ import { searchSpaceDocuments } from '@/shared/api/documentApi.ts'
 import type { FoundDocument } from '@/shared/api/documentApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { activePlanningWorkItems, searchPlanningWorkItems } from '@/shared/api/planningSearchApi.ts'
+import { percentEncoded } from '@/shared/lib/textPlace.ts'
 import { splitIdentifiers } from '@/shared/lib/textReferences.ts'
 import { titleRuns } from '@/shared/lib/titleRuns.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
@@ -52,6 +53,10 @@ const UNSAFE_IN_ADDRESS = /[\s%()<>]/gu
 /** What would end or mark up a link's text. */
 const MARKUP_IN_LABEL = /[\\[\]*_`]/gu
 
+/** A path as a Markdown link's address takes it. */
+export const fileAddress = (path: string) =>
+  path.replaceAll(UNSAFE_IN_ADDRESS, (character) => percentEncoded(character))
+
 /**
  * A Markdown link to a file of the space's project, named by its file name. Its address
  * is the path from the project's root, which is what a link without a scheme is read
@@ -59,12 +64,7 @@ const MARKUP_IN_LABEL = /[\\[\]*_`]/gu
  */
 export function fileLink(path: string): string {
   const name = path.slice(path.lastIndexOf('/') + 1).replaceAll(MARKUP_IN_LABEL, String.raw`\$&`)
-  const address = path.replaceAll(UNSAFE_IN_ADDRESS, (character) =>
-    [...new TextEncoder().encode(character)]
-      .map((byte) => `%${byte.toString(16).toUpperCase().padStart(2, '0')}`)
-      .join(''),
-  )
-  return `[${name}](${address})`
+  return `[${name}](${fileAddress(path)})`
 }
 
 const fileRow = ({ path, text }: FoundDocument): EditorSuggestion => ({

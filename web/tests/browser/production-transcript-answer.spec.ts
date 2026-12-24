@@ -259,23 +259,32 @@ for (const width of [1440, 390]) {
     await expect(end).toBeInViewport({ ratio: 1 })
     await expect(latest).toBeHidden()
     const reading = panel.getByText('Answer, paragraph 9.', { exact: true })
-    await reading.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    // The reader's own wheel ends the bringing back; a script's scroll does not.
+    await feed.hover()
+    await page.mouse.wheel(0, -200)
     await expect(latest).toBeVisible()
+    await reading.evaluate((element) => element.scrollIntoView({ block: 'center' }))
     const before = await settledBox(reading)
     await page.reload()
     await expect(reading).toBeInViewport({ ratio: 1 })
     await expect
-      .poll(async () => Math.abs((await settledBox(reading)).y - before.y))
+      .poll(async () => {
+        const now = await settledBox(reading)
+        return Math.abs(now.y - before.y)
+      })
       .toBeLessThan(2)
   })
 
-  test(`at ${width}px an answer that fits and a turn still going open at the end`, async ({
-    page,
-  }) => {
+  test(`at ${width}px an answer that fits opens at the end`, async ({ page }) => {
     const short = await open(page, width, [ask, note, brief])
     await expect(short.row('brief')).toBeInViewport({ ratio: 1 })
     expect(await placeOf(short.feed, short.row('brief'))).toMatchObject({ atEnd: true })
     await expect(short.panel.getByRole('button', { name: 'Go to latest' })).toBeHidden()
+  })
+
+  test(`at ${width}px a turn still going after a long answer opens at the end`, async ({
+    page,
+  }) => {
     const going = await open(page, width, [answer, { ...ask, id: 'next' }, call('a')], [[]])
     await expect(going.row('call-a')).toBeInViewport({ ratio: 1 })
     expect(await placeOf(going.feed, going.row('call-a'))).toMatchObject({ atEnd: true })

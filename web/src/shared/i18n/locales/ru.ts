@@ -42,6 +42,7 @@ import { refusalGuardMessages } from '@/shared/i18n/refusalGuardMessages.ts'
 import { richTextMessages } from '@/shared/i18n/richTextMessages.ts'
 import { settingsMessages } from '@/shared/i18n/settingsMessages.ts'
 import { spaceWindowMessages } from '@/shared/i18n/spaceWindowMessages.ts'
+import { textPlaceMessages } from '@/shared/i18n/textPlaceMessages.ts'
 import { timeMessages } from '@/shared/i18n/timeMessages.ts'
 import { transcriptMessages } from '@/shared/i18n/transcriptMessages.ts'
 import { treeRowMessages } from '@/shared/i18n/treeRowMessages.ts'
@@ -141,6 +142,7 @@ export const ru = {
   time: timeMessages.ru.time,
   tree: treeRowMessages.ru.tree,
   checklistComment: checklistCommentMessages.ru.checklistComment,
+  textPlace: textPlaceMessages.ru.textPlace,
   threads: discussionThreadMessages.ru.threads,
   mentions: mentionMessages.ru.mentions,
   commentSteps: commentStepsMessages.ru.commentSteps,

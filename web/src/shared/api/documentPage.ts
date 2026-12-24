@@ -5,6 +5,8 @@
  * module and refuses a fragment, and a document's place is one.
  */
 
+import { splitPlace } from '@/shared/lib/textPlace.ts'
+
 /** A project's document and where in it, as a page of its own names them. */
 export interface DocumentPageAddress {
   path: string
@@ -47,8 +49,12 @@ function fragmentOf(suffix: string): string {
   return last === undefined ? `#L${first}` : `#L${first}-L${last}`
 }
 
-/** The address of one document's own page on this origin; `documentPageAddress` reads it back. */
+/**
+ * The address of one document's own page on this origin; `documentPageAddress` reads it back. A
+ * passage named under the anchor stays out of it: a browser keeps what follows `:~:` for itself
+ * and shows it to no page, so the page would never have it back.
+ */
 export function documentPageHref({ path, project, suffix }: DocumentPageAddress): string {
   const query = new URLSearchParams({ project, path })
-  return `${DOCUMENT_PAGE}?${query.toString()}${fragmentOf(suffix)}`
+  return `${DOCUMENT_PAGE}?${query.toString()}${fragmentOf(splitPlace(suffix).anchor)}`
 }

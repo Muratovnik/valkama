@@ -37,6 +37,32 @@ export async function searchPlanningWorkItems(
   return searchSchema.parse(payload).work_items
 }
 
+const namingSchema = resultSchema.extend({
+  // Null for an accepted open goal or stage, which has no state of its own.
+  state: resultSchema.shape.state.nullable(),
+  source: z.string().max(512),
+})
+const namingAnswer = searchSchema.extend({ work_items: z.array(namingSchema).max(50) })
+
+export type NamingWorkItem = z.infer<typeof namingSchema>
+
+async function openItems(asked: Record<string, string>, signal: AbortSignal) {
+  const parameters = new URLSearchParams({ ...asked, open: '1' })
+  const { response, payload } = await readJsonResponse(`/api/planning/search?${parameters}`, {
+    signal,
+  })
+  if (!response.ok) throw new Error(`HTTP ${response.status}`)
+  return namingAnswer.parse(payload).work_items
+}
+
+/** The open items of every space that name `text` as written, such as a document's path. */
+export const openPlanningWorkItemsNaming = (text: string, signal: AbortSignal) =>
+  openItems({ q: text, exact: '1', limit: '50' }, signal)
+
+/** The open items of every space that hold every word typed, or carry the number typed. */
+export const searchOpenPlanningWorkItems = (query: string, signal: AbortSignal) =>
+  openItems({ q: query, limit: '20' }, signal)
+
 /**
  * What is being worked on in a space: what a search offers before anything is
  * typed, which the search itself refuses to answer. One more than the editor

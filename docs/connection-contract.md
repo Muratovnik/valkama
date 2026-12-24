@@ -2385,8 +2385,9 @@ An item that comes from a plan carries `source` as `path#kb:<id>`, pointing at a
 `<!-- kb:<id> -->` comment in a Markdown file. The MCP tool `get_plan_section`
 reads the section that comment marks in one call. It takes `id`, an item whose
 `source` is read, or `space` and `source`, held to the length of an item's
-`source`; naming both or neither is `invalid_request`. It only reads: no file is
-written.
+`source`; naming both or neither is `invalid_request`. A `source` copied from a
+person's remark on a passage, `docs/plan.md#kb:<id>:~:text=…`, reads the section the
+passage stands in. It only reads: no file is written.
 
 The path is resolved as the document viewer resolves it, through
 `GET /api/documents/resolve` from the root of the project the registry binds to

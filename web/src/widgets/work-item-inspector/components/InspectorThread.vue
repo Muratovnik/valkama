@@ -180,7 +180,19 @@ function questionProps(row: QuestionRow) {
     writable: props.writable,
   }
 }
-defineExpose({ revealQuestion })
+/** A passage quoted into the reply of its thread, after whatever is already written there. */
+function quoteReply(commentId: number, quote: string) {
+  const row = rows.value.find(
+    (one) =>
+      one.kind === 'comment' &&
+      (one.comment.id === commentId || one.replies.some((reply) => reply.id === commentId)),
+  )
+  if (row?.kind !== 'comment' || busy.value) return
+  const written = forms.replies.value[row.key]?.trimEnd()
+  forms.setReply(row.key, written ? `${written}\n\n${quote}` : quote)
+  show(row.key, 'reply', undefined, row.comment.id === commentId ? null : commentId)
+}
+defineExpose({ quoteReply, revealQuestion })
 </script>
 
 <template>
