@@ -33,12 +33,16 @@ const name = computed(() => stateName(props.state))
 const label = computed(() => t('workItem.columnFold.unfold', { state: name.value }))
 const parts = computed(() => splitWork(props.items))
 const waits = computed(() => parts.value.waiting.length)
+const waitWords = computed(() =>
+  waits.value ? t('workItem.work.waitingBeside', { count: waits.value }) : '',
+)
+const hint = computed(() => ({ text: label.value, note: waitWords.value }))
 const countId = `${useId()}-count`
 </script>
 
 <template>
   <button
-    v-tooltip.name="label"
+    v-tooltip.name="hint"
     class="column-fold"
     type="button"
     aria-expanded="false"
@@ -67,9 +71,9 @@ const countId = `${useId()}-count`
       class="fold-count"
       >{{ parts.working.length
       }}<span
-        v-if="waits"
+        v-if="waitWords"
         class="visually-hidden"
-        >{{ `, ${t('workItem.work.waitingBeside', { count: waits })}` }}</span
+        >{{ `, ${waitWords}` }}</span
       ></span
     >
   </button>

@@ -275,10 +275,11 @@ const readingOrder = computed(() =>
 function drawTo(reference: string) {
   for (const lane of props.lanes)
     for (const state of props.states) {
-      const at = splitWork(inState(lane, state)).working.findIndex(
-        (item) => item.reference === reference,
+      const { waiting, working } = splitWork(inState(lane, state))
+      const places = [working, waiting].map((part) =>
+        part.findIndex((item) => item.reference === reference),
       )
-      if (at >= drawnInCell(state)) revealCell(lane, state)
+      if (places.some((at) => at >= drawnInCell(state))) revealCell(lane, state)
     }
 }
 defineExpose({ drawTo, readingOrder, reveal })

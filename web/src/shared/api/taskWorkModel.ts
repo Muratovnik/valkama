@@ -35,6 +35,9 @@ export const taskWorkField = () =>
 export type TaskWork = z.infer<ReturnType<typeof taskWorkField>>
 export type TaskWait = (typeof WAITS)[number]
 
+/** Whether a task at work stands with nobody on it; an answer without `work` does not say so. */
+export const nobodyWorks = (item: { work?: TaskWork | null }) => item.work?.working === false
+
 /** The commits an earlier holder left off the main branch, on an open task nobody holds. */
 export const unmergedWorkField = () =>
   strictObject({

@@ -128,6 +128,13 @@ test('a chain member is grouped by its workflow category, never by readiness', (
   assert.equal(at('cancelled', true), 'done')
 })
 
+test('a chain member nobody works on is grouped as waiting, and by its state where nothing says so', () => {
+  const active = { open: true, state: { category: 'active' } }
+  assert.equal(chainGroup({ ...active, work: { working: false, waits: 'merged' } }), 'waiting')
+  assert.equal(chainGroup({ ...active, work: { working: true, waits: null } }), 'active')
+  assert.equal(chainGroup(active), 'active')
+})
+
 test('an accepted open goal or stage, which stands in no state, is grouped apart, and done once closed', () => {
   // What it derives is no category: its work is counted where that work stands.
   assert.equal(chainGroup({ open: true, state: null }), 'containers')

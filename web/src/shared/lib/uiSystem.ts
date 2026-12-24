@@ -141,6 +141,7 @@ export const STATE_PRESENTATION = {
   'work-item-chain-group': {
     done: { tone: 'success', emphasis: 'quiet' },
     active: { tone: 'info', emphasis: 'quiet' },
+    waiting: { tone: 'neutral', emphasis: 'quiet' },
     review: { tone: 'warning', emphasis: 'quiet' },
     ready: { tone: 'neutral', emphasis: 'quiet' },
     triage: { tone: 'neutral', emphasis: 'quiet' },

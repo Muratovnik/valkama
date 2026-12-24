@@ -47,7 +47,6 @@ import {
 import type { FrameProgress, FrameSpace } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type { RoutedEdge } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 
-import { waitOf } from '@/entities/work-item/utils/taskWork.ts'
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import { chainGroup } from '@/shared/api/planningChainGroups.ts'
@@ -135,7 +134,7 @@ function progressOf(members: readonly WorkItemBrief[]): FrameProgress {
   }
   for (const member of members) {
     const group = chainGroup(member)
-    if (waitOf(member)) {
+    if (group === 'waiting') {
       progress.waiting += 1
       progress.ahead += 1
     } else if (group === 'active' || group === 'review' || group === 'blocked' || group === 'done')

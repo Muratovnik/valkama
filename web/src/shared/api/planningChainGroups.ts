@@ -11,12 +11,18 @@
  * is not a group: the space calls every unheld, unblocked untriaged item workable,
  * so grouping by it would empty triage into "ready" and hide how much of the chain
  * is merely planned. It rides on a row as a mark instead.
+ *
+ * A task at work that nobody works on is a group of its own (`nobodyWorks`), where the answer
+ * says so: a chain read without `work` leaves it with the work under way.
  */
 
+import { nobodyWorks } from '@/shared/api/taskWorkModel.ts'
+import type { TaskWork } from '@/shared/api/taskWorkModel.ts'
 import type { NamedState } from '@/shared/lib/stateNames.ts'
 
 export const CHAIN_GROUPS = [
   'active',
+  'waiting',
   'review',
   'ready',
   'triage',
@@ -37,6 +43,7 @@ export const CHAIN_PROGRESS_ORDER: readonly ChainGroup[] = [
   'review',
   'active',
   'blocked',
+  'waiting',
   'containers',
   'ready',
   'triage',
@@ -53,6 +60,7 @@ const OPEN = new Set<string>(OPEN_CHAIN_GROUPS)
 interface Classifiable {
   open: boolean
   state: { category: string } | null
+  work?: TaskWork
 }
 
 /**
@@ -62,6 +70,7 @@ interface Classifiable {
 export function chainGroup(item: Classifiable): ChainGroup {
   if (!item.open) return 'done'
   if (item.state === null) return 'containers'
+  if (nobodyWorks(item)) return 'waiting'
   const category = item.state.category
   if (category === 'completed' || category === 'cancelled') return 'done'
   if (OPEN.has(category)) return category as ChainGroup
@@ -76,7 +85,8 @@ interface Named {
  * The space's own name for each group, when every member in it is in one state:
  * a workflow that calls its active state "Development" should read that wherever
  * a chain is drawn, as the board's column reads it, in the words `stateName` gives it. Null
- * for a group that spans several states, or holds none, which keeps the group's own word.
+ * for a group that spans several states, or holds none, which keeps the group's own word, and for
+ * the work that waits, whose state's name would say that somebody is at it.
  */
 export function groupStateNames(
   groups: Readonly<Record<ChainGroup, readonly Named[]>>,
@@ -86,7 +96,8 @@ export function groupStateNames(
     CHAIN_GROUPS.map((group) => {
       const [first, ...rest] = groups[group]
       const named = first?.state
-      const one = named && rest.every((member) => member.state?.name === named.name)
+      const one =
+        named && group !== 'waiting' && rest.every((member) => member.state?.name === named.name)
       return [group, one ? stateName(named) : null]
     }),
   ) as Record<ChainGroup, string | null>

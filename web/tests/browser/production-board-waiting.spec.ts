@@ -191,6 +191,13 @@ test('the lanes, the list and the graph read the same tasks as the column does',
   })
   expect(cut).toBeLessThan(0.01)
   await page.screenshot(shot(info, 'lanes-waiting-1440.png'))
+  await cell.locator('[data-waiting-toggle]').click()
+  expect(await tiles(cell)).toHaveLength(5)
+  await expect(cell.locator('.lane-more')).toHaveText('Показать все · 51')
+  await page.screenshot(shot(info, 'lanes-waiting-open-1440.png'))
+  await cell.locator('.lane-more').click()
+  await expect(cell.locator('[data-board-tile]')).toHaveCount(51)
+  await expect(cell.locator('[data-board-tile="MAIN-706"] .tile-open')).toBeFocused()
 
   await page.goto(boardRoute({ view: 'list' }))
   const row = (reference: string) => page.locator(`tr:has([data-reference="${reference}"])`).first()

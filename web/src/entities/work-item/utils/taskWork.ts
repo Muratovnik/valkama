@@ -6,6 +6,7 @@
  * the task then stands as its state says.
  */
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import { nobodyWorks } from '@/shared/api/taskWorkModel.ts'
 import type { TaskWait } from '@/shared/api/taskWorkModel.ts'
 
 /** The part of an item the rule reads. */
@@ -13,7 +14,7 @@ type WorkSubject = Partial<Pick<WorkItemBrief, 'work'>>
 
 /** What a task nobody works on waits for; null for one worked on, and for one not at work. */
 export function waitOf(item: WorkSubject): TaskWait | null {
-  return item.work && !item.work.working ? (item.work.waits ?? 'idle') : null
+  return nobodyWorks(item) ? (item.work?.waits ?? 'idle') : null
 }
 
 /** The blocker an item names apart: none where why it waits names its blockers already. */

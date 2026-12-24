@@ -13,6 +13,7 @@ const PROGRESS: readonly ChainGroup[] = [
   'done',
   'review',
   'active',
+  'waiting',
   'blocked',
   'ready',
   'triage',

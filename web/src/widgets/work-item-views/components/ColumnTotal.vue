@@ -12,13 +12,22 @@ import { useI18n } from 'vue-i18n'
 
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
-const props = defineProps<{ count: number; unplaced?: number; waiting?: number }>()
+const props = defineProps<{
+  count: number
+  /** What the head says under the pointer. */
+  hint?: string
+  unplaced?: number
+  waiting?: number
+}>()
 
 const { t } = useI18n()
 </script>
 
 <template>
-  <div class="column-total">
+  <div
+    v-tooltip.detail="props.hint"
+    class="column-total"
+  >
     <slot />
     <span
       class="column-count"

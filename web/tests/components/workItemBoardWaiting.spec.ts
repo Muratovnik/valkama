@@ -50,6 +50,7 @@ describe('a column of work under way', () => {
     const wrapper = on(items)
     expect(column(wrapper).get('[data-column-total]').text()).toBe('2')
     expect(tiles(wrapper)).toEqual(WORKING)
+    expect(column(wrapper).get('.column-total').attributes('data-tooltip')).toBe('5 waiting')
     expect(toggle(wrapper).text()).toBe('Waiting · 5for your answer: 1')
     expect(toggle(wrapper).attributes('aria-expanded')).toBe('false')
   })
@@ -108,6 +109,8 @@ describe('a column of work under way', () => {
   it('shows what a filter found among the tasks that wait, and folds it for that filter alone', async () => {
     const wrapper = on([answered], { spaceItems: items, filtered: true })
     expect(tiles(wrapper)).toEqual(['MAIN-33'])
+    // None worked on among what it found is not nobody at work.
+    expect(wrapper.find('[data-nobody-works]').exists()).toBe(false)
     await toggle(wrapper).trigger('click')
     expect(tiles(wrapper)).toEqual([])
     await wrapper.setProps({ items, filtered: false })
@@ -169,6 +172,41 @@ describe('the same column over lanes', () => {
     expect(head.get('[data-column-waiting]').text()).toBe('5 waiting')
     expect(tiles(wrapper, cell)).toEqual(WORKING)
     await wrapper.get(`${cell} [data-waiting-toggle]`).trigger('click')
-    expect(tiles(wrapper, cell)).toEqual([...WORKING, ...WAITING])
+    expect(tiles(wrapper, cell)).toEqual([...WORKING, ...WAITING.slice(0, 3)])
+  })
+
+  it('draws the first few of what waits, the rest on demand, and closes again', async () => {
+    const many = [
+      working[0],
+      ...Array.from({ length: 200 }, (_, at) => task(100 + at, work('merged'))),
+      goal,
+    ]
+    const wrapper = on(many, { grouping: 'goal', spaceItems: many, filtered: true })
+    const more = () => wrapper.get<HTMLElement>(`${cell} .lane-more`)
+    expect(tiles(wrapper, cell)).toEqual(['MAIN-30', 'MAIN-100', 'MAIN-101', 'MAIN-102'])
+    expect(more().text()).toBe('Show all · 201')
+    await more().trigger('click')
+    await flushPromises()
+    expect(tiles(wrapper, cell)).toHaveLength(201)
+    expect(document.activeElement).toBe(tile(wrapper, 'MAIN-103').element)
+    await more().trigger('click')
+    await flushPromises()
+    expect(tiles(wrapper, cell)).toHaveLength(4)
+    expect(document.activeElement).toBe(more().element)
+    more().element.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }),
+    )
+    expect(document.activeElement).toBe(tile(wrapper, 'MAIN-102').element)
+  })
+
+  it('draws as far as the task that waits a reader comes back to', async () => {
+    const wrapper = on(items, { grouping: 'goal' })
+    await wrapper.get(`${cell} [data-waiting-toggle]`).trigger('click')
+    const views = wrapper.vm as unknown as {
+      captureVisit: (reference: string) => object
+      restoreVisit: (visit: object) => Promise<void>
+    }
+    await views.restoreVisit(views.captureVisit('MAIN-36'))
+    expect(document.activeElement).toBe(tile(wrapper, 'MAIN-36').element)
   })
 })

@@ -81,6 +81,7 @@ const stateName = useStateName()
 const closing = injectInspectorClosing()
 const mark = computed(() => stateMark(props.item, 'glyph-word'))
 const here = computed(() => say(mark.value.text))
+const standing = computed(() => mark.value.value ?? '')
 
 const day = usePutOffDay()
 /**
@@ -333,7 +334,8 @@ defineExpose({ requestMove })
           />
           <SemanticState
             v-else-if="option.value === HERE"
-            v-bind="mark.tone"
+            dimension="work-item-state"
+            :state="standing"
             :label="here"
           />
           <span
@@ -344,7 +346,8 @@ defineExpose({ requestMove })
         </template>
         <template #value>
           <SemanticState
-            v-bind="mark.tone"
+            dimension="work-item-state"
+            :state="standing"
             :label="here"
           />
         </template>
@@ -355,7 +358,8 @@ defineExpose({ requestMove })
       >
         <SemanticState
           class="card-state"
-          v-bind="mark.tone"
+          dimension="work-item-state"
+          :state="standing"
           :label="here"
         />
       </span>

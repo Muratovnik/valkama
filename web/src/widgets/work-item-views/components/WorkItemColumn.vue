@@ -54,6 +54,8 @@ const props = defineProps<{
   state: WorkflowState
   waiting: Map<string, string>
   writable: boolean
+  /** A filter narrows the items, so none worked on among them says nothing of the column. */
+  filtered?: boolean
   hintId?: string
   /** What an agent's session is doing on each item with live work, by item id. */
   live?: Readonly<Record<string, LiveWork>>
@@ -84,6 +86,10 @@ const foldLabel = computed(() => t('workItem.columnFold.fold', { state: name.val
 const PAGE = 30
 
 const parts = computed(() => splitWork(props.items))
+const waitingHint = computed(() => {
+  const count = parts.value.waiting.length
+  return count ? t('workItem.work.waitingBeside', { count }) : ''
+})
 /** The tiles the column can draw now: a folded part's are none of them. */
 const tiles = computed(() =>
   props.waitingOpen ? [...parts.value.working, ...parts.value.waiting] : parts.value.working,
@@ -138,6 +144,7 @@ defineExpose({ drawTo })
       <ColumnTotal
         class="column-title"
         :count="parts.working.length"
+        :hint="waitingHint"
         :unplaced="props.unplaced"
       >
         <h2 class="column-name">
@@ -197,7 +204,7 @@ defineExpose({ drawTo })
           <WorkItemWaitingFold
             :waiting="parts.waiting"
             :open="props.waitingOpen"
-            :nobody="!parts.working.length"
+            :nobody="!props.filtered && !parts.working.length"
             @keydown="walk"
             @toggle="emit('waiting')"
           />

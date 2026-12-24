@@ -383,7 +383,7 @@ onBeforeUpdate(() => {
   })
 })
 
-defineExpose({ focusAt })
+defineExpose({ focusAt, walkFrom })
 </script>
 
 <template>

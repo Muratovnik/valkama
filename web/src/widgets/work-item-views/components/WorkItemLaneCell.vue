@@ -22,8 +22,9 @@
  * part of the cell's arrow walk, so an arrow key always leads back to the tiles.
  *
  * A cell of work under way draws, limits and offers so what is worked on, and under it stands
- * the head of the lane's tasks that wait with nobody on them (`WorkItemWaitingFold`), which
- * opens onto all of them.
+ * the head of the lane's tasks that wait with nobody on them (`WorkItemWaitingFold`). Open, it
+ * draws as many of them as of the others, and the offer stands under them for the whole cell: a
+ * search opens every group at once, and hundreds of tiles were drawn for the first few.
  */
 import { computed, nextTick, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -94,25 +95,35 @@ const whole = ref(false)
 const showWhole = computed(() => whole.value || props.revealed)
 const limit = computed(() => (showWhole.value ? undefined : drawn.value))
 const working = computed(() => parts.value.working.slice(0, limit.value))
-const tiles = computed(() =>
-  props.waitingOpen ? [...working.value, ...parts.value.waiting] : working.value,
-)
 const waits = computed(() => parts.value.waiting.length > 0)
-/** What the cell offers stands after the work drawn, over the tasks that wait. */
-const dividedAt = computed(() => (offered.value || waits.value ? working.value.length : undefined))
+const opened = computed(() => props.waitingOpen && waits.value)
+const tiles = computed(() =>
+  opened.value ? [...working.value, ...parts.value.waiting.slice(0, limit.value)] : working.value,
+)
+/** The parts the cell shows, whose rest it offers. */
+const shown = computed(() =>
+  opened.value ? [parts.value.working, parts.value.waiting] : [parts.value.working],
+)
 /** The cell holds more than it draws, so it offers the rest, or offers to put it away again. */
-const offered = computed(() => parts.value.working.length > drawn.value)
+const offered = computed(() => shown.value.some((part) => part.length > drawn.value))
+/** The offer ends what is shown: the work, over the tasks that wait, or those once open. */
+const offeredOver = computed(() => offered.value && !opened.value)
+const dividedAt = computed(() =>
+  offeredOver.value || waits.value ? working.value.length : undefined,
+)
 /** Nothing of the cell is drawn yet, so at rest it has no ground to lay anything on. */
 const bare = computed(() => !tiles.value.length)
 const toggleLabel = computed(() =>
   showWhole.value
     ? t('workItem.lanes.showFewer')
-    : t('workItem.lanes.showAll', { count: parts.value.working.length }),
+    : t('workItem.lanes.showAll', { count: shown.value.flat().length }),
 )
 
 function toggleButton(): HTMLElement | null {
   return cell.value?.querySelector<HTMLElement>('.lane-more') ?? null
 }
+
+const walk = (event: KeyboardEvent) => stack.value?.walkFrom(event)
 
 async function flip() {
   if (showWhole.value) {
@@ -127,9 +138,12 @@ async function flip() {
     if (button) clearOfHeading(button)
     return
   }
+  const { length } = parts.value.working
+  // The first tile this reveals: past the work drawn, or past the waiting tasks drawn under it.
+  const first = length > drawn.value ? drawn.value : length + drawn.value
   whole.value = true
   await nextTick()
-  stack.value?.focusAt(drawn.value)
+  stack.value?.focusAt(first)
 }
 </script>
 
@@ -160,9 +174,9 @@ async function flip() {
       @open="emit('open', $event)"
       @place="(move, landing) => emit('place', move, landing)"
     >
-      <template #divider="{ walk }">
+      <template #divider>
         <VButton
-          v-if="offered"
+          v-if="offeredOver"
           class="lane-more"
           variant="text"
           size="inline"
@@ -181,6 +195,17 @@ async function flip() {
         />
       </template>
     </WorkItemStack>
+    <VButton
+      v-if="offered && opened"
+      class="lane-more"
+      variant="text"
+      size="inline"
+      :aria-expanded="showWhole"
+      :aria-controls="stackId"
+      @click="flip"
+      @keydown="walk"
+      >{{ toggleLabel }}</VButton
+    >
   </div>
 </template>
 

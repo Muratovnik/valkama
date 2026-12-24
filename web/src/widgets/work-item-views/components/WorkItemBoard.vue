@@ -554,6 +554,7 @@ defineExpose({ captureVisit, restoreVisit, revealFirst, revealTarget, visitRefer
           :waiting="waiting"
           :live="props.live"
           :filter="props.filter"
+          :filtered="props.filtered"
           :hint-id="hintId"
           :writable="props.writable"
           :empty-label="t('workItem.columnEmpty')"
