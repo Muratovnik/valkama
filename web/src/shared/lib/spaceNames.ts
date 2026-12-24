@@ -31,8 +31,8 @@ export function useSpaceNames(): Readonly<Ref<readonly SpaceName[]>> {
   return inject(SPACE_NAMES, () => ref<SpaceName[]>([]), true)
 }
 
-const listed = (
-  spaces: readonly SpaceName[],
+const listed = <Space extends Pick<SpaceName, 'data_scope_id' | 'space_key'>>(
+  spaces: readonly Space[],
   space: { data_scope_id: string; space_key: string },
 ) =>
   spaces.find(
@@ -89,7 +89,7 @@ export function distinguishedSpaceName(
  * not offer it, as the bar names a project the space does not list.
  */
 export function projectName(
-  spaces: readonly SpaceName[],
+  spaces: readonly (Pick<SpaceName, 'data_scope_id' | 'space_key'> & Partial<SpaceName>)[],
   space: { data_scope_id: string; space_key: string },
   project: string,
 ): string {

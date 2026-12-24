@@ -31,9 +31,9 @@ import type { ModuleId } from '@/shared/api/platformModuleContract.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import {
   isPlatformRouteUnavailable,
-  recoverWorkRoute,
   resolvePlatformRoute,
   serializePlatformRoute,
+  settledRoute,
   withoutQuestionReveal,
   withoutQuestionsAsk,
   workItemLinkText,
@@ -244,14 +244,14 @@ export function usePlatformNavigation(
       if (lost !== null) {
         dropped(lost)
         if (!isPlatformRouteUnavailable(resolved))
-          void router.replace(serializePlatformRoute(recoverWorkRoute(resolved)))
+          void router.replace(serializePlatformRoute(settledRoute(resolved)))
       }
       if (isPlatformRouteUnavailable(resolved)) {
         routeUnavailable.value = resolved
         route.value = { module_id: 'planning', scope: resolved.input_scope }
       } else {
         routeUnavailable.value = null
-        const recovered = recoverWorkRoute(resolved)
+        const recovered = settledRoute(resolved)
         if (recovered === resolved) {
           route.value = resolved
         } else {
@@ -285,17 +285,18 @@ export function usePlatformNavigation(
    * a move the guard refused, or a newer one overtook, leaves it as it was.
    */
   async function navigate(
-    next: PlatformRoute,
+    asked: PlatformRoute,
     mode: 'push' | 'replace' = 'push',
     onRefused?: () => void,
   ) {
+    const next = settledRoute(asked)
     const href = serializePlatformRoute(next)
     const failure = await (mode === 'push' ? router.push(href) : router.replace(href))
     if (
       isNavigationFailure(failure, NavigationFailureType.aborted) ||
       isNavigationFailure(failure, NavigationFailureType.cancelled)
     ) {
-      if (askedCard.value?.route === next) cardQuestionTaken()
+      if (askedCard.value?.route === asked) cardQuestionTaken()
       onRefused?.()
       return
     }

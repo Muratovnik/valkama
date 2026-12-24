@@ -1021,7 +1021,10 @@ absence is one quiet line. An address that names a space this workstation lacks 
 page, saying which space is missing over the spaces there are.
 
 A board has no scope choice: its tab names the space, its filter narrows it to a project, and
-another space is opened from the panel or the home. A report opens both labelled scope choices
+another space is opened from the panel or the home. Narrowed to one project by its address, it
+says so twice while nothing is open: the tab names the project after the space, by the name a
+reader knows and never its id, and the first chip under the bar, «Проект: Alpha», gives the whole
+space back. A report opens both labelled scope choices
 from the first control of its bar and Participation from the row of its sections. The button says
 the space chosen. Place the space actions below the choices, only for a space the dialog can act
 on, and separate creation from configuration. The first choice is «All spaces» or one space, named
@@ -5915,7 +5918,11 @@ its answer lands; a refresh that fails keeps what is shown and says «Could not 
 ### Settings
 
 The Settings tabs stay in reach when the workspace scrolls: General, Notifications,
-Accounts and quota, Model prices, Participation and Diagnostics. General holds the settings of
+Accounts and quota, Model prices, Participation and Diagnostics. No value of theirs belongs to a
+project, so nothing there names one: opened from a board narrowed to a project, Settings has the
+space alone in its address, on its tab and on its scope button, and the board's own tab keeps the
+project. Settings' tab names the space only in Participation, whose values are the space's; over
+values of the whole installation it says «Настройки» alone. General holds the settings of
 this browser or app; Notifications, Accounts and quota and Model prices hold those of this
 Valkama installation, each on a tab of its own, so none is two screens down. An address from
 when General held them opens the tab they moved to.
