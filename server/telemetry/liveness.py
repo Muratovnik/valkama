@@ -200,13 +200,19 @@ class Coverage:
             self._holes.append((seen[-1][1], float("inf")))
         self._ends = [hole[1] for hole in self._holes]
 
-    def split(self, start: float, end: float) -> tuple[list[tuple[float, float, str]], float]:
+    def split(
+        self, start: float, end: float, *, told: bool = False
+    ) -> tuple[list[tuple[float, float, str]], float]:
         """The parts of `start`..`end` that may hold work, each with its quality, and the rest.
 
         Before the first tick nothing can judge a gap, so it counts up to
         `HISTORY_LIMIT_SECONDS` and is `estimated`. From then on what lies in a hole
         between intervals does not count. A hole as short as `BREAK_SECONDS` inside the
         stretch is not a hole: the two records around it are alive themselves.
+
+        `told` is a stretch whose length the client wrote down itself: there is no silence
+        to judge, so the limit does not cut it, and with nothing known of its inside all
+        of it is `estimated`.
         """
 
         total = end - start
@@ -216,10 +222,14 @@ class Coverage:
         cursor = start
         if self._first is None or cursor < self._first:
             before = end if self._first is None else min(end, self._first)
-            parts.append((cursor, cursor + min(before - cursor, HISTORY_LIMIT_SECONDS), ESTIMATED))
+            most = before - cursor if told else min(before - cursor, HISTORY_LIMIT_SECONDS)
+            parts.append((cursor, cursor + most, ESTIMATED))
             cursor = before
         if cursor < end:
-            parts.extend(self._observed(cursor, end))
+            parts.extend(
+                (since, until, ESTIMATED if told else quality)
+                for since, until, quality in self._observed(cursor, end)
+            )
         return parts, total - sum(part[1] - part[0] for part in parts)
 
     def holes_within(self, start: float, end: float) -> float:

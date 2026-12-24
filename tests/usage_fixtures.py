@@ -381,6 +381,13 @@ class ClaudeRun:
         )
 
 
+def made(at: float) -> str:
+    """The id of a turn made at `at`, of version 7."""
+
+    text = f"{round(epoch(at) * 1000):012x}"
+    return f"{text[:8]}-{text[8:]}-7000-8000-000000000001"
+
+
 class CodexRun:
     """One rollout being written."""
 
@@ -471,8 +478,13 @@ class CodexRun:
             }
         self._row(at, "event_msg", payload)
 
-    def complete(self, at: float) -> None:
-        self._row(at, "event_msg", {"type": "task_complete", "duration_ms": 1})
+    def complete(self, at: float, *, ran: float | None = None) -> None:
+        """A turn's end, with how many seconds the client says the turn ran."""
+
+        payload: dict[str, object] = {"type": "task_complete"}
+        if ran is not None:
+            payload["duration_ms"] = round(ran * 1000)
+        self._row(at, "event_msg", payload)
 
     def call(self, at: float, ident: str, name: str = "exec") -> None:
         self._row(at, "response_item", {"type": "custom_tool_call", "call_id": ident, "name": name})
