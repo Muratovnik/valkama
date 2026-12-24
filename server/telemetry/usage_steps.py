@@ -126,7 +126,7 @@ from .. import utc
 from ..executions.drivers.claude_transcript import ENDS_TURN
 from ..hooks import place
 from ..hooks.normalize import AGENT_TOOLS
-from . import usage_commands
+from . import usage_commands, usage_limits
 from .journal_values import (
     _journal_timestamp,
     _token_delta,
@@ -1051,6 +1051,11 @@ def _codex_event(at: float, payload: Mapping[str, object], memo: dict) -> Step |
             memo["speed"] = settings.get("service_tier")
             memo["model"] = settings.get("model") or memo.get("model")
         return None
+    # Before the tokens: a rollout whose usage has records of its own names the limits here.
+    if kind == "token_count" and not _copied(at, memo):
+        reading = usage_limits.note(at, payload, memo.setdefault(usage_limits.LIMITS, {}))
+        if reading is not None:
+            memo.setdefault(usage_limits.READINGS, []).append(reading)
     cumulative = codex_cumulative(payload)
     if cumulative is None or memo.get("records"):
         return None
@@ -1149,6 +1154,8 @@ def _codex_record(
         memo.setdefault(COPY, _forked(at, payload))
         surface = place.codex_place(payload.get("originator")).opened_in
         account = _word(payload.get("creator_account_id"), _ACCOUNT_ID)
+        memo.setdefault(usage_limits.ACCOUNT, account)
+        memo.setdefault(usage_limits.LIMITS, {})
         return Step(
             at,
             SETTING,

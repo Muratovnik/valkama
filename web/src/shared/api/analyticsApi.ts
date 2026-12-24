@@ -306,8 +306,11 @@ export async function fetchUsage(query: UsageQuery, init?: ReadInit): Promise<Us
   return validateUsageAnswer(await readUsagePayload(usageParameters(query), init))
 }
 
-/** Who read a quota window: the status line, the mod, the poll of the usage endpoint, an import. */
-const QUOTA_SOURCES = ['statusline', 'mod', 'poll', 'import'] as const
+/**
+ * Who read a quota window: the status line, the mod, the poll of the usage endpoint, an import or
+ * Codex's own log.
+ */
+const QUOTA_SOURCES = ['statusline', 'mod', 'poll', 'import', 'rollout'] as const
 
 /** The windows that are a share of a limit, in the answer's order. */
 const SHARE_KINDS = ['five_hour', 'week', 'week_model'] as const

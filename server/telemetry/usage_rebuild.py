@@ -63,6 +63,7 @@ from . import (
     rollouts,
     usage_claims,
     usage_collect,
+    usage_limits,
     usage_prices,
     usage_timeline,
 )
@@ -194,11 +195,13 @@ def rebuild(
     session: str | None = None,
     agent: str = "",
     dry_run: bool = False,
+    keep: usage_limits.Keep | None = None,
 ) -> Report:
     """Rebuild one run (`session` and `agent`) or, with no `session`, every run.
 
     `conn` must be in autocommit mode, as the reader's is: each run is a transaction
     of its own. With `dry_run` nothing is written and no snapshot is taken.
+    `keep` is the `Collector`'s.
     """
 
     report = Report(dry_run)
@@ -206,7 +209,7 @@ def rebuild(
         report.refused = "no-liveness"
         return report
     price_updates.load(store_path)
-    collector = Collector(conn, store_path)
+    collector = Collector(conn, store_path, keep)
     if session is None:
         runs = conn.execute("SELECT * FROM usage_runs ORDER BY id").fetchall()
     else:
@@ -440,6 +443,7 @@ def _replace(collector: Collector, run: sqlite3.Row, target: Target, reading: Re
                 target.session,
                 reading.last.progress.state.get(usage_collect.LAUNCHES, {}),
             )
+            collector.keep_limits(reading.last, reading.limits)
             mark_inheritors(conn, target.session, reading.last.ledger.launched)
             if not usage_claims.write(
                 conn, reading.last.claimant, reading.requests, reading.yielded, whole=True

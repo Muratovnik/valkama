@@ -39,6 +39,7 @@ export const analyticsQuotaMessages = {
       mod: 'the mod',
       poll: 'the poll',
       import: 'an import',
+      rollout: 'the Codex log',
     },
     actions: {
       menu: 'Account actions: {account}',
@@ -115,7 +116,8 @@ export const analyticsQuotaMessages = {
       intro:
         "The period above reaches only each window's line, which shows every window of the period up to the current one; the filters do not apply to the quota, and no two accounts or windows are added.",
       account: "The quota is the whole account's: the chosen space and project do not change it.",
-      noSource: 'No quota data in the past 7 days.',
+      noSource:
+        'No quota data in the past 7 days. The status line, the mod and the poll read Claude accounts; the Codex log gives Codex accounts.',
       noWindow: {
         quota_five_hour: 'No five-hour reading in the past 7 days.',
         quota_week: 'No weekly reading in the past 7 days.',
@@ -229,6 +231,7 @@ export const analyticsQuotaMessages = {
       mod: 'мод',
       poll: 'опрос',
       import: 'импорт',
+      rollout: 'журнал Codex',
     },
     actions: {
       menu: 'Действия с аккаунтом: {account}',
@@ -307,7 +310,8 @@ export const analyticsQuotaMessages = {
       intro:
         'Период выше влияет только на линию окна: она показывает все окна периода до текущего; фильтры к квоте не относятся, аккаунты и окна не складываются.',
       account: 'Квота — на весь аккаунт: выбранные пространство и проект её не меняют.',
-      noSource: 'Нет данных квоты за 7 дней.',
+      noSource:
+        'Нет данных квоты за 7 дней. Квоту аккаунтов Claude сообщают строка состояния, мод и опрос, аккаунтов Codex — журнал Codex.',
       noWindow: {
         quota_five_hour: 'Нет показаний пятичасового окна за 7 дней.',
         quota_week: 'Нет недельных показаний за 7 дней.',

@@ -27,7 +27,8 @@ as soon as one after a backlog does.
 - At its first pass a reader also makes stale the runs whose timeline calls a question to
   the person a permission, as a reader before `usage_timeline` told them apart wrote it
   (`mark_questions`), and the Codex runs that may count the requests of the thread theirs
-  was forked from, as a reader before `usage_steps.COPY` did (`mark_copies`). `READING`
+  was forked from, as a reader before `usage_steps.COPY` did (`mark_copies`), and the Codex
+  runs of the last `LIMITS_DAYS` read before their account's quota was (`mark_limits`). `READING`
   stays: every other run's rows are right, and raising it would read the whole history
   again and hide the timeline of each run whose transcript is gone.
 - A run that cannot be read again (its transcript is gone, shorter, changed, unreadable,
@@ -62,7 +63,15 @@ from .. import store, transcript_roots
 from ..hooks.asked import QUESTION_TOOL
 from ..hooks.light import UnwritableError, open_light
 from ..sqlite_snapshot import write_transaction
-from . import liveness, own_prices, price_updates, rollouts, usage_prices, usage_rebuild
+from . import (
+    liveness,
+    own_prices,
+    price_updates,
+    rollouts,
+    usage_limits,
+    usage_prices,
+    usage_rebuild,
+)
 from .usage_collect import PASS_SECONDS, Collector, Rereading
 from .usage_states import CALL, HUMAN_PERMISSION
 from .usage_steps import COPY, COPY_SECONDS
@@ -177,6 +186,26 @@ def mark_copies(conn: sqlite3.Connection) -> int:
     return _mark(conn, _EARLY_TOKENS)
 
 
+#: How far back a run is read again for the quota it names: this week's window and the one
+#: before it, which is what the quota report opens on.
+LIMITS_DAYS = 15
+_LIMITS_UNREAD = f"""
+SELECT id, path, read_offset FROM usage_runs
+WHERE client = '{CODEX}' AND reading >= ? AND status = 'reading'
+AND julianday(last_at) >= julianday('now', '-{LIMITS_DAYS} days')
+AND json_type(state, '$.codex.{usage_limits.LIMITS}') IS NULL"""  # noqa: S608 - fixed words
+
+
+def mark_limits(conn: sqlite3.Connection) -> int:
+    """Make stale the recent Codex runs whose rollouts were read without the limits they name.
+
+    Only a run whose transcript still holds what was read, as `mark_questions`. How many
+    runs it marked.
+    """
+
+    return _mark(conn, _LIMITS_UNREAD)
+
+
 def _mark(conn: sqlite3.Connection, query: str) -> int:
     """Make stale the runs a query finds by `READING`, but those that cannot be read again."""
 
@@ -261,10 +290,15 @@ class _Prepared:
 class Reader:
     """One store's background reader."""
 
-    def __init__(self, conn: sqlite3.Connection, store_path: str) -> None:
-        self.collector = Collector(conn, store_path)
+    def __init__(
+        self, conn: sqlite3.Connection, store_path: str, keep: usage_limits.Keep | None = None
+    ) -> None:
+        """`keep` is the `Collector`'s."""
+
+        self.collector = Collector(conn, store_path, keep)
+        self._keeps_limits = keep is not None
         #: A collector of its own: the targets it finds settle nothing for the live one.
-        self._history = Collector(conn, store_path)
+        self._history = Collector(conn, store_path, keep)
         self.conn = conn
         self.store_path = store_path
         #: The prices the runs without a cost were last checked against.
@@ -296,6 +330,8 @@ class Reader:
         if not self._corrected and os.path.isfile(liveness.path_for(self.store_path)):
             mark_questions(self.conn)
             mark_copies(self.conn)
+            if self._keeps_limits:
+                mark_limits(self.conn)
             self._corrected = True
         self._recount()
         if self.collector.run_pass(report, seconds):
@@ -496,7 +532,11 @@ class Reader:
 
 
 def read_all(
-    store_path: str, say: Callable[[str], None], *, seconds: float = LINE_SECONDS
+    store_path: str,
+    say: Callable[[str], None],
+    *,
+    seconds: float = LINE_SECONDS,
+    keep: usage_limits.Keep | None = None,
 ) -> dict[str, Any]:
     """Read every waiting run again, pass after pass with no pause, and report how it went.
 
@@ -506,7 +546,8 @@ def read_all(
     waiting, those refused and the time so far. It ends when nothing is left, or when
     Ctrl+C or a failure stops it: what a run's transaction had not committed is gone,
     every run read before stays current, and the server's reader reads the rest at its
-    own pace. Never raises for either; the report says which (`stopped`).
+    own pace. Never raises for either; the report says which (`stopped`). `keep` is the
+    `Collector`'s.
     """
 
     started = time.monotonic()
@@ -515,7 +556,7 @@ def read_all(
     except UnwritableError as refusal:
         say(f"the store could not be opened to read the runs again: {refusal}")
         return {"finished": False, "stopped": f"unwritable: {refusal}", "seconds": 0.0}
-    reader = Reader(conn, store_path)
+    reader = Reader(conn, store_path, keep)
     passes = 0
     stopped: str | None = None
     try:

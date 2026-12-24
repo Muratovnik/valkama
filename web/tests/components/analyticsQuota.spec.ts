@@ -373,7 +373,7 @@ describe('the quota panel', () => {
     )
     // An organization no source read says so, and a week alone says it has no five hours.
     expect(accountNamed(five, UNREAD_NAME).get('[data-state="no-source"]').text()).toBe(
-      'No quota data in the past 7 days.',
+      'No quota data in the past 7 days. The status line, the mod and the poll read Claude accounts; the Codex log gives Codex accounts.',
     )
     // Every account has the same menu, with the plan and shared status where known.
     const heads = five.findAll('[data-account-head]')

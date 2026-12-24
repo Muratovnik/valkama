@@ -3575,10 +3575,10 @@ A sample is one reading of one window of one account. It holds:
 | Field | What it holds |
 | --- | --- |
 | `at` | when the source read it, UTC to the millisecond: `2030-03-04T09:00:00.000Z` |
-| `source` | `statusline`, the Claude Code status line command; `mod`, the Claude Code mod; `poll`, the poll of the usage endpoint; `import`, history imported from a file |
+| `source` | `statusline`, the Claude Code status line command; `mod`, the Claude Code mod; `poll`, the poll of the usage endpoint; `import`, history imported from a file, the limits Codex writes into its rollouts among it |
 | `organization` | the organization's id, for `poll` and `import` |
 | `session_id` | the session the reading came through, for `statusline` and `mod`. Its organization is not written: it is read when the sample is read, from the session's usage rows at `at` |
-| `account_uuid` | the account's UUID, where the source gave it: the poll, and imported history that carries it. `null` otherwise, and always for `statusline` and `mod`, whose readings name no account; such a sample's account is read from its seat |
+| `account_uuid` | the account's UUID, where the source gave it: the poll, imported history that carries it, and a rollout, whose account is its own organization. `null` otherwise, and always for `statusline` and `mod`, whose readings name no account; such a sample's account is read from its seat |
 | `seat` | `week:` and the week's reset to the nearest ten minutes, `week:2030-03-08T09:00Z`; `null` when the reading showed no week, or imported history named none. It tells the seats of one organization apart within one week. A sample without a seat belongs to no seat's series, and a forecast does not read it |
 | `kind` | the window: `five_hour`, `week`, `week_model` (the week of one model), `extra_usage` (usage credits past the plan's limits) or `spend_limit` (a gateway's spend limit) |
 | `model` | the model of a `week_model` window as the source names it; `null` for every other kind |
@@ -3593,6 +3593,14 @@ Every source names its windows its own way, and each name is one kind here:
 | `statusline` | `rate_limits.five_hour`, `rate_limits.seven_day`, `rate_limits.spend_limit` | `five_hour`, `week`, `spend_limit` |
 | `mod` | `five_hour`, `seven_day` | `five_hour`, `week` |
 | `poll` | `limits[].kind` `session`, `weekly_all`, `weekly_scoped` (its model apart); the older buckets `five_hour`, `seven_day`; `spend` | `five_hour`, `week`, `week_model`; `five_hour`, `week`; `extra_usage` |
+| a Codex rollout, kept as `import` | `rate_limits.primary` and `rate_limits.secondary` of a `token_count`, told by `window_minutes`: 300, 10080 | `five_hour`, `week` |
+
+A Codex rollout names its account's limits with every answer, so the usage reader keeps them
+as it reads the rollout, with nothing to set up. The organization and the account's UUID of
+such a sample are both the account that created the thread, and that is what tells it from
+other imported history. A limit of one model's own (`limit_id` other than `codex`), a window
+of another length and the history a fork copied are passed over. The first start of a
+version that reads them reads the Codex runs of the last 15 days again.
 
 Every source writes through one function, `server.quota.samples.record`, with a reading:
 its source, its time, its windows, its seat, its organization or its session, and the
@@ -3788,7 +3796,7 @@ A window that is a share of a limit, `five_hour`, `week` or `week_model`, holds:
 | --- | --- |
 | `kind`, `model` | the window, as a sample names it |
 | `state` | `fresh` while its latest sample is at most `fresh_for_seconds` old, `silent` once it is older. Samples are kept only when a value changed, so a silent window has not moved since; it does not say the source stopped. A fresh `0.0` is a value, not a missing one |
-| `latest` | the window's latest sample: `at`, `source` (`statusline`, `mod`, `poll` or `import`) and `used_percent`, the share of the window it said was spent |
+| `latest` | the window's latest sample: `at`, `source` (`statusline`, `mod`, `poll`, `import` or `rollout`, a Codex rollout) and `used_percent`, the share of the window it said was spent |
 | `resets_at` | when the window resets, as its latest sample said; `null` when the window has not started |
 | `started_at` | its reset less its length, five hours or seven days; `null` without a reset |
 | `even_percent` | how much of the window steady use from its start would have spent by `now`: the pace tick. `null` without a reset or once the reset has passed |

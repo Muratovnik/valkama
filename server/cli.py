@@ -86,6 +86,7 @@ from .planning.display_links import HOOK_PATH
 from .platform import installed
 from .projects import project_registry, registry_owner, scopes, space_binding
 from .quota import history as quota_history
+from .quota import rollout as quota_rollout
 from .static_assets import DIST_DIR, SOURCE_ROOT
 from .store import connect, data_root, db_path, open_read_only
 from .telemetry import usage_rebuild, usage_reread, usage_targets
@@ -240,7 +241,11 @@ def migrate_main(
 def _read_all_saying(path: str) -> dict[str, Any]:
     """`migrate 3.1`'s reading again, its progress on stderr: stdout carries the report."""
 
-    return usage_reread.read_all(path, lambda line: print(line, file=sys.stderr, flush=True))
+    return usage_reread.read_all(
+        path,
+        lambda line: print(line, file=sys.stderr, flush=True),
+        keep=quota_rollout.keep,
+    )
 
 
 def _print_report(report: dict[str, Any]) -> None:
@@ -864,6 +869,7 @@ def _usage_rebuild_main(parser: argparse.ArgumentParser, options: argparse.Names
                 session=None if options.all else options.session,
                 agent=options.agent,
                 dry_run=options.dry_run,
+                keep=quota_rollout.keep,
             )
     except (OSError, RuntimeError, sqlite3.Error, ingest.UnwritableError) as error:
         raise SystemExit(f"usage rebuild: {error}") from error
