@@ -146,7 +146,7 @@ describe('the work bar', () => {
     const wrapper = bar({ filtered: true, filter })
     const trigger = wrapper.get('.filter-trigger')
     // The text is in the field and is no filter of the panel.
-    expect(trigger.text()).toBe('Filters4')
+    expect(trigger.text()).toBe('Filters 4')
     expect(trigger.attributes('aria-label')).toBe('Filters, 4 on')
     for (const words of ['Waiting for my answer', 'Closed today', 'Label', 'old'])
       expect(wrapper.text()).not.toContain(words)

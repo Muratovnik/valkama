@@ -15,18 +15,21 @@ import { usePlanningReferenceLinks } from '@/pages/planning/composables/usePlann
 
 import { workItemAddress } from '@/entities/work-item/utils/workItemAddress.ts'
 
-import { fetchSessionContext } from '@/shared/api/api.ts'
 import { searchGlobalPlanningWorkItems } from '@/shared/api/planningGlobalSearchApi.ts'
 import type { GlobalPlanningSearch } from '@/shared/api/planningGlobalSearchApi.ts'
 import { validateReadModel } from '@/shared/api/planningModel.ts'
+import { fetchSessionNames } from '@/shared/api/sessionNamesApi.ts'
 import { messages } from '@/shared/i18n/index.ts'
-import type { ResolvedRef } from '@/shared/types/reference.ts'
 import RichText from '@/shared/ui/RichText.vue'
 
 import { planningReadModel } from '../browser/planningFixtures.ts'
 import { hintOf } from '../support/hint.ts'
+import { namedSession } from '../support/sessionNames.ts'
 
-vi.mock('@/shared/api/api.ts', () => ({ fetchSessionContext: vi.fn() }))
+vi.mock('@/shared/api/sessionNamesApi.ts', () => ({
+  NAMED_AT_ONCE: 200,
+  fetchSessionNames: vi.fn(),
+}))
 vi.mock('@/shared/api/planningGlobalSearchApi.ts', () => ({
   searchGlobalPlanningWorkItems: vi.fn(),
 }))
@@ -111,7 +114,7 @@ function search(items: GlobalPlanningSearch['items']): GlobalPlanningSearch {
 
 describe('the shell layer of reference links', () => {
   beforeEach(() => {
-    vi.mocked(fetchSessionContext).mockReset()
+    vi.mocked(fetchSessionNames).mockReset().mockResolvedValue([])
     vi.mocked(searchGlobalPlanningWorkItems).mockReset()
   })
 
@@ -268,7 +271,6 @@ describe('the shell layer of reference links', () => {
   })
 
   it('links an item of a known space and opens what the search finds for it exactly', async () => {
-    vi.mocked(fetchSessionContext).mockResolvedValue({ resolved: false } as ResolvedRef)
     const { wrapper, openTarget, say } = mountShell('MAIN-12 and SHA-256 and OTHER-3')
     const buttons = wrapper.findAll('.rich-reference')
     expect(buttons.map((button) => button.text())).toEqual(['MAIN-12'])
@@ -299,7 +301,7 @@ describe('the shell layer of reference links', () => {
   })
 
   it('keeps a session id as text until the server knows it, then opens it', async () => {
-    vi.mocked(fetchSessionContext).mockResolvedValueOnce({ resolved: true } as ResolvedRef)
+    vi.mocked(fetchSessionNames).mockResolvedValueOnce([namedSession(session)])
     const { wrapper, openSession } = mountShell(`ran in ${session}`)
     expect(wrapper.find('.rich-reference').exists()).toBe(false)
     await flushPromises()
@@ -310,15 +312,14 @@ describe('the shell layer of reference links', () => {
     expect(link.attributes('role')).toBe('button')
     await link.trigger('click')
     expect(openSession).toHaveBeenCalledExactlyOnceWith(session)
-    expect(fetchSessionContext).toHaveBeenCalledTimes(1)
+    expect(fetchSessionNames).toHaveBeenCalledExactlyOnceWith([session])
   })
 
   it('keeps an id the server does not know, or cannot be asked about, as text', async () => {
-    vi.mocked(fetchSessionContext).mockResolvedValueOnce({ resolved: false } as ResolvedRef)
-    const unknown = mountShell(`ran in ${session}`)
+    const unknown = mountShell('ran in 2f8fad5b-d9cb-469f-a165-70867728950e')
     await flushPromises()
     expect(unknown.wrapper.find('.rich-reference').exists()).toBe(false)
-    vi.mocked(fetchSessionContext).mockRejectedValueOnce(new Error('offline'))
+    vi.mocked(fetchSessionNames).mockRejectedValueOnce(new Error('offline'))
     const failed = mountShell('ran in 1f8fad5b-d9cb-469f-a165-70867728950e')
     await flushPromises()
     expect(failed.wrapper.find('.rich-reference').exists()).toBe(false)

@@ -76,7 +76,7 @@ describe('the preview card', () => {
     const held = item({ claim_ref: 'claude (session f5f838f4-74fc-4a1b-9c2d-0123456789ab)' })
     const [mark] = facetMarks('holder', 'preview', held)
     assert.equal(mark?.form, 'glyph-word')
-    assert.deepEqual(mark?.text, { literal: 'claude · f5f838f4-74fc' })
+    assert.deepEqual(mark?.text, { literal: 'claude' })
     assert.deepEqual(values('holder', item()), [])
   })
 

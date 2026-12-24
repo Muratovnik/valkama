@@ -3,15 +3,12 @@ import { defineComponent, h } from 'vue'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
-import RequestReviewSources from '@/features/input-requests/components/RequestReviewSources.vue'
-
 import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
 
 import { createAppI18n } from '@/shared/i18n/index.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 
 import { getButton, workItemFixture } from '../fixtures/workItem.ts'
-import { requestEntry } from '../support/inputRequests.ts'
 
 const id = '00000000-0000-4000-8000-000000000010'
 const step = {
@@ -130,7 +127,7 @@ describe('evidence before the owner gives a verdict', () => {
     wrapper.unmount()
   })
 
-  it('links a condition to its box on the card, and another question to that question', async () => {
+  it('links a condition to its box on the card', async () => {
     const item = workItemFixture('Review', 8)
     item.checklist = [step]
     const checks = mount(WorkItemChecks, {
@@ -140,15 +137,6 @@ describe('evidence before the owner gives a verdict', () => {
     await getButton(checks, 'Read the file').trigger('click')
     expect(checks.emitted('condition')).toEqual([[id]])
     checks.unmount()
-
-    const entry = requestEntry()
-    const sources = mount(RequestReviewSources, {
-      props: { item, related: [entry], partial: false },
-      global: { plugins: plugins('en') },
-    })
-    await getButton(sources, 'Should deployment proceed?').trigger('click')
-    expect(sources.emitted('question')).toEqual([[entry]])
-    sources.unmount()
   })
 })
 

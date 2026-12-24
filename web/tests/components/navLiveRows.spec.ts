@@ -15,7 +15,7 @@ import { FADING_MS } from '@/shared/stores/liveWorkStore.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
 import { liveFrame, liveRow, liveSession, liveSpace } from '../support/liveFrame.ts'
-import { detailOf, drawn, hintOf, rail, row, unmountRails } from '../support/navRail.ts'
+import { detailOf, drawn, hintOf, rail, row, shellRail, unmountRails } from '../support/navRail.ts'
 import type { Rail } from '../support/navRail.ts'
 import {
   answerPlans,
@@ -398,7 +398,7 @@ describe('the panel a press on a session goes on in', () => {
     ['a session’s row the refresh keeps', fromSession, fromSession.frame, () => 'pressed'],
   ])('stays open and usable after a refresh: %s', async (_, from, next, back) => {
     answerPlans(plan(vscode, { ...vscode, source: 'recorded' }, windowSteps))
-    const { store, wrapper } = rail(from.frame())
+    const { store, wrapper } = shellRail(from.frame())
     const pressed = from.press(wrapper)
     pressed?.focus()
     pressed?.click()
@@ -430,7 +430,7 @@ describe('the panel a press on a session goes on in', () => {
     'gives focus to the phone’s panel when a row disappears and %s',
     async (_case, next) => {
       answerPlans(plan(vscode, { ...vscode, source: 'recorded' }, windowSteps))
-      const { store } = rail(fromSession.frame())
+      const { store } = shellRail(fromSession.frame())
       document.querySelector<HTMLElement>('.nav-work-rail')?.click()
       await flushPromises()
       const pressed = document.querySelector<HTMLElement>('.side-panel-body button.nav-row-link')

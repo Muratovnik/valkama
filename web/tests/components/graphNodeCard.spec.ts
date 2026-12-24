@@ -124,7 +124,7 @@ describe('a graph node', () => {
     })
     const owner = closed.get('.flow-node-owner')
     expect(owner.get('.flow-node-owner-state').text()).toBe('Previously responsible')
-    expect(owner.get('.flow-node-owner-name').text()).toBe('claude · 5937aa01-1234')
+    expect(owner.get('.flow-node-owner-name').text()).toBe('claude')
     const unheld = card({ node: node('done', { claim_ref: '', last_claim_ref: null }) })
     expect(unheld.find('.flow-node-owner').exists()).toBe(false)
   })

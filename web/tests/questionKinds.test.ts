@@ -307,7 +307,7 @@ describe('when the work an answer takes on starts', () => {
     ],
     [
       'a review',
-      'Задача вернётся в работу.',
+      'Вы напишете, что исправить, и задача вернётся в работу.',
       'Задача вернётся, но агенты не возьмут её, пока вы не скажете начать.',
     ],
   ] as const)('%s under a goal that waits already waits with it', (name, now, waits) => {

@@ -1,7 +1,7 @@
 /**
- * Where the card puts the way to a session: its holder in the head, on finished work
- * too, and each agent's parent. The button's own behavior is `openAction.spec.ts`; here
- * it is who a card names, what it opens, and that what stood around the holder stayed.
+ * Which conversation the card names: its holder's in the head, on finished work too, and each
+ * agent with its parent. How a conversation is drawn and opened is `sessionLink.spec.ts`; here
+ * it is who a card names, and that what stood around the holder stayed.
  */
 import { createPinia } from 'pinia'
 
@@ -11,14 +11,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import InspectorAgents from '@/widgets/work-item-inspector/components/InspectorAgents.vue'
 import InspectorFacts from '@/widgets/work-item-inspector/components/InspectorFacts.vue'
 
-import OpenAction from '@/features/session-open/OpenAction.vue'
-
 import type { Executor } from '@/shared/api/executorModel.ts'
 import type { WorkItem, WorkItemAgent } from '@/shared/api/planningModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 
 import { stateOf, workItemFixture } from '../fixtures/workItem.ts'
-import { hintOf } from '../support/hint.ts'
 
 const SESSION = '6f1c2a8e-0000-4000-8000-000000000001'
 const executor: Executor = {
@@ -82,28 +80,33 @@ afterEach(() => {
 })
 
 describe('the holder in the head', () => {
-  it('is a button to the session of the claim, named as a holder is', async () => {
+  it('is the conversation of the claim, with the sign of what it does', async () => {
     const wrapper = facts({
       ...workItemFixture('Held', 1),
       claim_ref: claim.holder,
       claim: { ...claim, executor },
     })
     await flushPromises()
-    const action = wrapper.getComponent(OpenAction)
-    expect(action.props('session')).toBe(SESSION)
-    expect(wrapper.get('button.open-action').attributes('aria-label')).toBe(
-      'Open session claude · 6f1c2a8e-0000 in VS Code',
-    )
+    expect(wrapper.getComponent(SessionLink).props()).toMatchObject({
+      client: 'claude',
+      fallback: 'claude',
+      live: true,
+      session: SESSION,
+    })
   })
 
-  it('keeps the dot that says nobody is behind a stale lease beside the button', () => {
+  it('keeps the dot that says nobody is behind a stale lease beside the name', () => {
     const wrapper = facts({
       ...workItemFixture('Stale', 1),
       claim_ref: claim.holder,
       claim_state: 'stale',
       claim: { ...claim, state: 'stale', executor },
     })
-    expect(wrapper.find('button.open-action').exists()).toBe(true)
+    // What a session nobody is behind does now is unknown.
+    expect(wrapper.getComponent(SessionLink).props()).toMatchObject({
+      live: false,
+      session: SESSION,
+    })
     expect(wrapper.find('.card-holder .card-holder-stale').exists()).toBe(true)
   })
 
@@ -113,7 +116,7 @@ describe('the holder in the head', () => {
       claim_ref: 'the owner',
       claim: { ...claim, holder: 'the owner', session_id: null, executor: nobody },
     })
-    expect(wrapper.find('button.open-action').exists()).toBe(false)
+    expect(wrapper.findComponent(SessionLink).exists()).toBe(false)
     expect(wrapper.get('.card-holder').text()).toContain('the owner')
   })
 
@@ -127,7 +130,10 @@ describe('the holder in the head', () => {
     )
     await flushPromises()
     expect(wrapper.get('.card-holder-label').text()).toBe('Previously responsible')
-    expect(wrapper.getComponent(OpenAction).props('session')).toBe(SESSION)
+    expect(wrapper.getComponent(SessionLink).props()).toMatchObject({
+      live: false,
+      session: SESSION,
+    })
   })
 
   it('on finished work with nobody to reach stays the sentence it was', () => {
@@ -138,7 +144,7 @@ describe('the holder in the head', () => {
         last_claim_executor: nobody,
       }),
     )
-    expect(wrapper.find('button.open-action').exists()).toBe(false)
+    expect(wrapper.findComponent(SessionLink).exists()).toBe(false)
     expect(wrapper.get('.card-holder-label').text()).toBe('Previously responsible')
     expect(wrapper.get('.card-holder-name').text()).toBe('the owner')
   })
@@ -165,21 +171,15 @@ describe('an agent on the card', () => {
     })
   }
 
-  it('opens its parent session, and says that is where it shows', async () => {
+  it('is one of its parent’s conversation, which stands over it', () => {
     const wrapper = agents([{ ...agent, executor: { ...executor, agent: agent.agent_id } }])
-    await flushPromises()
-    const button = wrapper.get('button.open-action')
-    expect(button.attributes('aria-label')).toBe('Open the parent session in VS Code')
-    // A screen reader hears where the progress shows; the hover says only what a press does.
-    expect(button.attributes('aria-description')).toContain(
-      'The agent’s progress shows in its parent session',
-    )
-    expect(hintOf(button)).toBe('Open in VS Code')
-    expect(wrapper.getComponent(OpenAction).props('session')).toBe(SESSION)
-  })
-
-  it('offers nothing where nothing can be opened', () => {
-    const wrapper = agents([{ ...agent, executor: nobody }])
-    expect(wrapper.find('button.open-action').exists()).toBe(false)
+    const parent = wrapper.get('.agent-group-head').getComponent(SessionLink)
+    expect(parent.props()).toMatchObject({ client: 'claude', live: true, session: SESSION })
+    expect(parent.props('agent')).toBeUndefined()
+    expect(wrapper.get('.agent').getComponent(SessionLink).props()).toMatchObject({
+      agent: agent.agent_id,
+      client: 'claude',
+      session: SESSION,
+    })
   })
 })

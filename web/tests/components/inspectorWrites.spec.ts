@@ -11,7 +11,6 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 import VMenu from '@/shared/ui/VMenu.vue'
 
 import { getButton, stateOf, workItemFixture } from '../fixtures/workItem.ts'
@@ -359,15 +358,13 @@ describe('inspector writes and their refusals', () => {
     await flushPromises()
 
     // A lease nobody is behind any more is a warning dot on the holder, and the holder's
-    // hint names it whole and says why. The name is on the line, so the hint says it only
-    // while the line cuts it.
+    // hint says why, never the name, which stands whole on the line.
     const lease = wrapper.get('.card-holder [data-dimension="claim-lease"]')
     expect(lease.attributes('data-state')).toBe('stale')
     expect(lease.attributes('data-tone')).toBe('warning')
     expect(hintOf(wrapper.get('.card-holder-name'))).toBe(
       'Claim: Stale — the session behind it is gone',
     )
-    expect(tooltipOf(wrapper.get('.card-holder-name').element)?.words).toBe('codex')
     expect(wrapper.findAll('.write-actions button')).toHaveLength(0)
 
     vi.mocked(fetchWorkItem).mockResolvedValue({

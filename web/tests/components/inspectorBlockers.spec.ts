@@ -11,10 +11,9 @@ import { describe, expect, it } from 'vitest'
 
 import InspectorFacts from '@/widgets/work-item-inspector/components/InspectorFacts.vue'
 
-import ExecutorLink from '@/features/session-open/ExecutorLink.vue'
-
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
 
@@ -59,7 +58,7 @@ function facts(record: WorkItem, { locale = 'en', writable = false } = {}) {
     props: { busy: false, item: record, workflow: null, writable },
     global: {
       plugins: [createAppI18n(locale === 'ru' ? 'ru' : 'en')],
-      stubs: { ExecutorLink: true },
+      stubs: { SessionLink: true },
     },
   })
 }
@@ -199,7 +198,7 @@ describe('responsibility and impediments at the top of a card', () => {
     expect(wrapper.find('.write-actions').exists()).toBe(false)
   })
 
-  it('shortens the agent name in the holder row and keeps its full identity in the explanation', () => {
+  it('names the holder by the session and the subagent its claim proved', () => {
     const session = '11111111-2222-4333-8444-555555555555'
     const agent = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
     const raw = `codex agent ${agent} (session ${session})`
@@ -227,12 +226,14 @@ describe('responsibility and impediments at the top of a card', () => {
         },
       }),
     )
-    const link = wrapper.getComponent(ExecutorLink)
-    expect(link.props('holder')).toBe(
-      'codex agent aaaaaaaa-bbbb (session 11111111-2222-4333-8444-555555555555)',
-    )
-    expect(link.props('detail')).toContain(raw)
-    expect(link.props('executor')).toMatchObject({ session, agent })
+    expect(wrapper.getComponent(SessionLink).props()).toMatchObject({
+      agent,
+      client: 'codex',
+      // What it goes by until its conversation is known.
+      fallback: `codex agent ${agent}`,
+      live: true,
+      session,
+    })
   })
 
   it.each(['goal', 'stage'] as const)(
@@ -257,7 +258,11 @@ describe('responsibility and impediments at the top of a card', () => {
       )
       const participants = wrapper.get('[data-fact="participants"]')
       expect(participants.text()).toContain('Participants: 1')
-      expect(participants.text()).toContain('release coordinator')
+      expect(participants.getComponent(SessionLink).props()).toMatchObject({
+        client: 'codex',
+        fallback: 'release coordinator',
+        session: '11111111-2222-4333-8444-555555555555',
+      })
       expect(wrapper.find('[data-fact="holder"]').exists()).toBe(false)
       expect(wrapper.find('.write-actions').exists()).toBe(false)
     },

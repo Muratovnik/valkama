@@ -17,7 +17,7 @@ import { boardItem } from './fixtures/board.ts'
 
 const SURFACES: readonly FacetSurface[] = ['tile', 'list', 'graph', 'card', 'finder']
 const CLAUDE = 'claude (session 5937aa01-1234-4c00)'
-const params = { holder: 'claude · 5937aa01-1234' }
+const params = { holder: 'claude' }
 
 const held = (overrides: Partial<WorkItemBrief> = {}) =>
   boardItem(12, 'dev', { claim_ref: CLAUDE, claim_state: 'live', ...overrides })

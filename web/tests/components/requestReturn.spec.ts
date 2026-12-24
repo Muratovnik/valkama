@@ -29,6 +29,7 @@ import { i18n, messages } from '@/shared/i18n/index.ts'
 
 import { getButton, workItemFixture } from '../fixtures/workItem.ts'
 import { answered, requestList } from '../support/inputRequests.ts'
+import { present } from '../support/present.ts'
 import { EVERY } from '../support/purposeQuestions.ts'
 import { keepsChoice } from '../support/requestsHost.ts'
 
@@ -150,7 +151,12 @@ describe('returning work from its review', () => {
     expect(accept(wrapper).disabled).toBe(true)
     expect(wrapper.text()).toContain('clear the field to accept')
     // The press that opened the field does not close it over what is written.
-    await getButton(wrapper, 'Return to work').trigger('click')
+    await present(
+      wrapper
+        .findAll('[data-request-answers] button')
+        .find((button) => button.text() === 'Return to work'),
+      'the answer that returns',
+    ).trigger('click')
     expect(part(wrapper).exists()).toBe(true)
     await sendBack(wrapper).trigger('click')
     await flushPromises()
@@ -176,12 +182,17 @@ describe('returning work from its review', () => {
     expect(notesFor(key)).toEqual([])
   })
 
-  it('says over the answers, unopened, that the changes are not the ones marked read', async () => {
+  it('says over the answers that the changes are not the ones marked read', async () => {
     const space = planningSpaceEntity(entry.target.space_ref).resource_id
-    const card = workItemFixture('Export', 8)
+    const card = {
+      ...workItemFixture('Export', 8),
+      work_item_id: entry.request.work_item_id,
+    }
     vi.mocked(fetchWorkItem).mockResolvedValue(card)
     const before = await review()
     expect(before.find('[data-review-warning]').exists()).toBe(false)
+    // The task's content is on its card: with nothing marked read here, nothing of it is read.
+    expect(fetchWorkItem).not.toHaveBeenCalled()
     const read = { commits: ['["demo","an earlier commit"]'], complete: [], files: [] }
     localStorage.setItem(
       `valkama:review:1:${JSON.stringify([space, card.work_item_id])}`,

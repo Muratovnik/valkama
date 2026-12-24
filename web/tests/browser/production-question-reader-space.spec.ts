@@ -7,7 +7,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { requestList } from '../support/inputRequests.ts'
 import { installBackend } from './backend.ts'
 import { chooseInMenu, firstOnShow, inboxMenu, requestsRow, requestsSection } from './inboxPage.ts'
-import { IN_VSCODE } from './openSessionFixtures.ts'
+import { IN_VSCODE, reviewNotes } from './openSessionFixtures.ts'
 import { globalScope, planningReadyFor, shellSpaceFor, spaceRef } from './planningFixtures.ts'
 import { asked, installQuestions } from './questionBackend.ts'
 import { test } from './test.ts'
@@ -18,11 +18,11 @@ async function openDirectory(page: Page) {
     ...shellSpaceFor(space),
     name: space.space_key,
   }))
-  await installBackend(page, { contextSpaces: spaces })
+  await installBackend(page, { contextSpaces: spaces, sessionNames: [reviewNotes] })
   const main = asked({
     prompt: 'Main decision?',
     session_id: IN_VSCODE,
-    author_session: { client: 'claude', session_id: IN_VSCODE, title: 'Review notes' },
+    author_session: { client: 'claude', session_id: IN_VSCODE },
   })
   const next = asked({
     prompt: 'Next decision?',

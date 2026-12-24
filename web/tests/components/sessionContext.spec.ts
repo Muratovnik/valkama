@@ -5,6 +5,7 @@
  * follows a link.
  */
 import { createPinia } from 'pinia'
+import { h } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
@@ -14,6 +15,8 @@ import SessionContext from '@/features/session-open/SessionContext.vue'
 
 import { messages } from '@/shared/i18n/index.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
+
+import { inShell } from '../support/openActionHarness.ts'
 
 const SESSION = '6f1c2a8e-0000-4000-8000-000000000001'
 const FOLDER_LINK = 'vscode://file/C:/work/example-project'
@@ -59,11 +62,10 @@ function mountDialog(
   transcriptAllowed = false,
 ) {
   const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages })
-  return mount(SessionContext, {
-    props: { context: shown, transcriptAllowed },
-    attachTo: document.body,
-    global: { plugins: [createPinia(), i18n] },
-  })
+  return mount(
+    inShell(() => h(SessionContext, { context: shown, transcriptAllowed })),
+    { attachTo: document.body, global: { plugins: [createPinia(), i18n] } },
+  )
 }
 
 /**
@@ -129,8 +131,10 @@ describe('SessionContext', () => {
         )
         expect(names).toEqual(allowed ? ['Conversation'] : [])
         expect(document.body.textContent?.includes('A checked result.')).toBe(allowed)
-        expect(document.querySelector('button.open-action')?.getAttribute('aria-label')).toBe(
-          allowed ? 'Open in VS Code' : 'Open session in VS Code',
+        // In words among the details, as a glyph that says them in the reader's head.
+        const open = document.querySelector('button.open-action')
+        expect([open?.textContent, open?.getAttribute('aria-label')]).toEqual(
+          allowed ? ['', 'Open in VS Code'] : ['Open in VS Code', null],
         )
       } finally {
         wrapper.unmount()
@@ -207,9 +211,7 @@ describe('SessionContext', () => {
     answer(planned)
     const wrapper = mountDialog()
     await flushPromises()
-    expect(document.querySelector('button.open-action')?.getAttribute('aria-label')).toBe(
-      'Open session in VS Code',
-    )
+    expect(document.querySelector('button.open-action')?.textContent).toBe('Open in VS Code')
     ;(document.querySelector('button.open-action') as HTMLElement).click()
     await flushPromises()
     expect(opened).not.toHaveBeenCalled()
