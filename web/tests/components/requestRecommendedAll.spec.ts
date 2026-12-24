@@ -150,7 +150,11 @@ describe('accepting what is recommended in all the blocks', () => {
       },
     ]
     const draft: RequestDraft = {
-      answers: { manual: 'keep', text: 'Keep the [old](docs/main.md) notes', hidden: 'not sent' },
+      answers: {
+        manual: 'keep',
+        text: 'Keep the [old](https://example.test/) notes',
+        hidden: 'not sent',
+      },
       comments: { manual: 'review by Sunday', alternate: 'my other option' },
       note: 'For this question only',
       changing: null,
@@ -168,7 +172,8 @@ describe('accepting what is recommended in all the blocks', () => {
     expect(details.text()).toContain('Manual: Keep')
     expect(details.text()).toContain('review by Sunday')
     expect(details.text()).toContain('my other option')
-    expect(details.text()).toContain('Keep the [old](docs/main.md) notes')
+    // Drawn as it will be read: words, never the marks of a link.
+    expect(details.text()).toContain('Explanation: Keep the old notes')
     expect(details.text()).toContain('For this question only')
     expect(details.text()).not.toContain('not sent')
     expect(rows[1]?.text()).not.toContain('For this question only')
@@ -176,7 +181,7 @@ describe('accepting what is recommended in all the blocks', () => {
     vi.mocked(answerInputRequest).mockImplementation(async (entry) => answered(entry))
     await press(wrapper, 'Send answers: 2')
     expect(vi.mocked(answerInputRequest).mock.calls[0]?.slice(1)).toEqual([
-      { route: 'drop', manual: 'keep', text: 'Keep the [old](docs/main.md) notes' },
+      { route: 'drop', manual: 'keep', text: 'Keep the [old](https://example.test/) notes' },
       'For this question only',
       { field_notes: { manual: 'review by Sunday' }, own: { alternate: 'my other option' } },
     ])

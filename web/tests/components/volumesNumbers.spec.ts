@@ -54,18 +54,25 @@ const CATEGORY_NUMBERS = [
 ]
 
 describe('the Volumes page’s numbers', () => {
-  for (const [locale, title, cards, questions] of [
-    ['en', 'Current snapshot', 'Longest time in current state', 'Oldest unanswered question'],
-    ['ru', 'Срез на сейчас', 'Дольше всего в текущем статусе', 'Самый давний вопрос без ответа'],
+  for (const [locale, title, upTo, cards, questions] of [
+    ['en', 'Now', 'up to 2 d', 'longest in this state 2 d', 'oldest question 2 d'],
+    [
+      'ru',
+      'Сейчас',
+      'до 2 дн.',
+      'дольше всех в этом состоянии 2 дн.',
+      'самому давнему вопросу 2 дн.',
+    ],
   ] as const) {
     it.each([
-      [0, 0, title],
-      [2, 0, `${title} · ${cards}`],
-      [0, 2, `${title} · ${questions}`],
-      [2, 2, `${title} · ${cards} · ${questions}`],
-    ] as const)(
-      `explains only visible ages in ${locale} (%i active, %i waiting)`,
-      async (active, waiting, heading) => {
+      [0, 0],
+      [2, 0],
+      [0, 2],
+      [2, 2],
+    ])(
+      `explains each visible age in its own hint in ${locale} (%i active, %i waiting)`,
+      async (active, waiting) => {
+        vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
         const page = mountPage(
           volumesDouble(() =>
             volumesAnswer({ categories: { active, completed: 1 }, waiting, space: null }),
@@ -74,7 +81,23 @@ describe('the Volumes page’s numbers', () => {
           { locale },
         )
         await flushPromises()
-        expect(page.get('[data-count-window="current"] h2').text()).toBe(heading)
+        // The heading says when the numbers are of; what an age means is the number's to say.
+        expect(page.get('[data-count-window="current"] h2').text()).toBe(title)
+        const said = (key: string) => {
+          const one = number(page, key)
+          const hint = one.attributes('aria-description') ?? ''
+          return [one.get('[data-part="under"]').text(), hint].map((words) =>
+            words.replaceAll('\u{A0}', ' '),
+          )
+        }
+        for (const [key, count, words] of [
+          ['active', active, cards],
+          ['waiting', waiting, questions],
+        ] as const) {
+          const [under, hint] = said(key)
+          expect(under).toBe(count ? upTo : '')
+          expect(hint?.includes(words)).toBe(count > 0)
+        }
       },
     )
   }
@@ -106,13 +129,17 @@ describe('the Volumes page’s numbers', () => {
       'completed',
       'cancelled',
     ])
-    expect(number(page, 'triage').text()).toBe('Triage43 new · 2\u{A0}d')
+    expect(number(page, 'triage').text()).toBe('Triage43 new · up to 2\u{A0}d')
     expect(number(page, 'triage').attributes('aria-description')).toContain('New ones have not')
-    expect(number(page, 'active').text()).toBe('In progress22\u{A0}d')
-    expect(number(page, 'active').attributes('aria-description')).toContain('oldest 2\u{A0}d')
+    expect(number(page, 'active').text()).toBe('In progress2up to 2\u{A0}d')
+    expect(number(page, 'active').attributes('aria-description')).toContain(
+      'longest in this state 2\u{A0}d',
+    )
     expect(number(page, 'completed').text()).toBe('Done3')
-    expect(number(page, 'waiting').text()).toBe('Waiting for me22\u{A0}d')
-    expect(number(page, 'waiting').attributes('aria-description')).toContain('oldest 2\u{A0}d')
+    expect(number(page, 'waiting').text()).toBe('Waiting for me2up to 2\u{A0}d')
+    expect(number(page, 'waiting').attributes('aria-description')).toContain(
+      'oldest question 2\u{A0}d',
+    )
     expect(page.get('[data-count-window="current"]').findAll('[data-number]')).toHaveLength(8)
     expect(
       page
@@ -130,8 +157,8 @@ describe('the Volumes page’s numbers', () => {
     )
     await flushPromises()
 
-    expect(number(page, 'triage').text()).toBe('Triage1<1\u{A0}min')
-    expect(number(page, 'waiting').text()).toBe('Waiting for me1<1\u{A0}min')
+    expect(number(page, 'triage').text()).toBe('Triage1up to <1\u{A0}min')
+    expect(number(page, 'waiting').text()).toBe('Waiting for me1up to <1\u{A0}min')
   })
 
   it('opens the board of the scope narrowed to an open category', async () => {

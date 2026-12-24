@@ -1,13 +1,9 @@
 /**
- * One session has one name wherever a person meets it: in the live queue, over the result of its
- * turn, over the question it asked and on the tab of its conversation. The live queue carries its
- * own and the others read `GET /api/planning/sessions`; these are the four that draw it.
+ * One session has one name wherever a person meets it: over the result of its turn, over the
+ * question it asked and on the tab of its conversation. Each reads `GET /api/planning/sessions`.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
-
-import { liveList } from '@/widgets/app-nav/utils/liveList.ts'
-import { rowTitle } from '@/widgets/app-nav/utils/liveWords.ts'
 
 import RequestHead from '@/features/input-requests/components/RequestHead.vue'
 import TranscriptPanel from '@/features/session-open/TranscriptPanel.vue'
@@ -16,7 +12,6 @@ import TurnResults from '@/features/session-open/TurnResults.vue'
 import { i18n } from '@/shared/i18n/index.ts'
 
 import { requestEntry } from '../support/inputRequests.ts'
-import { liveSession } from '../support/liveFrame.ts'
 import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
 
 const ROW = {
@@ -35,7 +30,7 @@ const STARTED = new Date(2024, 0, 5, 18, 40).toISOString()
 
 afterEach(() => vi.unstubAllGlobals())
 
-/** The four names of one session, as the server knows it. */
+/** The three names of one session, as the server knows it. */
 async function namesOf(session: string, title: string | null) {
   const folder = 'orchard'
   const known = namedSession(session, { client: 'codex', folder, started_at: STARTED, title })
@@ -53,7 +48,6 @@ async function namesOf(session: string, title: string | null) {
       live: false,
     })
   })
-  const [entry] = liveList([], [liveSession(session, { title, folder })]).live
   const results = mount(TurnResults, { props: { scope: null }, global })
   const conversation = mount(TranscriptPanel, {
     props: { inline: true, target: { client: 'codex', session_id: session } },
@@ -78,7 +72,6 @@ async function namesOf(session: string, title: string | null) {
   })
   await flushPromises()
   const names = {
-    queue: rowTitle(i18n.global.t, entry),
     result: results.get('.turn-name').text(),
     question: question.get('.meta-who').text(),
     tab: conversation.emitted('named')?.at(-1)?.[0],
@@ -87,10 +80,9 @@ async function namesOf(session: string, title: string | null) {
   return names
 }
 
-it('is the title its client gave it on all four', async () => {
+it('is the title its client gave it on all three', async () => {
   const name = 'Build the demo'
   expect(await namesOf('01a29a4e-67c5-7000-8000-000000000001', name)).toEqual({
-    queue: name,
     result: name,
     question: name,
     tab: name,
@@ -99,10 +91,8 @@ it('is the title its client gave it on all four', async () => {
 
 it('is its folder with no title, told from the folder’s other sessions by when it began', async () => {
   const name = 'orchard · Jan 05, 2024, 06:40 PM'
-  const { queue, ...rest } = await namesOf('01a29a4e-67c5-7000-8000-000000000002', null)
-  expect(rest).toEqual({ result: name, question: name, tab: name })
-  // The queue is a frame of its own and says the folder alone.
-  expect(queue).toBe('orchard')
+  const names = await namesOf('01a29a4e-67c5-7000-8000-000000000002', null)
+  expect(names).toEqual({ result: name, question: name, tab: name })
 })
 
 it('puts the session’s name first, then what the agent said as words alone, then the task', async () => {

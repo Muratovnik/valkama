@@ -63,8 +63,8 @@ describe('a span holds together on a narrow line', () => {
   const glued = spanWordsOf(createAppI18n('en').global.t)
 
   it.each([
-    ['en', 'just now', '9\u{A0}s\u{A0}ago', '2\u{A0}d\u{A0}23\u{A0}h\u{A0}ago'],
-    ['ru', 'только что', '9\u{A0}с\u{A0}назад', '2\u{A0}дн.\u{A0}23\u{A0}ч\u{A0}назад'],
+    ['en', 'just now', '9\u{A0}s\u{A0}ago', '2\u{A0}d\u{A0}ago'],
+    ['ru', 'только что', '9\u{A0}с\u{A0}назад', '2\u{A0}дн.\u{A0}назад'],
   ] as const)('keeps the age and its ending together in %s', (locale, recent, short, long) => {
     const { t } = createAppI18n(locale).global
     const age = spanWordsOf(t)
@@ -98,7 +98,7 @@ describe('how long ago', () => {
     expect(agoWords(now - MINUTE, now, counted)).toBe('1 min ago')
   })
 
-  it('2.97 days is 2 days and 23 hours, neither 2 days nor 3', () => {
-    expect(read(agoWords(Date.parse('2026-08-10T09:15:00Z'), now, words))).toBe('2 d 23 h ago')
+  it('2.97 days is its 2 whole days alone, never rounded up to 3', () => {
+    expect(read(agoWords(Date.parse('2026-08-10T09:15:00Z'), now, words))).toBe('2 d ago')
   })
 })

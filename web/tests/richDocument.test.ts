@@ -26,9 +26,9 @@ describe('headings', () => {
     ).toEqual([2, 3, 4, 5, 6, 6])
   })
 
-  it('stay levelless in a card', () => {
+  it('keep in a card the rank they are drawn by, and take no slug', () => {
     expect(parseRichText('# Big')).toEqual([
-      { kind: 'heading', children: [{ kind: 'text', text: 'Big' }] },
+      { kind: 'heading', children: [{ kind: 'text', text: 'Big' }], level: 2 },
     ])
   })
 

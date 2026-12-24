@@ -4,6 +4,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
+import type { WorkItem } from '@/shared/api/planningModel.ts'
 
 import { chainResponse, emptyChain, largeGoalChain, largeGoalContents } from '../fixtures/chain.ts'
 import {
@@ -55,6 +56,12 @@ function serve(...answers: (Response | Promise<Response>)[]) {
 
 const section = (wrapper: VueWrapper) => wrapper.get('section.chain')
 
+/** Whether the chain is offered to the graph, by the words of its button. */
+const offersGraph = (wrapper: VueWrapper) =>
+  section(wrapper)
+    .findAll('button')
+    .some((button) => button.text() === 'Show on graph')
+
 const tabNames = (wrapper: VueWrapper) =>
   wrapper.findAll('.inspector-tabs [role="tab"]').map((tab) => tab.text())
 
@@ -93,21 +100,23 @@ describe('a card’s chain', () => {
     )
     const wrapper = mountInspector(ROOT)
     await showChain(wrapper)
-    expect(getButton(wrapper, 'Show on graph').exists()).toBe(true)
+    expect(offersGraph(wrapper)).toBe(true)
     await chooseScope(wrapper, 'With discoveries')
     expect(section(wrapper).get('[role="alert"]').text()).toContain(
       'The chain could not be loaded.',
     )
-    expect(section(wrapper).find('[aria-label="Show on graph"]').exists()).toBe(false)
-    expect(section(wrapper).find('.chain-summary-line').exists()).toBe(false)
+    expect(offersGraph(wrapper)).toBe(false)
+    expect(section(wrapper).get('h3').text()).not.toMatch(/\d/u)
+    expect(section(wrapper).find('.chain-body').exists()).toBe(false)
     expect(section(wrapper).find('.chain-scope').exists()).toBe(true)
     await section(wrapper).get('[role="alert"] button').trigger('click')
     await flushPromises()
-    expect(section(wrapper).find('[aria-label="Show on graph"]').exists()).toBe(false)
+    expect(offersGraph(wrapper)).toBe(false)
     await section(wrapper).get('[role="alert"] button').trigger('click')
     await flushPromises()
     expect(asked.map((query) => query.get('scope'))).toEqual(['tree', 'chain', 'chain', 'chain'])
-    expect(getButton(wrapper, 'Show on graph').exists()).toBe(true)
+    expect(offersGraph(wrapper)).toBe(true)
+    expect(section(wrapper).find('.chain-body').exists()).toBe(true)
   })
 
   it('shares Relations with the direct links and evidence', async () => {
@@ -127,15 +136,68 @@ describe('a card’s chain', () => {
     expect(wrapper.find('section.chain').exists()).toBe(false)
 
     await showChain(wrapper)
-    expect(wrapper.find('section.chain .chain-summary-line').exists()).toBe(true)
+    expect(wrapper.find('section.chain .chain-body').exists()).toBe(true)
 
-    const relations = wrapper.get('.relations')
-    expect(relations.find('section.chain').exists()).toBe(true)
-    // The related work, then the evidence.
-    expect(documentOrder(relations.element, ['.relation-section', '.evidence'])).toEqual([
-      '.relation-section',
-      '.evidence',
-    ])
+    // A goal is read for the work it holds, then for what it is linked with, then the evidence.
+    const parts = ['section.chain', '.relation-section', '.evidence']
+    expect(documentOrder(wrapper.get('.relations').element, parts)).toEqual(parts)
+  })
+
+  it('lists on a task, after its links, only the work they do not name', async () => {
+    const members = largeGoalChain()
+      .members.filter((member) => member.state.category === 'triage')
+      .slice(0, 3)
+      .map((member) => ({ ...member, parent_reference: null, workable: false }))
+    const grown = (count: number) => ({
+      ...emptyChain(),
+      root: { ...emptyChain().root, totals: { chain: count, tree: 0 } },
+      total: count,
+      open: count,
+      workable: 0,
+      by_category: { triage: count },
+      by_container_state: {},
+      origins: [{ parent_reference: null, parent_title: null, count, open: count }],
+      members: members.slice(0, count),
+    })
+    const [linked, ...further] = members
+    const leaf: WorkItem = {
+      ...workItemFixture('Leaf', 1),
+      links: [
+        {
+          kind: 'discovered-from',
+          direction: 'incoming',
+          work_item_id: linked.work_item_id,
+          reference: linked.reference,
+          title: linked.title,
+          state_name: null,
+          state_category: null,
+          is_terminal: null,
+          state_unavailable: null,
+        },
+      ],
+    }
+    vi.mocked(fetchWorkItem).mockResolvedValue(leaf)
+    serve(json(chainResponse(grown(3) as never)))
+    const wrapper = mountInspector(leaf)
+    await showChain(wrapper)
+    const parts = ['.relation-section', 'section.chain', '.evidence']
+    expect(documentOrder(wrapper.get('.relations').element, parts)).toEqual(parts)
+    expect(wrapper.findAll('.link-row')).toHaveLength(1)
+    expect(section(wrapper).get('h3').text()).toBe('Further along the chain 2')
+    const listed = section(wrapper).findAll('.chain-row-reference')
+    expect(listed.map((row) => row.text()).toSorted()).toEqual(
+      further.map((member) => member.reference).toSorted(),
+    )
+    // Nothing to draw, forecast or choose between.
+    expect(section(wrapper).find('.branch-map, .chain-scope, .chain-history').exists()).toBe(false)
+    wrapper.unmount()
+
+    // With nothing past the links the section is not there at all.
+    serve(json(chainResponse(grown(1) as never)))
+    const short = mountInspector(leaf)
+    await showChain(short)
+    expect(short.findAll('.link-row')).toHaveLength(1)
+    expect(short.find('section.chain').exists()).toBe(false)
   })
 
   it('keeps Relations open when a refresh removes the last discovery', async () => {
@@ -183,7 +245,7 @@ describe('a card’s chain', () => {
       const wrapper = mountInspector({ ...ROOT, kind })
       await flushPromises()
       await showChain(wrapper)
-      expect(wrapper.find('section.chain .chain-summary-line').exists()).toBe(true)
+      expect(wrapper.find('section.chain .chain-body').exists()).toBe(true)
       expect(wrapper.find('section.chain .chain-scope').exists(), JSON.stringify(totals)).toBe(
         offered,
       )

@@ -15,7 +15,6 @@ import { provideOpenNotice } from '@/features/session-open/openNotice.ts'
 import OpenPanelHost from '@/features/session-open/OpenPanelHost.vue'
 import { provideOpenPanel } from '@/features/session-open/openPress.ts'
 
-import type { Executor } from '@/shared/api/executorModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 import { knownSession } from '@/shared/lib/sessionNames.ts'
 
@@ -36,10 +35,6 @@ export const nowhere = { opened_in: '', opened_host: '' } as const
 interface Place {
   opened_host: string
   opened_in: string
-}
-
-function executor(place: Place, state: Executor['state'] = 'ended'): Executor {
-  return { session: SESSION, agent: null, family: 'claude', state, ...place } as Executor
 }
 
 export function plan(

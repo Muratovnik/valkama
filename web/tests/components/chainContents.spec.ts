@@ -161,12 +161,13 @@ describe('a goal’s contents', () => {
       '1 MAIN-5 false',
       '1 MAIN-7',
     ])
-    // A row says where it stands, and who holds it only while it is open.
+    // A row says where it stands and, while it is at work, which client is on it.
     expect(row(found, 'MAIN-2').text()).toContain('In progress')
     expect(row(found, 'MAIN-5').text()).toContain('Awaiting confirmation')
-    expect(row(found, 'MAIN-4').text()).toContain('codex')
+    const client = (reference: string) => row(found, reference).find('[data-facet="holder"]')
+    expect(client('MAIN-4').exists()).toBe(true)
     expect(row(found, 'MAIN-3').text()).toContain('Done')
-    expect(row(found, 'MAIN-3').find('.contents-holder').text()).toBe('')
+    expect(client('MAIN-3').exists()).toBe(false)
   })
 
   it('opens a folded stage by its arrow, and keeps the choice for the space', async () => {

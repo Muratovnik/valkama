@@ -5,7 +5,13 @@ import TranscriptConversation from '@/features/session-open/TranscriptConversati
 
 import { i18n } from '@/shared/i18n/index.ts'
 
-import { identity, message, mountConversation, page } from '../support/transcriptConversation.ts'
+import {
+  identity,
+  message,
+  mountConversation,
+  page,
+  serveTranscript,
+} from '../support/transcriptConversation.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -13,7 +19,7 @@ afterEach(() => {
 })
 it.each([true, false])('returns to the end before a new entry, live=%s', async (live) => {
   const load = vi.fn(async () => Response.json(page([message('recent')], null, 'head', live)))
-  vi.stubGlobal('fetch', load)
+  serveTranscript(load)
   const wrapper = mountConversation()
   try {
     await flushPromises()
@@ -47,7 +53,7 @@ it('resumes a retry interrupted by session details and ignores its late answer',
     .mockResolvedValueOnce(new Response('{}', { status: 503 }))
     .mockReturnValueOnce(delayed)
     .mockResolvedValueOnce(Response.json(page([message('resumed')], null, 'tail', false)))
-  vi.stubGlobal('fetch', get)
+  serveTranscript(get)
   const wrapper = mountConversation()
   try {
     await flushPromises()
@@ -82,7 +88,7 @@ it('preserves the reader position across earlier pages and new entries and clear
       return Response.json(page([message('recent'), message('new')], null, 'next'))
     return Response.json(page([message('recent')], 'older', 'head'))
   })
-  vi.stubGlobal('fetch', get)
+  serveTranscript(get)
   const wrapper = mountConversation()
   try {
     await flushPromises()
@@ -90,18 +96,18 @@ it('preserves the reader position across earlier pages and new entries and clear
     const feed = wrapper.get('[role="region"]').element as HTMLElement
     Object.defineProperties(feed, {
       clientHeight: { value: 100 },
-      scrollHeight: { get: () => 200 * wrapper.findAll('li').length },
+      scrollHeight: { get: () => 800 * wrapper.findAll('li').length },
     })
     feed.scrollTop = 6
     await wrapper.get('[role="region"]').trigger('scroll')
     await flushPromises()
     expect(wrapper.findAll('li')).toHaveLength(2)
-    expect(feed.scrollTop).toBe(206)
+    expect(feed.scrollTop).toBe(806)
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
     expect(wrapper.findAll('li')).toHaveLength(3)
     expect(wrapper.get('button').attributes('aria-label')).toContain('New entries: 1')
-    expect(feed.scrollTop).toBe(206)
+    expect(feed.scrollTop).toBe(806)
     expect(
       get.mock.calls.map(([url]) => new URL(url, 'http://localhost').searchParams.get('after')),
     ).toEqual([null, null, 'head'])
@@ -114,7 +120,7 @@ it('preserves the reader position across earlier pages and new entries and clear
     expect(priorRead?.aborted).toBe(false)
     await wrapper.get('button').trigger('click')
     expect(priorRead?.aborted).toBe(true)
-    expect(feed.scrollTop).toBe(600)
+    expect(feed.scrollTop).toBe(2400)
     replaced = true
     await vi.advanceTimersByTimeAsync(3000)
     await flushPromises()
@@ -135,7 +141,7 @@ it('keeps the conversation on a failed prepend and resumes from the same cursor'
     .mockResolvedValueOnce(Response.json(page([message('recent')], 'previous', 'head', false)))
     .mockReturnValueOnce(delayed)
     .mockResolvedValueOnce(Response.json(page([message('older')], null, 'mid', false)))
-  vi.stubGlobal('fetch', get)
+  serveTranscript(get)
   const wrapper = mountConversation()
   try {
     await flushPromises()
@@ -171,7 +177,7 @@ it('fills a short feed without scrolling and stops on a stalled history cursor',
     .fn<(url: string) => Promise<Response>>()
     .mockResolvedValueOnce(Response.json(page([message('recent')], 'previous', 'head', false)))
     .mockResolvedValueOnce(Response.json(page([], 'previous', 'mid', false)))
-  vi.stubGlobal('fetch', get)
+  serveTranscript(get)
   const wrapper = mount(TranscriptConversation, {
     props: { target: identity, active: false },
     global: { plugins: [i18n] },
@@ -192,7 +198,7 @@ it('fills a short feed without scrolling and stops on a stalled history cursor',
 
 it('explains why an older fork can show only part of its conversation even on an empty page', async () => {
   for (const entries of [[], [message('verified child text')]]) {
-    vi.stubGlobal('fetch', async () =>
+    serveTranscript(async () =>
       Response.json({
         ...page(entries, null, 'end', false),
         visibility: 'verified_thread_only',
@@ -214,13 +220,13 @@ it('bounds a long live tail and keeps the backward cursor of its replacement pag
   let first = 0
   let next = 0
   let before: string | null = null
-  vi.stubGlobal('fetch', async (url: string) => {
+  serveTranscript(async (url: string) => {
     const params = new URL(url, 'http://localhost').searchParams
     if (params.has('before')) {
       before = params.get('before')
       return Response.json(page([message('read-back')], null, 'old'))
     }
-    const ids = Array.from({ length: 30 }, () => message(String(++next)))
+    const ids = Array.from({ length: 300 }, () => message(String(++next)))
     if (params.has('after')) return Response.json(page(ids, null, String(next)))
     first++
     return Response.json(page(ids, `start-${String(first)}`, String(next)))
@@ -228,12 +234,16 @@ it('bounds a long live tail and keeps the backward cursor of its replacement pag
   const wrapper = mountConversation()
   try {
     await flushPromises()
-    for (let count = 0; count < 8; count++) {
+    const poll = async () => {
       await vi.advanceTimersByTimeAsync(3000)
       await flushPromises()
     }
+    for (let count = 0; count < 4; count++) await poll()
+    expect(first).toBe(1)
+    expect(wrapper.findAll('li')).toHaveLength(1500)
+    await poll()
     expect(first).toBe(2)
-    expect(wrapper.findAll('li')).toHaveLength(30)
+    expect(wrapper.findAll('li')).toHaveLength(300)
     const region = wrapper.get('[role="region"]')
     Object.defineProperty(region.element, 'clientHeight', { value: 100 })
     await region.trigger('scroll')
@@ -251,7 +261,7 @@ it.each([30, 31, 68])(
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const calls: Array<string | null> = []
     const ids = Array.from({ length: count + 1 }, (_, id) => `line-${String(id)}`)
-    vi.stubGlobal('fetch', async (url: string) => {
+    serveTranscript(async (url: string) => {
       const after = new URL(url, 'http://localhost').searchParams.get('after')
       calls.push(after)
       if (!after) return Response.json(page([message('line-0')], null, '1'))
@@ -291,7 +301,9 @@ it.each([30, 31, 68])(
 it('matches reversed results to calls on an earlier page by identity', async () => {
   const first = 'a'.repeat(24)
   const second = 'b'.repeat(24)
-  vi.stubGlobal('fetch', async (url: string) => {
+  serveTranscript(async (url: string) => {
+    if (new URL(url, 'http://localhost').searchParams.has('detail'))
+      return Response.json({ text: 'not found', truncated: false })
     const earlier = new URL(url, 'http://localhost').searchParams.has('before')
     return Response.json(
       earlier
@@ -306,7 +318,14 @@ it('matches reversed results to calls on an earlier page by identity', async () 
           )
         : page(
             [
-              { id: 'result2', kind: 'result', status: 'error', pair_id: second },
+              {
+                id: 'result2',
+                kind: 'result',
+                status: 'error',
+                pair_id: second,
+                detail_token: 'log',
+              },
+              message('between'),
               { id: 'result1', kind: 'result', status: 'ok', pair_id: first },
             ],
             'mid',
@@ -318,34 +337,34 @@ it('matches reversed results to calls on an earlier page by identity', async () 
   const wrapper = mountConversation()
   try {
     await flushPromises()
-    expect(wrapper.findAll('li')).toHaveLength(2)
+    expect(wrapper.findAll('li')).toHaveLength(3)
     const result = wrapper.get('li')
     await result.get('button').trigger('click')
-    expect(result.get('.transcript-call-meta code').text()).toBe(second)
+    await flushPromises()
+    expect(result.get('pre').text()).toBe('not found')
     const region = wrapper.get('[role="region"]')
     Object.defineProperty(region.element, 'clientHeight', { value: 100 })
     await region.trigger('scroll')
     await flushPromises()
     const rows = wrapper.findAll('li')
-    expect(rows).toHaveLength(2)
+    expect(
+      rows.map((row) => [
+        row.attributes('data-transcript-entry'),
+        row.attributes('data-transcript-result'),
+      ]),
+    ).toEqual([
+      ['call1', 'result1'],
+      ['call2', 'result2'],
+      ['between', undefined],
+    ])
     expect(rows[1]?.element).toBe(result.element)
-    const marks = wrapper.findAll('[data-dimension="transcript-result"]')
-    expect(marks.map((mark) => mark.attributes('data-state'))).toEqual(['ok', 'error'])
-    expect(rows[1]?.text()).toContain(i18n.global.t('transcript.error'))
-    expect(rows[0]?.attributes('data-transcript-result')).toBe('result1')
-    expect(rows[1]?.attributes('data-transcript-result')).toBe('result2')
     expect(rows[1]?.get('button').attributes('aria-expanded')).toBe('true')
-    for (const [index, name, pair] of [
-      [0, 'Read', first],
-      [1, 'Search', second],
-    ] as const) {
-      const row = rows[index]
-      if (!row) throw new Error(`Missing transcript row ${index}`)
-      expect(row.text()).toContain(name)
-      const toggle = row.get('button')
-      if (toggle.attributes('aria-expanded') === 'false') await toggle.trigger('click')
-      expect(row.get('.transcript-call-meta code').text()).toBe(pair)
-    }
+    expect(rows[1]?.get('pre').text()).toBe('not found')
+    expect(rows[0]?.text()).toContain('Read')
+    expect(rows[1]?.text()).toContain('Search')
+    const marks = wrapper.findAll('[data-dimension="transcript-result"]')
+    expect(marks.map((mark) => mark.attributes('data-state'))).toEqual(['error'])
+    expect(rows[1]?.text()).toContain(i18n.global.t('transcript.error'))
   } finally {
     wrapper.unmount()
   }

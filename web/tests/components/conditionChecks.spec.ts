@@ -3,12 +3,16 @@ import { defineComponent, h } from 'vue'
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
-import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
+import StepSaid from '@/widgets/work-item-inspector/components/StepSaid.vue'
 
+import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
+import { checkedByRun } from '@/entities/work-item/utils/conditionEvidence.ts'
+
+import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 
-import { getButton, workItemFixture } from '../fixtures/workItem.ts'
+import { workItemFixture } from '../fixtures/workItem.ts'
 
 const id = '00000000-0000-4000-8000-000000000010'
 const step = {
@@ -29,42 +33,113 @@ const run = {
   project_id: 'p',
   state: 'stale' as const,
 }
+type Result = NonNullable<WorkItem['verification']>['conditions'][string]
 const plugins = (locale: 'ru' | 'en') => [createAppI18n(locale)]
 
-describe('evidence before the owner gives a verdict', () => {
+const said = (item: WorkItem, at = 0, locale: 'ru' | 'en' = 'en') => {
+  const shown = item.checklist[at]
+  if (!shown) throw new Error(`no condition ${at}`)
+  return mount(StepSaid, { props: { item, step: shown }, global: { plugins: plugins(locale) } })
+}
+/** A task whose conditions carry these results of a check, in order; none for a bare tick. */
+function checkedItem(...results: (Result | null)[]): WorkItem {
+  const item = workItemFixture('Review', 8)
+  item.checklist = results.map((_, at) => ({
+    ...step,
+    id: `00000000-0000-4000-8000-00000000001${at}`,
+    text: `Condition ${at + 1}`,
+  }))
+  const conditions: Record<string, Result> = {}
+  for (const [at, result] of results.entries())
+    if (result) conditions[`00000000-0000-4000-8000-00000000001${at}`] = result
+  item.verification = { runs: [run], conditions, unmentioned_paths: [], incomplete: false }
+  return item
+}
+
+describe('the line under a condition', () => {
   it.each([
-    [
-      'en',
-      'Conditions 4: checked by a run 1, on the agent’s word 2, check out of date 1',
-      [
-        'Checked by a run',
-        'On the agent’s word, no check',
-        'On the agent’s word',
-        'The check is out of date',
-      ],
-      'Changed files missing from the outcome: 1',
-    ],
-    [
-      'ru',
-      'Условий 4: проверено запуском 1, со слов агента 2, проверка устарела 1',
-      ['Проверено запуском', 'Со слов агента, без проверки', 'Со слов агента', 'Проверка устарела'],
-      'Изменённые файлы, не названные в итоге: 1',
-    ],
+    ['current', 'run', 'en', 'Checked by a run'],
+    ['failed', 'failed', 'en', 'The check failed'],
+    ['stale', 'stale', 'en', 'The check is out of date'],
+    ['unknown', 'unknown', 'en', 'The check result is unknown'],
+    ['current', 'run', 'ru', 'Проверено запуском'],
+    ['failed', 'failed', 'ru', 'Проверка не прошла'],
+    ['stale', 'stale', 'ru', 'Проверка устарела'],
+    ['unknown', 'unknown', 'ru', 'Итог проверки неизвестен'],
+  ] as const)('names a check that is %s as %s in %s, over what was run', (...given) => {
+    const [state, mark, locale, word] = given
+    const wrapper = said(checkedItem({ ...run, state }), 0, locale)
+    const proof = wrapper.get(`[data-evidence="${mark}"]`)
+    expect(proof.get('button[aria-expanded]').text()).toBe(word)
+    expect(proof.get('button[aria-expanded]').attributes('aria-expanded')).toBe('false')
+    // Its command, when it ran as the browser writes a moment, and on which commit.
+    expect(proof.text()).toContain('python3 -m unittest')
+    expect(proof.text()).toContain(new Date(run.recorded_at).toLocaleString(locale))
+    expect(proof.text()).toContain('aaaaaaaaaaaa')
+    wrapper.unmount()
+  })
+
+  it('names who did it, with the verb for a listener alone, and who holds an open one', () => {
+    const item = workItemFixture('Review', 8)
+    item.checklist = [step, { ...step, done: false, done_by: '', claimed_by: 'worker-b' }]
+    const done = said(item)
+    expect(done.get('.step-holder .session-link').text()).toBe('agent')
+    expect(done.get('.step-holder .visually-hidden').text()).toBe('completed by')
+    const open = said(item, 1)
+    expect(open.get('.step-holder .session-link').text()).toBe('worker-b')
+    expect(open.get('.step-holder').text()).toContain('in work')
+    expect(open.find('.visually-hidden').exists()).toBe(false)
+  })
+
+  it('says the reason where the condition carries one instead of a check', () => {
+    const wrapper = said(checkedItem({ state: 'skipped', reason: 'Ask the lab to try it' }))
+    expect(wrapper.get('[data-evidence="skip"]').text()).toBe('no check: Ask the lab to try it')
+    expect(wrapper.find('button[aria-expanded]').exists()).toBe(false)
+  })
+
+  it('says nothing of a check for a bare tick, and is not there with nobody to name', () => {
+    const plain = said(checkedItem(null))
+    expect(plain.findAll('.step-said > *').map((part) => part.classes())).toEqual([['step-holder']])
+    expect(plain.find('[data-evidence]').exists()).toBe(false)
+    const item = checkedItem(null)
+    item.checklist = [{ ...step, done: false, done_by: '' }]
+    expect(said(item).find('.step-said').exists()).toBe(false)
+  })
+
+  it('says in words the check behind a tick that waits for a second one', () => {
+    const item = checkedItem({ ...run, state: 'current' })
+    item.checklist = item.checklist.map((one) => ({ ...one, by_previous_holder: true }))
+    const proof = said(item).get('[data-evidence]')
+    expect(proof.text()).toContain('python3 -m unittest')
+    expect(proof.get('button[aria-expanded]').text()).not.toContain('workItem.')
+  })
+})
+
+it('counts apart from the other ticks those a run checked as the work is now', () => {
+  const skipped = { state: 'skipped', reason: 'By eye' } as const
+  const item = checkedItem({ ...run, state: 'current' }, run, skipped, null)
+  expect(checkedByRun(item)).toEqual({ n: 1, total: 4 })
+  // A condition not done is no tick, and one that waits for a second tick counts as unchecked.
+  const [first, ...rest] = item.checklist
+  if (!first) throw new Error('no first condition')
+  item.checklist = [{ ...first, done: false }, ...rest]
+  expect(checkedByRun(item)).toEqual({ n: 0, total: 3 })
+  item.checklist = [{ ...first, by_previous_holder: true }, ...rest]
+  expect(checkedByRun(item)).toEqual({ n: 0, total: 4 })
+})
+
+describe('what the record of the checks adds under the conditions', () => {
+  it.each([
+    ['en', 'Recent runs (2)', 'Changed files missing from the outcome: 1'],
+    ['ru', 'Последние запуски (2)', 'Изменённые файлы, не названные в итоге: 1'],
   ] as const)(
-    'counts what a run checked apart from the agent’s word, and marks each condition so, in %s',
-    (locale, line, marks, files) => {
-      const item = workItemFixture('Review', 8)
-      const ids = [1, 2, 3, 4].map((n) => `00000000-0000-4000-8000-00000000001${n}`)
-      item.checklist = ids.map((one, at) => ({ ...step, id: one, text: `Condition ${at + 1}` }))
-      const [ran, skipped, , old] = ids as [string, string, string, string]
+    'lists the runs and the files the outcome leaves out, each behind its line, in %s',
+    (locale, runs, files) => {
       const path = `проверки/${'a'.repeat(190)}.txt`
+      const item = checkedItem(null, null)
       item.verification = {
-        runs: [run],
-        conditions: {
-          [ran]: { ...run, state: 'current' },
-          [skipped]: { state: 'skipped', reason: 'Ask the lab to check on device' },
-          [old]: run,
-        },
+        runs: [run, { ...run, id: 9, recorded_at: 'not a time' }],
+        conditions: {},
         unmentioned_paths: [path],
         incomplete: true,
       }
@@ -72,71 +147,23 @@ describe('evidence before the owner gives a verdict', () => {
         props: { item },
         global: { plugins: plugins(locale) },
       })
-      expect(wrapper.get('[data-evidence-line]').text()).toBe(line)
-      const said = wrapper.findAll('[data-evidence]').map((mark) => mark.text())
-      expect(said).toHaveLength(marks.length)
-      for (const [at, mark] of marks.entries()) expect(said[at]?.startsWith(mark)).toBe(true)
-      expect(said[0]).toContain('python3 -m unittest')
-      expect(said[0]).toContain('aaaaaaaaaaaa')
-      expect(said[1]).toContain('Ask the lab to check on device')
-      expect(wrapper.get('[data-unnamed-files]').text()).toContain(files)
+      const toggles = wrapper.findAll('button[aria-expanded]')
+      expect(toggles.map((toggle) => toggle.text())).toEqual([runs, files])
       expect(wrapper.get('[data-unnamed-files]').text()).toContain(path)
+      // A value that is no moment stands as it came.
+      expect(wrapper.text()).toContain('not a time')
+      expect(wrapper.text()).not.toContain('Invalid Date')
+      // The conditions stand in the card's own list and are not said again.
+      expect(wrapper.text()).not.toContain('Condition 1')
       wrapper.unmount()
     },
   )
 
-  it('says none were checked by a run when every condition is the agent’s word', () => {
+  it('draws nothing with no run and no such file', () => {
     const item = workItemFixture('Review', 8)
-    item.checklist = [
-      step,
-      { ...step, id: '00000000-0000-4000-8000-000000000011', done_by: 'user' },
-      { ...step, id: '00000000-0000-4000-8000-000000000012', done: false },
-      { ...step, id: '00000000-0000-4000-8000-000000000013', by_previous_holder: true },
-    ]
+    item.verification = { runs: [], conditions: {}, unmentioned_paths: [], incomplete: false }
     const wrapper = mount(WorkItemChecks, { props: { item }, global: { plugins: plugins('en') } })
-    expect(wrapper.get('[data-evidence-line]').text()).toBe(
-      'Conditions 4: checked by a run 0, on the agent’s word 1, ticked by you 1, waiting for a second tick 1, not done 1',
-    )
-    expect(wrapper.find('[data-unnamed-files]').exists()).toBe(false)
-    wrapper.unmount()
-  })
-
-  it('writes when a check was recorded as the browser writes a moment, and a value no time as it came', () => {
-    const item = workItemFixture('Review', 8)
-    item.checklist = [step]
-    const unreadable = { ...run, id: 9, recorded_at: 'not a time' }
-    const wrapper = mount(WorkItemChecks, {
-      props: {
-        item: {
-          ...item,
-          verification: {
-            runs: [run, unreadable],
-            conditions: { [id]: run },
-            unmentioned_paths: [],
-            incomplete: false,
-          },
-        },
-      },
-      global: { plugins: plugins('en') },
-    })
-    expect(wrapper.get('[data-evidence]').text()).toContain(
-      new Date(run.recorded_at).toLocaleString('en'),
-    )
-    expect(wrapper.text()).toContain('· not a time ·')
-    expect(wrapper.text()).not.toContain('Invalid Date')
-    wrapper.unmount()
-  })
-
-  it('links a condition to its box on the card', async () => {
-    const item = workItemFixture('Review', 8)
-    item.checklist = [step]
-    const checks = mount(WorkItemChecks, {
-      props: { item, linked: true },
-      global: { plugins: plugins('en') },
-    })
-    await getButton(checks, 'Read the file').trigger('click')
-    expect(checks.emitted('condition')).toEqual([[id]])
-    checks.unmount()
+    expect(wrapper.find('section').exists()).toBe(false)
   })
 })
 

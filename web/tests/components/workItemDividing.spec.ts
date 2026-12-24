@@ -85,12 +85,15 @@ const under = (item: WorkItem, any: boolean): WorkItemChain => {
 }
 const offered = (item: WorkItem, chain: WorkItemChain | null = null) =>
   dividingActions(item, chain).map(({ action, label }) => [action, label.split('.').at(-1)])
+/** Any item, closed work included, can be moved under a goal or a stage. */
+const MOVE_IN = ['move-in', 'action']
 
 describe('what the «…» menu offers to divide', () => {
   it('offers a task under a goal a split, a stage and a move out', () => {
     expect(offered(task())).toEqual([
       ['split', 'split'],
       ['convert', 'toStage'],
+      MOVE_IN,
       ['move-out', 'moveOut'],
     ])
   })
@@ -99,35 +102,34 @@ describe('what the «…» menu offers to divide', () => {
     expect(offered(task({ parent_id: null, parent: null }))).toEqual([
       ['split', 'split'],
       ['convert', 'toGoal'],
+      MOVE_IN,
     ])
   })
 
   it('offers no split where no condition is left open, and neither in review', () => {
     const done = task({ checklist: [step(1, true)] })
-    expect(offered(done)).toEqual([
-      ['convert', 'toStage'],
-      ['move-out', 'moveOut'],
-    ])
+    expect(offered(done)).toEqual([['convert', 'toStage'], MOVE_IN, ['move-out', 'moveOut']])
     const review = task({ state: { ...stateOf(task()), key: 'review', category: 'review' } })
-    expect(offered(review)).toEqual([['move-out', 'moveOut']])
+    expect(offered(review)).toEqual([MOVE_IN, ['move-out', 'moveOut']])
   })
 
   it('offers a goal or a stage the way back to a task only once its read finds nothing under it', () => {
     const goal = container('goal', { parent_id: null, parent: null })
-    expect(offered(goal)).toEqual([])
-    expect(offered(goal, under(goal, true))).toEqual([])
-    expect(offered(goal, under(goal, false))).toEqual([['to-task', 'toTask']])
+    expect(offered(goal)).toEqual([MOVE_IN])
+    expect(offered(goal, under(goal, true))).toEqual([MOVE_IN])
+    expect(offered(goal, under(goal, false))).toEqual([['to-task', 'toTask'], MOVE_IN])
     // Another item's read says nothing about this one.
-    expect(offered(goal, emptyChain('QA-399', GOAL_ID) as WorkItemChain)).toEqual([])
+    expect(offered(goal, emptyChain('QA-399', GOAL_ID) as WorkItemChain)).toEqual([MOVE_IN])
     const stage = container('stage')
     expect(offered(stage, under(stage, false))).toEqual([
       ['to-task', 'toTask'],
+      MOVE_IN,
       ['move-out', 'moveOut'],
     ])
   })
 
-  it('offers nothing for closed work', () => {
-    expect(offered(task({ open: false }))).toEqual([])
+  it('offers closed work a move under a goal, and nothing else', () => {
+    expect(offered(task({ open: false }))).toEqual([MOVE_IN])
   })
 })
 

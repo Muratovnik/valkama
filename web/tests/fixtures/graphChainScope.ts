@@ -8,6 +8,7 @@ import { createI18n } from 'vue-i18n'
 import { flushPromises, mount } from '@vue/test-utils'
 import { expect, vi } from 'vitest'
 
+import GraphLegend from '@/widgets/work-item-graph/components/GraphLegend.vue'
 import GraphNodeCard from '@/widgets/work-item-graph/components/GraphNodeCard.vue'
 import GraphView from '@/widgets/work-item-graph/components/GraphView.vue'
 
@@ -128,6 +129,22 @@ export async function drawn(graph: ReturnType<typeof openGraph>) {
     .map((card) => card.props('node').reference)
     .sort((left, right) => left.localeCompare(right))
 }
+
+/**
+ * The key behind the bar's «i», opened where it is not open. A new layout can take the sign away
+ * and the open key with it, so a test asks for the key again after each change of the field.
+ */
+export async function openKey(graph: ReturnType<typeof openGraph>) {
+  if (!graph.findComponent(GraphLegend).exists())
+    await graph
+      .get('.graph-frontier-count button[aria-label="Marks on the graph"]')
+      .trigger('click')
+  return graph.getComponent(GraphLegend)
+}
+
+/** The chain's groups the open key names, in its order. */
+export const keyedGroups = (key: Awaited<ReturnType<typeof openKey>>) =>
+  key.findAll('.graph-legend-state').map((entry) => entry.text())
 
 export const chain = {
   members: [id(2), id(3), id(4)],

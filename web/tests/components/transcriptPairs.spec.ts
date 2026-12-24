@@ -5,6 +5,8 @@ import TranscriptConversation from '@/features/session-open/TranscriptConversati
 
 import { i18n } from '@/shared/i18n/index.ts'
 
+import { serveTranscript } from '../support/transcriptConversation.ts'
+
 it.each(['Bash', 'search_work_items_'.repeat(4)])(
   'gives each of two calls to %s made together one row with its own result',
   async (name) => {
@@ -27,28 +29,22 @@ it.each(['Bash', 'search_work_items_'.repeat(4)])(
         live: false,
       }),
     )
-    vi.stubGlobal('fetch', request)
+    serveTranscript(request)
     const wrapper = mount(TranscriptConversation, {
       props: { target: { session_id: 'fiction' }, active: true },
       global: { plugins: [i18n] },
     })
     try {
       await flushPromises()
-      const rows = wrapper.findAll('li')
+      const rows = wrapper.findAll('[data-transcript-entry]')
       expect(rows.map((row) => row.attributes('data-transcript-entry'))).toEqual(['a', 'b', 'e'])
       expect(rows[0]?.attributes('data-transcript-result')).toBe('c')
       expect(rows[1]?.attributes('data-transcript-result')).toBe('d')
-      const buttons = wrapper.findAll('li button')
-      expect(buttons).toHaveLength(2)
-      for (const [index, button] of buttons.entries()) {
-        expect(button.text()).toContain(name)
-        expect(button.text()).toContain(`#${index + 1}`)
-        expect(button.text()).toContain('Tool input and output')
-      }
-      expect(buttons[0]?.text()).not.toContain('Failed')
-      expect(buttons[1]?.text()).toContain('Failed')
+      const calls = wrapper.findAll('[data-transcript-call]')
+      expect(calls.map((call) => call.text())).toEqual([name, name])
+      expect(rows[0]?.text()).not.toContain('Failed')
+      expect(rows[1]?.text()).toContain('Failed')
       const user = wrapper.get('[data-transcript-entry="e"]')
-      expect(user.text()).not.toContain('User')
       expect(user.get('time').attributes('datetime')).toBe('2026-07-14T08:32:01Z')
       expect(request).toHaveBeenCalledTimes(1)
     } finally {
@@ -77,7 +73,7 @@ it.each([
   ['a call in a tail with skipped records', [call], { skipped: 1 }, 'unknown'],
   ['a call with two results', [call, ...twice], {}, 'unknown'],
 ] as const)('%s, and its row says so unopened', async (_, entries, fields, state) => {
-  vi.stubGlobal('fetch', async () =>
+  serveTranscript(async () =>
     Response.json({
       state: 'ready',
       skipped: 0,

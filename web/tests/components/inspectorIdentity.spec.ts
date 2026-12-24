@@ -193,7 +193,9 @@ describe('activity on the identity line', () => {
     await wrapper.setProps({ timing: { last_activity_at: last, state_since: null } })
     const time = wrapper.get('button time')
     expect(time.attributes('datetime')).toBe(last)
-    expect(time.text()).toContain('Last activity')
+    // The line shows the age alone; what it is the age of is the control's name.
+    expect(time.text()).toMatch(/^\d+\s\w+\sago$/u)
+    expect(wrapper.get('button:has(time)').attributes('aria-label')).toContain('Last activity')
     expect(wrapper.findAll('time')).toHaveLength(1)
     wrapper.unmount()
   })

@@ -71,10 +71,10 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const drawn = (blocks: RichBlock[], document = true) => {
+const drawn = (blocks: RichBlock[]) => {
   i18n.global.locale.value = 'en'
   return mount(RichBlocks, {
-    props: { blocks, document },
+    props: { blocks },
     attachTo: globalThis.document.body,
     global: { plugins: [i18n] },
   })
@@ -85,11 +85,12 @@ const scrolledTo = (frame: Element, left: number) => {
   frame.dispatchEvent(new Event('scroll'))
 }
 
-describe('a frame in a document', () => {
+/** A text is drawn one way in a card, a conversation and a file, its frames among them. */
+describe('a frame in a text', () => {
   it('watches frames and nothing else', async () => {
     const wrapper = drawn([PARAGRAPH, CODE, PARAGRAPH, TABLE])
     await flushPromises()
-    // The code and the table are the document's two frames, each watched.
+    // The code and the table are the text's two frames, each watched.
     expect(watching.size).toBe(2)
     expect([...watching].every((element) => element.matches('pre, .rich-table-frame'))).toBe(true)
     wrapper.unmount()
@@ -186,16 +187,6 @@ describe('a frame in a document', () => {
       blocks: [{ ...CODE, text: 'a far longer line of code' } as RichBlock],
     })
     expect(frame.getAttribute('tabindex')).toBe('0')
-    wrapper.unmount()
-  })
-})
-
-describe('a frame in a card', () => {
-  it('is left as it was, and nothing watches it', async () => {
-    const wrapper = drawn([CODE, TABLE], false)
-    await flushPromises()
-    expect(watching.size).toBe(0)
-    expect(wrapper.get('pre').attributes('tabindex')).toBeUndefined()
     wrapper.unmount()
   })
 })

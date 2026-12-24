@@ -17,6 +17,7 @@ import type { InspectorReturn } from '@/widgets/work-item-inspector/utils/inspec
 import { fetchExecutionHistory } from '@/shared/api/executionApi.ts'
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
+import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { inspectorResourceRef as resourceRef, stateOf } from '../fixtures/workItem.ts'
@@ -84,15 +85,28 @@ export const drawerFrameStub = {
 
 export function mountInspector(
   item: WorkItem,
-  overrides: {
+  {
+    read,
+    ...overrides
+  }: {
+    neighbours?: {
+      changed: boolean
+      next: string | null
+      position: number | null
+      previous: string | null
+      total: number
+    }
+    /** The card's own first read, for a test that holds it; at once with the item otherwise. */
+    read?: Promise<WorkItem>
     returnTo?: InspectorReturn
+    target?: PlanningTarget
     transitionRequest?: string
     workflow?: PlanningWorkflow
     writable?: boolean
   } = {},
   locale: 'en' | 'ru' = 'en',
 ) {
-  vi.mocked(fetchWorkItem).mockResolvedValue(item)
+  vi.mocked(fetchWorkItem).mockImplementation(async () => (read ? await read : item))
   return mount(WorkItemInspector, {
     attachTo: document.body,
     props: {

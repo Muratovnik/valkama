@@ -7,8 +7,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import AgentProgress from '@/widgets/work-item-inspector/components/AgentProgress.vue'
 
+import ConversationAgents from '@/features/session-open/ConversationAgents.vue'
 import { transcriptBranches } from '@/features/session-open/transcriptBranches.ts'
-import TranscriptChildren from '@/features/session-open/TranscriptChildren.vue'
 
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
@@ -19,7 +19,7 @@ import { deferred } from '../fixtures/workItem.ts'
 const i18n = createI18n({ legacy: false, locale: 'en', messages, pluralRules })
 const visible = ref(true)
 
-it('keeps the last known tool of each finished branch without reading it again', async () => {
+it('says what each agent at work does now and stops asking once it is done', async () => {
   vi.useFakeTimers()
   const direct = { client: 'claude', session_id: 'parent', agent_id: 'one' }
   const indirect = { ...direct, agent_id: 'two', via: 'root' }
@@ -40,27 +40,26 @@ it('keeps the last known tool of each finished branch without reading it again',
     })
   })
   vi.stubGlobal('fetch', fetcher)
-  const wrapper = mount(TranscriptChildren, {
+  const wrapper = mount(ConversationAgents, {
     props: {
       active: true,
-      branches: transcriptBranches(children, [
-        { kind: 'subagent', id: 'mention', child: { ...direct, agent_id: 'unrecorded' } },
-      ]),
+      branches: transcriptBranches(
+        children,
+        [{ kind: 'subagent', id: 'mention', child: { ...direct, agent_id: 'unrecorded' } }],
+        true,
+      ),
     },
     global: { plugins: [createPinia(), i18n] },
   })
   try {
     await flushPromises()
-    expect(fetcher).not.toHaveBeenCalled()
-    const toggle = wrapper.get('button[aria-expanded]')
-    await toggle.trigger('click')
-    await flushPromises()
-    const rows = wrapper.get('nav').findAll('button')
-    expect(rows[0]?.text()).toContain('Scan labels')
-    expect(rows[1]?.text()).not.toContain('Scan labels')
-    expect(rows[2]?.text()).toContain('Find dates')
-    expect(rows[3]?.text()).not.toContain('Find dates')
-    expect(rows[4]?.text()).not.toContain('Find dates')
+    const shelf = (name: string) => wrapper.get(`section[aria-label="${name}"]`)
+    const rows = shelf('Running · 3').findAll('button')
+    expect(rows).toHaveLength(3)
+    expect(rows[0].text()).toContain('Scan labels')
+    expect(rows[1].text()).not.toContain('Scan labels')
+    expect(rows[2].text()).toContain('Find dates')
+    expect(shelf('Finished · 2').text()).not.toMatch(/Scan labels|Find dates/u)
     expect(
       fetcher.mock.calls.map(([url]) =>
         Object.fromEntries(new URL(url, 'https://example.test').searchParams),
@@ -73,22 +72,13 @@ it('keeps the last known tool of each finished branch without reading it again',
       branches: transcriptBranches(
         children.map((child) => ({ ...child, ended_at: end })),
         [],
+        true,
       ),
     })
+    expect(shelf('Finished · 4').findAll('button')).toHaveLength(4)
+    expect(wrapper.text()).not.toMatch(/Scan labels|Find dates/u)
     await vi.advanceTimersByTimeAsync(20_000)
     expect(fetcher).toHaveBeenCalledTimes(2)
-    expect(rows[0]?.text()).toContain('Scan labels')
-    expect(rows[2]?.text()).toContain('Find dates')
-    expect(rows[0]?.text()).toContain('Ended')
-    useSettingsStore().settings.agentProgress = false
-    await flushPromises()
-    expect(wrapper.text()).not.toContain('Scan labels')
-    useSettingsStore().settings.agentProgress = true
-    await flushPromises()
-    expect(wrapper.text()).not.toContain('Scan labels')
-    expect(fetcher).toHaveBeenCalledTimes(2)
-    await toggle.trigger('click')
-    expect(wrapper.find('nav').exists()).toBe(false)
   } finally {
     wrapper.unmount()
   }
@@ -122,7 +112,7 @@ it('distinguishes an unknown journal from a failed read in both places on refres
   let state = 'unrecognized'
   vi.stubGlobal('fetch', async () => Response.json({ state, tools: [] }))
   const card = preview()
-  const list = mount(TranscriptChildren, {
+  const list = mount(ConversationAgents, {
     props: {
       active: true,
       branches: transcriptBranches(
@@ -135,15 +125,14 @@ it('distinguishes an unknown journal from a failed read in both places on refres
           },
         ],
         [],
+        true,
       ),
     },
     global: { plugins: [createPinia(), i18n] },
   })
   try {
-    await list.get('button[aria-expanded]').trigger('click')
     await flushPromises()
-    for (const view of [card, list])
-      expect(view.text()).toContain('The transcript format may be unsupported.')
+    for (const view of [card, list]) expect(view.text()).toContain('may be unsupported.')
     state = 'unavailable'
     await vi.advanceTimersByTimeAsync(10_000)
     for (const view of [card, list]) expect(view.text()).toContain('Tool activity unavailable.')
