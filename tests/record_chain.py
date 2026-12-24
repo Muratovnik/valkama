@@ -52,8 +52,8 @@ otherwise, naming the step and the path. What a step reads, conservatively:
 - the browser suite (`test:browser`, `playwright`) reads, spec by spec, the spec
   and the modules of `web/tests` it reaches by name (`SpecReach`), and for every
   spec the rest of `web/` but `web/dist` and the modules `BROWSER_ROOTS` do not
-  load, with `BROWSER_READS`. The settings of the linters, `LINT_SETTINGS`, are
-  no input of it while nothing it loads names them, nor is a change of
+  load, with `BROWSER_READS`. The settings of the linters and of Vitest,
+  `TOOL_SETTINGS`, are no input of it while nothing it loads names them, nor is a change of
   `web/package.json` that leaves the scripts a browser run starts and everything
   but the scripts as they were. What only the real server reads, `SERVER_READS`,
   is read by the specs of the `server` project alone, which the configuration
@@ -229,11 +229,11 @@ BROWSER_ROOTS = (
     "web/tests/browser/allowedRun.ts",
     "web/tests/browser/harness.html",
 )
-#: The settings of the linters in `web/`, which a browser run reads only if what it loads
-#: names one (`SpecReach.settings_reader`).
-LINT_SETTINGS = re.compile(
+#: The settings of the linters and of Vitest in `web/`, which a browser run reads only if
+#: what it loads names one (`SpecReach.settings_reader`).
+TOOL_SETTINGS = re.compile(
     r"web/(?:(?:eslint|stylelint)[^/]*|knip\.json|\.(?:jscpd|oxlintrc|prettierrc)[^/]*"
-    r"|\.prettierignore)"
+    r"|\.prettierignore|vitest\.config\.[^/]*)"
 )
 WEB_PACKAGE = "web/package.json"
 #: The scripts a browser run starts: its own two, and the build the configuration runs for the
@@ -947,14 +947,14 @@ class SpecReach:
         return self._tails[source]
 
     def settings_reader(self, path: str) -> str | None:
-        """What a browser run loads that names `path`, a file of the linters' settings, if
+        """What a browser run loads that names `path`, a file of `TOOL_SETTINGS`, if
         anything does. A TypeScript project lists such a file only for the type check."""
 
         name = PurePosixPath(path).name
         stem = name.split(".", 1)[0] or name
         self._web = self._web or _web_texts(self._top, "web")
         for source, text in self._web.items():
-            if stem not in text or LINT_SETTINGS.fullmatch(source) or source == WEB_PACKAGE:
+            if stem not in text or TOOL_SETTINGS.fullmatch(source) or source == WEB_PACKAGE:
                 continue
             if re.fullmatch(r"web/tsconfig[^/]*\.json", source):
                 continue
@@ -1934,7 +1934,7 @@ def _browsed(
             continue
         if path == WEB_PACKAGE and link.package_unread:
             continue
-        if LINT_SETTINGS.fullmatch(path) and spec_reach.settings_reader(path) is None:
+        if TOOL_SETTINGS.fullmatch(path) and spec_reach.settings_reader(path) is None:
             continue
         reached: str | dict[str, str] = path
         if serves(path):

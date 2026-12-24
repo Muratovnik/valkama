@@ -210,11 +210,11 @@ class ThisCheckoutTests(unittest.TestCase):
                 self.assertTrue(record_chain.reads(record_chain.BROWSER, path, names))
                 self.assertTrue(record_chain.serves(path), "only the real server reads it")
 
-    def test_nothing_a_browser_run_loads_names_the_settings_of_a_linter(self) -> None:
+    def test_nothing_a_browser_run_loads_names_the_settings_of_a_linter_or_vitest(self) -> None:
         reach = record_chain.SpecReach(str(ROOT))
         tracked = record_chain._git(str(ROOT), "ls-files", "-z", "--", "web")
-        settings = [path for path in tracked if record_chain.LINT_SETTINGS.fullmatch(path)]
-        self.assertIn("web/eslint.config.ts", settings)
+        settings = [path for path in tracked if record_chain.TOOL_SETTINGS.fullmatch(path)]
+        self.assertLessEqual({"web/eslint.config.ts", "web/vitest.config.ts"}, set(settings))
         for path in settings:
             with self.subTest(path=path):
                 self.assertIsNone(reach.settings_reader(path))

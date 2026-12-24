@@ -30,6 +30,10 @@ class MentionTests(unittest.TestCase):
                 f"<script setup>\n/**\n * The rule, as `{DOCUMENT}` has it.\n * @param a one\n */\n",
             ),
             "one-line block": ("web/src/a.mjs", f"/* {DOCUMENT} */\n"),
+            "a package in backticks": (
+                "web/tests/a.test.ts",
+                f"/**\n * A probe imports `@playwright/test`, as `{DOCUMENT}` says.\n */\n",
+            ),
             "markup": ("web/src/a.vue", f"<template>\n  <!-- by\n  {DOCUMENT} -->\n</template>\n"),
             "stylesheet": ("web/src/a.css", f".a {{ color: red; /* see\n   {DOCUMENT} */ }}\n"),
             "ignore file": ("web/.prettierignore", f"# Written as {DOCUMENT} says.\nout\n"),
