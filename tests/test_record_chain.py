@@ -180,7 +180,11 @@ class CommandFormTests(ChainCase):
                 self.assertEqual(
                     run_record.PASSED, self.judged(self.mypy("old", *module), unlinked)[0]
                 )
+                # One path names one environment to a record that does not say where it led.
+                kept = self.mypy("kept", *module, home="c:/shared/.venv")
+                self.assertEqual(run_record.PASSED, self.judged(kept, unlinked)[0])
                 for name, newer in {
+                    "a link that led elsewhere": kept,
                     "another environment": self.mypy("a", *linked, home="c:/other/.venv"),
                     "a link not followed": self.mypy("b", *linked),
                     "another version": self.mypy(

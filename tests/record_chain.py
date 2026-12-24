@@ -754,7 +754,24 @@ def _vitest(entry: Mapping[str, object], top: str) -> _Vitest | None:
 _MODULE_TOOLS = frozenset({"mypy", "ruff", "vulture"})
 
 
-def _installed_tool(link: Link, entry: Mapping[str, object]) -> tuple[object, ...] | None:
+@dataclass(frozen=True)
+class _Tool:
+    """A step of an installed Python tool: what it ran, in the environment its path names, and
+    where that path led while it ran, None for a record made before that was kept."""
+
+    ran: tuple[object, ...]
+    path: str
+    home: str | None
+
+    def same(self, other: _Tool | None) -> bool:
+        if other is None or self.ran != other.ran:
+            return False
+        if self.home and other.home:
+            return self.home == other.home
+        return self.path == other.path or self.path == other.home or self.home == other.path
+
+
+def _installed_tool(link: Link, entry: Mapping[str, object]) -> _Tool | None:
     """A tool's step whichever way its command names the tool, None where that is not known.
 
     Known is the environment the program stands in, `.venv` alone, and the versions the record
@@ -771,13 +788,17 @@ def _installed_tool(link: Link, entry: Mapping[str, object]) -> tuple[object, ..
     prefix = os.path.dirname(os.path.dirname(os.path.normpath(argv[0])))
     if os.path.basename(prefix) != ".venv":
         return None
-    home = str(entry.get("environment_home") or os.path.normcase(prefix))
+    home = entry.get("environment_home")
     tools = link.record.get("tools")
     versions = [tools.get(name) for name in ("python", tool)] if isinstance(tools, dict) else []
     if not versions or not all(versions):
         return None
     where = identity(entry, str(link.tree.get("worktree", "")))[1]
-    return (tool, tuple(words), where, home, *versions)
+    return _Tool(
+        (tool, tuple(words), where, *versions),
+        os.path.normcase(prefix),
+        str(home) if home else None,
+    )
 
 
 def _npm_runs(script: str) -> list[str]:
@@ -1742,9 +1763,13 @@ def _judge(
         and (tests := _vitest(entry, top))
     ]
     forms = {id(entry): _installed_tool(link, entry) for link, entry, _, _ in plain}
-    valid_forms = {forms[id(entry)] for _, entry, _, touched in plain if touched is None} - {None}
+    valid_forms = [
+        form for _, entry, _, touched in plain if touched is None and (form := forms[id(entry)])
+    ]
     for link, entry, key, touched in plain:
-        if touched is None or key in valid or forms[id(entry)] in valid_forms:
+        if touched is None or key in valid:
+            continue
+        if any(form.same(forms[id(entry)]) for form in valid_forms):
             continue
         if key[0] == WEB and (ran_then := _vitest(entry, top)):
             if any(ran.covers(ran_then) for ran in selections):
@@ -1776,7 +1801,7 @@ def _judge(
                         and candidate == key
                         and _launcher(source, other) == program
                     )
-                    or (forms[id(entry)] is not None and forms[id(other)] == forms[id(entry)])
+                    or ((form := forms[id(other)]) is not None and form.same(forms[id(entry)]))
                 )
                 and _later(source, other, link, entry)
             ]
