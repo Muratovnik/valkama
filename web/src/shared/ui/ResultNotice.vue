@@ -18,7 +18,7 @@ const { t } = useI18n()
     <VButton
       size="compact"
       @click="emit('retry')"
-      >{{ action ?? t('requests.hub.resultsRetry') }}</VButton
+      >{{ action ?? t('platform.actions.retry') }}</VButton
     >
   </p>
 </template>

@@ -747,7 +747,10 @@ and only fades the end of a strip that scrolls on past it.
   goes out towards the window's foot and gives nothing to scroll to, and on a narrow screen its
   rows keep what they say and drop what stands beside it. Over an answer kept from before a
   failed read `PlatformStatePanel` says so on one line, which holds «Try again» itself on every
-  page: a card had the button on a row of its own under the line. That panel and the
+  page: a card had the button on a row of its own under the line. A part of a page that failed to
+  read says so with the same press beside its words (`ResultNotice`). It never sends the reader to
+  close and open the part, nor to a control elsewhere, and never tells a failed search as one that
+  found nothing. That panel and the
   downloaded views take a form by name, a section stands in `WaitPlace`, and one that has to know
   about its own wait draws `WaitBlock`. Everything that stands in for something breathes alike
   (`waitBreath.css`), slowly, and stands still under reduced motion.
@@ -4505,7 +4508,9 @@ Under it stand two lines of the agent's last message, as words alone: it is quot
 it can be pressed or loaded. The task the turn worked on comes last.
 If any source failed, name it and offer another read alongside available
 questions and findings. Qualify counts as lower bounds. When none could be
-read, report a failed read and an unknown count.
+read, report a failed read and an unknown count: before any answer in the panel every page fails
+with, which a poll that fails again leaves standing, and over the questions already read in a line
+with its retry.
 The arrow keys switch tabs. Drafts, the question on show and the selected
 kind of question survive a switch. Only Answer and Accept offer answer navigation.
 Where Answer holds questions of more than one kind, the menu offers All and each kind it holds

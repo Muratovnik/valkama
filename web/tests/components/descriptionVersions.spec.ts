@@ -15,8 +15,8 @@ import { workItemFixture } from '../fixtures/workItem.ts'
 
 const item = { ...workItemFixture('Rollout', 3), description: 'The text now' }
 
-/** What the server answers the panel's read with, and the panel opened on it. */
-async function openOn(versions: { description: string; revision: number }[]) {
+/** What the server answers the panel's read with after `failing` refusals, and the panel opened. */
+async function openOn(versions: { description: string; revision: number }[], failing = 0) {
   const answer = {
     interface_version: 'valkama-planning-api',
     work_item: {
@@ -29,7 +29,10 @@ async function openOn(versions: { description: string; revision: number }[]) {
       })),
     },
   }
-  vi.stubGlobal('fetch', async () => Response.json(answer))
+  const reads = vi.fn(async () => Response.json(answer))
+  for (let refused = 0; refused < failing; refused += 1)
+    reads.mockImplementationOnce(async () => new Response('', { status: 503 }))
+  vi.stubGlobal('fetch', reads)
   const wrapper = mount(DescriptionVersions, {
     props: { item, open: false, reread: async () => {} },
     global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
@@ -55,6 +58,16 @@ it('lists the first text of an item, replaced at revision 0, and opens it', asyn
     'The text now',
     'The first text',
   ])
+})
+
+it('reads a history that failed again by a press, with the section still open', async () => {
+  const wrapper = await openOn([{ revision: 2, description: 'The second text' }], 1)
+  expect(wrapper.get('[role="status"]').text()).toContain('The history could not be read.')
+  expect(wrapper.findAll('button[aria-expanded]')).toHaveLength(0)
+  await wrapper.get('[role="status"] button').trigger('click')
+  await flushPromises()
+  expect(wrapper.findAll('button[aria-expanded]')).toHaveLength(1)
+  expect(wrapper.text()).not.toContain('The history could not be read.')
 })
 
 it('says that there is no earlier text rather than that the history failed', async () => {

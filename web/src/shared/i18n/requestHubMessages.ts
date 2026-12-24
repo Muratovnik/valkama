@@ -23,7 +23,7 @@ export const requestHubMessages = {
       dropDraft: 'Delete draft',
       question: {
         missing: 'This question is not in Valkama any more.',
-        failed: 'The question at this address could not be read. Refresh to try again.',
+        failed: 'The question at this address could not be read.',
       },
       previous: 'Previous question',
       next: 'Next question',
@@ -113,7 +113,6 @@ export const requestHubMessages = {
       noResults: 'Every reply is read.',
       results: 'Unread replies',
       resultsFailed: 'The replies could not be loaded.',
-      resultsRetry: 'Retry',
       resultUnsaved: 'The read mark could not be saved.',
       resultsMore: 'Show older replies',
       markRead: 'Mark as read',
@@ -137,7 +136,7 @@ export const requestHubMessages = {
       dropDraft: 'Удалить черновик',
       question: {
         missing: 'Этого вопроса в Valkama больше нет.',
-        failed: 'Не удалось прочитать вопрос по этому адресу. Обновите, чтобы повторить.',
+        failed: 'Не удалось прочитать вопрос по этому адресу.',
       },
       previous: 'Предыдущий вопрос',
       next: 'Следующий вопрос',
@@ -227,7 +226,6 @@ export const requestHubMessages = {
       noResults: 'Все ответы прочитаны.',
       results: 'Непрочитанные ответы',
       resultsFailed: 'Не удалось загрузить ответы.',
-      resultsRetry: 'Повторить',
       resultUnsaved: 'Не удалось сохранить отметку о прочтении.',
       resultsMore: 'Показать более ранние ответы',
       markRead: 'Отметить прочитанным',

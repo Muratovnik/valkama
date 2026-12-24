@@ -28,6 +28,7 @@ import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
@@ -151,8 +152,10 @@ const frozen = computed(
  */
 const { shown: searchShown, held: searchHeld } = useLoadingPresence(() => searching.value)
 
+/** A search that failed is asked again by a press, not by typing its words anew. */
+const attempt = ref(0)
 watch(
-  [query, mode, () => props.open, () => props.item.work_item_id],
+  [query, mode, () => props.open, () => props.item.work_item_id, attempt],
   ([text, currentMode, open, identity], previous, cleanup) => {
     searching.value = false
     if (!open) return
@@ -316,13 +319,13 @@ function close() {
         :shown="searchShown"
         announced
       />
-      <p
+      <ResultNotice
         v-else-if="searchError"
         class="picker-error"
         role="alert"
+        @retry="attempt += 1"
+        >{{ failureSentence(searchError) }}</ResultNotice
       >
-        {{ failureSentence(searchError) }}
-      </p>
       <FailureAnswer
         v-if="searchError"
         :failure="searchError"

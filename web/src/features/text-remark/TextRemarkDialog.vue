@@ -51,7 +51,9 @@ const MOST_TOLD = 20
 const words = ref('')
 const busy = ref(false)
 const failure = ref<FailureWords>('')
-const { chosen, note, options, others, reading, search, task } = useRemarkTasks(() => props.place)
+const { chosen, emptyLabel, note, options, others, reading, search, task } = useRemarkTasks(
+  () => props.place,
+)
 const comment = usePlanningIntent(() => task.value, commentWorkItem)
 const suggest = mentionSuggest(() => chosen.value?.planning_space_id ?? '')
 const open = computed(() => props.place !== null)
@@ -147,7 +149,7 @@ async function send() {
     <SearchCombobox
       v-model="task"
       :label="t('textPlace.form.task')"
-      :empty-label="t('textPlace.form.taskEmpty')"
+      :empty-label="emptyLabel"
       :placeholder="t('textPlace.form.taskSearch')"
       :hint="note"
       :options="options"

@@ -13,6 +13,7 @@ import { failureSentence } from '@/shared/lib/failureWords.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
@@ -30,7 +31,8 @@ const { pending, error, submit } = useInspectorMutation(
   () => props.reread(),
 )
 
-watch(open, (value, _, cleanup) => {
+const attempt = ref(0)
+watch([open, attempt], ([value], _, cleanup) => {
   selected.value = undefined
   loading.value = value
   failed.value = false
@@ -91,13 +93,18 @@ const cannotRestore = (description: string) =>
       :shown="shown"
       announced
     />
+    <ResultNotice
+      v-else-if="failed"
+      class="version-note"
+      @retry="attempt += 1"
+      >{{ t('workItem.versions.unavailable') }}</ResultNotice
+    >
     <p
       v-else
       class="version-note"
       role="status"
     >
-      <template v-if="failed">{{ t('workItem.versions.unavailable') }}</template>
-      <template v-else-if="history?.revision !== item.revision">{{
+      <template v-if="history?.revision !== item.revision">{{
         t('workItem.versions.stale')
       }}</template>
       <template v-else-if="!history?.description_versions.length">{{

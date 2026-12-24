@@ -282,10 +282,10 @@ describe('a question that could not be read or sent', () => {
     expect(refresh.attributes('disabled')).toBeUndefined()
     await flushPromises()
     const failure = wrapper.get('.request-toolbar [role="alert"]')
-    expect(failure.text()).toBe('Questions could not be refreshed.')
+    expect(failure.get('span').text()).toBe('Questions could not be refreshed.')
     expect(document.activeElement).toBe(failure.element)
     await answer(wrapper, 'No')
-    expect(wrapper.get('.request-toolbar [role="alert"]').text()).toBe(
+    expect(failure.get('span').text()).toBe(
       'Questions could not be refreshed. Your drafts are kept.',
     )
     // A poll that fails says so without taking focus from the field being answered.
@@ -294,6 +294,33 @@ describe('a question that could not be read or sent', () => {
     await vi.advanceTimersByTimeAsync(30_000)
     await flushPromises()
     expect(document.activeElement).toBe(field)
+  })
+
+  it('fails a first read as a page does, keeps that through a failing poll, and asks again by a press', async () => {
+    vi.mocked(fetchInputRequests).mockRejectedValue(new Error('offline'))
+    const wrapper = hub()
+    await flushPromises()
+    const failed = () => wrapper.find('[data-part="unread"]')
+    expect(failed().get('[role="alert"]').text()).toContain('Questions could not be read.')
+    expect(wrapper.find('.request-toolbar').exists()).toBe(false)
+    const polled = deferred<ReturnType<typeof requestList>>()
+    vi.mocked(fetchInputRequests).mockReturnValueOnce(polled.promise)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(failed().exists()).toBe(true)
+    polled.reject(new Error('offline'))
+    await flushPromises()
+    const again = button(wrapper, 'Retry')
+    ;(again.element as HTMLElement).focus()
+    await again.trigger('click')
+    await flushPromises()
+    expect(document.activeElement).toBe(failed().element)
+    vi.mocked(fetchInputRequests).mockResolvedValue(requestList([requestEntry()]))
+    await button(wrapper, 'Retry').trigger('click')
+    await flushPromises()
+    expect(failed().exists()).toBe(false)
+    expect(radios(wrapper).length).toBeGreaterThan(0)
+    // The press went with the panel, so focus stands at the way to read the list again.
+    expect(document.activeElement).toBe(button(wrapper, 'Refresh').element)
   })
 
   it('does not promise a kept draft after a refused decline with nothing typed', async () => {
