@@ -386,8 +386,8 @@ async function verify() {
   )
 }
 
-/** Ctrl+Enter creates from the conditions as it does from the description above them. */
-function conditionsKey(event: KeyboardEvent) {
+/** Ctrl+Enter creates from the title and the conditions as it does from the description between. */
+function submitKey(event: KeyboardEvent) {
   if (event.key !== 'Enter' || event.isComposing || !(event.ctrlKey || event.metaKey)) return
   event.preventDefault()
   void submit()
@@ -452,6 +452,7 @@ async function submit() {
         :describedby="titleDescription"
         :maxlength="TEXT_LIMITS.title"
         focus-on-open
+        @keydown="submitKey"
       />
       <div
         v-for="(row, place) in COMPOSER_ROWS"
@@ -563,7 +564,7 @@ async function submit() {
         :disabled="busy"
         :invalid="Boolean(conditionsIssue)"
         :describedby="conditionsDescription"
-        @keydown="conditionsKey"
+        @keydown="submitKey"
       />
     </div>
 
