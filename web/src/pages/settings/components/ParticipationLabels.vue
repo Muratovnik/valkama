@@ -28,6 +28,7 @@ import type { ParticipationEdit, ParticipationLabel } from '@/shared/api/partici
 import { collatorOf } from '@/shared/lib/collator.ts'
 import { enterCommits } from '@/shared/lib/enterCommits.ts'
 import type { FailureWords } from '@/shared/lib/failureWords.ts'
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
@@ -73,9 +74,7 @@ watch(
     if (focusedIn === null || labels.includes(focusedIn)) return
     focusedIn = null
     await nextTick()
-    const focused = document.activeElement
-    if (focused === null || focused === document.body)
-      placeFocus(addRow.value?.$el.querySelector<HTMLInputElement>('input'))
+    if (focusOnNothing()) placeFocus(addRow.value?.$el.querySelector<HTMLInputElement>('input'))
   },
 )
 

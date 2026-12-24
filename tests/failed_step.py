@@ -52,6 +52,7 @@ _NOTHING_RAN = {
         r"\S.*: can't open file .+\[Errno 2\].*"
         r"|error: (?:unexpected argument|unrecognized subcommand|the following required) .+"
     ),
+    64: re.compile(r"heavy-gate: expected a COMMAND after --$"),
     127: re.compile(r"could not start .+|heavy-gate: cannot find the program .+"),
 }
 _USAGE_ERROR = re.compile(r"\S.*: error: .+")
@@ -149,7 +150,8 @@ def nothing_checked(argv: Sequence[str], code: object, log: str) -> str | None:
     if pattern is not None and pattern.match(lines[0]):
         # An interpreter that finds no module says that and nothing more.
         return lines[0] if len(lines) == 1 or ": No module named " not in lines[0] else None
-    if code == 2 and lines[0].startswith("usage: ") and _USAGE_ERROR.match(lines[-1]):
+    # A tool of Python's own parser exits 2 on words it does not know, and the gate 64.
+    if code in (2, 64) and lines[0].startswith("usage: ") and _USAGE_ERROR.match(lines[-1]):
         return lines[-1]
     # unittest makes a failed test of a module it was given and cannot find.
     named = {word.replace("\\", "/").removesuffix(".py").replace("/", ".") for word in argv}

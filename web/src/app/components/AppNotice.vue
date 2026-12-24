@@ -60,6 +60,7 @@ watch(
   <div
     v-if="notice"
     class="notice"
+    data-arrive="foot"
     @pointerenter="hovered = true"
     @pointerleave="hovered = false"
     @focusin="focused = true"

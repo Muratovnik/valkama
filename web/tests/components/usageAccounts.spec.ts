@@ -96,10 +96,15 @@ function mountAccounts(usage: ItemUsage) {
 const words = (text: string) => text.replaceAll(/\s+/gu, ' ').trim()
 /**
  * A row as it is read: its parts are grid and flex items, which a browser reads apart, so they
- * are joined with a space here as well.
+ * are joined with a space here as well, an organization's name and its share apart too.
  */
 const read = (row: { element: Element }) =>
-  words([...row.element.children].map((part) => part.textContent).join(' '))
+  words(
+    [...row.element.children]
+      .flatMap((part) => (part.matches('.account-who') ? [...part.children] : [part]))
+      .map((part) => part.textContent)
+      .join(' '),
+  )
 const listed = (wrapper: ReturnType<typeof mountAccounts>) =>
   wrapper.findAll('.account-row').map((row) => read(row))
 const changes = (wrapper: ReturnType<typeof mountAccounts>) =>

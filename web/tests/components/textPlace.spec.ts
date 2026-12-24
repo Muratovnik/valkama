@@ -3,7 +3,15 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { sectionAt } from '@/entities/project-document/planSection.ts'
 
 import { parseRichDocument } from '@/shared/lib/richText.ts'
-import { findPlace, placeOf, quoted, splitPlace, writePlace } from '@/shared/lib/textPlace.ts'
+import {
+  findPlace,
+  passageTitle,
+  placeLink,
+  placeOf,
+  quoted,
+  splitPlace,
+  writePlace,
+} from '@/shared/lib/textPlace.ts'
 import type { TextPlace } from '@/shared/lib/textPlace.ts'
 import { documentLink, documentParts, suffixTarget } from '@/shared/lib/textReferences.ts'
 
@@ -111,6 +119,39 @@ describe('a passage and its address', () => {
       place: { prefix: '', start: 'ready', end: '', suffix: '' },
     })
     expect(quoted('ready', '[plan](docs/plan.md)')).toBe('> ready\n>\n> [plan](docs/plan.md)\n\n')
+  })
+
+  it('keeps the paragraphs of a passage apart in the quote, and a table’s cells on one line', () => {
+    const root = draw(`${PLAN}<table><tr><td>Срок</td><td>май</td></tr></table>`)
+    const { place, text } = placed(root, 'Второй', 'май')
+    expect(text).toBe('Второй этап начинается после приёмки.\n\nСрок май')
+    expect(findPlace(root, place).status).toBe('found')
+    expect(quoted(text, '[plan](docs/plan.md)')).toBe(
+      '> Второй этап начинается после приёмки.\n>\n> Срок май\n>\n> [plan](docs/plan.md)\n\n',
+    )
+    expect(placeLink('plan', 'One\n\ntwo', 'docs/plan.md')).toBe('[plan · «One two»](docs/plan.md)')
+  })
+
+  it.each([
+    [
+      'a short paragraph, without its full stop',
+      'Export the claims.\n\nThen the rest.',
+      'Export the claims',
+    ],
+    ['the question it asks', 'Who takes this?', 'Who takes this?'],
+    [
+      'the first sentence of a long paragraph',
+      `The export leaves out step claims. ${'More words. '.repeat(20)}`,
+      'The export leaves out step claims',
+    ],
+    [
+      'the whole words a title holds of a long sentence',
+      `${'exports '.repeat(30)}end`,
+      `${'exports '.repeat(12).trimEnd()}…`,
+    ],
+    ['a word longer than a title', 'x'.repeat(150), `${'x'.repeat(100)}…`],
+  ])('titles a task by %s', (_name, text, title) => {
+    expect(passageTitle(text)).toBe(title)
   })
 })
 

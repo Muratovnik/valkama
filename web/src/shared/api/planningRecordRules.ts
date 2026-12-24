@@ -127,13 +127,14 @@ export const MAX_STEP_TEXT = 1000
 /** The server counts code points, so the text of one may take twice as many UTF-16 units. */
 export const stepText = () => boundedText(/^[^\u{0}]{1,1000}$/u, 2 * MAX_STEP_TEXT)
 
-/** What a creation says it wrote beside the item: the steps of the checklist sent with it. */
+/** What a creation says it wrote beside the item: the steps sent with it, and how many links. */
 const appliedField = () =>
   strictObject({
     checklist: boundedList(
       strictObject({ item_id: boundedText(UUID, 36), text: stepText(), done: z.boolean() }),
       MAX_STEPS,
-    ),
+    ).optional(),
+    links: positiveInt(true).optional(),
   })
 
 /**

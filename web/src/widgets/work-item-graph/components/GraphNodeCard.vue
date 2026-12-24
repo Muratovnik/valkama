@@ -364,7 +364,7 @@ const liveStyle = computed(() =>
   &:focus-visible {
     background: var(--color-surface-hover);
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: -2px;
+    outline-offset: calc(-1 * var(--size-focus-ring));
   }
 }
 

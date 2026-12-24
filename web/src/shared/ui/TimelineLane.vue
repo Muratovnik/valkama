@@ -496,7 +496,7 @@ defineExpose({ enter })
 .lane-ring {
   display: none;
   outline: var(--size-focus-ring) solid var(--color-focus-ring);
-  outline-offset: 1px;
+  outline-offset: var(--space-hair);
   fill: none;
   pointer-events: none;
 

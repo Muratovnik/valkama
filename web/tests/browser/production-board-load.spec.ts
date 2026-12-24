@@ -332,3 +332,51 @@ for (const [width, narrow] of [
     expect(box?.width).toBe(narrow)
     await checkBlocker()
   })
+
+/** How many elements each reckoning of styles took while `act` ran, as the browser tells it. */
+async function styledBy(page: Page, act: () => Promise<void>) {
+  const devtools = await page.context().newCDPSession(page)
+  const counts: number[] = []
+  devtools.on('Tracing.dataCollected', ({ value }) => {
+    for (const { args, name } of value as unknown as {
+      name: string
+      args?: { elementCount?: number }
+    }[])
+      if (name === 'UpdateLayoutTree') counts.push(args?.elementCount ?? 0)
+  })
+  await devtools.send('Tracing.start', {
+    transferMode: 'ReportEvents',
+    traceConfig: { includedCategories: ['devtools.timeline'] },
+  })
+  await act()
+  const complete = new Promise<void>((done) => {
+    devtools.once('Tracing.tracingComplete', () => {
+      done()
+    })
+  })
+  await devtools.send('Tracing.end')
+  await complete
+  return counts
+}
+
+test('a column folds without styling the tiles in each frame', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await installBackend(page)
+  await serveSpace(page, space(true))
+  await openBoard(page, {})
+  const root = page.locator('[data-board-columns]')
+  const inTiles = await page.locator('[data-board-tile] *').count()
+  expect(inTiles).toBeGreaterThan(500)
+  const fold = root.locator('[aria-expanded="true"]').first()
+  const counts = await styledBy(page, async () => {
+    await fold.click()
+    await expect
+      .poll(() => root.evaluate((node) => node.getAnimations().length), 'the fold ends')
+      .toBe(0)
+  })
+  // The width the fold moves through once reached every tile, so each of its frames styled them
+  // all. One reckoning of the whole board, as a snapshot of the page might ask, is not a frame's.
+  const whole = counts.filter((count) => count > inTiles / 2)
+  expect(counts.length).toBeGreaterThan(5)
+  expect(whole.length).toBeLessThanOrEqual(2)
+})

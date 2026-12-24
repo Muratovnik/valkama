@@ -430,7 +430,7 @@ for (const { bare, group, locale, name, width } of [
       return element.getBoundingClientRect().left - text.getBoundingClientRect().right
     })
     expect(gap, 'space between the two actions').toBeGreaterThanOrEqual(7.5)
-    expect(await choice.evaluate((element) => element.classList.contains('bare'))).toBe(bare)
+    await expect(choice.locator('.choice-select.bare')).toHaveCount(Number(bare))
     expect(await value.evaluate((element) => element.getBoundingClientRect().width > 1)).toBe(!bare)
     // Bare or not, the name stays the value assistive technology reads after the label.
     await expect(value).toHaveText(name)

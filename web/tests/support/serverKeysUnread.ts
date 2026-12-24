@@ -170,7 +170,6 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
     conditionResultSchema: ['*'],
     edgeSchema: ['*'],
     linkReceipt: ['*'],
-    linkSchema: ['*'],
     otherSpaceEndSchema: ['*'],
     refSchema: ['*'],
     staleClaimSchema: ['*'],
@@ -179,10 +178,8 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
     verificationSchema: ['*'],
   },
   'planningRecordRules.ts': {
-    appliedField: ['*'],
     lapsedClaimField: ['*'],
     recordObject: [
-      'applied',
       'awaiting_confirmation',
       'cancelled_blockers',
       'confirmation',

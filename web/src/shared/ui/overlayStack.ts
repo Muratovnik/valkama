@@ -2,6 +2,7 @@ import { shallowRef } from 'vue'
 
 import { until } from '@vueuse/core'
 
+import { isNoPlace } from '@/shared/lib/focusRight.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 
 /** A live host lease; its focus target belongs to the surface it covered. */
@@ -97,7 +98,7 @@ function dismissTop(event: KeyboardEvent) {
   const top = owners.value.at(-1)
   const host = top?.surface()?.closest('.overlay-host')
   const target = event.target instanceof Element ? event.target : null
-  const fallen = !target || target === document.body || target === document.documentElement
+  const fallen = target === document.documentElement || isNoPlace(target)
   if (top && (fallen || (host && target?.closest('.overlay-host') === host))) top.dismiss(event)
 }
 

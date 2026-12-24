@@ -28,9 +28,11 @@ import { usePreferredReducedMotion } from '@vueuse/core'
 import WorkItemColumn from '@/widgets/work-item-views/components/WorkItemColumn.vue'
 import WorkItemColumnFold from '@/widgets/work-item-views/components/WorkItemColumnFold.vue'
 import WorkItemLanes from '@/widgets/work-item-views/components/WorkItemLanes.vue'
+import type { StackLanding } from '@/widgets/work-item-views/components/WorkItemStack.vue'
 import { useColumnFit } from '@/widgets/work-item-views/composables/useColumnFit.ts'
 import { useColumnFolds } from '@/widgets/work-item-views/composables/useColumnFolds.ts'
 import { clearOfHeading } from '@/widgets/work-item-views/composables/useLaneClearance.ts'
+import { useTileLanding } from '@/widgets/work-item-views/composables/useTileLanding.ts'
 import {
   byState,
   FOLDED_COLUMN,
@@ -57,6 +59,7 @@ import type {
   WorkflowState,
   WorkItemBrief,
 } from '@/shared/api/planningModel.ts'
+import { motionOf } from '@/shared/lib/glide.ts'
 import { placeFocus, showAcross } from '@/shared/lib/scriptedFocus.ts'
 import { useStandingName, useStateName } from '@/shared/lib/useStateName.ts'
 
@@ -343,6 +346,7 @@ function fold(state: WorkflowState) {
   folds.toggle(state)
   if (
     board?.animate &&
+    track &&
     from &&
     Number.isFinite(width) &&
     from !== to &&
@@ -354,8 +358,7 @@ function fold(state: WorkflowState) {
     motion = board.animate(
       { [renderedWidth]: [`${from}px`, `${to}px`] },
       {
-        duration: Number.parseFloat(style?.getPropertyValue('--duration-surface') ?? '') * 1000,
-        easing: style?.getPropertyValue('--ease-out'),
+        ...motionOf(track),
         fill: 'both',
       },
     )
@@ -392,9 +395,11 @@ function announce(text: string) {
   })
 }
 
-function requestMove(move: BoardMove) {
+const land = useTileLanding(root, () => props.confirmedMoves)
+function requestMove(move: BoardMove, { from }: StackLanding) {
   announcement.value = ''
   emit('place', move)
+  land(move, from)
 }
 
 /** Only the current sorted column or lane can say where the confirmed item stands. */
@@ -544,6 +549,13 @@ defineExpose({ captureVisit, restoreVisit, revealFirst, revealTarget, visitRefer
   syntax: '<length>';
   inherits: true;
   initial-value: 0;
+}
+
+/* Read by the board's own grid alone. Inherited, its changing width styled every tile of the
+   board again in each frame of a fold. */
+@property --board-tracks {
+  syntax: '*';
+  inherits: false;
 }
 
 /* One track per state, sized by the workflow rather than by a constant. The

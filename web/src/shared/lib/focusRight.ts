@@ -21,20 +21,19 @@ import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 let provisional: Element | null = null
 
 /**
- * The page itself has focus: what held it went, or nothing has taken it yet. A control that was
+ * Whether focus on `element`, or a key pressed there, stands where the reader chose nothing: on
+ * the page itself, what held focus gone or nothing having taken it yet. A control that was
  * disabled under focus counts as gone: the browser drops focus from it only when it next draws
  * the page, and until then it holds a focus nothing can use. So does a place that stands in for
  * what went (`standIn`): nobody chose it, and a landing may take focus from it.
  */
-export function focusOnNothing(): boolean {
-  const active = document.activeElement
-  return (
-    active === null ||
-    active === document.body ||
-    active === provisional ||
-    active.matches(':disabled')
-  )
-}
+export const isNoPlace = (element: Element | null): boolean =>
+  element === null ||
+  element === document.body ||
+  element === provisional ||
+  element.matches(':disabled')
+
+export const focusOnNothing = (): boolean => isNoPlace(document.activeElement)
 
 /** The count of input when focus last came to an element by the person's hand, so far as told. */
 let movedAt = 0

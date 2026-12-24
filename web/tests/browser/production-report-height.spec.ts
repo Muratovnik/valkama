@@ -225,9 +225,12 @@ test('a short panel exposes both ends of a sortable report', async ({ page }) =>
   )
   const rows = page.locator('.decisions-table tbody tr[data-event]')
   await expect(rows).toHaveCount(40)
-  const sort = page.locator('.decisions-table thead th').last()
-  await sort.getByRole('button').click()
-  await expect(sort).toHaveAttribute('aria-sort', 'ascending')
+  // The table stands as blocks here, and one choice orders it in the headings' place.
+  const sort = page.locator('.decisions-table thead').getByRole('combobox', { name: 'Sort by' })
+  await sort.click()
+  await page.getByRole('option', { name: 'Session', exact: true }).click()
+  const last = page.locator('.decisions-table thead th').last()
+  await expect(last).toHaveAttribute('aria-sort', 'ascending')
   for (const row of [rows.first(), rows.last()]) {
     const event = row.getByRole('link', { name: /^Open the decision event for MAIN-/u })
     await event.focus()

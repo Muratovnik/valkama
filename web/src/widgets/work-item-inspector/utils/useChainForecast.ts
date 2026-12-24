@@ -11,6 +11,7 @@ import type { ChainForecast } from '@/widgets/work-item-inspector/utils/chainFor
 import { dayFormat, seriesDate } from '@/widgets/work-item-inspector/utils/chainSummary.ts'
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
+import { heldRange, unbroken } from '@/shared/lib/unbroken.ts'
 
 /** Today on the UTC calendar the chain's days are written in. */
 function utcToday(): string {
@@ -67,7 +68,7 @@ export function useChainForecast(
       low === high
         ? format.format(from)
         : format.formatRange(from, seriesDate(dayAfter(today, high)))
-    return text.replaceAll(' ', '\u{A0}')
+    return heldRange(unbroken(text))
   }
 
   function converging(forecast: Extract<ChainForecast, { kind: 'converging' }>, today: string) {

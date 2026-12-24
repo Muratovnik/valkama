@@ -207,7 +207,7 @@ test('a press while the surface leaves lands on nothing, and the first one after
   const { drawer, opener, openX } = await openDetail(page, 1440)
   // Long enough that the timer cannot end the leave before the clock is stopped below.
   await page.evaluate(() => {
-    document.documentElement.style.setProperty('--duration-surface', '30s')
+    document.documentElement.style.setProperty('--duration-quick', '30s')
   })
   await drawer.locator('.drawer-frame-close').click()
   await expect.poll(() => xOf(drawer)).toBeGreaterThan(openX + 20)
@@ -225,7 +225,7 @@ test('a press while the surface leaves lands on nothing, and the first one after
   await page.clock.runFor(30_001)
   await page.clock.resume()
   await page.evaluate(() => {
-    document.documentElement.style.setProperty('--duration-surface', '0.6s')
+    document.documentElement.style.setProperty('--duration-quick', '0.6s')
   })
   await expect(scrim(page)).toHaveCount(0)
   await expect(drawer).toHaveCount(0)

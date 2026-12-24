@@ -50,7 +50,9 @@ def _under(at: str, names: str) -> frozenset[str]:
 
 
 #: What the records of each client hold, as this build knows it: the kinds of record, and
-#: the fields of the usage objects. Claude Code up to 2.1.354 and Codex up to 0.172.0.
+#: the fields of the usage objects. Claude Code up to 2.1.354 and Codex up to 0.177.3, whose
+#: `retained_context` keeps an answered question for a later compaction and whose
+#: `thread_goal_updated` says a goal's state: neither holds a spend to count.
 KNOWN = {
     CLAUDE: frozenset(
         [
@@ -107,6 +109,7 @@ KNOWN = {
             "inter_agent_communication_metadata",
             "realtime_item",
             "response_item",
+            "retained_context",
             "session_meta",
             "token_usage_record",
             "turn_context",
@@ -119,8 +122,9 @@ KNOWN = {
         " agent_reasoning_section_break context_compacted entered_review_mode error"
         " exec_command_end exited_review_mode image_generation_end item_completed"
         " item_started mcp_tool_call_end patch_apply_end stream_error task_complete"
-        " task_started thread_name_updated thread_rolled_back thread_settings_applied"
-        " token_count turn_aborted user_message view_image_tool_call warning web_search_end",
+        " task_started thread_goal_updated thread_name_updated thread_rolled_back"
+        " thread_settings_applied token_count turn_aborted user_message view_image_tool_call"
+        " warning web_search_end",
     )
     | _under(
         "response_item",

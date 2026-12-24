@@ -1,0 +1,1 @@
+function e(e){let t=e instanceof Error&&`detail`in e?e.detail:null;return typeof t==`string`&&t.trim()?t:null}export{e as t};

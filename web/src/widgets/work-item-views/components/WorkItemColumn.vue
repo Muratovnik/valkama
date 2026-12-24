@@ -27,6 +27,7 @@ import { useIntersectionObserver } from '@vueuse/core'
 
 import ColumnTotal from '@/widgets/work-item-views/components/ColumnTotal.vue'
 import WorkItemStack from '@/widgets/work-item-views/components/WorkItemStack.vue'
+import type { StackLanding } from '@/widgets/work-item-views/components/WorkItemStack.vue'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 
 import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
@@ -59,7 +60,7 @@ const emit = defineEmits<{
   filter: [token: WorkFilterToken]
   fold: []
   open: [reference: string]
-  place: [move: BoardMove]
+  place: [move: BoardMove, landing: StackLanding]
 }>()
 
 const stateName = useStateName()
@@ -167,7 +168,7 @@ defineExpose({ drawTo })
         @dragging="emit('dragging', $event)"
         @filter="emit('filter', $event)"
         @open="emit('open', $event)"
-        @place="emit('place', $event)"
+        @place="(move, landing) => emit('place', move, landing)"
       />
       <div
         v-if="drawn < props.items.length"

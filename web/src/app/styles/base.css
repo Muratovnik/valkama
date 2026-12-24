@@ -184,7 +184,7 @@ input:is([type='checkbox'], [type='radio']) {
    `:focus-visible` too; a field shows focus by its own edge (`VTextInput`). */
 :focus-visible {
   outline: var(--size-focus-ring) solid var(--color-focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--space-half);
   scroll-margin-block: var(--size-focus-margin, 0);
 }
 

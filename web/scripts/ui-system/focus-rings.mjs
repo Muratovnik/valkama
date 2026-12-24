@@ -9,6 +9,11 @@
  * through a custom property the same file sets to one. Any other outline keeps its own width: a
  * forced palette's 1px frame, a dashed drop target, a highlighted option's mark. No rule here
  * draws a focus ring for anything but a focus state; one that comes to is named beside them.
+ *
+ * How far the ring stands is held the same way (`outline-offset`): off its element by the scale's
+ * spaces, or inside it by the ring's own width. A ring drawn inside by a written `-2px` left its
+ * element's edge as soon as the token said another width, and what keeps room for the ring
+ * (`--size-ring-room`) counted an air the ring did not follow.
  */
 import { parse as parseCss } from 'postcss'
 import selectorParser from 'postcss-selector-parser'
@@ -20,6 +25,9 @@ const FOCUS_STATES = new Set([':focus', ':focus-visible', ':focus-within'])
 /** A width written out: a length in px or rem, or one of the keyword widths. */
 const LITERAL_WIDTH =
   /(?<![\w.-])(?:(?:\d+\.?\d*|\.\d+)(?:px|rem)\b|(?:thin|medium|thick)(?![\w-]))/i
+
+/** An offset written out, of either sign; a nought is no distance. */
+const LITERAL_OFFSET = /(?<![\w.])-?(?!0(?:\.0+)?(?:px|rem))(?:\d+\.?\d*|\.\d+)(?:px|rem)\b/i
 
 /** The custom properties a value reads, fallbacks included. */
 const readProperties = (value) => [...value.matchAll(/var\(\s*(--[\w-]+)/g)].map(([, name]) => name)
@@ -63,7 +71,7 @@ function stylesOf(file, source) {
     : styleBlocks(source).map(({ content, line }) => ({ css: content, line }))
 }
 
-export function scanFocusRingWidths(sources) {
+export function scanFocusRings(sources) {
   const violations = []
   for (const { file, source } of sources) {
     if (!/\.(?:vue|css)$/.test(file)) continue
@@ -88,6 +96,13 @@ export function scanFocusRingWidths(sources) {
         if (LITERAL_WIDTH.test(value) || readProperties(value).some((name) => literal.has(name)))
           violations.push(
             `${file}:${line + declaration.source.start.line - 1}: writes the width of a focus ring itself; a focus ring's width is var(--size-focus-ring)`,
+          )
+      })
+    for (const { tree, line } of blocks)
+      tree.walkDecls(/^outline-offset$/i, (declaration) => {
+        if (forFocus(declaration) && LITERAL_OFFSET.test(declaration.value))
+          violations.push(
+            `${file}:${line + declaration.source.start.line - 1}: writes how far a focus ring stands itself; it stands off by a space of the scale, or inside by var(--size-focus-ring)`,
           )
       })
   }

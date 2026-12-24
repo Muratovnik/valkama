@@ -6,3 +6,10 @@
  * «PM» already holds.
  */
 export const unbroken = (text: string) => text.replaceAll(' ', '\u{A0}')
+
+/**
+ * A range written close, «2–4 нояб.», held at its dash: a line may break after a dash, and a
+ * heading on a phone ended with «2–» and started the next line with «4 нояб.». A range whose
+ * locale sets the dash apart, «Nov 2 – 4», still breaks after it.
+ */
+export const heldRange = (text: string) => text.replaceAll(/–(?=\d)/gu, '–\u{2060}')

@@ -36,6 +36,7 @@ import { useI18n } from 'vue-i18n'
 import WorkItemLaneCell from '@/widgets/work-item-views/components/WorkItemLaneCell.vue'
 import WorkItemLaneHead from '@/widgets/work-item-views/components/WorkItemLaneHead.vue'
 import WorkItemLanesHead from '@/widgets/work-item-views/components/WorkItemLanesHead.vue'
+import type { StackLanding } from '@/widgets/work-item-views/components/WorkItemStack.vue'
 import { useColumnFit } from '@/widgets/work-item-views/composables/useColumnFit.ts'
 import { useColumnsInView } from '@/widgets/work-item-views/composables/useColumnsInView.ts'
 import { useLandedCells } from '@/widgets/work-item-views/composables/useLandedCells.ts'
@@ -80,7 +81,7 @@ const emit = defineEmits<{
   filter: [token: WorkFilterToken]
   fold: [state: WorkflowState]
   open: [reference: string]
-  place: [move: BoardMove]
+  place: [move: BoardMove, landing: StackLanding]
 }>()
 
 const { t } = useI18n()
@@ -345,7 +346,9 @@ defineExpose({ drawTo, readingOrder, reveal })
                 @dragging="(active) => drag(lane, active)"
                 @filter="emit('filter', $event)"
                 @open="emit('open', $event)"
-                @place="(move, landing) => (land(lane, move, landing), emit('place', move))"
+                @place="
+                  (move, landing) => (land(lane, move, landing), emit('place', move, landing))
+                "
               />
             </template>
           </div>

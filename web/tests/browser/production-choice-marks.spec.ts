@@ -62,7 +62,8 @@ function drawn(boxes: Locator): Promise<Drawn[]> {
       const word = node.querySelector('.facet-word, .state-label, .option-text, .choice-title')
       return {
         dot: (state?.querySelector('.state-dot') && (state as HTMLElement).dataset.tone) || null,
-        glyph: glyph ? glyph.innerHTML : null,
+        // The drawing alone: a component's own style mark stands on its paths too.
+        glyph: glyph ? glyph.innerHTML.replaceAll(/ data-v-[\da-f]+=""/gu, '') : null,
         word: (word?.textContent ?? '').trim(),
       }
     }),

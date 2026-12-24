@@ -1,3 +1,4 @@
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 import type { TextRun } from '@/shared/ui/textRuns.ts'
 
@@ -92,10 +93,7 @@ export function choiceRuns<T extends ChoiceOption>(options: readonly T[]) {
  */
 export function keepMovedFocus(event: Event) {
   const now = document.activeElement
-  const moved =
-    now instanceof HTMLElement &&
-    now !== document.body &&
-    !now.closest('.choice-select, .choice-popup')
+  const moved = !focusOnNothing() && !now?.closest('.choice-select, .choice-popup')
   if (moved) event.preventDefault()
 }
 

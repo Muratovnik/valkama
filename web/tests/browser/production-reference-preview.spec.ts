@@ -430,7 +430,7 @@ test.describe('where the window is narrow or a person asks for less', () => {
   }) => {
     const { entry } = await openReported(page)
     await rest(page, reference(entry, 'MAIN-12'))
-    await expect(card(page)).toHaveCSS('animation-name', 'reference-preview-appear')
+    await expect(card(page)).toHaveCSS('animation-name', 'arrive')
     await page.mouse.move(5, 5)
     await expect(card(page)).toHaveCount(0)
 

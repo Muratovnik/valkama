@@ -5,7 +5,8 @@
  * is a case of the rule, and a view that starts to drop focus fails the spec that walks it.
  *
  * The page is given three frames to put focus somewhere, by the clock the app itself draws by,
- * so a test that stops that clock stops this one too. Three places are left out, as the rule
+ * so a test that stops that clock stops this one too. They count from the last place that went: a
+ * row that took the focus of its button may leave with the next read, a frame later. Three places are left out, as the rule
  * leaves them out: a control still on the page and disabled, which takes focus back as its wait
  * ends; focus a press on empty ground sent to the page; and a page that is itself going away.
  */
@@ -15,21 +16,24 @@ const REPORT = 'valkamaFocusLost'
 
 /** Runs in the page, before its own scripts. */
 function watchFocus(report: string) {
+  const FRAMES = 3
   let held: Element | null = null
   let looking = false
+  let left = FRAMES
   const onPage = () => document.activeElement === null || document.activeElement === document.body
   const shown = (node: Element) =>
     node.isConnected && node.checkVisibility({ visibilityProperty: true })
   const lost = () => held !== null && onPage() && !shown(held)
-  const look = (frames: number) => {
+  const look = () => {
     if (!lost()) {
       looking = false
       // What is still there was left by the reader's own press, unless it only waits.
       if (held && onPage() && !held.matches(':disabled')) held = null
       return
     }
-    if (frames > 0) {
-      window.requestAnimationFrame(() => look(frames - 1))
+    if (left > 0) {
+      left -= 1
+      window.requestAnimationFrame(look)
       return
     }
     looking = false
@@ -42,12 +46,14 @@ function watchFocus(report: string) {
   const start = () => {
     if (looking || held === null) return
     looking = true
-    window.requestAnimationFrame(() => look(3))
+    left = FRAMES
+    window.requestAnimationFrame(look)
   }
   document.addEventListener(
     'focusin',
     ({ target }) => {
       held = target instanceof Element ? target : null
+      left = FRAMES
     },
     { capture: true },
   )

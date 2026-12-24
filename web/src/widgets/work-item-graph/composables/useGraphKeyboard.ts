@@ -32,6 +32,8 @@ import {
 } from '@/widgets/work-item-graph/utils/graphWalk.ts'
 import type { Box, WalkTarget } from '@/widgets/work-item-graph/utils/graphWalk.ts'
 
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
+
 /** How long a closing card may keep focus before the field stops waiting for it. */
 const HANDOVER_MS = 2000
 
@@ -244,7 +246,7 @@ export function useGraphKeyboard(input: KeyboardInput) {
 
   async function handOver(until: number) {
     const active = document.activeElement
-    const lost = active === null || active === document.body
+    const lost = focusOnNothing()
     // The workspace can hand focus to the selected tab while its graph is loading.
     // Only that graph can accept the handoff, even with two visible panels.
     const panel = input.canvas.value?.closest('[data-workspace-panel]')
@@ -254,7 +256,7 @@ export function useGraphKeyboard(input: KeyboardInput) {
       active.getAttribute('aria-controls') === panel.id
     const returned = !lost && (fromTab || input.canvas.value?.contains(active))
     // Focus landed outside the field of its own: it stays there.
-    if (!lost && !returned && !active.closest('.overlay-host')) return
+    if (!lost && !returned && !active?.closest('.overlay-host')) return
     const id = arrival()
     if ((lost || returned) && id !== null && (await giveOn(id, until))) return
     // Still inside the card that is closing, or the node not yet shown: wait.

@@ -108,6 +108,8 @@ const open = computed(() => hint.value !== undefined)
  * neighbour or brought by a key, when it is already there.
  */
 const opened = computed(() => (mine.value?.rested ? 'after-rest' : 'at-once'))
+/** Only the first of them comes in by the motion of what opens (`motion.css`). */
+const arrival = computed(() => (mine.value?.rested ? 'still' : undefined))
 /** Where the shown hint stands and what it stands against, decided as it opens. */
 const place = shallowRef<ReturnType<typeof hintPlaceOf> | null>(null)
 
@@ -346,6 +348,7 @@ onScopeDispose(() => markWatch?.disconnect())
         :prioritize-position="held"
         :style="widestStyle"
         :data-opened="opened"
+        :data-arrive="arrival"
         :role="role"
         as-child
         data-hint-surface
@@ -445,24 +448,6 @@ onScopeDispose(() => markWatch?.disconnect())
      mark below it, a ring's room under the hint. */
   &[data-side='top'] {
     box-shadow: 0 -8px 24px var(--color-shadow);
-  }
-
-  /* It fades in after the rest; passing on from a neighbour, or brought by a key, it is already
-     there and does not appear again, as the reference's card does. */
-  &[data-opened='after-rest'] {
-    animation: tooltip-hint-appear var(--duration-quick) var(--ease-out);
-  }
-}
-
-@keyframes tooltip-hint-appear {
-  from {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tooltip-hint[data-opened='after-rest'] {
-    animation: none;
   }
 }
 
