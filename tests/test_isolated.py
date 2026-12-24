@@ -26,6 +26,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import tomllib
 import unittest
 import urllib.parse
@@ -36,6 +37,7 @@ from unittest import mock
 import tests
 from server import processes, store
 from server.store_identity.refs import planning_space_entity
+from server.telemetry import liveness
 from tests import (
     commit_subjects,
     heavy_gate,
@@ -2426,6 +2428,23 @@ class ProfileTests(Workspace):
         }
         for relative, content in expected.items():
             self.assertEqual(content, (self.profile_home / relative).read_text("utf-8"), relative)
+
+    def test_the_intervals_of_the_store_come_only_when_usage_is_asked_for(self) -> None:
+        code, said = self.make("--usage")
+        self.assertEqual(1, code)
+        self.assertIn("has no liveness file to bring", said)
+        self.assertFalse(self.profile.exists())
+
+        moment = time.time()
+        liveness.tick(str(self.source), moment)
+        self.made()
+        copy = str(isolated.store_path(self.profile_home))
+        self.assertEqual([], liveness.intervals(copy))
+        quietly(isolated.main, ["stop", "--out", str(self.profile)])
+
+        self.made("--usage")
+        self.assertEqual(liveness.intervals(str(self.source)), liveness.intervals(copy))
+        self.assertIsNone(liveness.last_seen(copy), "the source's server is not the copy's")
 
     def test_of_the_installed_host_runtime_only_what_a_rehearsal_reads_is_copied(self) -> None:
         self.made()

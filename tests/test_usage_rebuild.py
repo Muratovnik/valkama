@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from server import store_backups
+from server import store, store_backups
 from server.planning import ladder
 from server.telemetry import liveness, usage_collect, usage_rebuild
 from server.telemetry.usage_ledger import SEGMENT_COLUMNS, Ledger
@@ -787,6 +787,16 @@ class RecoveryTests(RebuildCase):
         with contextlib.closing(sqlite3.connect(restored)) as conn:
             self.assertEqual(former, self.sums(conn))
         self.assertEqual(liveness.intervals(self.store_path), liveness.intervals(restored))
+
+    def test_a_run_is_rebuilt_in_a_copy_of_the_store_that_brought_its_intervals(self) -> None:
+        self.one_turn()
+        copy = store.copy_store(self.store_path, str(self.root / "copy"))
+        liveness.copy_for(self.store_path, copy)
+        with contextlib.closing(sqlite3.connect(copy, isolation_level=None)) as conn:
+            conn.row_factory = sqlite3.Row
+            report = usage_rebuild.rebuild(conn, copy, session="sess-1", dry_run=True)
+        self.assertFalse(report.failed, usage_rebuild.render(report))
+        self.assertEqual(1, len(report.runs))
 
     def test_the_snapshot_goes_beside_the_store_read_not_the_configured_one(self) -> None:
         self.one_turn()

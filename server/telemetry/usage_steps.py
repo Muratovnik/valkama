@@ -63,6 +63,13 @@ requests, counted there, and are skipped. The copy ends at the first turn starte
 the thread was made, which the time in both ids tells. `subagent_history_start_ordinal`
 does not part them: Codex moves it past the thread's own turns when it rewrites the file.
 
+Codex has rewritten whole rollouts, forked or not, under one time, so the records of turns
+that ran for minutes carry the same `timestamp`. What a turn's records say in their
+`payload` is still true: its id, of version 7, begins with when it was made, and its end has
+its `duration_ms`. Where the two put a turn's start or end more than `REWRITTEN_SECONDS`
+after the stamp, their time is taken (`_codex_time`), and the records between them stand at
+the last time known. Such an end is `told`: how the turn's time was divided is lost.
+
 What a record puts into the model's context is a step's `sources` (`usage_sources`): its class,
 subject, part and characters. A record that is no step, such as an attachment the clock skips
 unparsed, hands its sources to the next step, so a step carries those of the records before
@@ -223,6 +230,13 @@ COPY = "copy"
 #: How long after its first record a forked rollout's copied history is stamped, at most:
 #: Codex writes it in one go, and a request of its own takes longer to answer.
 COPY_SECONDS = 2.0
+#: What a rollout's memo holds of the turn being read: when its id was made, and the time
+#: no record after it is before, where the stamps are not to be believed (`_codex_time`).
+TURN = "turn"
+_TURN_ENDS = ("task_complete", "turn_aborted")
+#: How much later than its record's stamp a turn's own time must be to replace it. A record
+#: is written within milliseconds of what it tells.
+REWRITTEN_SECONDS = 5.0
 #: The start of a version 7 UUID: its time, in milliseconds.
 _ID_TIME = re.compile(r"([0-9a-f]{8}-[0-9a-f]{4})-7[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}")
 #: The class a launch description declares in front of a colon.
@@ -399,6 +413,9 @@ class Step:
     #: The version of the client that wrote this record, where it names one: a Claude
     #: record's `version`, a Codex thread's `cli_version`. A short label, None otherwise.
     version: str | None = None
+    #: Whether this end of a turn has its time from how long the turn says it ran, not from
+    #: its record's stamp (see the module).
+    told: bool = False
     #: The executor's model comes from this reply and may first appear in a later record.
     model_from_reply: bool = False
 
@@ -1000,6 +1017,36 @@ def _id_time(ident: object) -> str:
     return found.group(1) if found else ""
 
 
+def _id_seconds(ident: object) -> float | None:
+    """When a version 7 UUID was made, in seconds; None for any other id."""
+
+    made = _id_time(ident)
+    return int(made.replace("-", ""), 16) / 1000.0 if made else None
+
+
+def _codex_time(at: float, kind: object, payload: Mapping[str, object], memo: dict) -> float:
+    """When a record stamped `at` was made: `at`, unless its turn's own time shows it is not.
+
+    Codex gives a rollout it rewrites one stamp for every record (see the module).
+    """
+
+    if kind == "session_meta":
+        memo.setdefault(TURN, None)
+    event = payload.get("type") if kind == "event_msg" else None
+    turn = memo.get(TURN)
+    if event == "task_started":
+        made = _id_seconds(payload.get("turn_id"))
+        rewritten = made is not None and made > at + REWRITTEN_SECONDS
+        turn = memo[TURN] = {"made": made, "since": made if rewritten else None}
+    elif event in _TURN_ENDS and turn and turn["made"] is not None:
+        ran = _number(payload.get("duration_ms"))
+        ended = turn["made"] + ran / 1000.0 if ran is not None else at
+        if ended > at + REWRITTEN_SECONDS:
+            turn["since"] = ended
+    since = turn["since"] if turn else None
+    return at if since is None else max(at, since)
+
+
 def _forked(at: float, payload: Mapping[str, object]) -> dict | bool:
     """What tells the history a thread was forked with from its own; False for no fork."""
 
@@ -1043,7 +1090,7 @@ def _codex_event(at: float, payload: Mapping[str, object], memo: dict) -> Step |
             PROMPT if trigger in _PERSON_TRIGGERS else PEER,
             by_parent=by_agent or trigger == _REVIEW_TRIGGER,
         )
-    if kind in ("task_complete", "turn_aborted"):
+    if kind in _TURN_ENDS:
         return Step(at, REPLY, ends_turn=True)
     if kind == "thread_settings_applied":
         settings = payload.get("thread_settings")
@@ -1088,7 +1135,11 @@ def codex_step(
     stamp = _journal_timestamp(row)
     if stamp is None:
         return None
-    step = _codex_record(stamp.timestamp(), kind, payload, memo)
+    stamped = stamp.timestamp()
+    at = _codex_time(stamped, kind, payload, memo)
+    step = _codex_record(at, kind, payload, memo)
+    if step is not None and step.ends_turn and at > stamped:
+        step.told = True
     # The start of a continued turn can precede its SessionStart hook. Keep
     # the time of its own work across chunks, never that of merely reopening
     # the thread or applying settings. A new turn or its end clears the time.

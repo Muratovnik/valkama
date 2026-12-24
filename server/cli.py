@@ -81,9 +81,11 @@ from .hooks.statusline import INTERFACE as STATUSLINE_INTERFACE
 from .http_surface import serve_main
 from .mcp_surface import LEGACY_PROTOCOLS, MODERN_PROTOCOL, catalogue, mcp_main
 from .ops import adapter_check, configuration, doctor, export, git_hook, setup, skills
+from .planning import api as planning_api
 from .planning import calls as planning_calls
 from .planning import item_projects_map, triage_check, triage_export
 from .planning import model as planning_model
+from .planning import read_model as planning_read_model
 from .planning import service as planning_service
 from .planning import views as planning_views
 from .planning.display_links import HOOK_PATH
@@ -731,6 +733,50 @@ def _triage_export_main(space: str) -> None:
         print(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
 
 
+#: What `item` exits with when a reference names no item, and when the store may not or
+#: cannot be read. Apart from 1, which any failure ends in, and 2, a wrong command line.
+ITEM_NOT_FOUND = 3
+STORE_UNREADABLE = 4
+
+
+def _item_main(references: list[str], parts: str) -> None:
+    """Print each item named as `get_work_item` answers it, one JSON object a line.
+
+    One read-only snapshot for all of them. A reference no item answers to is named on
+    stderr and the others are still printed.
+    """
+
+    named = [part.strip() for part in parts.split(",")]
+    missing = []
+    try:
+        planning_read_model.part_names(named)
+        with contextlib.closing(open_read_only()) as conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute("BEGIN")
+            for reference in references:
+                try:
+                    answer = planning_api.handle_get(
+                        conn,
+                        "/api/planning/work-item",
+                        {"id": [reference], "parts": [",".join(named)]},
+                    )
+                except planning_model.WorkItemNotFoundError as error:
+                    missing.append(f"item: {error}")
+                    continue
+                if answer is None:  # pragma: no cover - the boundary answers this path
+                    raise ValueError("no planning work item read")
+                print(json.dumps(answer[1]["work_item"], ensure_ascii=False, separators=(",", ":")))
+    except planning_model.PlanningError as error:
+        print(f"item: {error}", file=sys.stderr)
+        raise SystemExit(2) from error
+    except (OSError, RuntimeError, sqlite3.Error) as error:
+        print(f"item: cannot read the store: {error}", file=sys.stderr)
+        raise SystemExit(STORE_UNREADABLE) from error
+    if missing:
+        print("\n".join(missing), file=sys.stderr)
+        raise SystemExit(ITEM_NOT_FOUND)
+
+
 def _triage_check_main(space: str, path: str) -> None:
     """Print what a review's proposals and the cards differ in, and exit 1 while something
     is left to do; the counts go to stderr."""
@@ -1226,6 +1272,16 @@ def _projects_parser(commands: argparse._SubParsersAction) -> None:
 def _reporting_parser(commands: argparse._SubParsersAction) -> None:
     summary = commands.add_parser("summary")
     summary.add_argument("--space", default=None)
+    item_cmd = commands.add_parser(
+        "item", help="print work items by reference, one JSON object a line; changes nothing"
+    )
+    item_cmd.add_argument("references", nargs="+", metavar="REF", help="such as MAIN-12")
+    item_cmd.add_argument(
+        "--parts",
+        default="card",
+        metavar="NAME[,NAME]...",
+        help="the parts get_work_item names; the card by default",
+    )
     triage_cmd = commands.add_parser("triage", help="read the triage stack")
     triage_sub = triage_cmd.add_subparsers(dest="triage_command", required=True)
     triage_export_cmd = triage_sub.add_parser("export", help="print the unseen stack as JSON Lines")
@@ -1753,6 +1809,8 @@ def main(argv: list[str] | None = None) -> None:
             )
         case "summary":
             summary_main(options.space)
+        case "item":
+            _item_main(options.references, options.parts)
         case "triage":
             if options.triage_command == "check":
                 _triage_check_main(options.space, options.file)

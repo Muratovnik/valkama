@@ -27,10 +27,14 @@ const QUESTIONS_ROUTE = '/modules/planning/global?panel=questions'
 
 const ANY_SCHEME_ADDRESS = /^valkama:/i
 
-// `messages.QUESTIONS`, `_HUMAN_ID` and `messages.REVEAL_QUESTION` in server/, compared by
-// the same test. Nothing else: no other host, path, query, fragment, percent escape or
+// The Analytics page at the section of the quota window a toast warns about: the word is the
+// section's own in the page's address, `messages.QUOTA_SECTIONS` in server/.
+const QUOTA_ROUTE = '/modules/analytics/global?by='
+
+// `messages.QUESTIONS`, `messages.QUOTA_SECTIONS`, `_HUMAN_ID` and `messages.REVEAL_QUESTION`
+// in server/, compared by the same test. Nothing else: no other host, path, query, fragment, percent escape or
 // lower-case spelling.
-const SCHEME_ADDRESS = /^valkama:\/\/open\/(?:(questions)|([A-Z][A-Z0-9]{1,7}-[1-9][0-9]{0,8})(\?reveal=question(?:&request_id=[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})?)?)$/
+const SCHEME_ADDRESS = /^valkama:\/\/open\/(?:(questions)|(quota_five_hour|quota_week)|([A-Z][A-Z0-9]{1,7}-[1-9][0-9]{0,8})(\?reveal=question(?:&request_id=[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})?)?)$/
 
 function isAddress(argument) {
   return (
@@ -47,7 +51,8 @@ function routeOf(argument) {
   const named = SCHEME_ADDRESS.exec(argument)
   if (named === null) return null
   if (named[1]) return QUESTIONS_ROUTE
-  return `/open/${named[2]}?in=browser${named[3] ? '&' + named[3].slice(1) : ''}`
+  if (named[2]) return QUOTA_ROUTE + named[2]
+  return `/open/${named[3]}?in=browser${named[4] ? '&' + named[4].slice(1) : ''}`
 }
 
 /** The route one command line asks for, or null. Two answers are no answer. */
