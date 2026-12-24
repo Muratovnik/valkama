@@ -515,7 +515,7 @@ STREAMED_HOLDS: dict[str, tuple[Callable[[Surfaces], tuple[str, object]], ...]] 
 PLACES: tuple[tuple[str, str, str, str], ...] = (
     ("builds", "server.planning.read_model", "_record", "states.public_state("),
     ("builds", "server.planning.read_model", "end_state", "states.public_state("),
-    ("builds", "server.planning.chain", "chain", "states.public_state("),
+    ("builds", "server.planning.chain", "_state", "states.public_state("),
     ("builds", "server.planning.exact_api", "_space_view", "states.public_state("),
     ("builds", "server.planning.held", "_item", "states.public_state("),
     ("builds", "server.planning.live_frame", "_item", "states.public_state("),
