@@ -117,7 +117,7 @@ export const measureUnplaced = (page: Page, names: readonly string[]) =>
       return new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size
     }
     const grid = document.querySelector('article')?.parentElement
-    const head = grid?.previousElementSibling
+    const head = grid?.closest('section')?.querySelector('header')
     const [gridBox, headBox] = [grid?.getBoundingClientRect(), head?.getBoundingClientRect()]
     return {
       lines: Object.fromEntries(wanted.map((name) => [name, linesOf(name)])),

@@ -121,6 +121,8 @@ const ROWS = [
   // A group of Relations is named by its link's kind, which may read as a state («Заблокировано»):
   // it stands on the toggle that opens the group.
   '[aria-expanded]',
+  // The chain's counts, a state's name before each of them.
+  '.contents-counts',
   '.chain-group-title',
   '.chain-done-toggle',
   '.chain-row',

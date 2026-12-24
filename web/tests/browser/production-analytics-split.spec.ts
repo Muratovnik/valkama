@@ -260,12 +260,10 @@ test('the table counts the values of the period as the rail’s tile does', asyn
   )
   expect(await line.evaluate((one) => one.scrollWidth <= one.clientWidth)).toBe(true)
   const tile = page.locator('.analytics-page-rail').getByRole('button', { name: /^Task\b/u })
-  const tileText = (await tile.textContent()) ?? ''
   const lineText = (await line.textContent()) ?? ''
-  const values = /(\d+) values?/u.exec(tileText)?.[1]
   const first = /^(\d+) tasks$/u.exec(lineText.trim())?.[1]
-  expect(values).toBe('30')
-  expect(first).toBe(values)
+  expect(first).toBe('30')
+  await expect(tile.locator('[data-rail-count]')).toHaveText(`${first} values`)
 })
 
 // At 1024×768 the app's navigation leaves the page too narrow for the rail beside the section, so
