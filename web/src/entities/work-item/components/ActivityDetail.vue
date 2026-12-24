@@ -2,7 +2,6 @@
 /** The inspector has one panel for hover and press. A press on an already
  * previewed age pins that very panel, so neither its text nor its position jumps. */
 import { computed, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
 
 import { useEventListener, useTimeoutFn } from '@vueuse/core'
 
@@ -12,7 +11,7 @@ import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
   age: string
-  date: string
+  /** What last happened and when, written out: the panel's first line and the age's name. */
   label: string
   state: string
   stateSince: string
@@ -20,12 +19,6 @@ const props = defineProps<{
   updated: string
 }>()
 
-const { t } = useI18n()
-const activityAt = computed(() =>
-  t('workTiming.activityAt', {
-    date: props.date,
-  }),
-)
 function description(popup: { controls?: string; expanded?: boolean }) {
   return popup.expanded ? popup.controls : undefined
 }
@@ -107,7 +100,7 @@ useEventListener(
         class="activity-time"
         :datetime="timing.last_activity_at"
       >
-        <strong>{{ activityAt }}</strong> <span>{{ age }}</span>
+        <strong>{{ label }}</strong> <span>{{ age }}</span>
       </time>
       <time
         v-if="timing.state_since"

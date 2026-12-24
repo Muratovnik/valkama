@@ -64,6 +64,7 @@ from . import (
     read_model,
     standing,
     states,
+    timing,
     usage,
 )
 
@@ -132,10 +133,10 @@ class _Row:
     commits: set[int] = field(default_factory=set)
     commits_unknown: set[int] = field(default_factory=set)
     remaining: estimates.Remaining = field(default_factory=estimates.Remaining)
-    #: The latest activity in its bounds, as a moment to compare by, as stored and on which item.
-    last: tuple[int, str, str] | None = None
+    #: The latest activity in its bounds (`timing.moment`).
+    last: tuple[int, int, str, str] | None = None
 
-    def moved(self, moment: tuple[int, str, str]) -> None:
+    def moved(self, moment: tuple[int, int, str, str]) -> None:
         if self.last is None or moment > self.last:
             self.last = moment
 
@@ -250,8 +251,7 @@ def rows(
             continue
         if not item["matched"]:
             continue
-        moved = activity[identity][1]
-        latest = (usage.stored_micro(moved), moved, _reference(item))
+        latest = timing.moment(activity[identity][1], _reference(item))
         for summed in over(identity):
             summed.add(sessions.get(identity, set()), commits.get(identity, set()))
             summed.moved(latest)
@@ -327,7 +327,7 @@ def rows(
             "remaining": summed.remaining.answer(),
             "last_activity": None
             if summed.last is None
-            else {"at": summed.last[1], "reference": summed.last[2]},
+            else {"at": summed.last[2], "reference": summed.last[3]},
         }
         if children:
             found["children"] = [answer(child) for child in under.get(identity, [])]

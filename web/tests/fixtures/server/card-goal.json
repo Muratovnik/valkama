@@ -143,7 +143,8 @@
         },
         "timing": {
           "state_since": null,
-          "last_activity_at": "2026-01-02T03:04:05Z"
+          "last_activity_at": "2026-01-02T03:04:05Z",
+          "last_activity_of": "MAIN-6"
         },
         "participants": [
           {

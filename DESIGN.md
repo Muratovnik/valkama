@@ -2141,7 +2141,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   a stop shows only by its focus ring.
   In a work item's inspector the clock and the short age of the last event are visible
   together. Pointer hover, keyboard focus and a tap each give the exact local date and
-  time. On the board, arrow keys move between tiles. Only the current tile in a
+  time. A goal's last event is the newest of everything under it, as its row in Volumes counts
+  it, and the reading names the task it was in: by its own history alone a goal shows a label taken
+  off long ago on the day its tasks closed. On the board, arrow keys move between tiles.
+  Only the current tile in a
   column and the current list row offer a Tab stop for their time control.
   Pressing the age opens a selectable reading without opening the task.
 - **Empty and error states:** one shared state component (`DataEmptyState`)

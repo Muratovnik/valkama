@@ -4107,7 +4107,12 @@ it. Any other parameter is refused with 400.
 
 What a card shows of its own item it reads from the item: the full form of the card's read
 through the exact space scope carries `timing`, as the item's row in the whole read does, and
-`parent_kind` beside `parent`, the kind of the item over it or `null` for a root.
+`parent_kind` beside `parent`, the kind of the item over it or `null` for a root. An open
+item's `timing` says since when it stands in its state (`state_since`, `null` for an accepted
+goal or stage) and when anything last happened on it (`last_activity_at`). For a goal or a
+stage that is the newest over everything under it, at any depth and in any state, as in its
+row of `goal-volumes`, and `last_activity_of` is the reference of the item it happened on,
+`null` for the goal or the stage itself.
 
 ### The space's stream
 

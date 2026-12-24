@@ -12,7 +12,7 @@ of the goal hold it. The registry binds `app` to MAIN and `lib` to ALPHA.
 
 from __future__ import annotations
 
-from server.planning import api, calls, service, usage
+from server.planning import api, calls, service, usage, views
 from tests.test_planning_volumes import CATEGORIES, VolumesCase
 
 #: The four figures of a number that add up from item to item.
@@ -271,6 +271,37 @@ class DepthTests(GoalCase):
         goal, stage, _ = self.goal_volumes(*(self.ref(name) for name in names))
         self.assertEqual(self.ref("MAIN:G"), goal["last_activity"]["reference"])
         self.assertEqual(self.ref("MAIN:c"), stage["last_activity"]["reference"])
+
+    def test_the_card_and_the_board_say_the_same_movement_of_a_goal(self) -> None:
+        # Finished and cancelled work moves its goal as open work does.
+        for at, name, moved in (
+            ("2026-11-20T10:00:00Z", "a", {"G": "a"}),
+            ("2026-11-21T10:00:00Z", "x", {"G": "x", "S1": "x"}),
+            ("2026-11-22T10:00:00Z", "c", {"G": "c", "S1": "c", "S2": "c"}),
+            ("2026-11-23T10:00:00Z", "G", {"G": None}),
+        ):
+            self.moved(at, self.items[name])
+            board = {
+                row["reference"]: row["timing"]
+                for row in views.planning_payload(self.conn, space="MAIN")["work_items"]
+                if row["open"]
+            }
+            for goal, item in moved.items():
+                with self.subTest(moved=name, goal=goal):
+                    reference = self.ref(f"MAIN:{goal}")
+                    said = {
+                        "state_since": None,
+                        "last_activity_at": at,
+                        "last_activity_of": item and self.ref(f"MAIN:{item}"),
+                    }
+                    card = service.get_work_item(self.conn, reference, agents=True)
+                    self.assertEqual([said, said], [board[reference], card["timing"]])
+                    self.assertEqual(
+                        {"at": at, "reference": said["last_activity_of"] or reference},
+                        self.goal_volumes(reference)[0]["last_activity"],
+                    )
+        # A task says its own moment and names nobody.
+        self.assertEqual({"state_since", "last_activity_at"}, set(board[self.ref("MAIN:c")]))
 
     def moved(self, at: str, identity: str) -> None:
         """A comment on the item at a moment, which is its latest activity."""

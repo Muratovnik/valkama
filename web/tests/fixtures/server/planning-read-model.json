@@ -384,7 +384,8 @@
       "other_space": null,
       "timing": {
         "state_since": "2026-01-02T03:04:05Z",
-        "last_activity_at": "2026-01-02T03:04:05Z"
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-8"
       },
       "parent": null
     },
@@ -531,7 +532,8 @@
       "other_space": null,
       "timing": {
         "state_since": "2026-01-02T03:04:05Z",
-        "last_activity_at": "2026-01-02T03:04:05Z"
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-17"
       },
       "parent": null
     },
@@ -577,7 +579,8 @@
       "other_space": null,
       "timing": {
         "state_since": "2026-01-02T03:04:05Z",
-        "last_activity_at": "2026-01-02T03:04:05Z"
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-17"
       },
       "parent": "MAIN-15"
     },
@@ -992,7 +995,8 @@
       "other_space": null,
       "timing": {
         "state_since": null,
-        "last_activity_at": "2026-01-02T03:04:05Z"
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-6"
       },
       "parent": "MAIN-4"
     },
@@ -1035,7 +1039,8 @@
       "other_space": null,
       "timing": {
         "state_since": null,
-        "last_activity_at": "2026-01-02T03:04:05Z"
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-6"
       },
       "parent": null
     },
@@ -1084,7 +1089,8 @@
       "other_space": null,
       "timing": {
         "state_since": null,
-        "last_activity_at": "2026-01-02T03:04:05Z"
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-14"
       },
       "parent": null
     },
@@ -1135,7 +1141,8 @@
       "other_space": null,
       "timing": {
         "state_since": null,
-        "last_activity_at": "2026-01-02T03:04:05Z"
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-13"
       },
       "parent": "MAIN-9"
     },
@@ -1184,7 +1191,8 @@
       "other_space": null,
       "timing": {
         "state_since": null,
-        "last_activity_at": "2026-01-02T03:04:05Z"
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-12"
       },
       "parent": "MAIN-10"
     }

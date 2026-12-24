@@ -163,6 +163,8 @@ const workItemBriefShape = {
   timing: strictObject({
     state_since: boundedText(ISO, 96).nullable(),
     last_activity_at: boundedText(ISO, 96),
+    /** On a goal or a stage, the item under it that moved last; null when it was itself. */
+    last_activity_of: boundedText(WORK_ITEM_REFERENCE, 20).nullable().optional(),
   }).optional(),
   /** Workable now: its space's take-next queue may give it, and `withheld` is empty. */
   workable: z.boolean(),
