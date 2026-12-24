@@ -2579,11 +2579,14 @@ takes:
   made a commit when its output names it as `git commit` prints it,
   `[<branch> <hash>]`, or when its command runs `git commit`, `merge`,
   `cherry-pick`, `revert`, `rebase` or `pull` in the record's work tree, read
-  from the input's `cwd` and the command's `cd` and `git -C`.
+  from the input's `cwd` and the command's `cd` and `git -C`, with the variables
+  the command sets. A shell script the command runs (`.sh`, `.bash`, `.ps1`) is
+  read from its file, up to three scripts deep; a here-document is no command
+  unless a shell is fed it.
 - **The session's own conversation**, an input without `agent_id`, on any call of
   either client: the records a subagent left to it, at once, and the records of
   its session that no hook took for eleven minutes, a background command's or
-  those of a script that commits without a word. A Claude Code record written
+  those of a program that commits without a word. A Claude Code record written
   while a shell call of the conversation ran, with nothing that shows who made it,
   is that call's when the session had no subagent at work then, and waits
   otherwise.

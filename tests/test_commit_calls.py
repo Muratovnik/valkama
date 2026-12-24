@@ -69,6 +69,62 @@ class MadeTests(unittest.TestCase):
             with self.subTest(command=command):
                 self.assertFalse(self.made(command))
 
+    def test_a_folder_named_through_variables_or_a_subshell_is_followed(self) -> None:
+        main, tree = self.main.as_posix(), self.tree.as_posix()
+        for command in (
+            f"$main='{main}'; $wt=\"$main/tmp/tree\"; Set-Location $wt\ngit commit -q -m x",
+            f'M="{main}"; export T="$M/tmp/tree"; git -C "$T" commit -qm x',
+            f'cd "{tree}" && (cd web && npm test); cd ../tree; git merge side',
+        ):
+            with self.subTest(command=command):
+                self.assertTrue(self.made(command))
+        self.assertFalse(self.made(f'(cd "{tree}" && npm test); git commit -qm x'))
+
+    def test_a_text_handed_on_whole_is_no_command(self) -> None:
+        main, tree = self.main.as_posix(), self.tree.as_posix()
+        body = "the reader's (first) \"note\ncd elsewhere"
+        for command in (
+            f"cd \"{tree}\"; python - <<'E'\n{body}\nE\ngit commit -q -F - <<'E'\n{body}\nE\n",
+            f"cd \"{tree}\"\n$text = @'\n{body}\n'@\ngit commit -m $text",
+            f"bash <<'E'\ncd \"{tree}\"\ngit commit -qm x\nE\n",
+        ):
+            with self.subTest(command=command):
+                self.assertTrue(self.made(command))
+        # A call that only writes the words of a commit made none.
+        written = f"cat > notes.md <<'E'\ncd \"{tree}\"\ngit commit -qm x\nE\n"
+        self.assertFalse(self.made(f'cd "{main}"; {written}'))
+
+    def test_a_shell_script_the_call_runs_is_read(self) -> None:
+        tree = self.tree.as_posix()
+        for name, text in (
+            ("commit.sh", 'cd "$(dirname "$0")"\ngit add -u && git commit -q -m "$1"\n'),
+            (
+                "ci.ps1",
+                "param([string]$Subject)\nSet-Location $PSScriptRoot\ngit commit -m $Subject",
+            ),
+            ("place.sh", f'cd "{tree}"\n'),
+            ("outer.sh", "./commit.sh again\n"),
+            ("loop.sh", "./loop.sh\n"),
+            ("check.sh", "git status\n"),
+        ):
+            (self.tree / name).write_text(text, encoding="utf-8")
+        for command in (
+            f'cd "{tree}"; bash commit.sh "feat: x" web',
+            f'cd "{tree}"; T=4 ./outer.sh',
+            f"& '{tree}/ci.ps1' -Subject 'feat: x'",
+            f'pwsh -NoProfile -File "{tree}/ci.ps1"',
+            f'. "{tree}/place.sh"; git commit -qm x',
+        ):
+            with self.subTest(command=command):
+                self.assertTrue(self.made(command))
+        for command in (
+            f'cd "{tree}"; cat commit.sh; git add commit.sh',
+            f'cd "{tree}"; bash check.sh; bash loop.sh; bash gone.sh',
+            f'bash "{tree}/place.sh"; git commit -qm x',
+        ):
+            with self.subTest(command=command):
+                self.assertFalse(self.made(command))
+
     @unittest.skipUnless(os.name == "nt", "Git Bash's drive paths are Windows'")
     def test_a_git_bash_path_names_its_drive(self) -> None:
         drive, rest = self.tree.as_posix().split(":", 1)
