@@ -6,10 +6,11 @@ import datetime as dt
 import json
 import sqlite3
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from itertools import batched
-from typing import Literal
+from functools import partial
+from itertools import batched, chain
+from typing import Any, Literal
 
 from .. import sessions, utc
 from ..planning import item_strip, item_tree, model, read_model
@@ -18,7 +19,7 @@ from ..projects import project_registry
 from ..sqlite_snapshot import read_snapshot
 from ..telemetry.usage_states import COMPACTION, HOOK, MODEL, TOOL
 from ..telemetry.usage_store import READING
-from . import space_scope, usage
+from . import space_scope, usage, workers
 from .timeline_intervals import (
     BUSY,
     Interval,
@@ -394,25 +395,57 @@ def item_histories(
         found.update(scope.items)
     if not found:
         return []
-    if holders_only:
-        return item_strip.read_item_strips(
-            conn, found, start_at=time["start"], end_at=time["end"], holders_only=True
-        )
-    activity = conn.execute(
-        "SELECT s.work_item_id, r.session_id, r.agent_id, s.state, s.started_at, s.ended_at"
-        " FROM usage_run_states s JOIN usage_runs r ON r.id = s.run_id"
+    shown = frozenset() if holders_only or scope.items is None else scope.items
+    strips = item_strip.read_item_strips(
+        conn, found - shown, start_at=time["start"], end_at=time["end"], holders_only=True
+    )
+    if not shown:
+        return strips
+    parameters = {**time, "items": json.dumps(sorted(shown)), "reading": READING}
+    # Two of a run's states that touch are one stretch of work to a strip, and most do.
+    worked = conn.execute(
+        "SELECT s.run_id, s.work_item_id, r.session_id, r.agent_id, s.state, s.started_at,"
+        " s.ended_at FROM usage_run_states s JOIN usage_runs r ON r.id = s.run_id"
         " WHERE s.work_item_id IN (SELECT value FROM json_each(:items))"
+        " AND s.state IN (SELECT value FROM json_each(:busy))"
         " AND r.reading >= :reading AND s.ended_at >= :start AND s.started_at < :end"
-        " UNION SELECT DISTINCT s.work_item_id, r.session_id, r.agent_id, NULL,"
-        " COALESCE(r.first_at, s.started_at), COALESCE(r.last_at, s.ended_at)"
+        " ORDER BY s.run_id, s.ordinal",
+        {**parameters, "busy": json.dumps(sorted(item_strip.BUSY))},
+    )
+    unread = conn.execute(
+        "SELECT DISTINCT s.work_item_id, r.session_id, r.agent_id, NULL AS state,"
+        " COALESCE(r.first_at, s.started_at) AS started_at,"
+        " COALESCE(r.last_at, s.ended_at) AS ended_at"
         " FROM usage_segments s JOIN usage_runs r ON r.id = s.run_id"
         " WHERE s.work_item_id IN (SELECT value FROM json_each(:items)) AND r.reading < :reading"
         " AND COALESCE(r.last_at, s.ended_at) >= :start AND COALESCE(r.first_at, s.started_at) < :end",
-        {**time, "items": json.dumps(sorted(found)), "reading": READING},
+        parameters,
     )
-    return item_strip.read_item_strips(
-        conn, found, start_at=time["start"], end_at=time["end"], activity=map(dict, activity)
+    return strips + item_strip.read_item_strips(
+        conn,
+        shown,
+        start_at=time["start"],
+        end_at=time["end"],
+        activity=chain(_stretches(worked), map(dict, unread)),
     )
+
+
+def _stretches(rows: Iterable[Sequence]) -> Iterator[dict]:
+    """Each run's rows, in their order, with those on one item that touch as one row."""
+
+    fields = ("work_item_id", "session_id", "agent_id", "state", "started_at", "ended_at")
+    place: tuple[int, str] | None = None
+    last: dict = {}
+    for run, *values in rows:
+        item, _session, _agent, _state, started, ended = values
+        if place == (run, item) and last["ended_at"] == started and started <= ended:
+            last["ended_at"] = ended
+            continue
+        if place is not None:
+            yield last
+        place, last = (run, item), dict(zip(fields, values, strict=True))
+    if place is not None:
+        yield last
 
 
 type Actor = tuple[str, str | None]
@@ -526,32 +559,144 @@ def _track_spans(
     )
 
 
+type Run = Mapping[str, Any]
+
+
 @dataclass(frozen=True, slots=True)
 class SavedTrack:
-    run: sqlite3.Row
+    run: Run
     spans: list[StateSpan]
     calls: list[sqlite3.Row]
     visible: frozenset[str | None] | None
     call_holds: dict[int, list[StateSpan]]
 
 
-def saved_tracks(
+#: Runs whose rows are read together: what bounds the rows held at once.
+_BATCH = 64
+#: From this many stored rows on, a read is worth the pool's processes: about a second here.
+POOL_ROWS = 60_000
+#: The least rows a piece is cut to, so passing it around stays a small part of reading it.
+_PIECE_ROWS = 10_000
+
+
+@dataclass(frozen=True, slots=True)
+class Piece:
+    """Runs read together, with all of the request that says what of them is shown."""
+
+    runs: tuple[Run, ...]
+    window: Interval
+    detail: TrackDetail
+    items: frozenset[str] | None
+    #: Of each run: the items the scope shows, and the actors its claims may be held by.
+    visible: Visibility
+    actors: dict[int, tuple[Actor, ...]]
+    holds: dict[ClaimKey, list[Interval]]
+
+
+def _weights(conn: sqlite3.Connection, runs: Sequence[sqlite3.Row]) -> list[int]:
+    """About how many rows each run has stored, from the last ordinals its keys end on."""
+
+    return [
+        states + calls
+        for states, calls in conn.execute(
+            "SELECT COALESCE((SELECT MAX(ordinal) FROM usage_run_states WHERE run_id = r.value), 0),"
+            " COALESCE((SELECT MAX(ordinal) FROM usage_run_calls WHERE run_id = r.value), 0)"
+            " FROM json_each(?) r ORDER BY r.key",
+            (json.dumps([run["id"] for run in runs]),),
+        )
+    ]
+
+
+def _cut(runs: Sequence[sqlite3.Row], weights: Sequence[int], most: int) -> Iterator[list]:
+    """The runs in their order, in groups that hold about `most` rows."""
+
+    group: list[sqlite3.Row] = []
+    held = 0
+    for run, weight in zip(runs, weights, strict=True):
+        if group and held + weight > most:
+            yield group
+            group, held = [], 0
+        group.append(run)
+        held += weight
+    if group:
+        yield group
+
+
+def reduce_tracks[Part](
     conn: sqlite3.Connection,
     current: Sequence[sqlite3.Row],
     window: Interval,
     scope: Scope,
     cardless: frozenset[str],
     holds: dict[ClaimKey, list[Interval]],
+    reduce: Callable[[sqlite3.Connection, Piece], Part],
     *,
     detail: TrackDetail = "timeline",
-) -> Iterator[SavedTrack]:
-    """Bound intermediate rows by reading a batch of runs in the same snapshot."""
+    pool: str | None = None,
+) -> Iterable[Part]:
+    """What `reduce` makes of the runs, piece by piece in their order.
+
+    `pool` is the path of the store `conn` reads, given where its processes would read the
+    same rows (`store_path`); many rows are then read over them (`workers`), and `reduce` is
+    pickled to them.
+    """
+
     parents = _parent_sessions(conn, current)
-    for batch in batched(current, 64, strict=False):
-        visible = {run["id"]: _visible_items(scope, run["session_id"] in cardless) for run in batch}
+    weights = _weights(conn, current)
+    total = sum(weights)
+    held: dict[Actor, dict[ClaimKey, list[Interval]]] = defaultdict(dict)
+    for key, intervals in holds.items():
+        held[key[1]][key] = intervals
+
+    def piece(group: list[sqlite3.Row]) -> Piece:
+        visible = {run["id"]: _visible_items(scope, run["session_id"] in cardless) for run in group}
+        actors = {run["id"]: _claim_actors(run, parents) for run in group}
+        named = {actor for run in actors.values() for actor in run}
+        return Piece(
+            tuple(dict(run) for run in group),
+            window,
+            detail,
+            scope.items,
+            visible,
+            actors,
+            {key: at for actor in named for key, at in held.get(actor, {}).items()},
+        )
+
+    most = max(_PIECE_ROWS, total // (workers.WORKERS.most * 4))
+    if pool is not None and total >= POOL_ROWS:
+        parts = workers.WORKERS.map(
+            pool, reduce, [piece(group) for group in _cut(current, weights, most)]
+        )
+        if parts is not None:
+            return parts
+    return (reduce(conn, piece(group)) for group in _cut(current, weights, most))
+
+
+def store_path(conn: sqlite3.Connection) -> str | None:
+    """The file another process reads the same store from, or None where there is none.
+
+    A transaction open already may hold writes that only this connection sees.
+    """
+
+    if conn.in_transaction:
+        return None
+    # A connection that writes also lists its temporary database, which no read here uses.
+    names = {str(name): str(path) for _, name, path in conn.execute("PRAGMA database_list")}
+    return names["main"] or None
+
+
+def saved_tracks(conn: sqlite3.Connection, piece: Piece) -> Iterator[SavedTrack]:
+    """The runs of one piece with their spans and calls, all read in the caller's snapshot.
+
+    A batch of them at a time, so that the rows held at once stay bounded.
+    """
+
+    window, detail = piece.window, piece.detail
+    for batch in batched(piece.runs, _BATCH, strict=False):
+        visible = {run["id"]: piece.visible[run["id"]] for run in batch}
         wanted: Visibility = visible
-        if scope.items is not None and detail != "timeline":
-            wanted = dict.fromkeys(visible, scope.items)
+        if piece.items is not None and detail != "timeline":
+            wanted = dict.fromkeys(visible, piece.items)
         held = _call_holds(conn, window, wanted) if detail == "calls" else {}
         calls = _calls(conn, window, visible, held, detail)
         tracks = states(conn, window, wanted)
@@ -563,16 +708,16 @@ def saved_tracks(
                 _track_spans(
                     tracks.get(key, []),
                     call_rows,
-                    _claim_actors(run, parents),
-                    holds,
-                    session_scope=scope.items is None,
+                    piece.actors[key],
+                    piece.holds,
+                    session_scope=piece.items is None,
                 )
             )
-            if scope.items is not None and detail == "calls":
+            if piece.items is not None and detail == "calls":
                 call_rows = [
                     row
                     for row in call_rows
-                    if row["work_item_id"] in scope.items or row["ordinal"] in call_holds
+                    if row["work_item_id"] in piece.items or row["ordinal"] in call_holds
                 ]
             yield SavedTrack(run, spans, call_rows, wanted[key], call_holds)
 
@@ -674,11 +819,62 @@ def _ledger_work(
 def read(conn: sqlite3.Connection, request: TimelineQuery) -> dict:
     """The timeline and its exact clock totals, with display detail bounded by the width."""
 
+    pool = store_path(conn)
     with read_snapshot(conn):
-        return _read(conn, request)
+        return _read(conn, request, pool)
 
 
-def _read(conn: sqlite3.Connection, request: TimelineQuery) -> dict:
+@dataclass(frozen=True, slots=True)
+class _Drawing:
+    """What the answer draws of each run; the rest of the runs only count."""
+
+    shown: frozenset[int]
+    state_points: int
+    call_points: int
+    focused: int | None
+    focused_call: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class _Drawn:
+    seconds: dict[str, float]
+    busy: list[Interval]
+    #: The track as the answer holds it, or None for a run past the most it draws.
+    track: dict | None
+
+
+def _draw(drawing: _Drawing, conn: sqlite3.Connection, piece: Piece) -> list[_Drawn]:
+    drawn = []
+    for saved in saved_tracks(conn, piece):
+        run, spans, call_rows = saved.run, saved.spans, saved.calls
+        run_id = run["id"]
+        seconds = state_totals(spans, piece.items)
+        busy = list(joined(span.interval for span in spans if span.state in BUSY))
+        track = None
+        if run_id in drawing.shown:
+            calls = _shown_calls(
+                call_rows,
+                piece.window,
+                drawing.call_points,
+                drawing.focused_call if run_id == drawing.focused else None,
+            )
+            parent = run["parent_run_id"]
+            track = {
+                "id": str(run_id),
+                "session_id": run["session_id"],
+                "agent_id": run["agent_id"] or None,
+                "client": run["client"],
+                "parent_id": str(parent) if parent in drawing.shown else None,
+                "segments": render_spans(spans, piece.window, drawing.state_points),
+                "calls": calls,
+                "calls_outside_resolution": len(call_rows) - len(calls),
+                "seconds_by_state": seconds,
+            }
+        drawn.append(_Drawn(seconds, busy, track))
+    return drawn
+
+
+def _read(conn: sqlite3.Connection, request: TimelineQuery, pool: str | None) -> dict:
     scope, selected, cardless = selection(conn, request)
     agent_seconds, unread_seconds = _ledger_work(conn, request.window, selected, scope, cardless)
     current_runs = [row for row in selected if row["reading"] >= READING]
@@ -693,40 +889,36 @@ def _read(conn: sqlite3.Connection, request: TimelineQuery) -> dict:
         )
 
     shown_runs = sorted(current_runs, key=lambda row: not focused(row))
-    shown_ids = {row["id"] for row in shown_runs[:MAX_TRACKS]}
+    shown_ids = frozenset(row["id"] for row in shown_runs[:MAX_TRACKS])
     shown_count = max(1, len(shown_ids))
-    state_points = min(request.width, STATE_POINTS // shown_count)
-    call_points = min(request.width, CALL_POINTS // shown_count)
+    drawing = _Drawing(
+        shown_ids,
+        state_points=min(request.width, STATE_POINTS // shown_count),
+        call_points=min(request.width, CALL_POINTS // shown_count),
+        focused=next((row["id"] for row in current_runs if focused(row)), None),
+        focused_call=request.focused_call,
+    )
     totals: dict[str, float] = defaultdict(float)
     rolled_up: dict[str, float] = defaultdict(float)
     busy: list[Interval] = []
     tracks = []
-    for saved in saved_tracks(conn, current_runs, request.window, scope, cardless, holds):
-        run, spans, call_rows = saved.run, saved.spans, saved.calls
-        run_id = run["id"]
-        seconds = state_totals(spans, scope.items)
-        add_totals(totals, seconds)
-        busy.extend(span.interval for span in spans if span.state in BUSY)
-        if run_id not in shown_ids:
-            add_totals(rolled_up, seconds)
-            continue
-        calls = _shown_calls(
-            call_rows, request.window, call_points, request.focused_call if focused(run) else None
-        )
-        parent = run["parent_run_id"]
-        tracks.append(
-            {
-                "id": str(run_id),
-                "session_id": run["session_id"],
-                "agent_id": run["agent_id"] or None,
-                "client": run["client"],
-                "parent_id": str(parent) if parent in shown_ids else None,
-                "segments": render_spans(spans, request.window, state_points),
-                "calls": calls,
-                "calls_outside_resolution": len(call_rows) - len(calls),
-                "seconds_by_state": seconds,
-            }
-        )
+    parts = reduce_tracks(
+        conn,
+        current_runs,
+        request.window,
+        scope,
+        cardless,
+        holds,
+        partial(_draw, drawing),
+        pool=pool,
+    )
+    for drawn in chain.from_iterable(parts):
+        add_totals(totals, drawn.seconds)
+        busy.extend(drawn.busy)
+        if drawn.track is None:
+            add_totals(rolled_up, drawn.seconds)
+        else:
+            tracks.append(drawn.track)
     unavailable: dict[str, int] = defaultdict(int)
     for row in selected:
         if row["reading"] < READING:

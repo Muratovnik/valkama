@@ -20,7 +20,18 @@ from collections.abc import Callable, Mapping
 
 from .. import query_params, utc
 from ..quota import accounts
-from . import context, mcp_activity, pauses, quota, skill_profile, timeline, usage, uses, waits
+from . import (
+    context,
+    mcp_activity,
+    pauses,
+    quota,
+    skill_profile,
+    timeline,
+    usage,
+    uses,
+    waits,
+    workers,
+)
 
 ANALYTICS_API_INTERFACE = "valkama-analytics-api"
 USAGE_PATH = "/api/analytics/usage"
@@ -362,9 +373,10 @@ _MODEL_LENGTH = 64
 
 
 def close() -> None:
-    """Stop what the reads keep running past an answer: the pool the pauses read parses with."""
+    """Stop what the reads keep running past an answer: the pools of processes they read with."""
 
     pauses.READER.close()
+    workers.WORKERS.close()
 
 
 def _time(parameters: Mapping[str, list[str]], name: str) -> dt.datetime:
