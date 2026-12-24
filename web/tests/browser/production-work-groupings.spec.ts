@@ -201,12 +201,9 @@ for (const width of [1280, 390]) {
     ])
     await page.screenshot(shot(info, `board-project-${width}.png`))
     await page.reload()
-    expect(await laneNames(page)).toEqual([
-      'Example Project',
-      'Beta Project',
-      'Several projects',
-      'No project',
-    ])
+    await expect
+      .poll(() => laneNames(page))
+      .toEqual(['Example Project', 'Beta Project', 'Several projects', 'No project'])
     await expectNoSilentClipping(page, 'the Work header', '.workspace-head')
     const original = page.url()
     await page.route('**/api/modules/planning/work-item?*', (route) => {
@@ -271,7 +268,7 @@ for (const width of [1280, 390]) {
     expect(routeState(page).elsewhere).toBe('%-other')
     await page.reload()
     await expectFilters(page, 1)
-    expect(await drawn(page)).toContain('MAIN-442')
+    await expect.poll(() => drawn(page)).toContain('MAIN-442')
     expect(await drawn(page)).not.toContain('ALPHA-443')
     await openPanel(page)
     await expect(elsewhere).toHaveAccessibleName('From another space, excluded')
