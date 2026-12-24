@@ -5,7 +5,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { finderRow } from './finderRows.ts'
-import { frames } from './frames.ts'
+import { frames, motionsEnded } from './frames.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { attachedDataScopeId, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
@@ -111,9 +111,7 @@ test('the task finder opens an exact hit on Enter and keeps every state legible'
       'Enter a reference or words from the task, discussion or answers.',
     )
     // The dialog fades in; a text check passes while it is still transparent.
-    await page.evaluate(() =>
-      Promise.all(document.getAnimations().map((animation) => animation.finished)),
-    )
+    await motionsEnded(dialog)
     await shot(`prompt-${width}`)
 
     mode = 'results'

@@ -16,11 +16,11 @@ import { planningWorkItemRef } from '@/shared/api/platformPlanningRefs.ts'
 import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
-import { centre, openBoard, serve } from './boardPage.ts'
+import { centre, MOVE_CONFLICT, openBoard, serve } from './boardPage.ts'
 import { frames } from './frames.ts'
 import { test } from './test.ts'
 
-const REFUSAL = 'MAIN-402 is at revision 2, not 1'
+const REFUSAL = 'work item is at revision 2, not 1'
 const HELD = 'MAIN-402'
 const OTHER = 'MAIN-403'
 
@@ -183,7 +183,7 @@ for (const shape of [
       const where = whereOf(page)
       await ENDINGS['in another column, read by the board'](page, where)
       await expect.poll(() => writes.length).toBe(1)
-      await expect(page.locator('.notice')).toContainText(REFUSAL)
+      await expect(page.locator('.notice')).toContainText(MOVE_CONFLICT)
       await expect(page.locator('.drawer')).toHaveCount(0)
       await clickOnce(page, next)
       await expectCard(page, next)

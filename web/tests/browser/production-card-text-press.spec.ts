@@ -5,6 +5,7 @@ import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
+import { motionsEnded } from './frames.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -94,7 +95,7 @@ async function afterPress(page: Page, press: Press, key: string, holdersTakeFocu
   await body.evaluate((node, top) => node.scrollTo({ top }), press.scrollTo)
   await restingPlace(body)
   // What the bar shows has finished arriving, or a stop would depend on the moment of the key.
-  await drawer.evaluate(() => Promise.all(document.getAnimations().map((run) => run.finished)))
+  await motionsEnded(drawer)
   // Nothing here can hold a press on text, which is the page the card is measured against.
   if (!holdersTakeFocus)
     await drawer.evaluate((node) => {

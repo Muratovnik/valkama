@@ -33,7 +33,7 @@ async function exercise(
       await refusal.promise
       await route.fulfill({
         status: 409,
-        json: { error: { code: 'workflow_guard', message: 'A new condition is open' } },
+        json: { error: { code: 'workflow_guard', message: '[checklist] 1 open checklist step' } },
       })
       return
     }
@@ -64,7 +64,9 @@ async function exercise(
   try {
     await send(1)
     refusal.resolve()
-    await expect(dialog.getByRole('alert')).toHaveText('A new condition is open')
+    await expect(dialog.getByRole('alert')).toHaveText(
+      ru ? 'Есть невыполненные условия.' : 'Some conditions are still open.',
+    )
     await checkDraft()
     await expect(cancel.first()).toBeEnabled()
     await expect(cancel.last()).toBeEnabled()

@@ -19,7 +19,16 @@ import type { Locator, Page } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
 import { LONG_GOAL } from './boardFixtures.ts'
-import { cell, confirmDrop, lane, openBoard, placementNotice, serve, tiles } from './boardPage.ts'
+import {
+  cell,
+  confirmDrop,
+  lane,
+  MOVE_CONFLICT,
+  openBoard,
+  placementNotice,
+  serve,
+  tiles,
+} from './boardPage.ts'
 import { test } from './test.ts'
 
 interface Beat {
@@ -226,7 +235,7 @@ for (const shape of [
 
     test('a drop the server refuses leaves the tile where it was', async ({ page }) => {
       const { refuse, writes } = await board(page, shape.state)
-      refuse.message = 'MAIN-402 is at revision 2, not 1'
+      refuse.message = 'work item is at revision 2, not 1'
       const where = shape.where(page)
       const tile = (reference: string) => where.locator(`li[data-reference="${reference}"]`)
       const backlog = await tiles(cell(where, 'backlog'))
@@ -234,7 +243,7 @@ for (const shape of [
       await pickUp(page, tile('MAIN-402'))
       await letGo(page, tile('MAIN-405'), 'upper')
       await expect.poll(() => writes.length).toBe(1)
-      await expect(page.locator('.notice')).toContainText('MAIN-402 is at revision 2, not 1')
+      await expect(page.locator('.notice')).toContainText(MOVE_CONFLICT)
       await expect.poll(() => tiles(cell(where, 'backlog'))).toEqual(backlog)
     })
   })

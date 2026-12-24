@@ -12,6 +12,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { openBoard, serve } from './boardPage.ts'
 import { installDiscussionBackend } from './discussionBackend.ts'
+import { motionsEnded } from './frames.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -116,9 +117,7 @@ test('every icon in a comment’s markdown toolbar answers across 44px at 390px'
   const tools = page.locator('.drawer .markdown-toolbar')
   await expect(tools.first()).toBeVisible()
   // The drawer slides in from the edge; a press is measured where it comes to rest.
-  await page.evaluate(async () => {
-    await Promise.all(document.getAnimations().map(async (run) => run.finished))
-  })
+  await motionsEnded(tools.first())
   const icons = await shortReaches(tools)
   expect(icons.length).toBeGreaterThanOrEqual(5)
   expect(icons.filter(({ missed }) => missed.length > 0)).toEqual([])

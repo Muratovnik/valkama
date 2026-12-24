@@ -12,6 +12,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { installDiscussionBackend } from './discussionBackend.ts'
+import { motionsEnded } from './frames.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
@@ -35,19 +36,13 @@ async function placement(bar: Locator) {
   })
 }
 
-async function settle(page: Page) {
-  await page.evaluate(async () => {
-    await Promise.all(document.getAnimations().map(async (run) => run.finished))
-  })
-}
-
 async function commentToolbar(page: Page) {
   await installDiscussionBackend(page)
   await page.goto(BOARD)
   await page.locator('.work-item-column[data-state="dev"] .work-item-tile').first().click()
   const bar = page.locator('.drawer .markdown-toolbar').first()
   await expect(bar).toBeVisible()
-  await settle(page)
+  await motionsEnded(page.locator('body'))
   return bar
 }
 
@@ -57,7 +52,7 @@ async function newWorkToolbar(page: Page) {
   await page.locator('.workspace-action').click()
   const bar = page.getByRole('dialog').locator('.markdown-toolbar').first()
   await expect(bar).toBeVisible()
-  await settle(page)
+  await motionsEnded(page.locator('body'))
   return bar
 }
 
@@ -83,7 +78,7 @@ for (const locale of ['en', 'ru'] as const)
       ).toBeLessThanOrEqual(1)
 
       await page.setViewportSize({ width: 320, height: 690 })
-      await settle(page)
+      await motionsEnded(page.locator('body'))
       const narrow = await placement(toolbar)
       // When the sixth tool wraps, it can share the second row with the switch.
       expect(narrow.height).toBeLessThanOrEqual(phone.height + 1)

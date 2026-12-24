@@ -13,8 +13,8 @@ export const frames = (node: Locator) =>
 /**
  * Once every motion of `node`'s page that ends has ended, such as a drawer sliding in: a box read
  * on its way is measured against where it has not yet come to rest. A motion that repeats for
- * ever is not waited on, nor one in content the page skips, such as a tab left behind: it stands
- * still until that content is shown again.
+ * ever is not waited on, nor one a scroll drives, whose `finished` never comes, nor one in content
+ * the page skips, such as a tab left behind: it stands still until that content is shown again.
  */
 export const motionsEnded = (node: Locator) =>
   node.evaluate(async () => {

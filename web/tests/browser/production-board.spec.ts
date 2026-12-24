@@ -20,6 +20,7 @@ import {
   drag,
   expectColumnTotal,
   lane,
+  MOVE_CONFLICT,
   openBoard,
   placementNotice,
   routeState,
@@ -232,7 +233,7 @@ test('a drag moves a tile across columns inside its lane, never within one', asy
 test('a refused drop leaves the tile where it was and says why', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page)
-  const refuse = { message: 'MAIN-402 is at revision 2, not 1' as string | null }
+  const refuse = { message: 'work item is at revision 2, not 1' as string | null }
   const writes = await serve(page, refuse)
   await openBoard(page)
   const goal = lane(page, LONG_GOAL)
@@ -242,7 +243,7 @@ test('a refused drop leaves the tile where it was and says why', async ({ page }
     where: 'bottom',
   })
   await expect.poll(() => writes.length).toBe(1)
-  await expect(page.locator('.notice')).toContainText('MAIN-402 is at revision 2, not 1')
+  await expect(page.locator('.notice')).toContainText(MOVE_CONFLICT)
   await expect.poll(() => tiles(cell(goal, 'dev'))).toEqual(['MAIN-405'])
   await expect
     .poll(() => tiles(cell(goal, 'backlog')))
