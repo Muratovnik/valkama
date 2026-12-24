@@ -4429,8 +4429,11 @@ the word on it:
   question says that Valkama cannot tell which files it runs.
 - The question shows every file whole, from the stored text. A file that is no UTF-8 text, a
   compiled one, and a text longer than a question holds are refused when the watch is set.
-  For a Python, `__pycache__` is passed over, and the run looks for compiled files in an empty
-  folder instead.
+  A `__pycache__` is read as any other folder is. A run writes no compiled files there and
+  looks for them in an empty folder. `⟨...⟩` opens the rest of a line cut to the window's width.
+- An interpreter that may expand an argument against the files on the disk, as a shell or
+  Ruby built with Cygwin or MinGW does, is refused arguments with `*`, `?`, `~`, a quote or a
+  bracket. Python, Node.js and PowerShell are not.
 
 - Setting the watch puts a question to the owner, `script_asked`, that the server writes from
   the text. Characters that do not print or that reorder a line stand by their codes.

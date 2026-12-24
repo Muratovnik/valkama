@@ -96,6 +96,10 @@ _SHELLS = ("cmd", "cmd.exe")
 #: Programs that run the file named first, by their names without a version.
 _POWERSHELLS = frozenset({"pwsh", "powershell"})
 _PYTHONS = frozenset({"python", "pythonw", "pypy"})
+#: Interpreters that take an argument as it was given. The others may have been built with
+#: Cygwin or MinGW, whose start-up expands these characters against the files of the disk.
+_LITERAL = _POWERSHELLS | _PYTHONS | {"node", "nodejs"}
+_EXPANDED = frozenset("*?[]{}\"'~")
 _INTERPRETERS = (
     _POWERSHELLS
     | _PYTHONS
@@ -204,7 +208,6 @@ _LAUNCHERS = frozenset(
 #: What may stand before a path inside an argument.
 _BETWEEN = frozenset(" \t=@:,;\"'()|&<>")
 _COMPILED = (".pyc", ".pyo")
-_CACHE = "__pycache__"
 #: Characters that take room and show nothing, though Unicode counts them as printable.
 _BLANK = frozenset("\u115f\u1160\u2800\u3164\uffa0")
 #: What a line of the question shows before it goes on in the next one.
@@ -332,6 +335,8 @@ def fix(argv: Sequence[str], cwd: str, roots: Iterable[str]) -> Text:
         script = _script(given[at] if at < len(given) else "", folder, root)
         given[at] = script
         named.append(script)
+        if kind not in _LITERAL:
+            _refuse_expanded(given)
     named += [
         found
         for argument in given
@@ -340,7 +345,7 @@ def fix(argv: Sequence[str], cwd: str, roots: Iterable[str]) -> Text:
     ]
     with open(program, "rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
-    files = _files(named, folder, python=kind in _PYTHONS)
+    files = _files(named, folder)
     return Text((program, *given), folder, digest, files)
 
 
@@ -376,6 +381,16 @@ def _script(value: str, folder: str, root: str) -> str:
             " and no code before it, so -m and -c are refused"
         )
     return found
+
+
+def _refuse_expanded(given: Iterable[str]) -> None:
+    for argument in given:
+        if not _EXPANDED.isdisjoint(argument):
+            raise _refused(
+                f"the argument {visible(argument)} holds a character of"
+                f" {' '.join(sorted(_EXPANDED))}, which this interpreter may expand to other"
+                " files: keep the script and its arguments free of them"
+            )
 
 
 def _candidates(argument: str) -> Iterable[str]:
@@ -506,20 +521,18 @@ def _named(value: str, folder: str, root: str) -> str | None:
             f"the argument {visible(value)} names a file outside the project, which no"
             " approval can fix: keep it in the project"
         )
-    if _CACHE in os.path.relpath(found, root).split(os.sep):
-        raise _refused(f"the argument {visible(value)} names Python's compiled files")
     return found
 
 
-def _files(named: Iterable[str], folder: str, *, python: bool) -> tuple[tuple[str, str], ...]:
+def _files(named: Iterable[str], folder: str) -> tuple[tuple[str, str], ...]:
     """The content of every file the program may load: all in the folder it runs in, in the
-    folder of each file named and in each folder named, in the order of their paths. For a
-    Python, `__pycache__` is passed over: the runner points Python away from it."""
+    folder of each file named and in each folder named, in the order of their paths. No file
+    there is passed over, a `__pycache__` included: Python imports from it as from any folder."""
 
     found: dict[str, str] = {}
     size = 0
     folders = {folder, *(one if os.path.isdir(one) else os.path.dirname(one) for one in named)}
-    for path in _walk(folders, python=python):
+    for path in _walk(folders):
         name = os.path.relpath(path, folder).replace(os.sep, "/")
         with open(path, "rb") as source:
             content = source.read(MOST_BYTES - size + 1)
@@ -532,7 +545,10 @@ def _files(named: Iterable[str], folder: str, *, python: bool) -> tuple[tuple[st
                 " a folder of their own, and run it there"
             )
         if name.lower().endswith(_COMPILED):
-            raise _refused(f"{visible(name)} is compiled code, which nobody can read: remove it")
+            raise _refused(
+                f"{visible(name)} is compiled code, which nobody can read: remove it, and start"
+                " Python with -B when you try the script, so it writes none there"
+            )
         try:
             found[name] = content.decode("utf-8")
         except UnicodeDecodeError as error:
@@ -549,7 +565,7 @@ def _unreadable(name: str) -> str:
     )
 
 
-def _walk(folders: set[str], *, python: bool) -> Iterable[str]:
+def _walk(folders: set[str]) -> Iterable[str]:
     left = sorted(folders)
     seen: set[str] = set()
     while left:
@@ -565,8 +581,7 @@ def _walk(folders: set[str], *, python: bool) -> Iterable[str]:
                         " cannot be fixed"
                     )
                 if entry.is_dir(follow_symlinks=False):
-                    if not (python and entry.name == _CACHE):
-                        left.append(entry.path)
+                    left.append(entry.path)
                 elif stat.S_ISREG(entry.stat(follow_symlinks=False).st_mode):
                     yield entry.path
                 else:
@@ -614,17 +629,20 @@ def _foreign(text: str) -> frozenset[int]:
     return frozenset(found)
 
 
+#: Before the rest of a line cut to the window's width. `visible` writes its first sign by its
+#: code, so no text shown can pass a line of its own for the rest of the one above it.
+_ONWARD = "\u27e8...\u27e9 "
+
+
 def _lines(label: str, value: str) -> list[str]:
     """A value under its label, cut into lines none of which runs past the window's edge."""
 
-    return [
-        f"{label:<9}{line}" if at == 0 else line for at, line in enumerate(_cut(value, "  ...    "))
-    ]
+    return [f"{label:<9}{line}" if at == 0 else line for at, line in enumerate(_cut(value))]
 
 
-def _cut(value: str, onward: str) -> list[str]:
+def _cut(value: str) -> list[str]:
     parts = [value[at : at + _LINE] for at in range(0, len(value), _LINE)] or [""]
-    return [parts[0], *(f"{onward}{part}" for part in parts[1:])]
+    return [parts[0], *(f"{_ONWARD}{part}" for part in parts[1:])]
 
 
 def shown(text: Text) -> str:
@@ -653,9 +671,7 @@ def contents(text: Text) -> str:
     for path, content in text.files:
         written = content.replace("\r\n", "\n")
         body = "\n".join(
-            part
-            for line in visible(written, lines=True).split("\n")
-            for part in _cut(line, "  ... ")
+            part for line in visible(written, lines=True).split("\n") for part in _cut(line)
         )
         fence = "```"
         while fence in body:

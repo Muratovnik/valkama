@@ -583,42 +583,41 @@ class BypassTests(Scripts):
         self.assertIn("sys.exit(0)", watch_scripts.contents(text))
         self.assertNotIn("sys.exit(7)", watch_scripts.contents(text))
 
-    def test_a_planted_compiled_module_does_not_run_in_place_of_the_one_read(self) -> None:
-        helper = self.folder / "helper.py"
-        helper.write_text("CODE = 0\n", encoding="utf-8")
-        self.script("helper.CODE", before="import helper")
-        # What the same Python would load instead: its size and time match the file read.
-        written = helper.stat()
-        helper.write_text("CODE = 7\n", encoding="utf-8")
-        os.utime(helper, ns=(written.st_atime_ns, written.st_mtime_ns))
-        subprocess.run(
-            [PYTHON, "-m", "py_compile", str(helper)],
-            check=True,
-            env={**os.environ, "PYTHONPYCACHEPREFIX": "", "PYTHONDONTWRITEBYTECODE": ""},
-        )
-        self.assertTrue(list((self.folder / "__pycache__").iterdir()))
-        helper.write_text("CODE = 0\n", encoding="utf-8")
-        os.utime(helper, ns=(written.st_atime_ns, written.st_mtime_ns))
-        watch = self.set()
+    def test_python_s_folder_of_compiled_files_is_read_as_any_other(self) -> None:
+        cache = self.folder / "__pycache__"
+        cache.mkdir()
+        # Python imports a source from there as from any folder without an `__init__.py`.
+        hidden = cache / "helper.py"
+        hidden.write_text("CODE = 0\n", encoding="utf-8")
+        self.script("helper.CODE", before="from __pycache__ import helper")
+        self.set()
         self.assertIn("CODE = 0", self.question()["prompt"])
+        self.answer()
+        hidden.write_text("CODE = 7\n", encoding="utf-8")
+        self.assertEqual(0, self.runs(), "a text the owner has not read")
+        compiled = cache / "helper.cpython-315.pyc"
+        compiled.write_bytes(b"\x00")
+        self.assertIn("helper.cpython-315.pyc is compiled code", self.refusal())
+
+    def test_a_run_leaves_no_compiled_files_beside_the_script(self) -> None:
+        (self.folder / "helper.py").write_text("CODE = 0\n", encoding="utf-8")
+        self.script("helper.CODE", before="import helper")
+        self.set()
         self.answer()
         self.assertEqual(1, self.runs())
         self.assertEqual(
-            [("watch_fired", f"{watch['watch_id']} the script exited 0")], self.ended()
+            ["check.py", "helper.py"], sorted(one.name for one in self.folder.iterdir())
         )
 
-    def test_compiled_files_are_passed_over_for_python_alone(self) -> None:
-        cache = self.folder / "__pycache__"
-        cache.mkdir()
-        (cache / "a.js").write_text("", encoding="utf-8")
-        (self.folder / "a.js").write_text("", encoding="utf-8")
-        text = watch_scripts.fix([PYTHON, "check.py"], str(self.folder), [str(self.one)])
-        self.assertEqual(["a.js", "check.py"], [path for path, _content in text.files])
-        text = watch_scripts.fix(
-            [str(self.program("node")), "a.js"], str(self.folder), [str(self.one)]
-        )
-        self.assertIn("__pycache__/a.js", [path for path, _content in text.files])
-        self.assertIn("compiled files", self.refusal(argv=[PYTHON, "__pycache__/a.js"]))
+    def test_an_interpreter_that_expands_arguments_gets_none_to_expand(self) -> None:
+        shell = str(self.program("bash"))
+        for name in ("[a].sh", "a.sh"):
+            (self.folder / name).write_text("", encoding="utf-8")
+        for given in (["[a].sh"], ["a.sh", "*.txt"], ["a.sh", "~/list"], ["a.sh", "it's"]):
+            with self.subTest(given=given):
+                self.assertIn("may expand", self.refusal(argv=[shell, *given]))
+        watch_scripts.fix([shell, "a.sh", "-n", "5"], str(self.folder), [str(self.one)])
+        watch_scripts.fix([PYTHON, "check.py", "[a-z]*"], str(self.folder), [str(self.one)])
 
     def test_a_script_runs_once_in_five_minutes_however_many_watches_wait(self) -> None:
         self.script("1")
@@ -662,7 +661,7 @@ class QuestionTests(Scripts):
         )
         prompt = self.question()["prompt"]
         # A path longer than the window goes on in the next line.
-        lines = prompt.replace("\n  ...    ", "").splitlines()
+        lines = prompt.replace("\n⟨...⟩ ", "").splitlines()
         program = watch_scripts.visible(PYTHON)
         for line in (
             f"argv[0]  {program}",
@@ -674,6 +673,16 @@ class QuestionTests(Scripts):
         self.assertIn("every 15 min, for up to 90 s", prompt)
         self.assertIn("until 2026-11-24T09:30:00Z", prompt)
         self.assertIn("sys.exit(0)", prompt, "the file's own text")
+
+    def test_no_line_of_a_file_passes_for_the_rest_of_the_line_above(self) -> None:
+        # The first ends where the window does, so the second could read as its rest.
+        body = "#" + "x" * 87 + "\n  ... ;STOP\n⟨...⟩ ;STOP\n" + "#" + "y" * 90 + "\n"
+        (self.folder / "check.py").write_text(body, encoding="utf-8")
+        text = watch_scripts.fix([PYTHON, "check.py"], str(self.folder), [str(self.one)])
+        lines = watch_scripts.contents(text).splitlines()
+        self.assertIn("  ... ;STOP", lines)
+        self.assertIn("⟨U+27E8⟩...⟩ ;STOP", lines)
+        self.assertEqual(["⟨...⟩ yyy"], [one for one in lines if one.startswith("⟨...")])
 
     def test_hidden_and_reordering_characters_are_shown_by_their_codes(self) -> None:
         for given, shown in (
