@@ -132,6 +132,7 @@ class ReleaseMigrationTests(unittest.TestCase):
                 "named-estimates",
                 "closing-indexes",
                 "quota-sources",
+                "watch-scripts",
             ],
             list(steps),
         )
@@ -593,6 +594,7 @@ class Release32MigrationTests(unittest.TestCase):
                 "named-estimates",
                 "closing-indexes",
                 "quota-sources",
+                "watch-scripts",
             },
             {s["name"] for s in report["steps"] if s["needed"] and s["name"] != "rows-before"},
         )
@@ -730,6 +732,12 @@ class Release32MigrationTests(unittest.TestCase):
                 INSERT INTO quota_samples(id,at,source,organization,account_uuid,kind,percent)
                   VALUES (3,'2030-03-04T10:00:00.000Z','import','acc','acc','week',40),
                          (9,'2030-03-04T11:00:00.000Z','poll','org',NULL,'week',41);
+                INSERT INTO work_item_watches(watch_id,work_item_id,condition,signal,action,wakes,
+                    session_id,since,expires_at,state,ended_at,outcome,outcome_key,outcome_values)
+                  VALUES ('wa','i1','signal','go','wake','all','s','t','t','waiting',
+                          NULL,NULL,NULL,NULL),
+                         ('wb','i1','signal','no','wake','setter','s','t','t','expired',
+                          't','the time ran out','ran_out','{}');
             """)
         return path
 
@@ -739,6 +747,16 @@ class Release32MigrationTests(unittest.TestCase):
         with self.assertRaises(store.Release32MigrationRequiredError):
             store.connect(path)
         tables = ("work_item_events", "participation_settings", "quota_samples")
+        watched = "SELECT * FROM work_item_watches ORDER BY watch_id"
+
+        def watches() -> list[dict[str, object]]:
+            with store.read_only(path) as conn:
+                found = conn.execute(watched)
+                names = [column[0] for column in found.description]
+                return [dict(zip(names, row, strict=True)) for row in found]
+
+        waiting = watches()
+        self.assertEqual(["wa", "wb"], [watch["watch_id"] for watch in waiting])
 
         def rows(found: str) -> list[list[tuple]]:
             with store.read_only(found) as conn:
@@ -752,10 +770,12 @@ class Release32MigrationTests(unittest.TestCase):
         report = store.migrate_release_3_2(path)
         self.assertEqual({"from": 35, "to": store.STORE_SCHEMA_VERSION}, report["schema"])
         self.assertEqual(
-            ["rows-before", "named-estimates", "closing-indexes", "quota-sources"],
+            ["rows-before", "named-estimates", "closing-indexes", "quota-sources", "watch-scripts"],
             [step["name"] for step in report["steps"] if step["needed"]],
         )
         self.assertEqual(before, rows(path))
+        # The watches' table is built again: every column as it was, and no script on any.
+        self.assertEqual([{**watch, "script_hash": None} for watch in waiting], watches())
         restored = path + "-restored"
         shutil.copyfile(report["recovery_point"], restored)
         self.assertEqual("3.2 at schema 35", store.store_generation(restored))
@@ -768,6 +788,7 @@ class Release32MigrationTests(unittest.TestCase):
             " VALUES('estimate_required','on','x')",
             "INSERT INTO quota_samples(at,source,organization,kind,percent)"
             " VALUES('x','rollout','acc','week',42)",
+            "INSERT INTO watch_runner(id,process_id,started_at,passed_at) VALUES(1,7,'x','x')",
         )
         with contextlib.closing(store.connect(path)) as conn:
             for write in writes:
@@ -996,6 +1017,7 @@ class Release32MigrationTests(unittest.TestCase):
                 "named-estimates",
                 "closing-indexes",
                 "quota-sources",
+                "watch-scripts",
             ],
             [step["name"] for step in report["steps"]],
         )

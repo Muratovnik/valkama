@@ -157,8 +157,8 @@ DEFERRALS_UNTIL_ITEM_INDEX = (
 
 #: The kinds of condition a watch waits for (`planning.watches`): another item reaching a
 #: state or a category, a question answered, silence on an item or a question, a moment,
-#: and a signal named by a process outside.
-WATCH_CONDITIONS = ("state", "answer", "silence", "moment", "signal")
+#: a signal named by a process outside, and a script the watch runner runs.
+WATCH_CONDITIONS = ("state", "answer", "silence", "moment", "signal", "script")
 #: What a watch does when its condition comes: wake whom it names, return its item to
 #: triage, or ask the owner.
 WATCH_ACTIONS = ("wake", "triage", "ask")
@@ -187,6 +187,8 @@ _WATCH_SOURCE_SQL = ",".join(f"'{value}'" for value in WATCH_MOMENT_SOURCES)
 #: Schema 33 appends the key and values the outcome was composed from (`planning.composed`),
 #: both written with it and null on a watch that waits or ended before them. ALTER TABLE
 #: puts a column after the last one and before the table's own CHECK, where they stand.
+#: Schema 36 adds the script a watch waits on, `script_hash` (`WATCH_SCRIPTS`), and builds
+#: the table again for it, as its CHECK of the conditions must widen (`add_watch_scripts`).
 WATCH_OUTCOME_COLUMNS = (
     "outcome_key TEXT",
     "outcome_values TEXT CHECK((outcome_key IS NULL) = (outcome_values IS NULL))",
@@ -202,6 +204,7 @@ _WATCHES_TEMPLATE = f"""CREATE TABLE IF NOT EXISTS work_item_watches(
     at TEXT,
     at_source TEXT CHECK(at_source IS NULL OR at_source IN ({_WATCH_SOURCE_SQL})),
     signal TEXT,
+    script_hash TEXT REFERENCES watch_scripts(script_hash),
     action TEXT NOT NULL CHECK(action IN ({_WATCH_ACTION_SQL})),
     wakes TEXT NOT NULL CHECK(wakes IN ({_WATCH_WAKE_SQL})),
     session_id TEXT NOT NULL,
@@ -216,7 +219,7 @@ _WATCHES_TEMPLATE = f"""CREATE TABLE IF NOT EXISTS work_item_watches(
     outcome TEXT,
     note TEXT,{{outcome}}
     CHECK((state = 'waiting') = (ended_at IS NULL)),
-    CHECK(CASE condition WHEN 'state' THEN target_item_id IS NOT NULL AND target_state IS NOT NULL WHEN 'answer' THEN request_id IS NOT NULL WHEN 'silence' THEN quiet_days IS NOT NULL AND (target_item_id IS NOT NULL OR request_id IS NOT NULL) WHEN 'moment' THEN at IS NOT NULL ELSE signal IS NOT NULL END)
+    CHECK(CASE condition WHEN 'state' THEN target_item_id IS NOT NULL AND target_state IS NOT NULL WHEN 'answer' THEN request_id IS NOT NULL WHEN 'silence' THEN quiet_days IS NOT NULL AND (target_item_id IS NOT NULL OR request_id IS NOT NULL) WHEN 'moment' THEN at IS NOT NULL WHEN 'script' THEN script_hash IS NOT NULL ELSE signal IS NOT NULL END)
 )"""
 WATCHES = _WATCHES_TEMPLATE.format(
     outcome="".join(f"\n    {column}," for column in WATCH_OUTCOME_COLUMNS)
@@ -237,6 +240,43 @@ WATCH_INDEXES = (
     "CREATE INDEX IF NOT EXISTS work_item_watches_expires"
     " ON work_item_watches(expires_at) WHERE state = 'waiting'",
 )
+#: Where the owner's word on a script stands: asked, given, or taken back.
+WATCH_SCRIPT_STATES = ("asked", "approved", "refused", "revoked")
+_WATCH_SCRIPT_STATE_SQL = ",".join(f"'{value}'" for value in WATCH_SCRIPT_STATES)
+#: The scripts watches wait on (`planning.watch_scripts`), one row per exact text by its
+#: hash, with the owner's word on it: the question that asks and the call that decided. A
+#: run needs `decided_call` to be a person's. `watch_script_runs` holds, per watch, how
+#: often its script runs and how it last went; `watch_runner`, one row, when the process
+#: that runs them last passed (`server.watch_runner`).
+WATCH_SCRIPTS = (
+    f"""CREATE TABLE IF NOT EXISTS watch_scripts(
+    script_hash TEXT PRIMARY KEY CHECK(length(script_hash) = 64),
+    text_json TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ({_WATCH_SCRIPT_STATE_SQL})),
+    request_id TEXT,
+    decided_call INTEGER REFERENCES execution_events(id),
+    decided_at TEXT,
+    created_at TEXT NOT NULL
+)""",
+    "CREATE INDEX IF NOT EXISTS watch_scripts_request ON watch_scripts(request_id)",
+    """CREATE TABLE IF NOT EXISTS watch_script_runs(
+    watch_id TEXT PRIMARY KEY REFERENCES work_item_watches(watch_id) ON DELETE CASCADE,
+    every_minutes INTEGER NOT NULL,
+    timeout_seconds INTEGER NOT NULL,
+    next_at TEXT NOT NULL,
+    ran_at TEXT,
+    result TEXT,
+    output TEXT,
+    errors INTEGER NOT NULL DEFAULT 0
+)""",
+    """CREATE TABLE IF NOT EXISTS watch_runner(
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    process_id INTEGER NOT NULL,
+    started_at TEXT NOT NULL,
+    passed_at TEXT NOT NULL
+)""",
+)
+WATCH_SCRIPT_TABLES = ("watch_scripts", "watch_script_runs", "watch_runner")
 
 #: What the read of every closed item takes from the history (`read_model._CLOSINGS`), so that
 #: it opens no row of it: when an item came to stand where it is (`standing.ENTERED_AT`) and
@@ -677,7 +717,7 @@ TRIAGE_MARKS = (
     f"WHEN NEW.work_item_id IS NOT OLD.work_item_id AND {_NEW_OWNER_QUESTION}\n{_UNMARK}",
 )
 _TRIAGE_MARKS = "".join(f"{statement};\n" for statement in TRIAGE_MARKS)
-_WATCHES = "".join(f"{statement};\n" for statement in (WATCHES, *WATCH_INDEXES))
+_WATCHES = "".join(f"{statement};\n" for statement in (WATCHES, *WATCH_INDEXES, *WATCH_SCRIPTS))
 
 
 def has_table(conn: sqlite3.Connection, name: str) -> bool:
@@ -751,6 +791,41 @@ def add_watch_outcomes(conn: sqlite3.Connection) -> dict[str, object]:
             conn.execute(f"ALTER TABLE work_item_watches ADD COLUMN {column}")
             added.append(f"work_item_watches.{name}")
     return {"columns": added}
+
+
+def watch_scripts_missing(conn: sqlite3.Connection) -> bool:
+    """Whether a store lacks schema 36's scripts of watches: a table of theirs, or the
+    condition and the column by which a watch waits on one."""
+
+    if not all(has_table(conn, table) for table in WATCH_SCRIPT_TABLES):
+        return True
+    found = conn.execute("SELECT sql FROM sqlite_master WHERE name='work_item_watches'").fetchone()
+    return found is None or "'script'" not in found[0] or "script_hash" not in found[0]
+
+
+def add_watch_scripts(conn: sqlite3.Connection) -> dict[str, object]:
+    """The scripts' step, inside the caller's transaction and under its recovery point: their
+    tables, empty, and the watches' table built again to take the condition, each row as
+    it was. Foreign keys are off, as `rebuild_table` asks."""
+
+    created = [table for table in WATCH_SCRIPT_TABLES if not has_table(conn, table)]
+    for statement in WATCH_SCRIPTS:
+        conn.execute(statement)
+    held = [str(row[1]) for row in conn.execute("PRAGMA table_info(work_item_watches)")]
+    if "script_hash" not in held:
+        definition = WATCHES.replace(
+            "CREATE TABLE IF NOT EXISTS work_item_watches",
+            f"CREATE TABLE work_item_watches{REPLACEMENT}",
+        )
+        at = held.index("signal") + 1
+        columns = ", ".join([*held[:at], "NULL", *held[at:]])
+        rebuild_table(
+            conn,
+            "work_item_watches",
+            definition,
+            f"SELECT {columns} FROM work_item_watches",  # noqa: S608 - the table's own columns
+        )
+    return {"tables": created}
 
 
 def closing_indexes_missing(conn: sqlite3.Connection) -> bool:
@@ -1384,6 +1459,7 @@ SCHEMA_TABLES = (
     "work_item_baselines",
     "triage_marks",
     "work_item_watches",
+    *WATCH_SCRIPT_TABLES,
 )
 
 

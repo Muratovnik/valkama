@@ -57,6 +57,7 @@ from . import (
     states,
     store,
     waiting,
+    watch_scripts,
     words,
 )
 
@@ -1276,12 +1277,14 @@ def _purpose(row: sqlite3.Row) -> str | None:
     return purpose
 
 
-def _carries(row: sqlite3.Row) -> str | None:
+def _carries(conn: sqlite3.Connection, row: sqlite3.Row) -> str | None:
     """What a question's answer carries out: its purpose, `action` for one a waiting write
     carries with none, `actions` for one whose options carry writes (`option_actions`),
-    `start_on_word` for a hold, whose answer lets the work start, and None for a
-    question whose answer is only recorded."""
+    `start_on_word` for a hold, whose answer lets the work start, `script` for one about a
+    script of a watch, and None for a question whose answer is only recorded."""
 
+    if watch_scripts.asked_by(conn, str(row["request_id"])) is not None:
+        return "script"
     purpose = _purpose(row)
     if purpose is None and pending.of_request(row) is not None:
         return "action"
@@ -1405,7 +1408,7 @@ def _check_purpose(conn: sqlite3.Connection, row: sqlite3.Row, status: str) -> N
     or leave the owner without the question that was to reach them.
     """
 
-    purpose = _carries(row)
+    purpose = _carries(conn, row)
     if purpose is None:
         return
     if status == "declined":
@@ -1449,6 +1452,9 @@ def carry_out(
     `left_for_next_session`; None for a question with no purpose.
     """
 
+    script = watch_scripts.asked_by(conn, str(row["request_id"]))
+    if script is not None:
+        return _answer_script(conn, row, script, answers)
     action = pending.of_request(row)
     if action is not None:
         return _carry_action(conn, row, pending.get(conn, action), answers, note, author)
@@ -1558,6 +1564,23 @@ def _review_gone(conn: sqlite3.Connection, row: sqlite3.Row, item: sqlite3.Row) 
             " review question asked on it, so the answer moved nothing"
         )
     return None
+
+
+def _answer_script(
+    conn: sqlite3.Connection, row: sqlite3.Row, script_hash: str, answers: dict | None
+) -> str | Inapplicable:
+    """The owner's answer about a script of a watch (`service.script_answered`). Only the
+    option itself approves: an own variant, a note or anything else is refused."""
+
+    choices = (watch_scripts.APPROVE, watch_scripts.REFUSE)
+    given = None if answers is None else answers.get(watch_scripts.ANSWER_FIELD)
+    if given not in choices:
+        raise pending.own_variant(choices)
+    approve = given == watch_scripts.APPROVE
+    why = service.script_answered(conn, script_hash, str(row["work_item_id"]), approve=approve)
+    if why is not None:
+        return Inapplicable(why, pending.DROPPED)
+    return pending.CARRIED_OUT if approve else pending.DECLINED
 
 
 @dataclass(frozen=True)
@@ -2161,7 +2184,7 @@ def change(
         if row["revision"] != expected_revision:
             raise model.RevisionConflictError(expected_revision, row["revision"])
         _check_closer(conn, row, "answered")
-        purpose = _carries(row)
+        purpose = _carries(conn, row)
         if purpose is not None:
             raise model.PlanningError(
                 f"[purpose] this question carried out its answer ({purpose}) when it was"

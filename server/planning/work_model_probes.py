@@ -158,6 +158,13 @@ _ROWS: dict[str, dict[str, object]] = {
         "seconds": 0.0,
         "quality": "observed",
     },
+    "watch_runner": {"id": 1, "process_id": 1, "started_at": "probe", "passed_at": "probe"},
+    "watch_scripts": {
+        "script_hash": "0" * 64,
+        "text_json": "{}",
+        "state": "asked",
+        "created_at": "probe",
+    },
     "work_item_baselines": {
         "work_item_id": _NEW,
         "tasks": 0,
@@ -392,6 +399,10 @@ _WRITTEN: dict[tuple[str, str], tuple[_Values, _Values]] = {
         ({"delivered_call": 1}, {"delivered_at": "probe"}),
         ({"delivered_call": 1, "delivered_at": "probe"},),
     ),
+    ("watch_scripts", "length(script_hash) = 64"): (
+        ({"script_hash": "0" * 63},),
+        ({"script_hash": "1" * 64},),
+    ),
     ("work_item_watches", "(state = 'waiting') = (ended_at IS NULL)"): (
         ({"ended_at": "probe"}, {"state": "fired"}),
         ({"state": "fired", "ended_at": "probe"},),
@@ -405,7 +416,7 @@ _WRITTEN: dict[tuple[str, str], tuple[_Values, _Values]] = {
         "CASE condition WHEN 'state' THEN target_item_id IS NOT NULL AND target_state IS NOT NULL"
         " WHEN 'answer' THEN request_id IS NOT NULL WHEN 'silence' THEN quiet_days IS NOT NULL"
         " AND (target_item_id IS NOT NULL OR request_id IS NOT NULL) WHEN 'moment' THEN at IS NOT"
-        " NULL ELSE signal IS NOT NULL END",
+        " NULL WHEN 'script' THEN script_hash IS NOT NULL ELSE signal IS NOT NULL END",
     ): (
         (
             {"at": None},
@@ -415,6 +426,7 @@ _WRITTEN: dict[tuple[str, str], tuple[_Values, _Values]] = {
             {"condition": "silence", "quiet_days": 3},
             {"condition": "silence", "target_item_id": "probe"},
             {"condition": "signal"},
+            {"condition": "script"},
         ),
         (
             {"condition": "silence", "quiet_days": 3, "request_id": "probe"},
@@ -442,6 +454,7 @@ _TAKEN_WITH: dict[tuple[str, str, object], dict[str, object]] = {
     ("work_item_watches", "condition", "answer"): {"request_id": "probe"},
     ("work_item_watches", "condition", "silence"): {"quiet_days": 3, "target_item_id": "probe"},
     ("work_item_watches", "condition", "signal"): {"signal": "probe"},
+    ("work_item_watches", "condition", "script"): {"script_hash": "probe"},
     **{
         ("work_item_watches", "state", state): {"ended_at": "probe"}
         for state in ("fired", "expired", "cancelled")

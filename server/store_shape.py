@@ -48,6 +48,9 @@ HISTORY = frozenset(
         "usage_skill_listing_shares",
         "usage_skill_windows",
         "usage_yields",
+        "watch_runner",
+        "watch_script_runs",
+        "watch_scripts",
         "work_item_baselines",
         "work_item_check_receipts",
         "work_item_comments",
@@ -140,6 +143,8 @@ def problem(
         ]:
             return "incompatible analytics_tunnel_reads"
         conn.execute("SELECT outcome_key, outcome_values FROM work_item_watches LIMIT 0")
+        if "watch_scripts" not in lacks:
+            conn.execute("SELECT script_hash FROM work_item_watches LIMIT 0")
         if "work_item_requests" in tables:
             conn.execute("SELECT option_results FROM work_item_requests LIMIT 0")
         conn.execute(

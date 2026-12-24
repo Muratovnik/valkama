@@ -83,7 +83,7 @@ from .mcp_surface import LEGACY_PROTOCOLS, MODERN_PROTOCOL, catalogue, mcp_main
 from .ops import adapter_check, configuration, doctor, export, git_hook, setup, skills
 from .planning import api as planning_api
 from .planning import calls as planning_calls
-from .planning import item_projects_map, triage_check, triage_export
+from .planning import item_projects_map, triage_check, triage_export, watch_scripts
 from .planning import model as planning_model
 from .planning import read_model as planning_read_model
 from .planning import service as planning_service
@@ -126,6 +126,30 @@ def signal_main(reference: str, name: str, note: str | None) -> None:
         conn.commit()
     fired = answer["fired"]
     print(f"signal {name}: {len(fired)} watch{'' if len(fired) == 1 else 'es'} fired")
+
+
+def _watch_runner_main(options: argparse.Namespace) -> None:
+    """Run the scripts of watches, list those the owner approved, or take an approval back."""
+
+    if options.runner_action is None:
+        # Loaded by this command alone: nothing that serves an agent holds a way to run one.
+        from . import watch_runner
+
+        sys.exit(watch_runner.serve(at_login=options.at_login))
+    if options.runner_action == "scripts":
+        with contextlib.closing(connect()) as conn:
+            print(json.dumps(watch_scripts.listed(conn), ensure_ascii=False, indent=1))
+        return
+    with contextlib.closing(connect()) as conn:
+        try:
+            with planning_calls.bind(SIGNAL_IDENTITY, "revoke-script"):
+                ended = planning_service.revoke_script(conn, options.hash)
+        except planning_model.PlanningError as error:
+            conn.rollback()
+            print(f"valkama watch-runner revoke: {error}", file=sys.stderr)
+            raise SystemExit(1) from error
+        conn.commit()
+    print(f"the approval is taken back; {len(ended)} watch{'' if len(ended) == 1 else 'es'} ended")
 
 
 def summary_main(space: str | None) -> None:
@@ -509,6 +533,17 @@ def _launcher_parser(commands: argparse._SubParsersAction) -> None:
         action="store_true",
         help="when the port is free, hold it and serve in this process instead of starting another",
     )
+    runner = actions.add_parser(
+        "watch-runner",
+        help="start the runner of the scripts watches wait on at Windows login; off unless"
+        " you turn it on",
+    )
+    runner_actions = runner.add_subparsers(dest="runner_action", required=True)
+    for name in ("enable", "disable", "status"):
+        action = runner_actions.add_parser(name)
+        action.add_argument("--directory", default=None)
+        if name != "status":
+            action.add_argument("--force", action="store_true")
     autostart = actions.add_parser(
         "autostart",
         help="start the on-demand listener at Windows login; off unless you turn it on",
@@ -528,6 +563,14 @@ def _launcher_parser(commands: argparse._SubParsersAction) -> None:
             )
         if name != "status":
             action.add_argument("--force", action="store_true")
+
+
+def _watch_runner_autostart(options: argparse.Namespace) -> dict[str, object]:
+    if options.runner_action == "status":
+        return launcher.watch_runner_status(options.directory)
+    return launcher.set_watch_runner(
+        options.runner_action == "enable", options.directory, force=options.force
+    )
 
 
 def _autostart_main(options: argparse.Namespace) -> dict[str, object]:
@@ -575,6 +618,8 @@ def _launcher_main(parser: argparse.ArgumentParser, options: argparse.Namespace)
     try:
         if options.launcher_action == "autostart":
             result = _autostart_main(options)
+        elif options.launcher_action == "watch-runner":
+            result = _watch_runner_autostart(options)
         elif options.launcher_action == "install":
             result = launcher.install(
                 options.directory,
@@ -1473,6 +1518,19 @@ def _maintenance_parser(commands: argparse._SubParsersAction) -> None:
     signal_cmd.add_argument("item", help="the item's reference, such as MAIN-12")
     signal_cmd.add_argument("name", help="the signal: 1 to 40 of a-z, 0-9 and -")
     signal_cmd.add_argument("--note", default=None, help="at most 500 characters for the setter")
+    runner_cmd = commands.add_parser(
+        launcher.WATCH_RUNNER_COMMAND,
+        help="run the scripts watches wait on, each only as the owner approved it",
+    )
+    runner_cmd.add_argument(
+        launcher.AT_LOGIN_FLAG,
+        action="store_true",
+        help="end once `launcher watch-runner disable` took the login entry away",
+    )
+    runner_sub = runner_cmd.add_subparsers(dest="runner_action")
+    runner_sub.add_parser("scripts", help="the scripts the owner's approval stands on")
+    revoke_cmd = runner_sub.add_parser("revoke", help="take back the approval of a script")
+    revoke_cmd.add_argument("hash", help="its hash, as `scripts` prints it")
     transcripts_cmd = commands.add_parser("transcripts", help="act on the transcript archive")
     transcripts_sub = transcripts_cmd.add_subparsers(dest="transcripts_command", required=True)
     purge_cmd = transcripts_sub.add_parser(
@@ -1838,6 +1896,8 @@ def main(argv: list[str] | None = None) -> None:
                 _triage_export_main(options.space)
         case "signal":
             signal_main(options.item, options.name, options.note)
+        case launcher.WATCH_RUNNER_COMMAND:
+            _watch_runner_main(options)
         case "released":
             _released_main(options)
         case "scopes":

@@ -399,8 +399,9 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # 35 keeps historical thread decisions in the event stream alone.
 # 36 keeps the estimates agents name as they take work (`planning.named_estimates`), with their
 # event and the setting that requires them, gives the read of closed items two indexes of the
-# history (`planning.store.CLOSING_INDEXES`) and lets a quota sample say it was read from a
-# Codex rollout. No earlier row changes: a sample kept as `import` stays so.
+# history (`planning.store.CLOSING_INDEXES`), lets a quota sample say it was read from a
+# Codex rollout, and lets a watch wait on a script the owner approved
+# (`planning.store.WATCH_SCRIPTS`), with the runner's last pass. No earlier row changes: a sample kept as `import` stays so.
 STORE_SCHEMA_VERSION = 36
 
 
@@ -482,7 +483,7 @@ RELEASE_3_2_SCHEMA_VERSION = 34
 #: The schema that keeps thread decisions in the history alone, as builds after 3.2.0 left it.
 THREADS_RETIRED_SCHEMA_VERSION = 35
 #: What the stores at 34 and 35 did not have yet.
-_BEFORE_ESTIMATES = frozenset({named_estimates.TABLE})
+_BEFORE_ESTIMATES = frozenset({named_estimates.TABLE, *planning_store.WATCH_SCRIPT_TABLES})
 
 
 class ReleaseMigrationRequiredError(RuntimeError):
@@ -1702,6 +1703,32 @@ def _add_closing_indexes(conn: sqlite3.Connection, context: store_steps.Context)
         conn.execute(statement)
 
 
+def _watch_scripts_missing(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
+    del context
+    return planning_store.watch_scripts_missing(conn)
+
+
+def _add_watch_scripts(conn: sqlite3.Connection, context: store_steps.Context) -> Mapping[str, Any]:
+    del context
+    return planning_store.add_watch_scripts(conn)
+
+
+def _watch_scripts_present(conn: sqlite3.Connection, context: store_steps.Context) -> None:
+    del context
+    if planning_store.watch_scripts_missing(conn):
+        raise store_steps.UnmetError("the store lacks the scripts of watches")
+
+
+#: Schema 36's scripts watches wait on, with the owner's word on each: their tables, empty,
+#: and the watches' table built again to take the condition.
+WATCH_SCRIPTS = store_steps.Step(
+    "watch-scripts",
+    "the scripts watches wait on and the owner's word on each",
+    _add_watch_scripts,
+    _watch_scripts_missing,
+    _watch_scripts_present,
+)
+
 #: Schema 36's indexes for the read of every closed item.
 CLOSING_INDEXES = store_steps.Step(
     "closing-indexes",
@@ -1748,6 +1775,7 @@ LINE_3_2_STEPS = (
     named_estimates.STEP,
     CLOSING_INDEXES,
     QUOTA_SOURCES,
+    WATCH_SCRIPTS,
 )
 
 

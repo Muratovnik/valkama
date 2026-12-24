@@ -8,8 +8,9 @@ watch does (`service.fire_watch`) and calls this module for the row and its even
 - **Conditions** (`CONDITIONS`): another item, or the item itself, reaching a state or a
   category (`state`); a question answered (`answer`); no event on an item, or a question
   unanswered, for a number of days (`silence`); a moment (`moment`), which may be the
-  reset of a quota window read from the newest quota sample when the watch is written; and
-  a signal a process outside sends by name (`signal`).
+  reset of a quota window read from the newest quota sample when the watch is written;
+  a signal a process outside sends by name (`signal`); and a script the owner approved,
+  which a process of its own runs until it exits 0 (`script`, `watch_scripts`).
 - **When it is read.** A state and an answer are read in the write that makes them: the
   end of its outermost frame (`frame`, which `service.marking` opens) reads the
   `transitioned` and `request_answered` events the write left and fires what they
@@ -39,12 +40,12 @@ import contextvars
 import json
 import re
 import sqlite3
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
 from .. import utc
-from . import calls, composed, deferral, leases, model, states
+from . import calls, composed, deferral, leases, model, states, watch_scripts
 from .store import WATCH_ACTIONS, WATCH_CONDITIONS, WATCH_EVENTS, WATCH_WAKES
 
 #: The tag a refusal of a watch carries.
@@ -88,6 +89,7 @@ UNTRUSTED = "note (untrusted text)"
 WATCH_FIELDS = frozenset(
     {"on", "item", "state", "question", "quiet_days", "at", "quota", "signal"}
     | {"action", "wakes", "expires_days"}
+    | watch_scripts.FIELDS
 )
 CANCEL_FIELDS = frozenset({"watch_id"})
 SIGNAL_FIELDS = frozenset({"name", "note"})
@@ -98,6 +100,7 @@ _TAKES = {
     "silence": frozenset({"item", "question", "quiet_days"}),
     "moment": frozenset({"at", "quota"}),
     "signal": frozenset({"signal"}),
+    "script": watch_scripts.FIELDS,
 }
 _SHARED = frozenset({"on", "action", "wakes", "expires_days"})
 #: The categories a state condition may name instead of a state's key; `started` is
@@ -107,7 +110,7 @@ _ALIASES = {"started": "active"}
 
 _COLUMNS = (
     "watch_id, work_item_id, condition, target_item_id, target_state, request_id, quiet_days,"
-    " at, at_source, signal, action, wakes, session_id, agent_id, set_call, since, expires_at,"
+    " at, at_source, signal, script_hash, action, wakes, session_id, agent_id, set_call, since, expires_at,"
     " state, ended_at, ended_call, ended_event, outcome, note, outcome_key, outcome_values"
 )
 
@@ -146,6 +149,7 @@ class Spec:
     at: str | None = None
     at_source: str | None = None
     signal: str | None = None
+    script: watch_scripts.Script | None = None
 
 
 @dataclass
@@ -204,11 +208,13 @@ def check(
     *,
     resolve_item: Callable[[object], sqlite3.Row],
     resolve_request: Callable[[object], sqlite3.Row],
+    fix_script: Callable[[Sequence[str], str], watch_scripts.Text],
 ) -> Spec:
     """The watch `entry` names on `item`, checked as it would be written now.
 
     `resolve_item` and `resolve_request` find the item and the question a caller names,
-    as the service reads them, and refuse what is not there.
+    as the service reads them, and refuse what is not there; `fix_script` reads the text of
+    a script from the disk, in the projects of the item.
     """
 
     entry = parse(entry)
@@ -247,6 +253,9 @@ def check(
             values["target_item_id"] = str(target["work_item_id"])
     elif condition == "moment":
         values.update(_moment(conn, entry, now, expires))
+    elif condition == "script":
+        argv, cwd, every, timeout = watch_scripts.parse(entry)
+        values["script"] = watch_scripts.Script(fix_script(argv, cwd), every, timeout)
     else:
         values["signal"] = signal_name(entry.get("signal"), "watch.signal")
     return Spec(condition, action, wakes, stamp(expires), **values)  # type: ignore[arg-type]
@@ -375,11 +384,12 @@ def put(conn: sqlite3.Connection, item: sqlite3.Row, spec: Spec, *, author: str 
     watch_id = model.new_id()
     since = stamp(_now())
     call = calls.call_id(conn, item_id)
+    script = None if spec.script is None else watch_scripts.ensure(conn, spec.script.text)
     conn.execute(
         "INSERT INTO work_item_watches(watch_id, work_item_id, condition, target_item_id,"
-        " target_state, request_id, quiet_days, at, at_source, signal, action, wakes,"
-        " session_id, agent_id, set_call, since, expires_at)"
-        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        " target_state, request_id, quiet_days, at, at_source, signal, script_hash, action,"
+        " wakes, session_id, agent_id, set_call, since, expires_at)"
+        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (
             watch_id,
             item_id,
@@ -391,6 +401,7 @@ def put(conn: sqlite3.Connection, item: sqlite3.Row, spec: Spec, *, author: str 
             spec.at,
             spec.at_source,
             spec.signal,
+            script,
             spec.action,
             spec.wakes,
             session,
@@ -400,6 +411,8 @@ def put(conn: sqlite3.Connection, item: sqlite3.Row, spec: Spec, *, author: str 
             spec.expires_at,
         ),
     )
+    if spec.script is not None:
+        watch_scripts.put_run(conn, watch_id, spec.script, since)
     found = row(conn, watch_id)
     _event(conn, item_id, "watch_set", f"{watch_id} {said(conn, found)}", author)
     return record(conn, found)
@@ -513,6 +526,20 @@ def _deleted() -> composed.Text:
 
 def _answered() -> composed.Text:
     return fired("answered", "the question was answered")
+
+
+def script_broken(watch: sqlite3.Row, run: watch_scripts.Run, errors: int) -> Due:
+    """The end of a watch whose script went wrong too often, or can no longer be asked about."""
+
+    times = "" if errors == 1 else f" {errors} times in a row"
+    said = composed.outcome(
+        "script_broken",
+        f"the script broke{times}: {run.said()}",
+        failure=run.failure or "exit",
+        code=run.code,
+        errors=errors,
+    )
+    return Due(watch, "expired", said, run.output[-NOTE_LIMIT:] or None)
 
 
 def cancelled(by: str) -> composed.Text:
@@ -777,6 +804,8 @@ def end(
     )
     if ended.rowcount != 1:
         return None
+    if watch["script_hash"] is not None:
+        watch_scripts.released(conn, str(watch["script_hash"]))
     did = None if act is None else act()
     if did is not None:
         outcome = composed.outcome(
@@ -855,6 +884,12 @@ def condition(conn: sqlite3.Connection, watch: sqlite3.Row) -> composed.Text:
         quota = watch["at_source"] == "quota"
         source = " (the quota window's reset)" if quota else ""
         return composed.watch(on, f"at {deferral.said(at)}{source}", at=at, quota=quota)
+    if on == "script":
+        named = watch_scripts.command(watch_scripts.text_of(conn, str(watch["script_hash"])))
+        every = watch_scripts.every(conn, str(watch["watch_id"]))
+        return composed.watch(
+            on, f"when `{named}` exits 0, run every {every} min", command=named, every=every
+        )
     signal = str(watch["signal"])
     return composed.watch(on, f"on the signal {signal}", signal=signal)
 
@@ -884,6 +919,8 @@ def record(conn: sqlite3.Connection, watch: sqlite3.Row) -> dict:
         "expires_at": str(watch["expires_at"]),
         "state": str(watch["state"]),
     }
+    if watch["script_hash"] is not None:
+        shown["run"] = watch_scripts.record(conn, watch)
     if watch["state"] != "waiting":
         shown["ended_at"] = watch["ended_at"]
         shown["outcome"] = watch["outcome"]
@@ -942,13 +979,18 @@ def history(conn: sqlite3.Connection, events: list[dict]) -> None:
 
 
 def waiting(conn: sqlite3.Connection, work_item_id: str) -> list[dict]:
-    """The item's waiting watches, oldest first; none in a store with no table of them."""
+    """The item's waiting watches, oldest first; none in a store with no table of them.
+
+    With them stand those whose script broke, until the time they were to wait runs out:
+    nobody would look for a watch that only stopped in the history.
+    """
 
     try:
         rows = conn.execute(
             f"SELECT {_COLUMNS} FROM work_item_watches WHERE work_item_id = ?"  # noqa: S608 - constant columns
-            " AND state = 'waiting' ORDER BY since, rowid",
-            (work_item_id,),
+            " AND (state = 'waiting' OR (outcome_key = 'script_broken' AND expires_at > ?))"
+            " ORDER BY since, rowid",
+            (work_item_id, stamp(_now())),
         ).fetchall()
     except sqlite3.OperationalError as error:
         if "no such table" not in str(error):

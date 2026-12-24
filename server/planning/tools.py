@@ -46,6 +46,7 @@ from . import (
     states,
     triage,
     waiting,
+    watch_scripts,
     watches,
     words,
 )
@@ -55,6 +56,13 @@ WRITES = {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": Fals
 DESTRUCTIVE = {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False}
 
 _STR = {"type": "string"}
+
+
+def _span(limits: tuple[int, int, int]) -> dict:
+    """A whole number from the first of `limits` to the second, the third when not sent."""
+
+    least, most, default = limits
+    return {"type": "integer", "minimum": least, "maximum": most, "default": default}
 
 
 def _text(limit: int, **rest: object) -> dict:
@@ -1537,8 +1545,9 @@ TOOLS = [
                 " completed, cancelled, started), answer (question answered),"
                 " silence (nothing new on item, or question unanswered, for"
                 " quiet_days), moment (at a day or time with its zone, or quota"
-                " five_hour or week: that window's reset) or signal (a process runs"
-                " `valkama signal <item> <signal>`). action: wake (default),"
+                " five_hour or week: that window's reset), signal (a process runs"
+                " `valkama signal <item> <signal>`) or script (argv, run in cwd"
+                " every_minutes once the owner approves that exact text, exits 0). action: wake (default),"
                 " to_triage (this item back to triage) or ask (a question to the"
                 " owner). It expires after expires_days (default 7, at most 30) and"
                 " you hear that too. Refused when the condition cannot come or has"
@@ -1560,6 +1569,19 @@ TOOLS = [
                     "at": _text(watches.TEXT_LIMIT),
                     "quota": {"type": "string", "enum": list(watches.QUOTA_WINDOWS)},
                     "signal": _SIGNAL_NAME,
+                    "argv": {
+                        "type": "array",
+                        "items": _text(watch_scripts.ARGUMENT_LIMIT),
+                        "minItems": 1,
+                        "maxItems": watch_scripts.MOST_ARGUMENTS,
+                        "description": "The program and its arguments, no shell.",
+                    },
+                    "cwd": {
+                        **_text(watch_scripts.FOLDER_LIMIT),
+                        "description": "An absolute folder in a project of this item.",
+                    },
+                    "every_minutes": _span(watch_scripts.EVERY),
+                    "timeout_seconds": _span(watch_scripts.TIMEOUT),
                     "action": {"type": "string", "enum": list(watches.ACTIONS)},
                     "wakes": {"type": "string", "enum": list(watches.WAKES)},
                     "expires_days": {

@@ -1293,6 +1293,13 @@ def _cancel_watch(conn: sqlite3.Connection, payload: Mapping[str, object]) -> di
     )
 
 
+def _revoke_script(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
+    """The owner takes back the approval of the script a waiting watch runs: every watch of
+    that script ends. Answers with this one's record."""
+
+    return service.revoke_watch_script(conn, _text(payload, "id"), payload.get("watch_id"))
+
+
 def _pin(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
     """Pin an item for the person, or unpin it, and answer with the live-work frame."""
 
@@ -2324,6 +2331,7 @@ _WRITES: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], dict]] =
     "/api/planning/work-item/merge": _merge,
     "/api/planning/work-item/pin": _pin,
     "/api/planning/work-item/watch/cancel": _cancel_watch,
+    "/api/planning/work-item/watch/revoke-script": _revoke_script,
     "/api/planning/work-item/summary": _summary,
     "/api/planning/work-item/comment": _comment,
     "/api/planning/work-item/report": _report,

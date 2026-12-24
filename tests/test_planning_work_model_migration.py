@@ -95,6 +95,7 @@ STEP_NAMES = [
     "named-estimates",
     "closing-indexes",
     "quota-sources",
+    "watch-scripts",
 ]
 #: Its postconditions in the order it checks them: a second run, then the fault check, last.
 POSTCONDITION_NAMES = [
@@ -888,6 +889,9 @@ class MigratedStoreTests(StoreCase):
             "work_item_watches",
             "work_item_check_receipts",
             "work_item_description_versions",
+            "watch_runner",
+            "watch_script_runs",
+            "watch_scripts",
             "work_item_estimates",
         ]
         for table in tables:
@@ -1162,6 +1166,9 @@ class MigratedStoreTests(StoreCase):
                         "participation_settings",
                         "pending_actions",
                         "triage_marks",
+                        "watch_runner",
+                        "watch_script_runs",
+                        "watch_scripts",
                         "work_item_check_receipts",
                         "work_item_deferrals",
                         "work_item_description_versions",
