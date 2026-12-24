@@ -794,7 +794,8 @@ TOOLS = [
         "Read a work item",
         "One item. By default its card: reference, title, kind, priority, state, open,"
         " container_state, acceptance, started_at, waits_for, cancelled_blockers (the"
-        " cancelled items still linked to block it, only when there are any), workable,"
+        " cancelled items still linked to block it, only when there are any), blocked_reason (why"
+        " it stands blocked, when that was said), workable,"
         " withheld, left_with_summary (only on an open task nobody holds that already has a"
         " closing summary), repeats (how many sessions wrote on a ready task nobody took),"
         " returned_from_review (what the owner said to fix, until it enters"

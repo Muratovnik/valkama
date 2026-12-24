@@ -2819,9 +2819,13 @@ when there is room for the word. Name low priority beside its downward
 arrow when space permits. The shaft distinguishes it from a menu chevron.
 The title follows, at most three lines,
 its whole words laid over them while they cut it (Hints), while the pointer rests
-on its lines rather than anywhere on the sheet, and on the focus a key brings it,
-then the labels on one line — as many whole ones as it holds, up to three, then
-a button naming the remaining labels («2 more labels»). It reveals the complete
+on its lines rather than anywhere on the sheet, and on the focus a key brings it.
+Under the title of a blocked task stands why (`BlockedReason`): the words written as it was
+blocked, after the sign of a wait, at most two lines in the quiet ink. A column of blocked tasks
+said only that they are, and each had to be opened to learn whom it waits for. A list row says it
+on one line under its title, after the goal and the project, and a graph card in the holder's
+place, for what the work waits for is acted on before who had it. Then the labels on one
+line — as many whole ones as it holds, up to three, then a button naming the remaining labels («2 more labels»). It reveals the complete
 set in place, even for one label too long for the line. The last line holds three facts at
 once: the time of the last activity at its start, and at its end the holder and the steps, each
 when present, so the steps of a lane's tiles stand under each other. None of them is left out
@@ -3826,7 +3830,8 @@ changed.
 The facts stand row to row: a row is as tall as a control and its chip shorter, which is air
 enough, and under a finger the rows stand apart by what its target needs. A fine rule with 8px on
 each side stands between the properties and the people working on the item. On a blocked item,
-keep the state, reason and person responsible together before the other properties.
+keep the state, reason and person responsible together before the other properties. One with no
+reason on record says so in one phrase, «Заблокировано, причина не записана».
 Each fact starts with its name in the quiet ink, in the column on one edge,
 «Приоритет», «Состояние», «Метки», «Исполнитель» or «Ранее отвечал», «Подписаны»
 and «Родитель», with the value on the name's baseline; a run of chips with no names read as

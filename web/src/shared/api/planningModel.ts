@@ -151,6 +151,8 @@ const workItemBriefShape = {
   waits_for: boundedList(boundedText(WORK_ITEM_REFERENCE, 20), 500),
   /** The cancelled items still linked to block it; only on open work, and only when there are any. */
   cancelled_blockers: boundedList(boundedText(WORK_ITEM_REFERENCE, 20), 500).optional(),
+  /** What was said as it came to the blocked state it stands in, in a space's rows and the full record. */
+  blocked_reason: boundedText(/^[^\u{0}]{1,512}$/u, 1024).optional(),
   claim_ref: actor(),
   claim_state: claimStateField(),
   parent_id: boundedText(UUID, 36).nullable(),

@@ -130,6 +130,22 @@ describe('Planning semantic presentation', () => {
     expect(wrapper.find('[data-facet="holder"]').exists()).toBe(false)
   })
 
+  it('says why a blocked task stands under its title, and nothing where nothing was said', async () => {
+    const blocked_reason = 'Waits for the `export` key'
+    const wrapper = mount(WorkItemTile, {
+      props: { item: workItem({ blocked_reason }) },
+      global: { plugins: [i18n()] },
+    })
+    const reason = wrapper.get('[data-part="blocked-reason"]')
+    expect(reason.text()).toBe('Blocking reason Waits for the export key')
+    const described = wrapper.get('.tile-open').attributes('aria-describedby') ?? ''
+    expect(described.split(' ')).toContain(reason.attributes('id'))
+    expect(reason.findAll('a, button')).toHaveLength(0)
+
+    await wrapper.setProps({ item: workItem() })
+    expect(wrapper.find('[data-part="blocked-reason"]').exists()).toBe(false)
+  })
+
   it('prints kind and priority as glyphs around the reference, only when they differ from the norm', async () => {
     const wrapper = mount(WorkItemTile, {
       attachTo: document.body,

@@ -16,7 +16,17 @@ import uuid
 from unittest import mock
 
 from server import mcp_surface, store
-from server.planning import api, calls, images, model, read_model, requests, service, tools
+from server.planning import (
+    api,
+    calls,
+    images,
+    model,
+    read_model,
+    requests,
+    service,
+    tools,
+    views,
+)
 from tests.test_planning_images import png
 
 HOLDER = "019a3c2e-5b7d-7c11-9e0f-2f4b6d8a1c3e"
@@ -26,8 +36,8 @@ CARD = frozenset(
     {
         "reference", "title", "kind", "priority", "revision", "created_at", "updated_at",
         "labels", "source", "state", "open", "container_state", "start_on_word", "acceptance", "triage_stack",
-        "started_at", "waits_for", "cancelled_blockers", "deferred", "returned", "watches", "workable",
-        "withheld", "left_with_summary", "repeats", "returned_from_review", "projects", "claim_ref", "claim_state",
+        "started_at", "waits_for", "cancelled_blockers", "deferred", "returned", "blocked_reason", "watches",
+        "workable", "withheld", "left_with_summary", "repeats", "returned_from_review", "projects", "claim_ref", "claim_state",
         "last_claim_ref", "closed_at", "lapsed_claim", "url", "parent", "description",
         "checklist", "summary", "verification",
     }
@@ -516,6 +526,40 @@ class DeferralFieldTests(CardCase):
         self.assertNotIn("returned", self.read())
         self.agent("apply_work_item_changes", id=self.ref, transition={"state": "triage"})
         self.assertNotIn("returned", self.read(), "a move of its own to triage is no return")
+
+
+class BlockedReasonTests(CardCase):
+    """Work blocked: why is on the card, in the full record and in its space's rows."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.ref = self.item("Blocked")
+        self.agent("claim_work_item", id=self.ref)
+
+    def move(self, state: str, **more: str) -> None:
+        self.agent("apply_work_item_changes", id=self.ref, transition={"state": state, **more})
+
+    def told(self) -> list[object]:
+        rows = views.planning_payload(self.conn, space="CRD")["work_items"]
+        (row,) = (row for row in rows if row["reference"] == self.ref)
+        return [one.get("blocked_reason") for one in (self.read(), self.http(), row)]
+
+    def test_the_reason_of_this_spell_alone_is_told_while_it_is_blocked(self) -> None:
+        self.assertEqual([None] * 3, self.told())
+        self.move("blocked", reason="waits for a key: the vendor's")
+        self.assertEqual(["waits for a key: the vendor's"] * 3, self.told())
+        self.move("dev")
+        self.assertEqual([None] * 3, self.told())
+        self.move("blocked", reason="the vendor is closed")
+        self.assertEqual(["the vendor is closed"] * 3, self.told())
+
+    def test_a_spell_that_began_with_no_reason_borrows_none(self) -> None:
+        self.move("blocked", reason="an old one")
+        self.conn.execute(
+            "INSERT INTO work_item_events(work_item_id, action, detail)"
+            " SELECT work_item_id, 'transitioned', 'blocked' FROM work_items"
+        )
+        self.assertEqual([None] * 3, self.told())
 
 
 class ConditionsChangedTests(CardCase):

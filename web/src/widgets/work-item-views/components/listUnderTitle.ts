@@ -3,7 +3,7 @@
  * open blocker and the labels there; a narrower one what its folded columns say instead:
  * the state where its column folded, with who is on the work, an open blocker, the steps
  * and the date. «Goal and stage» and «Project», wherever their columns folded, lead the
- * line. The row's words for the list's find say them in this order too (`listRowWords.ts`).
+ * line, with why a blocked task stands after them. The row's words for the list's find say them in this order too (`listRowWords.ts`).
  *
  * It is drawn from the list's own render as plain elements, as the row's first
  * cell is (`listRefCell.ts`), not as a component, which would be another
@@ -17,6 +17,7 @@ import { labelsUnder } from '@/widgets/work-item-views/utils/listColumns.ts'
 import type { Fit, SortKey } from '@/widgets/work-item-views/utils/listColumns.ts'
 import { factsOf, ROW_FACETS } from '@/widgets/work-item-views/utils/listRowWords.ts'
 
+import BlockedReason from '@/entities/work-item/components/BlockedReason.vue'
 import { surfaceMarks } from '@/entities/work-item/utils/facets.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
@@ -45,10 +46,17 @@ interface UnderTitleList {
 /** Draws what a row prints under its title, for a list whose columns fold as these say. */
 export function listUnderTitle({ fit, folded, goal, project, runs, updated }: UnderTitleList) {
   const { STEPS, UNDER } = ROW_FACETS
-  /** Where a row stands and what it changes, first under its title wherever they folded. */
+  /**
+   * Where a row stands and what it changes, first under its title wherever they folded, and why
+   * a blocked task stands.
+   */
   const lead = (item: WorkItemBrief) => {
-    const [path, named] = [goal(item), project(item)]
-    return [path ? pathFact(path) : null, named ? fact(named) : null]
+    const [path, named, reason] = [goal(item), project(item), item.blocked_reason]
+    return [
+      path ? pathFact(path) : null,
+      named ? fact(named) : null,
+      reason ? h(BlockedReason, { class: 'list-reason', line: true, reason }) : null,
+    ]
   }
 
   function facts(item: WorkItemBrief): VNode {

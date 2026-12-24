@@ -80,6 +80,16 @@ describe('Ctrl+F on the list', () => {
     expect(current()).toEqual([{ row: 'MAIN-5', text: 'Has an outcome' }])
   })
 
+  it('finds the words of why a task is blocked, which its row prints without their markup', async () => {
+    const wrapper = await list('en', [
+      ...items,
+      boardItem(5, 'dev', { blocked_reason: 'Waits for the `export` key', title: 'Shut' }),
+    ])
+    await open(wrapper, 'the export key')
+    expect(count()).toBe('1 of 1')
+    expect(current()).toEqual([{ row: 'MAIN-5', text: 'the export key' }])
+  })
+
   it('opens it on ⌘F as well, and leaves Ctrl+Shift+F to the browser', async () => {
     const first = await list()
     expect(findKeys({ ctrlKey: false, metaKey: true }).defaultPrevented).toBe(true)

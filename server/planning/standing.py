@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from . import model
 
@@ -64,6 +64,30 @@ def work_times(conn: sqlite3.Connection, identities: Sequence[str]) -> dict[str,
             _WORK_TIMES, (json.dumps(identities),)
         )
     }
+
+
+#: The last state entry of each of a JSON array of item ids, in history order.
+_LAST_ENTRIES = (
+    "SELECT e.work_item_id, e.action, e.detail FROM json_each(?) i JOIN work_item_events e"  # noqa: S608 - constant actions
+    " ON e.id = (SELECT n.id FROM work_item_events n WHERE n.work_item_id = i.value"
+    f" AND n.action IN ({_ENTRIES}) ORDER BY n.id DESC LIMIT 1)"
+)
+
+
+def blocked_reasons(conn: sqlite3.Connection, blocked: Mapping[str, str]) -> dict[str, str]:
+    """What was said as each item came to the blocked state it stands in, by item id.
+
+    `blocked` names each item's state by its key, which the entry's detail opens with. An item
+    whose last entry gives no reason, as one brought in from elsewhere, is absent: a reason of
+    an earlier spell is never said for this one.
+    """
+
+    found = {}
+    for identity, action, detail in conn.execute(_LAST_ENTRIES, (json.dumps(list(blocked)),)):
+        reason = str(detail).removeprefix(f"{blocked[identity]}: ").strip()
+        if action != "opened" and reason and reason != str(detail).strip():
+            found[str(identity)] = reason
+    return found
 
 
 def entered(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row]) -> dict[str, str]:

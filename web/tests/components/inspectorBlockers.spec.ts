@@ -138,25 +138,13 @@ const ACTIVE = {
   is_terminal: false,
 }
 const BLOCKED = { ...ACTIVE, key: 'paused', category: 'blocked' as const }
-const event = (detail: string, action: WorkItem['events'][number]['action'] = 'transitioned') => ({
-  action,
-  detail,
-  author: 'user',
-  at: '2026-03-04T10:00:00Z',
-  identity: { state: 'unconfirmed' as const, source: null, session_id: '', agent_id: '' },
-})
 
 describe('responsibility and impediments at the top of a card', () => {
-  it('shows only the current reason, followed by the task owner, ahead of the other facts', async () => {
+  it('shows the reason, followed by the task owner, ahead of the other facts', async () => {
     const record = item({
       state: BLOCKED,
       claim_ref: 'reader',
-      events: [
-        event('paused: Need an old approval'),
-        event('dev'),
-        event('paused: Await export access: dataset B'),
-        event('', 'claimed'),
-      ],
+      blocked_reason: 'Await export access: dataset B',
     })
     const wrapper = facts(record)
     expect(
@@ -167,24 +155,20 @@ describe('responsibility and impediments at the top of a card', () => {
     ).toEqual(['State', 'Task owner', 'Priority'])
     const notice = wrapper.get('[data-hindrance="manual"]')
     expect(notice.text()).toContain('Blocking reason Await export access: dataset B')
-    expect(notice.text()).not.toContain('Need an old approval')
     expect(wrapper.get('[data-fact="holder"]').text()).toContain('reader')
 
-    await wrapper.setProps({
-      item: { ...record, events: [...record.events, event('paused')] },
-    })
-    expect(wrapper.get('[data-hindrance="manual"]').text()).toContain('Reason unavailable')
-    expect(wrapper.text()).not.toContain('Await export access')
+    await wrapper.setProps({ item: { ...record, blocked_reason: undefined } })
+    expect(wrapper.get('[data-hindrance="manual"]').text()).toBe('Blocked with no reason recorded')
 
-    await wrapper.setProps({ item: { ...record, state: ACTIVE } })
+    await wrapper.setProps({ item: { ...record, blocked_reason: undefined, state: ACTIVE } })
     expect(wrapper.find('[data-hindrance="manual"]').exists()).toBe(false)
   })
 
-  it('keeps a copied task’s recorded blocking reason and suppresses a claim on an inherited wait', () => {
+  it('says the reason beside an inherited wait, which suppresses a claim', () => {
     const wrapper = facts(
       item({
         state: BLOCKED,
-        events: [event('paused: Await credentials', 'created')],
+        blocked_reason: 'Await credentials',
         withheld: ['ancestor_waits'],
       }),
       { locale: 'ru', writable: true },

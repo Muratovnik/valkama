@@ -69,6 +69,12 @@ def planning_payload(
     # space's card stands under a parent this read does not hold.
     parents = read_model.parent_references(conn, (item["parent_id"] for item in items))
     timings = standing.work_times(conn, [item["work_item_id"] for item in items if item["open"]])
+    blocked = {
+        item["work_item_id"]: item["state"]["key"]
+        for item in items
+        if item["state"] and item["state"]["category"] == "blocked"
+    }
+    reasons = standing.blocked_reasons(conn, blocked) if blocked else {}
     for item in items:
         if item["open"]:
             entered, activity = timings[item["work_item_id"]]
@@ -77,6 +83,8 @@ def planning_payload(
                 "state_since": entered if item["state"] else None,
                 "last_activity_at": activity,
             }
+        if item["work_item_id"] in reasons:
+            item["blocked_reason"] = reasons[item["work_item_id"]]
         item["parent"] = parents.get(str(item["parent_id"])) if item["parent_id"] else None
     links, ends = _links(conn, items)
     workflow = chosen.pop("workflow")
