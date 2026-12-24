@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 
-import { subscribeLive, subscribePlanning } from '@/shared/api/planningApi.ts'
+import { subscribeLive, subscribePlanning } from '@/shared/api/planningStream.ts'
 
 import { planningReadModel, projectId, spaceRef } from './browser/planningFixtures.ts'
 import { busyFrame } from './support/liveFrame.ts'

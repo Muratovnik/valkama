@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue'
 
-import { subscribeLive } from '@/shared/api/planningApi.ts'
-import type { PlanningConnectionState } from '@/shared/api/planningApi.ts'
+import { subscribeLive } from '@/shared/api/planningStream.ts'
+import type { PlanningConnectionState } from '@/shared/api/planningStream.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 
 /** After a frame that did not read closed the stream, how long until it is opened again. */

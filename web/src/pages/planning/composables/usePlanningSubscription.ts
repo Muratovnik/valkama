@@ -1,9 +1,10 @@
 import { ref, watch } from 'vue'
 import type { Ref } from 'vue'
 
-import { subscribePlanning } from '@/shared/api/planningApi.ts'
-import type { PlanningConnectionState, PlanningSpaceTarget } from '@/shared/api/planningApi.ts'
+import type { PlanningSpaceTarget } from '@/shared/api/planningApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
+import { subscribePlanning } from '@/shared/api/planningStream.ts'
+import type { PlanningConnectionState } from '@/shared/api/planningStream.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 
 type Target = PlanningSpaceTarget | null
