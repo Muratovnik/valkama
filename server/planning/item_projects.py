@@ -106,7 +106,7 @@ def require_nameable(projects: Sequence[str], *, container: bool) -> None:
     if container:
         raise model.PlanningError(CONTAINER_NAMES_NONE)
     listing = project_registry.read_registry()
-    if listing["status"] != "available":
+    if not project_registry.known(listing):
         raise model.PlanningError(REGISTRY_UNREADABLE)
     registered = sorted(str(project["project_id"]) for project in listing["projects"])
     missing = [project for project in projects if project not in registered]
@@ -134,7 +134,7 @@ def with_projects(
     both fields are then None.
     """
 
-    known = listing["status"] == "available"
+    known = project_registry.known(listing)
     shown: list[dict] = []
     for space in spaces:
         if not known:
@@ -268,7 +268,7 @@ def _homes(conn: sqlite3.Connection, projects: Sequence[str]) -> dict[str, str]:
     """The key of each project's home space in this store, for the projects that have one."""
 
     listing = project_registry.read_registry()
-    if listing["status"] != "available":
+    if not project_registry.known(listing):
         raise model.PlanningError(REGISTRY_UNREADABLE)
     data_scope_id = str(read_store_metadata(conn)["data_scope_id"])
     homes: dict[str, str] = {}
@@ -354,7 +354,7 @@ def launch_root(
     chosen = own[0] if len(own) == 1 else None
     if listing is None:
         listing = project_registry.read_registry()
-    if listing["status"] != "available":
+    if not project_registry.known(listing):
         return {
             "project_id": chosen,
             "root": None,
@@ -408,7 +408,7 @@ def project_roots(
     named_ids = sorted(ids_of_items(conn, [work_item_id])[work_item_id])
     if listing is None:
         listing = project_registry.read_registry()
-    if listing["status"] != "available":
+    if not project_registry.known(listing):
         return [
             {"project_id": project, "display_name": None, "root": None, "status": "unavailable"}
             for project in named_ids
@@ -461,7 +461,7 @@ def added_roots(conn: sqlite3.Connection, work_item_id: str) -> list[AddedRoot]:
     """
 
     listing = project_registry.read_registry()
-    if listing["status"] != "available":
+    if not project_registry.known(listing):
         return []
     launch = launch_root(conn, work_item_id, listing=listing)["root"]
     named = project_roots(conn, work_item_id, listing=listing)
@@ -627,7 +627,7 @@ def space_project_ids(
 
     if listing is None:
         listing = project_registry.read_registry()
-    if listing["status"] != "available":
+    if not project_registry.known(listing):
         return []
     return [str(project["project_id"]) for project in _bound(conn, listing, space_key)]
 

@@ -41,7 +41,7 @@ The capabilities read names the suggested directory as `repository`, with
 `project_roots` with the same meaning: `mapped` (the root is registered and its directory is there),
 `missing` (its directory is not there), `unregistered` (the card's project is
 no longer in the registry) and `unavailable` (the registry could not be read,
-one that does not parse included). Two cases only the launch root has:
+one that does not parse included, or is missing beside its inventory). Two cases only the launch root has:
 `unbound`, the card's space binds no project, and `no_item`, the read names no
 card or one that does not exist. With `missing` the suggested directory is the
 registered root that is not there; with every other word but `mapped` it is

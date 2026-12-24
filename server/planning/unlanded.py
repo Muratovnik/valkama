@@ -108,7 +108,7 @@ def read(
     if project is not None and space is None:
         raise model.PlanningError(PROJECT_ALONE)
     listing = project_registry.read_registry()
-    if listing["status"] != "available":
+    if not project_registry.known(listing):
         raise commits.UnknownProjectsError(item_projects.REGISTRY_UNREADABLE)
     moment = datetime.now(UTC) if now is None else now
     scope = _scope(conn, space, project, listing)

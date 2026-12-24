@@ -982,7 +982,7 @@ it. Refused with `invalid_request` and the code `[project]`, before anything is
 written:
 
 - a project the registry does not record: `project X is not registered:
-  registered projects are …`;
+  registered projects are …`, or `none` before the first one is registered;
 - any project while the registry cannot be read: `the project registry cannot be
   read, so projects cannot be named now`. A write that names no projects passes;
 - projects on a goal or stage: `a goal or stage names no projects: the tasks

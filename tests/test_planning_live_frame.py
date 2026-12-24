@@ -87,16 +87,19 @@ class RowTests(FrameCase):
         session = self.working(reference)
         space = self.space()
         self.assertEqual(
-            # The registry is not read here, so the space's projects are unknown.
+            # No project is registered here, which is not the same as an unread registry.
             {
                 "key": SPACE,
                 "name": "Live",
-                "projects": None,
+                "projects": [],
                 "default_project": None,
                 "sessions": [],
             },
             {name: value for name, value in space.items() if name != "rows"},
         )
+        unread = mock.patch.object(project_registry, "_read_registry_bytes", return_value=b"{")
+        with unread:
+            self.assertIsNone(self.space()["projects"])
         self.assertEqual(
             [
                 {

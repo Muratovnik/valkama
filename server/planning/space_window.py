@@ -256,7 +256,7 @@ def _listing() -> project_registry.RegistryResult:
     """An absent projection means no projects only if the inventory agrees."""
 
     listing = project_registry.read_registry()
-    if listing["status"] in {"available", "absent"}:
+    if project_registry.known(listing):
         try:
             inventory = registry_owner.read_inventory(registry_owner.inventory_path())
             if listing["projects"] != inventory:
@@ -272,7 +272,7 @@ def _listing() -> project_registry.RegistryResult:
 
 def _complete_listing() -> project_registry.RegistryResult:
     listing = _listing()
-    if listing["status"] not in {"available", "absent"}:
+    if not project_registry.known(listing):
         raise registry_owner.RegistryOwnerError(listing["reason"], code="registry_incomplete")
     return listing
 
@@ -576,7 +576,7 @@ def projects_read(_conn: sqlite3.Connection, _parameters: Mapping[str, list[str]
     """Every registered project and the space it is in, those in none included."""
 
     listing = _listing()
-    known = listing["status"] in {"available", "absent"}
+    known = project_registry.known(listing)
     return {
         "registry": {"status": listing["status"], "reason": listing["reason"]},
         "projects": [
