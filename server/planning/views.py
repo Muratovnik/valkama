@@ -124,6 +124,20 @@ def space_payload(conn: sqlite3.Connection, *, space: str) -> dict:
     }
 
 
+def open_containers_payload(conn: sqlite3.Connection, *, space: str) -> dict:
+    """The space's open goals and stages, under one of which an item may be put.
+
+    Apart from `space_payload`, which every card opened by its address waits for: where a goal
+    stands is told from the whole tree under it, and only a choice of a parent asks that.
+    """
+
+    space_id = str(service.get_planning_space(conn, space)["planning_space_id"])
+    return {
+        "interface_version": READ_MODEL_INTERFACE,
+        "containers": service.open_containers(conn, space_id),
+    }
+
+
 def stale_claims(
     conn: sqlite3.Connection, *, settings: participation.Settings, space: str | None = None
 ) -> list[dict]:

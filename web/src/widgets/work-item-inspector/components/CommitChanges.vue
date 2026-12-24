@@ -185,7 +185,7 @@ function chooseFile(file: string) {
       size="compact"
       @click="read()"
     >
-      {{ t('commits.retry') }}
+      {{ t('platform.actions.retry') }}
     </VButton>
     <div
       v-if="listing?.files.length && (!held || selected)"

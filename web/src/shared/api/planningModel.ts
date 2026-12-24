@@ -46,6 +46,7 @@ import {
 } from '@/shared/api/planningSpaceModel.ts'
 import { actor, callField, holderField, serverText, workLabel } from '@/shared/api/planningText.ts'
 import { enumField, ID, invalid, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
+import { verificationSchema } from '@/shared/api/workItemVerification.ts'
 export { WORK_ITEM_REFERENCE } from '@/shared/api/contract.ts'
 export {
   deliverySchema,
@@ -204,6 +205,18 @@ const workItemBriefSchema = recordObject({
   ...workItemBriefShape,
   comment_count: positiveInt(true),
   parent: parentField(),
+})
+/** An open goal or stage by the facts a choice of a parent shows and checks. */
+export const openContainerSchema = strictObject({
+  work_item_id: workItemBriefShape.work_item_id,
+  reference: workItemBriefShape.reference,
+  number: workItemBriefShape.number,
+  title: workItemBriefShape.title,
+  kind: workItemBriefShape.kind,
+  parent_id: workItemBriefShape.parent_id,
+  open: workItemBriefShape.open,
+  state: workItemBriefShape.state,
+  container_state: workItemBriefShape.container_state,
 })
 /**
  * A row of a list read, the board's among them: the brief record and its place in its
@@ -367,31 +380,6 @@ const workItemAgentSchema = strictObject({
   executor: executorSchema.optional(),
 })
 
-const checkRunSchema = strictObject({
-  id: positiveInt(),
-  command: z.string().min(1).max(400),
-  exit_code: z.number().int().nullable(),
-  recorded_at: boundedText(ISO, 96),
-  revision: positiveInt(true),
-  head: blankable(64),
-  project_id: z.string().min(1),
-  state: enumField(['current', 'failed', 'stale', 'unknown'] as const),
-})
-const conditionResultSchema = z.union([
-  checkRunSchema,
-  strictObject({
-    state: enumField(['skipped', 'stale'] as const),
-    reason: z.string().min(1).max(400),
-  }),
-  strictObject({ state: enumField(['unknown', 'stale'] as const) }),
-])
-const verificationSchema = strictObject({
-  runs: boundedList(checkRunSchema, 12),
-  conditions: z.record(boundedText(UUID, 36), conditionResultSchema),
-  unmentioned_paths: z.array(z.string().min(1)),
-  incomplete: z.boolean(),
-})
-
 const workItemShape = {
   ...workItemBriefShape,
   parent: parentField(),
@@ -542,6 +530,7 @@ const readModelSchema = strictObject({
 export type WorkflowState = z.infer<typeof workflowStateSchema>
 export type ContainerState = (typeof CONTAINER_STATES)[number]
 export type WorkItemBrief = z.infer<typeof workItemBriefSchema>
+export type OpenContainer = z.infer<typeof openContainerSchema>
 export type WorkItemRow = z.infer<typeof workItemRowSchema>
 export type WorkItem = z.infer<typeof workItemSchema>
 export type WorkItemAgent = z.infer<typeof workItemAgentSchema>

@@ -174,6 +174,14 @@ class PlanningScopeHttpTests(unittest.TestCase):
             ):
                 for labels in (["ui"], ["ui", source]):
                     service.create_work_item(conn, space="SAME", title="Labelled", labels=labels)
+                goal = service.create_work_item(
+                    conn, space="SAME", title="Goal", kind="goal", acceptance="assignment"
+                )
+                for title in ("Stage", "Dropped stage"):
+                    stage = service.create_work_item(
+                        conn, space="SAME", title=title, kind="stage", parent=goal["reference"]
+                    )
+                service.transition_work_item(conn, stage["reference"], "cancelled", force=True)
                 conn.commit()
             query = urlencode(self.refs[source])
             with self.subTest(source=source):
@@ -184,9 +192,19 @@ class PlanningScopeHttpTests(unittest.TestCase):
                 self.assertEqual({"ui": 2, source: 1}, body.pop("labels"))
                 self.assertEqual({key: whole[key] for key in body}, body)
                 self.assertEqual({"interface_version", "planning_space", "workflow"}, set(body))
+                status, body = self.request("/api/planning/space/containers?" + query)
+                self.assertEqual(200, status, body)
+                goal, stage = body["containers"]
+                self.assertEqual(["Goal", "Stage"], [goal["title"], stage["title"]])
+                self.assertEqual(goal["work_item_id"], stage["parent_id"])
+                rows = {row["reference"]: row for row in whole["work_items"]}
+                for offered in (goal, stage):
+                    row = rows[offered["reference"]]
+                    self.assertEqual({key: row[key] for key in offered}, offered)
         for wrong in ("", "?space_key=SAME", f"?{query}&project=example-project"):
             with self.subTest(wrong=wrong):
-                self.assertEqual(400, self.request("/api/planning/space" + wrong)[0])
+                for path in ("/api/planning/space", "/api/planning/space/containers"):
+                    self.assertEqual(400, self.request(path + wrong)[0])
 
     def test_a_card_reads_the_times_its_row_on_the_board_says(self) -> None:
         ref = self.refs["primary"]

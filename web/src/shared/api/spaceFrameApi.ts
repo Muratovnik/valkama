@@ -5,7 +5,11 @@
  */
 import { parseContract, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
 import { query, request } from '@/shared/api/planningApi.ts'
-import { PLANNING_READ_MODEL, workflowSchema } from '@/shared/api/planningModel.ts'
+import {
+  openContainerSchema,
+  PLANNING_READ_MODEL,
+  workflowSchema,
+} from '@/shared/api/planningModel.ts'
 import { spaceIdentitySchema } from '@/shared/api/planningSpaceModel.ts'
 import { workLabel } from '@/shared/api/planningText.ts'
 import { invalid } from '@/shared/api/platformApiGuards.ts'
@@ -26,4 +30,18 @@ export const validateSpaceFrame = (value: unknown): SpaceFrame =>
 export async function fetchSpaceFrame({ data_scope_id, space_key }: PlanningSpaceRef) {
   const answer = await request(`/api/planning/space${query({ data_scope_id, space_key })}`)
   return validateSpaceFrame(answer)
+}
+
+const openContainersSchema = strictObject({
+  interface_version: z.literal(PLANNING_READ_MODEL),
+  containers: z.array(openContainerSchema),
+})
+
+export const validateOpenContainers = (value: unknown) =>
+  parseContract(openContainersSchema, value, 'containers', invalid).containers
+
+/** The open goals and stages of a space, under one of which an item may be put. */
+export async function fetchOpenContainers({ data_scope_id, space_key }: PlanningSpaceRef) {
+  const path = `/api/planning/space/containers${query({ data_scope_id, space_key })}`
+  return validateOpenContainers(await request(path))
 }

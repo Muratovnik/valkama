@@ -78,7 +78,6 @@ export const workItemFactMessages = {
       versionMissing: 'This version is unavailable in the local repository.',
       copyMissing: 'Current copy unavailable',
       unavailable: 'Could not read the changes in this commit.',
-      retry: 'Try again',
       limitedFiles:
         'Some files are missing from this list because of its size or their name encoding.',
       empty: 'No files changed in this commit.',
@@ -173,7 +172,6 @@ export const workItemFactMessages = {
       versionMissing: 'Версия недоступна в локальном репозитории.',
       copyMissing: 'Рабочая копия недоступна',
       unavailable: 'Не удалось прочитать изменения в коммите.',
-      retry: 'Повторить',
       limitedFiles: 'Часть файлов скрыта из-за размера списка или кодировки имён.',
       empty: 'В этом коммите файлы не менялись.',
       binary: 'Двоичный файл. Текст для сравнения недоступен.',

@@ -247,6 +247,10 @@ def _space_alone(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) 
     return views.space_payload(conn, space=_required(parameters, "space"))
 
 
+def _open_containers(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    return views.open_containers_payload(conn, space=_required(parameters, "space"))
+
+
 def _graph(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
     space, project = _chosen_space(parameters)
     return views.graph_payload(conn, space=space, project=project)
@@ -799,6 +803,9 @@ SCOPED_READS = _OWNER_READS | {"/api/planning/volumes"}
 #: A space without its items, which names one space of any store as the read model does.
 SPACE = "/api/planning/space"
 
+#: The open goals and stages of one space, named as `SPACE` names it.
+SPACE_CONTAINERS = "/api/planning/space/containers"
+
 #: The item's usage read, the one read that takes a reader of the quota.
 _ITEM_USAGE = "/api/planning/work-item/usage"
 #: The session's usage read, which with the item's takes a reader of the context.
@@ -807,6 +814,7 @@ _SESSION_USAGE = "/api/planning/session/usage"
 _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]] = {
     "/api/planning": _read_model,
     SPACE: _space_alone,
+    SPACE_CONTAINERS: _open_containers,
     "/api/planning/spaces": _spaces,
     "/api/planning/graph": _graph,
     "/api/planning/activity": _activity,

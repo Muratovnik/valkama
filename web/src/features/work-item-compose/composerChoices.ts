@@ -9,7 +9,7 @@ import { FACET_ORDER } from '@/entities/work-item/utils/facets.ts'
 import type { FacetId } from '@/entities/work-item/utils/facets.ts'
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
-import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
+import type { OpenContainer, WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { byUse } from '@/shared/lib/byUse.ts'
 import type { StandingItem } from '@/shared/lib/standing.ts'
 import { referencedTitleRuns } from '@/shared/lib/titleRuns.ts'
@@ -56,8 +56,11 @@ export function triageState(states: readonly WorkflowState[]): WorkflowState | n
   return triage.length === 1 ? (triage[0] ?? null) : null
 }
 
+/** What a choice of a parent shows of an item: a row of a space's read, or its frame's goals. */
+type ParentCandidate = Pick<WorkItemBrief, 'other_space'> & OpenContainer
+
 /** The newest of the parents that share one first. */
-const parentOrder = (left: WorkItemBrief, right: WorkItemBrief) => right.number - left.number
+const parentOrder = (left: ParentCandidate, right: ParentCandidate) => right.number - left.number
 
 /**
  * The items a new one may stand under: every open goal and stage of this space, at any depth, laid
@@ -69,14 +72,14 @@ const parentOrder = (left: WorkItemBrief, right: WorkItemBrief) => right.number 
  * down could not be chosen.
  */
 export function parentChoices(
-  items: readonly WorkItemBrief[],
+  items: readonly ParentCandidate[],
   noGoal: string,
   stateName: (item: StandingItem) => string,
 ): ChoiceOption[] {
   const containers = items.filter(
     (item) => item.open && !item.other_space && WORK_ITEM_TREE.isContainer(item),
   )
-  const { rows } = treeRows(WORK_ITEM_TREE, {
+  const { rows } = treeRows<ParentCandidate>(WORK_ITEM_TREE, {
     items: containers,
     matches: null,
     folded: () => false,

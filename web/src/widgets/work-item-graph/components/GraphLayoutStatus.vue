@@ -90,7 +90,7 @@ const { shown: noticed } = useLoadingPresence(() => props.pending, {
     <VButton
       size="inline"
       @click="emit('retry')"
-      >{{ t('graph.retry') }}</VButton
+      >{{ t('platform.actions.retry') }}</VButton
     >
   </div>
   <p

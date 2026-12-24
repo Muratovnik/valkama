@@ -40,6 +40,28 @@ describe('the visible interval of a timeline', () => {
     page.unmount()
   })
 
+  it('leaves out the agents idle in the part once it stands still, and says how many', async () => {
+    vi.useFakeTimers()
+    const page = timeline()
+    const rows = () => page.findAll('tr[data-kind="track"]')
+    const note = () => page.find('[data-note="idle-tracks"]')
+    const all = rows().length
+    const closer = () => page.get('[data-zoom="in"]').trigger('click')
+    await closer()
+    await closer()
+    await closer()
+    expect(rows()).toHaveLength(all)
+    expect(note().exists()).toBe(false)
+    await vi.advanceTimersByTimeAsync(400)
+    expect(rows().length).toBeLessThan(all)
+    expect(note().text()).toMatch(/^\d more agents? did no work in this part\.$/u)
+    await page.get('[data-zoom="whole"]').trigger('click')
+    expect(rows()).toHaveLength(all)
+    expect(note().exists()).toBe(false)
+    page.unmount()
+    vi.useRealTimers()
+  })
+
   it('names the colours over the rows they are drawn in', () => {
     const page = timeline()
     const legend = page.get('.timeline-legend').element

@@ -20,6 +20,9 @@
  * or with Shift moves along. Buttons above the tracks zoom out, in and back to the whole scope at
  * every width, for a reader with neither keys nor a wheel at hand.
  *
+ * A part zoomed into holds the rows of the tracks that worked in it, once it has stood still, and
+ * says how many did not (`tracksInPart`).
+ *
  * Besides ready, the tracks stand in four states: waiting for their read, the place held by
  * empty lanes that breathe once the wait has lasted, each held row (`data-placeholder="row"`) standing
  * where a read row will; empty, said in words; read in part, a line over them
@@ -64,6 +67,7 @@ import { callMarks, columnHint, stateMarks, stripMarks } from '@/shared/ui/timel
 import TimelineOverview from '@/shared/ui/TimelineOverview.vue'
 import TimelineZoom from '@/shared/ui/TimelineZoom.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import { tracksInPart, useStillPart } from '@/shared/ui/tracksInPart.ts'
 import TreeRowLead from '@/shared/ui/TreeRowLead.vue'
 import { useListKeys } from '@/shared/ui/useListKeys.ts'
 import WaitStatus from '@/shared/ui/wait/WaitStatus.vue'
@@ -222,6 +226,16 @@ const shown = computed(() => shownSpan(view.value, field.value))
 watch([whole, () => shown.value.start, () => shown.value.end], ([all, start, end]) =>
   emit('look', all ? null : { start, end }),
 )
+const still = useStillPart(() => (whole.value ? null : shown.value))
+const selectedTrack = computed(() => props.tracks.find((track) => track.selected)?.id)
+/** The track whose row holds the focus, which no zoom takes from under the keyboard. */
+const heldTrack = ref<string>()
+const inPart = computed(() =>
+  tracksInPart(props.tracks, still.value, {
+    kept: [selectedTrack.value, heldTrack.value],
+    now: props.now,
+  }),
+)
 const closest = computed(() => view.value.perMs >= MOST_PER_MS)
 const atStart = computed(() => view.value.offset <= 0)
 const atEnd = computed(() => shown.value.end >= props.scope.end)
@@ -275,7 +289,7 @@ const items = computed<RowItem[]>(() => [
     place,
     row,
   })),
-  ...props.tracks.flatMap((track) => [
+  ...inPart.value.tracks.flatMap((track) => [
     { id: track.id, kind: 'track' as const, track },
     ...(track.calls.length ? [{ id: `${track.id}:calls`, kind: 'calls' as const, track }] : []),
   ]),
@@ -293,7 +307,6 @@ function order(left: RowItem, right: RowItem) {
 /** The reader's folds, by row; a track nobody folded is open at the top and folded deeper. */
 const folded = ref(new Map<string, boolean>())
 const itemOf = computed(() => new Map(items.value.map((item) => [item.id, item])))
-const selectedTrack = computed(() => props.tracks.find((track) => track.selected)?.id)
 const selectedPath = computed(() => {
   const path = new Set<string>()
   const tracks = new Map(props.tracks.map((track) => [track.id, track]))
@@ -467,6 +480,11 @@ function rowAttrs(line: Line) {
     'tabindex': keys.tabStop(line.id),
   }
 }
+function holdTrack(event: FocusEvent) {
+  const row = (event.target as HTMLElement).closest<HTMLElement>('[data-id]')
+  const item = itemOf.value.get(row?.dataset.id ?? '')
+  heldTrack.value = item?.kind === 'strip' ? undefined : item?.track.id
+}
 const laneTabStop = (line: Line) => keys.tabStop(line.id)
 const toggle = (line: Line) => keys.toggle(line.id)
 const enter = (line: Line) => lanes.get(line.id)?.enter()
@@ -590,6 +608,8 @@ const { height: headHeight } = useElementSize(head)
         class="timeline-rows"
         v-bind="treeGridAttrs({ rowCount: rows.length, windowed: false })"
         :aria-label="label"
+        @focusin="holdTrack"
+        @focusout="heldTrack = undefined"
         @wheel="wheel"
       >
         <tbody class="timeline-rows-body">
@@ -648,6 +668,13 @@ const { height: headHeight } = useElementSize(head)
           </tr>
         </tbody>
       </table>
+      <p
+        v-if="inPart.idle"
+        class="timeline-counted"
+        data-note="idle-tracks"
+      >
+        {{ t('analytics.timeline.idleTracks', { count: inPart.idle }, inPart.idle) }}
+      </p>
     </div>
   </figure>
 </template>

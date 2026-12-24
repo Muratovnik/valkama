@@ -116,10 +116,8 @@ const checkedAt = computed(() => moment(report.value?.checked_at))
 /** Passed checks whose detail is news rather than the title over again: a row says it as well. */
 const NAMED_WHEN_PASSED = new Set([
   'hook-last-event',
-  'hook-shape-new',
   'planning-write-other-clients',
   'quota-poll-rate-limited',
-  'record-shape-new',
 ])
 const namedWhenPassed = (check: DoctorCheck) => NAMED_WHEN_PASSED.has(check.presentation.code)
 

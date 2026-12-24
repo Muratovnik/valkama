@@ -270,7 +270,7 @@ function submit() {
           {{ t('workItem.closeActions.cancelGoal.readFailed') }} {{ failureSentence(readFailed) }}
         </p>
         <FailureAnswer :failure="readFailed" />
-        <VButton @click="readList">{{ t('workItem.closeActions.cancelGoal.retry') }}</VButton>
+        <VButton @click="readList">{{ t('platform.actions.retry') }}</VButton>
       </div>
       <template v-if="list">
         <section

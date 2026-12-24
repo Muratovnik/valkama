@@ -613,7 +613,12 @@ def _planning_cancel_preview(call: _Call) -> _Answer:
 def _planning_read(call: _Call) -> _Answer | None:
     # A read that names its scope exactly answers it itself; the rest take the read model's.
     exact = {"data_scope_id", "space_key"} & call.parameters.keys()
-    if exact and call.path in {planning_api.SPACE, "/api/planning/participation"}:
+    alone = {
+        planning_api.SPACE,
+        planning_api.SPACE_CONTAINERS,
+        "/api/planning/participation",
+    }
+    if exact and call.path in alone:
         if set(call.parameters) != {"data_scope_id", "space_key"}:
             raise planning_api.PlanningHttpError(
                 400, "invalid_request", "This read requires data_scope_id and space_key alone"

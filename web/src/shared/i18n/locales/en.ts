@@ -213,7 +213,6 @@ export const en = {
     claimedBy: 'Assigned to',
     layoutLoading: 'Arranging graph…',
     layoutFailed: 'The graph could not be arranged.',
-    retry: 'Retry',
     title: 'Work graph',
     openOnly: 'Open · {count}',
     all: 'All · {count}',

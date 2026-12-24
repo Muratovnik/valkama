@@ -51,6 +51,8 @@ export const analyticsTimelineMessages = {
       'Drag across the overview to zoom in. Drag its edges to change the interval or drag the ruler to move it. Double-click to reset. With the overview focused, W and S zoom, A and D pan.',
     partial: 'Partial data',
     extraTracks: '{count} more track | {count} more tracks',
+    idleTracks:
+      '{count} more agent did no work in this part. | {count} more agents did no work in this part.',
     sessionTrack: '{client} session {id}',
     looks: {
       model: 'Model',
@@ -172,6 +174,8 @@ export const analyticsTimelineMessages = {
       'Выделите интервал на обзоре. Потяните за края рамки, чтобы изменить интервал, или сдвиньте дорожки за линейку времени. Двойной щелчок вернёт весь период. В фокусе обзора W и S меняют масштаб, A и D сдвигают интервал.',
     partial: 'Неполные данные',
     extraTracks: 'Ещё {count} дорожка | Ещё {count} дорожки | Ещё {count} дорожек',
+    idleTracks:
+      'В этом отрезке не работал ещё {count} агент. | В этом отрезке не работали ещё {count} агента. | В этом отрезке не работали ещё {count} агентов.',
     sessionTrack: 'Сессия {client} {id}',
     looks: {
       model: 'Модель',

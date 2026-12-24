@@ -240,7 +240,7 @@ it('can retry a failed listing and distinguishes binary files from partial resul
   expect(wrapper.text()).toContain(words.unavailable)
   await wrapper
     .findAll('button')
-    .find((button) => button.text() === words.retry)
+    .find((button) => button.text() === messages.en.platform.actions.retry)
     ?.trigger('click')
   await flushPromises()
   expect(wrapper.text()).toContain(words.limitedFiles)

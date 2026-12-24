@@ -286,7 +286,7 @@ async function readAnalytics(
 // its own for the reports, the last tile waits for the selected report and the other tiles.
 const DAILY_USAGE_TIMEOUT_MS = 60_000
 
-type ReadInit = Pick<RequestInit, 'priority' | 'signal'>
+export type ReadInit = Pick<RequestInit, 'priority' | 'signal'>
 
 /**
  * Both usage views abandon the answer when navigation or the read deadline closes the fetch. A

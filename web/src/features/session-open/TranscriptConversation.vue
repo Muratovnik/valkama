@@ -278,7 +278,7 @@ defineExpose({ active: activeSession, branches, jumps, labelFor })
         size="compact"
         :disabled="busy"
         @click="read(failed)"
-        >{{ t('transcript.retry') }}</VButton
+        >{{ t('platform.actions.retry') }}</VButton
       >
       <VButton
         v-if="!failed && (state === 'reset' || state === 'unavailable')"

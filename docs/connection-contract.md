@@ -4108,6 +4108,11 @@ space, without the items beside them: `planning_space` and `workflow` as the who
 below gives them, and `labels`, each label the space's own items carry with how many carry
 it. Any other parameter is refused with 400.
 
+`GET /api/planning/space/containers` takes the same two and answers `containers`, the space's
+open goals and stages by number, which a choice of a parent offers: each with `work_item_id`,
+`reference`, `number`, `title`, `kind`, `parent_id`, `open`, `state` and `container_state`, as
+its row in the whole read has them.
+
 What a card shows of its own item it reads from the item: the full form of the card's read
 through the exact space scope carries `timing`, as the item's row in the whole read does, and
 `parent_kind` beside `parent`, the kind of the item over it or `null` for a root. An open
@@ -7178,7 +7183,9 @@ report. `levels[].checks[]` holds each finding's status, CLI wording and
 client or knowledge directory is `off`. A configured journal whose directory
 cannot be found warns. Each client binary is checked once under execution
 drivers. `facts[]` is separate from the counts. Each fact carries `id`, `title`,
-`detail` and `presentation`. The terminal prints these after the checks.
+`detail` and `presentation`. The terminal prints these after the checks. Fields a client added
+to its journals or hook inputs that this build does not know are facts; one it needs and did not
+find is a check that warns.
 
 A missing migration snapshot gives `backups-none-yet` for a store known to
 be at the schema where it was created. A known migration followed by a missing

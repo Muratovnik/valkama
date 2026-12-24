@@ -6,13 +6,15 @@ import { useInspectorMutation } from '@/widgets/work-item-inspector/utils/useIns
 
 import { parentChoices } from '@/features/work-item-compose/composerChoices.ts'
 
-import { ancestorsOf, WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
+import { ancestorsOf } from '@/entities/work-item/utils/workTree.ts'
 
-import { fetchPlanning, updateWorkItemFacts } from '@/shared/api/planningApi.ts'
-import type { WorkItem, WorkItemBrief } from '@/shared/api/planningModel.ts'
+import { updateWorkItemFacts } from '@/shared/api/planningApi.ts'
+import type { OpenContainer, WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
+import { fetchOpenContainers } from '@/shared/api/spaceFrameApi.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
+import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
@@ -27,24 +29,18 @@ const standingName = useStandingName()
 
 const original = props.item
 const parent = ref('')
-const items = shallowRef<WorkItemBrief[]>([])
+const containers = shallowRef<OpenContainer[]>([])
 const loading = ref(true)
 const readFailed = ref(false)
 const stale = computed(() => props.item.revision !== original.revision)
 
-const byId = computed(() => new Map(items.value.map((item) => [item.work_item_id, item])))
-function awaitingDecision(item: Pick<WorkItemBrief, 'state'>) {
+const byId = computed(() => new Map(containers.value.map((item) => [item.work_item_id, item])))
+function awaitingDecision(item: Pick<OpenContainer, 'state'>) {
   return item.state?.category === 'triage' || item.state?.category === 'deferred'
 }
 
-function canParent(candidate: WorkItemBrief) {
-  if (
-    !WORK_ITEM_TREE.isContainer(candidate) ||
-    !candidate.open ||
-    candidate.other_space ||
-    candidate.work_item_id === original.parent_id
-  )
-    return false
+function canParent(candidate: OpenContainer) {
+  if (candidate.work_item_id === original.parent_id) return false
   const accepted = original.open && original.acceptance && !awaitingDecision(original)
   return [candidate, ...ancestorsOf(candidate, byId.value)].every(
     (part) => part.work_item_id !== original.work_item_id && !(accepted && awaitingDecision(part)),
@@ -54,13 +50,13 @@ function canParent(candidate: WorkItemBrief) {
 const available = computed(
   () =>
     new Map(
-      items.value
+      containers.value
         .filter((candidate) => canParent(candidate))
         .map((candidate) => [candidate.reference, candidate.work_item_id]),
     ),
 )
 const options = computed(() =>
-  parentChoices(items.value, '', standingName).filter((option) =>
+  parentChoices(containers.value, '', standingName).filter((option) =>
     available.value.has(option.value),
   ),
 )
@@ -77,10 +73,7 @@ async function readParents() {
   loading.value = true
   readFailed.value = false
   try {
-    const model = await fetchPlanning(props.space)
-    items.value = model.work_items.filter(
-      (candidate) => candidate.planning_space_id === original.planning_space_id,
-    )
+    containers.value = await fetchOpenContainers(props.space)
   } catch {
     readFailed.value = true
   } finally {
@@ -121,10 +114,11 @@ async function save() {
     @close="emit('close')"
     @submit="save"
   >
-    <template v-if="readFailed">
-      <p role="alert">{{ t('workItem.parentEdit.readFailed') }}</p>
-      <VButton @click="readParents">{{ t('workItem.parentEdit.retry') }}</VButton>
-    </template>
+    <ResultNotice
+      v-if="readFailed"
+      @retry="readParents"
+      >{{ t('workItem.parentEdit.readFailed') }}</ResultNotice
+    >
     <SearchCombobox
       v-else
       v-model="parent"

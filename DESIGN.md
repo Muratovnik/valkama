@@ -748,9 +748,10 @@ and only fades the end of a strip that scrolls on past it.
   a report, a table, questions beside their list, cards, settings, a document. A screen's form
   goes out towards the window's foot and gives nothing to scroll to, and on a narrow screen its
   rows keep what they say and drop what stands beside it. Over an answer kept from before a
-  failed read `PlatformStatePanel` says so on one line, which holds «Try again» itself on every
+  failed read `PlatformStatePanel` says so on one line, which holds «Retry» itself on every
   page: a card had the button on a row of its own under the line. A part of a page that failed to
-  read says so with the same press beside its words (`ResultNotice`). It never sends the reader to
+  read says so with the same press beside its words (`ResultNotice`), and the press has one name wherever it
+  stands. It never sends the reader to
   close and open the part, nor to a control elsewhere, and never tells a failed search as one that
   found nothing. That panel and the
   downloaded views take a form by name, a section stands in `WaitPlace`, and one that has to know
@@ -2103,7 +2104,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   of it, so a quiet night does not leave the hours around it in coarse blocks. A part zoomed
   into is read again in its own detail once the zoom has stood still for a moment, and the
   marks already drawn stay until it arrives; when that read fails a line over the tracks says so,
-  with «Retry». The overview above the axis compares activity with the
+  with «Retry». At the same moment the rows come down to the tracks that worked in the part, each
+  with the ones it stands under, the chosen one and the one that holds the focus, and a line under them counts the agents
+  that did not: a day of thirty agents kept thirty rows for any hour of it, and the few at work stood
+  screens apart. Back at the whole scope every row is there at once. The overview above the axis compares activity with the
   busiest interval. Drag to select a range in the full overview, or Shift-drag
   to select a new range at any zoom. Drag either edge to resize it. Drag the
   frame or the time ruler to pan, or double-click the overview to reset. While

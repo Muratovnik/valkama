@@ -17,7 +17,7 @@ import type { TimelineRead } from '@/shared/api/analyticsTimelineApi.ts'
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import { unnamedAgent } from '@/shared/lib/agentName.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
-import { useSessionNames } from '@/shared/lib/sessionNames.ts'
+import { sessionNamesInHand, useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -123,6 +123,7 @@ watch(
         { ...bounds, ...place.value, selection, width: resolution.value },
         controller.signal,
       )
+      await sessionNamesInHand(timeline.tracks.map((track) => track.session_id))
       if (!controller.signal.aborted) read.value = timeline
     } catch (error) {
       if (!controller.signal.aborted)
