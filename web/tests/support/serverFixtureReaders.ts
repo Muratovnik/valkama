@@ -127,6 +127,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'participation-shared.json': validateParticipation,
   'participation-space.json': validateParticipation,
   'participation-written.json': validateParticipation,
+  'planning-chain-place.json': (value) => validateWorkItemChain(value),
   'planning-chain-tree.json': (value) => validateWorkItemChain(value),
   'planning-portfolio.json': (value) => validatePlatformPlanningPayload(value),
   'planning-read-model.json': (value) => validateReadModel(value),

@@ -130,8 +130,6 @@ export const LINE_BUDGET = new Map([
   ['widgets/work-item-inspector/components/InspectorAgents.vue', 1], // Separate agents in one session.
   // The block a link in a document landed on, marked by the selected tone and this edge.
   ['widgets/document-viewer/components/DocumentText.vue', 1],
-  // The branch map's task readout floats over the lanes beside it (overlay).
-  ['widgets/work-item-inspector/components/ChainBranchTip.vue', 1],
   ['widgets/work-item-views/components/WorkItemList.vue', 2],
   // The list's find bar floats over the rows it searches (overlay).
   ['widgets/work-item-views/components/WorkItemListFindBar.vue', 1],

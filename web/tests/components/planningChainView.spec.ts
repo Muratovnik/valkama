@@ -15,7 +15,7 @@ import { fetchWorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 
-import { emptyChain } from '../fixtures/chain.ts'
+import { emptyChain, largeGoalChain } from '../fixtures/chain.ts'
 
 vi.mock('@/shared/api/planningChainApi.ts', () => ({ fetchWorkItemChain: vi.fn() }))
 const fetchChain = vi.mocked(fetchWorkItemChain)
@@ -192,21 +192,28 @@ describe('«Show on graph»', () => {
     run.wrapper.unmount()
   })
 
-  it('names the branch the card chose beside the chain, and asks the graph to take focus', () => {
+  it('names the chain alone, whatever branch stood there, and asks the graph to take focus', () => {
     const run = surface({ view: 'kanban', branch: 'MAIN-7' }, 'ru', 'MAIN-264')
     const chain = emptyChain('MAIN-264') as WorkItemChain
     expect(run.view().shown.value).toBe(0)
-    run.view().show(chain, 'MAIN-40')
-    run.view().show(chain, '')
     run.view().show(chain)
     const named = { view: 'graph', chain: 'MAIN-264', chain_scope: 'chain' }
     // A branch from an earlier chain never survives into the next one.
-    expect(run.written).toEqual([
-      { ...named, branch: 'MAIN-40' },
-      { ...named, branch: 'none' },
-      named,
-    ])
-    expect(run.view().shown.value).toBe(3)
+    expect(run.written).toEqual([named])
+    expect(run.view().shown.value).toBe(1)
+    run.wrapper.unmount()
+  })
+
+  it('opens a chain whose planned work has all closed with its closed work drawn', () => {
+    const run = surface({ view: 'kanban' }, 'ru', 'MAIN-384')
+    // Every child of the root is done; the open work was found on the way.
+    const finished = largeGoalChain() as WorkItemChain
+    const [first, ...rest] = finished.members
+    const reopened = { ...first, open: true, closed_at: null }
+    run.view().show(finished)
+    run.view().show({ ...finished, members: [reopened, ...rest] })
+    const named = { view: 'graph', chain: 'MAIN-384', chain_scope: 'chain' }
+    expect(run.written).toEqual([{ ...named, closed: true }, named])
     run.wrapper.unmount()
   })
 

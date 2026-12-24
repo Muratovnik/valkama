@@ -247,9 +247,29 @@ class ChainBoundaryTests(ChainFixture):
                 "kind": "goal",
                 "has_children": True,
                 "totals": {"chain": 10, "tree": 3},
+                "above": [],
             },
             by_reference["root"],
         )
+
+    def test_the_root_names_the_goal_and_stages_over_it_from_the_goal_down(self) -> None:
+        stage = service.create_work_item(
+            self.conn, space="QA", title="S", kind="stage", parent=self.refs["E"]
+        )
+        leaf = service.create_work_item(
+            self.conn, space="QA", title="L", parent=str(stage["reference"])
+        )
+        above = self.read(id=str(leaf["reference"]))["root"]["above"]
+        self.assertEqual(
+            [(self.refs["E"], "E", "goal", True), (stage["reference"], "S", "stage", True)],
+            [(one["reference"], one["title"], one["kind"], one["open"]) for one in above],
+        )
+        # What stands over an item does not depend on the scope its chain is read in.
+        tree = self.read(id=str(leaf["reference"]), scope="tree")
+        self.assertEqual(above, tree["root"]["above"])
+        # An accepted open goal shows no state, and says what it derives instead.
+        for one in above:
+            self.assertNotEqual(one["state"] is None, one["container_state"] is None)
 
     def test_the_root_says_what_each_scope_holds_whichever_is_asked(self) -> None:
         # R grew past its three children; O's children grew nothing; D1 has no children

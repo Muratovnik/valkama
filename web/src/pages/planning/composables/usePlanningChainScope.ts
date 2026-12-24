@@ -13,9 +13,9 @@ type RouteState = Record<string, string | number | boolean>
 
 /**
  * The route keys that belong to a chain: its root's reference, how far it
- * reaches, whether its closed members are drawn, and the branch of it the card
- * chose. Leaving the chain or naming another drops all four, so a chain always
- * opens on its open part.
+ * reaches, whether its closed members are drawn, and the branch of it an earlier
+ * release's card chose, which a kept link still names. Leaving the chain or naming
+ * another drops all four.
  */
 const CHAIN_KEYS = new Set(['chain', 'chain_scope', 'closed', 'branch'])
 
@@ -158,6 +158,18 @@ export function withChain(
     Object.entries(state ?? {}).filter(([key]) => !CHAIN_KEYS.has(key)),
   )
   return chain === null ? rest : { ...rest, chain: chain.reference, chain_scope: chain.scope }
+}
+
+/**
+ * The state a card's «Show on graph» opens: this chain on the graph. It opens on the open
+ * part of the work, except where everything filed under the root has closed: there the open
+ * part is only what was found on the way, so the closed work is drawn too.
+ */
+export function chainOnGraph(state: RouteState | undefined, chain: WorkItemChain): RouteState {
+  const named = withChain(state, { reference: chain.root.reference, scope: chain.scope })
+  const planned = chain.members.filter((member) => member.parent_reference === chain.root.reference)
+  const finished = planned.length > 0 && planned.every((member) => !member.open)
+  return { ...withClosed(named, finished), view: 'graph' }
 }
 
 interface ChainScopeOptions {

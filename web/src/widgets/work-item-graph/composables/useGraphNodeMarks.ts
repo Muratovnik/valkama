@@ -87,8 +87,8 @@ export function useGraphNodeMarks(input: MarkInput) {
   }
 
   /**
-   * The chain groups the field draws, which is what its legend names, in the card's map's
-   * order: the cards' marks, and the parts a frame's edge draws of what is done, under way
+   * The chain groups the field draws, which is what its legend names, in the order
+   * work goes: the cards' marks, and the parts a frame's edge draws of what is done, under way
    * or stopped, which a folded frame draws with no card to mark them. A frame's «ahead» is
    * ready, untriaged and deferred work together, three of the cards' groups, so no one word
    * of the chain's key names it and only the cards drawn do.

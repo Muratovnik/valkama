@@ -126,6 +126,7 @@ export function chainOf(space: Brief[]) {
       kind: 'goal' as const,
       has_children: true,
       totals: { chain: members.length, tree: members.length },
+      above: [],
     },
     scope: 'chain' as const,
     total: members.length,

@@ -185,7 +185,6 @@ for (const width of [1280, 390]) {
     await expect(tree).toBeVisible()
     expect(asked).toEqual(['tree'])
     await expect(section.getByRole('radio', { name: 'Contents' })).toBeChecked()
-    await expect(section.locator('.branch-map')).toHaveCount(0)
 
     // The counts are the read's: two tasks under way and two done; one stage under way, one done.
     await expect(section.locator('[data-counts="category"] [data-count]')).toHaveText([
@@ -202,10 +201,10 @@ for (const width of [1280, 390]) {
     const rows = tree.locator('tbody tr')
     await expect(rows).toHaveCount(5)
     expect(await rows.evaluateAll((all) => all.map((row) => row.dataset.reference))).toEqual([
-      'MAIN-1501',
-      'MAIN-1502',
-      'MAIN-1503',
       'MAIN-1504',
+      'MAIN-1501',
+      'MAIN-1503',
+      'MAIN-1502',
       'MAIN-1506',
     ])
     await expect(tree.locator('tr[data-reference="MAIN-1501"]')).toHaveAttribute(
@@ -237,7 +236,7 @@ for (const width of [1280, 390]) {
       return found
     })
     expect(past).toEqual([])
-    const title = tree.locator('tr[data-reference="MAIN-1506"] .contents-title')
+    const title = tree.locator('tr[data-reference="MAIN-1506"] .tree-title')
     const [titleBox, rowBox] = await Promise.all([
       title.boundingBox(),
       tree.locator('tr[data-reference="MAIN-1506"]').boundingBox(),
@@ -246,16 +245,18 @@ for (const width of [1280, 390]) {
       (rowBox?.x ?? 0) + (rowBox?.width ?? 0),
     )
     // A row says the state and the client at work on it, as the list's row does.
-    const held = tree.locator('tr[data-reference="MAIN-1502"] .contents-state')
+    const held = tree.locator('tr[data-reference="MAIN-1502"] .tree-state')
     await expect(held).toContainText('Development')
     await expect(held.locator('[data-facet="holder"]')).toBeVisible()
     await expect(
-      tree.locator('tr[data-reference="MAIN-1506"] .contents-state [data-facet="holder"]'),
+      tree.locator('tr[data-reference="MAIN-1506"] .tree-state [data-facet="holder"]'),
     ).toHaveCount(0)
 
-    // The toggle turns to the chain, which draws its map, and back.
+    // The toggle turns to the chain, a tree of its own name, and back.
     await section.getByRole('radio', { name: 'With discoveries' }).click()
-    await expect(section.locator('.branch-map')).toBeVisible()
+    await expect(
+      section.getByRole('treegrid', { name: `Work of ${ROOT} with discoveries` }),
+    ).toBeVisible()
     await expect(tree).toHaveCount(0)
     await section.getByRole('radio', { name: 'Contents' }).click()
     await expect(tree).toBeVisible()

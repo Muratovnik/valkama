@@ -67,7 +67,7 @@ function takeAnalyticsReturn(reference: string): InspectorReturn | null {
  * Leaving a card for another opened from it, and coming back to it by Back.
  *
  * Leaving reads where the card stands — the section, how far it was read, the
- * groups of Relations opened or folded, the chain's scope, lane and open groups,
+ * groups of Relations opened or folded, the chain's scope and open groups,
  * and which card was opened. Coming back puts all of it back once the card's
  * answers are in, then focuses the row that was opened. The parent used to reopen
  * at its top, so walking a chain member by member cost a scroll back down after

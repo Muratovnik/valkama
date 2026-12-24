@@ -13,6 +13,7 @@ import { useI18n } from 'vue-i18n'
 
 import {
   branchOf,
+  chainOnGraph,
   chainTarget,
   closedOf,
   usePlanningChainScope,
@@ -121,19 +122,12 @@ export function usePlanningChainView(options: ChainViewOptions) {
    */
   const shown = ref(0)
 
-  /**
-   * The card asked to see its chain: the graph, scoped to exactly that chain and
-   * framed on the branch the card chose on its map, if any, with the card closed.
-   */
-  function show(chain: WorkItemChain, branch: string | null = null) {
+  /** The card asked to see its chain: the graph, scoped to exactly that chain, the card closed. */
+  function show(chain: WorkItemChain) {
     scope.enter(chain)
     closeOnArrival = chain.root.reference
     shown.value += 1
-    const named = withChain(options.state(), {
-      reference: chain.root.reference,
-      scope: chain.scope,
-    })
-    options.write({ ...withBranch(named, branch), view: 'graph' })
+    options.write(chainOnGraph(options.state(), chain))
   }
 
   // A branch the address names that no branch could be: said once, and dropped.

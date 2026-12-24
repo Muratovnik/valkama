@@ -231,10 +231,6 @@ export const DETAIL_TOOLTIPS = new Map([
     'what the reference beside the number is: the item’s epic; while its own words are cut, they come first, whole',
   ],
   [
-    'widgets/work-item-inspector/components/ChainBranchMap.vue <button> v-tooltip.detail="lane.lane.title"',
-    'the title of the item a lane branches from; the lane is named by its reference',
-  ],
-  [
     'features/session-open/ConversationAgents.vue <time> v-tooltip.detail="row.when"',
     'the date and time behind the age of what an agent did last',
   ],

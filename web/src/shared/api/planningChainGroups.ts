@@ -28,9 +28,9 @@ export const CHAIN_GROUPS = [
 export type ChainGroup = (typeof CHAIN_GROUPS)[number]
 
 /**
- * Where along a chain each group stands, as the card's map runs a lane and
- * every key to a chain reads: finished, then under way — review nearest
- * finished — then blocked and what is ahead.
+ * Where along a chain each group stands, as every key to a chain and a frame's
+ * edge read: finished, then under way — review nearest finished — then blocked
+ * and what is ahead.
  */
 export const CHAIN_PROGRESS_ORDER: readonly ChainGroup[] = [
   'done',

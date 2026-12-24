@@ -2,7 +2,7 @@
 /**
  * A card zoomed out past reading: a block of its state's colour — the key's
  * dot, grown to the card — with its reference on it. A chain view colours it
- * by progress, as the card's branch map does, at a zoom where nothing else on
+ * by progress, at a zoom where nothing else on
  * the card survives. The root is framed in the text colour, so it is found
  * without its word.
  *

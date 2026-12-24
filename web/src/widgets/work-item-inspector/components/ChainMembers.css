@@ -113,12 +113,6 @@
   margin-inline-end: var(--space-1);
 }
 
-.chain-row-usage {
-  grid-row: 2;
-  grid-column: 2 / -1;
-  color: var(--color-text-tertiary);
-}
-
 .chain-row-detail {
   grid-column: 4;
   max-width: 14ch;
@@ -145,23 +139,17 @@
   .chain-row-detail {
     grid-row: 1;
   }
-
-  .chain-row:has(.chain-row-waiting) .chain-row-usage {
-    grid-row: 3;
-  }
 }
 
 /* Who holds a task gives way altogether at a phone's width, where the holder took a
    third of the row, and the card names it. A state word stands under the title too. */
 @container chain-members (width < 480px) {
   .chain-row-title,
-  .chain-row-detail,
-  .chain-row-usage {
+  .chain-row-detail {
     grid-column: 2 / -1;
   }
 
-  .chain-row-detail,
-  .chain-row-usage {
+  .chain-row-detail {
     grid-row: auto;
     max-width: none;
   }

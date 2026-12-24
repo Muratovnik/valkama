@@ -2,8 +2,7 @@
 /**
  * How far the work under a frame has come, as one 3px edge across its header.
  *
- * The card's branch map draws a lane this way, and the frame borrows the
- * reading rather than the component: finished first, then review, work under
+ * The edge is read as one length: finished first, then review, work under
  * way, what is blocked and what is ahead, each part as long as the share of
  * the work it holds, in the hues the board and the chain give those groups. A
  * part too short to see is still drawn, as a dot. The words beside it in the
@@ -22,7 +21,7 @@ import { statePresentation } from '@/shared/lib/uiSystem.ts'
 
 const props = defineProps<{ progress: FrameProgress }>()
 
-/** The parts in the order a lane runs, and the chain group whose hue each takes. */
+/** The parts in the order work goes, and the chain group whose hue each takes. */
 const PARTS = [
   ['done', 'done'],
   ['review', 'review'],

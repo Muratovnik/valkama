@@ -16,6 +16,7 @@ import InspectorMemory from '@/widgets/work-item-inspector/components/InspectorM
 import InspectorNeighbours from '@/widgets/work-item-inspector/components/InspectorNeighbours.vue'
 import InspectorNotices from '@/widgets/work-item-inspector/components/InspectorNotices.vue'
 import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
+import InspectorPlace from '@/widgets/work-item-inspector/components/InspectorPlace.vue'
 import InspectorReadRecovery from '@/widgets/work-item-inspector/components/InspectorReadRecovery.vue'
 import InspectorReferenceScope from '@/widgets/work-item-inspector/components/InspectorReferenceScope.vue'
 import InspectorRelations from '@/widgets/work-item-inspector/components/InspectorRelations.vue'
@@ -161,7 +162,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'back': []
-  'chain': [chain: WorkItemChain, branch: string | null]
+  'chain': [chain: WorkItemChain]
   'changed': []
   'close': []
   /** A label pressed on the card, for the Work filter. */
@@ -242,7 +243,7 @@ watch(pending, (waiting) => {
 // and re-read whenever the inspector itself refreshes: once per open, once per
 // refresh, never twice for one answer. Like executions, the chain endpoint reads
 // the primary store only, so an attached store's item asks it nothing. It is read
-// before Relations opens, so its map and list share the same scope.
+// before Relations opens.
 const chain = useWorkItemChain(item, props)
 const hasChain = computed(
   () => item.value && (WORK_ITEM_TREE.isContainer(item.value) || chain.grown.value),
@@ -281,6 +282,23 @@ provideInspectorHistory(
     activityFilters.value = {}
     section.value = 'activity'
     return tabs.tab('activity')
+  },
+)
+
+// Where the item stands is read once Relations is opened, and kept from then on.
+watch(
+  section,
+  (shown) => {
+    if (shown === 'relations') chain.placed.value = true
+  },
+  { immediate: true },
+)
+/** Every neighbour of the item is listed, and not only the nearest. */
+const neighboursShown = ref(false)
+watch(
+  () => props.reference,
+  () => {
+    neighboursShown.value = false
   },
 )
 
@@ -787,9 +805,19 @@ defineExpose({ close, openFrom, dirty })
                 :item="payload"
                 :reread="reloaded"
                 :writable="writable && !busy"
-                @graph="(shown) => emit('chain', shown, null)"
+                @graph="(shown) => emit('chain', shown)"
                 @open="openFrom"
               >
+                <template #place>
+                  <InspectorPlace
+                    v-if="chain.lastRoot.value"
+                    v-model:all-shown="neighboursShown"
+                    :beside="chain.beside"
+                    :root="chain.lastRoot.value"
+                    :space="chain.space.value"
+                    @open="openFrom"
+                  />
+                </template>
                 <InspectorChain
                   v-if="hasChain"
                   ref="chainSection"
@@ -803,7 +831,7 @@ defineExpose({ close, openFrom, dirty })
                   :space="chain.space.value"
                   @scope="chain.setScope"
                   @retry="chain.load"
-                  @graph="(shown, branch) => emit('chain', shown, branch)"
+                  @graph="(shown) => emit('chain', shown)"
                   @open="openFrom"
                 />
               </InspectorRelations>

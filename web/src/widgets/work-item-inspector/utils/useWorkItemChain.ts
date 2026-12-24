@@ -125,10 +125,21 @@ export function useWorkItemChain(record: Readonly<Ref<ChainRoot | null>>, card: 
   )
   const lastRoot = computed(() => (seen.value?.id === root() ? seen.value.root : null))
 
+  /**
+   * The work beside the item: the contents of the goal or stage right over it, read from the time
+   * the reader first asks where the item stands (`placed`), and with every refresh after that.
+   */
+  const placed = ref(false)
+  const beside = useScopeRead(
+    'tree',
+    () => (placed.value && lastRoot.value?.above.at(-1)?.work_item_id) || '',
+    again,
+  )
+
   /** Nothing more is coming: the card stands as tall as it will. */
   const answered = computed(
     () =>
-      !Object.values(reads).some((read) => read.loading) &&
+      ![...Object.values(reads), beside].some((read) => read.loading) &&
       (root() === '' || chain.value !== null || failed.value),
   )
   /**
@@ -157,6 +168,7 @@ export function useWorkItemChain(record: Readonly<Ref<ChainRoot | null>>, card: 
 
   return {
     answered,
+    beside,
     chain,
     contents,
     failed,
@@ -164,6 +176,7 @@ export function useWorkItemChain(record: Readonly<Ref<ChainRoot | null>>, card: 
     lastRoot,
     load,
     loading,
+    placed,
     scope,
     setScope,
     space,

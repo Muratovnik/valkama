@@ -72,7 +72,7 @@ describe('a chain grown from a goal, drawn in frames', () => {
       /^Goal MAIN-1 “item 1” · chain root · /,
     )
     const band = frameNamed(graph, FOUND_FRAME)
-    expect(band?.text()).toContain('Found in the chain')
+    expect(band?.text()).toContain('Discoveries')
     expect(band?.find('.graph-frame-root').exists()).toBe(false)
     // No card says root: the frame does.
     expect(graph.findAllComponents(GraphNodeCard)).toHaveLength(2)

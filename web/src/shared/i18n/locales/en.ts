@@ -221,7 +221,7 @@ export const en = {
     emptyOpen: 'No open work to draw.',
     showDone: 'Show done · {count}',
     edgeBlocks: 'blocks',
-    edgeDiscovered: 'context',
+    edgeDiscovered: 'discovery or relation',
     legendAhead: 'Ahead',
     edgeLive: 'work going on',
     // The dots that run along a line work goes on along, and the chevrons along every line, as the key names them.

@@ -13,18 +13,10 @@ import type { Locator, Page } from '@playwright/test'
 import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
-import { branchedChain } from '../fixtures/chainMap.ts'
 import { broadSpace } from '../fixtures/graphSpaces.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute, openList } from './boardPage.ts'
-import {
-  asGoal,
-  graphRoute,
-  retitledChain,
-  serve as serveChain,
-  showChain,
-  withDiscoveries,
-} from './chainFixtures.ts'
+import { graphRoute } from './chainFixtures.ts'
 import { spaceRef, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
 import { held, openReported, reference, rest, SPACE } from './previewPage.ts'
@@ -245,23 +237,6 @@ export const TITLE_SURFACES: Record<string, (page: Page, title: string) => Promi
     const { entry } = await openReported(page, 'See MAIN-17 now.', [...SPACE, held(17, title)])
     await rest(page, reference(entry, 'MAIN-17'))
     return page.locator('.reference-preview .preview-title')
-  },
-  "the branch map's tip": async (page, title) => {
-    await installBackend(page, { card: asGoal })
-    const chain = branchedChain(
-      { id: workItem.work_item_id, reference: workItemRef.reference, title },
-      'MAIN',
-    )
-    await serveChain(page, retitledChain(chain, title))
-    await page.goto(CARD)
-    await showChain(page)
-    const section = await withDiscoveries(page)
-    const lane = section.getByRole('slider').first()
-    await expect(lane).toBeVisible()
-    const box = (await lane.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
-    // Resolved against the lane once it holds still, as the chain's own tests point at it.
-    await lane.hover({ position: { x: Math.min(200, box.width / 2), y: box.height / 2 } })
-    return section.locator('.branch-tip .branch-tip-title')
   },
   'a path in free text': async (page, title) => {
     const path = `docs/${title.replaceAll(' ', '-')}.md`

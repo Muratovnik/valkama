@@ -86,9 +86,9 @@ describe('the chain section’s characters', () => {
     const parts = [...sectionSources().keys()]
     for (const part of [
       'InspectorChain.vue',
-      'ChainBranchMap.vue',
-      'ChainBranchTip.vue',
+      'ChainContents.vue',
       'ChainMembers.vue',
+      'ChainRows.vue',
       'ChainScopeChart.vue',
     ])
       expect(parts).toContain(part)

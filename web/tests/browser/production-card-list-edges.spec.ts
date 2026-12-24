@@ -55,20 +55,33 @@ const members = [
   mapMember('MAIN-120', 'review', workItemRef.reference, { title: LONG }),
   mapMember('MAIN-121', 'blocked', workItemRef.reference, { title: LONG }),
   mapMember('MAIN-130', 'done', workItemRef.reference, { title: LONG }),
-  // Found from the goal's work and filed under nothing, so the chain is more than its contents.
   mapMember('MAIN-131', 'done', null, { title: LONG }),
 ]
 
-/** A goal's chain with its discoveries as a card opens it: Done folded. */
+/** A task's chain past its links as a card opens it: Done folded. */
 async function openChain(page: Page, width: number) {
+  await openMeasuredCard(page, { width, height: 1000 }, {}, () =>
+    serve(page, chainOf(ROOT, members)),
+  )
+  await showChain(page)
+  const list = page.locator('.drawer section.chain .chain-members')
+  await expect(list.locator('.chain-row')).toHaveCount(8 + 2)
+  return list
+}
+
+/** «Chart and pace» under a goal's work, and the edge of the section's words. */
+async function openPace(page: Page, width: number) {
   await openMeasuredCard(page, { width, height: 1000 }, { card: asGoal }, () =>
     serve(page, chainOf(ROOT, members)),
   )
   await showChain(page)
+  // The fixture's days are the whole chain's.
   await withDiscoveries(page)
-  const list = page.locator('.drawer section.chain .chain-members')
-  await expect(list.locator('.chain-row')).toHaveCount(8 + 2)
-  return list
+  const section = page.locator('.drawer section.chain')
+  const pace = section.locator('.chain-details-toggle')
+  await pace.waitFor()
+  const [edge = Number.NaN] = await wordsLeft(section.getByRole('heading').first())
+  return { edge, pace }
 }
 
 /**
@@ -182,17 +195,20 @@ async function expectFoldOnEdge(toggle: Locator, edge: number, what: string) {
 }
 
 for (const width of [1280, 390]) {
-  test(`a chain's detail control keeps its inset and Done stays aligned with the dots at ${width}px`, async ({
-    page,
-  }) => {
+  test(`a goal's detail control keeps its inset at ${width}px`, async ({ page }) => {
+    const { edge, pace } = await openPace(page, width)
+    await expect(pace).toBeVisible()
+    await expectFoldOnEdge(pace, edge, 'chart')
+  })
+
+  test(`a chain's Done stays aligned with the dots at ${width}px`, async ({ page }) => {
     const list = await openChain(page, width)
-    const section = page.locator('.drawer section.chain')
     // The section's heading starts its edge.
+    const section = page.locator('.drawer section.chain')
     const [edge = Number.NaN] = await wordsLeft(section.getByRole('heading').first())
-    await expect(section.locator('.chain-details-toggle')).toBeVisible()
-    // «Done» in the list and «Chart and pace» after it, one under the other.
-    await expectFoldOnEdge(section.locator('.chain-details-toggle'), edge, 'chart')
-    await expectFoldOnEdge(list.locator('.chain-done-toggle'), edge, 'done')
+    const done = list.locator('.chain-done-toggle')
+    await expect(done).toBeVisible()
+    await expectFoldOnEdge(done, edge, 'done')
   })
 }
 
@@ -264,13 +280,20 @@ const INSIDE = { focused: true, pressable: true, ringed: true }
 test("a chain's chevrons stay inside their press, its ring and the palette's ink", async ({
   page,
 }) => {
-  const list = await openChain(page, 1280)
-  const section = page.locator('.drawer section.chain')
-  const [edge = Number.NaN] = await wordsLeft(section.getByRole('heading').first())
-  for (const toggle of [
-    section.locator('.chain-details-toggle'),
-    list.locator('.chain-done-toggle'),
+  for (const opened of [
+    async () => {
+      const { edge, pace } = await openPace(page, 1280)
+      return { edge, toggle: pace }
+    },
+    async () => {
+      const list = await openChain(page, 1280)
+      const [edge = Number.NaN] = await wordsLeft(
+        page.locator('.drawer section.chain').getByRole('heading').first(),
+      )
+      return { edge, toggle: list.locator('.chain-done-toggle') }
+    },
   ]) {
+    const { edge, toggle } = await opened()
     // Keyboard focus, with no pointer press before it, then open from the keyboard.
     await toggle.focus()
     expect(await toggle.evaluate(pressOf)).toEqual(INSIDE)
