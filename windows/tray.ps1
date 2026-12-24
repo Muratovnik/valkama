@@ -451,9 +451,9 @@ function Open-ManagedValkama([switch]$Restart, $Owner) {
                 return Open-ReadyWindow "started the server and opened Valkama in a browser" $trace
             }
             "stale" {
-                # A managed listener that never answered is most likely one that is
-                # starting or stopping: a moment settles it, a restart does not.
-                if (-not $Restart -and (@($answer.reasons) -join ",") -ceq "unreadable") {
+                # A managed listener that said nothing, or not which runtime it has, is
+                # most likely starting or stopping: a moment settles it, a restart does not.
+                if (-not $Restart -and (@($answer.reasons) -join ",") -cin "silent", "unreadable") {
                     return New-TrayResult "starting" $words.Transition $trace
                 }
                 $message = Get-StaleMessage $answer.reasons $words

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -1054,7 +1055,16 @@ class SourceArchiveInstallTests(unittest.TestCase):
         (self.archive / "server" / "__pycache__" / "module.pyc").write_bytes(b"\0")
         pinned = Path(str(self.install()["source_script"])).parent
         self.assertFalse((pinned / "notes.txt").exists())
-        self.assertFalse((pinned / "server" / "__pycache__").exists())
+        self.assertFalse((pinned / "server" / "__pycache__" / "module.pyc").exists())
+
+    def test_a_new_release_is_compiled_before_anybody_waits_for_it_to_load(self) -> None:
+        pinned = Path(str(self.install()["source_script"])).parent
+        module = pinned / "server" / "module.py"
+        bytecode = Path(importlib.util.cache_from_source(str(module)))
+        self.assertTrue(bytecode.is_file())
+        # A traceback names the file by the path compiled in, not by the staging one.
+        self.assertIn(str(module).encode("utf-8"), bytecode.read_bytes())
+        self.assertEqual(self.commit, self.install()["revision"], "bytecode is not an edit")
 
     def test_a_directory_with_neither_git_nor_a_record_says_what_installs(self) -> None:
         (self.archive / source_archive.RECORD).unlink()

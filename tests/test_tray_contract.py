@@ -291,17 +291,19 @@ $results = foreach ($index in 1..{len(answers)}) {{
             self.assertNotIn("--restart", call, "a click never restarts by itself")
 
     def test_a_listener_that_never_answered_is_a_transition_not_a_restart_offer(self) -> None:
-        # The launcher has already read it twice; a managed listener that still
+        # The launcher has already waited for it; a managed listener that still
         # does not answer is one starting or stopping, and a restart would only
         # race it.
-        answer = self.open_without_app(
-            ensure_answer("stale", owner=MANAGED_OWNER, reasons=["unreadable"], detail="x")
-        )
-        [result] = answer["results"]
-        self.assertEqual("starting", result["outcome"], result)
-        self.assertIn("starting or stopping", result["message"])
-        self.assertNotIn("Restart it now", result["message"])
-        self.assertEqual([], result["started"])
+        for reason in ("silent", "unreadable"):
+            with self.subTest(reason=reason):
+                answer = self.open_without_app(
+                    ensure_answer("stale", owner=MANAGED_OWNER, reasons=[reason], detail="x")
+                )
+                [result] = answer["results"]
+                self.assertEqual("starting", result["outcome"], result)
+                self.assertIn("starting or stopping", result["message"])
+                self.assertNotIn("Restart it now", result["message"])
+                self.assertEqual([], result["started"])
 
     def restart(self, *answers: dict, desktop: bool = True, owner: dict | None = None) -> dict:
         # Drive the actual restart against scripted launcher answers. Every
