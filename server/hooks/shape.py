@@ -3,7 +3,7 @@
 An input is accepted while it names its hook and its session. A field a client renamed is
 then simply absent: the event is recorded without the transcript to read, the turn or the
 agent it belongs to, and nothing fails. This names such fields, and the ones a client
-added, by the inputs of Claude Code up to 2.1.332 and of Codex up to 0.172.0.
+added, by the inputs of Claude Code up to 2.1.357 and of Codex up to 0.172.0.
 
 Pure and cheap, for it runs in a hook: it reads the names of the fields and no value.
 `input_diagnostics` keeps what it finds and `valkama doctor` shows it.
@@ -47,6 +47,7 @@ FIELDS = {
     | frozenset(
         [
             "background_tasks",
+            "context_window",
             "custom_instructions",
             "duration_ms",
             "effort",
