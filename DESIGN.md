@@ -4110,6 +4110,13 @@ refuse that write: the window then says «Цель снова в работе, �
 Подтверждать нечего.», naming what the refusal names, with «Закрыть» alone, and closing it any way
 reads the card again. No press says «Вернуть в работу»: the state is what the work under it
 derives, and no write answers to such a press.
+**A card that is writing.** What a card offers stands while the card writes: the pencil by the
+description, «Ответить» under a comment, the comment field and «Добавить условие» keep their places
+and stay pressable. Taken away until the write came back, a tick lifted all of them off the card and
+set them back a moment later. A write a section is asked for meanwhile goes after the one under way,
+on the revision that one leaves, so neither is refused over the other, and the press that asked for
+it shows it is under way. A change that leaves the description's text as it was, a tick or a state,
+asks no one writing in it to compare versions.
 **Dividing work from its card.** «…» offers a task outside review «Отделить часть» while a
 condition is still open and «Превратить в этап» under a goal or a stage or «Превратить в цель» at
 the top level, the word its place gives; a goal or a stage «Вернуть в задачу» once the card's read

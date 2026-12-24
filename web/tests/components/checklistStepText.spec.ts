@@ -4,13 +4,14 @@
  * one button with its text inside, which could hold no link at all: a
  * reference in a step was a word to copy by hand.
  */
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
+import { provideCardWrite } from '@/widgets/work-item-inspector/utils/cardWrite.ts'
 
 import { messages } from '@/shared/i18n/index.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
@@ -22,7 +23,7 @@ const reread = () => Promise.resolve()
 
 const STEP = '00000000-0000-4000-8000-000000000010'
 
-function overview(writable: boolean, open = vi.fn()) {
+function overview(writable: boolean, open = vi.fn(), writing = ref(false)) {
   const item = workItemFixture('Steps', 1)
   item.checklist = [
     {
@@ -38,6 +39,7 @@ function overview(writable: boolean, open = vi.fn()) {
   // The card's own layer of reference links, as the inspector provides it.
   const Host = defineComponent({
     setup() {
+      provideCardWrite(writing)
       provideReferenceLinks((reference, parent) =>
         reference.value === 'MAIN-12' ? { title: 'Open MAIN-12', open } : parent(reference),
       )
@@ -100,6 +102,25 @@ describe('a checklist step’s text', () => {
     expect(wrapper.get('[role="checkbox"]').attributes('aria-checked')).toBe('false')
     expect(inspector.emitted('tick')).toBeUndefined()
     wrapper.unmount()
+  })
+
+  it('stands whole while the card writes, its box waiting, and offers no action to a reader', async () => {
+    const writing = ref(false)
+    const wrapper = overview(true, vi.fn(), writing)
+    const actions = () => wrapper.findAll('button:not([role])').map((button) => button.text())
+    const box = () => wrapper.get('[role="checkbox"]').attributes('disabled')
+    const offered = actions()
+    expect(offered).toContain('Add a condition')
+    expect(box()).toBeUndefined()
+    writing.value = true
+    await nextTick()
+    expect(actions()).toEqual(offered)
+    expect(box()).toBeDefined()
+    wrapper.unmount()
+    const read = overview(false)
+    expect(read.findAll('[role="checkbox"]')).toHaveLength(1)
+    expect(read.findAll('button:not([role])')).toHaveLength(0)
+    read.unmount()
   })
 
   it('names the discuss button by the step’s words, not its markdown', () => {

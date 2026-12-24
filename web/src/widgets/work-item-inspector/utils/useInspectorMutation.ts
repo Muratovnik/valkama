@@ -1,6 +1,10 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { until } from '@vueuse/core'
+
+import { useCardWrite } from '@/widgets/work-item-inspector/utils/cardWrite.ts'
+
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { planningRefusal } from '@/shared/api/planningApi.ts'
@@ -15,9 +19,13 @@ import type { FailureWords } from '@/shared/lib/failureWords.ts'
  * through, as the card's own writes hold (`useInspectorWrites`): until then the card still
  * shows what the write changed as it was — a thread still marked, a report not yet the
  * outcome — and a control enabled over it would send the same write a second time.
+ *
+ * Asked for while the card's own write is under way, it waits that one out and is sent then, so
+ * `operation` reads the revision it writes on as it runs, not before.
  */
 export function useInspectorMutation(identity: () => string, reread: () => Promise<unknown>) {
   const { t } = useI18n()
+  const cardWrite = useCardWrite()
   const pending = ref(false)
   const errorKey = ref('')
   /**
@@ -62,6 +70,8 @@ export function useInspectorMutation(identity: () => string, reread: () => Promi
     pending.value = true
     clearError()
     try {
+      if (cardWrite.value) await until(cardWrite).toBe(false)
+      if (target !== generation) return false
       const result = await operation()
       if (target !== generation) return false
       accepted(result)

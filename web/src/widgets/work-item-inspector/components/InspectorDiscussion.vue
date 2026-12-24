@@ -130,8 +130,7 @@ const headingCount = computed(() => {
 const mentions = useCommentMentions(props, note)
 const comment = usePlanningIntent(() => props.item.work_item_id, commentWorkItem)
 
-// A second card action temporarily locks writing. Keep the editors that own pending
-// uploads mounted through the lock and when switching between comment and outcome.
+// The editors that own pending uploads stay mounted when switching between comment and outcome.
 const uploading = provideEditorUploads()
 const outcomeUploading = computed(() => outcomeForm.value?.uploading === true)
 const showingComment = computed(() => props.writable && !closing.value)
@@ -245,8 +244,7 @@ function publish() {
 }
 /**
  * A write that takes away the control holding focus leaves focus on the page. It comes
- * to the comment standing there now, once that stands: a move carried on keeps the card
- * unwritable, and the comment away, until it is through. The comment is shown as it takes
+ * to the comment standing there now, once that stands. The comment is shown as it takes
  * the focus by the nearest edge: a report made the outcome can stand far down the thread, and a
  * focus that scrolled nothing left the comment above the window or under the card's tabs.
  */

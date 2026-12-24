@@ -3,11 +3,8 @@
  * Conditions added to a card that is open: a quiet button under the list, and in its place, once
  * pressed, the field a new task's window has — a line is a condition, so a pasted list is as
  * many conditions as it has points.
- *
- * It stays in its place while the card is busy with another write, disabled, and is not drawn at
- * all where nothing can be written.
  */
-import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useDraftSource } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
@@ -31,22 +28,12 @@ import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{
   item: WorkItem
-  writable: boolean
   /** Reads the card again after a write, done once what it shows is the write's. */
   reread: () => Promise<unknown>
 }>()
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
 
-/** Writing was open for this card: a write under way closes it for a moment and moves nothing. */
-const offered = ref(false)
-watch(
-  () => props.writable,
-  (now) => {
-    if (now) offered.value = true
-  },
-  { immediate: true },
-)
 const open = ref(false)
 const text = ref('')
 const form = useTemplateRef<HTMLFormElement>('form')
@@ -55,7 +42,6 @@ const { pending, error, submit } = useInspectorMutation(
   () => props.item.work_item_id,
   () => props.reread(),
 )
-const frozen = computed(() => pending.value || !props.writable)
 useDraftSource('conditions', () => open.value && text.value.trim() !== '')
 
 const asked = computed(() => conditionLines(text.value, MAX_STEPS - props.item.checklist.length))
@@ -73,7 +59,7 @@ const addLabel = computed(() =>
 const dropQuestion = computed(() =>
   t('workItem.discard.question', { drafts: t('workItem.discard.conditions') }),
 )
-const canSend = computed(() => count.value > 0 && !issue.value && !frozen.value)
+const canSend = computed(() => count.value > 0 && !issue.value && !pending.value)
 
 const field = () => form.value?.querySelector<HTMLElement>('textarea')
 async function show() {
@@ -96,13 +82,12 @@ const { asking, cancel } = useAskedCancel(
 /** The form goes once the card shows them: until then its button is disabled and takes no focus. */
 async function send() {
   if (!canSend.value) return
-  const { checklist, revision, work_item_id } = props.item
   const { conditions } = asked.value
   const written = await submit(() =>
     setWorkItemChecklist({
-      id: work_item_id,
-      items: checklistWith(checklist, conditions),
-      expected_revision: revision,
+      id: props.item.work_item_id,
+      items: checklistWith(props.item.checklist, conditions),
+      expected_revision: props.item.revision,
     }),
   )
   if (written) await close()
@@ -134,7 +119,7 @@ useFocusThroughWait(
       :hint="hint"
       :error="failureSentence(refusal)"
       :rows="2"
-      :disabled="frozen"
+      :disabled="pending"
       hide-label
       @keydown="key"
     />
@@ -169,12 +154,11 @@ useFocusThroughWait(
     />
   </form>
   <VButton
-    v-else-if="offered"
+    v-else
     ref="opener"
     class="condition-open"
     variant="text"
     size="compact"
-    :disabled="frozen"
     flush
     @click="show"
   >
