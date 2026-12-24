@@ -99,6 +99,8 @@ export const STATE_PRESENTATION = {
     deferred: { tone: 'neutral', emphasis: 'quiet' },
     ready: { tone: 'neutral', emphasis: 'quiet' },
     active: { tone: 'info', emphasis: 'quiet' },
+    // A task at work that nobody works on (`taskWork.ts`): it asks for nothing by itself.
+    waiting: { tone: 'neutral', emphasis: 'quiet' },
     review: { tone: 'warning', emphasis: 'quiet' },
     completed: { tone: 'success', emphasis: 'quiet' },
     blocked: { tone: 'danger', emphasis: 'strong' },
@@ -152,6 +154,7 @@ export const STATE_PRESENTATION = {
   'work-item-node-marker': {
     workable: { tone: 'neutral', emphasis: 'quiet' },
     claimed: { tone: 'info', emphasis: 'quiet' },
+    waiting: { tone: 'neutral', emphasis: 'quiet' },
     triage: { tone: 'neutral', emphasis: 'quiet' },
     deferred: { tone: 'neutral', emphasis: 'quiet' },
     ready: { tone: 'neutral', emphasis: 'quiet' },

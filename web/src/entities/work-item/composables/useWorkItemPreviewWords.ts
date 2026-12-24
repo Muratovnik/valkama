@@ -9,9 +9,11 @@
 import { useI18n } from 'vue-i18n'
 
 import { useMarkWords } from '@/entities/work-item/composables/useMarkWords.ts'
+import { useWaitWords } from '@/entities/work-item/composables/useWaitWords.ts'
 import type { PreviewRead } from '@/entities/work-item/composables/useWorkItemPreviewReads.ts'
 import { surfaceMarks } from '@/entities/work-item/utils/facets.ts'
 import type { FacetId, FacetMark } from '@/entities/work-item/utils/facets.ts'
+import { blockerApart } from '@/entities/work-item/utils/taskWork.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
@@ -44,19 +46,23 @@ const HEAD: readonly FacetId[] = ['kind', 'priority', 'state', 'readiness']
 /** Who holds it and how far its steps are. */
 const FACTS: readonly FacetId[] = ['holder', 'steps']
 
-const context = (subject: WorkItemPreviewSubject) => ({ waitingOn: subject.waitingOn ?? null })
-
 const staleClaim = (item: WorkItemBrief) => item.claim_state === 'stale' && item.open
 
-const headMarks = (subject: WorkItemPreviewSubject, item: WorkItemBrief) =>
-  surfaceMarks('preview', item, context(subject), HEAD)
-const factMarks = (subject: WorkItemPreviewSubject, item: WorkItemBrief) =>
-  surfaceMarks('preview', item, context(subject), FACTS)
+const factMarks = (item: WorkItemBrief) => surfaceMarks('preview', item, {}, FACTS)
 
 export function useWorkItemPreviewWords() {
   const { t } = useI18n()
   const moment = useMoment()
   const words = useMarkWords()
+  const waitWords = useWaitWords()
+
+  const headMarks = (subject: WorkItemPreviewSubject, item: WorkItemBrief) =>
+    surfaceMarks(
+      'preview',
+      item,
+      { waitingOn: blockerApart(item, subject.waitingOn ?? null), waits: waitWords(item) },
+      HEAD,
+    )
 
   /**
    * When the item last changed, or closed: a finished item's date is its close.
@@ -82,8 +88,8 @@ export function useWorkItemPreviewWords() {
   function describe(subject: WorkItemPreviewSubject): string {
     const { item } = subject
     if (!item) return note(subject)
-    const holder = factMarks(subject, item).find((mark) => mark.facet === 'holder')
-    const steps = factMarks(subject, item).find((mark) => mark.facet === 'steps')
+    const holder = factMarks(item).find((mark) => mark.facet === 'holder')
+    const steps = factMarks(item).find((mark) => mark.facet === 'steps')
     const date = when(item)
     const sentences = [
       ...headMarks(subject, item).map((mark) => said(mark)),

@@ -23,6 +23,20 @@ function only(marks: FacetMark[]): FacetMark {
 }
 
 describe('the state mark', () => {
+  test('a task at work with nobody on it is marked as waiting on every surface, a hover card saying for what', () => {
+    const work = { working: false, waits: 'question' as const }
+    const waits = 'Waiting for your answer'
+    const waiting = boardItem(12, 'dev', { work })
+    for (const surface of ['list', 'graph', 'card', 'preview'] as const) {
+      const mark = only(facetMarks('state', surface, waiting, { waits }))
+      assert.deepEqual(mark.tone, { dimension: 'work-item-state', state: 'waiting' })
+      const text = surface === 'preview' ? { literal: waits } : { key: 'workItem.work.waiting' }
+      assert.deepEqual(mark.text, text)
+    }
+    const worked = boardItem(12, 'dev', { work: { working: true, waits: null } })
+    assert.equal(only(facetMarks('state', 'list', worked)).value, 'active')
+  })
+
   test('marks an accepted open goal or stage is marked with the standing it derives, wherever it prints', () => {
     for (const derived of ['not_started', 'in_progress', 'awaiting_confirmation'] as const) {
       const goal = item({ kind: 'goal', state: null, container_state: derived, workable: false })

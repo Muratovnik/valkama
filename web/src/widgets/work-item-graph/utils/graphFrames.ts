@@ -47,6 +47,7 @@ import {
 import type { FrameProgress, FrameSpace } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import type { RoutedEdge } from '@/widgets/work-item-graph/utils/graphLayout.ts'
 
+import { waitOf } from '@/entities/work-item/utils/taskWork.ts'
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import { chainGroup } from '@/shared/api/planningChainGroups.ts'
@@ -123,10 +124,21 @@ const open = (item: WorkItemBrief) => WORK_ITEM_TREE.isOpen(item)
 const byNumber = (left: WorkItemBrief, right: WorkItemBrief) => left.number - right.number
 
 function progressOf(members: readonly WorkItemBrief[]): FrameProgress {
-  const progress = { active: 0, ahead: 0, blocked: 0, done: 0, review: 0, total: members.length }
+  const progress = {
+    active: 0,
+    ahead: 0,
+    blocked: 0,
+    done: 0,
+    review: 0,
+    total: members.length,
+    waiting: 0,
+  }
   for (const member of members) {
     const group = chainGroup(member)
-    if (group === 'active' || group === 'review' || group === 'blocked' || group === 'done')
+    if (waitOf(member)) {
+      progress.waiting += 1
+      progress.ahead += 1
+    } else if (group === 'active' || group === 'review' || group === 'blocked' || group === 'done')
       progress[group] += 1
     else progress.ahead += 1
   }
@@ -319,11 +331,11 @@ function frameCandidates(
   return candidates
 }
 
-/** The groups a header counts beside what is done, under way or stopped; a zero is not written. */
+/** The groups a header counts beside what is done: under way, waiting or stopped; a zero is not written. */
 export function countedGroups(progress: FrameProgress) {
-  return (['review', 'active', 'blocked'] as const)
-    .filter((group) => progress[group] > 0)
-    .map((group) => ({ group, count: progress[group] }))
+  return (['review', 'active', 'waiting', 'blocked'] as const)
+    .map((group) => ({ group, count: progress[group] ?? 0 }))
+    .filter(({ count }) => count > 0)
 }
 
 type End = { at: string; inside: string[] }

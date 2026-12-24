@@ -43,13 +43,16 @@ export interface PlacedNode extends WorkItemBrief {
  * or a filter lets through: the counts describe the goal, not the view.
  */
 export interface FrameProgress {
+  /** Work somebody is on, where the read says who works; else all work in an active state. */
   active: number
-  /** Ready, untriaged and deferred. */
+  /** Ready, untriaged and deferred, and work taken that waits with nobody on it. */
   ahead: number
   blocked: number
   done: number
   review: number
   total: number
+  /** The part of `ahead` that was taken and waits with nobody on it. */
+  waiting?: number
 }
 
 /**

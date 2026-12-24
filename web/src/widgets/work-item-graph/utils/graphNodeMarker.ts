@@ -6,6 +6,8 @@
 import type { LiveWork } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import { workGoesOn } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 
+import { waitOf } from '@/entities/work-item/utils/taskWork.ts'
+
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import type { SemanticStatePair } from '@/shared/lib/uiSystem.ts'
 
@@ -16,14 +18,15 @@ export type NodeMarkerState = Extract<
 
 /**
  * The marker answers the next operational question in priority order: an item ready to start
- * outranks ownership, ownership outranks its resting workflow category, and the shared UI
+ * outranks ownership, a hold with nobody at work says that it waits, ownership outranks its resting workflow category, and the shared UI
  * system owns the resulting tone.
  */
 export function nodeMarkerState(
-  node: Pick<WorkItemBrief, 'claim_ref' | 'open' | 'state'>,
+  node: Pick<WorkItemBrief, 'claim_ref' | 'open' | 'state' | 'work'>,
   ready: boolean,
 ): NodeMarkerState {
   if (ready) return 'workable'
+  if (waitOf(node)) return 'waiting'
   if (node.claim_ref && node.open) return 'claimed'
   // A chain draws its goals and stages as nodes; an accepted open one stands in no category.
   return node.state?.category ?? 'containers'
