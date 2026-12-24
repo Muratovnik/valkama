@@ -1214,7 +1214,10 @@ the selected tab into view, clear of that board. Each close belongs
 to its tab. Keep the last module open and put
 only pane layout commands beside the strip. A reader in a tab keeps its actions
 and return path. A separate dialog keeps its own title and close button.
-A card keeps its draft across switches and asks before closing with unsaved edits.
+A card keeps its draft across switches and asks before closing with unsaved edits. The question
+offers to keep them in this tab: the description, a comment with the condition it is about, a
+reply, an answer and an outcome with the move it was written for all come back when the card opens
+again, after a reload too, and are gone once sent.
 Escape closes the card when no popup or dialog has taken the key. A conversation
 and its documents keep their paths and session identifiers out of the address and out of the
 window's title, both of which the browser keeps in its history. The step such a tab

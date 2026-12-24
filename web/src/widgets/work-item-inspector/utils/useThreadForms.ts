@@ -1,7 +1,7 @@
 import { computed, inject, nextTick, provide, ref, shallowRef, watch } from 'vue'
 import type { InjectionKey } from 'vue'
 
-import { useTabDraft } from '@/widgets/work-item-inspector/utils/tabDraft.ts'
+import { useCardDraft } from '@/widgets/work-item-inspector/utils/useCardDraft.ts'
 import { useDraftSource } from '@/widgets/work-item-inspector/utils/useDraftGuard.ts'
 import { useInspectorMutation } from '@/widgets/work-item-inspector/utils/useInspectorMutation.ts'
 
@@ -63,21 +63,8 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
   const { pending, error, submit } = useInspectorMutation(identity, reread)
   const writes = useThreadWrites(identity, submit)
   const open = ref<{ entry: number | null; form: ThreadForm; key: string } | null>(null)
-  const saved = useTabDraft(identity, 'reply')
   const { replyIntent } = writes
-  function readReplies() {
-    const fields = saved.read()
-    replyIntent.clear()
-    for (const key of Object.keys(fields)) {
-      if (!key.startsWith('intent:')) continue
-      const thread = key.slice('intent:'.length)
-      if (Object.hasOwn(fields, thread) && fields[thread].trim())
-        replyIntent.restore(thread, fields[key])
-      delete fields[key]
-    }
-    return fields
-  }
-  const replies = ref(readReplies())
+  const replies = ref<Record<string, string>>({})
   const chosen = new Map<string, ReturnType<typeof chosenTasks>>()
   /** The entry the last steps came from. */
   const added = ref<{ count: number; entry: number } | null>(null)
@@ -92,7 +79,7 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
   let opener: HTMLElement | null = null
 
   // A pending ID is for a check only. Never restore an addressee.
-  function saveReplies() {
+  function keptReplies() {
     const fields = Object.fromEntries(
       Object.entries(replies.value).filter(([, text]) => text.trim()),
     )
@@ -100,7 +87,7 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
       const token = replyIntent.token(key)
       if (token) fields[`intent:${key}`] = token
     }
-    return saved.write(fields)
+    return fields
   }
   function editReply(key: string) {
     replyIntent.edit(key)
@@ -117,9 +104,26 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
       saved.write(stored)
     }
   }
-  useDraftSource('reply', () => Object.values(replies.value).some((text) => text.trim()), {
-    save: saveReplies,
-    forget: saved.forget,
+  const saved = useCardDraft('reply', identity, {
+    dirty: () => Object.values(replies.value).some((text) => text.trim()),
+    fields: keptReplies,
+    restore(kept) {
+      replyIntent.clear()
+      for (const key of Object.keys(kept)) {
+        if (!key.startsWith('intent:')) continue
+        const thread = key.slice('intent:'.length)
+        if (Object.hasOwn(kept, thread) && kept[thread].trim())
+          replyIntent.restore(thread, kept[key])
+        delete kept[key]
+      }
+      open.value = null
+      replies.value = kept
+      chosen.clear()
+      added.value = null
+      failedAt.value = null
+      owedReply = null
+      opener = null
+    },
   })
 
   // A draft emptied forgets what was chosen in it, as a comment's does.
@@ -130,16 +134,6 @@ export function useThreadForms(identity: () => string, reread: () => Promise<unk
     },
     { deep: true },
   )
-
-  watch([identity, saved.key], () => {
-    open.value = null
-    replies.value = readReplies()
-    chosen.clear()
-    added.value = null
-    failedAt.value = null
-    owedReply = null
-    opener = null
-  })
 
   const errorAt = (key: string, form: ThreadForm) =>
     failedAt.value?.key === key && failedAt.value.form === form ? error.value : ''
