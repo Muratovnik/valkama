@@ -89,6 +89,18 @@ Prototypes run before this decision (Claude Code 2.1.304, Codex Desktop
    `session-missing` or, for the lease period, `lease-expired`, which is also
    what every release recorded before the reasons were told apart.
 
+   The lease says who answers for a task and nothing of whether it is worked on, so
+   a session may hold any number. Who works on each task, and what the others wait
+   for, is computed at every read from the subagents, turns, writes and commits. A
+   task that waits for nothing goes back to the queue, as `claim-idle`, after a day
+   with no work: of 532 recorded pauses after which work went on, two were longer.
+   One with commits off the main branch, an open question or an open blocker stays,
+   since taking it away would hide finished work or end a wait nobody else can end.
+   Rejected: a limit on how many tasks a session holds, which only hinders a
+   coordinator; a term of a few hours, which took back mostly finished work waiting
+   for its merge; and a state of its own for waiting work, which would fill the
+   history with pauses.
+
 4. **Two trees, linked at the moment of claiming.** The intent tree holds
    work items. The execution tree holds sessions, their subagents and turns;
    it is appended to and never edited, and the live state and the

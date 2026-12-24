@@ -114,9 +114,9 @@ changed. `url` is described in [The address of a work item](#the-address-of-a-wo
 | Tool | Also carries |
 | --- | --- |
 | `create_work_item` | `title`, `kind`, `priority`; `similar`, up to three open items of the space that read like the new one, each `{reference, title}`, best first and possibly empty; `label_hints` when there are any ([Labels spelled another way](#labels-spelled-another-way)); `applied` when it took `claim`, `links` or `group`, and `waits_for_owner` when a group waits for the owner ([A group of findings](#a-group-of-findings)); `started` and `warnings` from its claim when there are any; `project_roots` when it took `claim` |
-| `claim_work_item` | `claim_ref` is the holder and `claim_state` its lease; `started`, `requeued`, `warnings` and `overridden` when there are any (see [A claim starts the work](#a-claim-starts-the-work)); `project_roots` unless it released |
-| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `started`, `requeued` and `warnings` when the step's claim or release moved the task; `overridden` when `force` carried another holder's claim through |
-| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `label_hints` when its `update` put labels there is something to say of ([Labels spelled another way](#labels-spelled-another-way)); `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
+| `claim_work_item` | `claim_ref` is the holder and `claim_state` its lease; `started`, `previous_claim` ([Work an earlier holder left](#work-an-earlier-holder-left)), `requeued`, `warnings` and `overridden` when there are any (see [A claim starts the work](#a-claim-starts-the-work)); `project_roots` unless it released |
+| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `started`, `requeued` and `warnings` when the step's claim or release moved the task; `previous_claim` when nobody held the task; `overridden` when `force` carried another holder's claim through |
+| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started` and `previous_claim` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `label_hints` when its `update` put labels there is something to say of ([Labels spelled another way](#labels-spelled-another-way)); `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
 | `merge_work_items` | `merged`, what each item moved (see [Merging items that are one change](#merging-items-that-are-one-change)); `warnings` and `overridden` when there are any |
 
 `project_roots` is the root of each project the claimed task changes, or of its
@@ -395,7 +395,7 @@ model; the card's `state` has no `is_terminal`:
 | `waits_for` | the open items that block it |
 | `cancelled_blockers` | the cancelled items still linked `blocks` to it, by reference, which `waits_for` no longer names: the work it waited for will not be done. Only on open work and only when there is one; it lasts while the link stands |
 | `workable` | whether its space's take-next queue may give it now: `withheld` is empty. It is the rule `claim_ready_work_item` takes work by |
-| `withheld` | why the queue does not give it, as codes in this order: `goal_or_stage` (a goal or stage, whose only other codes are `question`, beside it while a question to the owner on it is open, `start_on_word` and `ancestor_start_on_word`; a claim of it is refused with `goal_or_stage` alone), `not_ready` (not in a `ready` state), `held` (a claim, or a claimed step), `waits` (an unfinished blocker), `question` (an open question to the owner), `start_on_word` (a goal or stage that waits for the owner's word to start), `no_start` (in a `ready` state its workflow leads nowhere into work from), `ancestor_triage` and `ancestor_deferred` (a goal or stage over it stands there), `ancestor_start_on_word` (a goal or stage over it waits for the owner's word to start), `ancestor_cancelling` (a cancel of a goal or stage over it waits for the owner or for the sessions it asked), `ancestor_waits` (a goal or stage over it has an unfinished blocker), `ancestor_closed` (a goal or stage over it is closed while it is open), `queue_off` (the owner hands out work in its space by hand: the switch `queue` of the participation setting is off there, and `claim_ready_work_item` refuses that space's queue with `queue_off`), `outside_space` (a read of another space holds it, for a project of that space it names: that space's queue never gives it). Empty exactly when `workable` |
+| `withheld` | why the queue does not give it, as codes in this order: `goal_or_stage` (a goal or stage, whose only other codes are `question`, beside it while a question to the owner on it is open, `start_on_word` and `ancestor_start_on_word`; a claim of it is refused with `goal_or_stage` alone), `not_ready` (not in a `ready` state), `held` (a claim, or a claimed step, unless [a subagent that stopped](#who-holds-a-claim-or-a-step) left it), `waits` (an unfinished blocker), `question` (an open question to the owner), `start_on_word` (a goal or stage that waits for the owner's word to start), `no_start` (in a `ready` state its workflow leads nowhere into work from), `ancestor_triage` and `ancestor_deferred` (a goal or stage over it stands there), `ancestor_start_on_word` (a goal or stage over it waits for the owner's word to start), `ancestor_cancelling` (a cancel of a goal or stage over it waits for the owner or for the sessions it asked), `ancestor_waits` (a goal or stage over it has an unfinished blocker), `ancestor_closed` (a goal or stage over it is closed while it is open), `queue_off` (the owner hands out work in its space by hand: the switch `queue` of the participation setting is off there, and `claim_ready_work_item` refuses that space's queue with `queue_off`), `outside_space` (a read of another space holds it, for a project of that space it names: that space's queue never gives it). Empty exactly when `workable` |
 | `left_with_summary` | `true`, only on an open task that already has a closing summary while nobody holds it or a step of it, in a `triage`, `deferred` or `ready` state: its work may be done already, so read the summary before taking it. A reopened task keeps its summary and carries the field too; work under way, blocked, in review or closed never does, and neither does a goal or stage. It says nothing to the queue, which gives such a task in its usual place |
 | `repeats` | how many agent sessions wrote a comment on it since it last came to stand in a `ready` state, only on a `ready` task nobody holds and only from 5 on: several sessions met what it describes and nobody took it. A session counts once however much it wrote, a subagent as its session, and a call that proved no session does not count. It puts the task right after urgent work in [the order of work](#the-order-of-work) and asks nobody; a claim or any change of state ends it. A list row, a search row and the acknowledgement of a write carry it too |
 | `projects` | the projects it changes, by `project_id`: each with the registry's `display_name` (`null` while the registry does not record it) and its `source`, `named`, `commits` or `migrated` (see [The projects an item changes](#the-projects-an-item-changes)). A goal's or stage's are those of every task under it |
@@ -1381,6 +1381,8 @@ it. It carries, in this order:
 | `returned_from_review` | only on work the owner returned from review, until it enters review again or closes: `request_id`, `at`, `reason` (the owner's words, `cut: true` past 1500 characters) and `line_remarks` (how many remarks on lines came with it, only when there are any). The steps and the summary are from before the return |
 | `projects` | the projects the item changes, each with its `project_id`, `display_name` and `source`, as [The projects an item changes](#the-projects-an-item-changes) says |
 | `claim_ref`, `claim_state`, `last_claim_ref`, `lapsed_claim`, `closed_at` | who holds it and how the lease stands; who held it last; whose claim the sweep released, as [Claims are leases](#claims-are-leases) says; and when it closed, when it last entered its finished state as [A close ends the claims](#a-close-ends-the-claims) says, `null` while it is open |
+| `work` | on a task at work, whether anybody works on it and what it waits for, as [Who works on a task](#who-works-on-a-task) says |
+| `unmerged_work` | on an open task nobody holds, the commits [an earlier holder left](#work-an-earlier-holder-left) off the main branch, only when there are any |
 | `labels`, `source`, `revision`, `created_at`, `updated_at` | as in the full record |
 | `url` | the item's [address](#the-address-of-a-work-item) |
 | `parent` | the parent's reference, or `null` |
@@ -5116,7 +5118,8 @@ its claimed steps on the item are released together.
 Nobody stands behind a tick that holder made any more, so the same write marks
 every step the lapsed holder ticked `by_previous_holder: true`, whether the item
 was at work or blocked; a tick someone else made stays as it is, and taking a
-live lease over with `force` marks nothing. Entering a `review` or `completed`
+live lease over with `force` marks nothing; a `claim-idle` release leaves the marking to
+[the next session's claim](#work-an-earlier-holder-left). Entering a `review` or `completed`
 state while a step stands marked is refused with the `previous_holder` guard:
 `MAIN-12 has 2 step(s) ticked by a holder whose lease lapsed: tick them again to
 confirm them, or reopen them`. A tick of the step, even of one already done,
@@ -5127,8 +5130,9 @@ step stored without the field reads `false`.
 The record says whose claim the sweep released until somebody claims the item
 again: `lapsed_claim` is `{"holder": …, "reason": "session-ended", "at": …}`,
 read from the newest `released` event the lease expiry wrote -- `holder` as that
-event names it, `reason` its cause (`session-ended`, `session-missing` or
-`lease-expired`) and `at` its time. It is `null` once a claim followed that
+event names it, `reason` its cause (`session-ended`, `session-missing`,
+`lease-expired` or `claim-idle`) and `at` its time. An HTTP read that does not ask for
+[`work`](#who-works-on-a-task) gives `claim-idle` as `lease-expired`. It is `null` once a claim followed that
 release, while somebody holds the item, on a closed item, and on an item only
 steps held, whose release names a step rather than its holder. It is derived
 from the history, never stored, and stands in the full record and in every
@@ -5176,6 +5180,102 @@ card, the full record, an item of an HTTP list, a compact row of `list_work_item
 means what it meant. Three projections carry
 `claim_ref` alone: a node of `GET /api/planning/graph`, a hit of the platform
 search and an item of the Exact Project read.
+
+### Who works on a task
+
+A live lease says that somebody answers for the task, not that it is worked on: one
+session may hold thirty. `work` says that of each task in an `active` state, computed at
+every read and never stored, so a pause leaves no event and no revision:
+
+```json
+{"working": false, "last_work_at": "2026-12-23T16:05:10Z",
+ "taken_at": "2026-12-23T09:12:44Z", "waits": "unmerged", "commits": 2}
+```
+
+`working` is true while `live_work` reads `working` for the task, and for 30 minutes after
+the last sign of work while a session that holds it is live. A sign counts from
+`taken_at`, when that session's hold began, and is one of:
+
+- a confirmed write to the task by the session or a subagent of it. A call that takes the
+  task or a step of it is none;
+- a commit attached to the task;
+- the end of a subagent that stood on it;
+- the end of the session's own turn, when its conversation stood on the task. A session
+  that only took it and launched subagents since hands the work out, and its turn is no
+  sign.
+
+A subagent stands on one task: the one its latest write since it last started names, else
+one it holds a step of, else the first its packet and then its label names, of those at
+work or held by its session, else its session's one hold. `live_work`, the live-work frame
+and `work` place it alike.
+
+`last_work_at` is the last sign, `null` for none. While somebody is at work it does not
+move with every event. `waits` is `null` while `working`; otherwise it is the first of
+these that holds:
+
+| `waits` | What the task waits for |
+| --- | --- |
+| `question` | the owner's answer to an open question on it |
+| `blocked` | the open tasks its `waits_for` names |
+| `unmerged` | the merge of its commits that the main branch lacks; `commits`, present only here, counts them |
+| `merged` | its close: every commit that could be compared is on the main branch |
+| `not_started` | its holder, which took it and shows no sign of work since |
+| `idle` | nobody: the last sign is `last_work_at` |
+
+What is on a main branch is decided as
+[the read of closed work](#closed-work-not-on-the-main-branch-and-open-work-that-is)
+decides it. No read here waits for Git: the listener asks every ten minutes and keeps the
+answers beside the store, and a commit it has not asked about gives no reason. Neither
+does one that cannot be compared, for a repository with no main branch or a commit gone
+from this machine; a task that has one is never `merged`.
+
+A hold no client proved, the browser's own and a launch's among them, shows no work, so it
+is not judged: `{"working": true, "last_work_at": null, "taken_at": null, "waits": null}`.
+
+The card and the rows of `list_work_items` carry `work`, a row without its nulls. An HTTP
+read carries it when asked with `work=true`, since a page refuses a field it does not
+know: `GET /api/planning`, its stream `GET /api/events?view=planning`,
+`GET /api/planning/work-items`, `GET /api/planning/work-item` and
+`GET /api/modules/planning/work-item`, `brief` or not. With it the space's read, its
+stream and a list also carry `unplaced_agents`: how many running subagents stand on no
+task, of the sessions whose folder lies in a project of the space, or of all sessions for
+a list with no `space`.
+
+**The return.** The [sweep](#the-planning-sweep) and `claim_ready_work_item` release every
+hold on a task that waits as `merged`, `not_started` or `idle` once 24 hours passed since
+the last sign of work or the last taking. The day starts again when a wait ends: a
+question on the task is settled, a blocker closes or its link goes, the task moves, or
+its commits are first seen on the main branch. The release is written as any expiry, with
+the reason `claim-idle`, and the holder hears of it at its next tool call. It leaves alone
+
+- a hold whose session is not live, which lapses by its own term, and one not judged;
+- every task of a session one of whose running subagents stands on no known task;
+- a task with a commit Git has not been asked about.
+
+### Work an earlier holder left
+
+Work on a branch stays there when a claim ends. The card, and the full record read with
+`work=true`, name it on an open task nobody holds, only while the main branch lacks a
+commit of it:
+
+```json
+{"unmerged_work": {"holder": "claude (session 019a…)", "commits_total": 1,
+  "commits": [{"repository": "valkama", "hash": "3f2a9c1…", "subject": "fix: read once",
+               "main": "main", "branches": ["fix-read"], "branches_total": 1}]}}
+```
+
+`holder` held the task before its last release, `null` when nobody did. `commits` lists
+the newest 20 and names at most five branches of each.
+
+An agent's claim answers with `previous_claim`: the same `holder`, `commits` and
+`commits_total`, with `reason`, `at` and `live`. `reason` is the sweep's, `released` for a
+release by hand, or `taken_over` for a claim `force` ends in this call, whose `at` is
+`null`; `live` says whether that session is live. It is there when such commits exist, or
+when the claim was released as `claim-idle`, and never when the same session held the task.
+
+A session released as `claim-idle` is alive and answers for its ticks, so that release marks
+none. The claim of another session marks them `by_previous_holder`; the same session taking
+the task back finds it as it left it.
 
 ### Who holds a claim or a step
 
@@ -5271,6 +5371,7 @@ Who may release or take over a claim follows the lease:
   | `session-ended` | ended or failed |
   | `session-missing` | has no row |
   | `lease-expired` | was last seen longer ago than the lease term, or, for a claim or step no session proved, the item had no event for that term |
+  | `claim-idle` | is live, and nobody worked on the task for a day ([Who works on a task](#who-works-on-a-task)) |
 
   Releases written before the reasons were told apart say `lease-expired`,
   whatever the cause, and stay as they were written.
@@ -5293,7 +5394,10 @@ Who may release or take over a claim follows the lease:
   start event nor a confirmed Planning write of its own followed -- may be taken,
   ticked or released by any call without `force` and without an `overridden` event.
   Taking it reads `checklist_taken_over`. Until somebody asks, the step stays held:
-  its lease is still its session's, every read shows it, and no sweep releases it.
+  its lease is still its session's, every read shows it, and no sweep releases it for
+  the stop. It holds the step and not the task: `withheld` does not say `held` for it, and
+  a task at work whose claim is released goes to its `ready` state with the step as it is.
+  With no ready state to reach the task stays at work.
   A subagent whose client reports no stop reads as running.
 - An `unconfirmed` claim is compared by `author`, as every claim was before
   leases. It has no session to go quiet, so it lapses when its item has had no
@@ -5330,7 +5434,7 @@ A pass runs its steps in order, each in a transaction of its own:
 
 | Step | What it does |
 | --- | --- |
-| `leases` | releases every lapsed claim and claimed step, as [above](#who-holds-a-claim-or-a-step), and marks the lapsed holder's ticks |
+| `leases` | releases every lapsed claim and claimed step, as [above](#who-holds-a-claim-or-a-step), and marks the lapsed holder's ticks; releases a task [nobody worked on for a day](#who-works-on-a-task) |
 | `waiting` | leaves [words waiting](#words-that-wait-for-a-session) on a goal or stage that a session stopped working on while its claim, step or subscription still stands -- it ended, or went quiet past the lease -- once no live session works there; the words are what a person did there after that session's last call, and they wait under a call of `valkama` with the tool `waiting-recovery` |
 | `subscriptions` | removes every [subscription](#subscriptions) and mute whose session lapsed |
 | `returns` | brings back [work put off](#putting-work-off) whose day or time passed, or whose item closed by a path that did not bring it back, one call of `valkama` under the tool `deferral-return` per item |
@@ -5375,7 +5479,7 @@ refused: `a goal or stage has no holder; claim a task under it`.
 | The task is in | A claim (a take or a takeover) | A release (by its holder, `force`, or lease expiry) |
 | --- | --- | --- |
 | a `triage`, `deferred` or `ready` state | moves it to the first `active` state, in workflow order, that a transition of the workflow reaches from where it stands; from `triage` or `deferred` it is accepted, `inherited` under goals and stages that are all accepted and open, `owner` for a claim in the browser and `assignment` otherwise | moves nothing |
-| an `active` state | moves nothing | moves it to the first reachable `ready` state, unless a step of it is still claimed |
+| an `active` state | moves nothing | moves it to the first reachable `ready` state, unless a step of it is still claimed by other than a subagent that stopped |
 | a `blocked` state | moves nothing | moves nothing; the holder is gone |
 | a `review` state | refused: the owner's answer returns it to `ready` | moves nothing |
 | a `completed` or `cancelled` state | refused: reopen it first | moves nothing |
