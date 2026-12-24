@@ -34,6 +34,7 @@ it('subscribes to the exact project and store and commits validated snapshots', 
   expect(Object.fromEntries(url.searchParams)).toEqual({
     view: 'planning',
     turns: '1',
+    work: 'true',
     project: projectId,
     ...spaceRef,
   })

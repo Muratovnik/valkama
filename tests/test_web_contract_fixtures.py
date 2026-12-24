@@ -60,6 +60,7 @@ from tests.test_planning_questions import BOOLEAN, CHOICE, MULTI, TEXT
 from tests.web_fixture_closed import closed_in_period
 from tests.web_fixture_reads import plain_reads
 from tests.web_fixture_references import reference_reads
+from tests.web_fixture_work import work_reads
 
 FIXTURES = Path(__file__).resolve().parents[1] / "web" / "tests" / "fixtures" / "server"
 #: The directories this module reads whole, as tests/affected.py takes them.
@@ -1624,7 +1625,15 @@ class _Scenario:
             ),
             # After all of them: it makes the project's folder a repository.
             **reference_reads(self.http, self.root, PROJECT, ref, QUIET_SESSION),
+            **self.at_work(),
         }
+
+    def at_work(self) -> dict[str, dict]:
+        """The board with what is said of each task at work, and the cards of two such tasks."""
+
+        answers = work_reads(self.http, self.space_ref, PROJECT, QUIET_SESSION)
+        _settle(answers["planning-read-model-work"])
+        return answers
 
 
 def _settle(model: dict) -> None:

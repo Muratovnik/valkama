@@ -46,6 +46,7 @@ import {
 } from '@/shared/api/planningSpaceModel.ts'
 import { actor, callField, holderField, serverText, workLabel } from '@/shared/api/planningText.ts'
 import { enumField, ID, invalid, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
+import { taskWorkField, unmergedWorkField } from '@/shared/api/taskWorkModel.ts'
 import { verificationSchema } from '@/shared/api/workItemVerification.ts'
 export { WORK_ITEM_REFERENCE } from '@/shared/api/contract.ts'
 export {
@@ -177,6 +178,8 @@ const workItemBriefShape = {
   repeats: positiveInt().optional(),
   /** Whose claim the lease sweep released, until the next claim. */
   lapsed_claim: lapsedClaimField(),
+  /** On a task at work: whether anybody works on it and what it waits for. */
+  work: taskWorkField().optional(),
   /**
    * When a finished item closed: when it last entered its finished state, its last state entry
    * in history order or its creation, the moment the Volumes read counts it closed at. Null for
@@ -386,6 +389,8 @@ const workItemShape = {
   parent_kind: enumField(WORK_ITEM_KINDS).nullable().optional(),
   agents: z.array(workItemAgentSchema).optional(),
   claim: claimSchema.nullable(),
+  /** On an open task nobody holds: what an earlier holder left off the main branch. */
+  unmerged_work: unmergedWorkField().optional(),
   /** Who `last_claim_ref` names and what opening them would reach: only the card reads it. */
   last_claim_executor: executorSchema.optional(),
   comment_count: positiveInt(true).optional(),
@@ -511,6 +516,8 @@ const readModelSchema = strictObject({
   stale_claims: z.array(staleClaimSchema),
   // Only the items with live work, by id; optional, as a server older than it sends none.
   live_work: liveWorkMapSchema.optional(),
+  // How many running agents stand on no task the server knows of.
+  unplaced_agents: positiveInt(true).optional(),
 })
   .refine((payload) => (payload.planning_space === null) === (payload.workflow === null), {
     message: 'a space and its workflow arrive together or not at all',
