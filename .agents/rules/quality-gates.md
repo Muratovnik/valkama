@@ -601,6 +601,14 @@ transaction and leaves the connection open; close it with `contextlib.closing`,
 `Popen` warns whenever nothing read its exit status, even after its child has
 ended: `wait()` for it, in a `finally` or a cleanup when the test may fail first.
 
+No run leaves its directory in the temporary one: `tests/temporary_roots.py` says how.
+While tests run, `TEMP` is a directory of that process's own. It is cleared after the
+last test, and what cannot be removed even then fails the run as `the end of the run`,
+naming it: a process a test started still has a file open there, so end that process
+in the test. `ignore_cleanup_errors=True` only puts that moment off. A killed run's
+`vk-suite-*` or `valkama-parallel-*` directory goes at the next run. One without an
+`owner.lock` is from before this rule or not ours: no run removes it.
+
 Two test files state properties rather than examples, and `property_settings.py`
 owns how Hypothesis is configured for both. `test_contract_properties.py` says
 what every identity-ref validator and the adapter manifest validator do with

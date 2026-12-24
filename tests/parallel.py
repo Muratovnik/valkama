@@ -7,7 +7,8 @@ With no MODULE it runs the whole suite: every module `unittest discover -s . -p
 module runs in a process of its own, `python -m tests.parallel --worker`, which
 imports the `tests` package first, as `python -m unittest tests.<module>` does:
 so each has its own throwaway store, `LOCALAPPDATA` and global Git file, and no
-module reads state another left in memory. At most `--jobs` of them run at once,
+module reads state another left in memory. What a module started and left running
+ends with its process, and every process ends with this one, however it ends. At most `--jobs` of them run at once,
 the longest first by the last run's times.
 
 The verdict is unittest's, summed: every module's failures, errors and skips are
@@ -41,6 +42,10 @@ the data file `coverage report` reads.
 One process is still `python -m unittest discover -s . -p "test_*.py"`, or
 `tests/affected.py --jobs 1` for a selection.
 
+The run's directory in the temporary one, with every worker's `TEMP` in it, is gone
+when the run is, and when it was killed the next run removes it
+(`tests/temporary_roots.py`). One that cannot be removed fails the run by name.
+
 This file is a script for its caller and a module for its workers: run as a
 script it imports nothing from the `tests` package, whose import moves the
 environment every worker must inherit untouched.
@@ -53,10 +58,8 @@ import ctypes
 import json
 import locale
 import os
-import shutil
 import subprocess
 import sys
-import tempfile
 import time
 import unittest
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -66,10 +69,15 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
 if TYPE_CHECKING or __package__:
-    from tests import launch_codes
+    from server import processes
+    from tests import launch_codes, temporary_roots
 else:
     # Run as a script, for the reason above; its directory is first on the path then.
     import launch_codes
+    import temporary_roots
+
+    # `temporary_roots` put the repository root on the path.
+    from server import processes
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -344,18 +352,21 @@ def run_modules(
     modules: Sequence[str],
     jobs: int,
     *,
+    scratch: Path,
     cwd: Path = ROOT,
     environment: Mapping[str, str] | None = None,
     coverage: bool = False,
     say: Callable[[str], None],
 ) -> list[Outcome]:
-    """Run each module in its own process, `jobs` at a time, in the order given."""
+    """Run each module in its own process, `jobs` at a time, in the order given.
+
+    `scratch` holds their reports, logs and temporary files.
+    """
 
     pending = list(dict.fromkeys(modules))
     total = len(pending)
     finished: list[Outcome] = []
-    running: dict[str, tuple[subprocess.Popen[bytes], Path, Path, float]] = {}
-    scratch = Path(tempfile.mkdtemp(prefix="valkama-parallel-"))
+    running: dict[str, tuple[processes.TreeProcess, Path, Path, float]] = {}
     try:
         started_with = temp_environment(
             worker_environment(os.environ if environment is None else environment), scratch
@@ -366,15 +377,17 @@ def run_modules(
                 report = scratch / f"{module}.json"
                 log = scratch / f"{module}.log"
                 with log.open("wb") as written:
-                    process = subprocess.Popen(
+                    process = processes.TreeProcess(
                         worker_command(module, report, coverage=coverage),
                         cwd=cwd,
                         env=started_with,
                         stdin=subprocess.DEVNULL,
                         stdout=written,
                         stderr=subprocess.STDOUT,
-                        # A named selection runs before the server package is on sys.path.
-                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                        creationflags=processes.NO_WINDOW,
+                        # Its tree, on Windows a job and elsewhere a session, ends with it.
+                        kill_on_close=True,
+                        start_new_session=True,
                     )
                 running[module] = (process, report, log, time.monotonic())
             for module, (process, report, log, started) in list(running.items()):
@@ -382,6 +395,8 @@ def run_modules(
                 if code is None:
                     continue
                 del running[module]
+                # What it left running would keep its files from being removed.
+                processes.stop_process_tree(process)
                 # For a person reading the run; nothing is decided by this text.
                 output = log.read_bytes().decode(_output_codec(), errors="replace")
                 done = outcome(module, code, time.monotonic() - started, report, output)
@@ -391,9 +406,7 @@ def run_modules(
                 time.sleep(POLL_SECONDS)
     finally:
         for process, _report, _log, _started in running.values():
-            process.kill()
-            process.wait()
-        shutil.rmtree(scratch, ignore_errors=True)
+            processes.stop_process_tree(process)
     return finished
 
 
@@ -424,8 +437,13 @@ def _counts(
     return ", ".join(parts)
 
 
-def verdict(outcomes: Sequence[Outcome], seconds: float, jobs: int) -> tuple[int, str]:
-    """The exit code and the text of the whole run: unittest's, summed over the modules."""
+def verdict(
+    outcomes: Sequence[Outcome], seconds: float, jobs: int, left: str | None = None
+) -> tuple[int, str]:
+    """The exit code and the text of the whole run: unittest's, summed over the modules.
+
+    `left` says what of the run's temporary files could not be removed, one more error.
+    """
 
     lines: list[str] = []
     failed = [done for done in outcomes if not done.successful]
@@ -433,6 +451,8 @@ def verdict(outcomes: Sequence[Outcome], seconds: float, jobs: int) -> tuple[int
         lines += ["", f"--- {done.module}: its output ---", done.output.rstrip()]
     failures = [(done.module, *item) for done in outcomes for item in done.failures]
     errors = [(done.module, *item) for done in outcomes for item in done.errors]
+    if left is not None:
+        errors.append(("the whole run", "its temporary directory", left))
     skipped = [(done.module, *item) for done in outcomes for item in done.skipped]
     unexpected = [(done.module, test) for done in outcomes for test in done.unexpected_successes]
     for kind, found in (("FAIL", failures), ("ERROR", errors)):
@@ -453,7 +473,7 @@ def verdict(outcomes: Sequence[Outcome], seconds: float, jobs: int) -> tuple[int
     ]
     expected = sum(done.expected_failures for done in outcomes)
     counts = _counts(failures, errors, skipped, unexpected, expected)
-    if failed or not outcomes:
+    if errors or failed or not outcomes:
         lines.append(f"FAILED ({counts})" if counts else "FAILED (no module ran)")
         return 1, "\n".join(lines)
     lines.append(f"OK ({counts})" if counts else "OK")
@@ -476,13 +496,25 @@ def run(
     chosen = ordered(modules, seconds, cwd)
     jobs = max(1, min(jobs, len(chosen) or 1))
     started = time.monotonic()
-    outcomes = run_modules(
-        chosen, jobs, cwd=cwd, environment=environment, coverage=coverage, say=say
-    )
-    elapsed = time.monotonic() - started
+    scratch = temporary_roots.TemporaryRoot(temporary_roots.PARALLEL)
+    names: list[str] = []
+    try:
+        outcomes = run_modules(
+            chosen,
+            jobs,
+            scratch=scratch.path,
+            cwd=cwd,
+            environment=environment,
+            coverage=coverage,
+            say=say,
+        )
+        elapsed = time.monotonic() - started
+    finally:
+        names = scratch.remove()
+    left = f"{scratch.path} still holds {', '.join(names)}, which something uses" if names else None
     if durations is not None:
         write_durations(durations, {done.module: round(done.seconds, 2) for done in outcomes})
-    code, text = verdict(outcomes, elapsed, jobs)
+    code, text = verdict(outcomes, elapsed, jobs, left)
     say(text)
     return code
 

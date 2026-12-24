@@ -144,7 +144,7 @@ import tarfile
 import time
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -153,6 +153,13 @@ from server import git_worktrees, processes, store
 from server.ops import configuration
 from server.projects import project_registry, registry_owner
 from windows import release
+
+if TYPE_CHECKING or __package__:
+    from tests import temporary_roots
+else:
+    # Run as a script, this file imports nothing through the `tests` package at the
+    # start: that moves the environment, and `serve` must read the caller's own.
+    import temporary_roots
 
 HOME = "home"
 LOGS = "logs"
@@ -350,26 +357,9 @@ def prepare_home(home: Path) -> None:
 
 
 def remove_tree(path: Path) -> bool:
-    """Remove `path`, read-only files included, waiting out a dead process's handles;
-    report whether it went.
+    """`temporary_roots.remove_tree`, waiting `REMOVE_SECONDS` for a dead process's handles."""
 
-    Git writes its objects read-only, and Windows refuses to delete those until they
-    are made writable. The release module's handler clears the mark on the entry
-    itself only, never through a link, so nothing outside the tree changes.
-    """
-
-    deadline = time.monotonic() + REMOVE_SECONDS
-    while True:
-        try:
-            shutil.rmtree(path, onerror=release._writable_and_again)
-        except FileNotFoundError:
-            return True
-        except OSError:
-            if time.monotonic() >= deadline:
-                return not path.exists()
-            time.sleep(POLL_SECONDS)
-        else:
-            return True
+    return temporary_roots.remove_tree(path, REMOVE_SECONDS)
 
 
 # --- the installed modules ---------------------------------------------------

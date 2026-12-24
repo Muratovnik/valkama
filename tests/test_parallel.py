@@ -18,8 +18,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from server import store
-from tests import legacy_lock, parallel, run_record
+from server import processes, store
+from tests import legacy_lock, parallel, run_record, temporary_roots
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "alpha_suite"
@@ -88,14 +88,16 @@ MODULES = {
         import unittest
         from pathlib import Path
 
+        # Read as the module loads: while a test runs, the suite's own directory is there.
+        temp = os.environ["TEMP"]
+        record = {
+            "TEMP": temp,
+            "TMP": os.environ["TMP"],
+            "resolved": str(Path(temp).resolve()),
+        }
+
         class RecordsTemp(unittest.TestCase):
             def test_what_temp_the_worker_was_given(self):
-                temp = os.environ["TEMP"]
-                record = {
-                    "TEMP": temp,
-                    "TMP": os.environ["TMP"],
-                    "resolved": str(Path(temp).resolve()),
-                }
                 Path("temp-seen.json").write_text(json.dumps(record), encoding="utf-8")
     """,
 }
@@ -189,16 +191,31 @@ class VerdictTests(unittest.TestCase):
         ).errors
         self.assertIn("before it reported its tests", said)
 
+    def test_files_of_the_run_that_stay_fail_it_naming_them(self) -> None:
+        def held(root: temporary_roots.TemporaryRoot) -> list[str]:
+            self.addCleanup(remove, root)
+            return ["module-temp"]
+
+        remove = temporary_roots.TemporaryRoot.remove
+        with mock.patch.object(temporary_roots.TemporaryRoot, "remove", held):
+            code, said = self.run_modules("test_passes")
+
+        self.assertEqual(1, code)
+        self.assertIn("still holds module-temp", said)
+        self.assertRegex(said, r"(?m)^FAILED \(errors=1\)$")
+
     def test_background_workers_never_request_a_visible_console(self) -> None:
         # Check before starting each real process, even if the caller already has a console.
-        start = subprocess.Popen
+        start = processes.TreeProcess.__init__
         expected = 0x08000000 if sys.platform == "win32" else 0
 
         def checked(*args, **kwargs):
             self.assertEqual(expected, kwargs.get("creationflags", 0))
             return start(*args, **kwargs)
 
-        with mock.patch.object(subprocess, "Popen", side_effect=checked) as launch:
+        with mock.patch.object(
+            processes.TreeProcess, "__init__", autospec=True, side_effect=checked
+        ) as launch:
             code, said = self.run_modules("test_passes", "test_fails")
         self.assertEqual(2, launch.call_count)
         self.assertEqual(1, code)

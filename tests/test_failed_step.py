@@ -105,7 +105,7 @@ class ComparisonTests(unittest.TestCase):
                 "Traceback (most recent call last):\n"
                 f'  File "{tree}/tests/test_a.py", line {line}, in test_a\n'
                 "    self.assertEqual(1, value())\n    ~~~~^^^^\n"
-                f"AssertionError: {said} in C:/Temp/tmp{scratch}/out"
+                f"AssertionError: {said} in C:/Temp/vk-suite-{scratch}/t/tmp{scratch}/out"
             )
             return suite_log(("FAIL: test_a (tests.test_a.Case.test_a)", trace), *more)
 

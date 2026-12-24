@@ -35,7 +35,11 @@ write Valkama's hooks into the caller's, and a test's commit made inside an agen
 shell would run the hooks installed there. `tests/isolated.py gates` gives its
 children a file of the throwaway profile; this covers every other test process.
 
-That file also turns `core.autocrlf` off, which outranks the host's system file.
+`TEMP` moves into that directory too, though only while tests run: whatever a test
+leaves there is removed after the last one, and what cannot be removed fails the run
+(`tests/temporary_roots.py`).
+
+The global Git file also turns `core.autocrlf` off, which outranks the host's system file.
 A hosted Windows runner turns it on there, and then `git archive` and a checkout of
 a test's own repository hand back CRLF for the LF the test committed.
 """
@@ -44,15 +48,18 @@ from __future__ import annotations
 
 import atexit
 import os
-import shutil
 import subprocess
-import tempfile
 import unittest
 
+# It imports nothing that reads a variable moved below.
+from tests import temporary_roots
+
 #: The suite's own directory, removed when the interpreter exits. One per run,
-#: so a leftover file from a previous run cannot be read as state.
-_SUITE_ROOT = tempfile.mkdtemp(prefix="valkama-tests-")
-atexit.register(shutil.rmtree, _SUITE_ROOT, ignore_errors=True)
+#: so a leftover file from a previous run cannot be read as state. One whose process
+#: was killed goes at the next run, which `tests/temporary_roots.py` says.
+_SUITE = temporary_roots.TemporaryRoot(temporary_roots.SUITE)
+_SUITE_ROOT = str(_SUITE.path)
+atexit.register(_SUITE.remove_at_exit)
 
 #: The store a test falls back to. Exported because a test that points
 #: `VALKAMA_DB` at its own temporary file must hand this back afterwards rather
@@ -182,6 +189,9 @@ launcher.AUTOSTART_STORE = RunKeyDouble()
 # `tests/affected.py` and one module alone.
 from tests import git_environment, resource_leaks
 
+# Before the guard of open resources, whose end-of-run collection then closes what a test
+# dropped before the directory is cleared.
+temporary_roots.install(_SUITE)
 resource_leaks.install()
 git_environment.install()
 
