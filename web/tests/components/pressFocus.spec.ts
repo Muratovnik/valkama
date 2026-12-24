@@ -17,6 +17,7 @@ const key = (name: string) =>
 it('leaves a focus to the browser until the page has had a press', () => {
   button.focus()
   expect(asked()).toBeUndefined()
+  expect(document.documentElement.dataset.lastInput).toBeUndefined()
   // With nothing used yet, a move the interface makes keeps the ring a key would give it. It
   // shows the target itself (`placeFocus`), so the browser is asked not to scroll.
   moveFocus(button)
@@ -37,9 +38,11 @@ it('after a press, a focus that does not say asks for no ring, and one that says
 // press is quiet, and after a key it is ringed, whatever the browser would have guessed.
 it('a move the interface makes is ringed after a key and quiet after a press', () => {
   press()
+  expect(document.documentElement.dataset.lastInput).toBe('pointer')
   moveFocus(button, { preventScroll: true })
   expect(asked()).toEqual({ preventScroll: true, focusVisible: false })
   key('Enter')
+  expect(document.documentElement.dataset.lastInput).toBe('key')
   moveFocus(button)
   expect(asked()).toEqual({ focusVisible: true, preventScroll: true })
   // Holding a modifier, or a pointer only passing over the page, leaves the key's word standing.

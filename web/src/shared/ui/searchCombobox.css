@@ -109,11 +109,6 @@
 
   &[data-highlighted] {
     background: var(--color-surface-active);
-
-    @media (forced-colors: active) {
-      outline: var(--size-focus-ring) solid Highlight;
-      outline-offset: -2px;
-    }
   }
 
   &[data-disabled] {

@@ -18,7 +18,8 @@
  * pen or finger (`pointerdown`, whatever its `pointerType`) or a key other than a bare modifier.
  * A pointer moving over the page is neither, so a write that ends after a round trip still
  * answers the input that started it. The inputs are counted as well, for `focusRight` to tell
- * whether one came after a given moment.
+ * whether one came after a given moment. The page's root carries the last one as
+ * `data-last-input`, for a style that rings a row focus only names (`highlightedRow.css`).
  */
 let lastInput: 'key' | 'pointer' | null = null
 let inputs = 0
@@ -64,6 +65,7 @@ let listening = false
 function record(input: 'key' | 'pointer') {
   lastInput = input
   inputs += 1
+  document.documentElement.dataset.lastInput = input
 }
 
 /** Starts the record of the last input; once, however often it is asked. */

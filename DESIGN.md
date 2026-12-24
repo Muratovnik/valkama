@@ -6136,7 +6136,12 @@ the next question, why a send failed — when a key, and not a press, was the la
 before the move (`moveFocus`), so a keyboard user still sees where focus went. After a
 press of a mouse, pen or finger the interface moves focus just the same, for a screen
 reader and the next Tab, and draws no ring: the last press or key decides, and a pointer
-passing over the page does not. A landing at the end of a round trip yields to the person: if
+passing over the page does not. The row a list is on — a menu's entry, a choice's option, a
+filter's value, a result of the finder, a suggestion of the editor — wears the same ring
+inside its edge after a key, whether it holds focus or the field over it does and names it
+(`highlightedRow.css`), and only its ground under the pointer: that ground is far under 3:1
+from the list, and three of these lists had nothing else. A forced palette, which draws no
+grounds, keeps the ring for both. A landing at the end of a round trip yields to the person: if
 they moved focus themselves after the action began, into a field to type or to another control,
 focus stays where they put it. A control that any wait disables, for a write or for a read, in a
 dialog as in a card, a page's form or the rail, takes the focus back once the wait ends, brought

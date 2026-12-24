@@ -224,6 +224,8 @@ defineExpose({ focusInput })
   </ListboxRoot>
 </template>
 
+<style scoped src="./highlightedRow.css"></style>
+
 <style scoped>
 .command-list {
   display: grid;
@@ -294,8 +296,6 @@ defineExpose({ focusInput })
 
   &[data-highlighted] {
     background: var(--color-surface-hover);
-    outline: 1px solid var(--color-focus-ring);
-    outline-offset: -1px;
   }
 }
 

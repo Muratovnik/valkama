@@ -2,7 +2,8 @@
  * A choice made with the pointer rings nothing: not the option under it, not the trigger the
  * list hands focus back to. The library moves that focus by script, from a press whose own
  * focus it prevented, and the browser rings such a focus unless the last focus it made itself
- * was a pointer's. The same choice made with the keys rings each stop on the way.
+ * was a pointer's. The same choice made with the keys rings each stop on the way, and so does
+ * the row of a list whose field keeps focus and only names it.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -11,6 +12,8 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { boardRoute, serve } from './boardPage.ts'
+import { menu, openFacet, openSpace } from './filterPage.ts'
+import { openFinder } from './finderPage.ts'
 import { frames } from './frames.ts'
 import { projectId, spaceRef, spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
@@ -172,6 +175,52 @@ for (const width of [1280, 390]) {
     await expectRinged(page, 'combobox')
   })
 }
+
+/** Every kind of list with a row it is on, opened by a press, and its rows. */
+const LISTS: Record<string, (page: Page) => Promise<Locator>> = {
+  'a menu': async (page) => {
+    await openChoices(page, 390)
+    await page.locator('[data-workspace-view]').click()
+    return page.getByRole('menuitemradio')
+  },
+  'a choice': async (page) => {
+    const dialog = await openComposer(page)
+    await dialog.getByRole('combobox', { name: 'Priority', exact: true }).click()
+    return page.getByRole('option')
+  },
+  'a field that finds its choices': async (page) => {
+    const dialog = await openComposer(page)
+    await dialog.getByRole('combobox', { name: 'Labels', exact: true }).click()
+    return page.getByRole('option')
+  },
+  'the filter': async (page) => {
+    await openSpace(page)
+    await openFacet(page, 'Label')
+    return menu(page).getByRole('group', { name: 'Label', exact: true }).getByRole('option')
+  },
+  'the finder': async (page) => {
+    const dialog = await openFinder(page, 1280, ['The first', 'The second', 'The third'])
+    await dialog.getByRole('combobox').click()
+    return dialog.getByRole('option')
+  },
+}
+for (const [name, open] of Object.entries(LISTS))
+  test(`the row ${name} is on is ringed inside its edge by a key and not by the pointer`, async ({
+    page,
+  }) => {
+    const rows = await open(page)
+    const on = page.locator('[data-highlighted]')
+    await rows.nth(1).hover()
+    await expect(rows.nth(1)).toHaveAttribute('data-highlighted')
+    await expect(on).toHaveCount(1)
+    await expect(on).toHaveCSS('outline-style', 'none')
+    await page.keyboard.press('ArrowUp')
+    await expect(rows.nth(0)).toHaveAttribute('data-highlighted')
+    await expect(on).toHaveCount(1)
+    await expect(on).toHaveCSS('outline-style', 'solid')
+    await expect(on).toHaveCSS('outline-width', '2px')
+    await expect(on).toHaveCSS('outline-offset', '-2px')
+  })
 
 for (const width of [1280, 390])
   test(`at ${width}px the search inside a choice shows where the keyboard focus went`, async ({

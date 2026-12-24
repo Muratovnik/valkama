@@ -493,6 +493,7 @@ defineExpose({
 </style>
 
 <style src="@/shared/ui/choiceList.css"></style>
+<style scoped src="@/shared/ui/highlightedRow.css"></style>
 
 <style scoped>
 /* What a host draws in an option's place — a state with its dot, a priority with its glyph — is

@@ -411,6 +411,7 @@ function keepOnMove(event: PointerEvent) {
 </style>
 
 <style scoped src="./menuItem.css"></style>
+<style scoped src="./highlightedRow.css"></style>
 <style scoped src="./reach.css"></style>
 
 <style scoped>

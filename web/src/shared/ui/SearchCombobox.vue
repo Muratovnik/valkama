@@ -480,3 +480,4 @@ defineExpose({ show })
 </template>
 
 <style scoped src="./searchCombobox.css"></style>
+<style scoped src="./highlightedRow.css"></style>

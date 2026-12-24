@@ -1,0 +1,16 @@
+/* The row of a list the keys or the pointer are on: it holds focus itself, or the field that
+   keeps focus names it. Its ground, each list's own, is under 3:1 from the list, enough beside
+   a pointer and too little to find a row by, so after a key the row wears the app's focus ring
+   too, inside its own edge, since rows touch. The last press or key decides (`pressFocus`). */
+:root[data-last-input='key'] [data-highlighted] {
+  outline: var(--size-focus-ring) solid var(--color-focus-ring);
+  outline-offset: calc(-1 * var(--size-focus-ring));
+}
+
+/* Forced colours draw no grounds, so there the row keeps the ring under a pointer as well. */
+@media (forced-colors: active) {
+  :root [data-highlighted] {
+    outline: var(--size-focus-ring) solid Highlight;
+    outline-offset: calc(-1 * var(--size-focus-ring));
+  }
+}
