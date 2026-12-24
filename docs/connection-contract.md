@@ -7183,7 +7183,9 @@ report. `levels[].checks[]` holds each finding's status, CLI wording and
 client or knowledge directory is `off`. A configured journal whose directory
 cannot be found warns. Each client binary is checked once under execution
 drivers. `facts[]` is separate from the counts. Each fact carries `id`, `title`,
-`detail` and `presentation`. The terminal prints these after the checks.
+`detail` and `presentation`. The terminal prints these after the checks. Fields a client added
+to its journals or hook inputs that this build does not know are facts; one it needs and did not
+find is a check that warns.
 
 A missing migration snapshot gives `backups-none-yet` for a store known to
 be at the schema where it was created. A known migration followed by a missing
