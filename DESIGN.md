@@ -4594,9 +4594,12 @@ An unanswered stop remains unresolved. Offer a status read before another
 attempt to stop that same execution. Keep the count on Agents local to the
 card. Show the other sessions counted by the whole tree in their own group.
 
-Open a conversation at the newest entries. Keep following the end through
-layout changes until the reader scrolls away. Offer Go to latest even on
-a finished transcript.
+Open a conversation at the newest entries. When it ends with the answer that
+finished a turn and that answer starts above the view, open at the answer's
+first line, and Go to latest leads to its end. A turn still going and an answer
+that fits open at the end. Keep following the end through layout changes until
+the reader scrolls away. Offer Go to latest even on a finished transcript. A
+refresh returns to the place read, the end included.
 
 A conversation's agents stand in a pane beside it, opened by a button of its head that holds
 their number and turns while one of them works. Those at work come first, each with its last
