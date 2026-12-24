@@ -98,7 +98,8 @@ alone or in `npm test`, or of a wider selection of its kind; `mypy`, ruff and
 vulture by `python -m` of the same `.venv` and version; ruff over some paths by the same
 command that names those and more; a release audit by the same
 one with `--owner`. A passed selection of Vitest counts beside newer ones that ran what changed
-since: each module by `vitest related` that names it, or a test file by `test:unit:files`. A
+since: each module by `vitest related` that names it, or a test file by `test:unit:files`.
+`test:unit:files -- --related` is `vitest related`, and `--files=FILE` is the names FILE held. A
 changed file outside the module graph, such as a fixture, leaves the selection due. A word that
 may narrow a run, a project or a test name, or an
 environment the record does not tell, leaves two commands two steps, and so does
@@ -137,6 +138,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import tomllib
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -258,6 +260,9 @@ WEB_TESTS = "web/tests/"
 #: The browser suite: the files of this directory with the ending below.
 SUITE = "web/tests/browser/"
 SPEC = ".spec.ts"
+#: Where the specs that write the system clipboard are listed, one a line of the list.
+CLIPBOARD_SPECS = SUITE + "clipboardSpecs.ts"
+_CLIPBOARD_SPEC = re.compile(r"^  '([\w.-]+\.spec\.ts)',$", re.MULTILINE)
 #: The specs of the `server` project, by Playwright's `testMatch` for it, and the line the
 #: line reporter writes for each of its tests, which only a run of that project has.
 _SERVER_SPEC = re.compile(r"server-[a-z0-9-]+\.spec\.ts")
@@ -730,30 +735,45 @@ def _is_unit_file(name: str) -> bool:
     )
 
 
-def _vitest_files(entry: Mapping[str, object]) -> frozenset[str]:
-    """A literal selection from web/ only. Keep flags, globs and ambiguous paths exact."""
+def _unit_words(entry: Mapping[str, object]) -> list[str]:
+    """The words a `test:unit:files` step was given, a list file's names in place of `--files`;
+    none for another step, or when the record does not say what the list held."""
 
     argv = _argv(entry)
     if argv[1:3] == ["--prefix", "web"]:
         argv = [argv[0], *argv[3:]]
     if _npm_script({**entry, "argv": argv}) != "test:unit:files" or argv[3:4] != ["--"]:
-        return frozenset()
-    paths = set()
-    for word in argv[4:]:
-        for line in word.split("\n"):
-            name = line.strip().removeprefix("./")
-            if not name:
-                continue
-            if not _is_unit_file(name):
-                return frozenset()
-            paths.add(name)
-    return frozenset(paths)
+        return []
+    words = argv[4:]
+    given = list(run_record.spec_arguments(words, "--files"))
+    lists = entry.get("lists")
+    listed: list[str] = []
+    if given:
+        found = lists.get(given[0][2]) if isinstance(lists, dict) else None
+        if len(given) > 1 or not isinstance(found, list):
+            return []
+        start, end, _ = given[0]
+        words = words[:start] + words[end:]
+        listed = [str(name) for name in found if not str(name).startswith("#")]
+    typed = [line.strip() for word in words for line in word.split("\n")]
+    return [word.removeprefix("./") for word in [*typed, *listed] if word]
 
 
-def _related_files(argv: Sequence[str]) -> frozenset[str]:
-    """The files `npx vitest related --run FILE ...` was given, none when it says anything else
-    that may narrow the run, such as a project or a test name."""
+def _vitest_files(entry: Mapping[str, object]) -> frozenset[str]:
+    """A literal selection from web/ only. Keep flags, globs and ambiguous paths exact."""
 
+    words = _unit_words(entry)
+    return frozenset(words) if all(map(_is_unit_file, words)) else frozenset()
+
+
+def _related_files(entry: Mapping[str, object]) -> frozenset[str]:
+    """The files `npx vitest related --run FILE ...`, or `test:unit:files -- --related`, was
+    given, none when it says anything else that may narrow the run, such as a project or a test
+    name."""
+
+    argv = _argv(entry)
+    if "--related" in (words := _unit_words(entry)):
+        argv = ["npx", "vitest", "related", "--run", *(w for w in words if w != "--related")]
     if program_stem(argv[0] if argv else "") != "npx" or list(argv[1:3]) != ["vitest", "related"]:
         return frozenset()
     words = [word for word in argv[3:] if not re.fullmatch(r"--maxWorkers=\d+", word)]
@@ -806,7 +826,7 @@ _WHOLE_VITEST = "node tests/unitRun.ts"
 def _vitest(entry: Mapping[str, object], top: str) -> _Vitest | None:
     if files := _vitest_files(entry):
         return _Vitest("files", files)
-    if files := _related_files(_argv(entry)):
+    if files := _related_files(entry):
         return _Vitest("related", files)
     # A word after the script may be a filter, so only the bare command is the whole run.
     script = _npm_script(entry)
@@ -879,13 +899,19 @@ def _installed_tool(link: Link, entry: Mapping[str, object]) -> _Tool | None:
 
 
 def _npm_runs(script: str) -> list[str]:
-    """The NAME of each `npm run NAME` part of a script's `&&` chain; other parts are ignored."""
+    """The NAME of each `npm run NAME` part of a script's `&&` chain, and of each stage of a
+    `node tests/everyStage.ts` part; other parts are ignored."""
 
     names = []
     for part in script.split("&&"):
-        words = part.split()
+        try:
+            words = shlex.split(part)
+        except ValueError:
+            continue
         if words[:2] == ["npm", "run"] and len(words) > 2:
             names.append(words[2])
+        elif words[:2] == ["node", "tests/everyStage.ts"]:
+            names.extend(stage.split()[0] for stage in words[2:] if stage.strip())
     return names
 
 
@@ -945,8 +971,9 @@ def _tested_by_npm(
 def identity(entry: Mapping[str, object], worktree: str) -> tuple[object, ...]:
     """The same step in two records: its words after the program, where it ran, the lists it read.
 
-    The browser runner reads one list, the last `--specs=FILE` it is given, so a step
-    with one such word that `run` read is its specs, whatever the file's path was.
+    The browser runner reads one list, the last `--specs=FILE` it is given, and the runner of
+    chosen Vitest files one `--files=FILE`, so a step with one such word that `run` read is
+    what the list named, whatever the file's path was.
     """
 
     words = tuple(_argv(entry)[1:])
@@ -955,12 +982,13 @@ def identity(entry: Mapping[str, object], worktree: str) -> tuple[object, ...]:
     relative = where[len(root) :] if where.startswith(root) else where
     found = entry.get("lists")
     lists = {str(key): value for key, value in found.items()} if isinstance(found, dict) else {}
-    given = list(run_record.spec_arguments(words))
+    option = "--files" if "test:unit:files" in words else "--specs"
+    given = list(run_record.spec_arguments(words, option))
     specs = lists.get(given[0][2]) if len(given) == 1 else None
     if isinstance(specs, list):
         start, end, _ = given[0]
         unlisted = words[:start] + words[end:]
-        return (unlisted, relative.replace("\\", "/"), ("--specs", tuple(sorted(map(str, specs)))))
+        return (unlisted, relative.replace("\\", "/"), (option, tuple(sorted(map(str, specs)))))
     named = tuple(sorted((key, tuple(value or ())) for key, value in lists.items()))
     return (words, relative.replace("\\", "/"), named)
 
@@ -1590,6 +1618,15 @@ def _handoff_paths(top: str, commit: str, current: Mapping[str, object]) -> list
         raise ReachRefusedError(f"cannot read handoff range: {error}") from error
 
 
+#: What shapes every page: its frame, the shared styles and the shell's sizes. A worker's own
+#: pick of specs for such a change left three red files out of 167 chosen, and 37 failures out of
+#: another, so the hand-off needs the suite.
+_EVERY_SPEC = re.compile(
+    r"web/index\.html|web/src/app/styles/.+|web/src/shared/lib/shellLayout\.ts"
+    r"|desktop/startup_page\.js"
+)
+
+
 class _Handoff:
     """Worker obligations from the cumulative diff. Credit only steps the chain counts."""
 
@@ -1599,6 +1636,8 @@ class _Handoff:
         self.scripts: set[str] = set()
         self.related: set[str] = set()
         self.web_test = False
+        #: The changed paths that reach nearly every spec, which no list picked by hand covers.
+        self.everywhere = [path for path in paths if _EVERY_SPEC.fullmatch(path)]
         #: Passed test runs whose interpreter the record does not know, so they count for nothing.
         self.uncounted: list[str] = []
         if reach is not None:
@@ -1622,6 +1661,7 @@ class _Handoff:
         program = base_name(argv[0]).lower().removesuffix(".exe").removesuffix(".cmd")
         args = argv[1:]
         if where == _package(root, "web"):
+            self.related.difference_update(_related_files(entry))
             if program == "npm":
                 if args in (["test"], ["run", "test"]):
                     self.web_test = True
@@ -1631,8 +1671,6 @@ class _Handoff:
                     self.scripts.discard("typecheck")
                 elif len(args) == 2 and args[0] == "run":
                     self.scripts.discard(args[1])
-            else:
-                self.related.difference_update(_related_files(argv))
             return
         if where != git_worktrees.canonical(root):
             return
@@ -2033,6 +2071,13 @@ def _judge(
             if entry["exit"] == 0 or id(entry) in repaired or id(entry) in inherited:
                 expected.credit(owner, entry, by_entry.get(id(entry)))
         missing = expected.missing(top)
+        if expected.everywhere and (unseen := _not_browsed(top, browsed)):
+            rerun = BrowserRerun(specs=frozenset(unseen))
+            missing.append(
+                f"the whole browser suite, which {expected.everywhere[0]} reaches: no record"
+                f" passed {len(unseen)} of its specs, which --specs-out FILE lists for"
+                " npm run test:browser:allowed -- --specs=FILE"
+            )
         if missing:
             why = f"refused: incomplete handoff {handoff}..HEAD, missing " + ", ".join(missing)
             if expected.uncounted:
@@ -2341,18 +2386,62 @@ def _browsed(
     return run
 
 
-def _batches_cover(run: _Browsed, same: Sequence[_Browsed], top: str) -> bool:
-    """Carry a stale suite only by newer, successful selections with no test filter."""
+def _unfiltered(run: _Browsed) -> bool:
+    """Whether a run's words, but for its list, are the browser runner's own with no filter."""
 
-    if _npm_script(run.entry) != "test:browser:allowed":
-        return False
     words = run.key[1]
     if not isinstance(words, tuple) or words[:2] != ("run", "test:browser:allowed"):
         return False
-    if words[2:] and (
-        words[2:3] != ("--",)
-        or any(not re.fullmatch(r"--workers=[1-9]\d*", flag) for flag in words[3:])
-    ):
+    return not words[2:] or (
+        words[2:3] == ("--",)
+        and all(re.fullmatch(r"--workers=[1-9]\d*", flag) for flag in words[3:])
+    )
+
+
+def _suite_specs(top: str, runs: Sequence[_Browsed], *, served: bool) -> set[str]:
+    """The specs of the tree's suite, of the server project or of the rest, but those every one
+    of `runs` says its runner left out. Without that line a run vouches for no exclusion."""
+
+    paths = _git(top, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", SUITE)
+    excluded = frozenset.intersection(*(run.left_out for run in runs)) if runs else frozenset()
+    names = {
+        name.removeprefix(SUITE) for name in paths if is_spec(name) and (Path(top) / name).is_file()
+    }
+    return {name for name in names - excluded if is_server_spec(name) == served}
+
+
+def _not_browsed(top: str, runs: Sequence[_Browsed]) -> set[str]:
+    """The specs of the suite that no run of the chain passed as they are now, under the runner's
+    own words. Aside from them stand the server project's and those that write the system
+    clipboard, which run only when asked for."""
+
+    counted = [
+        run
+        for run in runs
+        if _npm_script(run.entry) == "test:browser:allowed"
+        and _unfiltered(run)
+        and not run.served
+        and (run.entry.get("exit") == 0 or run.failed)
+    ]
+
+    register = Path(top) / CLIPBOARD_SPECS
+    text = register.read_text(encoding="utf-8") if register.is_file() else ""
+    clipboard = set(_CLIPBOARD_SPEC.findall(text))
+
+    def passed(run: _Browsed, spec: str) -> bool:
+        return run.speaks_for(spec) and spec not in (run.failed or ())
+
+    return {
+        spec
+        for spec in _suite_specs(top, (), served=False)
+        if spec not in clipboard and not any(passed(run, spec) for run in counted)
+    }
+
+
+def _batches_cover(run: _Browsed, same: Sequence[_Browsed], top: str) -> bool:
+    """Carry a stale suite only by newer, successful selections with no test filter."""
+
+    if _npm_script(run.entry) != "test:browser:allowed" or not _unfiltered(run):
         return False
     batches = [
         other
@@ -2366,18 +2455,8 @@ def _batches_cover(run: _Browsed, same: Sequence[_Browsed], top: str) -> bool:
     ]
     if not batches:
         return False
-    paths = _git(top, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", SUITE)
-    # The old run's exclusions can have changed. Only omit files that every current
-    # batch reports as excluded. Without a header the batch vouches for no exclusions.
-    excluded = frozenset.intersection(*(batch.left_out for batch in batches))
-    needed = {
-        name.removeprefix(SUITE)
-        for name in paths
-        if is_spec(name)
-        and (Path(top) / name).is_file()
-        and name.removeprefix(SUITE) not in excluded
-        and is_server_spec(name.removeprefix(SUITE)) == run.served
-    }
+    # The old run's exclusions can have changed, so only the current batches' own count.
+    needed = _suite_specs(top, batches, served=run.served)
     return bool(needed) and all(any(batch.speaks_for(spec) for batch in batches) for spec in needed)
 
 

@@ -9,6 +9,7 @@
     "tests/browser/trackedBundle.ts",
     "tests/browser/vite.config.ts",
     "tests/sweep/analyticsSweep.ts",
+    "tests/vitestListed.ts",
     "scripts/*.mjs"
   ],
   "project": ["src/**/*.{ts,vue}", "tests/**/*.ts", "scripts/**/*.mjs"]

@@ -46,7 +46,7 @@ const fiveHours = (ago: number, left: number) =>
     left,
     source: 'mod',
     readings: [[ago, 40]],
-    forecast: null,
+    forecast: { outcome: 'lasts', runs_out_at: null, at_reset_percent: 67, basis: 'window' },
   })
 
 /**

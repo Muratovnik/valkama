@@ -12,7 +12,8 @@ it each time; neither takes the worker's word, since `check` reads the logs agai
   in it fails there with the same words. The names of the tests alone would not do: a new defect
   can stand behind the name of a test that was failing already. Only a run that reports every
   finding it has can say this, so a script that stops at its first failing part, such as
-  `npm run lint` or `typecheck`, has no such comparison, and neither has a browser run.
+  `typecheck`, has no such comparison; nor has `npm run lint`, whose stages word what they find
+  each in its own way, or a browser run.
 - `withdraw` sets a mistyped command aside with the reason. It takes only a step whose log shows
   that nothing was checked: a program, script, module, option or range that is not there.
 """

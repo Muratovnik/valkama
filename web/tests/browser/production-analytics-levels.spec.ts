@@ -176,7 +176,8 @@ for (const { width, height, tallest } of QUOTA_SIZES)
     const seen = {
       height: await heightOf(page, '.quota-panel'),
       accounts: await gaps(page, '.quota-panel .chart-section > .level-body'),
-      parts: await gaps(page, '.quota-window-parts'),
+      // Beside no other window: the two of «Work» share rows, as tall as the taller part of the two.
+      parts: await gaps(page, '.quota-account:not([data-account="Work"]) .quota-window-parts'),
       lines: await gaps(page, '.quota-window-summary'),
       section: await style(page, '.quota-panel .chart-section > .level-head > .level-heading'),
       group: await style(page, '.quota-account > .level-head > .level-heading'),
