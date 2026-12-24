@@ -51,6 +51,23 @@ export function customDays(now: Date, current?: PeriodView) {
   }
 }
 
+/**
+ * Days as one range in words, «9–11 Nov», or a single day, their year only where it is not this
+ * one, as a moment's. Its own formatter rather than a named format of `d()`, which writes no range.
+ * Nothing for days that name no period.
+ */
+export function daysWords(from: string, to: string, locale: string): string {
+  if (!dayOf(from) || !dayOf(to) || to < from) return ''
+  const [first, last] = [dayFrom(from), dayFrom(to)]
+  const now = new Date().getFullYear()
+  const thisYear = first.getFullYear() === now && last.getFullYear() === now
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: thisYear ? undefined : 'numeric',
+  }).formatRange(first, last)
+}
+
 /** A day a text names, or none where it names something else. */
 export const dayOf = (value: unknown) =>
   typeof value === 'string' && DAY.test(value) && localDay(dayFrom(value)) === value ? value : ''

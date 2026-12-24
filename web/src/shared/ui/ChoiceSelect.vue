@@ -178,8 +178,7 @@ function searchKey(event: KeyboardEvent) {
 /** Reka holds Tab in its list; a list with a search field lets it go on from the trigger. */
 function leaveSearch(event: KeyboardEvent) {
   if (!props.searchable) return
-  const control = trigger.value?.$el as HTMLElement | undefined
-  if (leaveByTab(event, control, () => updateOpen(false))) event.stopPropagation()
+  if (leaveByTab(event, control(), () => updateOpen(false))) event.stopPropagation()
 }
 
 function updateOpen(value: boolean) {
@@ -199,8 +198,11 @@ dismissOnSuspension(
   () => updateOpen(false),
 )
 
+const control = () => trigger.value?.$el as HTMLElement | undefined
+
 defineExpose({
-  focusTrigger: () => placeFocus(trigger.value?.$el as HTMLElement | undefined),
+  control,
+  focusTrigger: () => placeFocus(control()),
   show: () => updateOpen(true),
 })
 </script>

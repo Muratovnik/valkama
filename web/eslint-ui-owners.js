@@ -42,7 +42,7 @@ const overlayOwners = [
   'shared/ui/ResizableInspector.vue',
   'shared/ui/SidePanel.vue',
 ]
-const dialogOwners = ['shared/ui/OverlayHost.vue']
+const dialogOwners = ['shared/ui/OverlayHost.vue', 'shared/ui/PopupPanel.vue']
 /**
  * The file allowed to author a disclosure. Four screens used the browser's `<details>`, whose
  * triangle took the weight of the words around it and stood on a line of its own above a

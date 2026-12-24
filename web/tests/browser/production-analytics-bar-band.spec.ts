@@ -1,20 +1,13 @@
 /**
- * The bar beside the reader's own span of days in the windows just wider than the two rows a
- * narrow bar always has, 1108 to 1520px beside the app's navigation, in either language, with and
- * without a refresh that failed. The oracle is the requirement: the bar is one line wherever that
- * line fits once it has given up all it can, a failure said included, and two rows, its last
- * give-up, wherever it does not. The line is fitted holding a failure's room, so it is one line or
- * two rows alike whether a refresh failed or not: about 1415px in English, 1460px in Russian.
+ * The bar beside the reader's own span of days, 1108 to 1520px beside the app's navigation, in
+ * either language, with and without a refresh that failed. The oracle is the requirement: the
+ * reader's own period is said on its segment and its days are set in a panel over the page, so the
+ * bar beside it takes as many rows as beside a week, a failure said included: two under 58rem of
+ * bar, one from there up.
  *
  * At every width the read again stands inside the bar, no text the bar draws is cut by a box or
  * drawn past the bar's end, and pressing the read again scrolls nothing sideways. A failure is said
- * in its whole words, on two rows on the second. The switch between the two is where the one line
- * stops fitting with the failure said: one window narrower than the narrowest one line, the bar is
- * two rows, and that line had less room to spare than the one pixel it loses there. A week at
- * 1280px, which fits, stays one line beside a failure.
- *
- * The browser reports no error on the way, a ResizeObserver loop included: the bar that changes
- * its number of rows on a resize changes its height while the browser measures sizes.
+ * in its whole words. The browser reports no error on the way, a ResizeObserver loop included.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -28,8 +21,17 @@ import { keepWindowErrors } from './windowErrors.ts'
 /** The reader's own span of days. */
 const OWN_DAYS = { period: 'custom', from: '2026-11-09', to: '2026-11-11' }
 
-/** Windows from just over the narrow bar's 50rem to where the one line has room again. */
-const BAND = [1108, 1200, 1280, 1320, 1360, 1400, 1440, 1480, 1520] as const
+/** Windows around the narrow bar's 58rem and up, each with the rows of its bar. */
+const BAND = [
+  { width: 1108, rows: 2 },
+  { width: 1170, rows: 2 },
+  { width: 1220, rows: 2 },
+  { width: 1240, rows: 1 },
+  { width: 1280, rows: 1 },
+  { width: 1360, rows: 1 },
+  { width: 1440, rows: 1 },
+  { width: 1520, rows: 1 },
+] as const
 
 /** The failure's words, which the bar says with its retry, or without it on a line short of room. */
 const FAILED = { en: 'Could not refresh', ru: 'Не удалось обновить' }
@@ -105,19 +107,10 @@ async function barOf(page: Page) {
       line: box('.period-bar-line'),
       periods,
       refresh,
-      own: box('.period-bar-own'),
-      failure: box('.refresh-failed'),
       failureWords: words
         ? { hidden: words.classList.contains('visually-hidden'), ...box('.refresh-failed-words') }
         : null,
       rows,
-      // The room the line leaves goes to the filter's field, past the least its words need.
-      spare: (() => {
-        const field = document.querySelector('.analytics-filter-add')
-        if (!field) return Number.NaN
-        const least = Number.parseFloat(getComputedStyle(field).minInlineSize)
-        return Math.round((field.getBoundingClientRect().width - least) * 10) / 10
-      })(),
     }
   })
   return { ...parts, cut: await cutsOf(page) }
@@ -136,8 +129,8 @@ const scrolls = (page: Page) =>
     }
   })
 
-/** The bar's line holds the read again and the periods, and cuts no text. */
-function expectFits(name: string, bar: Bar) {
+/** The bar holds the read again and the periods, cuts no text, and takes `rows`. */
+function expectFits(name: string, bar: Bar, rows: number) {
   const line = bar.line ?? { left: Number.NaN, right: Number.NaN }
   expect(bar.refresh?.right, `${name}: the read again past the bar`).toBeLessThanOrEqual(
     line.right + 0.5,
@@ -146,18 +139,14 @@ function expectFits(name: string, bar: Bar) {
     line.left - 0.5,
   )
   expect(bar.cut, `${name}: text cut`).toEqual([])
-  expect(bar.rows, `${name}: the bar's rows`).toBeGreaterThan(0)
+  expect(bar.rows, `${name}: the bar's rows`).toBe(rows)
 }
 
-/** A failure is said in its words, on one line or two rows; on two rows, on the second. */
+/** A failure is said in its words. */
 function expectSaidWhole(name: string, bar: Bar) {
   expect(bar.failureWords?.hidden, `${name}: the failure said briefly`).toBe(false)
   const { left = 0, right = 0 } = bar.failureWords ?? {}
   expect(right - left, `${name}: the failure's words`).toBeGreaterThan(40)
-  if (bar.rows !== 2) return
-  expect(bar.failure?.top, `${name}: the failure under the periods`).toBeGreaterThanOrEqual(
-    bar.periods?.bottom ?? Number.NaN,
-  )
 }
 
 /**
@@ -191,48 +180,14 @@ async function pressRefresh(page: Page, failure: string | null) {
   await frames(page)
 }
 
-/**
- * The narrowest window of one line, found by narrowing a pixel at a time from `from`, the
- * narrowest of the band that is one line, to `to`, the widest that is two rows; each width on the
- * way fits. One pixel narrower than it the bar is two rows, and its line had the room it spared.
- */
-async function narrowToSwitch(page: Page, turn: ReturnType<typeof turnOf>) {
-  let width = turn.from
-  let last = turn.start
-  for (; width > turn.to; width -= 1) {
-    await page.setViewportSize({ width: width - 1, height: 900 })
-    await frames(page)
-    const bar = await barOf(page)
-    expectFits(`${width - 1}px, narrowed`, bar)
-    if (bar.rows === 2) break
-    last = bar
-  }
-  return { spare: last?.spare ?? Number.NaN, width }
-}
-
-/** Where the band turns from two rows to one: the narrowest width of one line and the next. */
-function turnOf(seen: Record<number, Bar>) {
-  const rows = BAND.map((width) => seen[width]?.rows)
-  const first = rows.indexOf(1)
-  return {
-    rows,
-    from: BAND[first] ?? Number.NaN,
-    start: seen[BAND[first] ?? 0] ?? null,
-    to: BAND[first - 1] ?? Number.NaN,
-    after: first === -1 ? [] : rows.slice(first),
-  }
-}
-
 for (const lang of ['en', 'ru'] as const)
-  test.describe(`the bar beside an own span of days, ${BAND[0]} to ${BAND.at(-1)}px, ${lang}`, () => {
+  test.describe(`the bar beside an own span of days, ${lang}`, () => {
     test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
 
-    test('is one line where it fits and two rows where not, a refresh failed or not', async ({
-      page,
-    }, info) => {
+    test('takes the rows of a week, a refresh failed or not', async ({ page }, info) => {
       const band = await serveBand(page)
       const seen: Record<number, { failed: Bar; standing: Bar }> = {}
-      for (const width of BAND) {
+      for (const { width, rows } of BAND) {
         const name = `${width}px`
         band.fail(false)
         await page.setViewportSize({ width, height: 900 })
@@ -241,36 +196,20 @@ for (const lang of ['en', 'ru'] as const)
         await page.evaluate(() => document.fonts.ready)
         await frames(page)
         const standing = await barOf(page)
-        expectFits(`${name}, the reads standing`, standing)
+        expectFits(`${name}, the reads standing`, standing, rows)
         band.fail(true)
         await pressRefresh(page, FAILED[lang])
         const bar = await barOf(page)
         seen[width] = { standing, failed: bar }
-        expectFits(name, bar)
+        expectFits(name, bar, rows)
         expectSaidWhole(name, bar)
-        // The line is fitted holding the failure's room: as many rows whether it is said or not.
-        expect(bar.rows, `${name}: the rows once the failure is said`).toBe(standing.rows)
         // The press of the read again scrolls nothing sideways.
         const before = await scrolls(page)
         await pressRefresh(page, FAILED[lang])
         expect(await scrolls(page), `${name}: scrolled by the press`).toEqual(before)
       }
 
-      // Two rows at the band's start, where the one line does not fit; one line, once it fits,
-      // stays one line in every wider window.
-      const failedSeen = Object.fromEntries(
-        Object.entries(seen).map(([width, bars]) => [width, bars.failed]),
-      ) as Record<number, Bar>
-      const turn = turnOf(failedSeen)
-      expect(turn.rows[0], `the rows at ${BAND[0]}px`).toBe(2)
-      expect(turn.after, 'the rows from the narrowest one line').not.toContain(2)
-      expect(turn.after.length, 'one line somewhere in the band').toBeGreaterThan(0)
-
-      // The switch, the failure said: one pixel narrower than the narrowest one line the bar is
-      // two rows, and that line had under a pixel to spare.
-      const switched = await narrowToSwitch(page, turn)
-      await record(info, `bar-band ${lang}`, { switched, seen })
-      expect(switched.spare, `${switched.width}px: room spared by one line`).toBeLessThan(1.5)
+      await record(info, `bar-band ${lang}`, seen)
       expect(await band.errors(), 'errors reported to the window').toEqual([])
     })
   })
@@ -289,8 +228,7 @@ for (const lang of ['en', 'ru'] as const)
       await pressRefresh(page, FAILED[lang])
       const bar = await barOf(page)
       await record(info, `bar-band week ${lang}`, bar)
-      expectFits('a week at 1280px', bar)
-      expect(bar.rows, 'a week at 1280px: the bar is one line').toBe(1)
+      expectFits('a week at 1280px', bar, 1)
       expect(await band.errors(), 'errors reported to the window').toEqual([])
     })
   })

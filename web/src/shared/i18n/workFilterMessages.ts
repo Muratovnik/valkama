@@ -70,19 +70,12 @@ export const workFilterMessages = {
       createdCount: 'Created {count}',
       closedCount: 'Closed {count}',
       closed: 'Closed',
-      createdIn: {
-        from: 'Created from',
-        to: 'Created to',
-      },
       closedIn: {
         name: 'Closed in a period',
         today: 'Today',
         week: 'This week',
         weeks4: 'Past 4 weeks',
         custom: 'Days of my own',
-        from: 'Closed from',
-        to: 'Closed to',
-        reversed: 'The last day comes before the first.',
       },
       tokens: 'Picked facets',
       facet: {
@@ -164,19 +157,12 @@ export const workFilterMessages = {
       createdCount: 'Создано {count}',
       closedCount: 'Закрыто {count}',
       closed: 'Закрыты',
-      createdIn: {
-        from: 'Созданы с',
-        to: 'Созданы по',
-      },
       closedIn: {
         name: 'Закрыто за период',
         today: 'Сегодня',
         week: 'Эта неделя',
         weeks4: '4 недели',
         custom: 'Свои дни',
-        from: 'Закрыто с',
-        to: 'Закрыто по',
-        reversed: 'Последний день стоит раньше первого.',
       },
       tokens: 'Выбранные признаки',
       facet: {

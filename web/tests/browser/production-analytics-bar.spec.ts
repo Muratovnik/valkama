@@ -6,7 +6,7 @@
  * The filter's menu opens over the panel, moving nothing, and a chip taken out leaves the focus in
  * the bar; where the field and the chips stand is `production-analytics-filter-row.spec.ts`'s. On
  * a phone the bar is two rows, the periods a list whole on the first, with the rail right under
- * it; a span of days adds its own row under them, moving nothing above. «Today», chosen in the bar, is the day's hours 0 to 23 with the one running
+ * it, beside a span of days as beside a week. «Today», chosen in the bar, is the day's hours 0 to 23 with the one running
  * hatched, compared with the same hours of yesterday, and its address gives the view back.
  */
 import { expect } from '@playwright/test'
@@ -132,32 +132,17 @@ test('on a phone the period stands whole in the bar, and the rail right under it
   expect(measured.gap).toBeLessThan(40)
   await expect(page.getByRole('button', { name: 'Refresh' })).toBeVisible()
 
-  // A span of days takes a row of its own under the filter and the read again (DESIGN.md), the
-  // rows above it where they stood: no row is held for it under every other period.
+  // Days of the reader's own are named in the list, and the bar and the rail stay where they were.
   await page.goto(pageAt({ period: 'custom', from: '2026-11-09', to: '2026-11-11' }))
-  await expect(page.locator('.analytics-bar input[type="date"]')).toHaveCount(2)
-  const own = await page.evaluate(() => {
-    const box = (selector: string) => {
-      const found = document.querySelector(selector)?.getBoundingClientRect()
-      return found ? { top: found.top, bottom: found.bottom } : null
-    }
-    return {
-      bar: document.querySelector('.analytics-bar')?.getBoundingClientRect().height ?? 0,
-      rows: [
-        box('.period-bar-periods'),
-        box('.analytics-refresh'),
-        box('.analytics-bar input[type="date"]'),
-      ],
-    }
-  })
+  await expect(periodList(page)).toHaveText(/9 – 11/u)
+  await expect(page.locator('.analytics-rail-entry').first()).toBeVisible()
+  const own = await page.evaluate(() => ({
+    bar: document.querySelector('.analytics-bar')?.getBoundingClientRect().height ?? 0,
+    refresh: document.querySelector('.analytics-refresh')?.getBoundingClientRect().top ?? 0,
+  }))
   await record(info, 'bar-phone-own', { ...own, before: measured.bar })
-  expect(own.bar, 'the bar beside a span of days').toBeGreaterThan(measured.bar)
-  expect(own.rows[1]?.top, 'the read again where it stood').toBeCloseTo(measured.refresh, 1)
-  for (const [index, row] of own.rows.slice(1).entries())
-    expect(
-      row?.top ?? Number.NaN,
-      `row ${index + 2} under row ${index + 1}`,
-    ).toBeGreaterThanOrEqual((own.rows[index]?.bottom ?? Number.NaN) - 0.5)
+  expect(own.bar, 'the bar beside a span of days').toBe(measured.bar)
+  expect(own.refresh, 'the read again where it stood').toBeCloseTo(measured.refresh, 1)
   await page.goto(pageAt())
   await expect(page.locator('.analytics-rail-entry').first()).toBeVisible()
 

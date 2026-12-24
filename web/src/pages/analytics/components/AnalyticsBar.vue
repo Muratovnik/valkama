@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * The bar over every section of the Analytics page, a period bar (`PeriodBar`) filled with the
- * page's own: its periods, with the ends of the reader's own beside them, its two days or the name
- * of a span between two moments; the filter's field, the way to add a filter
+ * page's own: its periods, the reader's own named by its days or by the moments of a span; the
+ * filter's field, the way to add a filter
  * (`AnalyticsFilterField`, `useAnalyticsFilter`); how fresh the figures are; and a read of them
  * again. Each value a filter is set to is a chip that takes it out, in a row of its own under the
  * line, with «Clear filters» at its end (`AnalyticsChipRow`), as the Work bar places its chips.
@@ -24,22 +24,22 @@
  * A line with no room for all of that gives up what matters least first, and never runs past its
  * end. A period that is not live gives up the live mark's room before anything (`spare`), and
  * takes it back wherever the line still fits with it, so the room costs the bar nothing it has
- * without it: kept until the words went, it cost the line parts the line without it keeps, the one
- * line beside a span of days among them. Then the filter shortens its placeholder, then the room
- * between its parts narrows, then the age is said by its span, «● 15 s», which the freshness tells
+ * without it: kept until the words went, it cost the line parts the line without it keeps. Then the
+ * filter shortens its placeholder, then the room between its parts narrows, then the age is said by
+ * its span, «● 15 s», which the freshness tells
  * (`data-age`), in the room of the widest span, and then a failure's retry gives up its own word,
- * the failure's words then being the retry (`RefreshFailed`). Past all of that a span's name is cut at its end, its hint saying it whole.
- * The age's span is never given up, nor a failure's words, nor a day of the period: its fields are
- * as wide as a date needs. The one line needs 50rem in Russian once it has given up all it can
- * beside a failure and an age of hours: at 48rem it ran 13px past its end; the reader's own days
- * need the one line given up up to a window of about 1390px. The line is fitted as if a failure
+ * the failure's words then being the retry (`RefreshFailed`), and last the name of the reader's own
+ * period its end, whole in its hint. The age's span is never given up, nor a failure's words. The
+ * one line needs 58rem in Russian once it has given up all it can beside a failure, an age of hours
+ * and days of two months: on a narrower one such days were cut or took two rows where a week took
+ * one. The line is fitted as if a failure
  * were said, so one said takes only room of the field's past its words and moves the start of
  * nothing: neither the bar's height nor its controls.
  *
  * On a phone the space and the period take the first row; under it the filter, a failure, the
  * freshness and the read again, by its icon; with a filter set, the chips' row right under them,
- * where one chip yields its room to «Clear filters» and the two keep one line whatever name comes;
- * and, once chosen, the reader's own days. On the narrowest phone a failure stands in the
+ * where one chip yields its room to «Clear filters» and the two keep one line whatever name comes.
+ * On the narrowest phone a failure stands in the
  * freshness's place, which it says is out of date.
  */
 import { computed, useTemplateRef } from 'vue'
@@ -54,7 +54,6 @@ import { LIVE_INTERVAL } from '@/pages/analytics/composables/useLiveRefresh.ts'
 import { usePageStanding } from '@/pages/analytics/composables/useReadStanding.ts'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import type { FilterValues } from '@/pages/analytics/composables/useUsageRead.ts'
-import { customDays } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
 import PeriodBar from '@/widgets/period-bar/components/PeriodBar.vue'
 
@@ -66,6 +65,7 @@ import {
 } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsView, PeriodPreset } from '@/shared/api/analyticsAddress.ts'
 import type { UsageDimension, UsageGroupValue } from '@/shared/api/analyticsApi.ts'
+import { customDays } from '@/shared/lib/periodDays.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -123,8 +123,14 @@ const filtered = computed(() => props.view.by !== TIMELINE_SECTION && filter.chi
 /** Whether one chip stands alone, which on a phone yields its room to «Clear filters». */
 const oneChip = computed(() => filter.chips.value.length === 1)
 
+/** Days of the reader's own begin as those of the period on show; the last hour is of today. */
 function choosePeriod(period: PeriodPreset) {
-  emit('amend', period === 'custom' ? { period, ...customDays(new Date()) } : { period })
+  if (period !== 'custom') {
+    emit('amend', { period })
+    return
+  }
+  const shown = props.view.period === 'now' ? 'today' : props.view.period
+  emit('amend', { period, ...customDays(new Date(), { ...props.view, period: shown }) })
 }
 
 /** The name of a span between two moments; null for a span of days. */
@@ -134,7 +140,8 @@ const spanName = computed(() =>
 
 /**
  * What the line gives up while it has no room for all it holds: the filter's long placeholder,
- * the room between its parts, the word around the age, a failure's retry's own word, and a span's name.
+ * the room between its parts, the word around the age, a failure's retry's own word, and the end of
+ * the name of the reader's own period.
  */
 const ORDER = ['words', 'gaps', 'ago', 'retry', 'span'] as const
 /**
@@ -205,7 +212,7 @@ defineExpose({ scopeTarget: computed(() => bar.value?.scopeTarget ?? null) })
     class="analytics-bar"
     :from="view.from"
     :holds="holds"
-    :line-room="50"
+    :line-room="58"
     :order="ORDER"
     :period="view.period"
     :periods="PERIODS"
@@ -287,7 +294,7 @@ defineExpose({ scopeTarget: computed(() => bar.value?.scopeTarget ?? null) })
 </template>
 
 <style scoped>
-/* Its line holds the most of the reports' (`PeriodBar`): beside a span of days a project's name has
+/* Its line holds the most of the reports' (`PeriodBar`): where it is short, a project's name has
    this much, and the whole of it in the button's hint. */
 .analytics-bar {
   --size-scope-short: 5.7rem;

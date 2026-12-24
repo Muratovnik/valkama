@@ -62,6 +62,7 @@ export const LINE_BUDGET = new Map([
   ['shared/ui/DrawerFrame.vue', 1],
   ['shared/ui/PlatformStatePanel.vue', 2],
   ['shared/ui/InfoTip.vue', 1],
+  ['shared/ui/PopupPanel.vue', 1], // Overlay edge of the fields floating under their control.
   ['shared/ui/OverlayHeader.vue', 1],
   // A drawer's overlay edge, on the side it opens towards: the end drawer's start, the
   // start drawer's end.

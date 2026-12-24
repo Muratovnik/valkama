@@ -43,6 +43,7 @@ import { tabWalk } from './analyticsTabWalk.ts'
 import { shot } from './boardPage.ts'
 import { drawAllLined, drawLined, LINED_SHOWN } from './drawnViews.ts'
 import { expectNoSilentClipping } from './overflow.ts'
+import { choosePeriodListed, dayFields } from './periodList.ts'
 import { test } from './test.ts'
 
 /**
@@ -332,7 +333,8 @@ const DAY_FIELD = 8.25 * 16
 test('a custom period shows its two date fields whole at 390px', async ({ page }, info) => {
   await serve(page)
   await openReport(page, 390, pageAt({ period: 'custom', from: '2026-11-02', to: '2026-11-11' }))
-  const fields = page.locator('.analytics-bar input[type="date"]')
+  await choosePeriodListed(page, 'Change the days…')
+  const fields = dayFields(page)
   await expect(fields).toHaveCount(2)
   await expect(fields.first()).toHaveValue('2026-11-02')
   const measured = {

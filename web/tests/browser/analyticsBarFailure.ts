@@ -85,7 +85,6 @@ export const barState = (page: Page) =>
       controls: {
         scope: box('.period-bar-scope'),
         periods: box('.period-bar-periods'),
-        own: box('.period-bar-own'),
         add: box('.analytics-filter-add'),
         fresh: box('.analytics-bar-fresh'),
         refresh: box('.analytics-refresh'),

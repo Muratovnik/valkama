@@ -2217,7 +2217,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   arrows show a panel as they reach its tab where it shows at once, and only
   move focus where showing it starts slow work, as Settings' diagnostics do. An
   option whose panel holds something new carries a dot in its own padding, so no
-  tab moves as it comes and goes, and says it in its hint and description. A
+  tab moves as it comes and goes, and says it in its hint and description. An option
+  that opens something of its own (`opens`), as the reader's own period opens its days, ends in a
+  chevron, and every press on it, not an arrow's walk, is told to the host. A
   row of `aria-pressed` buttons, `radio` or `tab` roles styled locally is the
   same control built again, and `check:ui-system` rejects one. A row that
   scrolls sideways where its room is narrower than it — a card's sections, the
@@ -4881,7 +4883,7 @@ The bar is the only one over the page, in Analytics, Agent decisions and Volumes
 holds the space and optional project, the period, filters, data freshness and the
 refresh icon. The space stood in a bar of its own over this one, under the section's name said a
 third time, and the figures started 60px lower. Its button says the scope, «MAIN · Alpha», cut
-at 18rem with the whole in its hint; a bar up to 82.5rem wide says one name alone, what the page is
+at 18rem with the whole in its hint; a bar up to 70rem wide says one name alone, what the page is
 narrowed to: the project, «Alpha», or the space's key, «MAIN», or «All» at the top. The key alone
 over the figures of one project left only the tab to say so. Only the bar's width decides that, not the fitting of the line, so the periods stand
 where they stood when one of them is chosen. In a bar up to 44rem wide the button has the row
@@ -4891,7 +4893,18 @@ retains its scope for screen readers. Section help explains provisional figures 
 running sessions. Quotas belong to the account regardless of the project filter.
 
 A period is «Now», «Today», this week, the past four weeks or a span of the reader's
-own: days chosen in the bar, or the moments a frame on a time axis bounds (Charts). «Now» is
+own: days chosen in the bar, or the moments a frame on a time axis bounds (Charts). The
+reader's own is said on its segment in place of «Custom», «9–11 Nov» or «Nov 11, 10:00 – 13:00»,
+cut past 14rem with the whole in its hint. A press on it, chosen or not, opens its first and last
+day in a panel under the segment, over the page, so choosing one's own days moves nothing: the
+segment's chevron says so, and a reader hears it in its description. The arrows, which choose as
+they walk, open nothing; Enter or Space then does. The days begin as those of the period shown
+before. What is typed reaches the page once it is two whole days in their order: until then the
+page keeps its period and the panel says what is wrong, where a half-typed day used to empty the
+figures. The panel stands in the page after the periods, so Tab goes through its fields and on to
+the filters; Escape and Enter close it and give focus back, a press elsewhere only closes it. On a
+phone the period's list opens the same panel as «Custom» is chosen, and its last row, «Change the
+days…», opens it again. «Now» is
 the last hour by the minute and «Today» the day so far by the hour, against the same hours of
 yesterday; both read again every 30 seconds while the tab is visible, a hidden tab asks
 nothing, and a refresh shows its answer whole or not at all, so the scroll, the section, the
@@ -4906,38 +4919,26 @@ the first part still changed as the record aged. A line short of room gives up f
 period that is not live, the live mark's room, kept wherever the line fits with it; then the
 filter's long placeholder, then the air between its parts, then the word around the age, «● 15 s», in the room of
 the widest span, then a failed refresh's retry's own word, the failure's words then being the
-retry, and never a failure's words or a day of the reader's own period, whose fields are as wide as a date of
-the widest figures needs: beside a span of days in Russian the line ran «Refresh» 92px past the
-bar's end at 1200px. The last thing a line gives up is itself: one that still runs past its end
+retry, and then the end of the name of the reader's own period, whole in its hint, and never a
+failure's words. The last thing a line gives up is itself: one that still runs past its end
 becomes the two rows below, with its words back, and a bar with room for one line keeps one line.
 The line is fitted as if a refresh had failed, so a failure said takes only room the filter's
 field has past its words: the field's end comes back, and the failure moves neither the bar's
 height nor the place of any other control. Fitted for the bar as it stood, a failure moved
-«Add filter» 260px and the age as far, gave up the failure's own words beside a span of days
-at 1440px, and
-turned a line of 1280px into two rows that moved the panel. Beside a span of days, in Russian,
-the line needs a 1420px window, or 1440px on a page narrowed to a project with a long name; the
-periods of a bar up to 88rem stand closer to their words for it, whichever is chosen;
-at 1108px «Refresh» ran 188px past the bar's end, and pressing it
-scrolled the bar sideways. There, choosing such a span moves the panel down by the second row:
-one line wherever it fits was chosen over a bar of one height for every period.
-Below a bar 50rem wide, a window under about 1107px beside the expanded navigation, the bar is
-two rows of one height whatever period is chosen: the periods and the filters, then the ends of
-the reader's own period at the start of the second row and the
-freshness with the refresh at its end. One row cannot hold them there: at 1024px the line is
-about 712px, and the periods and two date fields alone take 693px of it in Russian. Standing
-beside the periods, the ends pushed the filters and then the freshness onto a third row, and the
-panel moved down 44px when a span of days was chosen. On a phone the space and the period are two
+«Add filter» 260px and the age as far, gave up the failure's own words at 1440px, and
+turned a line of 1280px into two rows that moved the panel. The two days stood on the line
+themselves: in Russian it then needed a 1420px window, a narrower one took two rows as such a span
+was chosen, and a phone a row more, so the page moved down under the press.
+Below a bar 58rem wide, a window under about 1230px beside the expanded navigation, the bar is
+two rows of one height whatever period is chosen: the periods and the filters, then the
+freshness with the refresh at the second row's end. On a phone the space and the period are two
 lists side by side on the first row, one trigger drawn as the other: the same height, inset, chevron
 and gap. The second row holds the filter, a failure, the freshness and the refresh; with a filter
-set, the chips' row stands right under it, before the reader's own days. Five periods as segments
+set, the chips' row stands right under it. Five periods as segments
 took two or three lines of a phone, the space a line of its own over them, and the bar held 170 to
 208px of a window's height before the first figure; as lists it holds 112px and says as much, since
 one period is chosen at a time and the others are read once.
-The reader's own days take a row more once chosen, which moves the panel down by it. The periods
-scrolled sideways beside the freshness, opening with «Now» cut and «Custom» past the edge, and a row
-held for the reader's own days under every other period stood as an empty band of 72px over the
-panel; the period bar of Agent decisions and Volumes is the same bar. On the narrowest phone, a
+The period bar of Agent decisions and Volumes is the same bar. On the narrowest phone, a
 bar under 19rem, a failed refresh stands in the freshness's place, since the row has no room for
 both beside the filter: what failed matters more than how old the figures are, and its retry
 brings the age back. A refresh
@@ -5023,7 +5024,7 @@ comes with the first filter set and goes with the last, and it is the one thing 
 change in the bar's height: a row of 28px and the bar's 8px gap, 36px at 1440 and at 1024px,
 and on a phone, where a chip grows to a finger's reach, 52px for one row and 180px for five
 chips over three rows with «Clear filters» under them. On phones the chips
-follow the field. The date row follows the chips only for a custom period.
+follow the field.
 At 1440px the field is 487px wide beside a week and the Work field 673px beside its views. It
 used to be as wide as its words, 176px, with the chips beside it on the line in the room left
 and those without room counted in «Filters: N», whose list held every chip and «Clear filters»:
