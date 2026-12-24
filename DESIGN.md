@@ -6009,7 +6009,15 @@ through until what it changed has been read again, so a second press sends nothi
 tick of a step's box, a link's remove, Stop, a report made the outcome, a reply sent from its
 mark, a commit's Attach, a failed knowledge search, a chain's Retry, Check again in Diagnostics
 and the connection's Refresh all left focus on the page, and so did a tick that went through. A
-control the wait took away with it takes nothing back; one the wait only hid, as the chain's
+control that went with what it stood in, whatever took it — Retry with the failure it answers, a
+row with its list, a way out with the link it led out of — hands the focus to the nearest part
+still on screen around its place: its row, its section, its panel, by the part's own heading
+where that is in sight. So focus never stands on the page itself, where a view's keys go unheard,
+and one rule for the whole app keeps it (`keepFocus`): a view says where focus goes only where it
+knows a better place. That place is given without a scroll and until a landing has a better one,
+it is ringed as a landing is unless it is a whole view or runs past the window, and the browser
+suite fails any test of the app in which focus was lost. Of the controls a wait takes away, one
+the wait only hid, as the chain's
 Retry is hidden while its read waits, takes it back once it stands again. A thread's form the
 write closes as it answers, a reply's or the points made steps, takes its focus with it while
 what opened it waits disabled on the read, so the thread holds the focus, the comment's sheet

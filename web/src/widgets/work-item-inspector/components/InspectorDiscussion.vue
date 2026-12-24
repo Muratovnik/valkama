@@ -49,6 +49,7 @@ import {
   selectWorkItemSummary,
 } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { useCommentMentions } from '@/shared/lib/mentionSuggest.ts'
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
 import { itemPlaceLink } from '@/shared/lib/sentPlace.ts'
@@ -253,7 +254,7 @@ let focusOwed = false
 function payFocus() {
   if (!focusOwed || !composer.value) return
   focusOwed = false
-  if (document.activeElement === document.body) walkFocus(composer.value)
+  if (focusOnNothing()) walkFocus(composer.value)
 }
 watch(composer, payFocus, { flush: 'post' })
 function oweFocus() {

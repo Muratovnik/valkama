@@ -266,7 +266,6 @@ const distributionHeading = computed(() =>
     :class="{ 'read-pending': pending }"
     :title="t('analytics.pauses.section')"
     :about="about"
-    data-focus-return-section
   >
     <template #beside>
       <SectionScope />

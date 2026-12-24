@@ -145,6 +145,9 @@ export function ownsOverlay(lease: OverlayOwnership | null): boolean {
 /** The surface on top now, or null with none open: it changes whenever one opens or closes. */
 export const overlayTop = () => owners.value.at(-1)?.id ?? null
 
+/** The surface on top itself, for focus that has nowhere else to go. */
+export const overlaySurface = () => owners.value.at(-1)?.surface()
+
 /** Only the top, opted-in drawer lets pointer input reach registered page controls. */
 export const overlayAllowsPagePointer = () => owners.value.at(-1)?.allowPagePointer === true
 
