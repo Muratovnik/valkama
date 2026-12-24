@@ -180,7 +180,7 @@ test.describe('a day of one session', () => {
     await expect(first.locator('rect[data-look="human"]')).toHaveCount(0)
     await expect(main.locator('rect[data-look="human"]')).toHaveCount(1)
     await stretch(first, 1).hover()
-    await expect(hint).toContainText('Ожидание главного агента')
+    await expect(hint).toContainText('Ожидание главного агента субагентом')
     await expect(hint).toContainText('10:07–10:09')
     const { lane: second } = await laneOf(page, 'sub-2')
     await expect(stretch(second, 3)).toHaveAttribute('data-look', 'background')

@@ -4851,7 +4851,7 @@ page selection. Timeline uses the period, space, project and what the reader cho
 including for sessions. Spending filters narrow Waits and leave Timeline unchanged.
 
 Timeline and Waits choose whose time they show by name (`TimelineScopeSelect`): «Conversation» or
-«Tasks and goals», and Waits «Entire period» too, then the names in a field that finds them, the
+«Tasks and goals», and Waits «All work» too, then the names in a field that finds them, the
 values that worked in the period, most time first. A choice is taken as it is made, with no button
 to press after it. Timeline opens on the conversation that worked most, so the section never
 stands empty over a form. A goal chosen reads everything under it. The two sections once asked for
@@ -4889,8 +4889,10 @@ choice between that and whole seconds stood in the head and changed no answer. A
 when the period began says «began before the period» and when it ended in the place of its moments, the first
 of which was the period's own edge and read as one. Under a second is no wait and reads as a dash. Beside the report's rail on a
 laptop the headings of two words take two lines and the count of waits gives its column up, which
-the other groupings say. The states are named by nouns, «A question
-to a person», since the report holds only waits that ended. The table opens on twenty rows and «Show all N» opens the rest. A
+the other groupings say. The states are named by nouns and by the reader they waited for, «Wait for
+your answer to a question», since the report holds only waits that ended and its table speaks of
+the same waits as «Waited for you». A line under the table says how many runs were measured only
+where not every one was. The table opens on twenty rows and «Show all N» opens the rest. A
 notice that comes while the only open call is a question to the person is that question, not a
 permission. The other groupings, by state, tool, command, program and hook, keep holding time and
 running time in columns of their own. The «ⓘ» says that a wait is in the report once it has ended:
