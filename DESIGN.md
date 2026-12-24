@@ -5082,7 +5082,8 @@ visible. Context bars share one scale, with percentages and costs available as t
 
 On the Analytics page a bar beside a percentage draws that share of the whole, including
 work outside the visible ranking. This holds for the overview, token kinds, context classes,
-quota spend and dimension reports. Ordered pause bins keep the same count scale across groups.
+quota spend and dimension reports. An ordered pause bin's bar is the share of its own requests
+that lost the cache, on one scale across groups.
 Pointing to or focusing a period legend entry outlines that series across the plot, so a
 reader can follow the same value even when neighbouring colours are close.
 
@@ -5174,8 +5175,11 @@ or restore the default order. The order persists on the device. A section hidden
 its slot when the reader moves other sections there. Names may wrap. The heading only keeps
 room for a count on sections that use one. In the narrowest list, the count has a separate line.
 
-«Pauses and lost cache» starts with request counts by pause length. The table view shows how much of the
-prompt cache a request read after each length of pause. Each client, role, model and sign-in
+«Pauses and lost cache» starts with what its name asks: of the requests after a pause of each
+length, how many lost the cache, as a bar of their share with «3 of 4 · 75 %» beside it and the
+sum by each environment's heading. By their counts alone the requests drew one long bar, of the
+shortest pause. The table view adds how much of the prompt cache those requests read and what they
+cost, with the requests left without a price on a line of their own under the cost. Each client, role, model and sign-in
 has its own table with a row for each bucket its requests fell in. The tables are stacked, and every one has the same seven columns at the same
 widths (`ChartTable`'s `layout`), so a column stands at the same edges down the section and fits
 the panel beside the rail; under that width a table scrolls in its own frame. A column's share is

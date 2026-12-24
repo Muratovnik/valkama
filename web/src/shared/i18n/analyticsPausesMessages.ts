@@ -32,7 +32,7 @@ export const analyticsPausesMessages = {
     about: {
       pause: 'A pause runs from one request being sent to the next one in the same run.',
       shares: 'Read is the share of the context read from the cache; written, written again.',
-      cold: 'A request is cold when it read less than half of its context from the cache.',
+      cold: 'A request lost the cache, or is cold, when it read less than half of its context from it.',
       background:
         'Cold in background: cold requests sent during background work; Codex does not tell it.',
       person: 'Waits for a person are never warmed: they are the control sample.',
@@ -48,9 +48,10 @@ export const analyticsPausesMessages = {
     noModel: 'model not known',
     reportSource: 'Local transcripts · read {read}, missing {missing}. Report received {at}',
     noPrice: 'No price',
-    partialPrice: '{cost} ({priced} of {total} priced)',
-    distributionHeading: 'Requests by pause length',
-    distribution: 'Requests by pause length · {environment}',
+    unpriced: '{count} without a price',
+    lost: '{cold} of {total} · {share}',
+    distributionHeading: 'Requests that lost the cache, by pause length',
+    distribution: 'Requests that lost the cache, by pause length · {environment}',
     table: '{environment}, by pause',
     heads: {
       pause: 'Pause',
@@ -98,7 +99,7 @@ export const analyticsPausesMessages = {
     about: {
       pause: 'Пауза — время от отправки одного запроса до следующего в том же прогоне.',
       shares: 'Из кэша — доля контекста, прочитанная из кэша; в кэш — доля, записанная заново.',
-      cold: 'Запрос холодный, если прочитал из кэша меньше половины своего контекста.',
+      cold: 'Запрос потерял кэш, то есть холодный, если прочитал из него меньше половины своего контекста.',
       background: 'Холодные при фоне — отправленные во время фоновой работы; Codex её не сообщает.',
       person: 'Ожидания человека не греются: это контрольная выборка.',
       wake: 'Прогрев кэша — запросы, начатые хуком прогрева, чтобы кэш не остыл; их цена и есть цена прогрева.',
@@ -114,9 +115,10 @@ export const analyticsPausesMessages = {
     reportSource:
       'Локальные журналы · прочитано: {read}, недоступно: {missing}. Отчёт получен {at}',
     noPrice: 'Нет цены',
-    partialPrice: '{cost} (оценено {priced} из {total})',
-    distributionHeading: 'Число запросов по длительности паузы',
-    distribution: 'Число запросов по длительности паузы · {environment}',
+    unpriced: '{count} без цены',
+    lost: '{cold} из {total} · {share}',
+    distributionHeading: 'Запросы, потерявшие кэш, по длительности паузы',
+    distribution: 'Запросы, потерявшие кэш, по длительности паузы · {environment}',
     table: '{environment}, по паузам',
     heads: {
       pause: 'Пауза',
