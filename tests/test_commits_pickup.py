@@ -672,6 +672,32 @@ class MakerTests(RuleCase):
         )
         self.assertEqual([], self.attached())
 
+    def test_a_long_list_names_the_likeliest_five_and_counts_the_rest(self) -> None:
+        """The conversation's old tasks come before the agent's in number; the agent has
+        committed on the branch, so its tasks are named first."""
+
+        others = [self.task(f"Other {number}", PROJECT) for number in range(5)]
+        for reference in others:
+            self.claim(reference)
+        mine = [self.task(f"Agent's {number}", PROJECT) for number in range(2)]
+        for reference in mine:
+            self.claim(reference, SUBAGENT)
+        tree = self.trees[SUBAGENT]
+        self.made(tree)
+        self.ran(SUBAGENT, f'cd "{tree.as_posix()}" && git commit -qm x')
+        commit = self.made(tree)
+        [record] = self.place.everywhere()
+        self.aged(record, 12 * 60)
+        line = self.ran(None, "ls")
+        named = ", ".join([*mine, *others[:3]])
+        self.assertTrue(
+            line.startswith(
+                f"Commit {self.short(commit)} of your session fits {named} and 2 more, which"
+                " your session holds."
+            ),
+            line,
+        )
+
     def test_an_agent_at_work_without_a_task_leaves_the_maker_unknown(self) -> None:
         self.claim(self.task("Conversation's", PROJECT))
         self.hook("claude", "subagent-start", session_id=CLAUDE, agent_id=SUBAGENT)
@@ -768,6 +794,50 @@ class BranchTests(RuleCase):
         commit, _line = self.commit()
         self.put(self.second, commit)
         self.asked()
+
+    def test_a_branch_of_another_holder_s_task_asks_and_names_both(self) -> None:
+        """An agent's task has the commits of its branch; the conversation, which holds one
+        task or one task of the project, finishes the work there."""
+
+        theirs = self.task("Agent's", PROJECT)
+        self.claim(theirs, SUBAGENT)
+        self.tool("claim_work_item", id=self.first, release=True)
+        own = self.task("Elsewhere", UNBOUND)
+        self.branch("fix/theirs")
+        placed, _line = self.commit(agent_id=SUBAGENT)
+        self.assertEqual([(theirs, placed, "server", "valkama")], self.attached())
+        for held in (self.second, f"{self.second} and {own}"):
+            if own in held:
+                self.claim(own)
+            with self.subTest(held=held):
+                self.committed(CLAUDE_CODE_SESSION_ID=CLAUDE)
+                # The agent's claim is news to its conversation, and comes after the line.
+                answer = json.loads(self.claude()[0])["hookSpecificOutput"]["additionalContext"]
+                commit = self.place.head()
+                named = self.second if own in held else held
+                self.assertEqual(
+                    f"Your commit {self.short(commit)} is on branch fix/theirs, whose earlier"
+                    f" commits are on {theirs}, while you hold {named}. Attach it to the right"
+                    ' one: apply_work_item_changes {"id": "<REF>", "commits":'
+                    f' [{{"repository": "{PROJECT}", "hash": "{commit[:9]}"}}]}}.',
+                    answer.split("\n\n")[0],
+                )
+        self.assertEqual([placed], [row[1] for row in self.attached()])
+        # A new branch is nobody's yet, and the one task of the project takes its commit.
+        self.branch("fix/new")
+        commit, _line = self.commit()
+        self.assertIn((self.second, commit, "server", "valkama"), self.attached())
+
+    def test_the_maker_s_next_task_on_its_own_branch_takes_the_commit(self) -> None:
+        self.tool("claim_work_item", id=self.second, release=True)
+        self.branch("fix/both")
+        self.commit()
+        self.tool("claim_work_item", id=self.first, release=True)
+        self.claim(self.second)
+        commit, line = self.commit()
+        self.assertEqual(
+            f"Valkama attached your commit {self.short(commit)} to {self.second}.", line
+        )
 
     def test_the_shared_branch_asks_every_time(self) -> None:
         self.put(self.first, self.asked())

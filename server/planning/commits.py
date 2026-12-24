@@ -39,7 +39,7 @@ another holder of the session:
 
 - one task: the commit goes to it;
 - several: to the one the earlier commits of its branch are on, when they are all on
-  that one (`_branch_task`); else to the one whose named projects hold the commit's,
+  that one (`_branch_tasks`); else to the one whose named projects hold the commit's,
   a task naming none holding its space's default one. A project a task has from its
   commits alone chooses nothing: one commit placed there would draw every later one.
   With several such, or none, the commit goes nowhere and the answer names them, or
@@ -48,6 +48,14 @@ another holder of the session:
   period its own space sets (`recent_close_minutes` of the participation setting, 30
   by default), when its projects hold the commit's; otherwise nowhere. The setting
   is read once for the whole write (`participation.load`).
+
+A branch whose earlier commits are all on tasks the maker never took is another
+holder's (`_foreign`): a conversation that finishes its agent's work there holds its own
+task and not that one, so the commit goes nowhere and the answer names both sides.
+
+A question names `MOST_NAMED` tasks, the likeliest first (`_likeliest`), and counts the
+rest. None is asked about a commit that holds nothing written for it (`derived`, from
+`hooks.git_hook`): it goes to the task the rules above find, or silently nowhere.
 
 A commit of an unknown maker is chosen a task by its branch alone, among everything
 the session's holders hold. A subagent whose commit goes nowhere for want of a held
@@ -123,6 +131,8 @@ CLOSE_PERIOD = "recent_close_minutes"
 CLOSED_CATEGORIES = ("review", "completed")
 #: How many commit lines one answer gives before the one that counts the rest.
 MOST_LINES = 5
+#: How many tasks one line names before it counts the rest.
+MOST_NAMED = 5
 #: The digits a line shows of a hash, and the characters of a subject.
 SHORT_HASH = 9
 SUBJECT_LIMIT = 72
@@ -156,6 +166,22 @@ _AGENT_AT_WORK = (
     "SELECT 1 FROM sessions WHERE parent_session_id = :session AND agent_id <> ''"
     " AND julianday(started_at) <= julianday(:at) + 1 / 1440.0"
     " AND (status = 'active' OR julianday(last_seen) >= julianday(:at) - 1 / 1440.0) LIMIT 1"
+)
+#: Whether a holder of a session took one of the items `:items`, or a step of one, by a
+#: confirmed call: the agent `:agent`, or its conversation with null.
+_TAKEN = (
+    "SELECT 1 FROM work_item_events e JOIN execution_events c ON c.id = e.call_id"
+    " WHERE e.work_item_id IN (SELECT value FROM json_each(:items)) AND e.action IN"
+    " ('claimed', 'taken_over', 'checklist_claimed', 'checklist_taken_over')"
+    " AND c.session_id = :session AND COALESCE(c.agent_id, '') = COALESCE(:agent, '')"
+    " AND c.identity_state = :proved LIMIT 1"
+)
+#: The subagents of a session that committed in a project, first those that did among
+#: `:hashes`, then by the newest commit. A commit without one may be of an unknown maker.
+_COMMITTERS = (
+    "SELECT agent_id FROM commits WHERE project_id = :project AND session_id = :session"
+    " AND agent_id IS NOT NULL GROUP BY agent_id ORDER BY MAX(hash IN (SELECT value FROM json_each(:hashes))) DESC,"
+    " MAX(commit_id) DESC LIMIT :most"
 )
 #: The tasks the commits `:hashes` of a project are on now, each through its rewrites.
 _TASKS_OF_COMMITS = (
@@ -219,6 +245,7 @@ class _Commit:
     project_id: str
     hash: str
     subject: str
+    derived: bool = False
 
     def named(self) -> str:
         subject = self.subject
@@ -532,12 +559,15 @@ def _record(
         made = _insert(conn, project_id, commit, who, hook.now)
         if made is None:
             continue
+        made = replace(made, derived=commit.get("derived") is True)
         changed = True
         for parent in commit["parents"]:
             _returned(conn, project_id, parent, _written(entry.path))
         if _replaces_known(conn, project_id, made.hash, replacing):
             continue  # the rewrite that replaces a known commit with it brings its links
-        lines.append(_place(conn, decision, made, entry, len(commit["parents"]) > 1))
+        line = _place(conn, decision, made, entry, len(commit["parents"]) > 1)
+        if line is not None:
+            lines.append(line)
     return changed
 
 
@@ -735,8 +765,9 @@ def _older(row: sqlite3.Row, recorded: int, stamped: set[int]) -> bool:
 
 def _place(
     conn: sqlite3.Connection, decision: _Decision, commit: _Commit, entry: _Entry, merge: bool
-) -> str:
-    """Attach one new commit where its maker's work is, and the line that says so."""
+) -> str | None:
+    """Attach one new commit where its maker's work is, and the line that says so; None for
+    a commit left on no card that nobody is asked about."""
 
     maker = entry.maker
     whose = f"commit {commit.named()}"
@@ -751,36 +782,51 @@ def _place(
     )
     tasks = decision.holds(maker)
     fitting = [task for task in tasks if decision.fits(task, commit.project_id, named=True)]
-    if maker.known and len(tasks) == 1:
+    # A merge brings another branch's work into this one: the commits before it say nothing.
+    branch = _Branch() if merge else _branch_tasks(conn, entry.record)
+    foreign = _foreign(conn, decision, maker, branch)
+    if maker.known and len(tasks) == 1 and not foreign:
         _attach(conn, commit, tasks[0].work_item_id)
         return f"Valkama attached {whose} to {tasks[0].reference}."
-    # A merge brings another branch's work into this one: the commits before it say nothing.
-    followed = None if merge else _branch_task(conn, entry.record, tasks)
+    followed = next((task for task in tasks if branch.tasks == {task.work_item_id}), None)
     if followed is not None:
         _attach(conn, commit, followed.work_item_id)
         return (
             f"Valkama attached {whose} to {followed.reference}, as the earlier commits of"
             f" branch {entry.record['branch']}.{elsewhere}"
         )
-    if maker.known and len(fitting) == 1:
+    if maker.known and len(fitting) == 1 and not foreign:
         _attach(conn, commit, fitting[0].work_item_id)
         return f"Valkama attached {whose} to {fitting[0].reference}."
     closed = decision.closed(maker, commit.project_id) if maker.known and not tasks else None
-    if closed is not None:
+    if closed is not None and not foreign:
         task, minutes = closed
         _attach(conn, commit, task.work_item_id)
         return (
             f"Valkama attached {whose} to {task.reference}, which"
             f" {'you' if whose.startswith('your') else 'it'} closed {minutes} min ago.{elsewhere}"
         )
+    if commit.derived:
+        return None
     subject = whose[0].upper() + whose[1:]
-    if tasks:
-        named = _listed([task.reference for task in fitting or tasks])
+    by_hand = (
+        f' apply_work_item_changes {{"id": "<REF>", "commits": [{{"repository":'
+        f' "{commit.project_id}", "hash": "{commit.hash[:SHORT_HASH]}"}}]}}.'
+    )
+    likeliest = _likeliest(conn, decision, commit.project_id, fitting or tasks, branch)
+    named = _listed([task.reference for task in likeliest], most=MOST_NAMED) if tasks else ""
+    if tasks and not foreign:
         holder = "you hold" if maker == _Maker(entry.hook.agent_id) else "your session holds"
+        return f"{subject} fits {named}, which {holder}. Attach it to the right one:{by_hand}"
+    if foreign and (tasks or closed is not None):
+        theirs = _listed(_references(conn, branch.tasks), most=MOST_NAMED)
+        own = maker == _Maker(entry.hook.agent_id)
+        holding = f"{'you hold' if own else 'it holds'} {named}"
+        if closed is not None:
+            holding = f"{'you' if own else 'it'} closed {closed[0].reference}"
         return (
-            f"{subject} fits {named}, which {holder}. Attach it to the right one:"
-            f' apply_work_item_changes {{"id": "<REF>", "commits": [{{"repository":'
-            f' "{commit.project_id}", "hash": "{commit.hash[:SHORT_HASH]}"}}]}}.'
+            f"{subject} is on branch {entry.record['branch']}, whose earlier commits are on"
+            f" {theirs}, while {holding}. Attach it to the right one:{by_hand}"
         )
     if maker != _Maker(None):
         return (
@@ -794,21 +840,84 @@ def _place(
     )
 
 
-def _branch_task(conn: sqlite3.Connection, record: dict, tasks: Sequence[_Task]) -> _Task | None:
-    """The one of `tasks` the earlier commits of the record's branch are on; None when they
-    are on none, on several, or on another task."""
+@dataclass(frozen=True)
+class _Branch:
+    """The commits made on a branch before this one, and the tasks they are on now."""
+
+    commits: tuple[str, ...] = ()
+    tasks: frozenset[str] = frozenset()
+
+
+def _branch_tasks(conn: sqlite3.Connection, record: dict) -> _Branch:
+    """What the record's branch had before; nothing without a branch of its own."""
 
     branch = record.get("branch")
-    if not tasks or not isinstance(branch, str):
-        return None
-    made = _made_on(str(record["root"]), branch)
+    made = _made_on(str(record["root"]), branch) if isinstance(branch, str) else []
     if not made:
-        return None
+        return _Branch()
     found = conn.execute(
         _TASKS_OF_COMMITS, {"project": str(record["project_id"]), "hashes": json.dumps(made)}
     ).fetchall()
-    on = {str(row[0]) for row in found}
-    return next((task for task in tasks if on == {task.work_item_id}), None)
+    return _Branch(tuple(made), frozenset(str(row[0]) for row in found))
+
+
+def _foreign(conn: sqlite3.Connection, decision: _Decision, maker: _Maker, branch: _Branch) -> bool:
+    """Whether the branch is another holder's: its commits are on tasks, and this maker,
+    known, took none of them. One that goes on from a task of its own to the next on the
+    same branch is at home there."""
+
+    if not maker.known or not branch.tasks:
+        return False
+    taken = conn.execute(
+        _TAKEN,
+        {
+            "items": json.dumps(sorted(branch.tasks)),
+            "session": decision.hook.session_id,
+            "agent": maker.agent,
+            "proved": calls.CONFIRMED,
+        },
+    )
+    return taken.fetchone() is None
+
+
+def _likeliest(
+    conn: sqlite3.Connection,
+    decision: _Decision,
+    project_id: str,
+    tasks: Sequence[_Task],
+    branch: _Branch,
+) -> list[_Task]:
+    """The tasks a question names, in the order they are named: those the branch's commits
+    are on, then those of the subagents that committed on the branch or last in the project."""
+
+    if len(tasks) <= MOST_NAMED:
+        return list(tasks)
+    first = [task for task in tasks if task.work_item_id in branch.tasks]
+    committers = conn.execute(
+        _COMMITTERS,
+        {
+            "project": project_id,
+            "session": decision.hook.session_id,
+            "hashes": json.dumps(branch.commits),
+            "most": MOST_NAMED,
+        },
+    ).fetchall()
+    for row in committers:
+        theirs = set(decision.holds(_Maker(str(row[0]))))
+        first += [task for task in tasks if task in theirs]
+    return list(dict.fromkeys([*first, *tasks]))
+
+
+def _references(conn: sqlite3.Connection, items: Iterable[str]) -> list[str]:
+    """The references of these items, in the order of their numbers."""
+
+    rows = conn.execute(
+        "SELECT p.key, w.number FROM work_items w"
+        " JOIN planning_spaces p ON p.planning_space_id = w.planning_space_id"
+        " WHERE w.work_item_id IN (SELECT value FROM json_each(?)) ORDER BY p.key, w.number",
+        (json.dumps(list(items)),),
+    )
+    return [model.human_id(str(key), int(number)) for key, number in rows]
 
 
 def _made_on(root: str, branch: str) -> list[str]:
@@ -859,7 +968,11 @@ def _attach(conn: sqlite3.Connection, commit: _Commit, work_item_id: str) -> Non
     _commit_event(conn, work_item_id, "commit_attached", pair, AUTHOR, call)
 
 
-def _listed(references: Sequence[str]) -> str:
+def _listed(references: Sequence[str], *, most: int | None = None) -> str:
+    """The names in one phrase; past `most` of them, the first ones and how many more."""
+
+    if most is not None and len(references) > most:
+        references = [*references[:most], f"{len(references) - most} more"]
     if len(references) == 1:
         return references[0]
     return ", ".join(references[:-1]) + " and " + references[-1]
