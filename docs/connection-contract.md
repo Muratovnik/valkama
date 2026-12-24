@@ -5530,7 +5530,8 @@ with its filters `kind` and `label` and no period. It reads the completed tasks 
 took since the store's first estimate, `since`. A pair is a task with a plan and at least
 a minute of agent time after it. `without_plan` counts those with no plan and
 `after_work` those estimated when the work was done. `total`, each row of `by_model`
-(`model`, of the agent that named the plan) and each of `by_project_kind` (named as the
+(`model` and `effort`, those the agent that named the plan did most of its work with, `null`
+where none is known) and each of `by_project_kind` (named as the
 rows of [Estimates](#estimates)) hold:
 
 | Field | What it holds |

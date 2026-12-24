@@ -42,7 +42,7 @@ class _Spent:
     def __init__(self, conn: sqlite3.Connection, items: Iterable[str]) -> None:
         self._rows: dict[str, list[sqlite3.Row]] = {}
         for row in conn.execute(
-            "SELECT work_item_id, session_id, agent_id, model, started_at, ended_at, seconds"
+            "SELECT work_item_id, session_id, agent_id, model, effort, started_at, ended_at, seconds"
             " FROM usage_segments WHERE work_item_id IN (SELECT value FROM json_each(?))",
             (json.dumps(list(items)),),
         ):
@@ -67,12 +67,35 @@ class _Spent:
     def model(self, item: str, agent: tuple[str, str]) -> str | None:
         """The model that did most of an agent's work on `item`; None when none is known."""
 
-        by_model: dict[str, float] = {}
-        for row in self._rows.get(item, []):
-            name = usage.model_name(row["model"])
-            if name is not None and agent == (str(row["session_id"]), str(row["agent_id"])):
-                by_model[name] = by_model.get(name, 0.0) + float(row["seconds"])
-        return min(by_model, key=lambda name: (-by_model[name], name), default=None)
+        return _most(
+            (usage.model_name(row["model"]), float(row["seconds"])) for row in self._of(item, agent)
+        )
+
+    def effort(self, item: str, agent: tuple[str, str], model: str | None) -> str | None:
+        """The effort `model` did most of that work at; None when none is known."""
+
+        return _most(
+            (row["effort"], float(row["seconds"]))
+            for row in self._of(item, agent)
+            if usage.model_name(row["model"]) == model
+        )
+
+    def _of(self, item: str, agent: tuple[str, str]) -> Iterable[sqlite3.Row]:
+        return (
+            row
+            for row in self._rows.get(item, [])
+            if agent == (str(row["session_id"]), str(row["agent_id"]))
+        )
+
+
+def _most(timed: Iterable[tuple[str | None, float]]) -> str | None:
+    """The name with the most seconds, the first by the alphabet of equal ones."""
+
+    totals: dict[str, float] = {}
+    for name, seconds in timed:
+        if name:
+            totals[name] = totals.get(name, 0.0) + seconds
+    return min(totals, key=lambda name: (-totals[name], name), default=None)
 
 
 # -- one task ----------------------------------------------------------------------
@@ -214,6 +237,7 @@ class Pair:
     fact: float
     calendar: float
     model: str | None
+    effort: str | None
     task: estimates.Task
 
     @property
@@ -236,8 +260,8 @@ def compare(
     conn: sqlite3.Connection, where: str = "1 = 1", parameters: Sequence[object] = ()
 ) -> dict:
     """The plans and facts of the completed tasks that `where` and its `parameters`,
-    conditions on `work_items i`, keep: all together, by the model of the agent that named the
-    plan, and by project and kind."""
+    conditions on `work_items i`, keep: all together, by the model and the effort of the agent
+    that named the plan, and by project and kind."""
 
     first = conn.execute("SELECT MIN(named_at) FROM work_item_estimates").fetchone()[0]
     pairs: list[Pair] = []
@@ -280,12 +304,14 @@ def compare(
                 (str(row["space_key"]), str(row["space_name"])),
                 usage.Tally(),
             )
+            by_model = spent.model(item, plan.agent)
             pairs.append(
                 Pair(
                     plan.minutes * 60,
                     fact,
                     _seconds(taking.at, end),
-                    spent.model(item, plan.agent),
+                    by_model,
+                    spent.effort(item, plan.agent, by_model),
                     task,
                 )
             )
@@ -301,13 +327,16 @@ def compare(
 
 
 def _by_model(pairs: Sequence[Pair]) -> list[dict]:
-    groups: dict[str | None, list[Pair]] = {}
+    """One row for each model at each effort, the most pairs first, an unnamed one last."""
+
+    groups: dict[tuple[str | None, str | None], list[Pair]] = {}
     for pair in pairs:
-        groups.setdefault(pair.model, []).append(pair)
+        groups.setdefault((pair.model, pair.effort), []).append(pair)
     return [
-        {"model": name, **_figures(found)}
-        for name, found in sorted(
-            groups.items(), key=lambda entry: (-len(entry[1]), entry[0] is None, entry[0] or "")
+        {"model": name, "effort": effort, **_figures(found)}
+        for (name, effort), found in sorted(
+            groups.items(),
+            key=lambda entry: (-len(entry[1]), [(part is None, part or "") for part in entry[0]]),
         )
     ]
 

@@ -87,12 +87,13 @@ class PlanFactCase(EstimatesCase):
         *,
         agent: str = "",
         model: str = "model-a",
+        effort: str | None = None,
     ) -> None:
         self.conn.execute(
-            "INSERT INTO usage_segments(run_id, session_id, agent_id, model, started_at, ended_at,"
-            " seconds, work_item_id, input_tokens, quality)"
-            " VALUES (?, 's', ?, ?, ?, ?, ?, ?, 1, 'observed')",
-            (self.run, agent, model, at(start), at(start + minutes), minutes * 60, item),
+            "INSERT INTO usage_segments(run_id, session_id, agent_id, model, effort, started_at,"
+            " ended_at, seconds, work_item_id, input_tokens, quality)"
+            " VALUES (?, 's', ?, ?, ?, ?, ?, ?, ?, 1, 'observed')",
+            (self.run, agent, model, effort, at(start), at(start + minutes), minutes * 60, item),
         )
 
     def closed(self, item: str, minutes: float) -> None:
@@ -229,9 +230,10 @@ class ScopeTests(PlanFactCase):
         """A done task planned at ten minutes, its work, and when it closed."""
 
         model = str(fields.pop("model", "model-a"))
+        effort = str(fields.pop("effort", "")) or None
         item = self.item(name, state="done", **fields)  # type: ignore[arg-type]
         self.taken(item, 0, 10)
-        self.spent(item, 0, fact, model=model)
+        self.spent(item, 0, fact, model=model, effort=effort)
         self.closed(item, hours * 60)
         return item
 
@@ -252,6 +254,7 @@ class ScopeTests(PlanFactCase):
                 5 if index % 2 else 30,
                 index,
                 model="model-a" if index < 20 else "model-b",
+                effort="" if index == 20 else "high" if index < 16 else "low",
                 labels=("ui",) if index == 1 else (),
             )
         # Not pairs: no plan; the work done before the plan; not completed; still open.
@@ -284,11 +287,12 @@ class ScopeTests(PlanFactCase):
             "calendar_seconds": {"median": 10.5 * 3600, "p85": 61740.0},
         }
         self.assertEqual(whole, read["total"])
-        few = {"fact_to_plan": None, "within_twice": None, "typical_miss": None}
+        few = dict.fromkeys(("fact_to_plan", "within_twice", "typical_miss", "calendar_seconds"))
         self.assertEqual(
             [
-                {"model": "model-a", "pairs": 19, **few, "calendar_seconds": None},
-                {"model": "model-b", "pairs": 1, **few, "calendar_seconds": None},
+                {"model": "model-a", "effort": "high", "pairs": 15, **few},
+                {"model": "model-a", "effort": "low", "pairs": 4, **few},
+                {"model": "model-b", "effort": None, "pairs": 1, **few},
             ],
             read["by_model"],
         )
@@ -299,6 +303,15 @@ class ScopeTests(PlanFactCase):
         self.assertEqual(0, self.compare("ALPHA")["total"]["pairs"])
         self.assertEqual(1, self.compare(label=["ui"])["total"]["pairs"])
         self.assertEqual(0, self.compare(kind=["bug"])["total"]["pairs"])
+
+    def test_a_plan_is_of_the_effort_its_model_worked_at_longest(self) -> None:
+        # The agent went over to a lower effort for most of its work; another model worked at
+        # the highest one for less time than either.
+        item = self.pair("mixed", 5, 2, effort="high")
+        self.spent(item, 5, 20, effort="low")
+        self.spent(item, 25, 4, model="model-b", effort="max")
+        [row] = self.compare()["by_model"]
+        self.assertEqual(("model-a", "low", 1), (row["model"], row["effort"], row["pairs"]))
 
     def test_the_read_refuses_what_is_no_task_kind_and_a_period(self) -> None:
         cases: list[dict[str, Any]] = [
