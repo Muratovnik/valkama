@@ -46,6 +46,13 @@ function parentKey(reply: ThreadComment) {
     : `comment-${reply.reply_to}`
 }
 
+/** What a reply stands under, as the next one names it: known even where the card could not read it. */
+export function parentOf(reply: ThreadComment) {
+  return reply.reply_to === null
+    ? { reply_to_request: reply.reply_to_request ?? '' }
+    : { reply_to: reply.reply_to }
+}
+
 /** Every comment under its root and every reply under its parent, oldest reply first. */
 export function threadGroups(
   entries: readonly ThreadComment[],

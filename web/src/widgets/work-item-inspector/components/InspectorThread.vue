@@ -43,6 +43,7 @@ import {
   amongThreads,
   hasNewReply,
   keepThreadPlaces,
+  parentOf,
   threadGroups,
   threadRows,
 } from '@/widgets/work-item-inspector/utils/threadRows.ts'
@@ -298,10 +299,15 @@ defineExpose({ quoteReply, revealQuestion })
       >
         <p class="thread-tail-flag">{{ t('threads.detached') }}</p>
         <InspectorThreadReplies
-          :parent="null"
+          :busy="busy"
+          :item="item"
+          :parent="parentOf(row.replies[0])"
           :replies="row.replies"
+          :suggest="suggest"
           :thread-key="row.key"
           :when="when"
+          :writable="writable"
+          @refresh="emit('refresh')"
         />
       </li>
     </template>

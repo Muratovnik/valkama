@@ -38,9 +38,15 @@
   gap: var(--space-3);
   align-items: center;
   min-height: var(--size-control-height);
-  padding: var(--space-2);
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-status);
   cursor: pointer;
+
+  /* A row of one line is a control's height whatever draws its value; one with a note under it
+     keeps air over and under the two. */
+  &:has(.choice-note) {
+    padding-block: var(--space-2);
+  }
 
   &.has-icon {
     grid-template-columns: 24px minmax(0, 1fr) 18px;

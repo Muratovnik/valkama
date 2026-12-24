@@ -28,9 +28,9 @@
  * its own and only where there is some.
  *
  * A card its address opens stands before its space is read, and two of these come from the
- * space: the states the item may move to and its parent's reference. Until then the state is
- * the menu it will be, naming only where the item is, and the parent's row stands with its
- * label and no value, so neither moves anything when the space answers.
+ * space: the states the item may move to and its parent's kind. Until then the state is the
+ * menu it will be, naming only where the item is, and the parent stands under its own reference
+ * with the parent's plain sign, so neither moves anything when the space answers.
  *
  * Each row says which fact it is in `data-fact`: the facet's id, `subscribers` for the
  * sessions that follow the item, `participants` for those working on a goal, or `acceptance`. A reader of the rows finds them by what they are, not by
@@ -71,7 +71,8 @@ const props = withDefaults(
     actionPinned?: boolean
     /** Whether a question on it waits for an answer: the facts offer to go and answer it. */
     asking?: boolean
-    /** The parent by its reference and its kind; the record carries only its id. */
+    /** The parent by its reference and its kind; the record itself names it by its reference,
+        which the row shows until the space's read brings the kind. */
     parent?: Pick<WorkItem, 'kind' | 'reference'> | null
     /** The space is still being read, so the workflow and the parent are still to come. */
     spaceReading?: boolean
@@ -165,7 +166,7 @@ const labelsShown = computed(() => props.item.labels.length > 0 || props.writabl
 
 const context = computed(() => ({
   parentKind: props.parent?.kind,
-  parentReference: props.parent?.reference,
+  parentReference: props.parent?.reference ?? props.item.parent,
 }))
 /** The one fact an item can lack; the others say their own word for having none. */
 const hasParent = computed(() => printsFacet('parent', 'card', props.item, context.value))
@@ -294,7 +295,7 @@ defineExpose({ actionCell, requestMove })
             />
             <RichText
               class="card-parent-link trimmed-word one-line"
-              :source="parent?.reference ?? ''"
+              :source="context.parentReference ?? ''"
               inline
             />
           </span>

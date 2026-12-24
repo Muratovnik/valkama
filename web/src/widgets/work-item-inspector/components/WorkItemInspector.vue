@@ -16,7 +16,6 @@ import InspectorNeighbours from '@/widgets/work-item-inspector/components/Inspec
 import InspectorNotices from '@/widgets/work-item-inspector/components/InspectorNotices.vue'
 import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
 import InspectorPlace from '@/widgets/work-item-inspector/components/InspectorPlace.vue'
-import InspectorReadRecovery from '@/widgets/work-item-inspector/components/InspectorReadRecovery.vue'
 import InspectorReferenceScope from '@/widgets/work-item-inspector/components/InspectorReferenceScope.vue'
 import InspectorRelations from '@/widgets/work-item-inspector/components/InspectorRelations.vue'
 import InspectorRenameDialog from '@/widgets/work-item-inspector/components/InspectorRenameDialog.vue'
@@ -727,10 +726,6 @@ defineExpose({ close, openFrom, dirty })
               </div>
             </template>
           </WorkBrief>
-          <InspectorReadRecovery
-            v-if="state.status === 'degraded' && state.reason && readRetryable"
-            @retry="retryRead"
-          />
           <TabPanel
             class="inspector-panel"
             :tabs="tabs"

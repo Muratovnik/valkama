@@ -4,8 +4,8 @@
  *
  * It is not a thread: nothing answers it here, nothing marks it, and it has no sheet, since
  * an answer goes in the thread of the comment it points at. It says where the words stand and
- * from which item, the item's number the link to it as a number in any text on the card is;
- * under that who wrote them and when, as a comment's head says it; and under that the words'
+ * from which item, the item's number the link to that very comment or description, which its
+ * card opens at; under that who wrote them and when, as a comment's head says it; and under that the words'
  * first line in the quieter ink, cut at the line's end with the whole of them in its hint. A
  * record whose item is deleted says so and leads nowhere.
  *
