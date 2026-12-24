@@ -49,7 +49,7 @@ export const participationMessages = {
       },
       triage_reminder: {
         label: 'Remind about triage',
-        on: 'A reminder appears in Findings when either of these is reached.',
+        on: 'A reminder appears under Triage when either of these is reached.',
         off: 'No line reminds about triage.',
       },
     },
@@ -155,7 +155,7 @@ export const participationMessages = {
       },
       triage_reminder: {
         label: 'Напоминать о разборе',
-        on: 'Напоминание появится в «Находках», когда выполнится одно из условий ниже.',
+        on: 'Напоминание появится на вкладке «Разобрать», когда выполнится одно из условий ниже.',
         off: 'Строки о разборе нет.',
       },
     },
