@@ -4,8 +4,8 @@
  * under it, to the page, and a refused write left it there. It stays disabled while it waits,
  * so a second press sends nothing, and the next Tab goes where it went from it before.
  *
- * Read on a card — a step's box ticked with Space, refused and let through; a link's remove, an
- * attempt's Stop, a report made the outcome, a thread's mark taken off, a reply sent with Enter
+ * Read on a card — a step's box ticked with Space, refused and let through; a link's remove,
+ * a report made the outcome, a thread's mark taken off, a reply sent with Enter
  * from its mark and a knowledge search, each refused — and on Volumes, a commit's Attach
  * refused, at a desktop's two widths in both languages; and a refused step's box, which comes
  * back into sight at a phone's two widths. Served by `discussionBackend.ts`'s double and the
@@ -19,13 +19,11 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { volumesAnswer } from '../support/volumesDouble.ts'
 import { installBackend } from './backend.ts'
 import { cardWithThreads, openCard } from './editorPage.ts'
-import { enableExecutionTab, executionHistory } from './executionFixtures.ts'
 import { frames } from './frames.ts'
 import {
   failRead,
   focusedByKey,
   heldWrites,
-  inSightClear,
   onThePage,
   onwardFrom,
   pressHeld,
@@ -38,25 +36,11 @@ import { test } from './test.ts'
 
 const STEP = 'Frontend contract'
 
-const runningExecutionHistory = () => ({
-  ...structuredClone(executionHistory),
-  executions: executionHistory.executions.map((attempt) => ({
-    ...attempt,
-    status: 'running',
-    presence: 'live',
-    outcome: '',
-    exit_code: null,
-    result: null,
-  })),
-})
-
 const WORDS = {
   en: {
     discuss: `Discuss condition “${STEP}”`,
     unlink: `Remove link to ${blockedWorkItem.reference} · Depends on`,
     relations: 'Relations',
-    execution: 'Execution',
-    stop: 'Stop',
     makeOutcome: 'Make task outcome',
     reply: 'Reply',
     replyField: 'Your reply',
@@ -70,8 +54,6 @@ const WORDS = {
     discuss: `Обсудить условие «${STEP}»`,
     unlink: `Удалить связь с ${blockedWorkItem.reference} · Зависит от`,
     relations: 'Связи',
-    execution: 'Исполнение',
-    stop: 'Остановить',
     makeOutcome: 'Сделать итогом задачи',
     reply: 'Ответить',
     replyField: 'Ваш ответ',
@@ -189,74 +171,6 @@ for (const width of [1440, 1024] as const)
         await focusedByKey(remove)
         await tabGoesOn(page, onward)
         expect(sent).toHaveLength(1)
-      })
-
-      test('Stop pressed with Enter has the focus back once refused', async ({ page }) => {
-        await enableExecutionTab(page)
-        const live = runningExecutionHistory()
-        const { drawer } = await openCard(page, () =>
-          page.route('**/api/execution/history*', (route) => route.fulfill({ json: live })),
-        )
-        await drawer.getByRole('tab', { name: words.execution, exact: true }).click()
-        const { release, sent } = await heldWrites(page, '/api/execution/stop', (route) =>
-          route.fulfill({
-            status: 422,
-            json: { error: 'launch_refused', outcome: 'launch_failed', message: REASON },
-          }),
-        )
-        const stop = drawer.getByRole('button', { name: words.stop, exact: true })
-        await pressHeld(page, stop, 'Enter', sent)
-
-        release()
-        await expect(drawer.getByText(REASON)).toBeVisible()
-        await frames(drawer)
-        await focusedByKey(stop)
-        // The refusal's words stand where the attempts' list stood, so what follows Stop is not
-        // what followed it before; a Tab and a Shift+Tab come back to it, from wherever it went.
-        await page.keyboard.press('Tab')
-        await page.keyboard.press('Shift+Tab')
-        await expect(stop).toBeFocused()
-        expect(sent).toEqual([
-          { work_item: 'MAIN-264', execution_id: 'exec-0f1e2d3c4b5a69788796a5b4c3d2e1f0' },
-        ])
-      })
-
-      test('Stop leaves focus in Execution once the stopped attempt replaces its button', async ({
-        page,
-      }) => {
-        await enableExecutionTab(page)
-        const live = runningExecutionHistory()
-        let stopped = false
-        const { drawer } = await openCard(page, async () => {
-          await page.route('**/api/execution/history*', (route) =>
-            route.fulfill({ json: stopped ? executionHistory : live }),
-          )
-          await page.route('**/api/execution/stop', (route) => {
-            stopped = true
-            // A confirmation names the launch it stopped, as the request named it.
-            const { work_item: reference, execution_id } = route.request().postDataJSON() as {
-              execution_id: string
-              work_item: string
-            }
-            return route.fulfill({
-              json: { reference, execution_id, stopped: true, exit_code: 0 },
-            })
-          })
-        })
-        await drawer.getByRole('tab', { name: words.execution, exact: true }).click()
-        const stop = drawer.getByRole('button', { name: words.stop, exact: true })
-        await stop.focus()
-        await page.keyboard.press('Enter')
-
-        await expect(stop).toHaveCount(0)
-        const section = drawer.locator('.executions')
-        await frames(section)
-        const landing = drawer.locator('.executions:focus, .executions :is(h2,h3):focus')
-        await expect(landing).toHaveCount(1)
-        await focusedByKey(landing)
-        expect(await inSightClear(landing)).toBe(true)
-        await page.keyboard.press('Tab')
-        await expect(section.locator('.execution-actions > button').first()).toBeFocused()
       })
 
       test('a report made the outcome with Enter has the focus back once refused', async ({

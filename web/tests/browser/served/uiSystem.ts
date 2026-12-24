@@ -94,65 +94,9 @@ export const uiSystemCard = () => ({
   },
 })
 
-export const uiSystemHistory = () => ({
-  interface_version: 'valkama-execution-api',
-  work_item: 'MAIN-241',
-  executions: [
-    {
-      execution_id: 'exec-1a2b3c4d5e6f708192a3b4c5d6e7f809',
-      work_item_id: '00000000-0000-4000-8000-000000000241',
-      project_id: 'example-project',
-      adapter_lineage_id: 'claude-code-execution',
-      client_family: 'claude',
-      role: 'executor',
-      environment: 'workdir',
-      model: 'opus',
-      effort: 'high',
-      expected_effect: 'change_required',
-      review_mode: '',
-      status: 'partial',
-      presence: 'terminal',
-      outcome: 'partial',
-      launch_id: 'launch-0123456789ab',
-      cwd: 'C:/workspace/example-project',
-      resumed_from: '',
-      exit_code: 0,
-      result: {
-        outcome: 'partial',
-        delivery: 'Половина контракта готова, вторая осталась без оракула.',
-        oracle: 'suite green',
-        unresolved: 'Оракул приёмки не выполнялся.',
-        structured: true,
-        expected_effect: 'change_required',
-      },
-      base_artifact: null,
-      final_artifact: {
-        head: '3333333333333333333333333333333333333333',
-        branch: 'main',
-        dirty: true,
-        changed_files: 2,
-        insertions: 18,
-        deletions: 4,
-        commits: [],
-        quality: 'observed',
-        added: [],
-      },
-      started_at: new Date().toISOString(),
-      ended_at: new Date().toISOString(),
-      revision: 2,
-      sessions: [],
-    },
-  ],
-})
-
 const CARD_READ =
   '/api/modules/planning/work-item?scope_kind=space&data_scope_id=00000000-0000-4000-8000-000000000700&space_key=MAIN&reference=MAIN-241'
 
 export const served: Served[] = [
   { name: 'served/uiSystem.ts uiSystemCard()', url: CARD_READ, body: uiSystemCard() },
-  {
-    name: 'served/uiSystem.ts uiSystemHistory()',
-    url: '/api/execution/history?work_item=MAIN-241',
-    body: uiSystemHistory(),
-  },
 ]

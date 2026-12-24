@@ -6,11 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import InspectorRelations from '@/widgets/work-item-inspector/components/InspectorRelations.vue'
 import WorkItemInspector from '@/widgets/work-item-inspector/components/WorkItemInspector.vue'
 
-import { fetchExecutionHistory } from '@/shared/api/executionApi.ts'
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
-import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
 
 import {
   deferred,
@@ -26,11 +24,6 @@ vi.mock('@/shared/api/planningChainApi.ts', async () => {
   const { noChainModule } = await import('../support/noChain.ts')
   return noChainModule()
 })
-
-vi.mock('@/shared/api/executionApi.ts', async (load) => ({
-  ...(await load<typeof import('@/shared/api/executionApi.ts')>()),
-  fetchExecutionHistory: vi.fn(),
-}))
 
 // The usage read holds the head for a moment; these cases are about the record alone.
 vi.mock('@/shared/api/goalVolumesReadApi.ts', () => ({ readGoalVolumes: async () => [] }))
@@ -90,12 +83,10 @@ function mountInspector(realOverview = false) {
         ChoiceSelect: true,
         DrawerFrame: drawerFrame,
         InspectorActivity: true,
-        InspectorExecution: true,
         InspectorMemory: true,
         InspectorOverview: realOverview ? false : overview,
         InspectorRelations: true,
         InspectorUsage: true,
-        LaunchDialog: true,
         ResizableInspector: passThrough,
         SegmentedControl: realOverview ? false : true,
         VIcon: true,
@@ -106,13 +97,7 @@ function mountInspector(realOverview = false) {
 
 describe('WorkItemInspector resource state', () => {
   beforeEach(() => {
-    localStorage.setItem('valkama-settings', JSON.stringify({ executionTab: true }))
     vi.mocked(fetchWorkItem).mockReset()
-    vi.mocked(fetchExecutionHistory).mockReset().mockResolvedValue({
-      interface_version: 'valkama-execution-api',
-      work_item: 'QA-320',
-      executions: [],
-    })
   })
 
   it('renders a localized cold failure and executes its retry', async () => {
@@ -166,52 +151,6 @@ describe('WorkItemInspector resource state', () => {
       'There is no such record: it was deleted, or the address points elsewhere.',
     )
     expect(wrapper.findAll('button').map((button) => button.text())).toEqual([])
-    // The execution module is never asked about a record that does not exist.
-    expect(fetchExecutionHistory).not.toHaveBeenCalled()
-    wrapper.unmount()
-  })
-
-  it('reads the attempts once for an item it found, after the item', async () => {
-    vi.mocked(fetchWorkItem).mockResolvedValueOnce(record('Found', 1))
-    const wrapper = mountInspector(true)
-    await flushPromises()
-    expect(fetchExecutionHistory).toHaveBeenCalledTimes(1)
-    wrapper.unmount()
-  })
-
-  it.each(['goal', 'stage'] as const)(
-    'keeps %s history without offering a launch',
-    async (kind) => {
-      vi.mocked(fetchWorkItem).mockResolvedValue({ ...record('Container', 1), kind })
-      const wrapper = mountInspector(true)
-      try {
-        await flushPromises()
-        expect(fetchExecutionHistory).toHaveBeenCalledTimes(1)
-        expect(wrapper.find('launch-dialog-stub').exists()).toBe(false)
-        const tab = wrapper.findAll('[role="tab"]').find((node) => node.text() === 'Execution')
-        expect(tab).toBeDefined()
-        await tab?.trigger('click')
-        expect(wrapper.get('inspector-execution-stub').attributes('historyonly')).toBe('true')
-      } finally {
-        wrapper.unmount()
-      }
-    },
-  )
-
-  it('with the tab off it never asks about attempts and has no launch form, until turned on', async () => {
-    localStorage.clear()
-    vi.mocked(fetchWorkItem).mockResolvedValue(record('Found', 1))
-    const wrapper = mountInspector(true)
-    await flushPromises()
-    expect(wrapper.find('launch-dialog-stub').exists()).toBe(false)
-    await wrapper.setProps({ refreshToken: 1 })
-    await flushPromises()
-    expect(fetchExecutionHistory).not.toHaveBeenCalled()
-
-    useSettingsStore().settings.executionTab = true
-    await flushPromises()
-    expect(wrapper.find('launch-dialog-stub').exists()).toBe(true)
-    expect(fetchExecutionHistory).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
 
@@ -254,11 +193,9 @@ describe('WorkItemInspector resource state', () => {
     const wrapper = mountInspector(true)
     await flushPromises()
     expect(fetchWorkItem).toHaveBeenCalledTimes(1)
-    expect(fetchExecutionHistory).toHaveBeenCalledTimes(1)
     await wrapper.setProps({ agentsToken: 1 })
     await flushPromises()
     expect(fetchWorkItem).toHaveBeenCalledTimes(2)
-    expect(fetchExecutionHistory).toHaveBeenCalledTimes(1)
     wrapper.unmount()
   })
 

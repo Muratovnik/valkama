@@ -23,7 +23,6 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { REVIEW_PROMPT, reviewFields } from '../support/reviewQuestion.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
-import { enableExecutionTab } from './executionFixtures.ts'
 import { firstOnShow, openRequests } from './inboxPage.ts'
 import { globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
 import { asked } from './questionBackend.ts'
@@ -179,7 +178,6 @@ for (const { module_id, name } of [
 test("a card's sections, their groups and its Memory tab stand under the card's name", async ({
   page,
 }) => {
-  await enableExecutionTab(page)
   await installBackend(page, {
     closedWith: 'Готово и выпущено.',
     card: (item) => ({
@@ -206,15 +204,6 @@ test("a card's sections, their groups and its Memory tab stand under the card's 
     cardName,
     ['a section', '.drawer .overview .section-header h3', 'section'],
     ['the outcome', '.drawer .outcome-details .disclosure-summary', 'section'],
-  ])
-
-  await tab('Исполнение').click()
-  await expect(drawer.locator('.executions h3')).toHaveText('Выполнения')
-  await expectScale(page, "the card's executions", [
-    cardName,
-    ['the executions', '.drawer .executions h3', 'section'],
-    ['a day of them', '.drawer .history-group h4', 'group'],
-    ["an attempt's details", '.drawer .attempt-context .disclosure-summary', 'block'],
   ])
 
   await tab('Память').click()

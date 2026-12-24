@@ -3,13 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import HistoryFilterBar from '@/widgets/work-item-inspector/components/HistoryFilterBar.vue'
 import InspectorActivity from '@/widgets/work-item-inspector/components/InspectorActivity.vue'
-import InspectorExecution from '@/widgets/work-item-inspector/components/InspectorExecution.vue'
 import {
   groupHistory,
   matchesRecorded,
 } from '@/widgets/work-item-inspector/utils/historyRecords.ts'
 
-import { validateHistory } from '@/shared/api/executionModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { createAppI18n, messages } from '@/shared/i18n/index.ts'
 import type { AppLocale } from '@/shared/i18n/index.ts'
@@ -18,7 +16,6 @@ import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
-import { executionHistory } from '../browser/executionFixtures.ts'
 import { boardWorkflow } from '../fixtures/board.ts'
 import { getButton, showTab, workItemFixture } from '../fixtures/workItem.ts'
 import { textBefore } from '../support/documentOrder.ts'
@@ -34,10 +31,6 @@ afterEach(() => {
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
   fetchWorkItem: vi.fn(),
-}))
-vi.mock('@/shared/api/executionApi.ts', async (load) => ({
-  ...(await load<typeof import('@/shared/api/executionApi.ts')>()),
-  fetchExecutionHistory: vi.fn(),
 }))
 
 function plugins(locale: AppLocale = 'en') {
@@ -195,15 +188,11 @@ describe('recorded history', () => {
     expect(records[0]?.id).toBe('unknown')
   })
 
-  it('searches nested recorded results, evidence and session context', () => {
-    const attempt = present(validateHistory(executionHistory).executions[0], 'execution')
-    expect(
-      matchesRecorded(attempt, present(attempt.sessions[0], 'session').session_id.toUpperCase()),
-    ).toBe(true)
-    expect(
-      matchesRecorded({ result: { oracle: 'Evidence beyond preview' } }, ' BEYOND PREVIEW '),
-    ).toBe(true)
-    expect(matchesRecorded(attempt, 'missing-field-value')).toBe(false)
+  it('searches nested recorded text', () => {
+    const record = { refs: [{ value: 'abc-123' }], result: { oracle: 'Evidence beyond preview' } }
+    expect(matchesRecorded(record, 'ABC-123')).toBe(true)
+    expect(matchesRecorded(record, ' BEYOND PREVIEW ')).toBe(true)
+    expect(matchesRecorded(record, 'missing-field-value')).toBe(false)
   })
 
   it('filters full activity fields, distinguishes no matches and resets for a different item', async () => {
@@ -313,9 +302,9 @@ describe('recorded history', () => {
     wrapper.unmount()
   })
 
-  // A permanent explanation is not placed: History and Executions open with what they hold
+  // A permanent explanation is not placed: History opens with what it holds
   // and the controls that filter it, never a paragraph saying what the search searches.
-  it('opens History and Executions with their records, not a paragraph about them', () => {
+  it('opens History with its records, not a paragraph about them', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response('{}', { status: 200 })),
@@ -327,53 +316,25 @@ describe('recorded history', () => {
     expect(textBefore(activity.element, activity.findComponent(HistoryFilterBar).element)).toBe('')
     expect(activity.text()).not.toContain('Searches only')
     activity.unmount()
-
-    const attempt = present(validateHistory(executionHistory).executions[0], 'execution')
-    const executions = mount(InspectorExecution, {
-      props: {
-        identity: 'item-a',
-        busy: false,
-        error: '',
-        executions: [attempt],
-        loading: false,
-        writable: true,
-      },
-      global: { plugins: plugins() },
-    })
-    // Only the heading and the actions come before the records' filter.
-    expect(executions.get('h3').text()).toBe('Executions')
-    expect(textBefore(executions.element, executions.findComponent(HistoryFilterBar).element)).toBe(
-      executions.get('h3').text() + executions.get('.execution-actions').text(),
-    )
-    expect(executions.text()).not.toContain('Searches only')
-    expect(executions.text()).not.toContain('Every attempt at this item')
-    executions.unmount()
   })
 })
 
 describe('the card’s history filters', () => {
   useInspectorHarness()
 
-  it('restores independent activity and execution filters on tab return', async () => {
+  it('restores the history filters on tab return', async () => {
     vi.stubGlobal('fetch', vi.fn<typeof globalThis.fetch>().mockResolvedValue(Response.error()))
     const wrapper = mountInspector(workItemFixture('History task', 1))
     await showTab(wrapper, 'History')
     await wrapper.getComponent(HistoryFilterBar).getComponent(VTextInput).setValue('needle')
     wrapper.getComponent(HistoryFilterBar).vm.$emit('update:selected', { author: 'B' })
-    await showTab(wrapper, 'Execution')
-    const execution = wrapper.getComponent(InspectorExecution)
-    execution.vm.$emit('update:query', 'agent attempt')
-    execution.vm.$emit('update:selected', { status: 'failed' })
+    await showTab(wrapper, 'Relations')
+    expect(wrapper.findComponent(HistoryFilterBar).exists()).toBe(false)
 
     await showTab(wrapper, 'History')
     expect(wrapper.getComponent(HistoryFilterBar).props()).toMatchObject({
       query: 'needle',
       selected: { author: 'B' },
-    })
-    await showTab(wrapper, 'Execution')
-    expect(wrapper.getComponent(InspectorExecution).props()).toMatchObject({
-      query: 'agent attempt',
-      selected: { status: 'failed' },
     })
     wrapper.unmount()
   })

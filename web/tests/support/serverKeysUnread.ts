@@ -103,14 +103,6 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
   },
   'executionModel.ts': {
     attachedSchema: ['*'],
-    baseArtifactSchema: ['*'],
-    capabilitiesSchema: ['*'],
-    dispositionSchema: ['*'],
-    driverSchema: ['*'],
-    executionSchema: ['*'],
-    executionSessionSchema: ['*'],
-    finalArtifactSchema: ['*'],
-    resultSchema: ['*'],
   },
   'imageApi.ts': {
     keptSchema: ['*'],

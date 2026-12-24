@@ -9,7 +9,6 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { validateHistory } from '@/shared/api/executionModel.ts'
 import {
   validateInputRequestDetail,
   validateInputRequestList,
@@ -21,7 +20,6 @@ import { readRefusal } from '@/shared/api/planningRefusal.ts'
 import { validatePlatformContextPayload } from '@/shared/api/platformContextPayload.ts'
 import { validatePlatformPlanningPayload } from '@/shared/api/platformPlanningPayload.ts'
 
-import { executionHistory } from './browser/executionFixtures.ts'
 import { boardId } from './fixtures/board.ts'
 import { chainResponse, emptyChain } from './fixtures/chain.ts'
 import { workItemFixture } from './fixtures/workItem.ts'
@@ -314,20 +312,4 @@ describe('the space directory', () => {
     }
     expect(() => validatePlatformContextPayload(context)).not.toThrow()
   })
-})
-
-it('reads an execution linked to 51 sessions', () => {
-  const [execution] = executionHistory.executions
-  const session = {
-    session_id: 's',
-    relation: 'attached',
-    status: 'idle',
-    attention: '',
-    client: 'claude',
-  }
-  const history = {
-    ...executionHistory,
-    executions: [{ ...execution, sessions: many(51, () => session) }],
-  }
-  expect(validateHistory(history).executions[0]?.sessions).toHaveLength(51)
 })

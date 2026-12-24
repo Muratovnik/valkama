@@ -7,7 +7,6 @@ import { parsePlatformRoute, serializePlatformRoute } from '@/shared/api/platfor
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import { largeChainHere, serve, showChain } from './chainFixtures.ts'
-import { enableExecutionTab } from './executionFixtures.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { blockedWorkItem, spaceRef, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { sixtyEvents } from './served/cardParts.ts'
@@ -245,7 +244,6 @@ for (const width of [1440, 390]) {
     page,
   }) => {
     await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
-    await enableExecutionTab(page)
     await page.setViewportSize({ width, height: 700 })
     await installBackend(page, { longRead: true })
     await openTile(page)
@@ -256,7 +254,7 @@ for (const width of [1440, 390]) {
     // Every section is on the one row, or a scroll of that row away.
     const tabs = drawer.locator('.inspector-tabs')
     const sections = tabs.getByRole('tab')
-    await expect(sections).toHaveCount(5)
+    await expect(sections).toHaveCount(4)
     const tops = await sections.evaluateAll((nodes) =>
       nodes.map((node) => Math.round(node.getBoundingClientRect().top)),
     )

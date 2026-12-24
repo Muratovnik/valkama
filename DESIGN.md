@@ -175,7 +175,7 @@ and only fades the end of a strip that scrolls on past it.
   merely fills space: every module once carried a sentence describing what the module is.
 - A permanent explanation is not placed. A paragraph that stands over a section
   saying what it holds or what its search searches is read once and then pushes
-  the content down on every visit; a card's History, Executions and their intro
+  the content down on every visit; a card's History and its intro
   each carried one, and they came back after being taken out once. Where an
   action is not predictable from its control, the control says it in its own
   place: a placeholder in the field, the empty state when there is nothing, or
@@ -3808,7 +3808,7 @@ Keep «Отпустить» beside the current holder, wrapping it where space r
 Taking work from an active holder requires confirmation. Where the facts argue against taking it the reason stands there instead —
 «Ждёт MAIN-12», the number a link, while an open blocker remains, «Цель — возьмите задачу из неё» on a
 goal and «Этап — возьмите задачу из него» on a stage.
-The tabs keep one order: Overview, Execution where it is on, Memory, Relations, History, then
+The tabs keep one order: Overview, Memory, Relations, History, then
 Analytics and Agents with its count. Usage and agents can be read after the strip is drawn, so the
 two they decide stand last and a late one moves no other.
 Reading down, the tabs stick to the top of the scroller, on one row that scrolls inside
@@ -4610,18 +4610,9 @@ for more than a day the same way: its items draw the dashed ring, stand still an
 not call the session ended; it only stops moving its work.
 
 Keep links to
-work, sessions and evidence together. Execution history and native session opening stay
-inside work-item context. Memory is a typed reference there. The card's Execution
-tab is off by default, and a switch in Settings turns it on. Keep execution
-history available on goals and stages without offering a new attempt.
-Keep pasted launch arguments intact and show length errors beside the field.
-Switching between a worktree and WSL keeps both drafts. Only the visible
-destination's argument goes into the attempt. The client picker, the reason
-shown and the Start button use availability for the selected environment.
-For WSL, distinguish the host launcher from a path inside the distribution.
-Keep the submitted launch settings fixed until the request finishes or times out.
-An unanswered stop remains unresolved. Offer a status read before another
-attempt to stop that same execution. Keep the count on Agents local to the
+work, sessions and evidence together. Native session opening stays
+inside work-item context. Memory is a typed reference there. A card starts no
+agent: it prepares the text to hand over and opens the session. Keep the count on Agents local to the
 card. Show the other sessions counted by the whole tree in their own group.
 
 Open a conversation at the newest entries. When it ends with the answer that

@@ -24,12 +24,7 @@ import { ALERT_SETTINGS, ALERT_STATUS_READY, TRIAL_SHOWN } from './alertsFixture
 import { installBrowserDoubles, markBackendInstalled } from './browserDoubles.ts'
 import type { BackendFixture } from './browserDoubles.ts'
 import { doctorReport } from './doctorFixtures.ts'
-import {
-  executionCapabilities,
-  executionHistory,
-  monitorSessions,
-  sessionContextFor,
-} from './executionFixtures.ts'
+import { monitorSessions, sessionContextFor } from './executionFixtures.ts'
 import { memoryLinks, memoryProviders, memorySearch } from './memoryFixtures.ts'
 import { projectDocument, resolvedPaths } from './planDocumentFixture.ts'
 import {
@@ -218,7 +213,6 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
             options.decisions?.(url.searchParams) ?? decisionsDouble([]).read(url.searchParams),
           ),
         '/api/open-places': () => fulfill(OPEN_PLACES),
-        '/api/execution/capabilities': () => fulfill(structuredClone(executionCapabilities)),
         '/api/memory/search': () => fulfill(structuredClone(memorySearch)),
         '/api/memory/providers': () => fulfill(structuredClone(memoryProviders)),
         '/api/memory/linked': () => fulfill(structuredClone(memoryLinks)),
@@ -232,14 +226,6 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
           fulfill(request.method() === 'PUT' ? request.postDataJSON() : { poll: false }),
         ...names.routes(request, fulfill),
         '/api/doctor': () => fulfill(structuredClone(doctorReport)),
-        '/api/execution/history': () => {
-          const requested = url.searchParams.get('work_item')
-          return fulfill(
-            requested === workItemRef.reference
-              ? structuredClone(executionHistory)
-              : { ...structuredClone(executionHistory), work_item: requested, executions: [] },
-          )
-        },
         '/api/modules/skills': () => fulfill(skillsPayload),
         '/api/modules/skills/matrix': () => fulfill(skillMatrixPayload),
         '/api/modules/improvements/profile': () => fulfill(improvementProfile),

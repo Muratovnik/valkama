@@ -39,10 +39,6 @@ vi.mock('@/shared/api/planningChainApi.ts', async () => {
   const { noChainModule } = await import('../support/noChain.ts')
   return noChainModule()
 })
-vi.mock('@/shared/api/executionApi.ts', async (load) => ({
-  ...(await load<typeof import('@/shared/api/executionApi.ts')>()),
-  fetchExecutionHistory: vi.fn(),
-}))
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
   fetchPlanning: vi.fn(),
@@ -117,9 +113,7 @@ async function openCard(prepare?: (fixture: Fixture) => void) {
         },
         PlanningCardDrawer: { template: '<div><slot/></div>' },
         DrawerFrame: drawerFrameStub,
-        InspectorExecution: true,
         InspectorMemory: true,
-        LaunchDialog: true,
         VIcon: true,
       },
     },

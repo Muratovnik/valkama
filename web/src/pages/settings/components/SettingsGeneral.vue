@@ -22,11 +22,11 @@ const emit = defineEmits<{ locale: [locale: 'en' | 'ru'] }>()
 const { t } = useI18n()
 const { settings } = storeToRefs(useSettingsStore())
 
-function switchDefault(key: 'executionTab' | 'agentProgress') {
-  const initial = DEFAULT_SETTINGS[key]
-  if (settings.value[key] === initial) return undefined
-  return t(`settings.${key}.${initial ? 'on' : 'off'}`)
-}
+const agentProgressDefault = computed(() =>
+  settings.value.agentProgress === DEFAULT_SETTINGS.agentProgress
+    ? undefined
+    : t(`settings.agentProgress.${DEFAULT_SETTINGS.agentProgress ? 'on' : 'off'}`),
+)
 const stateNamesDefault = computed(() =>
   settings.value.stateNames === DEFAULT_SETTINGS.stateNames
     ? undefined
@@ -86,23 +86,9 @@ function emitLocale(value: string) {
           />
         </SettingsRow>
         <SettingsRow
-          :label="t('settings.executionTab.label')"
-          :hint="t('settings.executionTab.hint')"
-          :default-value="switchDefault('executionTab')"
-        >
-          <ToggleSwitch
-            class="settings-general-switch"
-            :model-value="settings.executionTab"
-            :label="t('settings.executionTab.label')"
-            :on-label="t('settings.executionTab.on')"
-            :off-label="t('settings.executionTab.off')"
-            @update:model-value="settings.executionTab = $event"
-          />
-        </SettingsRow>
-        <SettingsRow
           :label="t('settings.agentProgress.label')"
           :hint="t('settings.agentProgress.hint')"
-          :default-value="switchDefault('agentProgress')"
+          :default-value="agentProgressDefault"
         >
           <ToggleSwitch
             v-model="settings.agentProgress"

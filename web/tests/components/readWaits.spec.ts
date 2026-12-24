@@ -20,7 +20,6 @@ import PlanningWorkspace from '@/pages/planning/PlanningWorkspace.vue'
 
 import InspectorChain from '@/widgets/work-item-inspector/components/InspectorChain.vue'
 import InspectorCommitPeek from '@/widgets/work-item-inspector/components/InspectorCommitPeek.vue'
-import InspectorExecution from '@/widgets/work-item-inspector/components/InspectorExecution.vue'
 
 import GlobalWorkFinder from '@/features/global-find/GlobalWorkFinder.vue'
 import RequestList from '@/features/input-requests/components/RequestList.vue'
@@ -156,20 +155,6 @@ const surfaces: Surface[] = [
     region: null,
     busy: (wrapper) => at(wrapper, 'section.chain'),
     content: (wrapper) => wrapper.find('.chain-body').exists(),
-  },
-  {
-    name: 'the attempts of a card',
-    start: async () =>
-      mount(InspectorExecution, {
-        props: { busy: false, error: '', executions: [], loading: true, writable: false },
-        global: { plugins: [i18n()] },
-      }),
-    answer: async () => {
-      await current?.setProps({ loading: false })
-    },
-    region: null,
-    busy: (wrapper) => at(wrapper, 'section.executions'),
-    content: (wrapper) => wrapper.text().includes(messages.en.execution.none),
   },
   {
     name: 'an attached commit looked up from a card',
