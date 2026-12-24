@@ -560,7 +560,7 @@ CHECK_CODES = f"""exit codes:
   {REFUSED}  refused: not a readable record of this format, not of this tree as it is now,
       or with no step of a name --require gives, or of a worktree that breaks a rule
       of parallel work, each defect named; of a chain, also a record at a commit
-      HEAD does not descend from, or a step a change since its record touched that no
+      this repository does not hold, or a step a change since its record touched that no
       record has untouched, or incomplete evidence for --handoff BASE"""
 #: The first line of a `--specs-out` file that asks for no spec, and the one that asks for the
 #: whole suite; any other file names specs. The browser runner skips a line starting with `#`.

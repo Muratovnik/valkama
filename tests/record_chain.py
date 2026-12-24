@@ -6,9 +6,11 @@ One record holds the checks of one state of a tree. A commit after it that
 changes a document leaves the lint, unit and browser runs of that record as
 true as they were, since it changed nothing they read, and running them again is
 a cost with no evidence in it. A chain is several records: at least one made in
-the tree as it is now, as `check` accepts a single record, and earlier ones made
-at commits the tree's HEAD descends from, in this worktree or in another of the
-repository. Clean at the very commit judged, a record of another worktree is as good
+the tree as it is now, as `check` accepts a single record, and others made at any
+commit of the repository, in this worktree or in another. HEAD need not descend from
+it: a branch integrated over `main` and, once `main` moved, integrated anew has its first
+run on a commit outside the new history, and what the two trees differ in is judged the
+same way. Clean at the very commit judged, a record of another worktree is as good
 as one of this tree but for the steps below that may read more than the commit. What a step ran on is fixed by the commit and the content of the
 uncommitted paths its record names, not by which checkout held them, so a branch's records still
 speak for its steps after a merge whose other side changed none of their inputs.
@@ -1005,6 +1007,14 @@ def _ancestor(top: str, commit: str, head: str) -> bool:
     return found.returncode == 0
 
 
+def _known(top: str, commit: str) -> bool:
+    """Whether the repository has the commit, so that its content can be compared."""
+
+    if re.fullmatch(r"[0-9a-f]{40,64}", commit) is None:
+        return False
+    return git_worktrees.git_text(top, "cat-file", "-e", f"{commit}^{{commit}}").returncode == 0
+
+
 def _web_texts(top: str, *paths: str) -> dict[str, str]:
     """The text of each tracked file under `paths`, `web/dist` aside, by its path."""
 
@@ -1336,10 +1346,13 @@ def _links(
 def _place_earlier(link: Link, current: Mapping[str, object]) -> str | None:
     """Fill in what changed since an earlier record, or say why it cannot be placed."""
 
-    top, head, tree = str(current["worktree"]), str(current["head"]), link.tree
+    top, tree = str(current["worktree"]), link.tree
     made = f"{link.path} was made at {link.head or 'no commit'} in {tree.get('worktree')}"
-    if not link.head or not _ancestor(top, link.head, head):
-        return f"{made}, which is not a commit this tree's HEAD {head} descends from"
+    # Content decides below, so where the commit stands in the history does not matter: a
+    # branch integrated anew over a moved `main` leaves the records of its first integration
+    # on a commit HEAD does not descend from.
+    if not link.head or not _known(top, link.head):
+        return f"{made}, which is not a commit this repository holds"
     if link.record.get("changed_by_run"):
         return f"{made}, and the run it records changed the tree itself"
     listed = tree.get("paths")

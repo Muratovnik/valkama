@@ -336,8 +336,8 @@ with `PermissionError`.
 
 Given several records, `check` takes them as a chain, which
 `tests/record_chain.py` states in full. One record is made at the tree as it is
-now or in another clean worktree at its commit; the others at commits HEAD descends from, in any worktree of the
-repository, since what a step ran on is its commit and the uncommitted paths
+now or in another clean worktree at its commit; the others at any commit the repository holds, in any worktree of it, one HEAD
+does not descend from included, since what a step ran on is its commit and the uncommitted paths
 its record names. A step of an earlier record counts only when no path that
 differs between its state and the tree touches what it reads: `typos`, the
 subjects and the release audit count only from the very commit judged, made in this
