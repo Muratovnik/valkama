@@ -101,8 +101,12 @@ const emit = defineEmits<{
   period: [period: P]
 }>()
 
-/** What the slots are told: whether the bar is short of room for words, and being fitted. */
-type BarState = { held: boolean; short: boolean }
+/**
+ * What the slots are told: whether the bar is short of room for words, and being fitted, and its
+ * width in the root's ems, 0 until it is measured. What a page draws by the width alone stays the
+ * same control while the line is fitted, and keeps the focus.
+ */
+type BarState = { ems: number; held: boolean; short: boolean }
 defineSlots<{
   /** The page's filters, which take the room the rest of the line leaves. */
   default?: (state: BarState) => unknown
@@ -144,10 +148,8 @@ const SCOPE_ROOM = 44
 const bar = useTemplateRef<HTMLElement>('bar')
 const { width: barWidth } = useElementSize(bar)
 /** Whether the bar has a phone's rows, as its container query says (`width <= 30rem`). */
-const phone = computed(() => {
-  const wide = ems(barWidth.value)
-  return wide > 0 && wide <= 30
-})
+const wide = computed(() => ems(barWidth.value))
+const phone = computed(() => wide.value > 0 && wide.value <= 30)
 
 /** The filters short of words with the gap before them, in ems: with less they take their own row. */
 const FILTERS_ROOM = 5
@@ -193,7 +195,11 @@ const twoRows = room.rows
 /** Whether the line is being fitted, news holding its room unseen. */
 const held = room.holding
 
-const state = computed<BarState>(() => ({ held: held.value, short: short.value }))
+const state = computed<BarState>(() => ({
+  ems: wide.value,
+  held: held.value,
+  short: short.value,
+}))
 
 /** The row of a phone's list that opens the days of the reader's own period, chosen already. */
 const CHANGE_DAYS = 'change-days'

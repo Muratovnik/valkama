@@ -32,6 +32,7 @@ import {
 import { eventSchema } from '@/shared/api/planningEventActions.ts'
 import {
   lapsedClaimField,
+  LINK_KINDS,
   recordObject,
   stepText,
   waitingShape,
@@ -54,6 +55,7 @@ export {
   summarySchema,
   toldSchema,
 } from '@/shared/api/planningCommentModel.ts'
+export { LINK_KINDS } from '@/shared/api/planningRecordRules.ts'
 
 export const PLANNING_READ_MODEL = 'valkama-planning-read-model' as const
 
@@ -68,7 +70,7 @@ export const STATE_CATEGORIES = [
   'cancelled',
 ] as const
 /** A task kind, or a container: a goal, or a stage when it stands under a parent. */
-export const WORK_ITEM_KINDS = ['bug', 'goal', 'improvement', 'stage', 'task'] as const
+export const WORK_ITEM_KINDS = ['goal', 'stage', 'task', 'bug', 'improvement'] as const
 /**
  * What an accepted open goal or stage derives from the work under it, in the order the
  * work goes through them. It stands in no state a reader sees: its `state` is null.
@@ -78,7 +80,6 @@ export const CONTAINER_STATES = ['not_started', 'in_progress', 'awaiting_confirm
 const BASES = ['owner', 'assignment', 'inherited', 'label_rule', 'agent', 'migrated'] as const
 export const MAX_LABELS = 32
 export const PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const
-export const LINK_KINDS = ['blocks', 'discovered-from', 'duplicates', 'relates-to'] as const
 const REF_KINDS = ['memory', 'session', 'url'] as const
 
 export const STATE_KEY = /^[a-z][a-z0-9-]{0,31}$/u

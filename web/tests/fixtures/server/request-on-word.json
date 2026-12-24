@@ -9,8 +9,8 @@
     "writable": true
   },
   "request": {
-    "request_id": "00000000-0000-4000-8000-000000000096",
-    "work_item_id": "00000000-0000-4000-8000-000000000095",
+    "request_id": "00000000-0000-4000-8000-000000000097",
+    "work_item_id": "00000000-0000-4000-8000-000000000096",
     "reference": "MAIN-43",
     "title": "Goal to start on the word",
     "kind": "question",

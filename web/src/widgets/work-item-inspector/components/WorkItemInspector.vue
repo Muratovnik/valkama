@@ -22,6 +22,7 @@ import InspectorRenameDialog from '@/widgets/work-item-inspector/components/Insp
 import InspectorTriageDecision from '@/widgets/work-item-inspector/components/InspectorTriageDecision.vue'
 import InspectorWriteActions from '@/widgets/work-item-inspector/components/InspectorWriteActions.vue'
 import { agentCount } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
+import { provideCardWrite } from '@/widgets/work-item-inspector/utils/cardWrite.ts'
 import { followGuard } from '@/widgets/work-item-inspector/utils/guardStep.ts'
 import { provideInspectorHistory } from '@/widgets/work-item-inspector/utils/inspectorHistory.ts'
 import type { InspectorReturn } from '@/widgets/work-item-inspector/utils/inspectorReturn.ts'
@@ -187,6 +188,7 @@ watch(
 )
 
 const busy = ref(false)
+provideCardWrite(busy)
 const frame = ref<InstanceType<typeof DrawerFrame> | null>(null)
 // A write disables the control it was sent from, a step's box or Stop: focus comes back to it.
 useFocusThroughWait(
@@ -741,7 +743,7 @@ defineExpose({ close, openFrom, dirty, item })
               :item="payload"
               :reread="reloaded"
               :target="target"
-              :writable="writable && !busy"
+              :writable="writable"
               @cancel-watch="cancelWatch"
               @hold-focus="frame?.holdFocus"
               @refresh="load"
@@ -780,7 +782,7 @@ defineExpose({ close, openFrom, dirty, item })
                 :space="resourceRef.resource_id"
                 :item="payload"
                 :reread="reloaded"
-                :writable="writable && !busy"
+                :writable="writable"
                 @graph="(shown) => emit('chain', shown)"
                 @open="openFrom"
               >

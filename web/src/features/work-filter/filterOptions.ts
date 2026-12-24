@@ -9,6 +9,7 @@
  * vocabularies and are offered whole.
  */
 import { choiceMark } from '@/entities/work-item/utils/facetChoices.ts'
+import { holderKey } from '@/entities/work-item/utils/facetExecutor.ts'
 import type { FacetMark } from '@/entities/work-item/utils/facets.ts'
 import {
   filterTokens,
@@ -26,10 +27,10 @@ import { ancestorsOf, WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree
 
 import { PRIORITIES, STATE_CATEGORIES, WORK_ITEM_KINDS } from '@/shared/api/planningModel.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
-import { actorName } from '@/shared/lib/actor.ts'
 import { byUse } from '@/shared/lib/byUse.ts'
 import { customDays, PERIODS } from '@/shared/lib/periodDays.ts'
 import type { Period } from '@/shared/lib/periodDays.ts'
+import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import type { OptionRow } from '@/shared/ui/choiceControls.ts'
 import type { FacetChoice, FacetSource } from '@/shared/ui/facetMenu.ts'
 
@@ -103,6 +104,11 @@ function tokenValue(token: WorkFilterToken, t: Translate, words?: FilterWords): 
     case 'priority': {
       return t(`priority.${token.value}`)
     }
+    case 'holder': {
+      const client = sessionFamilyOf(token.value)
+      if (client !== 'other') return t(`workItem.facet.client.${client}`)
+      return token.value === OWNER ? t('requests.you') : token.value
+    }
     default: {
       return token.value
     }
@@ -133,6 +139,9 @@ function tokenKey(token: WorkFilterToken): string {
   if (token.facet === 'closed') return `${CLOSED}:${token.closed.period}`
   return 'value' in token ? `${token.facet}:${token.value}` : token.facet
 }
+
+/** The name the owner's own claims are written under. */
+const OWNER = 'user'
 
 const LABELS_MATCHES: readonly LabelsMatch[] = ['all', 'any']
 
@@ -193,7 +202,7 @@ function facetValues(
       return byUse(
         items
           .filter((item) => item.claim_ref !== '' && item.open)
-          .map((item) => actorName(item.claim_ref)),
+          .map((item) => holderKey(item.claim_ref)),
         locale,
       )
     }

@@ -13,6 +13,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { OptionAction, OptionActionResult } from '@/shared/api/optionActionModel.ts'
+import { endedWords } from '@/shared/lib/optionActionText.ts'
 import { labelled } from '@/shared/lib/sentences.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 
@@ -25,11 +26,6 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const composed = useComposedText()
-/** How a write ended, with why it was not made in the server's words. */
-function endedWords(result: OptionActionResult) {
-  const word = t(`requests.optionActions.${result.outcome}`)
-  return result.why ? t('requests.optionActions.because', { outcome: word, why: result.why }) : word
-}
 function report(action: OptionAction): string[] {
   if (!props.complete || action.line.key !== 'close') return []
   const { next, why, friction } = action.line.values.summary
@@ -47,7 +43,7 @@ const rows = computed(() =>
       line: composed.action(action.line),
       report: report(action),
       outcome: result?.outcome,
-      ended: result ? endedWords(result) : '',
+      ended: result ? endedWords(result, t) : '',
     }
   }),
 )

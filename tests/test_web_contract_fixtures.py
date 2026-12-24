@@ -384,10 +384,10 @@ class _Scenario:
         question = answer["waits_for_owner"]["question"]
         return self.http(f"/api/modules/planning/request?{self.scope(id=question)}")
 
-    def option_actions(self) -> dict:
+    def option_actions(self) -> dict[str, dict]:
         """A question whose options carry Valkama writes, as the owner's answer left it: the
         line under each option, and the chosen one's results, one carried out and one that
-        no longer applied."""
+        no longer applied; and the card it was asked on, whose history says each of them."""
 
         asked = str(
             self.tool(
@@ -459,7 +459,14 @@ class _Scenario:
                 "answers": {"route": "drop"},
             },
         )
-        return self.http(f"/api/modules/planning/request?{self.scope(id=question['request_id'])}")
+        return {
+            "request-option-actions": self.http(
+                f"/api/modules/planning/request?{self.scope(id=question['request_id'])}"
+            ),
+            "card-option-actions": self.http(
+                f"/api/modules/planning/work-item?{self.scope(reference=asked)}"
+            ),
+        }
 
     def triage_group(self) -> dict:
         """The question about a group of findings an agent proposes as one goal, with the
@@ -1606,7 +1613,7 @@ class _Scenario:
             # Last, so no reference an answer above names moves.
             **self.watched(),
             # Last of all: the two cards it files take numbers no answer above holds.
-            "request-option-actions": self.option_actions(),
+            **self.option_actions(),
             # After even those, for the same reason: a goal that waits, and a task under it.
             **self.on_word(),
             # Reads alone, so they change none of the above and read the store all of it left.

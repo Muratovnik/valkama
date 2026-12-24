@@ -1,4 +1,4 @@
-import { h, nextTick, ref } from 'vue'
+import { h, nextTick, ref, shallowRef } from 'vue'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -34,10 +34,11 @@ const failedReply = {
 function recoverDescription(revision?: string, replyStorageFails = false) {
   const space = ref('board')
   const editorKey = ref(0)
+  const shown = shallowRef(item)
   let saved!: ReturnType<typeof useTabDraft>
   let guard!: ReturnType<typeof provideDraftGuard>
   const renderEditor = () => [
-    h(InspectorDescription, { key: editorKey.value, item, writable: true, reread }),
+    h(InspectorDescription, { key: editorKey.value, item: shown.value, writable: true, reread }),
     replyStorageFails ? h(failedReply) : null,
   ]
   const field = {
@@ -59,7 +60,7 @@ function recoverDescription(revision?: string, replyStorageFails = false) {
     },
     { global: { plugins: [i18n] } },
   )
-  return { wrapper, saved, space, editorKey, guard }
+  return { wrapper, saved, space, shown, editorKey, guard }
 }
 
 function failNextDraftWrite() {
@@ -252,6 +253,23 @@ describe('description draft recovery', () => {
 
     space.value = 'board'
     expect(saved.read()).toEqual({ text: 'A separate edit', revision: '2' })
+    wrapper.unmount()
+  })
+
+  it.each([
+    { change: 'a step ticked', text: 'Current text', asked: false },
+    { change: 'the text written by another', text: 'Their text', asked: true },
+  ])('asks to compare versions only when the text moved: $change', async ({ text, asked }) => {
+    vi.mocked(updateWorkItemDescription).mockResolvedValue({ ...item, revision: 4 })
+    const { wrapper, shown } = recoverDescription()
+    await getButton(wrapper, 'Edit description').trigger('click')
+    await wrapper.get('textarea').setValue('My words')
+    shown.value = { ...item, revision: 3, description: text }
+    await nextTick()
+    expect(getButton(wrapper, 'Save description').element.disabled).toBe(asked)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(vi.mocked(updateWorkItemDescription)).toHaveBeenCalledTimes(asked ? 0 : 1)
     wrapper.unmount()
   })
 

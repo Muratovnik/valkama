@@ -1,4 +1,5 @@
 import { blankable, boundedText, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
+import { optionActionEventSchema } from '@/shared/api/optionActionModel.ts'
 import { DECISION_POINTS } from '@/shared/api/planningDecisionPoints.ts'
 import { actor, callField } from '@/shared/api/planningText.ts'
 import { enumField, ISO } from '@/shared/api/platformApiGuards.ts'
@@ -89,6 +90,8 @@ export const eventSchema = strictObject({
   point: z.enum(DECISION_POINTS).optional(),
   /** On a watch's event, the words of the watch its line names; absent on any other. */
   watch: watchEventSchema.optional(),
+  /** On an action of a chosen option, what it was and how it ended; absent on any other. */
+  option: optionActionEventSchema.optional(),
 }).refine(
   (event) => event.action === 'labels_changed' || !overLimit(event.detail, EVENT_DETAIL_MAX),
   {

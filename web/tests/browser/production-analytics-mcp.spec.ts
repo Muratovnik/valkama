@@ -77,7 +77,7 @@ for (const [locale, width] of [
 }
 
 for (const [locale, width, dimension, search, filter, id, plain] of [
-  ['en', 1440, 'Session', 'mote-101', 'executor', 'remote-101', 'Conversation · remote-1'],
+  ['en', 1280, 'Session', 'mote-101', 'executor', 'remote-101', 'Conversation · remote-1'],
   [
     'ru',
     390,

@@ -14,17 +14,28 @@ import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 const WORDS = {
-  en: { all: 'All', assigned: 'Assigned', close: 'Goal closed', review: 'To check' },
-  ru: { all: 'Все', assigned: 'Поручено', close: 'Закрытие цели', review: 'К проверке' },
+  en: {
+    all: 'All',
+    assigned: 'Assigned',
+    close: 'Goal closed',
+    group: 'Which decisions',
+    review: 'To check',
+  },
+  ru: {
+    all: 'Все',
+    assigned: 'Поручено',
+    close: 'Закрытие цели',
+    group: 'Какие решения',
+    review: 'К проверке',
+  },
 } as const
 
 const pageAt = (state: Record<string, string>) =>
   serializePlatformRoute({ module_id: 'decisions', scope: spaceScope, state })
 
 for (const [lang, width] of [
-  ['en', 1280],
-  ['en', 390],
-  ['ru', 390],
+  ['en', 1440],
+  ['ru', 1440],
 ] as const) {
   test.describe(`Agent decisions' groups, ${lang} at ${width}px`, () => {
     test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
@@ -64,6 +75,47 @@ for (const [lang, width] of [
       await group(words.review, 24).click()
       await expect(rows).toHaveCount(24)
       await expect.poll(() => new URL(page.url()).search).not.toContain('group')
+    })
+  })
+}
+
+// A bar short of room says the three as one list, on the bar's one line or a phone's second row.
+for (const [lang, width] of [
+  ['en', 1280],
+  ['en', 390],
+  ['ru', 390],
+] as const) {
+  test.describe(`Agent decisions' groups as a list, ${lang} at ${width}px`, () => {
+    test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
+
+    test('keep the bar as short as one with no groups, and choose as the segments do', async ({
+      page,
+    }) => {
+      const words = WORDS[lang]
+      const double = decisionsDouble(decisionsBack(30, new Date(Date.now() - 60_000)))
+      await installBackend(page, { decisions: (query) => double.read(query) })
+      await page.setViewportSize({ width, height: 844 })
+      await page.goto(pageAt({ period: 'weeks4' }))
+      const rows = page.locator('.decisions-table [data-event]')
+      await expect(rows).toHaveCount(24)
+
+      const list = page.getByRole('combobox', { name: words.group })
+      await expect(list).toHaveText(`${words.review} 24`)
+      await expect(list).toBeInViewport({ ratio: 1 })
+      const bar = page.locator('.decisions-bar')
+      const tall = await bar.evaluate((node) => node.getBoundingClientRect().height)
+      // One row of controls, or a phone's two and the gap between them, with 16px over and under.
+      expect(tall).toBe(width <= 480 ? 112 : 68)
+      // What the group counts is said once: no count stands between the bar and the table.
+      await expect(page.locator('.decisions-table-count')).toHaveClass(/visually-hidden/u)
+
+      await list.click()
+      await page.getByRole('option', { name: `${words.assigned} 6`, exact: true }).click()
+      await expect(rows).toHaveCount(6)
+      await expect(list).toBeFocused()
+      await expect
+        .poll(() => page.url())
+        .toContain(pageAt({ period: 'weeks4', group: 'commissioned' }))
     })
   })
 }

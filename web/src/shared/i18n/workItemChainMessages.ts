@@ -7,9 +7,10 @@ export const workItemChainMessages = {
     chain: {
       title: 'Chain',
       blockers: {
-        first: 'First step with a dependency or another obstacle',
-        unclaimed: 'No task holder',
-        unknown: 'Current holder not confirmed',
+        first: 'First task held up',
+        waits: 'Waits for',
+        unclaimed: 'nobody has taken it',
+        unknown: 'who holds it is not confirmed',
       },
       // A goal's or a stage's answer in its head: how much is left and what is in the way.
       answer: {
@@ -108,9 +109,10 @@ export const workItemChainMessages = {
     chain: {
       title: 'Цепочка',
       blockers: {
-        first: 'Первый шаг с препятствием',
-        unclaimed: 'Задачу никто не взял',
-        unknown: 'Текущий исполнитель не подтверждён',
+        first: 'Первая задача с препятствием',
+        waits: 'Ждёт',
+        unclaimed: 'никто не взял',
+        unknown: 'исполнитель не подтверждён',
       },
       answer: {
         open: 'Открыто {open} из {total} задачи | Открыто {open} из {total} задач | Открыто {open} из {total} задач',

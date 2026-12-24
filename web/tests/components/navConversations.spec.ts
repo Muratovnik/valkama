@@ -162,7 +162,7 @@ describe('a row', () => {
   it('says a cut name whole, and every task by its name on the number of the first', () => {
     mountRail({ frame: frame() })
     const { link, task } = row('Quarterly report')
-    const title = link.querySelector('.row-title')
+    const title = link.querySelector('[data-part="title"]')
     expect(title && tooltipOf(title)).toMatchObject({ clipped: true, text: 'Quarterly report' })
     expect(task && tooltipOf(task)?.text).toBe('MAIN-1 Export the answers\nMAIN-2 Name the form')
   })
