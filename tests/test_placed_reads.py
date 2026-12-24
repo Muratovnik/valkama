@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -38,6 +39,12 @@ def _cases() -> type[unittest.TestCase]:
         def test_starts_a_program_of_that_name_elsewhere(self) -> None:
             words = [sys.executable, str(ROOT.parent / "valkama.py")]
             sys.audit("subprocess.Popen", None, words, str(ROOT), None)
+
+        def test_names_the_program_to_git(self) -> None:
+            git = r"C:\Program Files\Git\cmd\git.exe"
+            for words in (["git", "add", "valkama.py"], [git, "add", "valkama.py"]):
+                for command in (words, subprocess.list2cmdline(words)):
+                    sys.audit("subprocess.Popen", None, command, str(ROOT), None)
 
     return Cases
 
@@ -76,6 +83,7 @@ class GuardTests(unittest.TestCase):
         listed = next(iter(affected.STARTS_PROGRAM))
         self.assertEqual("", self.run_case("test_starts_the_program", listed))
         self.assertEqual("", self.run_case("test_starts_a_program_of_that_name_elsewhere"))
+        self.assertEqual("", self.run_case("test_names_the_program_to_git"))
 
     def test_a_name_or_a_declared_directory_declares_the_read(self) -> None:
         for text, known in (

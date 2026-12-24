@@ -25,8 +25,8 @@ import os
 import re
 import sys
 import unittest
-from collections.abc import Callable, Iterable
-from pathlib import Path
+from collections.abc import Callable, Iterable, Sequence
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -84,8 +84,22 @@ def reads(path: str, modules: Iterable[str]) -> bool:
     return False
 
 
-def _starts_program(command: object, cwd: object) -> bool:
-    words = command if isinstance(command, list | tuple) else str(command).split()
+def _asks_git(command: str | Sequence[object]) -> bool:
+    """Whether a command is Git's: one names the program as a file and starts nothing."""
+
+    if isinstance(command, str):
+        # A path with a space stands in quotes, as `subprocess.list2cmdline` writes it.
+        quoted, plain = command.startswith('"'), command.split(maxsplit=1)
+        program = command[1:].partition('"')[0] if quoted else "".join(plain[:1])
+    else:
+        program = str(command[0]) if command else ""
+    return PureWindowsPath(program).stem.lower() == "git"
+
+
+def _starts_program(command: str | Sequence[object], cwd: object) -> bool:
+    if _asks_git(command):
+        return False
+    words = command.split() if isinstance(command, str) else command
     base = os.fsdecode(cwd) if isinstance(cwd, str | bytes | os.PathLike) else os.getcwd()
     return any(
         str(word).strip("\"'").endswith(_PROGRAM)
