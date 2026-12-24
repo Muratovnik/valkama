@@ -83,6 +83,8 @@ export function useTranscriptHistory(
   let timer: ReturnType<typeof setTimeout> | undefined
   let mounted = false
   let reading: ReturnType<typeof rememberReading> = null
+  /** Where the opened conversation was put, until the reader or another read moves it. */
+  let opening: number | null = 0
   const { heldDisclosure, release, rememberReading, restore } = useReadingPlace(
     feed,
     list,
@@ -103,6 +105,33 @@ export function useTranscriptHistory(
     reading = null
     away.value = false
     unread.value = 0
+  }
+  /** The first row of the answer the newest page ends with, once that answer has ended its turn. */
+  function finishedAnswer() {
+    const rows = entries.value
+    let first = rows.length
+    while (rows[first - 1]?.final) first -= 1
+    const id = rows[first]?.id
+    return id && list.value?.querySelector(`[data-transcript-entry="${CSS.escape(id)}"]`)
+  }
+  /** A finished answer that starts above the end's view is read from its first line. */
+  function scrollOpening() {
+    scrollEnd()
+    const box = feed.value
+    const answer = finishedAnswer()
+    if (!box) return
+    if (answer) {
+      const above =
+        answer.getBoundingClientRect().top -
+        box.getBoundingClientRect().top -
+        (Number.parseFloat(getComputedStyle(box).scrollPaddingTop) || 0)
+      if (above < 0) {
+        box.scrollTop += above
+        reading = rememberReading(box)
+        away.value = !atEnd()
+      }
+    }
+    opening = box.scrollTop
   }
   /** The feed, while another page of it could be read now. */
   function readable() {
@@ -132,6 +161,7 @@ export function useTranscriptHistory(
     const box = feed.value
     if (!active() || document.hidden || !box?.clientHeight) return
     heldDisclosure()
+    if (opening !== null && Math.abs(box.scrollTop - opening) > 1) opening = null
     if (box.scrollTop > PRELOAD_PX) inARow = 0
     atStart.value = box.scrollTop < EDGE_PX
     readAhead()
@@ -239,7 +269,8 @@ export function useTranscriptHistory(
     await nextTick()
     const box = feed.value
     if (signal.aborted) return
-    if (direction === 'latest') scrollEnd()
+    if (direction === 'latest' && opening !== null) scrollOpening()
+    else if (direction === 'latest') scrollEnd()
     else if (box) {
       box.scrollTop = 0
       release()
@@ -266,6 +297,7 @@ export function useTranscriptHistory(
     }
     if (page.skipped) tailGap.value = true
     const follow = following()
+    if (fresh.length) opening = null
     after = page.after
     entries.value = [...entries.value, ...fresh]
     if (detached.value) detached.value = page.has_newer
@@ -329,6 +361,7 @@ export function useTranscriptHistory(
   }
 
   function jump() {
+    opening = null
     // Following the tail takes priority over a read started by scrolling up.
     if (busy.value) stop()
     if (detached.value || unread.value >= FOLLOW_WINDOW) void read('latest')
@@ -341,6 +374,7 @@ export function useTranscriptHistory(
   async function openAt(from: string) {
     stop()
     place = from
+    opening = null
     inARow = 0
     await read('place')
   }
@@ -351,8 +385,10 @@ export function useTranscriptHistory(
     if (!active() || document.hidden || !box?.clientHeight || state.value !== 'ready') return
     const held = heldDisclosure()
     if (held) restore(box, held)
-    else if (!away.value && !prepending.value) scrollEnd()
-    else if (
+    else if (!away.value && !prepending.value) {
+      if (opening !== null && Math.abs(box.scrollTop - opening) <= 1) scrollOpening()
+      else scrollEnd()
+    } else if (
       reading &&
       (box.clientWidth !== reading.width || box.scrollTop === reading.scroll) &&
       list.value?.contains(reading.row)

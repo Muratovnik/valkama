@@ -222,3 +222,62 @@ test('a turn stands 32px from the next, what was said 20px from what was done, t
     )
   await expect.poll(gaps).toEqual([32, 20, 8, 32])
 })
+
+const ask = { id: 'ask', kind: 'user', text: 'Sort the findings.' }
+const brief = { id: 'brief', kind: 'assistant', final: true, text: 'Every finding is sorted.' }
+/** Whether the feed stands at its end, and how far the row's top is from the feed's. */
+const placeOf = async (feed: Locator, row: Locator) =>
+  row.evaluate(
+    (node, box) => {
+      if (!(box instanceof HTMLElement)) throw new TypeError('No feed')
+      return {
+        atEnd: box.scrollHeight - box.clientHeight - box.scrollTop < 2,
+        top: Math.round(node.getBoundingClientRect().top - box.getBoundingClientRect().top),
+      }
+    },
+    await feed.elementHandle(),
+  )
+
+for (const width of [1440, 390]) {
+  test(`at ${width}px a finished answer longer than the view opens at its first line, and a refresh returns to the place read`, async ({
+    page,
+  }, info) => {
+    const { panel, row, feed } = await open(page, width, [ask, note, answer])
+    const start = panel.getByText('Every finding is sorted.', { exact: true })
+    const end = panel.getByText('The last line.', { exact: true })
+    const latest = panel.getByRole('button', { name: 'Go to latest' })
+    await expect(start).toBeInViewport({ ratio: 1 })
+    await expect(end).not.toBeInViewport()
+    const opened = await placeOf(feed, row('answer'))
+    expect(opened.top).toBeGreaterThanOrEqual(0)
+    expect(opened.top).toBeLessThan(24)
+    await page.screenshot(shot(info, `opened-${width}.png`))
+    await latest.click()
+    await expect(end).toBeInViewport({ ratio: 1 })
+    await expect(latest).toBeHidden()
+    await page.reload()
+    await expect(end).toBeInViewport({ ratio: 1 })
+    await expect(latest).toBeHidden()
+    const reading = panel.getByText('Answer, paragraph 9.', { exact: true })
+    await reading.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    await expect(latest).toBeVisible()
+    const before = await settledBox(reading)
+    await page.reload()
+    await expect(reading).toBeInViewport({ ratio: 1 })
+    await expect
+      .poll(async () => Math.abs((await settledBox(reading)).y - before.y))
+      .toBeLessThan(2)
+  })
+
+  test(`at ${width}px an answer that fits and a turn still going open at the end`, async ({
+    page,
+  }) => {
+    const short = await open(page, width, [ask, note, brief])
+    await expect(short.row('brief')).toBeInViewport({ ratio: 1 })
+    expect(await placeOf(short.feed, short.row('brief'))).toMatchObject({ atEnd: true })
+    await expect(short.panel.getByRole('button', { name: 'Go to latest' })).toBeHidden()
+    const going = await open(page, width, [answer, { ...ask, id: 'next' }, call('a')], [[]])
+    await expect(going.row('call-a')).toBeInViewport({ ratio: 1 })
+    expect(await placeOf(going.feed, going.row('call-a'))).toMatchObject({ atEnd: true })
+  })
+}
