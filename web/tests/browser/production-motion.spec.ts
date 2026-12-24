@@ -211,6 +211,8 @@ test('a dropped tile is carried to the place the order of work gives it', async 
   page,
 }, info) => {
   await orderedBoard(page)
+  // Let go by a quick hand, while the tile is still on its way in from the column it left.
+  await page.addStyleTag({ content: ':root { --duration-quick: 3s !important; }' })
   const frames = await dropLow(page)
   await info.attach('tile-way.json', {
     contentType: 'application/json',

@@ -49,7 +49,7 @@ import { markDragGhost } from '@/shared/ui/dragGhost.ts'
 
 /** The drop's provisional place, so a lane can expand its destination cell. */
 export interface StackLanding {
-  /** Where the tile stood on the window as it was let go. */
+  /** The place on the window the tile was let go over. */
   from: Spot
   position: number
 }
@@ -191,6 +191,16 @@ function release() {
   })
 }
 
+/**
+ * Where the tile's place in its stack is. A quick hand lets go while the library still moves the
+ * tile there from the stack it left, and read as it is drawn it would set off from that stack.
+ */
+function placeOf(item: HTMLElement): Spot {
+  const { left, top } = item.getBoundingClientRect()
+  const { e, f } = new DOMMatrixReadOnly(getComputedStyle(item).transform)
+  return { left: left - e, top: top - f }
+}
+
 function dropped(event: TileDrag) {
   const to = landedIn(event)
   endDrag()
@@ -202,7 +212,7 @@ function dropped(event: TileDrag) {
   const state = to.dataset.state
   // The optimistic drop stands last, or first where the newest close leads.
   const landing = {
-    from: item.getBoundingClientRect(),
+    from: placeOf(item),
     position: to.dataset.order === 'closing' ? 1 : to.children.length,
   }
   // Back where Vue put it; the move is drawn from the data that comes back.
