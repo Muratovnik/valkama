@@ -190,7 +190,7 @@ it.each([
 describe('the kind of new work', () => {
   it('offers no stage of its own: a stage is a goal with a parent', async () => {
     mountComposer()
-    expect(await offered('Kind')).toEqual(['Bug', 'Goal', 'Improvement', 'Task'])
+    expect(await offered('Kind')).toEqual(['Goal', 'Task', 'Bug', 'Improvement'])
   })
 
   it('names a goal with a parent a stage, in both languages, and sends it as a goal', async () => {

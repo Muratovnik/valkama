@@ -23,7 +23,14 @@ vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   fetchWorkItem: vi.fn(),
 }))
 
-const ROOT = { ...workItemFixture('Planning rethink', 1), kind: 'goal' as const }
+const NOTED = {
+  kind: 'url' as const,
+  value: 'https://example.com/check',
+  label: 'The check',
+  author: 'codex',
+  at: '2026-01-02T10:00:00Z',
+}
+const ROOT = { ...workItemFixture('Planning rethink', 1), kind: 'goal' as const, refs: [NOTED] }
 
 function serveChain(totals: { chain: number; tree: number }, kind: 'goal' | 'task' = 'goal') {
   const chain = largeGoalChain()
@@ -150,6 +157,7 @@ describe('a card’s chain', () => {
     const [linked, ...further] = members
     const leaf: WorkItem = {
       ...workItemFixture('Leaf', 1),
+      refs: [NOTED],
       links: [
         {
           kind: 'discovered-from',
