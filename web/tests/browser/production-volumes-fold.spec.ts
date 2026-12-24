@@ -70,7 +70,10 @@ async function positions(frame: Locator) {
 }
 
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
-for (const locale of ['ru-RU', 'en-US'])
+for (const [locale, spent] of [
+  ['ru-RU', 'Потрачено'],
+  ['en-US', 'Spent'],
+] as const)
   test.describe(`Goal tree in ${locale}`, () => {
     test.use({ locale })
     for (const width of [1280, 1024])
@@ -104,7 +107,6 @@ for (const locale of ['ru-RU', 'en-US'])
       page,
     }, info) => {
       const frame = await open(page, 320)
-      const spent = locale === 'ru-RU' ? 'Потрачено' : 'Spent'
       await frame.locator('thead').getByRole('combobox').press('Enter')
       await page.getByRole('option', { name: spent, exact: true }).click()
       await expect(

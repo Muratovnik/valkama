@@ -44,6 +44,12 @@ afterEach(() => {
   forgetShell()
 })
 
+/** A board's scope, as the page asks the shell to go to it. */
+const inSpace = (space_key: string) => ({
+  kind: 'space',
+  space_ref: { data_scope_id: VOLUMES_STORE, space_key },
+})
+
 const CATEGORY_NUMBERS = [
   'triage',
   'deferred',
@@ -368,10 +374,6 @@ describe('the Volumes page’s numbers', () => {
     )
     await flushPromises()
 
-    const inSpace = (space_key: string) => ({
-      kind: 'space',
-      space_ref: { data_scope_id: VOLUMES_STORE, space_key },
-    })
     await number(page, 'active').trigger('click')
     expect(went).toEqual([
       { module_id: 'planning', scope: inSpace('MAIN'), state: { cat: 'active' } },

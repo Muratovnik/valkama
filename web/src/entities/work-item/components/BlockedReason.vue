@@ -21,7 +21,10 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const words = computed(() => plainText(props.reason))
-const { tone } = semanticStatePresentation({ dimension: 'work-item-readiness', state: 'blocked' })
+const tone = semanticStatePresentation({
+  dimension: 'work-item-readiness',
+  state: 'blocked',
+}).tone
 </script>
 
 <template>
@@ -40,7 +43,7 @@ const { tone } = semanticStatePresentation({ dimension: 'work-item-readiness', s
     <span
       v-tooltip.clipped="words"
       class="blocked-reason-words"
-      :class="{ 'one-line': line }"
+      :class="{ 'one-line': line, 'two-lines': !line }"
       >{{ words }}</span
     >
   </span>
@@ -67,13 +70,5 @@ const { tone } = semanticStatePresentation({ dimension: 'work-item-readiness', s
 
 .blocked-reason-words {
   min-inline-size: 0;
-
-  &:not(.one-line) {
-    display: -webkit-box;
-    overflow-wrap: anywhere;
-    overflow: hidden;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-  }
 }
 </style>

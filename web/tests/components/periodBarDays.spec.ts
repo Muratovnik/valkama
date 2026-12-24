@@ -30,18 +30,23 @@ const WEEK = {
   to: '2031-03-12',
 }
 
+interface Days {
+  from: string
+  to: string
+}
+
 /** A page that holds its period and takes what the bar says of it. */
 function render(start: Partial<typeof WEEK> = {}) {
   vi.useFakeTimers({ now: new Date(2031, 2, 12, 12), toFake: ['Date'] })
   const view = reactive({ ...WEEK, ...start })
-  const said: { from: string; to: string }[] = []
-  const Host = defineComponent(
-    () => () =>
+  const said: Days[] = []
+  const Host = defineComponent({
+    render: () =>
       h('div', [
         h(PeriodBar<Period>, {
           ...view,
           lineRoom: 0,
-          onDays: (days: { from: string; to: string }) => {
+          onDays: (days: Days) => {
             said.push(days)
             Object.assign(view, days)
           },
@@ -52,7 +57,7 @@ function render(start: Partial<typeof WEEK> = {}) {
         }),
         h('button', { class: 'elsewhere' }, 'Elsewhere'),
       ]),
-  )
+  })
   const wrapper = mount(Host, {
     attachTo: document.body,
     global: { plugins: [createAppI18n('en')] },

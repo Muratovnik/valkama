@@ -90,5 +90,5 @@ it('shows a closed goal asked for by its name, and leaves the list alone for an 
   await goals.vm.show(DONE)
   await flushPromises()
   expect(chosen(page)).toEqual(['All 4'])
-  expect(document.activeElement?.getAttribute('data-reference')).toBe('MAIN-3')
+  expect(document.activeElement).toBe(page.get('[data-reference="MAIN-3"]').element)
 })

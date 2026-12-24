@@ -69,11 +69,11 @@ export function mountPage(
   scope: OperatingScope = SPACE,
   options: {
     fail?: number
-    /** Whether what the page teleports, a menu for one, stands in the document as it does for a reader. */
-    teleported?: boolean
     locale?: 'en' | 'ru'
     other?: Route
     state?: Record<string, string>
+    /** Whether what the page teleports, a menu for one, stands in the document as it does for a reader. */
+    teleported?: boolean
   } = {},
 ) {
   serve(double, options.fail, options.other)

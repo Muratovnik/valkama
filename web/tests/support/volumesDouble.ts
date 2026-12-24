@@ -143,7 +143,7 @@ export function goalRow(input: GoalRowInput): GoalRow {
 function categoryLine(
   category: Category,
   tasks: number,
-  { filtered, fresh = 0, spaces }: { filtered: boolean; fresh?: number; spaces: InSpace[] | null },
+  { filtered, fresh = 0, spaces }: { filtered: boolean; spaces: InSpace[] | null; fresh?: number },
 ) {
   const open = category !== 'completed' && category !== 'cancelled'
   return {

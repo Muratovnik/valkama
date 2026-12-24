@@ -255,7 +255,6 @@ class DepthTests(GoalCase):
         )
         self.assertIsNone(self.goal_volumes(self.ref("MAIN:G"))[0]["parent_reference"])
 
-
     def test_a_row_names_what_moved_last_under_it_at_any_depth(self) -> None:
         names = ("MAIN:G", "MAIN:S1", "MAIN:S2")
         rows = self.goal_volumes(*(self.ref(name) for name in names))

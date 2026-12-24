@@ -327,16 +327,12 @@ for (const width of [1440, 390])
       await page.screenshot(shot(info, `analytics-${name}-${width}.png`))
     })
 
-/** The width a day's field keeps: its 8.25rem at the root's 16px (`PeriodOwnDays`). */
-const DAY_FIELD = 8.25 * 16
-
 test('a custom period shows its two date fields whole at 390px', async ({ page }, info) => {
   await serve(page)
   await openReport(page, 390, pageAt({ period: 'custom', from: '2026-11-02', to: '2026-11-11' }))
   await choosePeriodListed(page, 'Change the days…')
-  const fields = dayFields(page)
-  await expect(fields).toHaveCount(2)
-  await expect(fields.first()).toHaveValue('2026-11-02')
+  await expect(dayFields(page)).toHaveCount(2)
+  await expect(dayFields(page).first()).toHaveValue('2026-11-02')
   const measured = {
     controls: await boxes(page, '.period-bar-line > *'),
     dateInputs: await boxes(page, '.analytics-bar input[type="date"]'),
@@ -350,9 +346,9 @@ test('a custom period shows its two date fields whole at 390px', async ({ page }
     expect(field.x).toBeGreaterThanOrEqual(0)
     expect(field.x + field.width).toBeLessThanOrEqual(390)
     // A date field leaves its date and its picker room, and a day is never cut: it is as wide
-    // as «28.08.2026», of the widest figures, needs beside the picker (`PeriodOwnDays`).
-    // At 124px that date ran under the picker's icon.
-    expect(field.width).toBeGreaterThanOrEqual(DAY_FIELD)
+    // as «28.08.2026», of the widest figures, needs beside the picker: 8.25rem at the root's
+    // 16px (`PeriodOwnDays`). At 124px that date ran under the picker's icon.
+    expect(field.width).toBeGreaterThanOrEqual(8.25 * 16)
   }
   expect(measured.days).toBe(10)
   await expectNoSilentClipping(page, 'analytics custom period at 390px', '.analytics-page')

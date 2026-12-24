@@ -10,9 +10,11 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
+/** `Intl` parts a range with thin spaces. */
+const plain = (words: string) => words.replaceAll(/\s/gu, ' ')
+
 describe('days in words', () => {
   it('names a range, one day, and the year of days not of this one', () => {
-    const plain = (words: string) => words.replaceAll(/\s/gu, ' ')
     expect(plain(daysWords('2031-03-10', '2031-03-12', 'en'))).toBe('Mar 10 – 12')
     expect(plain(daysWords('2031-03-12', '2031-03-12', 'en'))).toBe('Mar 12')
     expect(plain(daysWords('2030-12-30', '2031-01-02', 'en'))).toBe('Dec 30, 2030 – Jan 2, 2031')
