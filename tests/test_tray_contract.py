@@ -33,6 +33,7 @@ import unittest
 from pathlib import Path
 
 from server import launcher as launcher_contract
+from server.ops import tray as tray_session
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TRAY = os.path.join(ROOT, "windows", "tray.ps1")
@@ -673,6 +674,9 @@ try {{
     $missing = Read-Menu
     [IO.File]::WriteAllText($file, '{{"locale":"ru","navWidth":240}}')
     $ru = Read-Menu
+    $menu.Items['Hide'].PerformClick()
+    $hidden = $script:ExitCode
+    Stop-Tray SessionOver
     $menu.Items[1].PerformClick()
     Update-TrayMenu $menu
     $duringWork = @($menu.Items.Enabled)
@@ -692,7 +696,7 @@ try {{
         (Read-Menu).labels[0]
     }}
     @{{ missing = $missing; ru = $ru; en = $en; fallback = $fallback; work = @($script:Started)
-        busy = $duringWork; labels = $labels; quiet = $quiet; ready = @($menu.Items.Enabled) }} |
+        busy = $duringWork; hidden = $hidden; over = $script:ExitCode; labels = $labels; quiet = $quiet; ready = @($menu.Items.Enabled) }} |
         ConvertTo-Json -Depth 4 -Compress
 }} finally {{ $menu.Dispose() }}
 """,
@@ -700,6 +704,7 @@ try {{
             launcher_directory=self.no_launcher,
         )
         self.assertEqual(["Invoke-RestartWork"], answer["work"])
+        self.assertEqual([tray_session.HIDDEN_EXIT, 0], [answer["hidden"], answer["over"]])
         self.assertEqual([False, False, True], answer["busy"])
         self.assertIn("занято", answer["labels"][0])
         self.assertIn("занято", answer["labels"][1])

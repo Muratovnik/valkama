@@ -27,11 +27,24 @@ from . import configuration
 # real sessions for the one icon slot.
 MUTEX = os.environ.get("VALKAMA_TRAY_MUTEX", "Local\\ValkamaTrayIcon")
 
+# `tray.ps1` ends with this when the operator chose "Hide this icon", and with 0
+# when its session is over. A release older than the code ends with 0 for both.
+HIDDEN_EXIT = 20
+# Any other code is an icon nobody asked to go: the script failed, or something
+# ended its process, Task Manager included.
+_MEANT_EXITS = frozenset({0, HIDDEN_EXIT})
+# How long to wait before each restart of such an icon, in seconds. After the
+# last one it stays gone, so a script that cannot run is not started for ever.
+RESTART_DELAYS = (5.0, 30.0, 120.0)
+# An icon that stood this long was working: its next failure is counted from one.
+STEADY_SECONDS = 600.0
+
 
 class _Icon(NamedTuple):
     """The icon this process shows: the handle its tray watches, and the tray."""
 
     session: object
+    session_mutex: str
     # None when the tray could not be started; the slot stays this session's.
     tray: subprocess.Popen[bytes] | None
 
@@ -164,10 +177,46 @@ def _start_tray(root: str | None, session_mutex: str) -> subprocess.Popen[bytes]
 
 def _show(shared: object, session: object, session_mutex: str) -> None:
     """Start the tray for a slot just claimed, from the release in force now."""
-    global _SLOT, _ICON
+    global _SLOT
     with _LOCK:
         _SLOT = shared
-        _ICON = _Icon(session, _start_tray(_ROOT, session_mutex))
+        _hold(_Icon(session, session_mutex, _start_tray(_ROOT, session_mutex)))
+
+
+def _hold(icon: _Icon) -> None:
+    """Make this the icon the session shows, and watch its process."""
+    global _ICON
+    _ICON = icon
+    if icon.tray is not None:
+        threading.Thread(target=_keep_up, args=(icon, icon.tray), daemon=True).start()
+
+
+def _keep_up(icon: _Icon, process: subprocess.Popen[bytes]) -> None:
+    """Start the icon again when its process ends without being asked to.
+
+    The slot is held for the life of this session, so no other session can put
+    the icon back: until this one ended, a tray that died was gone for everybody.
+    """
+    global _ICON
+    failures = 0
+    while True:
+        started = time.monotonic()
+        if process.wait() in _MEANT_EXITS:
+            return
+        if time.monotonic() - started >= STEADY_SECONDS:
+            failures = 0
+        if failures == len(RESTART_DELAYS):
+            return
+        time.sleep(RESTART_DELAYS[failures])
+        failures += 1
+        with _LOCK:
+            if _ICON is not icon:
+                return  # `follow` has put another release's icon up meanwhile
+            tray = _start_tray(_ROOT, icon.session_mutex)
+            if tray is None:
+                return
+            process = tray
+            _ICON = icon = icon._replace(tray=tray)
 
 
 def start() -> None:
@@ -210,14 +259,15 @@ def follow(root: str) -> None:
     leaves the working icon up; the old one looks for its mutex every two seconds,
     and the two can stand side by side for that long.
 
-    A tray that has already exited stays gone: that is the operator's "Hide this
-    icon", and a new release is no reason to overrule it.
+    A tray that ended as it was meant to stays gone: that is the operator's "Hide
+    this icon", and a new release is no reason to overrule it. One that failed gets
+    its icon from the new release, whose script may be the one that works.
     """
-    global _ICON, _ROOT
+    global _ROOT
     with _LOCK:
         _ROOT = root  # where a session still waiting for the slot takes its icon from
         current = _ICON
-        if current is None or current.tray is None or current.tray.poll() is not None:
+        if current is None or current.tray is None or current.tray.poll() in _MEANT_EXITS:
             return
         session = _new_session_mutex()
         if session is None:
@@ -227,4 +277,4 @@ def follow(root: str) -> None:
             _close_mutex(session[0])
             return
         _close_mutex(current.session)
-        _ICON = _Icon(session[0], tray)
+        _hold(_Icon(session[0], session[1], tray))

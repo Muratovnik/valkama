@@ -46,4 +46,9 @@ or browser. Clicks, the steps they took and how they ended are logged to
 restarts from the new release, so two icons can stand side by side for up to two
 seconds. An icon hidden from its menu stays hidden.
 
+An icon whose process failed or was ended from Task Manager comes back by itself,
+after 5 seconds, then 30, then 2 minutes. After the third restart it stays gone
+until another session or release shows it; ten minutes of work start the count
+again.
+
 Set `VALKAMA_NO_TRAY=1` to turn it off.
