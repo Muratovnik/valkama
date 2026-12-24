@@ -19,7 +19,6 @@ export function useDoctorWords() {
 
   return function words(check: DoctorCheck | DoctorFact, part: Part): string {
     const { code, parameters } = check.presentation
-    const own = `health.finding.${code}`
     if (code === 'planning-write-identity' && part === 'detail') {
       const { writes, days } = parameters
       if (Array.isArray(writes) && writes.length === 0) return t('doctorView.noWrites', { days })
@@ -31,13 +30,14 @@ export function useDoctorWords() {
           const count = parameters[name]
           return typeof count === 'number' && count > 0
         })
-        .map((name) => t(`${own}.advice.${name}`))
+        .map((name) => t(`health.finding.${code}.advice.${name}`))
         .join(' ')
     }
-    if (te(`${own}.${part}`))
-      return t(`${own}.${part}`, findingParameters(check, { moment, t, te }))
+    if (te(`health.finding.${code}.${part}`))
+      return t(`health.finding.${code}.${part}`, findingParameters(check, { moment, t, te }))
     // A code this build has words for and no advice asks for nothing.
-    if (part === 'fix' && (te(`${own}.title`) || !('fix' in check) || !check.fix)) return ''
+    if (part === 'fix' && (te(`health.finding.${code}.title`) || !('fix' in check) || !check.fix))
+      return ''
     return t(`health.findingFallback.${part}`)
   }
 }
