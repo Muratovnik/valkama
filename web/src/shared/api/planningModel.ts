@@ -74,14 +74,7 @@ export const WORK_ITEM_KINDS = ['bug', 'goal', 'improvement', 'stage', 'task'] a
  */
 export const CONTAINER_STATES = ['not_started', 'in_progress', 'awaiting_confirmation'] as const
 /** Why accepted work was accepted. */
-const ACCEPTANCE_BASES = [
-  'owner',
-  'assignment',
-  'inherited',
-  'label_rule',
-  'agent',
-  'migrated',
-] as const
+const BASES = ['owner', 'assignment', 'inherited', 'label_rule', 'agent', 'migrated'] as const
 export const MAX_LABELS = 32
 export const PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const
 export const LINK_KINDS = ['blocks', 'discovered-from', 'duplicates', 'relates-to'] as const
@@ -134,7 +127,7 @@ const workItemBriefShape = {
   container_state: enumField(CONTAINER_STATES).nullable(),
   /** Why and when the work was accepted; null while it is not. */
   acceptance: strictObject({
-    basis: enumField(ACCEPTANCE_BASES),
+    basis: enumField(BASES),
     at: boundedText(ISO, 96),
   }).nullable(),
   /** Only on an item waiting for a triage review: when one marked it seen and who, or nulls. */
