@@ -45,7 +45,9 @@ Each command below runs in `web/`:
   starts it; the entry refuses an empty or blank list before Vitest starts,
   runs each name as the one file it names, a path from `web/` or from the
   directory the command started in, and takes no lease at the heavy-process
-  gate, as a targeted run. `npm --prefix web exec` runs in the directory it is
+  gate, as a targeted run. A list too long for a Windows command line goes in a file, one
+  name a line: `--files=<file>`; with `--related` it runs what `vitest related` would for
+  the names, the form `tests/affected.py` prints for a wide change. `npm --prefix web exec` runs in the directory it is
   called from, so Vitest finds no `vitest.config.ts` there.
 - One spec, under a lease at the heavy-process gate (below):
   `python ../tests/heavy_gate.py run --kind browser-targeted --want 4 -- npx playwright test <file> '--workers={k}'`.
@@ -444,8 +446,8 @@ Two failures need no new record at `handoff`, and `check` goes on naming both:
   worktree of its own, and `check --handoff BASE` passes the step when all that fails in it
   fails there with the same words. It takes unittest runs and the tools that report every
   finding at once, `mypy`, ruff, vulture, `typos`, lint-imports, `check:ui-system` and
-  `lint:dead`. A new test, other words or a script that stops at its first failing part,
-  such as `npm run lint`, leaves the step failed.
+  `lint:dead`. A new test, other words, a script that stops at its first failing part,
+  such as `npm run typecheck`, or `npm run lint` leaves the step failed.
 - A mistyped command:
   `python tests/run_record.py withdraw DIR STEP --reason TEXT` sets it aside when its log
   shows that nothing was checked, such as a module, script or option that is not there.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import datetime as dt
 import io
 import json
 import os
@@ -10,10 +11,12 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from server import git_worktrees, processes
-from tests import browser_at, worktree
+from tests import browser_at, run_record, worktree
+from tests.chain_fixtures import BROWSER, LINT, SUBJECTS, TYPOS, ChainCase
 from tests.ready_tree import copy_for
 
 WEB_LOCK = b'{"name":"web","packages":{"node_modules/tool":{"version":"3.0.0"}}}\n'
@@ -454,7 +457,7 @@ class RemoveTests(WorktreeCase):
 
 
 class KeepRecordsTests(WorktreeCase):
-    """`remove` moves the run records made on the main checkout's HEAD into its `tmp/records/`."""
+    """`remove` moves the run records main's HEAD can be judged by into its `tmp/records/`."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -463,11 +466,60 @@ class KeepRecordsTests(WorktreeCase):
         self.assertEqual(0, code, err)
         self.head = self.git(self.main, "rev-parse", "HEAD").strip()
 
-    def record(self, directory: Path, head: str, *, dirty: bool = False) -> Path:
+    def record(self, directory: Path, head: str, *, dirty: bool = False, **more: Any) -> Path:
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / "record.json"
-        path.write_text(json.dumps({"tree": {"head": head, "dirty": dirty}}), encoding="utf-8")
+        written = {"tree": {"head": head, "dirty": dirty}, **more}
+        path.write_text(json.dumps(written), encoding="utf-8")
         return path
+
+    def branch_commit(self) -> str:
+        self.git(self.path, "commit", "-q", "--allow-empty", "-m", "chore: a commit on the branch")
+        return self.git(self.path, "rev-parse", "HEAD").strip()
+
+    def kept(self) -> set[str]:
+        return {path.parent.name for path in self.main.glob("tmp/records/*/record.json")}
+
+    def test_the_records_of_a_merged_branch_s_commits_move_but_those_repeated_since(self) -> None:
+        def ran(finished: str, *steps: tuple[str, int]) -> dict[str, Any]:
+            return {
+                "finished": finished,
+                "steps": [{"argv": [name], "cwd": "", "exit": code} for name, code in steps],
+            }
+
+        first = self.branch_commit()
+        last = self.branch_commit()
+        unmerged = self.git(self.path, "commit-tree", "-m", "chore: aside", "HEAD^{tree}").strip()
+        records = self.path / "tmp" / "records"
+        self.record(records / "suite", first, **ran("2026-01-01T10", ("browser", 0), ("lint", 0)))
+        self.record(records / "broken", first, **ran("2026-01-01T09", ("lint", 1)))
+        self.record(records / "again", last, **ran("2026-01-01T11", ("lint", 0), ("units", 1)))
+        self.record(records / "units", first, **ran("2026-01-01T08", ("units", 0)))
+        self.record(records / "aside", unmerged, **ran("2026-01-01T12", ("other", 0)))
+        self.git(self.main, "merge", "-q", "--no-ff", "--no-edit", "probe")
+
+        code, _out, err = self.run_tool("remove", str(self.path))
+
+        self.assertEqual(0, code, err)
+        # «broken» failed what «suite» and «again» passed later; «units» passed what «again» failed.
+        self.assertEqual({"suite", "again", "units"}, self.kept())
+
+    def test_a_kept_record_goes_after_its_day_and_one_without_a_day_never(self) -> None:
+        records = self.main / "tmp" / "records"
+        for name, until in (("past", "2026-01-01\n"), ("ahead", "9999-01-01\n"), ("odd", "soon")):
+            self.record(records / name, self.head)
+            (records / name / worktree.KEPT_UNTIL).write_text(until, encoding="utf-8")
+        self.record(records / "unmarked", self.head)
+        self.record(self.path / "tmp" / "records" / "new", self.head)
+
+        code, out, err = self.run_tool("remove", str(self.path))
+
+        self.assertEqual(0, code, err)
+        self.assertEqual({"ahead", "odd", "unmarked", "new"}, self.kept())
+        self.assertIn(f"deleted {records / 'past'}, kept until 2026-01-01", out)
+        day = dt.date.fromisoformat((records / "new" / worktree.KEPT_UNTIL).read_text().strip())
+        ahead = day - dt.datetime.now(dt.UTC).date()
+        self.assertIn(ahead.days, (worktree.KEPT_DAYS - 1, worktree.KEPT_DAYS))
 
     def test_a_clean_record_at_the_main_head_moves_with_its_logs_and_survives(self) -> None:
         directory = self.path / "tmp" / "records" / "x"
@@ -487,10 +539,8 @@ class KeepRecordsTests(WorktreeCase):
         self.assertEqual("ok\n", (kept / "logs" / "step.log").read_text(encoding="utf-8"))
         self.assertIn(f"kept tmp/records/x as {kept}", out)
 
-    def test_a_record_at_another_commit_stays_and_goes_with_the_worktree(self) -> None:
-        self.git(self.path, "commit", "-q", "--allow-empty", "-m", "chore: a commit on the branch")
-        branch_head = self.git(self.path, "rev-parse", "HEAD").strip()
-        self.record(self.path / "tmp" / "records" / "y", branch_head)
+    def test_a_record_at_a_commit_outside_main_goes_with_the_worktree(self) -> None:
+        self.record(self.path / "tmp" / "records" / "y", self.branch_commit())
 
         code, out, err = self.run_tool("remove", str(self.path))
 
@@ -549,6 +599,26 @@ class KeepRecordsTests(WorktreeCase):
         self.assertNotIn("kept", out)
         self.assertFalse((self.main / "tmp" / "records" / "linked").exists())
         self.assertTrue((outside / "record.json").is_file())
+
+
+class KeptChainTests(ChainCase):
+    """The records `keep_records` moves hold up the chain they held up in the worktree."""
+
+    def test_main_takes_the_chain_of_a_merged_branch_from_the_kept_records(self) -> None:
+        self.record("suite", [BROWSER, LINT], self.other)
+        (self.other / "docs" / "rules.md").write_text("other rules\n", encoding="utf-8")
+        self.git("-C", str(self.other), "commit", "-qam", "docs: other rules")
+        self.record("last", [TYPOS, SUBJECTS], self.other)
+        branch = self.git("-C", str(self.other), "rev-parse", "HEAD").strip()
+        self.git("merge", "-q", "--no-ff", "-m", "chore: merge the branch", branch)
+
+        worktree.keep_records(self.repo, self.other)
+
+        kept = [path.parent for path in self.repo.glob("tmp/records/*/record.json")]
+        self.assertEqual({"suite", "last"}, {path.name for path in kept})
+        now = self.record("now", [TYPOS, SUBJECTS])
+        code, said = self.judged(now, *kept, required=["browser-specs"])
+        self.assertEqual(run_record.PASSED, code, said)
 
 
 class DefectsTests(WorktreeCase):

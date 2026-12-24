@@ -8,6 +8,9 @@
  * broken record fails in seconds and by name. Each entry calls the function the
  * page's own read calls, or parses with the schema that read parses with.
  *
+ * `requireServed` holds to the same table what a spec hands the Analytics double
+ * (`analyticsPage.ts`) itself.
+ *
  * An answer the page does not read strictly has no entry: a refusal (the page reads
  * it with `readRefusal`), the echo of what the page itself wrote, and the routes the
  * page reads without a contract (`/api/ref`, `/api/session`).
@@ -184,6 +187,17 @@ export function checkServed({ name, method = 'GET', url, body, sent }: Served): 
     const message = error instanceof Error ? error.message : String(error)
     return `${name}: ${method} ${url} ${recordAt(body, message)}${message}`
   }
+}
+
+/**
+ * Refuses answers a double is about to serve where the page would, by the record and the rule it
+ * breaks: a spec that hands its own records to a double, rather than to a module under `served/`,
+ * then fails at once instead of waiting for an element that never comes.
+ */
+export function requireServed(served: readonly Served[]) {
+  const failures = served.map((entry) => checkServed(entry)).filter((failure) => failure !== null)
+  if (failures.length > 0)
+    throw new Error(`the page refuses what is served:\n${failures.join('\n')}`)
 }
 
 function recordAt(body: unknown, message: string): string {

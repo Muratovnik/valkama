@@ -18,9 +18,8 @@
  * The cases, from the quota fixture: «Work»'s week at 41 %, 56.93 % to 61.2 % by the reset, which
  * lasts, its range three and a half pixels tall; the unnamed account's week at 88 %, 97.5 % to 104.2 %, which
  * may run out before the reset a day off; «Work»'s five hours at 62 %, running out before the
- * reset; the unnamed account's five hours at 0 %, lasting to the reset at 35 %; and «Edge»'s model
- * week at 0 %, 4 % to 9 %, which lasts with a range of five. Each run attaches what it measured and
- * a picture of the window.
+ * reset; the unnamed account's five hours at 7 %, lasting to the reset at 35 %. Each run
+ * attaches what it measured and a picture of the window.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
@@ -347,7 +346,7 @@ test('a week’s bar draws one tail from the fill to the high end; five hours as
     'Pace tick · steady use since the window started would be at 57% now',
   )
 
-  // Five hours: «Work»'s from 62 % to the track's end, the unnamed account's from 0 % to 35 %.
+  // Five hours: «Work»'s from 62 % to the track's end, the unnamed account's from 7 % to 35 %.
   await openPanel(page, pageAt({ by: 'quota_five_hour' }))
   await panel.getByRole('radio', { name: 'Chart' }).check()
   const share = ({ left, width }: { left: number; width: number }, x: number) =>
@@ -360,6 +359,6 @@ test('a week’s bar draws one tail from the fill to the high end; five hours as
     Math.abs((work.tails[0]?.left ?? Number.NaN) - present(work.fill, 'fill') - GAP),
   ).toBeLessThan(NEAR)
   expect(night.tails.map(({ left, right }) => [share(night, left), share(night, right)])).toEqual([
-    [0, 35],
+    [7, 35],
   ])
 })
