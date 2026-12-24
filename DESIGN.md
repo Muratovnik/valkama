@@ -2835,7 +2835,10 @@ goal or stage, and label
 under the conditions. «Project» offers the projects the work names, by name, and «No
 project»; «Goal or stage» offers each container as «MAIN-12 · title» with its path of
 references after it, «MAIN-1 › MAIN-12», and keeps the container's whole subtree, the
-container included. Every value of every facet at once was a list a real space's labels made
+container included. «Holder» offers each client once, whichever of its agents signed the claim:
+an agent signs with an id of its own, which a reader has nowhere to learn and no reason to pick by.
+In the panel the period is named as the facets under it are, so «All time» stands under a word that
+says what it is. Every value of every facet at once was a list a real space's labels made
 thousands of rows long. Text always ends the
 menu with «Search for "…" in all projects», which hands it to the finder; with no
 value left that row is all the menu holds, one row tall, and Escape takes it away.

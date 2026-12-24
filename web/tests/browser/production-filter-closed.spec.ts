@@ -72,8 +72,11 @@ for (const { width, locale } of CASES) {
     await expect(page.locator('.workspace-figures')).toContainText(
       locale === 'ru' ? 'Закрыто 2' : 'Closed 2',
     )
-    // The panel shows the days of the reader's own with the period, whole inside the window.
+    // The panel shows the days of the reader's own with the period, whole inside the window, under
+    // the words that say what the choice is of.
     const panel = await openPanel(page)
+    const named = panel.getByRole('group', { name: WORDS[locale].range, exact: true })
+    await expect(named.getByRole('combobox', { name: WORDS[locale].range })).toBeVisible()
     await expect(panel.getByRole('combobox', { name: WORDS[locale].range })).toHaveText(
       WORDS[locale].own,
     )

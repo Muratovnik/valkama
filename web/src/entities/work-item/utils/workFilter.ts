@@ -15,12 +15,12 @@ import {
   readsClosedPeriod,
 } from '@/entities/work-item/utils/closedPeriod.ts'
 import type { ClosedPeriod } from '@/entities/work-item/utils/closedPeriod.ts'
+import { holderKey } from '@/entities/work-item/utils/facetExecutor.ts'
 import { isSummarized } from '@/entities/work-item/utils/summarized.ts'
 import type { Lineage } from '@/entities/work-item/utils/workTree.ts'
 
 import { PRIORITIES, STATE_CATEGORIES, WORK_ITEM_KINDS } from '@/shared/api/planningModel.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
-import { actorName } from '@/shared/lib/actor.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
 
 type StateCategory = (typeof STATE_CATEGORIES)[number]
@@ -40,7 +40,7 @@ interface FacetValues {
   elsewhere?: Elsewhere[]
   /** Goals or stages by reference: work in the subtree of any of them, the container included. */
   goal?: string[]
-  /** Holders, named as `actorName` names them. */
+  /** Whom the claims count under, as `holderKey` names them. */
   holder?: string[]
   /** Kinds. */
   kind?: WorkItemKind[]
@@ -179,6 +179,10 @@ const underGoal = (item: WorkItemBrief, goals: readonly string[] | undefined, li
 const inCategory = (item: WorkItemBrief, categories: readonly string[] | undefined) =>
   item.state !== null && Boolean(categories?.includes(item.state.category))
 
+const isHeldBy = (item: WorkItemBrief, holders: readonly string[] | undefined) =>
+  item.claim_ref !== '' &&
+  Boolean(holders?.some((holder) => holderKey(holder) === holderKey(item.claim_ref)))
+
 /**
  * Whether an item is any of the values the filter says it must not be. Work
  * nobody holds is not held by the holder named, so it passes «holder is not».
@@ -192,7 +196,7 @@ function excluded(item: WorkItemBrief, not: FacetValues | undefined, lineage: Li
     Boolean(not?.kind?.includes(item.kind)) ||
     Boolean(not?.priority?.includes(item.priority)) ||
     Boolean(not?.labels?.some((label) => item.labels.includes(label))) ||
-    (item.claim_ref !== '' && Boolean(not?.holder?.includes(actorName(item.claim_ref))))
+    isHeldBy(item, not?.holder)
   )
 }
 
@@ -217,11 +221,7 @@ export function matchesWorkFilter(
   if (filter.kind?.length && !filter.kind.includes(item.kind)) return false
   if (filter.priority?.length && !filter.priority.includes(item.priority)) return false
   if (!labelsHold(item, filter)) return false
-  if (
-    filter.holder?.length &&
-    (item.claim_ref === '' || !filter.holder.includes(actorName(item.claim_ref)))
-  )
-    return false
+  if (filter.holder?.length && !isHeldBy(item, filter.holder)) return false
   return !excluded(item, filter.not, lineage)
 }
 
