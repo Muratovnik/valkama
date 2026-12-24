@@ -53,6 +53,7 @@ import type { Measure } from '@/shared/api/analyticsAddress.ts'
 import type { Usage, UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
 import { scrollBox } from '@/shared/lib/scrollBox.ts'
 import FieldError from '@/shared/ui/FieldError.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
   /** The period by account behind the answer, for where the accounts that worked changed. */
@@ -124,6 +125,7 @@ const top = useTopValues({
 /** The period by project, for the chart; null until it is first read. */
 const chart = computed(() => top.answers.value[CHART_BY] ?? null)
 const chartFailed = computed(() => !chart.value && top.reads.value[CHART_BY] === 'failed')
+const chartWaits = computed(() => !chart.value && !chartFailed.value)
 
 const noticeIn = (part: ReportPart) => refusedIn(props.refused, part)
 
@@ -231,34 +233,38 @@ useResizeObserver(() => scrollBox(panel.value), giveUpAir)
         @inspect="(by, value, label) => emit('inspect', by, value, label, 'bars')"
         @retry="emit('retry')"
       />
-      <div class="overview-chart">
-        <SpendingDays
-          v-if="chart"
-          :accounts="accounts"
-          :filters="filters"
-          :before="periodBefore.steps.value"
-          :by="CHART_BY"
-          :scoped-value="projectScoped"
-          :measure="measure"
-          :live="live"
-          :notice="noticeIn('days')"
-          :read-at="readAt"
-          :usage="chart"
-          fill
-          @frame="(span, label) => emit('frame', span, label)"
-          @step="(span, label) => emit('step', span, label)"
-          @inspect="(value, label) => emit('inspect', CHART_BY, value, label, 'days')"
-        />
-        <FieldError
-          v-else-if="chartFailed"
-          role="alert"
+      <div
+        class="overview-chart"
+        :class="{ 'overview-chart-wait': chartWaits }"
+      >
+        <WaitPlace
+          form="plot"
+          :waiting="chartWaits"
         >
-          {{ t('analytics.overview.chartFailed') }}
-        </FieldError>
-        <div
-          v-else
-          class="overview-chart-wait"
-        />
+          <SpendingDays
+            v-if="chart"
+            :accounts="accounts"
+            :filters="filters"
+            :before="periodBefore.steps.value"
+            :by="CHART_BY"
+            :scoped-value="projectScoped"
+            :measure="measure"
+            :live="live"
+            :notice="noticeIn('days')"
+            :read-at="readAt"
+            :usage="chart"
+            fill
+            @frame="(span, label) => emit('frame', span, label)"
+            @step="(span, label) => emit('step', span, label)"
+            @inspect="(value, label) => emit('inspect', CHART_BY, value, label, 'days')"
+          />
+          <FieldError
+            v-else-if="chartFailed"
+            role="alert"
+          >
+            {{ t('analytics.overview.chartFailed') }}
+          </FieldError>
+        </WaitPlace>
       </div>
       <FieldError
         v-if="noticeIn('bars')"
@@ -325,10 +331,11 @@ useResizeObserver(() => scrollBox(panel.value), giveUpAir)
   display: contents;
 }
 
-/* The chart's place while its read is awaited: its field at the floor, its heading, a legend of a
+/* The chart's place while its read is awaited, its outline in it: its field at the floor, its heading, a legend of a
    line and the steps' names. Without it the cards stood under the figures and jumped off the
    first screen as the chart landed over them. */
 .overview-chart-wait {
+  display: block;
   flex: 1 0 calc(var(--period-field-height) + 8.5rem);
 }
 </style>

@@ -121,6 +121,8 @@ export const WAIT_FORMS = {
     quiet('36%'),
     paragraph,
   ],
+  /** A plot under its heading and its legend. */
+  plot: [line('46%'), quiet('64%'), block('14rem')],
   /** Figures, a plot and the rows under it. */
   report: [
     line('46%'),
