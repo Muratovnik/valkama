@@ -48,6 +48,14 @@ export async function choose(page: Page, name: RegExp | string) {
   await expect(choice).toBeChecked()
 }
 
+/** The same of a choice said as a list, which a bar short of room says its segments as. */
+export async function chooseInList(page: Page, list: string, name: RegExp) {
+  const trigger = visibleWorkspace(page).getByRole('combobox', { name: list, exact: true })
+  await trigger.click()
+  await page.getByRole('option', { name }).click()
+  await expect(trigger).toHaveText(name)
+}
+
 export async function serveSections(page: Page) {
   await page.clock.setSystemTime(NOW)
   await serveTwoSpaces(page, undefined, 12)
@@ -159,7 +167,9 @@ export function place(page: Page) {
     const panel = [...document.querySelectorAll('[data-workspace-panel]')].find(
       (node) => !node.hasAttribute('inert'),
     )
-    const chosen = panel?.querySelectorAll('[aria-checked="true"], [aria-selected="true"]') ?? []
+    const chosen =
+      panel?.querySelectorAll('[aria-checked="true"], [aria-selected="true"], [role="combobox"]') ??
+      []
     const boxes = panel ? [panel, ...panel.querySelectorAll('*')] : []
     return {
       address: location.pathname + location.search,

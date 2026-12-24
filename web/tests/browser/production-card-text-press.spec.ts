@@ -64,7 +64,8 @@ interface Press {
   text: (drawer: Locator) => Locator
 }
 
-const BODY_TEXT = (drawer: Locator) => drawer.getByText('Paragraph 12 of a description').first()
+/** A line of the description above its fold: what is under the fold is nowhere to be pressed. */
+const BODY_TEXT = (drawer: Locator) => drawer.getByText('Paragraph 6 of a description').first()
 const PRESSES: Press[] = [
   { where: 'a fact in the bar', scrollTo: 0, text: (d) => d.locator('.identity-fact').first() },
   {

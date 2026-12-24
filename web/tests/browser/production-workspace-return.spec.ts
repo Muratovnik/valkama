@@ -18,6 +18,7 @@ import type { LiveStreams } from './liveWorkPage.ts'
 import { globalScope } from './planningFixtures.ts'
 import {
   choose,
+  chooseInList,
   CONVERSATION,
   destination,
   FOLDER,
@@ -38,7 +39,7 @@ const CHOICES = {
   analytics: (page: Page) => choose(page, 'Past 4 weeks'),
   decisions: async (page: Page) => {
     await choose(page, 'Past 4 weeks')
-    await choose(page, /^Assigned/u)
+    await chooseInList(page, 'Which decisions', /^Assigned/u)
   },
   volumes: async (page: Page) => {
     await choose(page, 'Past 4 weeks')
@@ -233,7 +234,8 @@ for (const module of ['analytics', 'decisions', 'volumes'] as const) {
     await page.goto(serializePlatformRoute({ module_id: module, scope: globalScope }))
     await CHOICES[module](page)
     // The groups of decisions say how many each holds, which another space changes.
-    const chosen = visibleWorkspace(page).getByRole('radio', { checked: true })
+    const panel = visibleWorkspace(page)
+    const chosen = panel.getByRole('radio', { checked: true }).or(panel.getByRole('combobox'))
     const names = async () => {
       const said = await chosen.allTextContents()
       return said.map((name) => name.replaceAll(/[\d,…–—-]+$/gu, '').trim())

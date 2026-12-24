@@ -169,6 +169,8 @@ for (const width of [900, 390]) {
     await expect(description).toHaveCSS('font-size', '15px')
     const bounds = await description.boundingBox()
     expect(bounds?.height).toBeGreaterThan(160)
+    // The write that came first changed the text itself: words nobody changed ask no comparison.
+    backend.item.description = 'What another writer saved meanwhile'
     backend.failNextWrite()
     await drawer.getByRole('button', { name: 'Save description', exact: true }).click()
     await expect(drawer.getByRole('alert')).toContainText('The task changed.')

@@ -195,9 +195,10 @@ for (const locale of ['ru', 'en'] as const)
       await reads.release()
       await expect(page.locator('.analytics-bar-fresh time')).toBeVisible()
       await walk('rest')
-      // A minute on, the age counts up: «9 s» becomes a minute.
+      // A minute on, the age counts up: «9 s» becomes a minute. In one step, so the period's own
+      // read falls at its end: one answered on the way put the next into the failure below.
       const age = await page.locator('.analytics-bar-fresh time').textContent()
-      await page.clock.runFor(60_000)
+      await page.clock.fastForward(60_000)
       await expect(page.locator('.analytics-bar-fresh time')).not.toHaveText(age ?? '')
       await walk('aged')
       fail(true)
