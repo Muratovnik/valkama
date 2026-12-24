@@ -506,6 +506,16 @@ def agent_stopped(conn: sqlite3.Connection, session_id: str, agent_id: str) -> b
     return wrote.fetchone() is None
 
 
+def left_by_stopped_agent(conn: sqlite3.Connection, held: str) -> bool:
+    """Whether a step's holder is a subagent that stopped: its session holds the step still,
+    and nobody works on it until that agent is continued (`agent_stopped`)."""
+
+    session, agent = calls.holder_ids(held) or (None, None)
+    if session is None or agent is None:
+        return False
+    return agent_stopped(conn, calls.labelled_session(conn, session), agent)
+
+
 def expiry_detail(found: Lease) -> str:
     """What the `released` event of an expired lease records."""
 

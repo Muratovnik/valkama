@@ -4426,15 +4426,24 @@ def _hand_back(
     would take its acceptance away unseen: with no ready state to reach, the write
     that let the last holder go is refused, since nothing at work stands unheld.
     Its checklist, comments and history stay. A task with a claim or a claimed step
-    left stays active; a blocked task stays blocked, unheld.
+    left stays active, unless subagents that stopped hold every such step: they keep
+    their steps and not the task, which stays where it is only for want of a ready
+    state. A blocked task stays blocked, unheld.
     """
 
     row = read_model.item_by_id(conn, identity)
     current = read_model.state_by_id(conn, str(row["state_id"]))
-    if not _unheld_at_work(current, row["claim_ref"], row["checklist"]):
+    left = _open_step_holders(row["checklist"])
+    if (
+        current["category"] != "active"
+        or row["claim_ref"]
+        or not all(leases.left_by_stopped_agent(conn, holder) for holder in left)
+    ):
         return None
     target = states.queue_state(conn, row)
     if target is None:
+        if left:
+            return None
         raise _stranded(conn, row)
     _write(conn, row, ["state_id = ?"], [str(target["state_id"])])
     _log(conn, identity, "transitioned", f"{target['key']}: {reason}", author)
@@ -4450,8 +4459,15 @@ def _unheld_at_work(current: sqlite3.Row, claim_ref: str, checklist: object) -> 
     return (
         current["category"] == "active"
         and not claim_ref
-        and not any(step["claimed_by"] and not step["done"] for step in model.checklist(checklist))
+        and not _open_step_holders(checklist)
     )
+
+
+def _open_step_holders(checklist: object) -> set[str]:
+    """Who holds the open steps of a checklist."""
+
+    steps = model.checklist(checklist)
+    return {str(step["claimed_by"]) for step in steps if step["claimed_by"] and not step["done"]}
 
 
 def _stranded(conn: sqlite3.Connection, row: sqlite3.Row) -> model.WorkflowGuardError:
@@ -5455,10 +5471,7 @@ def _step_of_another(conn: sqlite3.Connection, held: str, author: str | None) ->
 
     if not held or held in (calls.holder(author), model.actor(author)):
         return False
-    session, agent = calls.holder_ids(held) or (None, None)
-    if session is None or agent is None:
-        return True
-    return not leases.agent_stopped(conn, calls.labelled_session(conn, session), agent)
+    return not leases.left_by_stopped_agent(conn, held)
 
 
 @_marked

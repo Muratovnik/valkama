@@ -1,6 +1,7 @@
 """The take-next queue's rule: which work it gives, and why it gives no other.
 
-A task is given when it is in a ready state, nobody holds it or any step of it,
+A task is given when it is in a ready state, nobody holds it or any step of it
+(a step left by a subagent that stopped is no hold here, `leases.left_by_stopped_agent`),
 nothing unfinished blocks it, no question to the owner waits on it, its workflow
 leads from where it stands into work, and no goal or stage over it is in triage
 or deferred, waiting to be cancelled, closed, waiting for the owner's word to start or
@@ -32,7 +33,7 @@ import json
 import sqlite3
 from collections.abc import Iterable, Sequence
 
-from . import item_tree, model, participation, states
+from . import item_tree, leases, model, participation, states
 
 #: Where each priority stands, highest first; urgent is also the key's first part.
 _PRIORITY_ORDER = {"urgent": 0, "high": 1, "medium": 2, "low": 3}
@@ -54,7 +55,7 @@ CODES = (
     "goal_or_stage",
     #: It does not stand in a ready state.
     "not_ready",
-    #: Somebody holds it, or a step of it.
+    #: Somebody holds it, or a step of it other than a subagent that stopped.
     "held",
     #: An unfinished item blocks it.
     "waits",
@@ -137,7 +138,8 @@ def withheld(
         found.append("not_ready")
     if not row["claim_ref"] and steps is None:
         steps = model.checklist(row["checklist"])
-    if row["claim_ref"] or (steps and any(step["claimed_by"] for step in steps)):
+    holders = {str(step["claimed_by"]) for step in steps or () if step["claimed_by"]}
+    if row["claim_ref"] or not all(leases.left_by_stopped_agent(conn, one) for one in holders):
         found.append("held")
     if tree.waits_for(identity):
         found.append("waits")
