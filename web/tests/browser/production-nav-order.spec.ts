@@ -6,7 +6,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { liveFrame, liveSession, liveSpace } from '../support/liveFrame.ts'
 import { centre } from './boardPage.ts'
-import { installLiveStreams, unfoldConversations } from './liveWorkPage.ts'
+import { conversationList, installLiveStreams, rowName, sessionRow } from './liveWorkPage.ts'
 import { globalScope, identity, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { serveTwoSpaces } from './twoSpaces.ts'
@@ -22,6 +22,7 @@ const task = serializePlatformRoute({
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const main = (page: Page) => page.locator('[data-nav-space="MAIN"]')
 const next = (page: Page) => page.locator('[data-nav-space="NEXT"]')
+const conversations = (page: Page) => page.locator('[data-nav-conversation]')
 const frame = liveFrame([
   liveSpace('MAIN', [], {
     sessions: ['First', 'Second', 'Third'].map((title, i) =>
@@ -37,11 +38,10 @@ async function open(page: Page, route = settings) {
   async function publish() {
     await expect.poll(() => streams.open()).not.toHaveLength(0)
     await streams.live(frame)
-    await expect(main(page).locator('[data-nav-session]')).toHaveCount(3)
+    await expect(conversations(page)).toHaveCount(3)
   }
   await page.goto(route)
   await publish()
-  await unfoldConversations(page, 'MAIN')
   return publish
 }
 
@@ -120,67 +120,62 @@ test('drag crosses destinations, Escape cancels and a finger can reorder in the 
   await expect.poll(below).toBe(false)
 })
 
-test('sections, spaces and recent conversations each keep and reset their own order', async ({
+test('the sections and the spaces keep and reset their own order, and conversations have none', async ({
   page,
 }) => {
   const publish = await open(page)
   await page.setViewportSize({ width: 1458, height: 1000 })
-  const queue = button(page, 'Move Live queue')
-  const spaces = button(page, 'Move Chats')
+  const spaces = button(page, 'Move Spaces')
+  const chats = button(page, 'Move Conversations')
   const space = button(page, 'Space actions · MAIN')
-  const chat = button(page, 'Move First')
-  const chats = main(page).locator('[data-nav-session]')
   const groups = page.locator('[data-nav-space]')
-  const above = () => precedes(queue, spaces)
-  await expect(chats).toHaveText(['First', 'Second', 'Third'])
+  const above = () => precedes(spaces, chats)
+  // The freshest stands first, whatever the reader did: a row has no grip and no key to move it.
+  await expect(conversationList(page).getByRole('button', { name: /^Move /u })).toHaveCount(1)
+  await expect(conversations(page).locator('[aria-keyshortcuts]')).toHaveCount(0)
+  await expect(groups.locator('[aria-keyshortcuts]')).toHaveCount(2)
   await expect(groups.first()).toHaveAttribute('data-nav-space', 'MAIN')
-  await chat.dragTo(next(page).getByRole('link'))
-  await expect(chats).toHaveText(['First', 'Second', 'Third'])
-  await chat.dragTo(button(page, 'Move Third'))
-  await expect(chats).toHaveText(['Second', 'Third', 'First'])
+  await expect.poll(above).toBe(true)
   await space.dragTo(next(page).getByRole('link'))
   await expect(groups.first()).toHaveAttribute('data-nav-space', 'NEXT')
-  await queue.dragTo(spaces)
+  await spaces.dragTo(chats)
   await expect.poll(above).toBe(false)
   await expect(page).toHaveURL(settings)
   await page.reload()
   await publish()
   await expect.poll(above).toBe(false)
   await expect(groups.first()).toHaveAttribute('data-nav-space', 'NEXT')
-  await expect(chats).toHaveText(['Second', 'Third', 'First'])
-  // The space the reader unfolded stands unfolded after the reload too, and a search starts from it.
-  await expect(chats.first()).toBeVisible()
-  await button(page, 'Find a conversation').click()
-  const search = page.getByRole('searchbox', { name: 'Find a conversation' })
-  await search.fill('third')
-  await expect(chats).toHaveText(['Third'])
-  await search.press('Escape')
-  await expect(chats).toHaveText(['Second', 'Third', 'First'])
-  await search.press('Escape')
-  await reset(page, queue)
+  await reset(page, spaces)
   await expect.poll(above).toBe(true)
   await reset(page, space)
   await expect(groups.first()).toHaveAttribute('data-nav-space', 'MAIN')
-  await reset(page, chat)
-  await expect(chats).toHaveText(['First', 'Second', 'Third'])
 })
 
-test('the heading folds the conversations, and a space opens its board from its name', async ({
+test('each heading folds its own section, which stays folded, and a space opens its board', async ({
   page,
 }) => {
-  await open(page, task)
+  const publish = await open(page, task)
   await expect(visibleCard(page)).toBeVisible()
-  await expect(next(page).getByRole('button', { name: /Conversations in/ })).toHaveCount(0)
-  const chats = button(page, 'Chats')
-  await expect(chats).toHaveAccessibleDescription('Hide spaces and conversations')
+  const chats = button(page, 'Conversations')
+  const spaces = button(page, 'Spaces')
+  await expect(chats).toHaveAttribute('aria-expanded', 'true')
   await chats.press('Enter')
+  await expect(chats).toHaveAttribute('aria-expanded', 'false')
+  await expect(conversations(page).first()).toBeHidden()
+  await expect(main(page)).toBeVisible()
+  await expect(visibleCard(page)).toBeVisible()
+  await page.reload()
+  await expect(chats).toHaveAttribute('aria-expanded', 'false')
+  await chats.press('Space')
+  await publish()
+  await expect(conversations(page).first()).toBeVisible()
+  await spaces.press('Enter')
   await expect(main(page)).toBeHidden()
-  await expect(visibleCard(page)).toBeVisible()
-  await expect(chats).toHaveAccessibleDescription('Show spaces and conversations')
-  await chats.press('Enter')
+  await expect(conversations(page).first()).toBeVisible()
+  await spaces.press('Enter')
   await next(page).getByRole('link').click()
   await expect(page).toHaveURL(/\/NEXT(?:\?|$)/u)
-  await page.getByRole('navigation').getByRole('button', { name: 'Spaces', exact: true }).click()
+  await page.getByRole('navigation').getByRole('button', { name: 'Home', exact: true }).click()
   await expect(page).toHaveURL(overview)
 })
 
@@ -189,7 +184,7 @@ async function precedes(first: Locator, second: Locator) {
   return a.y < b.y
 }
 
-test('a task can open a recent conversation without switching boards', async ({ page }) => {
+test('a conversation opens over a task without switching boards', async ({ page }) => {
   await open(page, task)
   await page.route('**/api/session-transcript?*', (route) =>
     route.fulfill({
@@ -204,12 +199,7 @@ test('a task can open a recent conversation without switching boards', async ({ 
     }),
   )
   await expect(visibleCard(page)).toBeVisible()
-  const recent = main(page).getByRole('button', { name: /Conversations in/ })
-  const chat = main(page).getByRole('button', { name: 'Second', exact: true })
-  await recent.press('Space')
-  await expect(chat).toBeHidden()
-  await expect(visibleCard(page)).toBeVisible()
-  await recent.press('Space')
+  const chat = rowName(sessionRow(page, identity(102)), 'Second')
   await chat.press('Enter')
   await expect(page.getByText('Which files do we need?')).toBeVisible()
   await expect(chat).toHaveAttribute('aria-current', 'page')

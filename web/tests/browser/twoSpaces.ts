@@ -32,7 +32,7 @@ const ready = (interface_version: string, payload: unknown) =>
     state: { interface_version: 'valkama-ui-state', status: 'ready', payload },
   })
 
-/** «All spaces»: both spaces, the second with nothing in it yet, and as many empty ones more. */
+/** The home's spaces: both, the second with nothing in it yet, and as many empty ones more. */
 function directory(more: number) {
   const { spaces } = planningReadyFor(spaceRef)
   const empty = [
@@ -46,12 +46,7 @@ function directory(more: number) {
     spaces: [
       ...spaces,
       ...empty.flatMap((other) =>
-        spaces.map((space) => ({
-          ...space,
-          ...other,
-          work_item_count: 0,
-          numbers: { triage: 0, ready: 0, active: 0, review: 0, blocked: 0, waiting_owner: 0 },
-        })),
+        spaces.map((space) => ({ ...space, ...other, work_item_count: 0 })),
       ),
     ],
     planning_spaces: [],

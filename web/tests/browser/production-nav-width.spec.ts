@@ -1,11 +1,10 @@
 /**
  * The rail's width is the reader's, and a name it cuts short says itself whole.
  *
- * The rail stood at 260px with no way to widen it, and most names in the list of work
- * going on now were cut by an ellipsis whose only rescue was the browser's `title`. Its
- * The splitter remembers the expanded width, even if a deliberate drag past
+ * The rail stood at 260px with no way to widen it, and most names in it were cut by an
+ * ellipsis whose only rescue was the browser's `title`. The splitter remembers the expanded width, even if a deliberate drag past
  * the minimum folds the rail to icons. The top bar has no splitter.
- * A name the rail cuts says itself whole over its own place, reading on past the rail's edge
+ * A space's name the rail cuts says itself whole over its own place, reading on past the rail's edge
  * and inside the window, and a name it does not cut shows none.
  */
 import { expect } from '@playwright/test'
@@ -16,20 +15,28 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { requestEntry, requestList } from '../support/inputRequests.ts'
 import { busyFrame, liveRow as frameRow, liveFrame, liveSpace } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
-import { installLiveStreams } from './liveWorkPage.ts'
-import { globalScope } from './planningFixtures.ts'
+import {
+  conversationList,
+  conversationsButton,
+  conversationSheet,
+  installLiveStreams,
+  taskRow,
+} from './liveWorkPage.ts'
+import { dataScopeId, globalScope, shellSpaceFor, spaceRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 
 const SETTINGS = serializePlatformRoute({ module_id: 'settings', scope: globalScope })
 const LONG_NAME = 'A space whose name runs well past the rail at the width it starts at'
-const LONG_LABEL = `LONG · ${LONG_NAME}`
 const LONG_TITLE = 'An item whose title runs well past the rail at its narrowest'
 
 async function open(page: Page, viewport: { height: number; width: number }) {
   await page.setViewportSize(viewport)
   // The hint's delay runs on this clock, so a test can say that no hint came after it.
   await page.clock.install()
-  await installBackend(page)
+  const long = shellSpaceFor({ data_scope_id: dataScopeId, space_key: 'LONG' })
+  await installBackend(page, {
+    contextSpaces: [shellSpaceFor(spaceRef), { ...long, name: LONG_NAME }],
+  })
   const streams = await installLiveStreams(page)
   await page.goto(SETTINGS)
   await expect.poll(() => streams.open()).toHaveLength(1)
@@ -43,7 +50,7 @@ async function open(page: Page, viewport: { height: number; width: number }) {
     sessions: [],
   })
   await streams.live(frame)
-  await expect(page.locator('.nav-tree-space-name', { hasText: LONG_NAME })).toBeVisible()
+  await expect(taskRow(page, 'LONG-1')).toBeAttached()
   return { streams, frame }
 }
 
@@ -57,34 +64,34 @@ const boxOf = (locator: Locator) =>
 const railWidth = (page: Page) =>
   page.locator('.app-nav-shell').evaluate((node) => node.getBoundingClientRect().width)
 
-test('moves the queue below spaces, restores it after reload and moves it back with the keyboard', async ({
+test('moves the spaces below the conversations, keeps it after a reload and moves back by the keyboard', async ({
   page,
 }) => {
   const { streams, frame } = await open(page, { width: 1280, height: 800 })
   const edge = page.getByRole('separator', { name: 'Navigation width' })
-  const queue = page.getByRole('button', { name: 'Live queue: 7', exact: true })
-  const spaces = page.getByRole('button', { name: 'Chats', exact: true })
-  const move = page.getByRole('button', { name: 'Move Live queue', exact: true })
+  const chats = page.getByRole('button', { name: 'Conversations', exact: true })
+  const spaces = page.getByRole('button', { name: 'Spaces', exact: true })
+  const move = page.getByRole('button', { name: 'Move Spaces', exact: true })
   const above = async (first: Locator, second: Locator) => {
     await expect(first).toBeVisible()
     await expect(second).toBeVisible()
     const [top, bottom] = await Promise.all([boxOf(first), boxOf(second)])
     expect(top.bottom).toBeLessThanOrEqual(bottom.y)
   }
-  await above(queue, spaces)
+  await above(spaces, chats)
   await edge.press('Home')
   await expect(edge).toHaveAttribute('aria-valuenow', '200')
   await move.click()
   await page.getByRole('menuitem', { name: 'Move down' }).click()
-  await above(spaces, queue)
+  await above(chats, spaces)
   await expect(move).toBeFocused()
   await page.reload()
   await expect.poll(() => streams.open()).toHaveLength(1)
   await streams.live(frame)
-  await above(spaces, queue)
-  await queue.press('Alt+Shift+ArrowUp')
-  await above(queue, spaces)
-  await expect(queue).toBeFocused()
+  await above(chats, spaces)
+  await spaces.press('Alt+Shift+ArrowUp')
+  await above(spaces, chats)
+  await expect(spaces).toBeFocused()
 })
 
 test('the rail is resized from its edge by the keys and the pointer, and keeps its width', async ({
@@ -167,9 +174,11 @@ for (const width of [1280, 1920]) {
     await expect(edge).toHaveAttribute('aria-valuenow', '64')
     await expect(expand).toHaveAttribute('aria-expanded', 'false')
     await expect(nav.getByRole('button', { name: 'Settings' })).toBeVisible()
-    const live = nav.getByRole('button', { name: /Live queue.*7/u })
+    // The four tasks at work and the session, counted on the way to them.
+    const live = conversationsButton(page)
+    await expect(live).toHaveAccessibleName('Conversations, 5 at work')
     await live.click()
-    await expect(page.getByRole('dialog')).toContainText(LONG_NAME)
+    await expect(conversationSheet(page)).toContainText(LONG_TITLE)
     await page.keyboard.press('Escape')
     await expect(live).toBeFocused()
     await page.reload()
@@ -185,10 +194,6 @@ for (const width of [1280, 1920]) {
     expect(await railWidth(page)).toBe(276)
     await collapse.click()
     await edge.press('Enter')
-    expect(await railWidth(page)).toBe(276)
-    await edge.press('Enter')
-    await nav.getByRole('button', { name: 'Show spaces and conversations' }).click()
-    await expect(nav.getByRole('button', { name: 'Chats', exact: true })).toBeFocused()
     expect(await railWidth(page)).toBe(276)
   })
 }
@@ -218,48 +223,58 @@ test('the phone gives the workspace its full width and opens labelled destinatio
   await expect(menu).toBeFocused()
 })
 
-for (const [locale, resize, work, stale] of [
-  ['en-US', 'Navigation width', 'Live queue', 'Activity unavailable'],
-  ['ru-RU', 'Ширина навигации', 'Очередь', 'Нет свежих данных'],
+for (const { locale, resize, headings, stale } of [
+  {
+    locale: 'en-US',
+    resize: 'Navigation width',
+    headings: ['Spaces', 'Conversations'],
+    stale: 'Conversations, Activity unavailable',
+  },
+  {
+    locale: 'ru-RU',
+    resize: 'Ширина навигации',
+    headings: ['Пространства', 'Беседы'],
+    stale: 'Беседы, Нет свежих данных',
+  },
 ] as const) {
   test.describe(`compact navigation in ${locale}`, () => {
     test.use({ locale })
 
-    test('the work switch keeps its count and arrow inside and reveals only cut words', async ({
+    test('both headings say their names whole and keep their controls inside at the narrowest', async ({
       page,
     }) => {
       const { streams } = await open(page, { width: 1024, height: 800 })
       const edge = page.getByRole('separator', { name: resize })
-      const live = page.getByRole('button', { name: `${work}: 7`, exact: true })
-      const whole = page.locator('.whole-text')
       await edge.press('Home')
-      await expect(live).toBeVisible()
-      expect(await live.evaluate((button) => button.scrollWidth - button.clientWidth)).toBe(0)
-      expect(
-        await live.locator('.one-line').evaluate((node) => node.scrollWidth > node.clientWidth),
-      ).toBe(false)
-      await live.hover()
-      await expect(whole).toHaveCount(0)
+      await expect(edge).toHaveAttribute('aria-valuenow', '200')
+      const fits = () =>
+        page
+          .locator('[data-nav-spaces] > header, [data-nav-conversations] > header')
+          .evaluateAll((heads) =>
+            heads.map((head) => {
+              const { left, right } = head.getBoundingClientRect()
+              const buttons = [...head.querySelectorAll('button')].map((node) => {
+                const box = node.getBoundingClientRect()
+                return box.left >= left && box.right <= right
+              })
+              return {
+                name: head.querySelector('button')?.textContent?.trim(),
+                over: [...head.querySelectorAll('*')].filter(
+                  (node) => node instanceof HTMLElement && node.scrollWidth > node.clientWidth + 1,
+                ).length,
+                inside: buttons.length > 1 && buttons.every(Boolean),
+              }
+            }),
+          )
+      const whole = headings.map((name) => ({ name, over: 0, inside: true }))
+      await expect.poll(fits).toEqual(whole)
+      await page.getByRole('button', { name: headings[1], exact: true }).hover()
+      await page.clock.runFor(1000)
+      await expect(page.locator('.whole-text')).toHaveCount(0)
+      // A lost stream takes no room from them.
       await streams.drop()
-      const fold = page.getByRole('button', { name: stale, exact: true })
-      await expect(fold).toBeVisible()
-      expect(await fold.evaluate((button) => button.scrollWidth - button.clientWidth)).toBe(0)
-      const label = fold.locator('.one-line')
-      const clipped = () => label.evaluate((node) => node.scrollWidth > node.clientWidth)
-      expect(await clipped()).toBe(true)
-      await fold.hover()
-      await expect(whole).toHaveText(stale)
-      await edge.press('End')
-      expect(await clipped()).toBe(false)
-      await expect(whole).toHaveCount(0)
-      await edge.press('Home')
-      await expect(whole).toHaveText(stale)
-      await page.keyboard.press('Escape')
-      await expect(whole).toHaveCount(0)
-      await expect(edge).toBeFocused()
-      await fold.press('Enter')
-      await expect(fold).toHaveAttribute('aria-expanded', 'false')
-      await expect(fold).toBeFocused()
+      await expect(conversationList(page).locator('.session-sign')).toHaveCount(0)
+      await expect.poll(fits).toEqual(whole)
     })
 
     test('the top controls and both counts fit at narrow widths', async ({ page }) => {
@@ -286,11 +301,11 @@ for (const [locale, resize, work, stale] of [
 
       const head = page.locator('.nav-head')
       const requests = head.getByRole('button', { name: /^(Needs my answer|Ждут моего ответа)/u })
-      const queue = head.locator('.nav-work-rail')
+      const queue = conversationsButton(page)
       await expect(requests).toContainText('99+')
       await expect(queue).toContainText('99+')
 
-      const badge = queue.locator('.nav-work-rail-count')
+      const badge = queue.getByText('99+', { exact: true })
       const checkWidths = async (count: number, badges: number) => {
         for (const width of [320, 341, 360, 385, 390, 456, 457, 704]) {
           await page.setViewportSize({ width, height: 844 })
@@ -337,8 +352,8 @@ test('a name the rail cuts says itself whole over its place, and one it does not
   page,
 }) => {
   await open(page, { width: 1280, height: 800 })
-  const long = page.locator('.nav-tree-space-name', { hasText: LONG_NAME })
-  const short = page.locator('.nav-tree-space-name', { hasText: 'MAIN space' })
+  const long = page.getByRole('link', { name: LONG_NAME, exact: true })
+  const short = page.locator('[data-nav-space="MAIN"]').getByRole('link')
   const whole = page.locator('.whole-text')
 
   await short.hover()
@@ -350,11 +365,17 @@ test('a name the rail cuts says itself whole over its place, and one it does not
 
   await long.hover()
   await page.clock.runFor(1000)
-  await expect(whole).toHaveText(LONG_LABEL)
+  await expect(whole).toHaveText(LONG_NAME)
   await expect(page.locator('.tooltip-hint')).toHaveCount(0)
   const [rail, name, shown] = await Promise.all([
     boxOf(page.locator('.app-nav-shell')),
-    boxOf(long),
+    // The name's words, which start past its row's edge.
+    long.evaluate((node) => {
+      const words = document.createRange()
+      words.selectNodeContents(node)
+      const { bottom, x, y } = words.getBoundingClientRect()
+      return { bottom, x, y }
+    }),
     boxOf(whole),
   ])
   // Over the name's own line, reading on past the rail's edge and 8px inside the window. It
@@ -367,62 +388,27 @@ test('a name the rail cuts says itself whole over its place, and one it does not
 
   await page.keyboard.press('Escape')
   await expect(whole).toHaveCount(0)
-  await expect(page.locator('.nav-work-list')).toBeVisible()
-})
-
-test('a title the rail cuts says itself whole over its place, without its number', async ({
-  page,
-}) => {
-  await open(page, { width: 1280, height: 800 })
-  const title = page
-    .locator('.nav-row', { has: page.locator('[aria-label^="LONG-1 "]') })
-    .locator('.nav-row-title')
-  const whole = page.locator('.whole-text')
-  await page.getByRole('separator', { name: 'Navigation width' }).focus()
-  await page.keyboard.press('Home')
-  await title.hover()
-  await page.clock.runFor(1000)
-  // The row draws its number, so the whole words are the title alone: the words the rail cuts.
-  await expect(whole).toHaveText(LONG_TITLE)
-  await expect(whole).not.toContainText('LONG-1')
-  // A clamped title keeps its column and reveals the remaining lines below the cut.
-  const [rail, line, shown] = await Promise.all([
-    boxOf(page.locator('.app-nav-shell')),
-    boxOf(title),
-    boxOf(whole),
-  ])
-  expect(await title.evaluate((node) => node.scrollHeight > node.clientHeight + 1)).toBe(true)
-  expect(shown.x).toBeLessThan(line.x)
-  expect(shown.right).toBeGreaterThanOrEqual(line.right)
-  expect(shown.right).toBeLessThanOrEqual(rail.right)
-  expect(shown.y).toBeLessThanOrEqual(line.y)
-  expect(shown.bottom).toBeGreaterThan(line.bottom)
-  expect(await whole.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0)
+  await expect(long).toBeVisible()
 })
 
 test('focus brought by a key shows an icon’s hint, and a press shows none', async ({ page }) => {
   await open(page, { width: 1280, height: 800 })
-  const fold = page.locator('.nav-tree-fold').first()
   const words = page.getByRole('tooltip')
-  // The fold is named by its words, so the hint describes nothing more.
-  const label = await fold.getAttribute('aria-label')
-  expect(await fold.getAttribute('aria-describedby')).toBeNull()
+  const search = page.getByRole('button', { name: 'Find a conversation or its task', exact: true })
+  // The icon is named by its words, so the hint describes nothing more.
+  expect(await search.getAttribute('aria-describedby')).toBeNull()
 
-  await page.locator('.nav-tree-space-name').first().focus()
-  await page.keyboard.press('Shift+Tab')
-  await expect(fold).toBeFocused()
-  await expect(words).toHaveText(label ?? '')
-  // Escape closes the hint and goes no further; with no hint up, it reaches the list, which
-  // folds the space back.
+  await page.getByRole('button', { name: 'Move Conversations', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  await expect(search).toBeFocused()
+  await expect(words).toHaveText('Find a conversation or its task')
   await page.keyboard.press('Escape')
   await expect(words).toHaveCount(0)
-  await expect(fold).toHaveAttribute('aria-expanded', 'true')
-  await page.keyboard.press('Escape')
-  await expect(fold).toHaveAttribute('aria-expanded', 'false')
-  await page.keyboard.press('Enter')
-  await expect(fold).toHaveAttribute('aria-expanded', 'true')
+  await expect(search).toBeFocused()
 
-  await fold.click()
+  const field = page.getByRole('searchbox', { name: 'Find a conversation or its task' })
+  await search.click()
+  await expect(field).toBeFocused()
   await page.mouse.move(900, 400)
   await page.clock.runFor(1000)
   await expect(words).toHaveCount(0)
