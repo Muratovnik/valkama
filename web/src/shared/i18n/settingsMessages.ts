@@ -27,7 +27,6 @@ export const settingsMessages = {
         client: 'This browser or app',
         installation: 'This Valkama installation',
       },
-      system: 'System',
       languageHint:
         'Changes the interface in this browser or app and the language of future Windows notifications for all Valkama windows.',
       agentProgress: {
@@ -57,7 +56,6 @@ export const settingsMessages = {
       prices: modelPriceMessages.en,
       scoped: scopedSettingMessages.en,
       participation: participationMessages.en,
-      searchOptions: 'Search options',
       noOptions: 'No matching options',
       diagnostics: {
         needsAttention: 'Needs attention',
@@ -87,7 +85,6 @@ export const settingsMessages = {
         client: 'Этот браузер или приложение',
         installation: 'Эта установка Valkama',
       },
-      system: 'Система',
       languageHint:
         'Меняет язык интерфейса в этом браузере или приложении. Для новых оповещений Windows язык общий у всех окон Valkama.',
       agentProgress: {
@@ -117,7 +114,6 @@ export const settingsMessages = {
       prices: modelPriceMessages.ru,
       scoped: scopedSettingMessages.ru,
       participation: participationMessages.ru,
-      searchOptions: 'Поиск по вариантам',
       noOptions: 'Подходящих вариантов нет',
       diagnostics: {
         needsAttention: 'Требует внимания',
