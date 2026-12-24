@@ -10,40 +10,51 @@ The exact shapes of every call are in
 [the connection contract](../connection-contract.md). Starting an agent
 through the local HTTP API is in [Launching agents over HTTP](launching-agents.md).
 
-Open the current view above the work to switch between **Kanban**, **List**
-and **Graph**. Use **Saved views** to save or reopen a view in this space.
-Scroll horizontally on the board to reach more columns. To change a task's
-state, drag its card into the destination column. Press **Escape** before
-releasing to cancel.
+Open the current view above the work to switch between **Kanban**, **List** and
+**Graph**. Use **Saved views** to save or reopen a view in this space. Scroll
+horizontally on the board to reach more columns. To change a task's state, drag its card
+into the destination column. Press <kbd>Escape</kbd> before releasing to cancel.
 
-On a board or list, choose **Sort**, then **Priority** and **Highest first**
-to see urgent tasks first within each group. Use **Grouping** to compare
-projects in separate groups. To see just one project, open **Filters**,
-select the project and choose **Apply**. The panel also lets you restrict
-the period by when tasks were created or closed.
+On a board or list, choose **Sort**, then **Priority** and **Highest first** to see
+urgent tasks first within each group. Use **Grouping** to compare projects in separate
+groups. To see just one project, open **Filters**, select the project and choose
+**Apply**. The panel also lets you restrict the period by when tasks were created or
+closed.
+
+To find work that has stopped moving, sort by **Time in state** with **Longest first**.
+Each card then shows how long it has stood in its state instead of the age of its last
+activity. Connecting a session, reading a card or marking it in a triage review changes
+neither. An open goal or stage takes its state from its contents and shows only its last
+activity.
+
+If you open a card from a list, the arrows at its top lead to the previous and the next
+card of that list, with the position between them. A card that stopped matching the
+filter leaves the sequence. **Back** at the top of a card returns to the card whose
+link you followed. Closing the card returns to its row in the list, or to the
+neighboring row if it is gone.
 
 Choose **New task** to create a task in the selected space. To create a
-different kind of item, change its type in the form.
+different kind of item, change its **Kind** in the form.
 
-Choose **Keyboard shortcuts** above **Settings** in navigation. On a narrow
-screen open **Sections** first. You can also focus a task and press **?**.
-In a work view, search the guide by action or key. Elsewhere it lists
-the available workspace shortcuts. On a task, arrow keys move focus
-and **Enter** opens the focused task.
-In a writable space, **N** on a task opens the create dialog. On the Russian
-keyboard layout the same physical key is **Т**. Text fields keep those keys.
+Choose **Keyboard shortcuts** beside **Settings** in navigation. On a narrow screen open
+**Sections** first. You can also focus a task and press <kbd>?</kbd>. In a work view,
+search the guide by action or key. Elsewhere it lists the available workspace shortcuts.
+On a task, arrow keys move focus and <kbd>Enter</kbd> opens the focused task. In a
+writable space, <kbd>N</kbd> on a task opens the create dialog. On the Russian keyboard
+layout the same physical key is <kbd>Т</kbd>. Text fields keep those keys.
 
 ## Columns, goals and stages
 
-One column per state of the space's workflow. A new space gets one for each of
-the eight categories: Triage, Deferred, Ready, Dev, Review, Done, Blocked and
-Cancelled. Beside them the workflow keeps a service state where an accepted open
-goal or stage stands; no listing shows it and no input names it. Done is for finished work;
-Cancelled is for work closed as not needed, duplicated or superseded, and needs
-a closing summary that says why but no ticked checklist.
+One column per state of the space's workflow. A new space gets one for each of the eight
+categories: Triage, Deferred, Ready, In progress, Review, Done, Blocked and Cancelled.
+Agents and the API call In progress `dev`. Beside them the workflow keeps a service
+state where an accepted open goal or stage stands; no listing shows it and no input
+names it. Done is for finished work; Cancelled is for work closed as not needed,
+duplicated or superseded, and needs a closing summary that says why but no ticked
+checklist.
 
 A work item is a task, a bug or an improvement, which an agent takes, holds and
-finishes, or a **goal** or a **stage**, which holds other work and is never claimed
+finishes, or a *goal* or a *stage*, which holds other work and is never claimed
 itself. A goal stands under no parent; a stage stands under a goal or another stage,
 at any depth, so which of the two it is follows from whether it has a parent: a goal
 created with a parent is a stage, and a stage created without one is refused. Only an
@@ -53,28 +64,26 @@ goal or stage stands in no state of its own: it shows what it derives from the w
 under it, Not started, In progress or Awaiting confirmation. The exact rules are in
 [the connection contract](../connection-contract.md#the-work-model).
 
-**The board reads by goal.** On the board, open **Kanban** and choose
-**By goal** under **Grouping**. Each goal is a lane
-headed by its reference, title, open and closed counts and a fold, and holds all the
-work under it, through its stages at any depth. A goal is its lane's heading, not a card
-in it. A stage heads no lane: it is work of its goal's lane, a card there while it stands
-in a column. Lanes with open work come first, and the work under no parent comes last,
-in a lane of its own.
-A lane with nothing open starts folded, and the board remembers the lanes you fold or
-unfold, per space, in the browser. A lane's Chain action narrows the board to the
-chain of the goal or stage heading it, and the chain stays when you switch to List or
-Graph. The chain chip removes that restriction in the current view.
+**The board reads by goal.** On the board, open **Grouping** and choose **By goal**.
+Each goal is a lane headed by its reference, title, open and closed counts and a fold,
+and holds all the work under it, through its stages at any depth. A goal is its lane's
+heading, not a card in it. A stage heads no lane: it is work of its goal's lane, a card
+there while it stands in a column. Lanes with open work come first, and the work under
+no parent comes last, in a lane of its own. A lane with nothing open starts folded, and
+the board remembers the lanes you fold or unfold, per space, in the browser. The chain
+button of a lane narrows the board to the chain of the goal or stage heading it, and the
+chain stays when you switch to List or Graph. The chain chip removes that restriction in
+the current view.
 
-**Returning from a chain graph.** When **Show on graph** replaces a view in
-this tab, the return button above the graph names that view. For example,
-**Restore filter · Kanban** brings back the board, its original filter and
-grouping, and the position of its columns. If you started from a list of a
-goal’s contents and opened the graph with discoveries, returning restores
-that contents list. The graph of the full space keeps its own zoom and
-position even when you visited the chain from a list or board. The return
-button remains available when the chain has no matches. Leaving the chain
-with its chip keeps the current graph and filter. A direct link or reload
-has no earlier view to return to.
+**Returning from a chain graph.** Select **Show on graph** on a card's **Relations** tab
+to see its chain. When the graph replaces a view in this tab, the return button above it
+names that view, such as **Back to Kanban**. It brings back the board with its original
+filter and grouping, and the position of its columns. If you started from a list of a
+goal's contents and opened the graph with discoveries, returning restores that contents
+list. The graph of the full space keeps its own zoom and position even when you visited
+the chain from a list or board. The return button remains available when the chain has
+no matches. Leaving the chain with its chip keeps the current graph and filter. A direct
+link or reload has no earlier view to return to.
 
 ## What keeps a card honest
 
@@ -94,8 +103,8 @@ What makes a card honest about its own progress:
 - **Commits.** Valkama attaches each commit an agent's session makes to the
   task it holds; the `commits` group of `apply_work_item_changes` attaches or
   moves one by hand, as a registered project and a hash. The card lists them
-  as its `commits`, and `GET /api/commit?repository=<id>&hash=<hash>` shows
-  one from its project's repository. A commit is not a ref: `refs` refuses
+  under **Evidence** on its **Relations** tab, and
+  `GET /api/commit?repository=<id>&hash=<hash>` shows one from its project's repository. A commit is not a ref: `refs` refuses
   the kind `commit`. Open an attached commit with a full hash to list its
   files. Select a file to see the patch against the first parent. The two
   line numbers refer to the parent and the commit. A root commit compares
@@ -154,15 +163,14 @@ waiting until you start that one too.
 
 ## Opening a turn result
 
-Open **Needs my answer** and select **New**. Select a result's
-name to read the conversation in Valkama when available. Use the separate
-client action to open it externally. Both leave the result unread.
-Select **Show older results** to continue through the list.
+Open **Needs my answer** and select **New**. Under each result's conversation
+name stands what its turn said. Select the name to read the conversation, which
+leaves the result unread. Select **Show older results** to continue through the list.
 
 Select **Mark as read** to remove that turn from the list in both the
 browser and desktop. A later turn from the same session appears again.
 Reading or marking a result leaves the question waiting until someone answers it.
-Only questions contribute to the navigation badge.
+The navigation badge counts what waits for you and leaves unopened results out.
 
 ## Coordinating edits to a file
 
@@ -188,113 +196,103 @@ claim is a lease held by the agent session that took it, so it lapses once that
 session is gone, 12 hours after an ordinary end so that a resumed session keeps
 its work.
 
-A claim also says whether anyone is still behind it. When the client proves its
-session, the claim is a lease on that session: `live` while the session is
-active and has shown a sign of life — a hook event or a Valkama write — in the
-lease term of the item's space, `lease_quiet_days` (3 days unless the owner
-changed it), `stale` once it ended or went quiet, and `unconfirmed` when no
-session was proved, which is also how every older claim and every claim made in
-the browser reads. An `unconfirmed` claim lapses after that many days without an event
-on the item, the owner's own included. An open question to the owner on the item
-stops both counts. Another session needs `force` to take a live claim, even when
-it signs with the same author. So does a subagent, to take the whole task its own
-session holds: a worker that was handed one step claims that step, and the session
-keeps the task. A stale claim is released by whoever meets it
-next, or by the
-[planning sweep](../connection-contract.md#the-planning-sweep) a running server
-repeats every ten minutes, and taking it over needs no `force`; the history
-shows the expiry as a `released` event by `valkama`, and the claimed steps of
-that session go with it. A checklist step's claim lapses with its session the
-same way. When a subagent stops, the step it held may be taken, ticked or released
-without `force`; if the agent is continued, it claims the step again. The board marks stale claims, and the inspector shows the lease
-and when it expires. The exact rules are in
+A claim also says whether anyone is still behind it. When the client proves its session,
+the claim is a lease on that session: `live` while the session is active and has shown a
+sign of life — a hook event or a Valkama write — in the lease term of the item's space,
+`lease_quiet_days` (3 days unless the owner changed it), `stale` once it ended or went
+quiet, and `unconfirmed` when no session was proved, which is also how every older claim
+and every claim made in the browser reads. An `unconfirmed` claim lapses after that many
+days without an event on the item, the owner's own included. An open question to the
+owner on the item stops both counts. Another session needs `force` to take a live claim,
+even when it signs with the same author. So does a subagent, to take the whole task its
+own session holds: a worker that was handed one step claims that step, and the session
+keeps the task. A stale claim is released by whoever meets it next, or by the
+[planning sweep](../connection-contract.md#the-planning-sweep) a running server repeats
+every ten minutes, and taking it over needs no `force`; the history shows the expiry as
+a `released` event by `valkama`, and the claimed steps of that session go with it. A
+checklist step's claim lapses with its session the same way. When a subagent stops, the
+step it held may be taken, ticked or released without `force`; if the agent is
+continued, it claims the step again. The board and the holder's row on the card mark
+stale claims. The exact rules are in
 [the connection contract](../connection-contract.md#claims-are-leases).
 
 ## Discussion and outcomes
 
-The inspector keeps editable descriptions and a shared discussion. A comment can
-target a checklist step, and a reply stands under the comment, report or question
-it answers, one level deep. The discussion shows every thread. For earlier
-decisions and changes of decision, open History on the card. Agents can read
-[threads](../connection-contract.md#threads) with `get_work_item`. Work
-reports show in the discussion with “What was done / Why / What comes next”: an
-agent's closing summary is one, and in the card any of them can be selected as
-the task outcome. Closing a task
-that has no outcome asks a person for one, in a single text. The task's
-history has filters, date groups and expandable details. Its
+A card keeps an editable description and a shared discussion. A comment can target a
+checklist step, and a reply stands under the comment, report or question it answers, one
+level deep. The discussion shows every thread. For earlier decisions and changes of
+decision, open **History** on the card. Agents can read
+[threads](../connection-contract.md#threads) with `get_work_item`. Work reports show in
+the discussion with **What was done**, **Why** and **What comes next**. An agent's
+closing summary is one. To make another report the outcome of the task, select **Make
+task outcome** on it. Closing a task that has no outcome asks a person for one, in a
+single text. The task's history has filters, date groups and expandable details. Its
 search covers the records loaded for that task.
 
 ## Reading a session
 
-Open the conversation from Work, the Agents tab of a card or a session link.
-Use the search field under Work to find a task or session even in a collapsed
-group. Escape clears the search and restores the previous groups.
-Select a holder's name or session ID to read the conversation in Valkama.
-Use the separate launch button to open the client where available. Verified
-IDs in the participants and subscribers rows also lead to their conversations.
-In a question, **Conversation actions** offers **Preview conversation** so you
-can check a message without leaving your answer. Selecting a session link again
-returns to that session. Selecting an existing tab resumes its current branch.
+To read a conversation, select its name. It stands under **Conversations** in the side
+panel, beside the holder and on the **Agents** tab of a card, and beside a comment or
+question an agent wrote. **Find a conversation or its task** looks through the whole
+list by name, task, space and folder.
 
-The activity beside a session describes its own turn. An open client or a
-claim alone gives no indication that a request is running. A request for your
-permission, your answer or for a reason the client did not name also says how
-long ago the client reported it. A child can keep
-working while its parent awaits permission. A fresh tool call in the open
-conversation can narrow the action to reading a file or running a command.
-The activity label omits arguments and stays still with reduced motion.
+Point at the name, or move the keyboard focus to it, to see what the session is doing,
+its client and its folder. From there you can copy its ID or open it in its client.
+A conversation opened from a question keeps your unsent answer. Select **Questions**
+above the messages to return to it.
+
+The activity beside a session describes its own turn. An open client or a claim alone
+gives no indication that a request is running. A request for your permission, your
+answer or for a reason the client did not name also says how long ago the client
+reported it. A child can keep working while its parent awaits permission. A fresh tool
+call in the open conversation can narrow the action to reading a file or running a
+command. The activity label omits arguments and stays still with reduced motion.
 
 In a discussion, an agent's name links to the session that wrote that comment,
 question or answer when the local store can prove the author. An answer can
 come from a different session. A person's name and an unverified name stay
 plain text. The session a question is about does not identify its author.
 
-When a session has a readable journal, the link opens the conversation
-directly. The header offers the actions available for that session. In a
-browser, **Copy the command** puts the command on the clipboard. You can
-open **Session details** from a session link to check the full identifier
-and return to the same conversation.
+**Session details** above the messages shows the full identifier and the folder, and
+can attach the session to a work item. In a browser, a session that can only be
+resumed by a command offers **Copy the command** in place of opening it.
 
 The viewer formats Markdown in messages and keeps tool output as text.
 It opens at the latest messages in a Claude Code or Codex journal. Scroll
 up to load earlier entries. An active session receives updates while you
 read. **Go to latest** returns to the end, even in a finished conversation.
-A group of calls shows the number of calls and the tool names. Expand the
-group, then an individual call to read its input or output. Errors and
-pending calls stay visible outside the group. **Copy tool input** and
-**Copy tool output** copy the corresponding text. Opening the transcript
-never resumes the client or runs the commands in it.
+Adjacent calls fold into one line that says what they were, such as three commands and
+two reads, and how many failed. Expand the line, then an individual call to read its
+input or output. **Copy tool input** and **Copy tool output** copy the corresponding
+text. Opening the transcript never resumes the client or runs the commands in it.
 
-Expand **Subagents** to see the sessions below the current one. Select a
-child to read its conversation in the same pane. Choose **Back to parent
-conversation** to return to the message you were reading, or select an
-earlier conversation in the path above the messages.
+The agents button above the messages shows how many agents the conversation launched.
+Select it to list them beside the conversation, those at work first. Select one to read
+what it did. **All agents** returns to the list. From an agent that another agent
+launched, **Back to the agent that launched it** goes one step up. **Close agents**
+returns to the message you were reading.
 
 On a goal or stage, **Agents** counts each agent once across the tree.
-Expand the group for subtasks to find additional conversations. A main
+Expand **Agents on subtasks** to find additional conversations. A main
 agent and its subagent can share a session.
 
 Open **Analytics** on the card for time, cost and new tokens. A goal's
-totals include cancelled work. The summary shows how excluding it changes
-agent time and new tokens. Expand **Usage breakdown** for individual items
+totals include cancelled work. **Excluding cancelled** shows how leaving it out
+changes agent time and new tokens. Expand **Usage breakdown** for individual items
 or **Agent shares including subtasks** for each agent's contribution.
-**Whole session** can include work outside the goal. **Open in Analytics**
-shows the goal's timeline. The separate report link says when it covers
-only the goal itself.
+**Whole session** can include work outside the goal. **Timeline** opens the goal
+on the timeline in Analytics, and **Usage** opens its report.
 
-The holder of an open item says when its session last gave a sign and with which
-tool, such as «last signal 2 min ago · Bash». The card asks again every ten seconds
-while it is on show. After fifteen minutes of silence, two hours for a subagent,
-«no activity seen» stands before the time.
+For a session at work, the details at its name also say when it last gave a sign and
+with which tool, such as "last signal 2 min ago · Bash". They ask again every ten
+seconds while on show. After fifteen minutes of silence, two hours for a subagent,
+"no activity seen" stands before the time.
 
 The **Agents** tab groups subagents by their parent session. The last signal
 shows when Valkama saw a sign of work. An agent may have stopped without
 reporting an end. For visible agents with an active session record, the tab can
-show up to three recent tool names and their descriptions. You can also
-see the latest call in an expanded **Subagents** list while both sessions
-are active. When either session ends, the last call already shown stays
-until the list closes. Opening a finished branch does not fetch another
-preview. Previews are on by
+show up to three recent tool names and their descriptions. The list of a
+conversation's agents shows the latest call of each one at work. Previews are on by
 default. Turn off **Settings → General → Subagent tool activity** in each
 browser or desktop app where you want to stop automatic tool previews.
 
@@ -306,28 +304,29 @@ See [local HTTP security](http-security.md#session-transcripts).
 
 ## Questions and decisions
 
-Questions and decisions live in the task's discussion and a shared inbox. Agents
+Questions and decisions live in the task's discussion and in **Needs my answer**. Agents
 create typed requests; the owner answers, in their own words if they prefer, or
 declines the exact request, and can change an answer while the task is open.
 Expired requests stop accepting answers, and sending an answer does not
 automatically resume an execution.
 
-Use `create_work_item_request` for a question or decision that needs an explicit
-answer. Each request has 1–12 named fields: text, one choice, multiple choices or
-a boolean. Optional execution and session bindings must belong to the task.
-`get_work_item_request` and `list_work_item_requests` expose the current status;
-`answer_work_item_request` and `expire_work_item_request` require that
-request's `expected_revision`; a person declines a request in the card. A terminal
-task, ended execution or elapsed deadline closes the pending request. An option
-can explain itself in a `description` and be `recommended`. A field with options
-is answered with an option or the person's own variant, and may carry a comment;
-a note comments on the whole question and does not answer a required field. While
-the task is open, a given answer can be changed, in the card or with
-`answer_work_item_request` and `change: true`, and the answers it replaced are
-kept ([details](../connection-contract.md#questions-and-decisions)). Answers are
-stored separately from comments and do not change the task's workflow.
+Use `create_work_item_request` for a question or decision that needs an explicit answer.
+Each request has 1–40 named fields: text, one choice, multiple choices, a boolean or a
+verdict on one point of a review. Optional execution and session bindings must belong to
+the task. `get_work_item_request` and `list_work_item_requests` expose the current
+status; `answer_work_item_request` and `expire_work_item_request` require that request's
+`expected_revision`; a person declines a request in the card. A terminal task, ended
+execution or elapsed deadline closes the pending request. An option can explain itself
+in a `description` and be `recommended`. A field with options is answered with an option
+or the person's own variant, and may carry a comment; a note comments on the whole
+question and does not answer a required field. While the task is open, a given answer
+can be changed, in the card or with `answer_work_item_request` and `change: true`, and
+the answers it replaced are kept
+([details](../connection-contract.md#questions-and-decisions)). Answers are stored
+separately from comments. An answer changes a task's state only where the question says
+so, as [a review](#guards-and-concurrent-moves) does.
 
-To find what you decided before, open «Needs my answer» and its Decided tab, and
+To find what you decided before, open **Needs my answer**, then **Decided**, and
 type a few words of the question, your answer or the task. Each decision shows
 its task and space, the answer in force with its date, and the answers it
 replaced. Agents look with `list_work_item_requests` and `decision`.
@@ -374,7 +373,7 @@ space whose project root holds the agent session's folder; `within`, `label` and
 `project` narrow that queue without reordering it. `list_work_items` lists each
 state in the same order, a row the queue would give carries its place there as
 `queue_order`, and a `rank` sent to place an item is refused. A task that nobody
-holds and that already has an outcome keeps its place and says «Has an outcome»
+holds and that already has an outcome keeps its place and says **Has an outcome**
 on its tile and list row, and the filter offers the same words; a claim of it tells
 the agent so. Read the outcome before the work is done twice. The exact rules
 are in [the connection contract](../connection-contract.md#the-order-of-work).
@@ -400,12 +399,14 @@ update. The revision on each older entry identifies the saved text only.
 
 ### Reading attached changes
 
-Open a complete text patch to mark it as reviewed. This browser saves the
+Open an attached commit under **Evidence** on the card's **Relations** tab, read a
+file's patch and select **Mark file as reviewed**. This browser saves the
 card, space and commit identities and a digest for each file. The text and
 paths stay out of that record. A new revision of a file starts unmarked.
-A different attached commit set, incomplete review or stale check can show
-a warning in the review request. The marks do not approve the work. A
-partial listing or binary patch cannot establish complete review.
+Once you have marked a file, the review request warns you if attached changes are
+still unmarked, the set of attached commits changed or a check went stale. The marks
+do not approve the work. A partial or binary patch cannot be marked, and a partial
+listing never counts as reviewed in full.
 
 ## Return to a draft in the same tab
 
@@ -422,11 +423,18 @@ clears its draft. A pending answer only reappears on its own question. No
 draft is sent when the card opens. The text stays in browser session storage,
 which can be restored along with a tab by the browser.
 
-В представлении с фильтром «Ждёт разбора» откройте карточку, затем нажмите «Оставить в Triage» (или имя состояния вашего процесса). До подтверждения сервером остаётся открытой текущая карточка. После отметки открывается следующая подходящая, после последней — само представление. Enter нажимает кнопку в фокусе. При отказе причина появится рядом с ней. Отметка общая для пространства, новый комментарий возвращает задачу в очередь разбора.
+## Reviewing triage
 
-«Вид → Сортировка → Время в состоянии» ставит в начало открытые задачи, которые дольше других находятся в одном состоянии. На плитке и в карточке этот срок указан отдельно от возраста последней записи о работе: комментария, перехода, решения или другого события истории. Подключение сессии, фоновое чтение и отметка разбора срок не меняют. У открытых целей и этапов, состояние которых рассчитывается по детям, показывается только последняя запись.
+1. Open **Filters**, select **Awaiting triage** and choose **Apply**. The board or list
+   now holds the cards no triage review has marked yet.
+2. Open a card and decide. To leave it where it is, select **Keep in Triage**, which
+   names the state as your workflow does. Moving or cancelling the card decides it too.
+3. The next card of the view opens once the server confirms the mark. After the last
+   one the view itself returns. If the mark is refused, the reason appears beside the
+   button and the card stays open.
 
-Если открыть задачу из списка, стрелки в карточке ведут по исходной выборке. Рядом указана позиция. Карточка, которая перестала подходить по фильтру, выпадает из последовательности. Кнопка «Назад» возвращает к связанной карточке, из которой вы перешли. Закрытие возвращает в список к исходной строке или к соседней, если текущая исчезла. У автора комментария, ответа и вопроса ссылка на сессию доступна, когда Valkama знает её полный идентификатор.
+The mark is shared by everybody who works in the space. A new comment puts the card
+back among those that await review.
 
 ## Review exercise
 
@@ -447,14 +455,21 @@ On a real assignment use `claim_work_item` with the task reference, then
 specific `transition.to_check` with the move to Review. The owner decides
 whether the result is ready. The sample references exist only in the exercise.
 
-«Краткое задание» в обзоре карточки собирает номер, ссылку и невыполненные условия в редактируемый текст. Следующий шаг берётся из выбранного отчёта, только если история и время обновления подтверждают его актуальность. Перед копированием можно убрать лишнее. Комментарии и ответы в задание не подставляются, получатель ничего не получает автоматически.
+## Handing a task over by hand
+
+To continue a task in a chat Valkama does not reach, open **More** on the card and
+select **Prepare handoff text**. It gathers the number, the link and the open
+conditions into a text you can edit. The next step comes from the selected report, and
+only while the card's history shows that report is still current. Comments and answers
+are left out. Remove what the reader does not need and select **Copy task brief**.
+Nothing is sent to anyone.
 
 ## Reading changes in a space
 
-Open **Needs my answer**, choose a local space in its menu and select **New**, then
-**Changes in the spaces**.
-The first visit lets you choose the starting point. The next visit shows new
-questions, decisions and attached commits. Select a reference to open its card.
+Open **Needs my answer** and select **New**, then **Changes in the spaces**. To see one
+space only, select it under **Question actions**. The list shows new questions,
+answers and attached commits since you last marked it as read, and on the first visit
+those of the last day. Select a reference to open its card.
 Only **Mark as read** advances the position. Two events in the same second
 remain distinct. Each browser profile keeps its own position per space and
 filter. Clearing browser storage clears these positions.

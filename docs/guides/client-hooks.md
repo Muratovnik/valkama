@@ -124,13 +124,15 @@ so without opening the section. So does a line below another agent's entry that 
 the session past [six wakes an hour](../hook-contract.md#when-another-sessions-news-wakes):
 it waits for that session's next action. Your own entries are never held back this way.
 
-While the work item is open, the section's title says **not confirmed** when an entry was
-meant for a session and Valkama has no record of handing it over. That covers your comment
-or a comment awaiting a reply on an item a session already held, a work item such an entry
-names and your answer to an agent's question. The agent may still
-have seen the text: the record can be missing, for example when notices are off. If that
-session replied later in the thread, the line says so separately. An entry meant for no
-session shows no section. These records cannot tell you whether the agent read the message.
+While the work item is open, the section's title changes to **Notification delivery: not
+confirmed** when an entry was meant for a session and Valkama has no record of handing
+it over, or to **Notification delivery: not confirmed for everyone** when it has one for
+some of the sessions only. That covers your comment or a comment awaiting a reply on an
+item a session already held, a work item such an entry names and your answer to an
+agent's question. The agent may still have seen the text: the record can be missing, for
+example when notices are off. If that session replied later in the thread, the line says
+so separately. An entry meant for no session shows no section. These records cannot tell
+you whether the agent read the message.
 
 ### Idle Codex notifications
 
@@ -177,8 +179,8 @@ content, so anything that reads it, an older Valkama included, needs no change;
 only the room it takes on the disk shrinks. Copies already in the archive are
 compressed too, a little at a time. A copy stays uncompressed where the drive's
 file system does not support this (it needs NTFS), on another system, and until
-the listener has run. To see the difference, compare **Size** with **Size on
-disk** in a file's properties, or read the transcript archive line of `doctor`.
+the listener has run. To see the difference, compare *Size* with *Size on
+disk* in a file's properties in Windows, or read the transcript archive line of `doctor`.
 `compact /U /EXE <file>` expands a copy; the running listener compresses it again
 later.
 

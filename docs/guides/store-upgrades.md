@@ -19,7 +19,7 @@ write. Open it with Valkama 2.9 once, which carries a store of any earlier schem
 forward under its own snapshots as that release describes, and then come back.
 
 Development schemas 19–24, 26–29, 31 and 32 have no migration in this build.
-Keep the original store and its images together. Open a **separate copy** with
+Keep the original store and its images together. Open a *separate copy* with
 the build that created it, or restore a snapshot from a supported release.
 Valkama 2.9 cannot downgrade these stores. Changing SQLite's `user_version` by
 hand leaves the tables and their contents unchanged and risks data loss.
@@ -304,7 +304,7 @@ that there were no images.
 
 1. Choose the snapshot and the build that can open its schema. Keep the
    original files unchanged. The snapshot excludes every later change.
-2. Copy the `.sqlite3` file into a **new, empty directory** as `valkama.sqlite3`.
+2. Copy the `.sqlite3` file into a *new, empty directory* as `valkama.sqlite3`.
    If the snapshot has a matching `.images` folder, copy it alongside as
    `images`, including `.store`. Never merge pictures from two snapshots.
 3. Set `VALKAMA_DB` to this copy in a separate shell. Use the matching build to

@@ -64,7 +64,7 @@ A launch records a delivery contract, not just a command: an
 
 Both clients get an enforced JSON result schema. The persisted outcome is one of
 `launch_failed`, `refused`, `expected_no_change`, `unexpected_no_change`,
-`partial` or `complete` — **exit code zero is not delivery.** A launch moves
+`partial` or `complete`: exit code zero is not delivery. A launch moves
 nothing: the launched agent moves the item to Review with what the owner is to
 check when its work is done. A spawn failure
 restores the pre-launch lane and claim while they still belong to that launch.
