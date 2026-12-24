@@ -132,5 +132,5 @@ export async function fetchContextUsage(
   const parameters = usageParameters({ ...query, compare: false, groupBy: [] })
   parameters.set('group_by', 'context_source')
   parameters.set('listing', 'true')
-  return validateContextAnswer(await readUsagePayload(parameters, signal))
+  return validateContextAnswer(await readUsagePayload(parameters, { signal }))
 }

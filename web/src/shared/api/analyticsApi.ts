@@ -286,21 +286,24 @@ async function readAnalytics(
 // history, and its last tile waits for the selected report and the other tiles.
 const DAILY_USAGE_TIMEOUT_MS = 60_000
 
-/** Both usage views abandon the answer when navigation or the read deadline closes the fetch. */
-export function readUsagePayload(
-  parameters: URLSearchParams,
-  signal?: AbortSignal,
-): Promise<unknown> {
+type ReadInit = Pick<RequestInit, 'priority' | 'signal'>
+
+/**
+ * Both usage views abandon the answer when navigation or the read deadline closes the fetch. A
+ * browser holds six connections to the service: a read of low priority waits for one behind
+ * every other read of the page.
+ */
+export function readUsagePayload(parameters: URLSearchParams, init?: ReadInit): Promise<unknown> {
   return readAnalytics(
     '/api/analytics/usage',
     parameters,
-    { signal, headers: { 'X-Valkama-Cancel-On-Close': '1' } },
+    { ...init, headers: { 'X-Valkama-Cancel-On-Close': '1' } },
     parameters.get('step') === 'day' ? DAILY_USAGE_TIMEOUT_MS : undefined,
   )
 }
 
-export async function fetchUsage(query: UsageQuery, signal?: AbortSignal): Promise<Usage> {
-  return validateUsageAnswer(await readUsagePayload(usageParameters(query), signal))
+export async function fetchUsage(query: UsageQuery, init?: ReadInit): Promise<Usage> {
+  return validateUsageAnswer(await readUsagePayload(usageParameters(query), init))
 }
 
 /** Who read a quota window: the status line, the mod, the poll of the usage endpoint, an import. */

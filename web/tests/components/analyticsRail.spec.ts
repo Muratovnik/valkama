@@ -215,6 +215,8 @@ describe('the reads', () => {
     expect(lead(page, 'model')).toBe('Loading')
     expect(said).toEqual(['', 'Loading'])
 
+    // The tiles are read a few at a time: those not asked yet are answered as they are asked.
+    holding = false
     for (const held of reads.held) held.release(serveUsage(WORLD, held.query))
     await flushPromises()
     // The figures wait for the minimum the wait was shown for, then take its place.
@@ -234,7 +236,6 @@ describe('the reads', () => {
     // The figures on show stay while they are read again, said busy.
     expect(lead(page, 'model')).toBe('model-a')
     expect(tile(page, 'model').get('.rail-tile').attributes('aria-busy')).toBe('true')
-    holding = false
   })
 
   it('show and say nothing for a read that answers inside the delay', async () => {
@@ -339,11 +340,13 @@ describe('the reads', () => {
       vi.advanceTimersByTime(ms)
       await flushPromises()
     }
+    /** Answers the reads held, and those asked once these made room for them. */
     const release = async (which: (query: URLSearchParams) => boolean) => {
-      for (const held of reads.held.filter(({ query }) => which(query)))
-        held.release(serveUsage(WORLD, held.query))
-      reads.held.splice(0, reads.held.length, ...reads.held.filter(({ query }) => !which(query)))
-      await flushPromises()
+      const next = () => reads.held.findIndex(({ query }) => which(query))
+      for (let at = next(); at !== -1; at = next()) {
+        for (const held of reads.held.splice(at, 1)) held.release(serveUsage(WORLD, held.query))
+        await flushPromises()
+      }
     }
 
     // The same period read again, for longer than a wait takes to be shown: nothing dims.
@@ -362,16 +365,15 @@ describe('the reads', () => {
       expect(dimmed(section), section).toBe(true)
     // The page's own answer lands first, the overview's tile with it; a dimension's tile still
     // shows the last period's figures and stays dimmed until its own answer lands.
-    const pageOwn = new Set(['work_item', 'account'])
-    await release((query) => pageOwn.has(query.get('group_by') ?? ''))
+    await release((query) => ['account', 'work_item'].includes(query.get('group_by') ?? ''))
     await wait(400)
     expect(page.get('.overview-panel').classes('read-pending')).toBe(false)
     expect(dimmed('overview')).toBe(false)
     expect(dimmed('model')).toBe(true)
     expect(dimmed('role')).toBe(true)
-    await release((query) => query.get('group_by') === 'model')
+    await release((query) => query.get('group_by') === 'project')
     await wait(400)
-    expect(dimmed('model')).toBe(false)
+    expect(dimmed('project')).toBe(false)
     expect(dimmed('role')).toBe(true)
     holding = false
     await release(() => true)
