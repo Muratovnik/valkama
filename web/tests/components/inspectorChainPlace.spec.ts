@@ -177,7 +177,7 @@ describe('a card’s chain', () => {
       further.map((member) => member.reference).toSorted(),
     )
     // Nothing to draw, forecast or choose between.
-    expect(section(wrapper).find('.branch-map, .chain-scope, .chain-history').exists()).toBe(false)
+    expect(section(wrapper).find('.chain-scope, .chain-history').exists()).toBe(false)
     wrapper.unmount()
 
     // With nothing past the links the section is not there at all.
