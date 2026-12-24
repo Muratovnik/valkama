@@ -68,6 +68,18 @@ export const composedTextMessages = {
       },
       group_asked: 'Group of {n} item | Group of {n} items',
       watch_fired: 'A watch on this fired: {condition}. What should happen next?',
+      script_asked: {
+        ask: 'An agent asks to run a script for a watch on this: with your rights, every {every} min, for up to {timeout} s, until it exits 0 or until {until}. Approve this exact text?',
+        refused: 'You refused this same text before.',
+        revoked: 'You took back your approval of this same text before.',
+        fixed:
+          'The approval fixes the arguments, the folder and the {n} file named. | The approval fixes the arguments, the folder and the {n} files named.',
+        noFiles:
+          'The approval fixes the arguments and the folder; the arguments name no file of the project.',
+        rest: 'Whatever else the program loads or runs is not fixed. Any watch with this same text may run it; any other text is a new question.',
+        contents: 'The files as they are now:',
+        tooLong: 'The files are too long to show here: read them before you approve.',
+      },
       start_on_word: 'Accepted, to start on your word.',
     },
     decision: {
@@ -107,6 +119,7 @@ export const composedTextMessages = {
       moment: 'at {at}',
       quota: 'at {at} (the quota window’s reset)',
       signal: 'on the signal {signal}',
+      script: 'when `{command}` exits 0, run every {every} min',
       outcome: {
         came: '{reference} came to {state}',
         answered: 'the question was answered',
@@ -118,6 +131,16 @@ export const composedTextMessages = {
         moment: 'the moment came: {at}',
         quota: 'the quota window reset: {at}',
         signal: 'the signal {signal} came',
+        script: 'the script exited 0',
+        script_broken: {
+          exit: 'the script broke: it exited {code} | the script broke {n} times in a row: it exited {code}',
+          timeout:
+            'the script broke: it ran past its time | the script broke {n} times in a row: it ran past its time',
+          start:
+            'the script broke: it could not start | the script broke {n} times in a row: it could not start',
+        },
+        script_refused: 'the owner refused the script',
+        script_revoked: 'the owner took back the approval of the script',
         ran_out: 'the time ran out; the condition did not come',
         deleted: 'the card it waited on was deleted',
         closed: '{reference} closed as {closed}; {state} will not come',
@@ -207,6 +230,17 @@ export const composedTextMessages = {
       },
       group_asked: 'Группа находок ({n})',
       watch_fired: 'Сработал наблюдатель на этой карточке: {condition}. Что делать дальше?',
+      script_asked: {
+        ask: 'Агент просит запускать скрипт для наблюдателя на этой карточке: с вашими правами, раз в {every} мин, каждый раз не дольше {timeout} с, пока скрипт не завершится с кодом 0 или до {until}. Одобрить именно этот текст?',
+        refused: 'Этот же текст вы уже отклоняли.',
+        revoked: 'Одобрение этого же текста вы уже отзывали.',
+        fixed:
+          'Одобрение закрепляет аргументы, папку и {n} названный файл. | Одобрение закрепляет аргументы, папку и {n} названных файла. | Одобрение закрепляет аргументы, папку и {n} названных файлов.',
+        noFiles: 'Одобрение закрепляет аргументы и папку; файлов проекта аргументы не называют.',
+        rest: 'Всё остальное, что программа загрузит или запустит, не закреплено. Запускать этот же текст сможет любой наблюдатель, а о любом другом тексте вас спросят снова.',
+        contents: 'Содержимое файлов сейчас:',
+        tooLong: 'Файлы слишком длинные, здесь они не показаны: прочтите их до одобрения.',
+      },
       start_on_word: 'Работа принята, начать её нужно по вашему слову.',
     },
     decision: {
@@ -246,6 +280,7 @@ export const composedTextMessages = {
       moment: 'когда наступит {at}',
       quota: 'при сбросе окна квоты, {at}',
       signal: 'по сигналу {signal}',
+      script: 'когда `{command}` завершится с кодом 0, запуск раз в {every} мин',
       outcome: {
         came: '{reference} перешла в «{state}»',
         answered: 'на вопрос ответили',
@@ -257,6 +292,16 @@ export const composedTextMessages = {
         moment: 'наступил момент: {at}',
         quota: 'окно квоты сбросилось: {at}',
         signal: 'пришёл сигнал {signal}',
+        script: 'скрипт завершился с кодом 0',
+        script_broken: {
+          exit: 'скрипт сломан: код выхода {code} | скрипт сломан: {n} ошибки подряд, последняя — код выхода {code} | скрипт сломан: {n} ошибок подряд, последняя — код выхода {code}',
+          timeout:
+            'скрипт сломан: не уложился в своё время | скрипт сломан: {n} ошибки подряд, последняя — не уложился в своё время | скрипт сломан: {n} ошибок подряд, последняя — не уложился в своё время',
+          start:
+            'скрипт сломан: не удалось запустить | скрипт сломан: {n} ошибки подряд, последняя — не удалось запустить | скрипт сломан: {n} ошибок подряд, последняя — не удалось запустить',
+        },
+        script_refused: 'владелец отклонил скрипт',
+        script_revoked: 'владелец отозвал одобрение скрипта',
         ran_out: 'срок вышел, а условие не наступило',
         deleted: 'карточку, которую он ждал, удалили',
         closed: '{reference} закрыта в состоянии «{closed}»; «{state}» уже не наступит',

@@ -78,7 +78,6 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
       'steps',
       'summary',
       'unanswered',
-      'until',
     ],
     promptMessageSchema: ['*'],
     whatMessageSchema: ['*'],
@@ -273,8 +272,5 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
     goalRowShape: ['*'],
     projectGroupSchema: ['*'],
     scopeSchema: ['*'],
-  },
-  'watchModel.ts': {
-    watchSchema: ['ended_at', 'note', 'outcome', 'outcome_message'],
   },
 }

@@ -1,0 +1,385 @@
+{
+  "interface_version": "valkama-planning-work-item",
+  "scope": {
+    "kind": "space",
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    }
+  },
+  "work_item_ref": {
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    },
+    "reference": "MAIN-45"
+  },
+  "state": {
+    "interface_version": "valkama-ui-state",
+    "status": "ready",
+    "payload": {
+      "work_item": {
+        "work_item_id": "00000000-0000-4000-8000-000000000095",
+        "planning_space_id": "00000000-0000-4000-8000-000000000002",
+        "reference": "MAIN-45",
+        "number": 45,
+        "title": "Scripted card",
+        "kind": "task",
+        "priority": "medium",
+        "state": {
+          "state_id": "00000000-0000-4000-8000-000000000003",
+          "key": "triage",
+          "name": "Triage",
+          "category": "triage",
+          "is_terminal": false
+        },
+        "open": true,
+        "container_state": null,
+        "acceptance": null,
+        "started_at": null,
+        "waits_for": [],
+        "claim_ref": "",
+        "claim_state": null,
+        "parent_id": null,
+        "labels": [],
+        "projects": [],
+        "source": "",
+        "checklist": [],
+        "revision": 0,
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-01-02T03:04:05Z",
+        "closed_at": null,
+        "last_claim_ref": null,
+        "withheld": [
+          "not_ready",
+          "question"
+        ],
+        "workable": false,
+        "lapsed_claim": null,
+        "claim": null,
+        "description": "",
+        "summary": null,
+        "summary_comment_id": null,
+        "links": [],
+        "refs": [],
+        "commits": [],
+        "comments": [],
+        "events": [
+          {
+            "action": "created",
+            "detail": "triage",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": "mcp",
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000096 when `one.exe --check` exits 0, run every 10 min: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000097",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "script",
+                "values": {
+                  "command": "one.exe --check",
+                  "every": 10
+                }
+              },
+              "action": "wake",
+              "outcome": null,
+              "note": null
+            }
+          },
+          {
+            "action": "request_created",
+            "detail": "00000000-0000-4000-8000-000000000098",
+            "author": "valkama",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "valkama",
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000099 when `two.exe --check` exits 0, run every 10 min: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000097",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "script",
+                "values": {
+                  "command": "two.exe --check",
+                  "every": 10
+                }
+              },
+              "action": "wake",
+              "outcome": null,
+              "note": null
+            }
+          },
+          {
+            "action": "request_created",
+            "detail": "00000000-0000-4000-8000-000000000100",
+            "author": "valkama",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "valkama",
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000101 when `three.exe --check` exits 0, run every 10 min: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000097",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "script",
+                "values": {
+                  "command": "three.exe --check",
+                  "every": 10
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "script_broken",
+                "values": {
+                  "code": 3,
+                  "errors": 3,
+                  "failure": "exit"
+                }
+              },
+              "note": "no host"
+            }
+          },
+          {
+            "action": "request_created",
+            "detail": "00000000-0000-4000-8000-000000000102",
+            "author": "valkama",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "valkama",
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "request_answered",
+            "detail": "00000000-0000-4000-8000-000000000098",
+            "author": "user",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "browser",
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "request_expired",
+            "detail": "00000000-0000-4000-8000-000000000102",
+            "author": "valkama",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "valkama",
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "watch_expired",
+            "detail": "00000000-0000-4000-8000-000000000101 the script broke 3 times in a row: it exited 3; note (untrusted text): no host",
+            "author": "valkama",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "valkama",
+              "session_id": null,
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "script",
+                "values": {
+                  "command": "three.exe --check",
+                  "every": 10
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "script_broken",
+                "values": {
+                  "code": 3,
+                  "errors": 3,
+                  "failure": "exit"
+                }
+              },
+              "note": "no host"
+            }
+          }
+        ],
+        "mentions": [],
+        "mentions_total": 0,
+        "subscribers": [],
+        "watches": [
+          {
+            "watch_id": "00000000-0000-4000-8000-000000000096",
+            "on": "script",
+            "condition": "when `one.exe --check` exits 0, run every 10 min",
+            "condition_message": {
+              "key": "script",
+              "values": {
+                "command": "one.exe --check",
+                "every": 10
+              }
+            },
+            "action": "wake",
+            "wakes": "all",
+            "by": {
+              "session_id": "00000000-0000-4000-8000-000000000097",
+              "agent_id": null
+            },
+            "since": "2026-01-02T03:04:05Z",
+            "expires_at": "2026-01-02T03:04:05Z",
+            "state": "waiting",
+            "run": {
+              "hash": "4e56a794127b4c23782889ba2d047352e7cba5c4d9def45cd163927ff9beaae9",
+              "state": "approved",
+              "request_id": "00000000-0000-4000-8000-000000000098",
+              "every_minutes": 10,
+              "ran_at": "2026-01-02T03:04:05Z",
+              "result": {
+                "code": 1,
+                "failure": null
+              },
+              "untrusted_output": "not yet",
+              "errors": 0,
+              "runner_passed_at": null,
+              "runner_stopped": false
+            }
+          },
+          {
+            "watch_id": "00000000-0000-4000-8000-000000000099",
+            "on": "script",
+            "condition": "when `two.exe --check` exits 0, run every 10 min",
+            "condition_message": {
+              "key": "script",
+              "values": {
+                "command": "two.exe --check",
+                "every": 10
+              }
+            },
+            "action": "wake",
+            "wakes": "all",
+            "by": {
+              "session_id": "00000000-0000-4000-8000-000000000097",
+              "agent_id": null
+            },
+            "since": "2026-01-02T03:04:05Z",
+            "expires_at": "2026-01-02T03:04:05Z",
+            "state": "waiting",
+            "run": {
+              "hash": "24f8132c3b84eddb319e513ebaebda696033fa18a0511663250b2be9db767002",
+              "state": "asked",
+              "request_id": "00000000-0000-4000-8000-000000000100",
+              "every_minutes": 10,
+              "ran_at": null,
+              "result": null,
+              "untrusted_output": null,
+              "errors": 0,
+              "runner_passed_at": null,
+              "runner_stopped": false
+            }
+          },
+          {
+            "watch_id": "00000000-0000-4000-8000-000000000101",
+            "on": "script",
+            "condition": "when `three.exe --check` exits 0, run every 10 min",
+            "condition_message": {
+              "key": "script",
+              "values": {
+                "command": "three.exe --check",
+                "every": 10
+              }
+            },
+            "action": "wake",
+            "wakes": "all",
+            "by": {
+              "session_id": "00000000-0000-4000-8000-000000000097",
+              "agent_id": null
+            },
+            "since": "2026-01-02T03:04:05Z",
+            "expires_at": "2026-01-02T03:04:05Z",
+            "state": "expired",
+            "run": {
+              "hash": "0cb45fcbbe7b5c5b19362b4574ba9cf2af3c1711ad469d06b82a95dcdfa973bb",
+              "state": "asked",
+              "request_id": "00000000-0000-4000-8000-000000000102",
+              "every_minutes": 10,
+              "ran_at": "2026-01-02T03:04:05Z",
+              "result": {
+                "code": 3,
+                "failure": null
+              },
+              "untrusted_output": "no host",
+              "errors": 3,
+              "runner_passed_at": null,
+              "runner_stopped": false
+            },
+            "ended_at": "2026-01-02T03:04:05Z",
+            "outcome": "the script broke 3 times in a row: it exited 3",
+            "outcome_message": {
+              "key": "script_broken",
+              "values": {
+                "code": 3,
+                "errors": 3,
+                "failure": "exit"
+              }
+            },
+            "note": "no host"
+          }
+        ],
+        "agents": [],
+        "last_claim_executor": {
+          "session": null,
+          "agent": null,
+          "opened_in": "",
+          "opened_host": "",
+          "family": "",
+          "state": "none"
+        },
+        "parent": null
+      }
+    }
+  }
+}

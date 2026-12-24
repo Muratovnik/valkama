@@ -8,6 +8,11 @@
 
 import { write } from '@/shared/api/planningApi.ts'
 
+/** The owner takes back the approval of the script a watch waits on: every watch of it ends. */
+export async function revokeWatchScript(input: { id: string; watch_id: string }): Promise<void> {
+  await write('/api/planning/work-item/watch/revoke-script', { ...input })
+}
+
 export async function cancelWatch(input: { id: string; watch_id: string }): Promise<void> {
   await write('/api/planning/work-item/watch/cancel', { ...input })
 }

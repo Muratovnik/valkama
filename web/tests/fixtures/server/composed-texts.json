@@ -93,6 +93,16 @@
     "watch_fired": [
       "reference",
       "condition"
+    ],
+    "script_asked": [
+      "reference",
+      "every",
+      "timeout",
+      "until",
+      "shown",
+      "files",
+      "contents",
+      "before"
     ]
   },
   "decisions": {
@@ -150,6 +160,10 @@
     ],
     "signal": [
       "signal"
+    ],
+    "script": [
+      "command",
+      "every"
     ]
   },
   "outcomes": {
@@ -175,6 +189,9 @@
       "signal",
       "did"
     ],
+    "script": [
+      "did"
+    ],
     "ran_out": [],
     "deleted": [],
     "closed": [
@@ -186,6 +203,13 @@
       "status"
     ],
     "not_waiting": [],
+    "script_broken": [
+      "failure",
+      "code",
+      "errors"
+    ],
+    "script_refused": [],
+    "script_revoked": [],
     "cancelled": [
       "by"
     ]

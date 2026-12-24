@@ -1,0 +1,70 @@
+{
+  "interface_version": "valkama-planning-requests",
+  "target": {
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    },
+    "reference": "MAIN-45",
+    "writable": true
+  },
+  "request": {
+    "request_id": "00000000-0000-4000-8000-000000000100",
+    "work_item_id": "00000000-0000-4000-8000-000000000095",
+    "reference": "MAIN-45",
+    "title": "Scripted card",
+    "kind": "question",
+    "prompt": "An agent asks to run a script for a watch on MAIN-45: with your rights, every 10 min, for up to 60 s, until it exits 0 or until 2026-01-02T03:04:05Z. Approve this exact text?\n\n```text\nargv[0]  C:\\tools\\two.exe\nargv[1]  --check\ncwd      C:\\fixture\n```\n\nThe approval fixes the arguments and the folder; the arguments name no file of the project. Whatever else the program loads or runs is not fixed. Any watch with this same text may run it; any other text is a new question.",
+    "prompt_message": {
+      "key": "script_asked",
+      "values": {
+        "before": null,
+        "contents": null,
+        "every": 10,
+        "files": 0,
+        "reference": "MAIN-45",
+        "shown": "```text\nargv[0]  C:\\tools\\two.exe\nargv[1]  --check\ncwd      C:\\fixture\n```",
+        "timeout": 60,
+        "until": "2026-01-02T03:04:05Z"
+      }
+    },
+    "fields": [
+      {
+        "id": "answer",
+        "label": "Answer",
+        "options": [
+          {
+            "id": "approve",
+            "label": "Approve / Одобрить"
+          },
+          {
+            "id": "refuse",
+            "label": "Refuse / Отказать"
+          }
+        ],
+        "required": true,
+        "type": "choice"
+      }
+    ],
+    "answers": null,
+    "own": null,
+    "field_notes": null,
+    "note": null,
+    "answer_version": 0,
+    "status": "pending",
+    "author": "valkama",
+    "answered_by": "",
+    "execution_id": null,
+    "session_id": null,
+    "addressee": null,
+    "expires_at": null,
+    "created_at": "2026-01-02T03:04:05.000000Z",
+    "resolved_at": null,
+    "revision": 0,
+    "expired_reason": null,
+    "comment_id": null,
+    "purpose": null,
+    "by_person": null,
+    "history": []
+  }
+}

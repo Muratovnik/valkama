@@ -19,6 +19,7 @@ export const RAW_TEXTS = new Map([
   ],
   ['widgets/work-item-inspector/components/CommitChanges.vue', 'the lines of a patch'],
   ['widgets/work-item-inspector/components/CommitVersions.vue', "Git's own record of a commit"],
+  ['widgets/work-item-inspector/components/InspectorWatches.vue', "a watch's script's output"],
 ])
 
 const KEPT = /white-space(?:-collapse)?\s*:\s*(?:pre-wrap|break-spaces)\b/u

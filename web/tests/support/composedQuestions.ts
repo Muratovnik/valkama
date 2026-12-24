@@ -242,4 +242,21 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
     'A watch on this fired: on the signal built. What should happen next?',
     'Сработал наблюдатель на этой карточке: по сигналу built. Что делать дальше?',
   ],
+  [
+    {
+      key: 'script_asked',
+      values: {
+        reference: 'MAIN-12',
+        every: 10,
+        timeout: 60,
+        until: '2026-12-01T09:00:00Z',
+        shown: '```text\nargv[0]  git\n```',
+        files: 1,
+        contents: '`check.py`\n\n```text\nprint(1)\n```',
+        before: 'refused',
+      },
+    },
+    'An agent asks to run a script for a watch on this: with your rights, every 10 min, for up to 60 s, until it exits 0 or until 2026-12-01T09:00:00Z. Approve this exact text? You refused this same text before.\n\n```text\nargv[0]  git\n```\n\nThe approval fixes the arguments, the folder and the 1 file named. Whatever else the program loads or runs is not fixed. Any watch with this same text may run it; any other text is a new question.\n\nThe files as they are now:\n\n`check.py`\n\n```text\nprint(1)\n```',
+    'Агент просит запускать скрипт для наблюдателя на этой карточке: с вашими правами, раз в 10 мин, каждый раз не дольше 60 с, пока скрипт не завершится с кодом 0 или до 2026-12-01T09:00:00Z. Одобрить именно этот текст? Этот же текст вы уже отклоняли.\n\n```text\nargv[0]  git\n```\n\nОдобрение закрепляет аргументы, папку и 1 названный файл. Всё остальное, что программа загрузит или запустит, не закреплено. Запускать этот же текст сможет любой наблюдатель, а о любом другом тексте вас спросят снова.\n\nСодержимое файлов сейчас:\n\n`check.py`\n\n```text\nprint(1)\n```',
+  ],
 ]
