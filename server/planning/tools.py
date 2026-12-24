@@ -1065,6 +1065,8 @@ TOOLS = [
         "Claim a work item",
         "Take ownership before working it. Refuses if somebody else holds it;"
         " force takes it over and records the takeover, release hands it back."
+        " previous_claim in the answer names the session that held it before and the commits"
+        " it left off the main branch: look at its branches before doing the work again."
         " A subagent is refused what its own session, or another running agent of it, holds:"
         " handed one step, take that step; handed the whole task, send force."
         " Only a task is held: a goal or stage is refused, a task in review too (the"

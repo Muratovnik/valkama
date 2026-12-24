@@ -3943,6 +3943,7 @@ def claim_work_item(
     identity = str(row["work_item_id"])
     carried: list[str] = []
     start: _Start | None = None
+    inherited = _Inherited()
     if release:
         if expired:
             # The lease this release named is already gone, released above.
@@ -3961,8 +3962,15 @@ def claim_work_item(
         taking_over = lease is not None and not holder
         if taking_over and not force:
             raise _already_held(conn, row, held, kept)
+        inherited = _inherited(conn, row, lease if taking_over else None, settings)
         try:
-            _hold(conn, row, label, start.updates, start.parameters)
+            _hold(
+                conn,
+                row,
+                label,
+                [*start.updates, *inherited.updates],
+                [*start.parameters, *inherited.parameters],
+            )
         except model.RevisionConflictError:
             if taking_over:
                 raise
@@ -3983,9 +3991,86 @@ def claim_work_item(
         answer["requeued"] = requeued
     if start is not None:
         _say_started(conn, answer, start, settings)
+    if inherited.claim:
+        answer["previous_claim"] = inherited.claim
     if overridden:
         answer["overridden"] = overridden
     return answer
+
+
+@dataclasses.dataclass(frozen=True)
+class _Inherited:
+    """What an agent's claim takes over from the session that held the task before it."""
+
+    #: Whose claim that was, how it ended, whether that session is live, and the commits of
+    #: the task the main branch lacks; None when there is nothing to tell.
+    claim: dict | None = None
+    updates: tuple[str, ...] = ()
+    parameters: tuple[object, ...] = ()
+    #: The steps it marks `by_previous_holder`, for a caller that writes the checklist itself.
+    marked: frozenset[str] = frozenset()
+
+
+def _inherited(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    taken_from: leases.Lease | None,
+    settings: participation.Settings,
+) -> _Inherited:
+    """What this claim says and marks of the session that held the task before.
+
+    Work done on a branch stays there when a claim ends, and whoever takes the task next
+    would do it again, so the answer names the commits, their branches and who made them its
+    own (`task_work.unmerged`). A live session whose task went back to the queue is named
+    with none too: it may have work it never committed. Its ticks were its own to stand
+    behind until now, so the claim of another session marks them in its own write. The same
+    session taking its task back finds it as it left it. `taken_from` is the lease `force`
+    takes over.
+    """
+
+    session = calls.confirmed_session()
+    if session is None or not calls.from_agent():
+        return _Inherited()
+    identity = str(row["work_item_id"])
+    before = (
+        task_work.last_holder(conn, identity)
+        if taken_from is None
+        else task_work.Left(taken_from.holder, "taken_over", None)
+    )
+    ids = calls.holder_ids(before.holder) if before is not None else None
+    if ids is not None and ids[0] == calls.label_id(session):
+        return _Inherited()
+    commits, total = task_work.unmerged(conn, identity)
+    idle = before is not None and before.reason == leases.CLAIM_IDLE
+    if not commits and not idle:
+        return _Inherited()
+    held_by = (
+        conn.execute(
+            "SELECT * FROM sessions WHERE id = ?", (calls.labelled_session(conn, ids[0]),)
+        ).fetchone()
+        if ids is not None
+        else None
+    )
+    claim = {
+        "holder": None if before is None else before.holder,
+        "reason": None if before is None else before.reason,
+        "at": None if before is None else before.at,
+        "live": leases.session_live(held_by, settings=settings),
+        "commits": commits,
+        "commits_total": total,
+    }
+    steps = model.checklist(row["checklist"])
+    marked = frozenset(
+        str(step["id"])
+        for step in steps
+        if idle and ids is not None and step["done"]
+        if (calls.holder_ids(str(step["done_by"] or "")) or ("",))[0] == ids[0]
+    )
+    if not marked:
+        return _Inherited(claim)
+    for step in steps:
+        step[model.PREVIOUS_HOLDER] = step[model.PREVIOUS_HOLDER] or step["id"] in marked
+    return _Inherited(claim, ("checklist = ?",), (model.dumps(steps),), marked)
 
 
 def _kept_from_agent(
@@ -4733,8 +4818,15 @@ def claim_ready_work_item(
             return None
         row = read_model.item_by_id(conn, chosen)
         start = _starting(conn, row, settings=settings)
+        inherited = _inherited(conn, row, None, settings)
         try:
-            _hold(conn, row, holder, start.updates, start.parameters)
+            _hold(
+                conn,
+                row,
+                holder,
+                [*start.updates, *inherited.updates],
+                [*start.parameters, *inherited.parameters],
+            )
         except model.RevisionConflictError as conflict:
             lost = conflict
             continue
@@ -4745,6 +4837,8 @@ def claim_ready_work_item(
             conn, read_model.item_by_id(conn, chosen), full=True, settings=settings
         )
         _say_started(conn, answer, start, settings)
+        if inherited.claim:
+            answer["previous_claim"] = inherited.claim
         return answer
     if lost is not None:
         raise lost
@@ -5414,6 +5508,7 @@ def claim_checklist_item(
             step = _step(steps, step["id"], conn, row)
             held, others = "", False
     theirs = _step_of_another(conn, held, author)
+    inherited = _Inherited()
     if release:
         if theirs:
             if not force:
@@ -5434,6 +5529,12 @@ def claim_checklist_item(
         step["claimed_by"] = label
         action = "checklist_claimed"
     if not release:
+        # A step of a task somebody holds is a part handed out, and takes nothing over.
+        if not row["claim_ref"]:
+            inherited = _inherited(conn, row, None, settings)
+        for each in steps:
+            if each["id"] in inherited.marked:
+                each[model.PREVIOUS_HOLDER] = True
         current = read_model.state_by_id(conn, str(row["state_id"]))
         if current["category"] in states.STARTABLE:
             start = _starting(conn, row, settings=settings)
@@ -5453,6 +5554,8 @@ def claim_checklist_item(
     _say_started(conn, answer, start, settings)
     if requeued is not None:
         answer["requeued"] = requeued
+    if inherited.claim:
+        answer["previous_claim"] = inherited.claim
     if overridden:
         answer["overridden"] = overridden
     return answer

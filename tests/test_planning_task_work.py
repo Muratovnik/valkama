@@ -28,7 +28,7 @@ from server.projects import project_registry
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
 from tests.registry_fixtures import project_entry
-from tests.test_planning_live_work import NOW, SPACE, LiveWorkCase
+from tests.test_planning_live_work import NOW, SPACE, LiveWorkCase, confirmed
 
 FIELD = {"id": "answer", "label": "Answer", "type": "text", "required": True, "options": []}
 MINUTE = 1 / 60
@@ -539,6 +539,99 @@ class RequeueTests(TaskWorkCase):
         self.assertEqual(
             (before["revision"], before["events"]), (after["revision"], after["events"])
         )
+
+
+class NextHolderTests(TaskWorkCase):
+    """What the next holder is told, and whose the ticks are."""
+
+    def given_back(self, landing: dict | None = None) -> str:
+        task = self.item(["one", "two"])
+        self.take(0, task)
+        with self.at(0), calls.bind(confirmed(self.session), "tick"):
+            step = service.get_work_item(self.conn, task)["checklist"][0]["id"]
+            service.tick_checklist_item(self.conn, task, step)
+        self.ends(0)
+        self.sweep(25)
+        self.assertEqual("", self.claim_of(task))
+        self.assertEqual([False, False], self.marks(task), "its session answers for the tick")
+        if landing is not None:
+            self.committed(25, task, landing)
+        return task
+
+    def marks(self, reference: str) -> list[bool]:
+        item = service.get_work_item(self.conn, reference)
+        return [step["by_previous_holder"] for step in item["checklist"]]
+
+    def test_the_same_session_takes_it_back_as_it_left_it(self) -> None:
+        task = self.given_back(MISSING)
+        with self.at(26), calls.bind(confirmed(self.session), "claim_work_item"):
+            answer = service.claim_work_item(self.conn, task)
+        self.assertNotIn("previous_claim", answer)
+        self.assertEqual([False, False], self.marks(task))
+
+    def test_another_session_is_told_whose_it_was_and_confirms_the_ticks(self) -> None:
+        ways: dict[str, Callable[[str, str], dict]] = {
+            # First, while no case before it left another task in the queue.
+            "from the queue": lambda other, _task: self.call(
+                "claim_ready_work_item", other, space=SPACE
+            )["work_item"],
+            "by number": lambda other, task: self.call("claim_work_item", other, id=task),
+            "in a batch": lambda other, task: self.call(
+                "apply_work_item_changes", other, id=task, claim=True
+            ),
+            "by a step": lambda other, task: self.call(
+                "claim_work_item_checklist_item",
+                other,
+                id=task,
+                item_id=service.get_work_item(self.conn, task)["checklist"][1]["id"],
+            ),
+        }
+        for name, claim in ways.items():
+            with self.subTest(name):
+                self.session = self.opened()
+                task = self.given_back(MISSING)
+                with self.at(26):
+                    answer = claim(str(uuid.uuid4()), task)
+                self.assertEqual(task, answer["reference"])
+                previous = answer["previous_claim"]
+                self.assertEqual(
+                    (holder(self.session), "claim-idle", True, 1, ["feat-x"]),
+                    (
+                        previous["holder"],
+                        previous["reason"],
+                        previous["live"],
+                        previous["commits_total"],
+                        previous["commits"][0]["branches"],
+                    ),
+                )
+                self.assertEqual([True, False], self.marks(task))
+
+    def test_a_release_and_a_takeover_name_unmerged_commits_and_mark_nothing(self) -> None:
+        for name, reason in {"released": "released", "forced": "taken_over"}.items():
+            for landing in (MISSING, LANDED):
+                with self.subTest(name, landing=landing["state"]):
+                    self.session = self.opened()
+                    task = self.item()
+                    self.take(0, task)
+                    self.committed(0, task, landing)
+                    if name == "released":
+                        with self.at(0.1), calls.bind(confirmed(self.session), "claim"):
+                            service.claim_work_item(self.conn, task, release=True)
+                    with self.at(0.2):
+                        answer = self.call(
+                            "claim_work_item",
+                            str(uuid.uuid4()),
+                            id=task,
+                            force=name == "forced",
+                        )
+                    if landing is LANDED:
+                        self.assertNotIn("previous_claim", answer)
+                    else:
+                        previous = answer["previous_claim"]
+                        self.assertEqual(
+                            (holder(self.session), reason, 1),
+                            (previous["holder"], previous["reason"], previous["commits_total"]),
+                        )
 
 
 class ReadTests(TaskWorkCase):
