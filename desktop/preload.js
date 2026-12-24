@@ -16,6 +16,10 @@ contextBridge.exposeInMainWorld('valkamaDesktop', {
   changeIconSwitches(asked) {
     return ipcRenderer.invoke('valkama:change-icon-switches', asked)
   },
+  // How tall the limits page needs its window to be (`limits_windows.js`).
+  limitsHeight(height) {
+    ipcRenderer.send('valkama:limits-height', height)
+  },
   // Only the route reaches the page, never the event, which carries the IPC sender.
   onOpenRoute(listener) {
     if (typeof listener !== 'function') return

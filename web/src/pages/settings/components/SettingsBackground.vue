@@ -29,7 +29,7 @@ const collecting = useKeptSwitches<Collecting>(fetchCollecting, ({ on }) =>
 
 /** One row of the group: a switch that is off until the person turns it on. */
 function row(
-  name: 'collect' | 'tray',
+  name: 'collect' | 'mini' | 'tray',
   on: boolean,
   { failure }: { failure: typeof icon.failure },
   change: (on: boolean) => void,
@@ -53,6 +53,8 @@ const rows = computed(() => {
   const entry = collecting.shown.value
   return [
     ...(switches ? [row('tray', switches.tray, icon, (tray) => icon.change({ tray }))] : []),
+    // The small window lives by the icon, whose menu closes it.
+    ...(switches?.tray ? [row('mini', switches.mini, icon, (mini) => icon.change({ mini }))] : []),
     ...(entry?.available
       ? [row('collect', entry.on, collecting, (on) => collecting.change({ on }))]
       : []),

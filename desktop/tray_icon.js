@@ -13,14 +13,18 @@ const ICON_SIZE = 16
 
 const WORDS = {
   en: {
+    limits: 'Limits',
     open: 'Open Valkama',
+    mini: 'Limits over other windows',
     remove: 'Remove the icon',
     quit: 'Quit Valkama',
     hintTitle: 'Valkama stays by the clock',
     hint: 'To keep the icon in sight, drag it from the hidden icons onto the taskbar.',
   },
   ru: {
+    limits: 'Лимиты',
     open: 'Открыть Valkama',
+    mini: 'Лимиты поверх окон',
     remove: 'Убрать значок',
     quit: 'Выйти из Valkama',
     hintTitle: 'Valkama осталась у часов',
@@ -31,10 +35,12 @@ const WORDS = {
 /**
  * Put the icon up. `readGlance` answers the quota at a glance, or null when the listener
  * gave none; `sign` tells Valkama's other processes that it stands (`icon_sign.js`);
- * `actions` are the app's: `open` shows the window, `remove` switches the icon off, and
- * `quit` ends the app.
+ * `isMini` says whether the small window of the limits is switched on; `actions` are the
+ * app's: `toggleLimits` and `openLimits` show the limits beside the icon's bounds they are
+ * handed, `mini` switches the small window, `open` shows the app's window, `remove` switches
+ * the icon off, and `quit` ends the app.
  */
-function showTrayIcon({ electron, locale, actions, sign, readGlance }) {
+function showTrayIcon({ electron, locale, actions, sign, isMini, readGlance }) {
   const { Menu, Tray, nativeImage, nativeTheme, screen } = electron
   /** The last glance the listener gave, and whether the latest read of it failed. */
   let glance = null
@@ -65,8 +71,11 @@ function showTrayIcon({ electron, locale, actions, sign, readGlance }) {
   function menu() {
     const words = WORDS[locale()]
     return Menu.buildFromTemplate([
+      // First, since Enter on the icon opens this menu: the limits are two presses away.
+      { label: words.limits, click: () => actions.openLimits(tray.getBounds()) },
       { label: words.open, click: actions.open },
       { type: 'separator' },
+      { label: words.mini, type: 'checkbox', checked: isMini(), click: actions.mini },
       { label: words.remove, click: actions.remove },
       { label: words.quit, click: actions.quit },
     ])
@@ -78,7 +87,7 @@ function showTrayIcon({ electron, locale, actions, sign, readGlance }) {
   timer.unref() // the icon keeps the app running, not this
   screen.on('display-metrics-changed', draw)
   nativeTheme.on('updated', draw)
-  tray.on('click', actions.open)
+  tray.on('click', () => actions.toggleLimits(tray.getBounds()))
   // Built for each opening, in the language the workspace speaks then. The keyboard's
   // way in arrives here too: Windows sends an icon of this kind Enter as a mouse button.
   tray.on('right-click', () => tray.popUpContextMenu(menu()))

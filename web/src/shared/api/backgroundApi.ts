@@ -15,7 +15,7 @@ export const collectingSchema = strictObject({
 })
 export type Collecting = z.infer<typeof collectingSchema>
 
-const iconSchema = strictObject({ tray: z.boolean() })
+const iconSchema = strictObject({ mini: z.boolean(), tray: z.boolean() })
 export type IconSwitches = z.infer<typeof iconSchema>
 
 function refused(path: string, detail: string): never {

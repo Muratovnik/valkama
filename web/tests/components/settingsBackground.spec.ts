@@ -49,20 +49,23 @@ afterEach(() => vi.unstubAllGlobals())
 
 describe('SettingsBackground', () => {
   it('offers only what this page can switch', async () => {
-    const app = { iconSwitches: async () => ({ tray: false }) }
+    const app = { iconSwitches: async () => ({ mini: false, tray: false }) }
+    const standing = { iconSwitches: async () => ({ mini: false, tray: true }) }
     expect(await offered(OFF)).toEqual(['collect'])
     expect(await offered(OFF, app)).toEqual(['tray', 'collect'])
     expect(await offered({ ...OFF, available: false }, app)).toEqual(['tray'])
+    expect(await offered(OFF, standing)).toEqual(['tray', 'mini', 'collect'])
     expect(await offered({ ...OFF, available: false }, {})).toEqual([])
   })
 
   it('asks the app for the icon and shows what the app answers', async () => {
     serve(OFF)
     const changeIconSwitches = vi.fn<(asked: object) => Promise<object>>(async () => ({
+      mini: false,
       tray: true,
     }))
     vi.stubGlobal('valkamaDesktop', {
-      iconSwitches: async () => ({ tray: false }),
+      iconSwitches: async () => ({ mini: false, tray: false }),
       changeIconSwitches,
     })
     const { control } = await show()

@@ -55,6 +55,7 @@ async function desktop({
     files: { 'valkama-launcher.py': digest, 'valkama.cmd': digest },
   }
   const icons = []
+  const limits = {}
   const signs = []
   let quits = 0
   let ready = false
@@ -194,6 +195,7 @@ async function desktop({
     setImage() {}
     displayBalloon(said) { this.balloons.push(said) }
     popUpContextMenu(menu) { this.menu = menu }
+    getBounds() { return 'the icon' }
     destroy() { this.gone = true }
   }
   Object.assign(app, {
@@ -236,6 +238,20 @@ async function desktop({
       readPreferences: () => ({ ...kept }),
       keepPreferences: (_file, values) => Object.assign(kept, values),
     },
+    './limits_windows': {
+      createLimitsWindows(options) {
+        const told = (name) => (...args) => limits.calls.push([name, ...args])
+        Object.assign(limits, { options, calls: [], mini: false })
+        return {
+          closeAll() { limits.mini = false },
+          closePanel: told('closePanel'),
+          openPanel: told('openPanel'),
+          settleMini(on) { limits.mini = on },
+          takeHeight: told('takeHeight'),
+          togglePanel: told('togglePanel'),
+        }
+      },
+    },
     './icon_sign': {
       signPath: () => 'pipe',
       raiseSign() {
@@ -274,7 +290,7 @@ async function desktop({
     commands, sent, visits, requests, startupPages, contents, log, locks, external, errors,
     children,
     quit() { app.emit('before-quit') },
-    kept, icons, signs,
+    kept, icons, signs, limits,
     quits: () => quits,
     ask: (name, ...args) =>
       handlers.get(name)({ sender: contents, senderFrame: { url: 'http://127.0.0.1:9102/' } }, ...args),
@@ -666,14 +682,14 @@ test('with no icon asked for, the last window takes the app with it', async () =
   assert.equal(run.icons.length, 0)
 })
 
-test('the icon keeps the app alive, says so once, and opens the window again', async () => {
+test('the icon keeps the app alive, says so once, and its menu opens the window again', async () => {
   const run = await desktop({ kept: { tray: true } })
   const [icon] = run.icons
   run.windows[0].close()
   assert.equal(run.quits(), 0)
   assert.equal(icon.balloons.length, 1)
 
-  icon.emit('click')
+  choose(icon, 'Open Valkama')
   assert.equal(run.windows.length, 2)
   run.windows[1].close()
   assert.equal(run.quits(), 0)
@@ -691,6 +707,48 @@ test('quitting from the icon tells the server side first and leaves a server it 
   assert.equal(run.quits(), 1)
   assert.equal(run.icons[0].gone, true)
   assert.equal(run.commands.some(({ args }) => args.includes('stop')), false)
+})
+
+test('the icon opens the limits, by a press or as the first entry its menu offers', async () => {
+  const run = await desktop({ kept: { tray: true } })
+  const [icon] = run.icons
+  icon.emit('click')
+  icon.emit('right-click')
+  assert.equal(icon.menu[0].label, 'Limits')
+  icon.menu[0].click()
+  assert.deepEqual(run.limits.calls, [['togglePanel', 'the icon'], ['openPanel', 'the icon']])
+  assert.equal(run.windows.length, 1)
+})
+
+test('a link of the limits opens in the window, there or not', async () => {
+  const run = await desktop({ kept: { tray: true } })
+  run.visits[0].loaded()
+  await turn()
+  run.windows[0].close()
+  run.limits.options.openRoute('/modules/analytics/global')
+  await turn()
+  assert.equal(run.windows.length, 2)
+  assert.equal(run.visits[1].url, 'http://127.0.0.1:9102/modules/analytics/global')
+  run.windows[1].close()
+  run.limits.options.failed('limits')
+  assert.equal(run.windows.length, 3, 'the window finds the server or says what is wrong')
+})
+
+test('the small window stands only with the icon, and the menu switches it', async () => {
+  const run = await desktop({ kept: { mini: true } })
+  assert.equal(run.limits.mini, false)
+  await run.ask('valkama:change-icon-switches', { tray: true })
+  assert.equal(run.limits.mini, true)
+  const entry = 'Limits over other windows'
+  choose(run.icons[0], entry)
+  await turn()
+  assert.deepEqual([run.limits.mini, run.kept.mini], [false, false])
+  choose(run.icons[0], entry)
+  await turn()
+  assert.equal(run.limits.mini, true)
+  assert.equal(run.icons[0].menu.find(({ label }) => label === entry).checked, false)
+  await run.ask('valkama:change-icon-switches', { tray: false })
+  assert.equal(run.limits.mini, false)
 })
 
 test('a launch for the icon alone opens no window, and none without the switch', async () => {
@@ -716,10 +774,10 @@ test('a second launch for the icon leaves the open window where it is', async ()
 
 test('the switch acts at once, and switching it off brings back the plain window', async () => {
   const run = await desktop()
-  assert.equal(JSON.stringify(await run.ask('valkama:icon-switches')), '{"tray":false}')
+  assert.equal(JSON.stringify(await run.ask('valkama:icon-switches')), '{"tray":false,"mini":false}')
   assert.equal(
     JSON.stringify(await run.ask('valkama:change-icon-switches', { tray: true })),
-    '{"tray":true}',
+    '{"tray":true,"mini":false}',
   )
   assert.equal(run.icons.length, 1)
 

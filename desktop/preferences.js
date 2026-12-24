@@ -50,8 +50,11 @@ function rememberPreferences(file, reported, io = DISK) {
   return true
 }
 
-/** The switches of the icon by the clock. `server/ops/app_icon.py` reads `tray` too. */
-const ICON_SWITCHES = ['tray']
+/**
+ * The switches of the icon by the clock: the icon itself, and the limits in a small window over
+ * the others, which stands only while the icon does. `server/ops/app_icon.py` reads `tray` too.
+ */
+const ICON_SWITCHES = ['tray', 'mini']
 
 /** Each switch as it stands: on only where the file says so. */
 function iconSwitches(preferences) {

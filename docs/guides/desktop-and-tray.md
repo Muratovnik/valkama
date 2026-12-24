@@ -62,8 +62,8 @@ Set `VALKAMA_NO_TRAY=1` to turn it off.
 
 **Show the Valkama icon by the clock**, in Settings under Accounts and quota, is there in
 the desktop app and off until you turn it on. While it is on, closing the window leaves
-the app running by the clock: a click on the icon brings the window back. **Remove the
-icon** in its menu turns the switch off again, and **Quit Valkama** ends the app, with a
+the app running by the clock, and **Open Valkama** in the icon's menu brings it back.
+**Remove the icon** there turns the switch off again, and **Quit Valkama** ends the app, with a
 server the app itself started and no other.
 
 The icon is a number: the share spent of the quota window closest to its limit, over all
@@ -76,11 +76,21 @@ black and white: an inverted tile stands for red, and a line under the number fo
 Point at the icon for a line per account. When they do not all fit, the last line says how
 many are left out.
 
+Click the icon for the limits of every account: each window's share, its forecast and when it
+resets. The panel opens at the icon, whichever side the taskbar is on, and closes on Esc, on a
+second click or once you go elsewhere. **Analytics** in it opens the quota's page in the
+window.
+
+**Keep the limits over other windows**, in the same settings and in the icon's menu, shows
+them in a small window that stays on top and never takes the keyboard. Drag it by any part.
+Valkama remembers its place on each monitor: while its monitor is unplugged it stands on the
+main one, and goes back when that monitor returns. The window stands only while the icon does.
+
 Windows first puts a new icon among the hidden ones. Drag it onto the taskbar to keep it
 in sight; the app says so once, when its window closes for the first time.
 
 From the keyboard: Win+B goes to the notification area, the arrows choose the icon and
-Enter opens it.
+Enter opens its menu, where **Limits** comes first.
 
 One icon stands at a time. While the app's own is up, the session icon above steps aside
 within two seconds and comes back when the app's is gone, unless you hid it.

@@ -3833,6 +3833,10 @@ says another figure than the page does.
 | `label` | the account's name, else its login address where the answer above holds one, else its organization's name or the start of its id |
 | `verdict` | whether what is left lasts to the reset: `lasts`, `may_run_out` where only the faster of a week's paces spends it, `runs_out`, `spent`, or `unknown` with no forecast |
 
+The page at `/limits` shows the whole of the answer above in a window of its own, and at
+`/limits?mini` without forecasts: the desktop app opens the first at its icon and keeps the
+second over other windows. Neither is a module's address, and a browser opens both.
+
 ### One past quota window
 
 `GET /api/analytics/quota/window` answers, under the same `interface_version`, one past

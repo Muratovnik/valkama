@@ -38,7 +38,8 @@ function shown(answers) {
     locale: () => 'en',
     readGlance: async () => answers.shift() ?? null,
     sign: { leave: async () => { seen.left += 1 } },
-    actions: { open() {}, remove() {}, quit() {} },
+    isMini: () => false,
+    actions: {},
   })
   return { icon, nativeTheme, screen, seen }
 }

@@ -270,6 +270,8 @@ interface ValkamaDesktopBridge {
   changeIconSwitches?(asked: object): Promise<unknown>
   /** The icon by the clock, read and kept by the app (`backgroundApi.ts`). */
   iconSwitches?(): Promise<unknown>
+  /** The height the limits page needs of its window, in CSS pixels (`LimitsView`). */
+  limitsHeight?(height: number): void
   /** Absent in a desktop app older than this page. */
   onOpenRoute?(listener: (route: string) => void): void
   /** Carry out one action of an open plan; the answer is read as `readBridgeAnswer` reads it. */
