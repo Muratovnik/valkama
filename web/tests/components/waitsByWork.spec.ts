@@ -1,8 +1,9 @@
 /**
  * The waits by task and session. The oracle is what a person asks of the section, which task
  * waited for me: a row names its task and its session, says apart how long it stood until an
- * answer, until a message and on anything else, and says what its longest wait for a person was.
- * The rows keep the server's order, and a long list opens on the first twenty.
+ * answer, until a message, the two together and on anything else, and says what its longest wait
+ * for a person was. The rows stand by the time they waited for a person in all, and by any other
+ * column when its heading is pressed; a long list opens on the first twenty of that order.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -89,9 +90,9 @@ describe('the waits by task and session', () => {
     // Two sessions of no record whose ids start alike go by the end that tells them apart.
     expect(one.get('th .chart-detail').text()).toBe('00000001')
     // Forty of the seven hundred seconds waited for nobody.
-    expect(said(one)).toEqual(['600 s', '60 s', '40 s', '2', '600 s', 'was human.question'])
+    expect(said(one)).toEqual(['660 s', '600 s', '60 s', '40 s', '600 s', 'was human.question'])
     // A row that waited for no person says so by dashes, its longest wait for one among them.
-    expect(said(none)).toEqual(['—', '—', '90 s', '2', '—'])
+    expect(said(none)).toEqual(['—', '—', '—', '90 s', '—'])
   })
 
   // Three waits taken from their sum leave a residue of a fraction, not a wait.
@@ -102,7 +103,23 @@ describe('the waits by task and session', () => {
   ] as const)('say %s as it was waited', (_, seconds, figures) => {
     const [row] = rows(mountWaits([waits(noTask, [...seconds], 'human.question')]))
     if (!row) throw new Error('one group drew no row')
-    expect(said(row).slice(0, 3)).toEqual([...figures])
+    expect(said(row).slice(1, 4)).toEqual([...figures])
+  })
+
+  it('stand by the whole wait for a person, and by the column whose heading is pressed', async () => {
+    const page = mountWaits([
+      waits(task(1, 'Asked'), [600, 0, 600], 'human.question'),
+      waits(task(2, 'Left overnight'), [0, 9000, 9000], 'human.message'),
+      waits(task(3, 'Both'), [300, 600, 4000], 'human.message'),
+    ])
+    const order = () => rows(page).map((row) => /MAIN-(\d)/.exec(row.text())?.[1])
+    const heading = (words: string) =>
+      page.findAll('th button').find((one) => one.text().startsWith(words))
+    expect(order()).toEqual(['2', '3', '1'])
+    await heading('On a question')?.trigger('click')
+    expect(order()).toEqual(['1', '3', '2'])
+    await heading('Task and session')?.trigger('click')
+    expect(order()).toEqual(['1', '2', '3'])
   })
 
   it('open on the first twenty in the order given, and show the rest when asked', async () => {

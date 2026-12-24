@@ -18,6 +18,7 @@ export const analyticsWaitsMessages = {
     },
     byWork: {
       work: 'Task and session',
+      you: 'Waited for you',
       answer: 'On a question',
       message: 'After its turn',
       other: 'Other waits',
@@ -66,6 +67,7 @@ export const analyticsWaitsMessages = {
     },
     byWork: {
       work: 'Задача и сессия',
+      you: 'Ждала вас',
       answer: 'На вопросе',
       message: 'После хода',
       other: 'Другие ожидания',

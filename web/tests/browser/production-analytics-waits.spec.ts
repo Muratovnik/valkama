@@ -250,8 +250,8 @@ for (const [width, choosePeriod] of [
     await page.getByRole('option', { name: /MAIN-401 Light the pier/u }).click()
     await expect.poll(() => requests.at(-1)?.get('id')).toBe('MAIN-401')
     await page.keyboard.press('Escape')
-    // The section opens on the tasks and their sessions, what waited for a person first, and the
-    // heading over the rows names that order.
+    // The section opens on the tasks and their sessions, the longest whole wait for a person first,
+    // which the first column says.
     const byWork = page.getByRole('table', {
       name: 'Which sessions waited longest for your answer',
     })
@@ -262,12 +262,13 @@ for (const [width, choosePeriod] of [
     const works = byWork.locator('[data-part="work-wait"]')
     await expect(works).toHaveCount(WORK_WAITS.length)
     await expect(works.locator('.waits-work a')).toHaveText([
-      /MAIN-101 Bottle the river letters/u,
       /MAIN-102 Wind the tower clock/u,
+      /MAIN-101 Bottle the river letters/u,
       /MAIN-103 Count the lanterns/u,
     ])
-    await expect(works.first().getByRole('cell').first()).toHaveText('23 min')
-    await expect(works.first()).toContainText('Question to a person')
+    await expect(works.first().getByRole('cell').first()).toHaveText('7 h 12 min')
+    await expect(works.nth(1).getByRole('cell').first()).toHaveText('23 min')
+    await expect(works.nth(1)).toContainText('Question to a person')
     // The last waited for no person, so it has no longest wait for one.
     await expect(works.last().getByRole('cell').last()).toHaveText('—')
     const table = page.getByRole('table', { name: 'Ranked waits' })
