@@ -183,7 +183,13 @@ test('the lanes, the list and the graph read the same tasks as the column does',
   await expect(head.locator('[data-column-waiting]')).toHaveText('ждут 49')
   // Short of room, the agents give way and the state's name does not.
   const name = head.getByText('В работе', { exact: true })
-  expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  // Whole pixels round away the fraction that already draws an ellipsis.
+  const cut = await name.evaluate((el) => {
+    const words = document.createRange()
+    words.selectNodeContents(el)
+    return words.getBoundingClientRect().width - el.getBoundingClientRect().width
+  })
+  expect(cut).toBeLessThan(0.01)
   await page.screenshot(shot(info, 'lanes-waiting-1440.png'))
 
   await page.goto(boardRoute({ view: 'list' }))
