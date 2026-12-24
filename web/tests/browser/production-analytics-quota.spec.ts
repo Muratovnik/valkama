@@ -100,9 +100,7 @@ for (const colorScheme of ['light', 'dark'] as const)
       await serve(page)
       await page.setViewportSize({ width, height: 1000 })
       await page.goto(pageAt())
-      await expect(entry(page, 'quota_week').locator('.rail-tile-lead')).toHaveText(
-        `Account ${NIGHT_NAME}`,
-      )
+      await expect(entry(page, 'quota_week').locator('.rail-tile-lead')).toHaveText(NIGHT_NAME)
 
       // The quota's tiles after the token kinds; then the pauses and the context composition,
       // before the dimensions (`usePageSections`, DESIGN.md: the rail).

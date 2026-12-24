@@ -52,13 +52,11 @@ function atRisk(): Quota {
 
 const SAID = {
   en: {
-    account: 'Account',
     chart: 'Chart',
     used: /^6\s?% used$/u,
     bar: 'Forecast · Limit runs out before the reset, by the afternoon of Nov 13',
   },
   ru: {
-    account: 'Аккаунт',
     chart: 'График',
     used: /^Расход 6\s?%$/u,
     bar: 'Прогноз · Лимит закончится до сброса, примерно к середине дня 13 нояб.',
@@ -92,7 +90,7 @@ for (const lang of ['en', 'ru'] as const)
       const entry = await weekEntry(page)
       const account = entry.locator('[data-rail-account="true"]')
       const used = entry.getByText(said.used)
-      await expect(account).toHaveText(`${said.account} ${nightName(lang)}`)
+      await expect(account).toHaveText(nightName(lang))
       await expect(used).toBeVisible()
       const meter = entry.locator('[data-mark="track"]')
       await expect(meter).toHaveAttribute('data-used', '6')

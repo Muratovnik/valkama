@@ -115,7 +115,7 @@ async function open(page: Page, width: number, height: number, by = 'launch_clas
   await page.setViewportSize({ width, height })
   await page.goto(pageAt({ by }))
   const entry = page.locator(`[data-section="${by}"]`)
-  await expect(entry.locator('[data-rail-count]')).toHaveText(/\d/u)
+  await expect(entry.locator('[data-rail-figure]')).toHaveText(/\d/u)
   await expect(entry).toHaveAttribute('aria-current', 'page')
 }
 
@@ -188,9 +188,7 @@ test("the rail's width moves neither as its figures arrive nor as an entry is ch
   await expect(page.locator('.analytics-rail-entry[aria-current="page"]')).toBeVisible()
   const waiting = await lines(page)
   answer?.()
-  await expect(page.locator('[data-section="launch_class"] .analytics-rail-count')).toHaveText(
-    /\d/u,
-  )
+  await expect(page.locator('[data-section="launch_class"] [data-rail-figure]')).toHaveText(/\d/u)
   const arrived = await lines(page)
   expect(arrived.rail, 'the rail once its figures arrived').toBe(waiting.rail)
 

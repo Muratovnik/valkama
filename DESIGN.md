@@ -5185,8 +5185,10 @@ client and host support that identification. A generic app or editor stays gener
 The handle appears on hover or focus and stays visible on touch devices.
 Drag it to reposition a section, or activate it to move one place up or down
 or restore the default order. The order persists on the device. A section hidden in one scope keeps
-its slot when the reader moves other sections there. Names may wrap. The heading only keeps
-room for a count on sections that use one. In the narrowest list, the count has a separate line.
+its slot when the reader moves other sections there. Names may wrap. The number of values a section
+has stands beside its name in the quiet ink, «Project 12», and keeps its room before it is read, so
+no name wraps when it arrives. In words of its own, «12 values», it took a line of every tile; the
+words are its hint and the first of what a screen reader hears of the tile.
 
 «Pauses and lost cache» starts with what its name asks: of the requests after a pause of each
 length, how many lost the cache, as a bar of their share with «3 of 4 · 75 %» beside it and the
@@ -5274,8 +5276,10 @@ and so is a split chosen in its heading, so Back returns the split before; a per
 the bar or a measure replaces the step. The rail and
 the panel stand side by side only while the panel keeps 640 pixels; narrower, a section takes
 the rail's place and a way back stands over it. A plain address opens the overview.
-The count has its own line, separated from the leading value. When a breakdown has only
-unknown values, zero refers explicitly to the number of known values. A task name has two lines
+When a breakdown has only unknown values no number stands beside its name, since a bare zero over a
+share would read as nothing worked; a screen reader hears «0 known values». Only a quota's tile has a
+line of words under its name, the state of its window. The hint of the first value's share names the
+measure it is a share of. A task name has two lines
 even in the narrow list. Keyboard focus and hover show the whole name when it is cut.
 
 The rail's entries, ranked rows and table rows keep the same bounds at rest,
@@ -5487,7 +5491,7 @@ one before a silent one. The share alone once chose, and named an account at 72%
 would end at 81% over one at 6% that ran out before its reset. The forecast alone chose next, and
 named a week spent to 98% two days before over the account work ran on that morning. The icon by the
 clock keeps the same order. The tile names it by its account's
-name, with its share, beside the section's name when it runs out where it does — a week by its
+name on one line, whole in its hint where it is cut, with its share, beside the section's name when it runs out where it does — a week by its
 day alone, «runs out ~Nov 24», since the rail is as wide as its entries need and the part of the
 day widened it by a fifth, which the bar's words add — and its state in words where it does not,
 and a thin `WindowBar` showing the measured share alone. Its hint and the full panel explain

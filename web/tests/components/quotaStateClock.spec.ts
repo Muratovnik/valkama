@@ -105,7 +105,7 @@ describe('a quota window’s state by the panel’s clock', () => {
     // The reading was two minutes old when the answer was read: sixteen minutes on, it is eighteen.
     await wait(16 * MINUTE + 5 * SECOND)
     expect(says(page, 'quota_week')).toMatchObject({
-      lead: 'Account Work',
+      lead: 'Work',
       count: 'reading 18\u{A0}min\u{A0}ago',
     })
     expect(tile(page, 'quota_week').get('.window-track').attributes('aria-label')).toMatch(
@@ -134,7 +134,7 @@ describe('a quota window’s state by the panel’s clock', () => {
     const page = await mountAnalytics()
     // Both fresh, the first in the answer's order.
     expect(says(page, 'quota_five_hour')).toEqual({
-      lead: 'Account Work',
+      lead: 'Work',
       aside: '62% used',
       count: 'up to date',
     })
@@ -142,7 +142,7 @@ describe('a quota window’s state by the panel’s clock', () => {
     // «Work»'s reading is past ten minutes and the other's is not: the fresh one is the tightest.
     await wait(8 * MINUTE + 5 * SECOND)
     expect(says(page, 'quota_five_hour')).toEqual({
-      lead: `Account ${NIGHT_NAME}`,
+      lead: NIGHT_NAME,
       aside: '62% used',
       count: 'up to date',
     })
@@ -150,7 +150,7 @@ describe('a quota window’s state by the panel’s clock', () => {
     // A minute on both are silent, and the first in the answer's order is again the tightest.
     await wait(MINUTE)
     expect(says(page, 'quota_five_hour')).toEqual({
-      lead: 'Account Work',
+      lead: 'Work',
       aside: '62% used',
       count: 'reading 11\u{A0}min\u{A0}ago',
     })

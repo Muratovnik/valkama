@@ -105,14 +105,15 @@ for (const [width, choosePeriod] of [
     }
     const task = page.locator('.analytics-rail-entry[data-section="work_item"]')
     const lead = task.locator('.rail-tile-lead')
-    const count = task.locator('[data-rail-count]')
-    await expect(count).toHaveText('12 values')
+    // The number of tasks stands beside the section's name and its words in the description.
+    await expect(task.locator('[data-rail-figure]')).toHaveText('12')
+    await expect(task).toHaveAccessibleDescription(/^12 values/u)
     const summary = await lead.evaluate((line) => {
       const before = line
         .closest('button')
-        ?.querySelector('[data-rail-count]')
+        ?.querySelector('[data-rail-name]')
         ?.getBoundingClientRect()
-      if (!before) throw new Error('Missing the count')
+      if (!before) throw new Error('Missing the name')
       const box = line.getBoundingClientRect()
       return {
         gap: box.top - before.bottom,
@@ -251,7 +252,8 @@ for (const [width, height] of [
     const tile = page.locator('.analytics-rail-entry[data-section="token_kind"]')
     await expect(tile.locator('.rail-tile-lead')).toHaveText('Input')
     await expect(tile.locator('.rail-tile-aside')).toHaveText('50%')
-    await expect(tile.locator('.analytics-rail-count')).toHaveText('3 kinds')
+    await expect(tile.locator('[data-rail-figure]')).toHaveText('3')
+    await expect(tile).toHaveAccessibleDescription(/^3 kinds/u)
     await expect(tile.locator('[role="img"]')).toHaveAttribute(
       'aria-label',
       'Shares of Newly processed tokens: Input 50%, Output 30%, Cache write for 5 min 20%',

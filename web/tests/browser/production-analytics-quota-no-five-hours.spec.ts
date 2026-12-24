@@ -68,9 +68,7 @@ for (const lang of ['en', 'ru'] as const)
       await serveQuota(page, weekOnly())
       await page.reload()
       await expect(entry.getByText(words.tile.noFiveHours, { exact: true })).toBeVisible()
-      await expect(
-        entry.getByText(lang === 'en' ? 'Account Work' : 'Аккаунт Work', { exact: true }),
-      ).toBeVisible()
+      await expect(entry.getByText('Work', { exact: true })).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
       const cut = await shortfalls(
         page,

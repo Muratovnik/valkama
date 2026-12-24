@@ -27,7 +27,7 @@ export function says(page: VueWrapper, section: string) {
   return {
     lead: textIn('.rail-tile-lead'),
     aside: textIn('.rail-tile-aside'),
-    count: textIn('.analytics-rail-count'),
+    count: textIn('[data-rail-state]'),
   }
 }
 
