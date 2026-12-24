@@ -12,7 +12,9 @@ type Part = 'title' | 'detail' | 'fix'
  * `detail` what follows from it, `fix` the one thing to do, empty where there is nothing to do.
  */
 export function useDoctorWords() {
-  const { t, te } = useI18n()
+  const i18n = useI18n()
+  const { t } = i18n
+  const te = (key: string) => i18n.te(key)
   const moment = useMoment()
 
   return function words(check: DoctorCheck | DoctorFact, part: Part): string {

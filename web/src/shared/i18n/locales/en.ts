@@ -456,7 +456,7 @@ export const en = {
       'hook-input-unsupported': {
         title: 'Valkama refused an event from {client}',
         detail:
-          'It does not know the event {event}, so the session history lacks it. Received {at}.',
+          'The event {event} is unknown to it, so the session history lacks it. Received {at}.',
         fix: 'Compare the hook set up in the client with docs/hook-contract.md.',
       },
       'hook-input-invalid-json': {

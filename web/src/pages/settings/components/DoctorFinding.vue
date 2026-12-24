@@ -66,8 +66,8 @@ const field = computed(() => doctorField(props.check.presentation.code))
       <VButton
         v-if="field"
         class="doctor-open-field"
-        reach
         size="compact"
+        reach
         @click="emit('open-field', field)"
         >{{ t(`settings.diagnostics.${DOCTOR_FIELDS[field].press}`) }}</VButton
       >
