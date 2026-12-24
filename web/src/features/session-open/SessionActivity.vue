@@ -8,6 +8,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { toolKind } from '@/features/session-open/toolWords.ts'
+import type { ToolKind } from '@/features/session-open/toolWords.ts'
+
 import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
 import { liveSign } from '@/shared/lib/liveSign.ts'
 import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
@@ -29,31 +32,11 @@ const asked = computed(() => {
 })
 const turnComplete = computed(() => props.turn.state === 'waiting' && !reason.value)
 
+/** The kinds of action the words name; any other tool is a tool. */
+const NAMED = new Set<ToolKind>(['command', 'edit', 'read', 'search'])
 function category(name: string) {
-  switch (name) {
-    case 'Bash':
-    case 'PowerShell':
-    case 'local_shell':
-    case 'exec_command': {
-      return 'command'
-    }
-    case 'Read': {
-      return 'read'
-    }
-    case 'Edit':
-    case 'Write':
-    case 'apply_patch': {
-      return 'edit'
-    }
-    case 'Glob':
-    case 'Grep':
-    case 'WebSearch': {
-      return 'search'
-    }
-    default: {
-      return 'tool'
-    }
-  }
+  const kind = toolKind(name)
+  return NAMED.has(kind) ? kind : 'tool'
 }
 
 const words = computed(() => {

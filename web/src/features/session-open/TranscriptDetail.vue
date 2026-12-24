@@ -1,8 +1,9 @@
 <script setup lang="ts">
+/** A call's input or its output, read when its call is opened: a part of the call's frame. */
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { commandParts } from '@/features/session-open/commandParts.ts'
+import { commandParts, isCommand } from '@/features/session-open/commandParts.ts'
 
 import { transcriptDetail } from '@/shared/api/sessionTranscriptApi.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
@@ -24,6 +25,7 @@ const detail = shallowRef<Awaited<ReturnType<typeof transcriptDetail>> | null>(n
 const parts = computed(() =>
   commandParts(detail.value?.text ?? '', props.input ? props.command : undefined),
 )
+const prompted = computed(() => props.input && isCommand(props.command))
 const { copy, clear, failed: copyFailed, note } = useCopyNote()
 const copyLabel = computed(() => t(props.input ? 'transcript.copyInput' : 'transcript.copyOutput'))
 const icon = computed(() => {
@@ -64,43 +66,49 @@ watch(
       tabindex="0"
       :aria-label="label"
     ><span
+        v-if="prompted"
+        class="transcript-prompt"
+        aria-hidden="true"
+      >$ </span><span
         v-for="(part, index) in parts"
         :key="index"
         :data-syntax="part.kind"
       >{{ part.text }}</span></pre>
-    <div
+    <VButton
       v-if="detail"
-      class="transcript-source-label"
+      v-tooltip.name="note || copyLabel"
+      class="transcript-copy"
+      size="compact"
+      variant="ghost"
+      :aria-label="copyLabel"
+      icon
+      @click="copyVisible"
     >
-      <strong>{{ label }}</strong>
-      <VButton
-        v-tooltip.name="note || copyLabel"
-        size="compact"
-        variant="ghost"
-        :aria-label="copyLabel"
-        icon
-        @click="copyVisible"
+      <VIcon
+        :name="icon"
+        :size="16"
+      />
+      <span
+        class="visually-hidden"
+        role="status"
+        >{{ note }}</span
       >
-        <VIcon
-          :name="icon"
-          :size="16"
-        />
-        <span
-          class="visually-hidden"
-          role="status"
-          >{{ note }}</span
-        >
-      </VButton>
-    </div>
-    <small v-if="clipped || detail?.truncated">{{ t('transcript.clipped') }}</small>
+    </VButton>
+    <small
+      v-if="clipped || detail?.truncated"
+      class="transcript-aside"
+      >{{ t('transcript.clipped') }}</small
+    >
     <p
       v-if="failed"
+      class="transcript-aside"
       role="status"
     >
       {{ t('transcript.detailFailed') }}
     </p>
     <VButton
       v-if="failed"
+      class="transcript-aside"
       variant="text"
       size="inline"
       @click="retry++"
@@ -108,6 +116,7 @@ watch(
     >
     <small
       v-else-if="!detail"
+      class="transcript-aside"
       role="status"
       >{{ t('transcript.reading') }}</small
     >
@@ -116,17 +125,31 @@ watch(
 <style scoped>
 .transcript-detail {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-1);
-  justify-items: start;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  min-height: var(--size-control-target);
+  font: var(--font-detail);
 }
 
-.transcript-source-label {
-  display: flex;
-  grid-row: 1;
-  gap: var(--space-2);
-  align-items: center;
-  font: var(--font-detail);
+.transcript-prompt {
+  color: var(--color-text-muted);
+  user-select: none;
+}
+
+.transcript-copy {
+  margin: var(--space-1);
+}
+
+.transcript-aside {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 0 var(--space-3) var(--space-2);
+  margin: 0;
+  color: var(--color-text-muted);
+
+  &:first-child {
+    padding-block-start: var(--space-2);
+  }
 }
 
 [data-syntax='option'] {
@@ -158,16 +181,13 @@ watch(
 
 .transcript-output {
   position: relative;
-  width: 100%;
-  max-height: min(18lh, 38dvh);
-  padding: var(--space-3);
+  min-width: 0;
+  max-height: min(16lh, 38dvh);
+  padding: var(--space-2) var(--space-3);
   margin: 0;
   font: var(--font-code);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
-  background: var(--color-surface-recess);
   overflow: auto;
-  border-radius: var(--radius-control);
-  scrollbar-gutter: stable;
 }
 </style>

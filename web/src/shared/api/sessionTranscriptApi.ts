@@ -57,6 +57,20 @@ const page = strictObject({
   has_newer: z.boolean().default(false),
   skipped: z.number().int().nonnegative(),
 })
+const replies = strictObject({
+  state: z.enum(['ready', 'unavailable']),
+  replies: z.array(
+    strictObject({
+      id: key,
+      /** How the person's message begins, and the answer it got. */
+      text: z.string(),
+      answer: z.string(),
+      at: z.string().optional(),
+      /** The cursor that opens the conversation at it. */
+      from: key,
+    }),
+  ),
+})
 const detail = strictObject({
   text: z.string(),
   truncated: z.boolean(),
@@ -67,7 +81,8 @@ export type TranscriptTarget = z.infer<typeof target>
 export type TranscriptEntry = z.infer<typeof entry>
 export type SessionSignal = z.infer<typeof lastSign>
 export type TranscriptChild = z.infer<typeof child>
-type Cursor = { before: string } | { after: string } | { detail: string }
+export type TranscriptReply = z.infer<typeof replies>['replies'][number]
+type Cursor = { before: string } | { after: string } | { detail: string } | { replies: '1' }
 
 async function read(
   target: TranscriptTarget,
@@ -100,9 +115,14 @@ export async function sessionSignal(target: TranscriptTarget, signal: AbortSigna
   return lastSign.parse(await read(target, { progress: 'signal' }, signal))
 }
 
+/** Where the person spoke in the whole conversation, whatever part of it is loaded. */
+export async function conversationReplies(target: TranscriptTarget, signal: AbortSignal) {
+  return replies.parse(await read(target, { replies: '1' }, signal))
+}
+
 export async function transcriptPage(
   target: TranscriptTarget,
-  cursor: Exclude<Cursor, { detail: string }> | null,
+  cursor: Exclude<Cursor, { detail: string } | { replies: '1' }> | null,
   signal: AbortSignal,
 ) {
   return page.parse(await read(target, cursor, signal))

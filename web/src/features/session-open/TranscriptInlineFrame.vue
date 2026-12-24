@@ -9,7 +9,6 @@ defineOptions({ inheritAttrs: false })
     :aria-label="title"
   >
     <div class="conversation-tools reach-compact-row">
-      <slot name="start" />
       <slot name="actions" />
     </div>
     <slot />

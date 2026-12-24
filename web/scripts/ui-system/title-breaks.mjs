@@ -72,6 +72,14 @@ export const OTHER_TITLES = new Map([
     "a question's title",
   ],
   [
+    'features/session-open/AgentsPane.vue {{ title }} in h3.agents-title.one-line',
+    `the pane's heading: the interface's words, or an agent's name ${ONE_LINE}`,
+  ],
+  [
+    'features/session-open/ConversationAgents.vue {{ shelf.title }} in h4.agent-shelf-title',
+    `a shelf's heading: ${NOT_A_WORK_ITEM}`,
+  ],
+  [
     'features/session-open/SessionCard.vue v-slash-breaks="said.title" in p.session-card-name',
     "a conversation's title, as its client named it",
   ],

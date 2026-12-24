@@ -34,22 +34,9 @@ export function actorSession(raw: string): string {
   return splitActor(raw).session
 }
 
-/**
- * How many characters of a session id tell two holders apart at a glance: its
- * first two groups. Codex ids are UUIDv7, whose first 48 bits are the start
- * time in milliseconds, so the first group alone repeats for sessions started
- * within about a minute of each other.
- */
-const SESSION_PREFIX = 13
-
-/** The start of a session id, as every surface prints it; the whole id is for a tooltip or a link. */
-export function sessionStart(session: string): string {
-  return session.slice(0, SESSION_PREFIX)
-}
-
 /** Repeated references to one id count once. Preserve ordinary starts and never
  * let a generated abbreviation impersonate a literal id or another start. */
-export function distinctIdLabels(
+function distinctIdLabels(
   ids: Iterable<string>,
   start: (id: string) => string,
   headLength?: number,

@@ -15,12 +15,15 @@ type Props = {
   compact?: boolean
   /** It stands in a reference's preview, a hint's own content, which brings no hint of its own. */
   inPreview?: boolean
+  /** The mark alone takes the tone and the word the ink of its line: for a state met often. */
+  quiet?: boolean
   variant?: 'inline' | 'badge' | 'dot'
 } & SemanticStatePair
 
 const props = withDefaults(defineProps<Props>(), {
   compact: false,
   inPreview: false,
+  quiet: false,
   variant: 'inline',
 })
 
@@ -33,7 +36,7 @@ const cutLabel = computed(() =>
 <template>
   <span
     class="semantic-state"
-    :class="[`variant-${variant}`, { compact }]"
+    :class="[`variant-${variant}`, { compact, quiet }]"
     :data-dimension="dimension"
     :data-emphasis="semanticStatePresentation(props).emphasis"
     :data-state="state"
@@ -62,6 +65,12 @@ const cutLabel = computed(() =>
   min-height: 24px;
   color: var(--color-text-muted);
   font: var(--font-name);
+
+  &.quiet {
+    --color-state-label: var(--color-text-muted);
+
+    font: inherit;
+  }
 }
 
 .state-dot {
@@ -129,7 +138,7 @@ const cutLabel = computed(() =>
 
 /* `strong` marks a state that needs an operator, not a state that is merely
    coloured; it keeps its own tone rather than turning everything red. */
-.semantic-state[data-emphasis='strong'] {
+.semantic-state[data-emphasis='strong']:not(.quiet) {
   font-weight: 600;
 }
 </style>

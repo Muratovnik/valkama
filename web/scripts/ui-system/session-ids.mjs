@@ -5,27 +5,19 @@
  * brings up. Before that, eleven places printed the start of an id beside a copy button, each its
  * own way, so one task's card showed four of them in a column and a reader had to tell
  * conversations apart by eight letters. So no other file may import the id's copy button
- * (`SessionCopy.vue`), nor the cut that prints its start (`sessionStart` of `actor.ts`).
+ * (`SessionCopy.vue`).
  *
  * A place that needs one is registered below by file, with its reason; a registered one that is
  * gone is refused too, so the register says what the tree holds.
  */
 
-/** The button, the cut, and the card both are for. */
-const OWNERS = new Set([
-  'features/session-open/SessionCard.vue',
-  'shared/lib/actor.ts',
-  'shared/ui/SessionCopy.vue',
-])
+/** The button and the card it is for. */
+const OWNERS = new Set(['features/session-open/SessionCard.vue', 'shared/ui/SessionCopy.vue'])
 
 export const SESSION_IDS = new Map([
   [
     'features/session-open/SessionContext.vue',
     'the panel a session is looked up in by its id: the id is what the person typed',
-  ],
-  [
-    'features/session-open/TranscriptChildren.vue',
-    'several subagents of one kind carry one label, and the start of the id tells them apart',
   ],
   [
     'features/session-open/TranscriptPanel.vue',
@@ -37,9 +29,7 @@ export const SESSION_IDS = new Map([
   ],
 ])
 
-/** An import of the button, or of the cut among other names. */
-const TAKEN =
-  /\bimport\b[^;'"]*?\bfrom\s*['"][^'"]*\/SessionCopy\.vue['"]|\bimport\s*\{[^}]*\bsessionStart\b[^}]*\}/u
+const TAKEN = /\bimport\b[^;'"]*?\bfrom\s*['"][^'"]*\/SessionCopy\.vue['"]/u
 
 export function scanSessionIds(sources, registered = SESSION_IDS) {
   const violations = []

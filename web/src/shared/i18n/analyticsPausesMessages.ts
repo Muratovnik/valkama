@@ -77,7 +77,7 @@ export const analyticsPausesMessages = {
     total: 'All pauses',
   },
   ru: {
-    incomplete: 'В прочитанных переписках нет подходящих запросов.',
+    incomplete: 'В прочитанных беседах нет подходящих запросов.',
     missingTranscripts:
       'Недоступна {count} переписка. | Недоступны {count} переписки. | Недоступны {count} переписок.',
     section: 'Паузы и потеря кэша',

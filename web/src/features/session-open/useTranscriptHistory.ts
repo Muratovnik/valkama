@@ -1,7 +1,9 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { Ref } from 'vue'
 
-import { useEventListener, useMutationObserver, useResizeObserver } from '@vueuse/core'
+import { useEventListener, useResizeObserver } from '@vueuse/core'
+
+import { useReadingPlace } from '@/features/session-open/useReadingPlace.ts'
 
 import { transcriptPage } from '@/shared/api/sessionTranscriptApi.ts'
 import type {
@@ -12,29 +14,21 @@ import type {
 import { MINUTE_MS, useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 
 type Page = Awaited<ReturnType<typeof transcriptPage>>
-type Read = 'latest' | 'earlier' | 'newer'
+type Read = 'latest' | 'earlier' | 'newer' | 'place'
 type State = 'loading' | 'ready' | 'failed' | 'unavailable' | 'reset'
-interface ReadingPosition {
-  offset: number
-  row: HTMLElement
-  scroll: number
-}
 const POLL_MS = 3000
+const EDGE_PX = 6
 const FOLLOW_WINDOW = 240
-const PRELOAD_PX = 96
-
-// History can be long. Find the first visible entry without measuring the entire list.
-function firstVisible(rows: HTMLCollection, top: number) {
-  let start = 0
-  let end = rows.length
-  while (start < end) {
-    const mid = Math.floor((start + end) / 2)
-    if (rows[mid].getBoundingClientRect().bottom <= top) start = mid + 1
-    else end = mid
-  }
-  const row = rows.item(start)
-  return row instanceof HTMLElement ? row : null
-}
+/** More than a followed conversation keeps before it is read afresh from its end. */
+const KEPT_ENTRIES = 1500
+/** Older entries are asked for while this much of the loaded ones still stands above. */
+const PRELOAD_PX = 700
+/**
+ * Pages read in a row with no sign from the reader. A run of calls folds many pages into one
+ * line, so a conversation that is mostly work takes a hundred and more to fill the room above;
+ * past this many the reader is asked.
+ */
+const PAGES_IN_A_ROW = 300
 
 export function useTranscriptHistory(
   target: TranscriptTarget,
@@ -47,9 +41,14 @@ export function useTranscriptHistory(
   const state = ref<State>('loading')
   let before: string | null = null
   const prepending = ref(false)
-  const manualHistory = ref(false)
+  /** The room above is still not filled after as many pages as are read unasked. */
+  const paused = ref(false)
+  /** Opened at an earlier place: what follows is loaded as the reader comes to it. */
+  const detached = ref(false)
   const unread = ref(0)
   const away = ref(false)
+  /** The reader has come to the oldest entry loaded, so what is before it is waited for. */
+  const atStart = ref(true)
   const verifiedOnly = ref(false)
   const skipped = ref(0)
   /** The newest page or one after it skipped a record. A skip in an earlier page hides no result. */
@@ -78,115 +77,83 @@ export function useTranscriptHistory(
       : null
   })
   let after = ''
+  let place = ''
+  let inARow = 0
   let controller: AbortController | null = null
   let timer: ReturnType<typeof setTimeout> | undefined
   let mounted = false
-  let reading: (ReadingPosition & { width: number }) | null = null
-  let disclosure: ReadingPosition | null = null
-
-  // The disclosure and its remote input and output can each grow on a later
-  // frame. Keep the chosen button at the same reading edge until the reader
-  // scrolls, closes it or explicitly returns to the end.
-  useEventListener(
+  let reading: ReturnType<typeof rememberReading> = null
+  const { heldDisclosure, release, rememberReading, restore } = useReadingPlace(
     feed,
-    'click',
-    (event) => {
-      const box = feed.value
-      const row =
-        event.target instanceof Element &&
-        event.target.closest<HTMLElement>('button[aria-expanded][aria-controls]')
-      if (!box || !row) return
-      disclosure =
-        row.getAttribute('aria-expanded') === 'false'
-          ? {
-              row,
-              offset: row.getBoundingClientRect().top - box.getBoundingClientRect().top,
-              scroll: box.scrollTop,
-            }
-          : null
-    },
-    { capture: true },
+    list,
+    () => active() && !document.hidden,
   )
-
-  function heldDisclosure() {
-    if (
-      disclosure &&
-      (disclosure.scroll !== feed.value?.scrollTop ||
-        !list.value?.contains(disclosure.row) ||
-        disclosure.row.closest('[hidden]'))
-    )
-      disclosure = null
-    return disclosure
-  }
-
-  function rememberReading(box: HTMLElement) {
-    const rows = list.value?.children
-    if (!rows) return null
-    const top = box.getBoundingClientRect().top
-    // scrollIntoView aligns the entry to the padded reading edge. The previous
-    // entry can still have a fraction of a pixel above that edge after rounding.
-    const edge = top + (Number.parseFloat(getComputedStyle(box).scrollPaddingTop) || 0)
-    let row = firstVisible(rows, edge)
-    if (row?.dataset.transcriptGroup) {
-      const calls = row.querySelector('ol')
-      if (calls && !calls.closest('[hidden]') && calls.getBoundingClientRect().top <= edge)
-        row = firstVisible(calls.children, edge) ?? row
-    }
-    return row
-      ? {
-          row,
-          offset: row.getBoundingClientRect().top - top,
-          scroll: box.scrollTop,
-          width: box.clientWidth,
-        }
-      : null
-  }
 
   function atEnd() {
     const box = feed.value
-    return !box || box.scrollHeight - box.clientHeight - box.scrollTop < 6
+    return !box || box.scrollHeight - box.clientHeight - box.scrollTop < EDGE_PX
   }
   function following() {
-    return atEnd() && !heldDisclosure()
+    return !detached.value && atEnd() && !heldDisclosure()
   }
   function scrollEnd() {
     const box = feed.value
     if (box) box.scrollTop = box.scrollHeight
-    disclosure = null
+    release()
     reading = null
     away.value = false
     unread.value = 0
   }
+  /** The feed, while another page of it could be read now. */
+  function readable() {
+    const box = feed.value
+    const idle = state.value === 'ready' && !failed.value && !busy.value
+    return mounted && active() && !document.hidden && idle && box?.clientHeight ? box : null
+  }
   // A short page may have no scrollbar. Check again on resize and when a
   // request settles, including a live update that was pending at the top.
   function needsHistory() {
-    const box = feed.value
-    return (
-      mounted &&
-      active() &&
-      !document.hidden &&
-      state.value === 'ready' &&
-      before &&
-      !manualHistory.value &&
-      !failed.value &&
-      !busy.value &&
-      box &&
-      box.clientHeight > 0 &&
-      box.scrollTop <= PRELOAD_PX &&
-      (!atEnd() || box.scrollTop <= 0)
-    )
+    const box = readable()
+    if (!before || !box || box.scrollTop > PRELOAD_PX) return false
+    paused.value = inARow >= PAGES_IN_A_ROW
+    return !paused.value
+  }
+  function needsNewer() {
+    const box = detached.value && hasNewer.value && readable()
+    return box && box.scrollHeight - box.clientHeight - box.scrollTop <= PRELOAD_PX
+  }
+  /** Reads the side the reader has come near, if either is not loaded yet. */
+  function readAhead() {
+    const direction = (needsHistory() && 'earlier') || (needsNewer() && 'newer')
+    if (direction) void read(direction)
+    return Boolean(direction)
   }
   function scrolled() {
-    if (!active() || document.hidden || !feed.value?.clientHeight) return
+    const box = feed.value
+    if (!active() || document.hidden || !box?.clientHeight) return
     heldDisclosure()
-    if (needsHistory()) void read('earlier')
-    away.value = !atEnd()
-    reading = away.value ? rememberReading(feed.value) : null
+    if (box.scrollTop > PRELOAD_PX) inARow = 0
+    atStart.value = box.scrollTop < EDGE_PX
+    readAhead()
+    away.value = detached.value || !atEnd()
+    reading = away.value ? rememberReading(box) : null
     if (away.value) return
-    const paused = unread.value >= FOLLOW_WINDOW
+    const held = unread.value >= FOLLOW_WINDOW
     unread.value = 0
-    if (paused) schedule()
+    if (held) schedule()
   }
+  // At the top edge a wheel or a key moves nothing, so no scroll says the reader wants more. A
+  // press is not such a sign: entries arriving under it would move what is being pressed.
+  for (const sign of ['wheel', 'touchmove', 'keydown'] as const)
+    useEventListener(
+      feed,
+      sign,
+      () => {
+        inARow = 0
+        if (paused.value) readAhead()
+      },
+      { passive: true },
+    )
   function stop() {
     clearTimeout(timer)
     controller?.abort()
@@ -199,6 +166,7 @@ export function useTranscriptHistory(
     if (
       !active() ||
       document.hidden ||
+      detached.value ||
       (!live.value && !hasNewer.value) ||
       state.value !== 'ready' ||
       failed.value
@@ -211,6 +179,7 @@ export function useTranscriptHistory(
   function cursorFor(direction: Read) {
     if (direction === 'earlier' && before) return { before }
     if (direction === 'newer' && after) return { after }
+    if (direction === 'place') return { after: place }
     return null
   }
 
@@ -231,10 +200,11 @@ export function useTranscriptHistory(
     if (page.visibility === 'verified_thread_only') verifiedOnly.value = true
     if (page.state !== 'ready') {
       entries.value = []
-      manualHistory.value = false
+      paused.value = false
+      detached.value = false
       before = null
       reading = null
-      disclosure = null
+      release()
       away.value = false
       unread.value = 0
       skipped.value = 0
@@ -243,7 +213,6 @@ export function useTranscriptHistory(
 
   async function prepend(page: Page, fresh: TranscriptEntry[], signal: AbortSignal) {
     const box = feed.value
-    const first = list.value?.firstElementChild
     const height = box?.scrollHeight ?? 0
     const top = box?.scrollTop ?? 0
     const anchor = box && rememberReading(box)
@@ -255,14 +224,28 @@ export function useTranscriptHistory(
     if (held) restore(box, held)
     else if (anchor && list.value?.contains(anchor.row)) restore(box, anchor)
     else box.scrollTop = top + box.scrollHeight - height
-    // A group at the reading edge can absorb an entire page without
-    // pushing the reader down. Let the reader ask for the next page.
-    manualHistory.value = Boolean(
-      before &&
-      first?.hasAttribute('data-transcript-group') &&
-      list.value?.firstElementChild === first &&
-      (box.scrollHeight <= height || held),
-    )
+  }
+
+  /** Shows a page in place of what was loaded: the newest, or the one at a chosen entry. */
+  async function replace(direction: 'latest' | 'place', page: Page, signal: AbortSignal) {
+    entries.value = page.entries
+    paused.value = false
+    detached.value = direction === 'place' && page.has_newer
+    before = page.before
+    after = page.after
+    skipped.value = page.skipped
+    tailGap.value = page.skipped > 0
+    unread.value = 0
+    await nextTick()
+    const box = feed.value
+    if (signal.aborted) return
+    if (direction === 'latest') scrollEnd()
+    else if (box) {
+      box.scrollTop = 0
+      release()
+      reading = rememberReading(box)
+      away.value = detached.value || !atEnd()
+    }
   }
 
   async function display(direction: Read, page: Page, signal: AbortSignal) {
@@ -270,15 +253,8 @@ export function useTranscriptHistory(
       throw new Error('Transcript cursor did not advance')
     updateStatus(direction, page)
     if (page.state !== 'ready') return
-    if (direction === 'latest') {
-      entries.value = page.entries
-      manualHistory.value = false
-      before = page.before
-      after = page.after
-      skipped.value = page.skipped
-      tailGap.value = page.skipped > 0
-      await nextTick()
-      if (!signal.aborted) scrollEnd()
+    if (direction === 'latest' || direction === 'place') {
+      await replace(direction, page, signal)
       return
     }
     const ids = new Set(entries.value.map((row) => row.id))
@@ -292,7 +268,8 @@ export function useTranscriptHistory(
     const follow = following()
     after = page.after
     entries.value = [...entries.value, ...fresh]
-    if (!follow) unread.value += fresh.length
+    if (detached.value) detached.value = page.has_newer
+    else if (!follow) unread.value += fresh.length
     await nextTick()
     if (follow && !signal.aborted && !heldDisclosure()) scrollEnd()
   }
@@ -301,15 +278,13 @@ export function useTranscriptHistory(
     controller = null
     busy.value = false
     prepending.value = false
-    if (needsHistory()) {
-      void read('earlier')
-      return
-    }
+    if (direction === 'earlier') inARow++
+    if (readAhead()) return
     // At the live edge another tail read supplies a valid backwards cursor for a fresh window.
     if (
       direction === 'newer' &&
       !failed.value &&
-      entries.value.length > FOLLOW_WINDOW &&
+      entries.value.length > KEPT_ENTRIES &&
       following()
     )
       void read('latest', true)
@@ -355,31 +330,20 @@ export function useTranscriptHistory(
 
   function jump() {
     // Following the tail takes priority over a read started by scrolling up.
-    if (prepending.value) stop()
-    if (unread.value >= FOLLOW_WINDOW) void read('latest')
+    if (busy.value) stop()
+    if (detached.value || unread.value >= FOLLOW_WINDOW) void read('latest')
     else {
       scrollEnd()
       schedule()
     }
   }
-  function restore(box: HTMLElement, anchor: ReadingPosition) {
-    box.scrollTop +=
-      anchor.row.getBoundingClientRect().top - box.getBoundingClientRect().top - anchor.offset
-    anchor.scroll = box.scrollTop
+  /** Opens the conversation at one of its entries, by the cursor the server gave for it. */
+  async function openAt(from: string) {
+    stop()
+    place = from
+    inARow = 0
+    await read('place')
   }
-  // An earlier call can replace its loading text with a full output between
-  // frames. Restore the selected button before the next frame, without waiting
-  // for a resize (the list can even stay the same height).
-  useMutationObserver(
-    list,
-    () => {
-      if (!disclosure || !active() || document.hidden) return
-      const box = feed.value
-      const held = heldDisclosure()
-      if (held && box?.clientHeight) restore(box, held)
-    },
-    { childList: true, subtree: true },
-  )
   // A new toolbar, branch summary or status can shrink the feed while the
   // reader is following the tail. A layout change is not a request to pause.
   function layoutChanged() {
@@ -425,7 +389,10 @@ export function useTranscriptHistory(
     state,
     verifiedOnly,
     prepending,
-    manualHistory,
+    paused,
+    detached,
+    openAt,
+    atStart,
     away,
     unread,
     skipped,

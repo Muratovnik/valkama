@@ -10,12 +10,11 @@ const component = (script: string) => ({
   source: `<script setup lang="ts">\n${script}\n</script>\n<template><b /></template>\n`,
 })
 const COPY = "import SessionCopy from '@/shared/ui/SessionCopy.vue'"
-const CUT = "import {\n  conversationLabels,\n  sessionStart,\n} from '@/shared/lib/actor.ts'"
 const LINK = "import SessionLink from '@/shared/ui/SessionLink.vue'"
 const REGISTERED = new Map([['future/Holder.vue', 'why']])
 
-test('a component that copies or cuts a session id on its own is refused', () => {
-  for (const script of [COPY, CUT, `${LINK}\n${COPY}`]) {
+test('a component that copies a session id on its own is refused', () => {
+  for (const script of [COPY, `${LINK}\n${COPY}`]) {
     const found = scanSessionIds([component(script)], new Map())
     assert.equal(found.length, 1, script)
     assert.match(found[0] ?? '', /^future\/Holder\.vue: shows or copies/u)

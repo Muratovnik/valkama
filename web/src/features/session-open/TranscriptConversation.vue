@@ -1,27 +1,35 @@
 <script setup lang="ts">
 /**
- * One page of the transcript. Each data-transcript-entry identifies a row in this page only.
- * A data-transcript-group marks a foldable run. Its entries remain searchable when folded.
- * The header lets the reader move to a loaded message or failed tool and back to the row
- * at the reading edge, without expanding details, changing the order or losing a parent page.
+ * One conversation: a session's own or one of its agents'. Each data-transcript-entry identifies
+ * a row in this page only. A data-transcript-group marks a foldable run. Its entries remain
+ * searchable when folded.
+ *
+ * The reader moves by the rail at the side, to any of the person's messages, and by the menu of
+ * the host's head, to a loaded answer or failed tool and back to the row at the reading edge.
+ * Neither opens details, changes the order or loses the page of another conversation.
  */
-import { computed, useTemplateRef } from 'vue'
+import { computed, nextTick, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import ReplyRail from '@/features/session-open/ReplyRail.vue'
 import SessionActivity from '@/features/session-open/SessionActivity.vue'
 import { branchKey, transcriptBranches } from '@/features/session-open/transcriptBranches.ts'
-import TranscriptChildren from '@/features/session-open/TranscriptChildren.vue'
-import TranscriptRow from '@/features/session-open/TranscriptRow.vue'
+import TranscriptCall from '@/features/session-open/TranscriptCall.vue'
+import TranscriptMessage from '@/features/session-open/TranscriptMessage.vue'
 import { transcriptBlocks, transcriptRows } from '@/features/session-open/transcriptRows.ts'
+import type { ConversationRow } from '@/features/session-open/transcriptRows.ts'
+import TranscriptRun from '@/features/session-open/TranscriptRun.vue'
+import { useReplies } from '@/features/session-open/useReplies.ts'
+import type { ReplyMark } from '@/features/session-open/useReplies.ts'
 import { useTranscriptHistory } from '@/features/session-open/useTranscriptHistory.ts'
 import { useTranscriptJumps } from '@/features/session-open/useTranscriptJumps.ts'
 
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
-import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{ active: boolean; target: TranscriptTarget }>()
@@ -40,7 +48,10 @@ const {
   state,
   verifiedOnly,
   prepending,
-  manualHistory,
+  paused,
+  detached,
+  openAt,
+  atStart,
   away,
   unread,
   skipped,
@@ -53,6 +64,14 @@ const {
   scrolled,
 } = useTranscriptHistory(props.target, () => props.active, feed, list)
 
+const wait = useLoadingPresence(() => prepending.value || state.value === 'loading')
+/** What stands instead of the entries, once a wait for them has lasted long enough to say so. */
+const standIn = computed(() => {
+  if (state.value !== 'ready')
+    return state.value === 'loading' && !wait.shown.value ? '' : state.value
+  if (verifiedOnly.value) return 'verifiedOnly'
+  return entries.value.length ? '' : 'empty'
+})
 const reader = useTranscriptOpening()
 const activeSession = computed(
   () => props.active && live.value && state.value === 'ready' && !failed.value,
@@ -62,7 +81,9 @@ const turn = computed(() =>
     ? reader.turn(props.target.session_id)
     : undefined,
 )
+/** What is being done now, said here once its own line of the log is out of sight. */
 const currentDescription = computed(() => {
+  if (!away.value) return undefined
   const call = tool.value
   const session = turn.value
   return session?.state === 'working' && call && call.at >= Date.parse(session.since)
@@ -80,9 +101,18 @@ function showLatest() {
 }
 
 // Each mounted page keeps its own reading position while a child conversation is on top.
-const jumps = useTranscriptJumps(feed, entries, t, rememberReading)
+const { menu: jumps, visit } = useTranscriptJumps(feed, entries, t, rememberReading)
+const marks = useReplies(props.target, () => props.active && state.value === 'ready', entries, {
+  feed,
+  list,
+})
+async function visitReply({ id, from }: ReplyMark) {
+  if (!entries.value.some((entry) => entry.id === id)) await openAt(from)
+  await nextTick()
+  visit(id)
+}
 
-const branches = computed(() => transcriptBranches(children.value, entries.value))
+const branches = computed(() => transcriptBranches(children.value, entries.value, live.value))
 function labelFor(child: TranscriptTarget) {
   return branches.value.get(branchKey(child))?.label
 }
@@ -112,7 +142,13 @@ function forget(key: string) {
   inspected.delete(key)
 }
 
-defineExpose({ jumps, labelFor })
+/** A line of what the agent did, as against what somebody said. */
+const isLog = ({ entry }: ConversationRow) =>
+  entry.kind === 'tool' || entry.kind === 'result' || (entry.kind === 'subagent' && !entry.text)
+const startsTurn = ({ entry }: ConversationRow) => entry.kind === 'user'
+const isCall = ({ entry }: ConversationRow) => entry.kind === 'tool' || entry.kind === 'result'
+
+defineExpose({ active: activeSession, branches, jumps, labelFor })
 </script>
 <template>
   <div class="transcript-conversation">
@@ -126,25 +162,14 @@ defineExpose({ jumps, labelFor })
       @scroll.passive="scrolled"
     >
       <p
-        v-if="state !== 'ready'"
+        v-if="standIn"
         role="status"
       >
-        {{ t(`transcript.${state}`) }}
-      </p>
-      <p
-        v-else-if="verifiedOnly"
-        role="status"
-      >
-        {{ t('transcript.verifiedOnly') }}
-      </p>
-      <p
-        v-else-if="!entries.length"
-        role="status"
-      >
-        {{ t('transcript.empty') }}
+        {{ t(`transcript.${standIn}`) }}
       </p>
       <VButton
-        v-if="manualHistory && !failed"
+        v-if="paused && !failed"
+        class="transcript-earlier"
         size="inline"
         variant="text"
         :disabled="busy"
@@ -160,46 +185,25 @@ defineExpose({ jumps, labelFor })
           v-for="block in blocks"
           :key="block.key"
         >
-          <li
+          <TranscriptRun
             v-if="'members' in block"
             class="transcript-log"
-            tabindex="-1"
-            :data-transcript-group="block.key"
-          >
-            <VDisclosure class="transcript-group">
-              <template #summary>
-                <span>{{ t(`transcript.${block.kind}`, { count: block.members.length }) }}</span>
-                <span
-                  v-if="block.names"
-                  class="transcript-names"
-                  >{{ block.names }}</span
-                >
-              </template>
-              <ol class="transcript-members">
-                <TranscriptRow
-                  v-for="member in block.members"
-                  :key="member.key"
-                  :class="{ 'transcript-log': member.callNumber }"
-                  :entry="member.entry"
-                  :call-number="member.callNumber"
-                  :result="member.result"
-                  :repeat-time="member.repeatTime"
-                  :same-day="member.sameDay"
-                  :target="target"
-                  @child="(target, trigger) => emit('child', target, trigger)"
-                />
-              </ol>
-            </VDisclosure>
-          </li>
-          <TranscriptRow
+            :group="block"
+            :target="target"
+            @child="(target, trigger) => emit('child', target, trigger)"
+          />
+          <TranscriptCall
+            v-else-if="isCall(block)"
+            class="transcript-log"
+            :row="block"
+            :target="target"
+            @inspect="inspect(block.key)"
+            @vue:unmounted="forget(block.key)"
+          />
+          <TranscriptMessage
             v-else
-            :class="{ 'transcript-log': block.callNumber }"
-            :entry="block.entry"
-            :call-number="block.callNumber"
-            :result="block.result"
-            :waiting="block.waiting"
-            :repeat-time="block.repeatTime"
-            :same-day="block.sameDay"
+            :class="{ 'transcript-log': isLog(block), 'transcript-turn': startsTurn(block) }"
+            :row="block"
             :target="target"
             @inspect="inspect(block.key)"
             @vue:unmounted="forget(block.key)"
@@ -208,13 +212,14 @@ defineExpose({ jumps, labelFor })
         </template>
       </ol>
     </div>
-    <TranscriptChildren
-      :active="activeSession"
-      :branches="branches"
-      @child="(target, trigger) => emit('child', target, trigger)"
+    <ReplyRail
+      v-if="marks.length"
+      class="transcript-rail"
+      :marks="marks"
+      @visit="visitReply"
     />
     <small
-      v-if="prepending"
+      v-if="prepending && atStart && wait.shown.value"
       class="transcript-progress"
       role="status"
       >{{ t('transcript.earlier') }}</small
@@ -257,7 +262,7 @@ defineExpose({ jumps, labelFor })
         role="status"
         >{{ t('transcript.refreshFailed') }}</span
       >
-      <span v-else-if="hasNewer && unread === 0">{{ t('transcript.loading') }}</span>
+      <span v-else-if="hasNewer && !detached && unread === 0">{{ t('transcript.loading') }}</span>
       <VButton
         v-if="failed"
         variant="text"
@@ -297,13 +302,10 @@ defineExpose({ jumps, labelFor })
       </VButton>
       <span
         v-if="skipped"
+        v-tooltip.detail="t('transcript.skippedHint')"
         role="note"
         class="transcript-gap"
       >
-        <VIcon
-          name="alert"
-          :size="16"
-        />
         {{ t('transcript.skipped', { count: skipped }) }}
       </span>
     </div>
@@ -311,13 +313,19 @@ defineExpose({ jumps, labelFor })
 </template>
 <style scoped>
 .transcript-conversation {
+  --space-transcript-inset: max(
+    var(--size-page-inset),
+    calc((100cqi - var(--size-reading-column)) / 2)
+  );
+
   position: relative;
   display: grid;
-  grid-template-rows: minmax(0, max-content) fit-content(32%) auto;
+  grid-template-rows: minmax(0, max-content) auto;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   min-width: 0;
   min-height: 0;
+  container-type: inline-size;
 }
 
 .transcript-feed {
@@ -326,7 +334,7 @@ defineExpose({ jumps, labelFor })
   grid-row: 1;
   min-width: 0;
   min-height: 0;
-  padding: var(--space-3) var(--space-transcript-inset);
+  padding: var(--space-3) var(--space-transcript-inset) var(--space-5);
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
@@ -334,39 +342,46 @@ defineExpose({ jumps, labelFor })
   overflow-anchor: none;
 }
 
-.transcript-list,
-.transcript-members {
+.transcript-earlier {
+  margin-block-end: var(--space-3);
+}
+
+.transcript-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
+  gap: var(--space-5);
   padding: 0;
   margin: 0;
   list-style: none;
 }
 
-.transcript-group {
-  --font-disclosure: var(--font-detail);
-
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.transcript-names {
-  color: var(--color-text-muted);
-}
-
-.transcript-members {
-  gap: var(--space-1);
-  padding-inline-start: var(--space-6);
-}
-
-/* Lines of the log follow one another with no gap, so a run of calls takes less of the
-   page than the answer under it. The gap stays between the run and the messages round it. */
+/* Lines of the log stand closer to one another than to what was said round them, and what the
+   person said stands further from both, since a turn of the conversation starts there. */
 .transcript-list > .transcript-log + .transcript-log {
-  margin-block-start: calc(-1 * var(--space-2));
+  margin-block-start: calc(var(--space-2) - var(--space-5));
 }
 
-.transcript-members > .transcript-log + .transcript-log {
-  margin-block-start: calc(-1 * var(--space-1));
+.transcript-list > .transcript-turn {
+  margin-block-end: calc(var(--space-8) - var(--space-5));
+
+  &:not(:first-child) {
+    margin-block-start: calc(var(--space-8) - var(--space-5));
+  }
+}
+
+/* The rail stands in the margin beside the column, so it needs one as wide as itself. */
+.transcript-rail {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: var(--space-2);
+  display: none;
+  translate: 0 -50%;
+}
+
+@container (width >= 784px) {
+  .transcript-rail {
+    display: flex;
+  }
 }
 
 .transcript-progress {
@@ -381,8 +396,7 @@ defineExpose({ jumps, labelFor })
   pointer-events: none;
 }
 
-.transcript-live,
-.transcript-gap {
+.transcript-live {
   display: inline-flex;
   gap: var(--space-1);
   align-items: center;
@@ -418,16 +432,15 @@ defineExpose({ jumps, labelFor })
 
 .transcript-gap {
   margin-inline-start: auto;
-  color: var(--color-warning);
 }
 
 .transcript-status {
   display: flex;
   flex-wrap: wrap;
-  grid-row: 3;
+  grid-row: 2;
   gap: var(--space-2);
   align-items: center;
-  padding: 0 var(--space-transcript-inset) var(--space-3);
+  padding: var(--space-2) var(--space-transcript-inset) var(--space-3);
   color: var(--color-text-muted);
   font: var(--font-detail);
 }

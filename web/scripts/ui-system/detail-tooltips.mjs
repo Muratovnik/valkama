@@ -247,8 +247,16 @@ export const DETAIL_TOOLTIPS = new Map([
     'the title of the item a lane branches from; the lane is named by its reference',
   ],
   [
-    'features/session-open/TranscriptChildren.vue <VButton> v-tooltip.detail="row.hiddenId"',
-    'the full subagent identifier behind its short form in the parent conversation',
+    'features/session-open/ConversationAgents.vue <time> v-tooltip.detail="row.when"',
+    'the date and time behind the age of what an agent did last',
+  ],
+  [
+    `features/session-open/TranscriptConversation.vue <span> v-tooltip.detail="t('transcript.skippedHint')"`,
+    'why some entries of the journal are not shown',
+  ],
+  [
+    'features/session-open/CallWords.vue <SemanticState> v-tooltip.detail="outcomeHint"',
+    'that the result was looked for among the loaded entries alone',
   ],
   [
     'widgets/work-item-inspector/components/InspectorAgents.vue <time> v-tooltip.detail="facts.started.full"',

@@ -178,7 +178,6 @@ export const STATE_PRESENTATION = {
   'transcript-result': {
     ok: { tone: 'success', emphasis: 'quiet' },
     error: { tone: 'danger', emphasis: 'strong' },
-    received: { tone: 'info', emphasis: 'quiet' },
     waiting: { tone: 'neutral', emphasis: 'quiet' },
     unknown: { tone: 'neutral', emphasis: 'quiet' },
   },
