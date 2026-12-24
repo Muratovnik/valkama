@@ -20,7 +20,7 @@ import { scanScopeEscapes } from './ui-system/boundaries.mjs'
 import { scanColumns } from './ui-system/columns.mjs'
 import { DETAIL_TOOLTIPS } from './ui-system/detail-tooltips.mjs'
 import { scanFloatingPartScopes } from './ui-system/floating-parts.mjs'
-import { scanFocusRingWidths } from './ui-system/focus-rings.mjs'
+import { scanFocusRings } from './ui-system/focus-rings.mjs'
 import {
   CONTROL_SIZE_BUDGET,
   LINE_BUDGET,
@@ -100,7 +100,7 @@ export function scanUiTree(root = defaultSourceRoot) {
     ...scanWaitingWords(sources, waitingWords),
     ...scanTreeRoles(sources),
     ...scanControlSizes(sources, sizes),
-    ...scanFocusRingWidths(sources),
+    ...scanFocusRings(sources),
     ...scanScrollers(sources),
     ...scanColumns(sources),
     ...scanScopeEscapes(sources),

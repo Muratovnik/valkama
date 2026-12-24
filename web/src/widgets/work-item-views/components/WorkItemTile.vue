@@ -328,11 +328,11 @@ const describedBy = computed(() => {
      made the line thicker. */
   &:has(.tile-open:focus-visible) {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: -2px;
+    outline-offset: calc(-1 * var(--size-focus-ring));
 
     @media (forced-colors: active) {
       outline-color: Highlight;
-      outline-offset: -5px;
+      outline-offset: calc(-1 * (var(--space-hair) + var(--space-half) + var(--size-focus-ring)));
     }
   }
 

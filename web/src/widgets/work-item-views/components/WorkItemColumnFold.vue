@@ -90,7 +90,7 @@ const countId = `${useId()}-count`
 
   &:focus-visible {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: -2px;
+    outline-offset: calc(-1 * var(--size-focus-ring));
   }
 
   @media (forced-colors: active) {

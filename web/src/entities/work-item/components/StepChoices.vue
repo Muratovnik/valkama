@@ -90,7 +90,7 @@ const ticks = (id: string) => ticked.value.has(id)
 
   &:focus-visible {
     outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: 2px;
+    outline-offset: var(--space-half);
   }
 }
 

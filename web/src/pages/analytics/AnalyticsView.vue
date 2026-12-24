@@ -806,7 +806,7 @@ defineExpose({ refresh, scopeTarget: computed(() => bar.value?.scopeTarget ?? nu
   /* Focus taken to the section after a key rings the panel inside its edge, which the window
      and the rail would cut outside it. */
   &:focus-visible {
-    outline-offset: calc(-1 * (var(--size-focus-ring) + 2px));
+    outline-offset: calc(-1 * (var(--size-focus-ring) + var(--space-half)));
   }
 }
 
