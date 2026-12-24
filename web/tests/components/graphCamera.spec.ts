@@ -1,3 +1,4 @@
+import { createPinia } from 'pinia'
 import { nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
 
@@ -101,7 +102,7 @@ async function openGraph(items = [item], space = 'space-1', cameraMemory = {}) {
       version: 1,
     },
     global: {
-      plugins: [createI18n({ legacy: false, locale: 'en', messages })],
+      plugins: [createPinia(), createI18n({ legacy: false, locale: 'en', messages })],
       stubs: {
         VueFlow: {
           name: 'VueFlow',

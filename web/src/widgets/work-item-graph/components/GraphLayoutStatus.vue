@@ -17,6 +17,9 @@
  * layout that lands just after it does not flash it. A failure is news either way
  * and is said at once.
  *
+ * With no news of the live work the field draws none, and the line says why in the words
+ * the rail's list says it.
+ *
  * The status line stands, empty, whenever nothing failed, and the word is written
  * into it when it is said: a status region drawn together with its words is not
  * reliably announced.
@@ -32,6 +35,8 @@ const props = defineProps<{
   drawn: boolean
   failed: boolean
   pending: boolean
+  /** The live work on the field is out of date, so none is drawn. */
+  liveLost?: boolean
 }>()
 const emit = defineEmits<{ retry: [] }>()
 const { t } = useI18n()
@@ -79,6 +84,11 @@ const { shown: noticed } = useLoadingPresence(() => props.pending, {
       class="graph-layout-status-text one-line"
       >{{ t('graph.layoutLoading') }}</span
     >
+    <span
+      v-else-if="liveLost"
+      class="graph-live-lost"
+      >{{ t('liveWork.stale') }}</span
+    >
   </p>
 </template>
 
@@ -95,5 +105,11 @@ const { shown: noticed } = useLoadingPresence(() => props.pending, {
   margin: 0 auto 0 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
+}
+
+/* Why the marks are gone reads whole: the key beside it wraps, and gives way. */
+.graph-live-lost {
+  flex: none;
+  white-space: nowrap;
 }
 </style>

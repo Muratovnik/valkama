@@ -14,8 +14,10 @@ import type { Page } from '@playwright/test'
 import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
 
 import { broadSpace, liveWorkFor } from '../fixtures/graphSpaces.ts'
+import { liveFrame } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { graphRoute } from './chainFixtures.ts'
+import { installLiveStreams } from './liveWorkPage.ts'
 import { broadRead, twoItems } from './served/graphs.ts'
 import { spaceAnswer } from './servedAnswers.ts'
 import { installManualRefresh } from './streamDouble.ts'
@@ -60,6 +62,46 @@ test('a read that makes a line live changes it at once', async ({ page }) => {
   await refresh()
   await expect(page.locator('.vue-flow__edge.graph-edge.live').first()).toBeAttached()
   expect(await strokeTransition(page)).toBe(0)
+})
+
+test('a stream lost past an ordinary break takes the live marks off and says why, and its return brings them back', async ({
+  page,
+}) => {
+  const { model } = broadSpace()
+  await page.clock.install()
+  await page.setViewportSize({ width: 1500, height: 900 })
+  await serveSpace(page, () => liveWorkFor(model))
+  const streams = await installLiveStreams(page)
+  await page.goto(graphRoute({}))
+  await expect(page.locator('.graph-canvas.settled')).toBeVisible()
+  const liveLines = page.locator('.vue-flow__edge.graph-edge.live')
+  const signs = page.locator('.graph-flow .graph-live')
+  const said = page.locator('.graph').getByRole('status').getByText('Activity unavailable')
+  await expect(liveLines.first()).toBeAttached()
+  const fieldBox = () => page.locator('.graph-flow').boundingBox()
+  const place = await fieldBox()
+  const [lines, drawn] = [await liveLines.count(), await signs.count()]
+  expect(drawn).toBeGreaterThan(0)
+
+  await streams.drop()
+  // A browser opens a dropped stream again after three seconds.
+  await page.clock.runFor(4000)
+  await expect(signs).toHaveCount(drawn)
+  await expect(said).toHaveCount(0)
+  await page.clock.runFor(1500)
+  await expect(said).toBeVisible()
+  await expect(signs).toHaveCount(0)
+  await expect(liveLines).toHaveCount(0)
+  // The words stand whole beside the key, and the field under them has not moved.
+  expect(await said.evaluate((words) => words.scrollWidth - words.clientWidth)).toBeLessThanOrEqual(
+    0,
+  )
+  expect(await fieldBox()).toEqual(place)
+
+  await streams.live(liveFrame([]))
+  await expect(signs).toHaveCount(drawn)
+  await expect(liveLines).toHaveCount(lines)
+  await expect(said).toHaveCount(0)
 })
 
 /** The field narrowed by a search to the lone item, with one item working. */
