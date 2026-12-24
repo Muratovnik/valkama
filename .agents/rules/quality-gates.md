@@ -651,9 +651,12 @@ worker, or a step the record chain sent to `integration`, found the failure.
   `LINE_DEBT`, and `vue/max-lines-per-block` for a component's script and
   template. Count web lines after `npx prettier --write`, which can add them.
   Make room by moving a coherent piece out, not by squeezing lines.
-- Type-check the web with `npm run typecheck -- --force` before `npm test`:
-  Vitest does not type-check, and the incremental `npm run typecheck` passed
-  while an untouched test file lacked a newly required field.
+- Type-check the web with `npm run typecheck` before `npm test`: Vitest does not
+  type-check. The incremental run finds an untouched test file that lacks a newly
+  required field or prop, as the forced one does, in a third of its time or less.
+  `npm run typecheck -- --force` is for a cache in doubt: a pass that another
+  checkout or a clean one contradicts. Without the `--` npm keeps `--force`, and
+  the run is refused.
 - Run `mypy` before handing off: targeted tests do not type-check, so a type error
   otherwise surfaces in the next worker's run.
 - A probe or script outside the suite that runs a hook command or opens a store
