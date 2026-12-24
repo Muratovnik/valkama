@@ -493,7 +493,7 @@ class CopiesCheckTests(Case):
             ("ok", "usage-copies-none"), (check["status"], check["presentation"]["code"])
         )
 
-    def test_warns_with_the_requests_and_runs_when_one_is_in_two(self) -> None:
+    def test_names_the_requests_and_runs_when_one_is_in_two(self) -> None:
         self.ticks((0, HOUR))
         for name, at in (("early", 0), ("late", 600)):
             run = self.session(name)
@@ -501,7 +501,8 @@ class CopiesCheckTests(Case):
             run.end_turn(at + 10, request="msg_twice")
             self.read()
         check = self.check()
-        self.assertEqual("warn", check["status"])
+        # Each request is counted once, so nothing is left for a person to do.
+        self.assertEqual("ok", check["status"])
         self.assertEqual({"requests": 1, "runs": 1}, check["presentation"]["parameters"])
         self.assertIn("1 request(s)", check["detail"])
 

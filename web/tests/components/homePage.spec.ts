@@ -55,7 +55,7 @@ const outcome = (event_id: number, reference: string, more = {}) => ({
   event_id,
   reference,
   title: `Work ${reference}`,
-  container: false,
+  goal_or_stage: false,
   action: 'transitioned',
   state_category: 'completed',
   author: 'agent',
@@ -292,7 +292,7 @@ describe('the latest events', () => {
   it('names the end each task came to, and a goal filed as new', async () => {
     answerOutcomes([
       outcome(1, 'TASK-4'),
-      outcome(2, 'TASK-9', { action: 'created', container: true, title: 'Second release' }),
+      outcome(2, 'TASK-9', { action: 'created', goal_or_stage: true, title: 'Second release' }),
       outcome(4, 'NEW-1', { state_category: 'cancelled' }),
     ])
     const { home, rows } = mountHome()

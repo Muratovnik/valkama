@@ -13,7 +13,7 @@ const event = z.object({
   reference: boundedText(WORK_ITEM_REFERENCE, 20),
   title: boundedText(TITLE, 200),
   /** Whether the item is a goal or a stage. */
-  container: z.boolean(),
+  goal_or_stage: z.boolean(),
   action: z.enum([
     'created',
     'transitioned',
@@ -39,7 +39,7 @@ export async function fetchActivity(
   { count, kind, space }: { count: number; kind: ActivityKind; space: string | null },
   signal: AbortSignal,
 ): Promise<ActivityEvent[]> {
-  const query = new URLSearchParams({ kind, limit: String(count), ...(space && { space }) })
+  const query = new URLSearchParams({ list: kind, limit: String(count), ...(space && { space }) })
   const { payload, response } = await readJsonResponse(`/api/planning/activity?${query}`, {
     signal,
   })

@@ -211,8 +211,8 @@ class FeedCategoryTests(HistoryCase):
         # The write the last row belongs to is read whole, so its filing is what tells it.
         self.assertEqual([ended, answered, asked, other, filed], self.told("course", 5))
 
-    def told(self, kind: str, limit: int = 100) -> list[int]:
-        return [e["event_id"] for e in views.activity_feed(self.conn, limit, kind=kind)]
+    def told(self, chosen: str, limit: int = 100) -> list[int]:
+        return [e["event_id"] for e in views.activity_feed(self.conn, limit, chosen=chosen)]
 
 
 if __name__ == "__main__":
