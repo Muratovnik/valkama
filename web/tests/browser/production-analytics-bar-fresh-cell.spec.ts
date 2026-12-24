@@ -105,7 +105,7 @@ const freshState = (page: Page, label: string) =>
 
 type FreshState = Awaited<ReturnType<typeof freshState>>
 
-/** Holds every usage read until `release`; the double answers them then. */
+/** Holds every usage read until `release`, and again from `hold`; the double answers them then. */
 async function holdReads(page: Page) {
   let holding = true
   const held: Route[] = []
@@ -115,6 +115,9 @@ async function holdReads(page: Page) {
   })
   return {
     held,
+    hold() {
+      holding = true
+    },
     async release() {
       holding = false
       for (const route of held.splice(0)) await route.fallback()
@@ -236,11 +239,17 @@ for (const locale of ['ru', 'en'] as const)
       await reads.release()
       await expect(page.locator('.analytics-bar-fresh time')).toBeVisible()
       await walk('rest')
-      // A minute on, the age counts up: «9 s» becomes a minute.
+      // A minute on, the age counts up: «9 s» becomes a minute. A live period has read itself again
+      // by then, and stands as live while that read is out. The clock jumps rather than runs: run
+      // through, the minute would pass the read's own deadline too, on the page's clock, before the
+      // answer could come, and a machine slow to answer would see a failed read and no live mark.
       const age = await page.locator('.analytics-bar-fresh time').textContent()
-      await page.clock.runFor(60_000)
+      reads.hold()
+      await page.clock.fastForward(60_000)
       await expect(page.locator('.analytics-bar-fresh time')).not.toHaveText(age ?? '')
+      if (live) await expect.poll(() => reads.held.length, 'the read again').toBeGreaterThan(0)
       await walk('aged')
+      await reads.release()
       fail(true)
       await failRefresh(page)
       await walk('failed')
