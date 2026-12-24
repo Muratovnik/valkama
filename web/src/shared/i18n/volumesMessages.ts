@@ -4,11 +4,13 @@
  * card. A state's, a kind's and a standing's own words are `workItem`'s.
  */
 
+import { planFactMessages } from '@/shared/i18n/planFactMessages.ts'
 import { volumesUnlandedMessages } from '@/shared/i18n/volumesUnlandedMessages.ts'
 
 export const volumesMessages = {
   en: {
     title: 'Volumes',
+    planFact: planFactMessages.en.volumes,
     unlanded: volumesUnlandedMessages.en,
     sections: { label: 'Show sections', all: 'All sections' },
     filter: {
@@ -174,6 +176,7 @@ export const volumesMessages = {
   },
   ru: {
     title: 'Объёмы',
+    planFact: planFactMessages.ru.volumes,
     unlanded: volumesUnlandedMessages.ru,
     sections: { label: 'Показать разделы', all: 'Все разделы' },
     filter: {

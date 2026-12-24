@@ -27,8 +27,8 @@ import { useI18n } from 'vue-i18n'
  * days, code not merged» does its cards (`VolumesUnlanded`), read on their own (`useVolumesUnlanded`). Over them a
  * source the read could not reach is said as the questions section says it (`VolumesCoverage`).
  * Under them the goals' tree (`VolumesGoals`), the work outside goals (`VolumesOutside`), the flow
- * (`VolumesFlow`) and the estimates (`VolumesEstimates`), which count the main store alone and say
- * so while an attached store the numbers count holds work (`VolumesOwnStore`).
+ * (`VolumesFlow`), the estimates (`VolumesEstimates`) and how those agents named went
+ * (`VolumesPlanFact`, a read of its own), which count the main store alone and say so while an attached store the numbers count holds work (`VolumesOwnStore`).
  *
  * The first wait, a failure and a scope with no work are the product's shared state panel under
  * the bar: «There is no work in this scope». A read of another view dims the last one until its
@@ -46,10 +46,12 @@ import VolumesGoals from '@/pages/volumes/components/VolumesGoals.vue'
 import VolumesNumbers from '@/pages/volumes/components/VolumesNumbers.vue'
 import VolumesOutside from '@/pages/volumes/components/VolumesOutside.vue'
 import VolumesOwnStore from '@/pages/volumes/components/VolumesOwnStore.vue'
+import VolumesPlanFact from '@/pages/volumes/components/VolumesPlanFact.vue'
 import VolumesUnlanded from '@/pages/volumes/components/VolumesUnlanded.vue'
 import VolumesVerdict from '@/pages/volumes/components/VolumesVerdict.vue'
 import { useVolumesCommits } from '@/pages/volumes/composables/useVolumesCommits.ts'
 import { useVolumesFilter } from '@/pages/volumes/composables/useVolumesFilter.ts'
+import { useVolumesPlanFact } from '@/pages/volumes/composables/useVolumesPlanFact.ts'
 import { useVolumesRead } from '@/pages/volumes/composables/useVolumesRead.ts'
 import { useVolumesUnlanded } from '@/pages/volumes/composables/useVolumesUnlanded.ts'
 import { volumeDays } from '@/pages/volumes/utils/volumeDays.ts'
@@ -205,9 +207,17 @@ const {
   state: unlandedState,
   stillOpen: unlandedStillOpen,
 } = unlanded
+const planFact = useVolumesPlanFact(() => ({
+  kinds: view.value.kinds,
+  labels: view.value.labels,
+  project: project.value,
+  space: space.value,
+}))
+const { state: planFactState } = planFact
 function refresh() {
   const report = read.refresh()
   void unlanded.refresh()
+  void planFact.refresh()
   return report
 }
 
@@ -404,6 +414,11 @@ defineExpose({
               <VolumesEstimates
                 v-show="showsSection('estimates')"
                 :estimates="payload.estimates"
+              />
+              <VolumesPlanFact
+                v-show="showsSection('estimates')"
+                :state="planFactState"
+                @retry="planFact.refresh"
               />
             </div>
           </template>

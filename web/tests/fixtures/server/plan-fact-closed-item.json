@@ -1,0 +1,24 @@
+{
+  "interface_version": "valkama-planning-api",
+  "plan_fact": {
+    "reference": "MAIN-47",
+    "closed_at": "2026-01-02T03:04:05Z",
+    "plan_minutes": 10,
+    "spent_seconds": 300.0,
+    "left_seconds": null,
+    "forecast_seconds": null,
+    "calendar_seconds": 3600.0,
+    "estimates": [
+      {
+        "minutes": 10,
+        "named_at": "2026-01-02T03:04:05.000Z",
+        "session_id": "00000000-0000-4000-8000-000000000012",
+        "agent_id": null,
+        "model": "claude-opus-5-5",
+        "plan": true,
+        "spent_seconds": 300.0
+      }
+    ],
+    "steps": []
+  }
+}

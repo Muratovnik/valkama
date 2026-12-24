@@ -29,6 +29,8 @@ export interface InspectorUsage {
   readable: () => boolean
   /** The item's reference, as the usage reads name it. */
   reference: () => string
+  /** What the task is, to compare it with others like it; null on a goal, or with no record yet. */
+  task: () => { kind: string; projects: readonly string[] } | null
 }
 
 /** How long a card is read before the one after it is read ahead: past a reader leafing on. */
@@ -92,16 +94,6 @@ export function useInspectorRecord(
     news,
   )
   const rows = computed(() => (isContainer.value ? runs : read).usage.value)
-  provideInspectorUsage({
-    isContainer,
-    news,
-    read,
-    runs,
-    rows,
-    readable: () => props.writable,
-    reference: () => props.reference,
-  })
-
   const resource = useWorkItemResource(
     () => props.reference,
     () => ({ project: props.projectId, resource: props.resourceRef }),
@@ -112,6 +104,21 @@ export function useInspectorRecord(
     },
   )
   recordKind.value = resource.item.value?.kind ?? null
+  provideInspectorUsage({
+    isContainer,
+    news,
+    read,
+    runs,
+    rows,
+    readable: () => props.writable,
+    reference: () => props.reference,
+    task: () => {
+      const item = resource.item.value
+      return !item || WORK_ITEM_TREE.isContainer(item)
+        ? null
+        : { kind: item.kind, projects: item.projects.map((one) => one.project_id) }
+    },
+  })
   watch(agentsToken, () => void resource.load())
   let ahead: ReturnType<typeof setTimeout> | undefined
   const stop = () => clearTimeout(ahead)

@@ -20,6 +20,7 @@ import { noSessionUsage, noUsage, usageAnswer } from '../fixtures/usage.ts'
 import { decisionsDouble } from '../support/decisionsDouble.ts'
 import { requestList } from '../support/inputRequests.ts'
 import { moduleRegistrations } from '../support/moduleRegistrations.ts'
+import { itemPlanFact, planFactComparison } from '../support/planFactDouble.ts'
 import { ALERT_SETTINGS, ALERT_STATUS_READY, TRIAL_SHOWN } from './alertsFixtures.ts'
 import { installBrowserDoubles, markBackendInstalled } from './browserDoubles.ts'
 import type { BackendFixture } from './browserDoubles.ts'
@@ -192,6 +193,9 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
           ),
         // Nobody's work has reached these items unless a test says so.
         '/api/planning/work-item/usage': () => fulfill(usageAnswer(noUsage())),
+        // Nobody has estimated a task here either.
+        '/api/planning/work-item/plan-fact': () => fulfill(itemPlanFact()),
+        '/api/planning/plan-fact': () => fulfill(planFactComparison()),
         '/api/planning/session/usage': () => fulfill(usageAnswer(noSessionUsage())),
         '/api/planning/sessions': () => {
           const asked = url.searchParams.getAll('session_id')

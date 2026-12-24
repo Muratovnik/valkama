@@ -38,6 +38,7 @@ import { openMessages } from '@/shared/i18n/openMessages.ts'
 import { pastedImageMessages } from '@/shared/i18n/pastedImageMessages.ts'
 import { periodMessages } from '@/shared/i18n/periodMessages.ts'
 /* Русский каталог; tests/i18n.test.ts проверяет совпадение ключей. */
+import { planFactMessages } from '@/shared/i18n/planFactMessages.ts'
 import { platformMessages } from '@/shared/i18n/platformMessages.ts'
 import { refusalGuardMessages } from '@/shared/i18n/refusalGuardMessages.ts'
 import { richTextMessages } from '@/shared/i18n/richTextMessages.ts'
@@ -536,6 +537,7 @@ export const ru = {
     closeActions: workItemClosingMessages.ru.closeActions,
     ...workItemDividingMessages.ru,
     usage: workItemUsageMessages.ru.usage,
+    planFact: planFactMessages.ru.card,
     preview: workItemPreviewMessages.ru.preview,
     addDescription: 'Добавить описание',
     editDescription: 'Изменить описание',

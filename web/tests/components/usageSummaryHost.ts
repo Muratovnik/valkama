@@ -15,10 +15,12 @@ import type { InspectorUsage } from '@/widgets/work-item-inspector/utils/useInsp
 import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
+type Task = ReturnType<InspectorUsage['task']>
+
 const settled = () => Promise.resolve()
 export function mountSummary(
   usage: ItemUsage,
-  options: { container?: boolean; locale?: 'en' | 'ru'; part?: Component } = {},
+  options: { container?: boolean; locale?: 'en' | 'ru'; part?: Component; task?: Task } = {},
 ) {
   const part = options.part ?? AgentsUsageSummary
   const draw = () => h(part)
@@ -40,6 +42,7 @@ export function mountSummary(
         news: () => usage.reference,
         readable: () => true,
         reference: () => usage.reference,
+        task: () => options.task ?? null,
       })
       return draw
     },

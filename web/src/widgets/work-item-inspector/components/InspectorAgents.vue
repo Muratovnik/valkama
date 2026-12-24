@@ -7,6 +7,7 @@ import { useIntervalFn, useTimestamp } from '@vueuse/core'
 import AgentProgress from '@/widgets/work-item-inspector/components/AgentProgress.vue'
 import AgentSessionUsage from '@/widgets/work-item-inspector/components/AgentSessionUsage.vue'
 import AgentsUsageSummary from '@/widgets/work-item-inspector/components/AgentsUsageSummary.vue'
+import InspectorPlanFact from '@/widgets/work-item-inspector/components/InspectorPlanFact.vue'
 import InspectorTreeSessions from '@/widgets/work-item-inspector/components/InspectorTreeSessions.vue'
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
 import { agentFacts } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
@@ -156,6 +157,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
         {{ t('workItem.usage.treeScope') }}
       </p>
       <AgentsUsageSummary v-model:expanded="expanded" />
+      <InspectorPlanFact :agents="agents" />
     </template>
     <InspectorTreeSessions
       :key="String(analytics)"

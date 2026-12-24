@@ -25,6 +25,9 @@
  * A heading with its own layout can supply a single button in `trigger`. Bind its
  * `aria-controls` to the slot's `bodyId`; the disclosure handles expansion and presses.
  *
+ * `reach` lets a finger press the toggle across the full target (`reach.css`), for a host with room
+ * over and under its line.
+ *
  * `subgrid` stands it on the columns of the grid it is placed in: it spans them, its toggle's
  * line crosses them, and what it opens takes them on, so rows in several disclosures share
  * one set of columns. A host cannot reach the body to say that, and each disclosure sizing
@@ -38,9 +41,15 @@ import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = withDefaults(
-  defineProps<{ heading?: 'h3' | 'h4'; subgrid?: boolean; trailing?: boolean }>(),
+  defineProps<{
+    heading?: 'h3' | 'h4'
+    reach?: boolean
+    subgrid?: boolean
+    trailing?: boolean
+  }>(),
   {
     heading: undefined,
+    reach: false,
     subgrid: false,
     trailing: false,
   },
@@ -78,6 +87,7 @@ const chevron = computed(() => {
               class="disclosure-toggle"
               variant="text"
               size="inline"
+              :reach="reach"
               :class="{ 'disclosure-trailing': trailing }"
               :aria-controls="bodyId"
             >

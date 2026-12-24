@@ -106,7 +106,7 @@ const projectName = () => boundedText(PROJECT_VALUE, 512).nullable()
  * A row's project as a project group of the Analytics read is written: its id and name, or
  * null for tasks naming none and for those naming several, which list each set they name.
  */
-const projectGroupSchema = strictObject({
+export const projectGroupSchema = strictObject({
   id: boundedText(PROJECT_ID, 160).nullable(),
   unknown: z.literal(false),
   name: projectName(),

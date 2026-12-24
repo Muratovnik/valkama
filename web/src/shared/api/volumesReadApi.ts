@@ -17,15 +17,19 @@ export type VolumesGoal = Volumes['goals'][number]
 export const TASK_KINDS = ['task', 'bug', 'improvement'] as const
 export type TaskKind = (typeof TASK_KINDS)[number]
 
-export interface VolumesQuery {
-  /** The first day of the period, `2030-03-04`, from its midnight. */
-  from: string
+/** The tasks a read of the page counts: its scope and its filter. */
+export interface VolumesTasks {
   kinds: readonly TaskKind[]
   labels: readonly string[]
   /** The project the space is narrowed to; null for the whole space. */
   project: string | null
   /** The space read; null for every space. */
   space: PlanningSpaceRef | null
+}
+
+export interface VolumesQuery extends VolumesTasks {
+  /** The first day of the period, `2030-03-04`, from its midnight. */
+  from: string
   /** The day after the last one, whose midnight the period stops at. */
   to: string
   /** The reader's offset from UTC, in minutes, east positive. */
@@ -34,8 +38,8 @@ export interface VolumesQuery {
   dayOffsets?: string
 }
 
-/** The read of one view, or a refusal naming what does not fit the contract. */
-export async function readVolumes(query: VolumesQuery, signal?: AbortSignal): Promise<Volumes> {
+/** The scope and the filter as each read of the page takes them. */
+export function tasksSearch(query: VolumesTasks): URLSearchParams {
   const search = new URLSearchParams()
   if (query.space === null) search.set('scope_kind', 'global')
   else {
@@ -44,12 +48,18 @@ export async function readVolumes(query: VolumesQuery, signal?: AbortSignal): Pr
     search.set('space_key', query.space.space_key)
     if (query.project !== null) search.set('project_id', query.project)
   }
+  for (const kind of query.kinds) search.append('kind', kind)
+  for (const label of query.labels) search.append('label', label)
+  return search
+}
+
+/** The read of one view, or a refusal naming what does not fit the contract. */
+export async function readVolumes(query: VolumesQuery, signal?: AbortSignal): Promise<Volumes> {
+  const search = tasksSearch(query)
   search.set('from', query.from)
   search.set('to', query.to)
   search.set('utc_offset', String(query.utcOffset))
   if (query.dayOffsets) search.set('day_offsets', query.dayOffsets)
-  for (const kind of query.kinds) search.append('kind', kind)
-  for (const label of query.labels) search.append('label', label)
   const { response, payload } = await readJsonResponse(`/api/planning/volumes?${search}`, {
     signal,
   })
