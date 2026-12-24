@@ -3,7 +3,8 @@
 // The workspace keeps its language and the width of its rail in the page's own
 // storage, which the window cannot read before the page exists. The starting page
 // needs both from its first frame, so the window keeps a copy of what the page last
-// reported (`preload.js` reports it as it changes) in one small file of its own.
+// reported (`preload.js` reports it as it changes) in one small file of its own. The
+// switches of the icon by the clock are the window's own and live in the same file.
 
 const { readFileSync, writeFileSync } = require('node:fs')
 
@@ -39,12 +40,44 @@ function preferencesAfter(current, reported) {
   return next.locale === current.locale && next.navWidth === current.navWidth ? null : next
 }
 
+const DISK = { read: readFileSync, write: writeFileSync }
+
 /** Keep what a page reported; true when the file changed. */
-function rememberPreferences(file, reported, io = { read: readFileSync, write: writeFileSync }) {
+function rememberPreferences(file, reported, io = DISK) {
   const next = preferencesAfter(readPreferences(file, io.read), reported)
   if (next === null) return false
   io.write(file, `${JSON.stringify(next)}\n`, 'utf8')
   return true
 }
 
-module.exports = { preferencesAfter, readPreferences, rememberPreferences }
+/** The switches of the icon by the clock. `server/ops/app_icon.py` reads `tray` too. */
+const ICON_SWITCHES = ['tray']
+
+/** Each switch as it stands: on only where the file says so. */
+function iconSwitches(preferences) {
+  return Object.fromEntries(ICON_SWITCHES.map((name) => [name, preferences[name] === true]))
+}
+
+/** The switches a page asked to change, or null for a request that is anything else. */
+function askedSwitches(asked) {
+  if (asked === null || typeof asked !== 'object' || Array.isArray(asked)) return null
+  const entries = Object.entries(asked)
+  const known = entries.every(
+    ([name, value]) => ICON_SWITCHES.includes(name) && typeof value === 'boolean',
+  )
+  return entries.length > 0 && known ? Object.fromEntries(entries) : null
+}
+
+/** Keep values the window itself decides, beside what a page reported. */
+function keepPreferences(file, values, io = DISK) {
+  io.write(file, `${JSON.stringify({ ...readPreferences(file, io.read), ...values })}\n`, 'utf8')
+}
+
+module.exports = {
+  askedSwitches,
+  iconSwitches,
+  keepPreferences,
+  preferencesAfter,
+  readPreferences,
+  rememberPreferences,
+}

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import InstallationHealth from '@/pages/settings/components/InstallationHealth.vue'
 import SettingsAccounts from '@/pages/settings/components/SettingsAccounts.vue'
 import SettingsAlerts from '@/pages/settings/components/SettingsAlerts.vue'
+import SettingsBackground from '@/pages/settings/components/SettingsBackground.vue'
 import SettingsGeneral from '@/pages/settings/components/SettingsGeneral.vue'
 import SettingsParticipation from '@/pages/settings/components/SettingsParticipation.vue'
 import SettingsPrices from '@/pages/settings/components/SettingsPrices.vue'
@@ -135,6 +136,7 @@ defineExpose({ scopeTarget })
             :focused="quotaFocused"
             @diagnostics="returnToReport"
           />
+          <SettingsBackground />
           <SettingsAccounts />
         </SettingsSheet>
       </section>

@@ -152,17 +152,21 @@ class AgreementTests(unittest.TestCase):
     def test_only_its_exact_command_line_is_answered_here(self) -> None:
         with mock.patch.object(on_demand, "run", return_value=0) as run:
             self.assertEqual(0, on_demand.main(["--on-demand"]))
-            run.assert_called_with(on_demand.DEFAULT_PORT)
+            run.assert_called_with(on_demand.DEFAULT_PORT, collect=False)
             self.assertEqual(0, on_demand.main(["--on-demand", "--port", "8673"]))
-            run.assert_called_with(8673)
+            run.assert_called_with(8673, collect=False)
+            self.assertEqual(0, on_demand.main(["--on-demand", "--collect", "--port", "8673"]))
+            run.assert_called_with(8673, collect=True)
             self.assertEqual(0, on_demand.main(["--port=8673", "--on-demand"]))
-            run.assert_called_with(8673)
+            run.assert_called_with(8673, collect=False)
             run.reset_mock()
             for refused in (
                 ["--on-demand", "--port"],
                 ["--on-demand", "--port", "x"],
                 ["--on-demand", "--development-origin", "http://127.0.0.1:5173"],
                 ["--on-demand", "--on-demand"],
+                ["--on-demand", "--collect", "--collect"],
+                ["--collect"],
             ):
                 self.assertIsNone(on_demand.main(refused), refused)
             run.assert_not_called()
@@ -502,7 +506,8 @@ class LoadFailureTests(unittest.TestCase):
         self.assertIn(b"Valkama did not start", body)
 
     @staticmethod
-    def serve_one(listener: socket.socket, waiting: on_demand.Waiting) -> None:
+    def serve_one(listener: socket.socket, waiting: on_demand.Waiting | None) -> None:
+        assert waiting is not None
         connection, _address = waiting
         with connection:
             connection.recv(65536)
@@ -517,7 +522,10 @@ class LoadFailureTests(unittest.TestCase):
         attempts = []
 
         def load(
-            listener: socket.socket, _port: int, _origin: str | None, waiting: on_demand.Waiting
+            listener: socket.socket,
+            _port: int,
+            _origin: str | None,
+            waiting: on_demand.Waiting | None,
         ) -> None:
             attempts.append(listener)
             if len(attempts) == 1:
@@ -549,7 +557,7 @@ class LoadFailureTests(unittest.TestCase):
                     listener: socket.socket,
                     _port: int,
                     _origin: str | None,
-                    waiting: on_demand.Waiting,
+                    waiting: on_demand.Waiting | None,
                     reason: BaseException = failure,
                     attempts: list[int] = attempts,
                 ) -> None:
@@ -572,7 +580,10 @@ class LoadFailureTests(unittest.TestCase):
         queued: list[socket.socket] = []
 
         def fails_once(
-            listener: socket.socket, _port: int, _origin: str | None, waiting: on_demand.Waiting
+            listener: socket.socket,
+            _port: int,
+            _origin: str | None,
+            waiting: on_demand.Waiting | None,
         ) -> None:
             if not queued:
                 client = socket.create_connection(listener.getsockname(), timeout=5)
@@ -592,7 +603,10 @@ class LoadFailureTests(unittest.TestCase):
         attempts: list[int] = []
 
         def fails_once(
-            listener: socket.socket, _port: int, _origin: str | None, waiting: on_demand.Waiting
+            listener: socket.socket,
+            _port: int,
+            _origin: str | None,
+            waiting: on_demand.Waiting | None,
         ) -> None:
             attempts.append(1)
             if len(attempts) == 1:
@@ -608,10 +622,43 @@ class LoadFailureTests(unittest.TestCase):
             self.assertEqual(200, _get(self.port)[0])
         self.assertEqual(2, len(attempts))
 
+    def test_collecting_loads_at_once_and_a_failed_load_still_waits_for_a_connection(self) -> None:
+        attempts: list[on_demand.Waiting | None] = []
+        loaded = threading.Event()
+
+        def fails_once(
+            listener: socket.socket,
+            _port: int,
+            _origin: str | None,
+            waiting: on_demand.Waiting | None,
+        ) -> None:
+            attempts.append(waiting)
+            loaded.set()
+            if waiting is None:
+                raise ValueError("the store is busy")
+            self.serve_one(listener, waiting)
+
+        thread = threading.Thread(
+            target=on_demand.run,
+            args=(self.port,),
+            kwargs={"load": fails_once, "collect": True},
+            daemon=True,
+        )
+        thread.start()
+        self.assertTrue(loaded.wait(10), "nothing loaded until somebody connected")
+        self.assertEqual(200, _get(self.port)[0])
+        thread.join(10)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(2, len(attempts))
+
     def test_a_server_that_took_the_socket_and_died_ends_the_process(self) -> None:
         def dies(
-            listener: socket.socket, _port: int, _origin: str | None, waiting: on_demand.Waiting
+            listener: socket.socket,
+            _port: int,
+            _origin: str | None,
+            waiting: on_demand.Waiting | None,
         ) -> None:
+            assert waiting is not None
             waiting[0].close()
             listener.close()
             raise RuntimeError("the server crashed")

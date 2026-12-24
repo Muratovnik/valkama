@@ -21,7 +21,7 @@ import uuid
 from typing import NamedTuple
 
 from .. import processes, static_assets
-from . import configuration
+from . import app_icon, configuration
 
 # Overridable so a test can run in its own namespace instead of fighting the
 # real sessions for the one icon slot.
@@ -33,6 +33,11 @@ HIDDEN_EXIT = 20
 # Any other code is an icon nobody asked to go: the script failed, or something
 # ended its process, Task Manager included.
 _MEANT_EXITS = frozenset({0, HIDDEN_EXIT})
+# Between looks at who shows the icon: by the session that holds the slot, and by one
+# that waits for it. The holder looks more often, because until it steps aside for the
+# desktop app's own icon two of them stand side by side.
+HOLDER_SECONDS = 2.0
+WAITING_SECONDS = 10.0
 # How long to wait before each restart of such an icon, in seconds. After the
 # last one it stays gone, so a script that cannot run is not started for ever.
 RESTART_DELAYS = (5.0, 30.0, 120.0)
@@ -59,6 +64,9 @@ _ICON: _Icon | None = None
 # it started on; None until then.
 _ROOT: str | None = None
 _LOCK = threading.Lock()
+# Ends the thread that takes turns with the desktop app's icon. A session never sets it,
+# since the thread ends with the process; a test does.
+_ENDED = threading.Event()
 
 
 def _create_mutex(name: str) -> object | None:
@@ -228,6 +236,9 @@ def start() -> None:
     retrying in the background, so when the owner exits while they are still
     working, one of them picks the icon up instead of leaving the user without
     it.
+
+    The desktop app may keep an icon of its own, with the quota on it. While that one
+    stands no session shows this one, and when it goes a session shows it again.
     """
     if os.environ.get("VALKAMA_NO_TRAY") or sys.platform != "win32":
         return
@@ -235,20 +246,42 @@ def start() -> None:
     if not (os.path.isfile(script) and os.path.isfile(icon)):
         return
 
-    claim = _claim_slot()
-    if claim is not None:
-        _show(*claim)
+    ended = _ENDED
+    take_turn()
+
+    def take_turns() -> None:
+        while not ended.wait(WAITING_SECONDS if _SLOT is None else HOLDER_SECONDS):
+            take_turn()
+
+    threading.Thread(target=take_turns, daemon=True).start()
+
+
+def take_turn() -> None:
+    """Show the icon when nobody does, and step aside for the desktop app's own."""
+
+    if app_icon.is_up():
+        _give_way()
         return
+    if _SLOT is None:
+        claim = _claim_slot()
+        if claim is not None:
+            _show(*claim)
 
-    def take_over() -> None:
-        while True:
-            time.sleep(10)
-            claimed = _claim_slot()
-            if claimed is not None:
-                _show(*claimed)
-                return
 
-    threading.Thread(target=take_over, daemon=True).start()
+def _give_way() -> None:
+    """End this session's icon and free the slot, unless the operator hid the icon:
+    then the slot is kept, so that no session puts back what was hidden."""
+
+    global _SLOT, _ICON
+    with _LOCK:
+        shared, icon = _SLOT, _ICON
+        if shared is None or icon is None:
+            return
+        if icon.tray is not None and icon.tray.poll() == HIDDEN_EXIT:
+            return
+        _SLOT = _ICON = None
+        _close_mutex(icon.session)
+        _close_mutex(shared)
 
 
 def follow(root: str) -> None:

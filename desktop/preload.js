@@ -9,6 +9,13 @@ contextBridge.exposeInMainWorld('valkamaDesktop', {
   listSessionOpeners() {
     return ipcRenderer.invoke('valkama:list-session-openers')
   },
+  // The icon by the clock: its switches as they stand, and after a change.
+  iconSwitches() {
+    return ipcRenderer.invoke('valkama:icon-switches')
+  },
+  changeIconSwitches(asked) {
+    return ipcRenderer.invoke('valkama:change-icon-switches', asked)
+  },
   // Only the route reaches the page, never the event, which carries the IPC sender.
   onOpenRoute(listener) {
     if (typeof listener !== 'function') return

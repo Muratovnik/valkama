@@ -10,12 +10,13 @@
 // server is found or started behind it, and the same window then shows
 // Valkama, or the failure and its remedy.
 
-const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, shell } = require('electron')
+const electron = require('electron')
 const { spawn } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const { readFileSync, statSync } = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const { raiseSign, signPath } = require('./icon_sign')
 const {
   LAUNCHER_COMMAND_NAME,
   LAUNCHER_MANIFEST_NAME,
@@ -44,11 +45,20 @@ const {
   verifyStartedOwnership,
   watchEnsure,
 } = require('./server_startup')
-const { readPreferences, rememberPreferences } = require('./preferences')
+const {
+  askedSwitches,
+  iconSwitches,
+  keepPreferences,
+  readPreferences,
+  rememberPreferences,
+} = require('./preferences')
 const { openSessionRequest } = require('./session_opener')
 const { createStartupLog } = require('./startup_log')
 const { resolveLocale, startupAction, startupPageUrl, startupView } = require('./startup_page')
+const { showTrayIcon } = require('./tray_icon')
 const { guardWindow } = require('./window_policy')
+
+const { app, BrowserWindow, Menu, clipboard, dialog, ipcMain, shell } = electron
 
 const PORT = configuredPort(process.env)
 const HOST = '127.0.0.1'
@@ -118,6 +128,12 @@ let uiLoadedOnce = false
 let requestedPath = openPathFromArgv(process.argv)
 /** Only this attempt may consume its route or replace the starting page. */
 let activeLoad = null
+/** The word a listener that collects all day starts the app with: its icon and no window. */
+const ICON_ONLY = '--tray'
+/** The app's icon by the clock while it stands (`tray_icon.js`), or null. */
+let trayIcon = null
+/** Brings the window up, or opens it; set once this launch was accepted. */
+let showWindow = null
 /** Whether the window holds Valkama rather than the starting page. */
 let showingValkama = false
 /** Whether the page now in the window said it takes routes over the bridge. */
@@ -269,6 +285,57 @@ ipcMain.on('valkama:preferences', (event, reported) => {
   } catch {
     // Unwritable: the next start draws what it remembered before, or the defaults.
   }
+})
+
+/** Put the icon by the clock up or take it away, as the preference says now. */
+async function settleTrayIcon() {
+  const { tray } = iconSwitches(readPreferences(preferencesFile()))
+  if (tray === Boolean(trayIcon)) return
+  if (!tray) {
+    const leaving = trayIcon
+    trayIcon = null
+    await leaving.takeDown()
+    log('icon-down')
+    return
+  }
+  trayIcon = showTrayIcon({
+    electron,
+    // Packaged, the executable carries the icon; from source electron.exe does not.
+    image: app.isPackaged ? await app.getFileIcon(process.execPath) : EVERY_WINDOW.icon,
+    locale: startupLocale,
+    sign: raiseSign({ path: signPath(process.env), log }),
+    actions: {
+      open: () => showWindow?.(),
+      remove: () => void changeIconSwitches({ tray: false }),
+      quit: () => void quitWithIcon(),
+    },
+  })
+  log('icon-up')
+}
+
+async function changeIconSwitches(asked) {
+  keepPreferences(preferencesFile(), asked)
+  await settleTrayIcon()
+  if (!trayIcon && BrowserWindow.getAllWindows().length === 0) app.quit()
+}
+
+/** Quit for good: whoever watches the icon is told first, or it would be started again. */
+async function quitWithIcon() {
+  const leaving = trayIcon
+  trayIcon = null
+  await leaving?.takeDown()
+  app.quit()
+}
+
+ipcMain.handle('valkama:icon-switches', (event) =>
+  isValkamaSender(event) ? iconSwitches(readPreferences(preferencesFile())) : null,
+)
+
+ipcMain.handle('valkama:change-icon-switches', async (event, asked) => {
+  const switches = askedSwitches(asked)
+  if (!isValkamaSender(event) || !switches) return null
+  await changeIconSwitches(switches)
+  return iconSwitches(readPreferences(preferencesFile()))
 })
 
 /**
@@ -575,6 +642,15 @@ if (refusesLaunch(process.argv)) {
     })
   })
 
+  showWindow = () => {
+    if (mainWindow) {
+      raiseWindow()
+      return
+    }
+    focusWhenCreated = true
+    if (app.isReady()) createWindow()
+  }
+
   app.on('second-instance', (_event, argv, _cwd, additionalData) => {
     // The window exists from app-ready on, so a click during startup lands
     // here and brings the starting window forward instead of being lost.
@@ -589,14 +665,12 @@ if (refusesLaunch(process.argv)) {
       void openOtherPort(port, requested)
       return
     }
+    if (argv.includes(ICON_ONLY)) return // the icon is this instance's own to show
     log('second-instance', { window: Boolean(mainWindow), path: requested })
     if (requested) requestedPath = requested
-    if (!mainWindow) {
-      focusWhenCreated = true
-      if (app.isReady()) createWindow()
-      return
-    }
-    raiseWindow()
+    const open = Boolean(mainWindow)
+    showWindow()
+    if (!open) return
     // A restart from the tray may have repaired an earlier failure. Never
     // reload a live workspace just because the tray brought it forward.
     if (offeredActions.length) void startValkama()
@@ -606,14 +680,27 @@ if (refusesLaunch(process.argv)) {
   app.whenReady().then(() => {
     log('app-ready', { path: requestedPath })
     Menu.setApplicationMenu(null)
-    if (!mainWindow) createWindow()
+    const iconOnly = process.argv.includes(ICON_ONLY)
+    if (!iconOnly && !mainWindow) createWindow()
+    void settleTrayIcon()
+      .catch((error) => log('icon-failed', { error: error.message }))
+      .then(() => {
+        // Started for an icon that was switched off meanwhile, or could not be shown.
+        if (iconOnly && !trayIcon && !mainWindow) app.quit()
+      })
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()
     })
   })
 
   app.on('window-all-closed', () => {
-    app.quit()
+    if (!trayIcon) {
+      app.quit()
+      return
+    }
+    if (readPreferences(preferencesFile()).trayHinted) return
+    keepPreferences(preferencesFile(), { trayHinted: true })
+    trayIcon.hint()
   })
 
   // Leave a server that was already running alone: the session hook and the

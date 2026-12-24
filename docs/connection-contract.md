@@ -3896,6 +3896,23 @@ A quota alert names the account by the name the owner gave it, else by its organ
 before the share spent, and says no name where there is neither, nor where the owner chose
 notifications whose text reveals nothing of the work.
 
+### Collecting all day
+
+Readings, the poll and the quota alerts live in the listener. One that login started holds
+the port and loads the server on the first connection, so until then nothing is read. With
+collecting on, the autostart entry carries `--collect` and the server loads at login:
+`valkama launcher autostart enable --collect`, or the switch in Settings. The entry is the
+only record of it. `--no-collect` and the switch's off state return the entry to loading on
+the first connection, and `valkama launcher autostart disable` takes it out.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/quota/collecting` | `{"available": true, "on": false, "autostart": "enabled"}`: `autostart` is the entry's state as `launcher autostart status` names it, or `unmanaged` for a listener the managed launcher did not start |
+| `PUT /api/quota/collecting` | takes `{"on": true}` or `{"on": false}`; a listener that is not `available` refuses with 400, and an entry that cannot be written with 409 |
+
+A listener loaded this way also keeps the desktop app's
+[icon by the clock](guides/desktop-and-tray.md#the-apps-own-icon) up.
+
 ### The poll of the usage endpoint
 
 The `poll` source asks the usage endpoint Claude Code's `/usage` reads, for the account

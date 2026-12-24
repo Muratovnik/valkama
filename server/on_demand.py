@@ -10,6 +10,10 @@ own queue and are accepted like any other, so a browser only waits. To everyone 
 this is the managed listener `serve` is: same process, same port, same `/api/runtime`,
 stopped the same way.
 
+With `--collect` it loads the server as soon as the port is its own, because then the
+person asked for usage and quota to be read all day (`ops.collecting`). A load that fails
+leaves it holding the port as without the word, and the next connection tries again.
+
 One read never wakes it. Before showing a toast, whichever process wrote asks this port
 whether a page in focus already shows the item (`alerts.emit.listener_sees`). A page
 exists only once the server is loaded, so here the answer can only be no, and loading
@@ -109,10 +113,10 @@ _PRESENCE_ANSWER = (
 
 #: A connection this process accepted for the server: the socket and the peer's address.
 Waiting = tuple[socket.socket, tuple[str, int]]
-#: What becomes the server: `load(listener, port, development_origin, waiting)`. It
-#: returns when the server stops, and a failure before that leaves both sockets with
-#: the caller.
-Load = Callable[[socket.socket, int, str | None, Waiting], None]
+#: What becomes the server: `load(listener, port, development_origin, waiting)`, where
+#: `waiting` is None when nobody has connected yet. It returns when the server stops, and
+#: a failure before that leaves both sockets with the caller.
+Load = Callable[[socket.socket, int, str | None, Waiting | None], None]
 
 
 def log_path() -> str:
@@ -371,7 +375,7 @@ def _answer_presence(connection: socket.socket, request: bytes) -> None:
 
 
 def _load_server(
-    listener: socket.socket, port: int, development_origin: str | None, waiting: Waiting
+    listener: socket.socket, port: int, development_origin: str | None, waiting: Waiting | None
 ) -> None:
     begun = time.monotonic()
     from .http_surface import serve_main
@@ -381,6 +385,8 @@ def _load_server(
         development_origin=development_origin,
         adopted=listener,
         waiting=waiting,
+        # Only a load nobody's connection asked for is the all-day one.
+        all_day=waiting is None,
         ready=lambda: _log(f"serving after {time.monotonic() - begun:.2f} s"),
     )
 
@@ -391,8 +397,12 @@ def run(
     development_origin: str | None = None,
     load: Load | None = None,
     retry_seconds: float = BIND_RETRY_SECONDS,
+    collect: bool = False,
 ) -> int:
-    """Hold `port` until the server is needed, then serve it until the process ends."""
+    """Hold `port` until the server is needed, then serve it until the process ends.
+
+    With `collect` it is needed at once.
+    """
 
     if not 1 <= port <= 65535:
         raise SystemExit(f"invalid listener port {port}")
@@ -404,10 +414,30 @@ def run(
     listener = _bind_when_free(port, retry_seconds, was_pinned=was_pinned)
     if listener is None:
         return 0
-    _log(f"holding port {port} until the first connection")
+    _log(f"holding port {port}" + ("" if collect else " until the first connection"))
     if _follow_release(port, listener, was_pinned=was_pinned):
         return 0
     failed_at: float | None = None
+
+    def serve(waiting: Waiting | None) -> int | None:
+        """Become the server; an exit code once it ends, None when it could not load."""
+
+        try:
+            become_server(listener, port, development_origin, waiting)
+            return 0
+        except KeyboardInterrupt:
+            raise
+        except BaseException as error:  # noqa: BLE001 - `SystemExit` is a failed load here too
+            import traceback
+
+            _log(f"the server could not be loaded:\n{traceback.format_exc()}")
+            if listener.fileno() == -1:  # it was already serving: this is its end
+                print(f"the server stopped: {error}", file=sys.stderr)  # noqa: T201
+                return 1
+            return None
+
+    if collect and (ended := serve(None)) is not None:
+        return ended
     while True:
         if not select.select([listener], [], [], _WAKE_SECONDS)[0]:
             continue
@@ -433,20 +463,11 @@ def run(
             _answer_presence(connection, request)
             continue
         connection.settimeout(None)
-        try:
-            become_server(listener, port, development_origin, (connection, address))
-            return 0
-        except KeyboardInterrupt:
-            raise
-        except BaseException as error:  # noqa: BLE001 - `SystemExit` is a failed load here too
-            import traceback
-
-            _log(f"the server could not be loaded:\n{traceback.format_exc()}")
-            if listener.fileno() == -1:  # it was already serving: this is its end
-                print(f"the server stopped: {error}", file=sys.stderr)  # noqa: T201
-                return 1
-            failed_at = time.monotonic()
-            _refuse(connection)
+        ended = serve((connection, address))
+        if ended is not None:
+            return ended
+        failed_at = time.monotonic()
+        _refuse(connection)
 
 
 def main(arguments: Sequence[str]) -> int | None:
@@ -457,12 +478,13 @@ def main(arguments: Sequence[str]) -> int | None:
     """
 
     port = DEFAULT_PORT
-    rest = [argument for argument in arguments if argument != "--on-demand"]
-    if len(arguments) - len(rest) != 1:
+    if arguments.count("--on-demand") != 1 or arguments.count("--collect") > 1:
         return None
+    collect = "--collect" in arguments
+    rest = [argument for argument in arguments if argument not in {"--on-demand", "--collect"}]
     if rest:
         spelled = rest[0].split("=", 1) + rest[1:]
         if len(spelled) != 2 or spelled[0] != "--port" or not spelled[1].isdecimal():
             return None
         port = int(spelled[1])
-    return run(port)
+    return run(port, collect=collect)

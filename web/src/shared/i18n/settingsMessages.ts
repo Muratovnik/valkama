@@ -1,6 +1,7 @@
 /* The copy of the Settings page itself; its groups with their own file keep their words there. */
 
 import { accountAliasMessages } from '@/shared/i18n/accountAliasMessages.ts'
+import { backgroundMessages } from '@/shared/i18n/backgroundMessages.ts'
 import { kindColorMessages } from '@/shared/i18n/kindColorMessages.ts'
 import { modelPriceMessages } from '@/shared/i18n/modelPriceMessages.ts'
 import { participationMessages } from '@/shared/i18n/participationMessages.ts'
@@ -56,6 +57,7 @@ export const settingsMessages = {
         loadFailed: 'Could not read the quota settings.',
         saveFailed: 'Not saved: {reason}',
       },
+      background: backgroundMessages.en,
       kindColors: kindColorMessages.en,
       accountAliases: accountAliasMessages.en,
       prices: modelPriceMessages.en,
@@ -121,6 +123,7 @@ export const settingsMessages = {
         loadFailed: 'Не удалось прочитать настройки квоты.',
         saveFailed: 'Не сохранено: {reason}',
       },
+      background: backgroundMessages.ru,
       kindColors: kindColorMessages.ru,
       accountAliases: accountAliasMessages.ru,
       prices: modelPriceMessages.ru,
