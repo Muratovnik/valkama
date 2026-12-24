@@ -10,7 +10,7 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 
 /**
  * What an entry of a thread needs of its card to make steps of its list: the card as last
- * read, the way to its checklist, and a fresh read after a refused write. Overview owns all
+ * read, the way to its checklist and to one step of it, and a fresh read after a refused write. Overview owns all
  * three and hands them down, past the discussion and its threads to every entry, a reply
  * under a question included. A discussion with no Overview around it offers no steps.
  */
@@ -18,12 +18,19 @@ interface CardSteps {
   item: () => WorkItem
   refresh: () => void
   reveal: () => void
+  revealStep: (id: string) => void
 }
 
 const CARD_STEPS: InjectionKey<CardSteps> = Symbol('card-steps')
 
 export function provideCardSteps(steps: CardSteps) {
   provide(CARD_STEPS, steps)
+}
+
+/** The way to one step of the card, for what stands in the discussion and names it. */
+export function useStepReveal() {
+  const card = inject(CARD_STEPS, null)
+  return (id: string) => card?.revealStep(id)
 }
 
 /** What an entry says: a comment's body, or what a report says was done and comes next. */

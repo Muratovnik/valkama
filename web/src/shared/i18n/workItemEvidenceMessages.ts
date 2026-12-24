@@ -10,6 +10,14 @@ export const workItemEvidenceMessages = {
       unknown: 'The check result is unknown',
     },
     paths: 'Changed files missing from the outcome: {n}',
+    unfinished: {
+      title: 'Not closed: {n}',
+      open: 'Condition not met:',
+      confirm: 'Condition marked by the former holder:',
+      failed: 'The check of a condition failed:',
+      question: 'Question without an answer:',
+      more: 'More: {n}',
+    },
   },
   ru: {
     checked: 'Проверено запуском {n} из {total}',
@@ -21,5 +29,13 @@ export const workItemEvidenceMessages = {
       unknown: 'Итог проверки неизвестен',
     },
     paths: 'Изменённые файлы, не названные в итоге: {n}',
+    unfinished: {
+      title: 'Не закрыто: {n}',
+      open: 'Условие не выполнено:',
+      confirm: 'Условие отметил прежний исполнитель:',
+      failed: 'Проверка условия не прошла:',
+      question: 'Вопрос без ответа:',
+      more: 'Ещё: {n}',
+    },
   },
 }

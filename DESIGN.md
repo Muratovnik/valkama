@@ -4181,7 +4181,10 @@ task's outcome, its report behind them, then the line of what stands behind its 
 number of changed files the outcome does not name, and the description and the discussions behind
 one press, and answers Accept the result or Return to work…. That the changes are no longer the
 ones the person marked read, or are not all read, stands last, right over the answers: folded in
-the outcome, it was missed by whoever accepted at one press. «Return to work…» opens in place the
+the outcome, it was missed by whoever accepted at one press. On its card what is still open stands
+there too, only while there is any: «Not closed: 2», then each condition not met, ticked by a
+former holder or failed by its check, and each other question without an answer, a line each that
+leads to its place on the card; past five, the rest stand behind «More: 7». «Return to work…» opens in place the
 field «What to fix», with the notes on lines under it, and the press there returns the work. The
 press waits for a word or a note, since a return with neither leaves the agent to guess; the
 server refuses such a return too. Every note shown goes with the return, and each can be taken off
