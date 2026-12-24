@@ -661,7 +661,8 @@ class QuestionTests(Scripts):
             timeout_seconds=90,
         )
         prompt = self.question()["prompt"]
-        lines = prompt.splitlines()
+        # A path longer than the window goes on in the next line.
+        lines = prompt.replace("\n  ...    ", "").splitlines()
         program = watch_scripts.visible(PYTHON)
         for line in (
             f"argv[0]  {program}",
