@@ -60,8 +60,9 @@ A test module is reached when:
   `WHOLE_TREE`, which run on every change of a file that is not Python.
 
 A change under `web/`, other than `web/dist`, is printed as the command that covers it,
-`npx vitest related`, which follows the web's own module graph; this script does
-not run node. Vitest runs its whole suite for a changed `package.json` or a changed
+`npx vitest related`, which follows the web's own module graph, or, when that line is too
+long for Windows, `npm run test:unit:files -- --related --files=FILE`, which runs the same
+over the list this script writes; this script does not run node. Vitest runs its whole suite for a changed `package.json` or a changed
 configuration of it or of Vite, so for one of those the command is
 `npm run test:unit`, which takes a lease for that suite. A change of
 `web/package.json` that leaves everything but its `scripts` as it was is no such
@@ -77,6 +78,7 @@ from __future__ import annotations
 import argparse
 import ast
 import functools
+import hashlib
 import io
 import json
 import re
@@ -211,6 +213,10 @@ UNREAD_DECLARATION = "NAMES_ONLY"
 WEB = "web/"
 WEB_BUILD = "web/dist/"
 WEB_PACKAGE = "web/package.json"
+#: The longest line of the web's command given whole: under the 8191 characters of `cmd`, with
+#: room for what npx puts before it.
+WEB_LINE_LIMIT = 7000
+
 #: The files a change of which makes `vitest related` run the whole suite: the default of
 #: Vitest's `forceRerunTriggers`, which `web/vitest.config.ts` leaves as it is.
 _RERUNS_VITEST = re.compile(r"(?:.*/)?(?:package\.json|(?:vitest|vite)\.config\.[^/]*)")
@@ -643,6 +649,24 @@ def web_command(changed: Iterable[str], *, only_scripts: bool = False) -> list[s
     return ["npx", "vitest", "related", "--run", "--maxWorkers=2", *files] if files else []
 
 
+def web_line(command: Sequence[str], root: Path = ROOT) -> str:
+    """The web's command as a line to run, its files in a list file when Windows would refuse it.
+
+    `cmd`, which starts npm and npx there, takes 8191 characters at most. The list is named by
+    what it holds, so the line of another change never reads this one's.
+    """
+
+    line = " ".join(command)
+    if len(line) <= WEB_LINE_LIMIT:
+        return line
+    names = "".join(f"{word}\n" for word in command[3:] if not word.startswith("-"))
+    name = f"test-results/affected-{hashlib.sha256(names.encode()).hexdigest()[:12]}.txt"
+    listed = root / "web" / name
+    listed.parent.mkdir(parents=True, exist_ok=True)
+    listed.write_text(names, encoding="utf-8", newline="\n")
+    return f"npm run test:unit:files -- --related --maxWorkers=2 --files={name}"
+
+
 def run_command(chosen: Sequence[str], test_modules: int, jobs: int | None = None) -> list[str]:
     """The command that runs the selection; a heavy one through the machine's gate.
 
@@ -723,7 +747,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     # theirs falls inside a module's name that a full buffer had cut.
     sys.stdout.flush()
     if command:
-        sys.stderr.write(f"web: from web/ run {' '.join(command)}\n")
+        sys.stderr.write(f"web: from web/ run {web_line(command)}\n")
     # The record chain reads the modules a run ran from its log: the lines that are a
     # module's name alone, and their number from the count line. A line below starts
     # with other words, so a module left out is never read as one the run ran.

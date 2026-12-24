@@ -344,6 +344,9 @@ const pointForecastSchema = strictObject({
   .refine((point) => (point.outcome === 'lasts') === (point.at_reset_percent !== null), {
     message: 'a share at the reset only where it lasts',
   })
+  .refine((point) => (point.outcome === 'spent') === (point.basis === null), {
+    message: 'a pace behind every forecast but a spent window’s',
+  })
 
 /** A week's answer, only ever a range: what its slower and its faster pace spend by the reset. */
 const rangeForecastSchema = strictObject({

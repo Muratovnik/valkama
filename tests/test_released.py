@@ -679,7 +679,7 @@ class BeforePrepareRefusalTests(BeforePrepareTestCase):
         with mock.patch.object(
             project_registry, "_read_registry_bytes", side_effect=FileNotFoundError
         ):
-            self.assert_refused_with("project registry is absent")
+            self.assert_refused_with("is no registered project's root: register it with")
 
     def test_a_checkout_no_project_is_registered_at_is_refused(self) -> None:
         del self.projects[PROJECT]

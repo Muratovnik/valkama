@@ -2023,13 +2023,13 @@ def _refuse_a_live_server(path: str, report: dict[str, Any]) -> None:
     that ended less than `liveness.BREAK_SECONDS` ago may belong to one still running.
     Hooks are short processes and do not tick, and they wait for the store's lock. A
     store with no liveness file, such as the copy a dry run makes, has none to wait
-    for. Only reads, and writes nothing to the store.
+    for, and neither has a copy that brought the intervals of its store (`liveness.last_seen`). Only reads, and writes nothing to the store.
     """
 
-    seen = liveness.intervals(path)
-    if not seen:
+    seen = liveness.last_seen(path)
+    if seen is None:
         return
-    ago = time.time() - seen[-1][1]
+    ago = time.time() - seen
     if ago >= liveness.BREAK_SECONDS:
         return
     message = (

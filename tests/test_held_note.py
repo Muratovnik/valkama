@@ -14,12 +14,13 @@ import random
 import re
 import tempfile
 import unittest
-from datetime import UTC, datetime, timedelta
+from collections.abc import Sequence
+from datetime import UTC, date, datetime, timedelta
 from unittest import mock
 
 from server import mcp_surface, sessions, store
 from server.hooks import held_note
-from server.planning import held, item_projects, request_model, requests, service
+from server.planning import dated_steps, held, item_projects, request_model, requests, service
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
 from tests import PROFILE_STORE
@@ -175,6 +176,21 @@ class ComposeTests(unittest.TestCase):
             nothing_held,
         )
 
+    def test_the_oldest_overdue_step_is_named_and_the_others_counted(self) -> None:
+        late = [
+            dated_steps.Overdue(date(2030, 3, 4), "MAIN-5", "2030-03-04: compare the runs"),
+            dated_steps.Overdue(date(2030, 3, 9), "MAIN-8", "Measure, not before 09.03"),
+        ]
+        line = "Overdue in this space: MAIN-5 «2030-03-04: compare the runs» (due 2030-03-04)"
+        # Nothing of the session's own: the line is the whole note.
+        self.assertEqual(
+            f"Valkama now: {line} and 1 more.",
+            held_note.compose([], agent=False, overdue=late),
+        )
+        beside = str(held_note.compose([entry("MAIN-1", "Only")], agent=False, overdue=late[:1]))
+        self.assertEqual([f"{line}.", RULE], beside.splitlines()[-2:])
+        self.assertIsNone(held_note.compose([], agent=True, overdue=late))
+
     def test_nothing_to_tell_is_no_note(self) -> None:
         self.assertIsNone(held_note.compose([], agent=False))
         # A request is its session's to answer, so a subagent with only that is told nothing.
@@ -209,8 +225,9 @@ class RootLineTests(unittest.TestCase):
 
     CWD = os.path.join(BASE, "here")
 
-    def lines(self, *items: dict, cwd: str | None = CWD, **told: list[str]) -> list[str]:
-        return str(held_note.compose(list(items), agent=False, cwd=cwd, **told)).splitlines()
+    def lines(self, *items: dict, cwd: str | None = CWD, lost: Sequence[str] = ()) -> list[str]:
+        text = held_note.compose(list(items), agent=False, cwd=cwd, lost=lost)
+        return str(text).splitlines()
 
     def test_a_root_stands_relative_to_the_session_folder(self) -> None:
         item = entry("MAIN-1", "Held", roots=[mapped("main")])
@@ -336,12 +353,14 @@ class PropertyTests(unittest.TestCase):
             _steps=steps,
         )
         references = [longest] * 10**4
+        late = dated_steps.Overdue(date(2030, 3, 4), longest, "x" * 1000)
         text = held_note.compose(
             [extreme] * 10**4,
             agent=False,
             cwd=self.folder("elsewhere", far),
             lost=references,
             waiting=references,
+            overdue=[late] * 10**4,
         )
         assert text is not None
         self.check(text, [extreme] * 10**4, False, references, references, "elsewhere")
@@ -411,6 +430,8 @@ class PropertyTests(unittest.TestCase):
             self.assertEqual([None] * len(tasks), roots)
         expected_leads = ["No longer held by you"] * bool(lost)
         expected_leads += ["Waiting for your answer"] * bool(waiting and not agent)
+        if rest and rest[-1].startswith("Overdue"):
+            self.assertRegex(rest.pop(), r"» \(due 2030-03-04\) and 999\+ more\.$")
         self.assertEqual(expected_leads, [line.split(":")[0] for line in rest])
         for line, references in zip(rest, [r for r in (lost, waiting) if r], strict=False):
             self.check_references(line, references)
@@ -794,21 +815,56 @@ class RecipientTests(unittest.TestCase):
         )
         self.assertEqual(before, self.conn.execute("PRAGMA data_version").fetchone()[0])
 
-    def test_the_roots_are_those_a_claim_names(self) -> None:
-        # NT binds `zeta`, its default, and `alpha`; BR binds none.
+    def bind(self, *projects: str) -> str:
+        """Register each project with a root of its name, bound to NT, the first by default."""
+
         base = os.path.dirname(self.path)
         scope = str(read_store_metadata(self.conn)["data_scope_id"])
         space = planning_space_entity({"data_scope_id": scope, "space_key": "NT"})
         entries = []
-        for project, default in (("zeta", True), ("alpha", False)):
+        for project in projects:
             os.makedirs(os.path.join(base, project))
             entry_ = project_entry(project, os.path.join(base, project))
-            entry_["planning_binding"] = {**space, "default": default}
+            entry_["planning_binding"] = {**space, "default": project == projects[0]}
             entries.append(entry_)
         registry = os.path.join(self.environ["LOCALAPPDATA"], "Valkama", "projects.json")
         os.makedirs(os.path.dirname(registry))
         with open(registry, "wb") as handle:
             handle.write(registry_bytes(entries))
+        return base
+
+    def test_a_new_session_is_told_the_step_overdue_longest_where_it_starts(self) -> None:
+        base = self.bind("zeta")
+        today = datetime.now().astimezone().date()
+        yesterday, ago = today - timedelta(days=1), today - timedelta(days=9)
+
+        def told(source: str, folder: str) -> str | None:
+            answer = held_note.answer(
+                {"session_id": "new", "source": source, "cwd": os.path.join(base, folder)}
+            )
+            if answer is None:
+                return None
+            return str(json.loads(answer)["hookSpecificOutput"]["additionalContext"])
+
+        self.item("Not yet", (f"{today + timedelta(days=1)}: compare",))
+        put_off = self.item("Put off", (f"{ago}: compare",))
+        service.defer_work_item(self.conn, put_off, until="2999-01-01", reason="later")
+        self.claim(OTHER, self.item("Somebody's", (f"{ago}: compare",)))
+        self.assertIsNone(told("startup", "zeta"))
+
+        self.item("Later", (f"Measure, not before {today}",))
+        oldest = self.item("Left", (f"{yesterday}: compare the runs",))
+        text = (
+            f"Valkama now: Overdue in this space: {oldest} «{yesterday}: compare the runs»"
+            f" (due {yesterday}) and 1 more."
+        )
+        for source in ("startup", "clear", "resume"):
+            self.assertEqual(text, told(source, "zeta"), source)
+        self.assertIsNone(told("startup", "elsewhere"), "no project's folder")
+
+    def test_the_roots_are_those_a_claim_names(self) -> None:
+        # NT binds `zeta`, its default, and `alpha`; BR binds none.
+        base = self.bind("zeta", "alpha")
         service.create_planning_space(self.conn, name="Bare", key="BR")
         both = self.item("Changes both")
         service.update_work_item(self.conn, both, projects=["alpha", "zeta"])

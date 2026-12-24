@@ -49,6 +49,7 @@ const COMMANDS: Readonly<Record<string, string | ((parameters: Parameters) => st
   'quota-poll-not-running': 'valkama serve',
   'quota-poll-refused': '/login',
   'quota-statusline-off': 'valkama statusline',
+  'registry-unavailable': 'valkama projects check',
   'skill-drifted': forcedSkill,
   'skill-missing': skill,
   'skill-outdated': skill,

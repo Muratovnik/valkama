@@ -22,8 +22,8 @@ panel that lists them.
 An individual question's tag names that request, so two questions on one item
 can be addressed and removed independently. Other item alerts use its reference.
 
-A toast about the quota (`quota`) is about no item, and the desktop app takes no
-address of a quota screen, so it carries no click: what to do is in its text. Its tag
+A toast about the quota (`quota`) is about no item: a click opens the Analytics page at
+the section of its window, `valkama://open/quota_week` or `quota_five_hour`. Its tag
 names the account's window, so the 90% toast of a week takes the place of the 75% one,
 and it leaves the action centre at the window's reset, when it stops being true.
 """
@@ -48,6 +48,14 @@ SUMMARY_TAG = "summary"
 #: header a summary carries. `desktop/open_path.js` takes it and no reference can be
 #: spelled this way, because every reference ends in `-<number>`.
 QUESTIONS = "questions"
+#: The section of the Analytics page that shows each window a quota toast warns about, by
+#: the word the page's own address has for it (`?by=`), which is also the word after
+#: `open/`. No reference is spelled this way, as with `QUESTIONS`.
+QUOTA_SECTIONS = {
+    "five_hour": "quota_five_hour",
+    "week": "quota_week",
+    "week_model": "quota_week",
+}
 #: Older toasts without a request id still ask for the newest waiting question.
 REVEAL_QUESTION = desktop_app.REVEAL_QUESTION
 #: The tag of the toast the settings screen sends to try the channel.
@@ -158,7 +166,7 @@ class Message(TypedDict):
 def launch_uri(
     reference: str, *, reveal_question: bool = False, request_id: str | None = None
 ) -> str:
-    """The address a click on an item's toast opens."""
+    """The address a click opens: an item by its reference, or one of the words above."""
 
     order = f"?{desktop_app.question_order(request_id)}" if reveal_question else ""
     return f"valkama://open/{reference}{order}"
@@ -203,19 +211,17 @@ def _attribute(value: str) -> str:
     return f'"{html.escape(value, quote=True)}"'
 
 
-def _toast(
-    launch: str | None, lines: Sequence[str], logo: str | None, header: str | None = None
-) -> str:
+def _toast(launch: str, lines: Sequence[str], logo: str | None, header: str | None = None) -> str:
     image = f'<image placement="appLogoOverride" src={_attribute(logo)}/>' if logo else ""
     text = "".join(f"<text>{html.escape(line, quote=False)}</text>" for line in lines)
     # The schema gives a header's own click the same two kinds of activation a toast has.
     head = (
         f"<header id={_attribute(QUESTIONS)} title={_attribute(header)}"
         f' arguments={_attribute(launch)} activationType="protocol"/>'
-        if header and launch
+        if header
         else ""
     )
-    opens = f' launch={_attribute(launch)} activationType="protocol"' if launch else ""
+    opens = f' launch={_attribute(launch)} activationType="protocol"'
     return (
         f"<toast{opens}>{head}"
         f'<visual><binding template="ToastGeneric">{text}{image}</binding></visual>'
@@ -398,6 +404,8 @@ def quota(
         "aumid": AUMID,
         "tag": tag,
         "group": GROUP,
-        "xml": _toast(None, [heading, state, f"{age} {action}"], logo),
+        "xml": _toast(
+            launch_uri(QUOTA_SECTIONS[window]), [heading, state, f"{age} {action}"], logo
+        ),
         "expires_at": _expiry(resets_at.isoformat()),
     }

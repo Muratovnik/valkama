@@ -505,6 +505,18 @@ class WebTest(unittest.TestCase):
         self.assertEqual(["src/shared/api/planningModel.ts"], command[-1:])
         self.assertNotIn("dist/index.html", command)
 
+    def test_a_line_windows_refuses_names_its_files_in_a_list(self) -> None:
+        start = ["npx", "vitest", "related", "--run", "--maxWorkers=2"]
+        names = [f"src/shared/ui/long-name-{index}.vue" for index in range(300)]
+        self.assertEqual(" ".join([*start, *names[:3]]), affected.web_line([*start, *names[:3]]))
+        with tempfile.TemporaryDirectory() as directory:
+            line = affected.web_line([*start, *names], Path(directory))
+            self.assertLess(len(line), 200)
+            words = line.split()
+            self.assertEqual(["npm", "run", "test:unit:files", "--", "--related"], words[:5])
+            listed = Path(directory) / "web" / words[-1].removeprefix("--files=")
+            self.assertEqual(names, listed.read_text(encoding="utf-8").splitlines())
+
     def test_no_web_change_gives_no_command(self) -> None:
         self.assertEqual([], affected.web_command(["web/dist/index.html", "docs/guide.md"]))
 

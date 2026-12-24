@@ -3535,6 +3535,20 @@ class LiveServerTests(StoreCase):
         self.assertEqual("migrated", report["status"])
         self.assertEqual(store.STORE_SCHEMA_VERSION, identity(self.path)[0])
 
+    def test_a_copy_that_brought_the_ticks_of_a_live_store_migrates_at_once(self) -> None:
+        self.seen(30)
+        live = self.path
+        copy = store.copy_store(live, os.path.join(self.directory.name, "copy"))
+        self.assertTrue(liveness.copy_for(live, copy))
+        with self.assertRaises(store.WorkModelPreconditionError):
+            store._refuse_a_live_server(live, {})
+        report: dict = {}
+        store._refuse_a_live_server(copy, report)
+        self.assertEqual({}, report)
+        liveness.tick(copy, time.time())
+        with self.assertRaises(store.WorkModelPreconditionError):
+            store._refuse_a_live_server(copy, report)
+
     def test_a_dry_run_migrates_a_copy_while_a_server_holds_the_store(self) -> None:
         self.seen(30)
         digest = file_digest(self.path)

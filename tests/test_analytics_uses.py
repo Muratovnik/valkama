@@ -177,8 +177,10 @@ class SurfaceUseCountTests(unittest.TestCase):
     def test_misses_from_separate_processes_count_once_each_while_the_store_is_busy(self) -> None:
         script = """
 import contextlib, sys
-from server.analytics import uses
+from server.analytics import tunnel_misses, uses
 from server import store
+# Long enough on a busy machine: what is asked is that no count overwrites another.
+tunnel_misses.WAIT_SECONDS = 20
 with store.read_only(sys.argv[1]) as serving:
     for _ in range(3):
         uses.count_read(None, tunnel_store=sys.argv[1], serving=serving)
@@ -199,7 +201,7 @@ with store.read_only(sys.argv[1]) as serving:
             ]
             try:
                 for worker in workers:
-                    out, errors = worker.communicate(timeout=25)
+                    out, errors = worker.communicate(timeout=90)
                     self.assertEqual((0, b""), (worker.returncode, out), errors)
             finally:
                 for worker in workers:

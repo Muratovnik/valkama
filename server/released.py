@@ -371,7 +371,7 @@ def checkout_space(conn: sqlite3.Connection, repository: str) -> tuple[str, str]
     """
 
     listing = project_registry.read_registry()
-    if listing["status"] != "available":
+    if not project_registry.known(listing):
         raise ReleasedError(f"{listing['reason']}: the checkout's planning space cannot be found")
     found = _project(repository, listing)
     if found is None:

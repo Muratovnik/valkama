@@ -210,7 +210,9 @@ class PlanningRouting:
 
     @property
     def registry_available(self) -> bool:
-        return self.projects_result["status"] == "available"
+        """Whether the projects are known; an installation with none registered yet knows them."""
+
+        return project_registry.known(self.projects_result)
 
     def present_spaces(self) -> list[dict]:
         """Every space of every readable store: the primary store's first, each by key."""

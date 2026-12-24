@@ -19,6 +19,11 @@ vi.mock('@/shared/api/doctorApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/doctorApi.ts')>()),
   fetchDoctorReport: vi.fn(),
 }))
+// The group beside the quota's switch reads routes of its own, which no case here is about.
+vi.mock('@/shared/api/backgroundApi.ts', async (original) => ({
+  ...(await original<typeof import('@/shared/api/backgroundApi.ts')>()),
+  fetchCollecting: vi.fn(async () => ({ autostart: 'absent', available: false, on: false })),
+}))
 vi.mock('@/shared/api/quotaApi.ts', async (original) => ({
   ...(await original<typeof import('@/shared/api/quotaApi.ts')>()),
   fetchQuotaSettings: vi.fn(),

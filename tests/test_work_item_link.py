@@ -846,11 +846,16 @@ class DesktopContractTests(unittest.TestCase):
         pattern = found.group(1).replace(r"\/", "/")
         spelled = planning_model._HUMAN_ID.pattern.strip("^$").replace("(", "").replace(")", "")
         reveal = messages.REVEAL_QUESTION
+        sections = "|".join(sorted(set(messages.QUOTA_SECTIONS.values())))
         self.assertEqual(
-            f"{messages.launch_uri('')}(?:({messages.QUESTIONS})|({spelled})"
+            f"{messages.launch_uri('')}(?:({messages.QUESTIONS})|({sections})|({spelled})"
             f"(\\?{reveal}(?:&request_id={desktop_app.QUESTION_ID})?)?)",
             pattern,
         )
+        # The page reads the same words from its address.
+        page = (ROOT / "web/src/shared/api/analyticsAddress.ts").read_text(encoding="utf-8")
+        listed = ", ".join(f"'{word}'" for word in sections.split("|"))
+        self.assertIn(f"export const QUOTA_SECTIONS = [{listed}] as const", page)
         self.assertEqual(desktop_app.QUESTIONS, messages.QUESTIONS)
         self.assertEqual(desktop_app.REVEAL_QUESTION, reveal)
 

@@ -31,6 +31,7 @@ from . import (
     documents,
     housekeeping,
     http_security,
+    launcher,
     runner,
     session_open,
     session_transcript,
@@ -53,7 +54,7 @@ from .executions import service as execution_service
 from .federation import federated_search, federated_spaces
 from .hooks import ingest as hook_ingest
 from .memory import api as memory_api
-from .ops import configuration, desktop_app, doctor
+from .ops import app_icon, collecting, configuration, desktop_app, doctor
 from .planning import agents as planning_agents
 from .planning import api as planning_api
 from .planning import author_sessions, display_links, live_frame
@@ -474,6 +475,8 @@ def _is_spa_route(path: str) -> bool:
 #: The page of one Markdown document, in a window of its own. What it names is not read
 #: here: `GET /api/documents/read` checks that, and the page says what it refused.
 _DOCUMENT_PAGE = "/doc"
+#: The quota alone, as the desktop app shows it at its icon by the clock and over other windows.
+_LIMITS_PAGE = "/limits"
 
 
 #: The short address of one work item, as an agent writes it to the owner.
@@ -827,6 +830,26 @@ def _quota_settings_write(call: _Call) -> _Answer | None:
     return 200, dict(settings)
 
 
+#: Whether the server is loaded at login (`ops.collecting`): the autostart entry, no row.
+_COLLECTING = "/api/quota/collecting"
+
+
+def _collecting_read(_call: _Call) -> _Answer | None:
+    return 200, collecting.read()
+
+
+def _collecting_write(call: _Call) -> _Answer | None:
+    return 200, collecting.write(call.payload)
+
+
+def _collecting_error(error: Exception) -> _Answer:
+    if isinstance(error, collecting.CollectingError):
+        return 400, {"error": {"code": "invalid_request", "message": str(error)}}
+    if isinstance(error, (launcher.LauncherError, OSError)):
+        return 409, {"error": {"code": "autostart_refused", "message": str(error)}}
+    return _generic_failure(500)
+
+
 def _quota_settings_error(error: Exception) -> _Answer:
     if isinstance(error, quota_settings.SettingsError):
         return 400, {"error": {"code": "invalid_request", "message": str(error)}}
@@ -1040,6 +1063,12 @@ _GET_BOUNDARIES: tuple[_Boundary, ...] = (
         commit=_Commit.READ_ONLY,
     ),
     _Boundary(
+        exact=frozenset({_COLLECTING}),
+        handler=_collecting_read,
+        errors=_collecting_error,
+        commit=_Commit.READ_ONLY,
+    ),
+    _Boundary(
         exact=frozenset({"/api/quota/settings"}),
         handler=_quota_settings_read,
         errors=_quota_settings_error,
@@ -1175,6 +1204,12 @@ _PUT_BOUNDARIES: tuple[_Boundary, ...] = (
         handler=_alert_settings_write,
         errors=_alerts_error,
         commit=_Commit.DOMAIN,
+    ),
+    _Boundary(
+        exact=frozenset({_COLLECTING}),
+        handler=_collecting_write,
+        errors=_collecting_error,
+        commit=_Commit.READ_ONLY,
     ),
     _Boundary(
         exact=frozenset({"/api/quota/settings"}),
@@ -1726,7 +1761,9 @@ class Handler(BaseHTTPRequestHandler):
         if boundary is not None:
             self._dispatch(boundary, url.path, query=url.query, parameters=parameters)
             return
-        if url.path in ("/", "/index.html", _DOCUMENT_PAGE) or _is_spa_route(url.path):
+        if url.path in ("/", "/index.html", _DOCUMENT_PAGE, _LIMITS_PAGE) or _is_spa_route(
+            url.path
+        ):
             self._send_index()
         elif _is_page_path(url.path) and not self._has_asset(url.path):
             self._send_index(404)
@@ -2332,8 +2369,13 @@ def serve_main(
     adopted: socket.socket | None = None,
     waiting: tuple[socket.socket, tuple[str, int]] | None = None,
     ready: Callable[[], None] | None = None,
+    all_day: bool = False,
 ) -> None:
-    """Serve until stopped. `waiting` is a connection `on_demand` already accepted."""
+    """Serve until stopped. `waiting` is a connection `on_demand` already accepted.
+
+    `all_day` says the server was loaded to run all day, with nobody connected: such a
+    listener also keeps the desktop app's tray icon up (`ops.app_icon`).
+    """
 
     runtime_snapshot = static_assets.capture_runtime_snapshot(SOURCE_ROOT, DIST_DIR)
     if "index.html" not in runtime_snapshot.assets:
@@ -2384,6 +2426,9 @@ def serve_main(
                 cleanup.callback(compression.stop)
             cleanup.callback(housekeeping.start_prices(_report).stop)
             cleanup.callback(housekeeping.start_landed(_report).stop)
+            keeper = app_icon.keep(port, _report) if all_day else None
+            if keeper is not None:
+                cleanup.callback(keeper.stop)
         cleanup.callback(housekeeping.start_usage(_report, alerts=primary).set)
         poll = quota_poll.Supervisor(
             runner_path, _report, open_store=lambda: _quota_poll_store(runner_path)

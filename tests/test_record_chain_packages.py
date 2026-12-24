@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sys
 import unittest
+from collections.abc import Sequence
 from unittest import mock
 
 from tests import record_chain, run_record
@@ -359,6 +360,37 @@ class VitestFileTests(ChainCase):
         package(f"{whole} -t fast")
         code, said = self.judged(self.record("narrowed", unit()), old)
         self.assertEqual(run_record.REFUSED, code, said)
+
+    def listed(self, name: str, file: str, *words: str, names: Sequence[str]) -> Step:
+        self.write(f"tmp/{file}", "# chosen\n" + "".join(f"{one}\n" for one in names))
+        return self.files(name, *words, f"--files=../tmp/{file}")
+
+    def test_a_list_file_counts_as_the_names_it_held(self) -> None:
+        both = (self.first, self.second)
+        old = self.record("old", [self.listed("narrow", "old.txt", names=both)])
+        self.change("web/src/App.vue")
+        typed = self.record("typed", [self.files("typed", *both, self.third)])
+        code, said = self.judged(typed, old)
+        self.assertEqual(run_record.PASSED, code, said)
+        for name, file, words, names, expected in (
+            ("other", "other.txt", (), both, True),
+            ("same-path", "old.txt", (), (self.first,), False),
+            ("related", "old.txt", ("--related",), both, False),
+            ("narrowed", "old.txt", ("--project=contracts",), both, False),
+        ):
+            with self.subTest(name=name):
+                step = self.listed(name, file, *words, names=names)
+                code, said = self.judged(self.record(name, [step]), old)
+                self.assertEqual(expected, code == run_record.PASSED, said)
+
+    def test_a_related_list_is_the_related_run_of_its_sources(self) -> None:
+        old = self.record("old", [self.related("related", "--maxWorkers=2", "src/App.vue")])
+        self.change("web/src/App.vue")
+        for names, expected in ((["src/New.vue", "src/App.vue"], True), (["src/New.vue"], False)):
+            with self.subTest(names=names):
+                step = self.listed("wide", "wide.txt", "--related", "--maxWorkers=2", names=names)
+                code, said = self.judged(self.record("newer", [step]), old)
+                self.assertEqual(expected, code == run_record.PASSED, said)
 
     def test_a_related_run_is_carried_by_one_of_all_its_sources(self) -> None:
         old = self.record("old", [self.related("related", "--maxWorkers=2", "src/App.vue")])

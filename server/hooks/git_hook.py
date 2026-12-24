@@ -25,7 +25,9 @@ What a run does, in order, and why it stops where it stops:
 3. It looks the root up in the project registry, exactly, without case on Windows.
    A repository the registry does not name is not recorded.
 4. It reads the event's commits with `git log` and leaves the record
-   (`commit_records`).
+   (`commit_records`). A commit just made that holds nothing written for it, a merge
+   Git made alone or a commit of generated files, says so (`_derived`): nobody is
+   asked which task it is of.
 
 Which commits each event reports:
 
@@ -73,8 +75,10 @@ MAX_STDIN = 1024 * 1024
 #: Ends the command in the shell Git started when no client session is in the
 #: environment, so a commit nobody's agent made never starts Python.
 GUARD = '[ -n "${CLAUDE_CODE_SESSION_ID:-}${CODEX_SESSION_ID:-}${CODEX_THREAD_ID:-}" ] || exit 0'
-#: The most the hook's own Git calls take together.
-GIT_SECONDS = 5.0
+#: The most the hook's own Git calls take together. Past it the commit goes unrecorded, or
+#: an amended one stays on its card beside the new one, so the limit is for a Git that hangs
+#: and not for a machine busy with test runs.
+GIT_SECONDS = 15.0
 
 _REV_PARSE = (
     "rev-parse",
@@ -203,6 +207,8 @@ def run(
         commits = _logged(cwd, ["HEAD"], deadline)
     if not commits:
         return []
+    if rewrite is None and _derived(cwd, top_level, commits[0], deadline):
+        commits[0]["derived"] = True
     occurred = time.time_ns()
     record = {
         "format": commit_records.FORMAT,
@@ -306,6 +312,40 @@ def _made_now(cwd: str, started: float, deadline: float) -> list[dict]:
     if own is None or own.lower() != address.lower():
         return []
     return [commit]
+
+
+def _derived(cwd: str, top_level: str, commit: dict, deadline: float) -> bool:
+    """Whether HEAD, this commit, holds nothing written for it.
+
+    What a merge changes itself is what differs from the merge Git makes of its parents
+    again (`--remerge-diff`, Git 2.35), a resolved conflict above all. Files the
+    repository marks as written by a program (`linguist-generated`) do not count. An
+    ordinary commit is asked about only where the top `.gitattributes` marks some, so
+    it starts Git once more in such a repository alone. A Git that cannot answer in
+    time leaves the commit as any other.
+    """
+
+    from .. import git_commits
+
+    merge = len(commit["parents"]) > 1
+    try:
+        with open(os.path.join(top_level, ".gitattributes"), "rb") as handle:
+            marks = git_commits.GENERATED.encode("ascii") in handle.read(MAX_STDIN)
+    except OSError:
+        marks = False
+    if not merge and not marks:
+        return False
+    asked = ("--remerge-diff",) if merge else ()
+    try:
+        listed = git_commits.git(
+            cwd, "show", *asked, "--format=", "--name-only", "-z", "HEAD", timeout=_left(deadline)
+        )
+        names = {name for name in listed.split("\0") if name}
+        if not names:
+            return merge  # an empty commit is somebody's word, and is asked about
+        return marks and names == git_commits.generated(top_level, names, timeout=_left(deadline))
+    except git_commits.GitReadError:
+        return False
 
 
 def _pairs(text: str) -> list[dict]:

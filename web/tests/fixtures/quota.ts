@@ -4,7 +4,7 @@
  *
  * - «Work», named by the owner and read by the poll: five hours at 62 % and fresh, the week at
  *   41 % and fresh, a model's week at 12.5 % and silent, and its usage credits.
- * - An account with no name, read by the status line: five hours at a fresh 0 % that last to the
+ * - An account with no name, read by the status line: five hours at a fresh 7 % that last to the
  *   reset, 35 % spent by then, the week at 88 % and silent, the tightest week.
  * - An organization that worked and that no source read.
  * - An account known by its weekly reset alone, under which two accounts' readings may run: five
@@ -75,7 +75,7 @@ export function share(
   const latest = readings.at(-1)
   if (!latest) throw new Error('a window has a latest reading')
   const [lastAgo = 0] = window.readings.at(-1) ?? []
-  return {
+  const answered: QuotaShareWindow = {
     kind: window.kind,
     model: window.model ?? null,
     state: lastAgo <= 15 * MINUTE ? 'fresh' : 'silent',
@@ -88,6 +88,41 @@ export function share(
     forecast: window.forecast,
     previous: window.previous ?? null,
   }
+  const why = neverForecast(answered, window.left)
+  if (why) throw new Error(`the server never answers this window: ${why}`)
+  return answered
+}
+
+/** How long a window runs before its pace gives a forecast (`MIN_HISTORY_*` on the server). */
+const FIRST_FORECAST = { five_hour: 5 * MINUTE, week: HOUR, week_model: HOUR }
+
+/**
+ * What of a window's forecast the server never answers (`outlook` in `server/quota/forecast.py`),
+ * or null. The contract takes any of these, so a spec would check a drawing nobody can see. A
+ * window past its reset is left to the spec: a page may hold an answer longer than the window.
+ */
+function neverForecast(window: QuotaShareWindow, left: number): string | null {
+  const { forecast, kind, latest, readings } = window
+  const used = latest.used_percent
+  if (left <= 0) return null
+  if (forecast === null) {
+    const elapsed = (kind === 'five_hour' ? FIVE_HOURS : WEEK) - left
+    return used >= 100 || elapsed >= FIRST_FORECAST[kind] ? 'one this old has a forecast' : null
+  }
+  const [low, high] = reaches(forecast)
+  if (used >= 100)
+    return low === 100 && high === 100 ? null : 'one read whole reaches 100 % exactly'
+  if ('outcome' in forecast && forecast.outcome === 'spent') return 'one spent was read whole'
+  if (low < used) return 'a forecast is never under the share spent already'
+  const unused = readings.every((reading) => reading.used_percent === 0)
+  return unused && high !== 0 ? 'one nothing was spent of is forecast to stay at 0' : null
+}
+
+/** The shares a forecast says a window reaches by its reset; one that runs out passes the whole. */
+function reaches(forecast: NonNullable<QuotaShareWindow['forecast']>): [low: number, high: number] {
+  if (!('outcome' in forecast)) return [forecast.low_percent, forecast.high_percent]
+  const point = { lasts: forecast.at_reset_percent ?? 0, runs_out: Infinity, spent: 100 }
+  return [point[forecast.outcome], point[forecast.outcome]]
 }
 
 /** The four accounts as of `now`, every time written at `offset` minutes east of UTC. */
@@ -141,7 +176,7 @@ export function quotaAt(now: Date | number, offset = -new Date(now).getTimezoneO
           left: 3 * DAY,
           source: 'poll',
           readings: [[5 * HOUR, 12.5]],
-          forecast: null,
+          forecast: { low_percent: 21.88, high_percent: 21.88 },
         }),
         {
           kind: 'extra_usage',
@@ -167,7 +202,7 @@ export function quotaAt(now: Date | number, offset = -new Date(now).getTimezoneO
           kind: 'five_hour',
           left: 4 * HOUR,
           source: 'statusline',
-          readings: [[3 * MINUTE, 0]],
+          readings: [[3 * MINUTE, 7]],
           forecast: { outcome: 'lasts', runs_out_at: null, at_reset_percent: 35, basis: 'window' },
         }),
         window({
@@ -228,7 +263,7 @@ export function quotaAt(now: Date | number, offset = -new Date(now).getTimezoneO
           left: 4 * DAY,
           source: 'mod',
           readings: [[5 * MINUTE, 20]],
-          forecast: null,
+          forecast: { low_percent: 46.67, high_percent: 46.67 },
         }),
       ],
     },
@@ -241,6 +276,17 @@ export function quotaAt(now: Date | number, offset = -new Date(now).getTimezoneO
     poll: POLL_ON,
     accounts,
   }
+}
+
+/** `quota` with the unnamed account's five hours at a fresh 0 %, a value like any other. */
+export function nightAtZero(quota: Quota): Quota {
+  const accounts = structuredClone(quota.accounts)
+  const five = accounts.find(({ account_uuid }) => account_uuid === NIGHT.account_uuid)?.windows[0]
+  if (!five || !('readings' in five)) throw new Error('the unnamed account starts with five hours')
+  five.latest.used_percent = 0
+  for (const reading of five.readings) reading.used_percent = 0
+  five.forecast = { outcome: 'lasts', runs_out_at: null, at_reset_percent: 0, basis: 'window' }
+  return { ...quota, accounts }
 }
 
 /** The answer as the server sends it. */
@@ -331,7 +377,7 @@ const EDGE = {
 
 /**
  * The four accounts as of `now`, and a fifth, «Edge», at the edges a forecast is drawn at: five
- * hours spent, a week read past 100 %, and a model's week at a fresh 0 % with a range ahead.
+ * hours spent, a week read past 100 %, and a model's week at a fresh 0 %, forecast to stay there.
  */
 export function quotaOfEdges(
   now: Date | number,
@@ -358,7 +404,7 @@ export function quotaOfEdges(
           [2 * HOUR, 60],
           [10 * MINUTE, 100],
         ],
-        forecast: { outcome: 'spent', runs_out_at: null, at_reset_percent: null, basis: 'recent' },
+        forecast: { outcome: 'spent', runs_out_at: null, at_reset_percent: null, basis: null },
       }),
       window({
         kind: 'week',
@@ -368,7 +414,7 @@ export function quotaOfEdges(
           [2 * DAY, 80],
           [5 * MINUTE, 104],
         ],
-        forecast: { low_percent: 104, high_percent: 110 },
+        forecast: { low_percent: 100, high_percent: 100 },
       }),
       window({
         kind: 'week_model',
@@ -376,7 +422,7 @@ export function quotaOfEdges(
         left: 3 * DAY,
         source: 'poll',
         readings: [[5 * MINUTE, 0]],
-        forecast: { low_percent: 4, high_percent: 9 },
+        forecast: { low_percent: 0, high_percent: 0 },
       }),
     ],
   }

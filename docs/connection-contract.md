@@ -985,7 +985,7 @@ it. Refused with `invalid_request` and the code `[project]`, before anything is
 written:
 
 - a project the registry does not record: `project X is not registered:
-  registered projects are …`;
+  registered projects are …`, or `none` before the first one is registered;
 - any project while the registry cannot be read: `the project registry cannot be
   read, so projects cannot be named now`. A write that names no projects passes;
 - projects on a goal or stage: `a goal or stage names no projects: the tasks
@@ -2213,6 +2213,7 @@ The app accepts these addresses from a page or any other caller.
 | `valkama://open/<REFERENCE>?reveal=question&request_id=<uuid>` | a notification opens the card at the question it names |
 | `valkama://open/<REFERENCE>?reveal=question` | an older link opens the card at the newest pending question |
 | `valkama://open/questions` | opens the panel of open questions |
+| `valkama://open/quota_five_hour`, `valkama://open/quota_week` | a quota notification opens Analytics at the section of the window it warns about |
 
 Anything else is refused: another host, an extra path, any other query, a fragment, a percent
 escape, a lower-case reference, or a command line holding a second address. The process
@@ -3822,6 +3823,35 @@ percentages, of one organization or of two. A reading whose organization is not 
 yet, because the session's transcript has not been read that far, or that names neither
 an account's UUID nor a seat, belongs to no account and is not in the answer.
 
+### The quota at a glance
+
+`GET /api/analytics/quota/glance` answers, under the same `interface_version`, what a tray
+icon has room to say. It takes `utc_offset` alone and reads the answer above, so it never
+says another figure than the page does.
+
+```json
+{"interface_version": "valkama-analytics-api",
+ "quota_glance": {
+   "now": "2030-03-06T13:00:00.000+03:00", "fresh_for_seconds": 900,
+   "tightest": {"account": "org-a/acct-a", "label": "Work", "kind": "five_hour",
+                "model": null, "used_percent": 50.0, "state": "fresh",
+                "verdict": "runs_out", "resets_at": "2030-03-06T16:00:00.000+03:00"},
+   "accounts": [{"account": "org-a/acct-a", "label": "Work",
+                 "windows": [{"kind": "five_hour", "…": "as above"},
+                             {"kind": "week", "…": "as above"}]}]}}
+```
+
+| Field | What it holds |
+| --- | --- |
+| `tightest` | the window nearest its limit across accounts, five hours and weeks together, by the rule of the page's tiles; `null` where no window stands |
+| `accounts` | each account with a window that stands, the one of `tightest` first. A window whose reset has passed, and one only the poll reads while the poll is off, are left out |
+| `label` | the account's name, else its login address where the answer above holds one, else its organization's name or the start of its id |
+| `verdict` | whether what is left lasts to the reset: `lasts`, `may_run_out` where only the faster of a week's paces spends it, `runs_out`, `spent`, or `unknown` with no forecast |
+
+The page at `/limits` shows the whole of the answer above in a window of its own, and at
+`/limits?mini` without forecasts: the desktop app opens the first at its icon and keeps the
+second over other windows. Neither is a module's address, and a browser opens both.
+
 ### One past quota window
 
 `GET /api/analytics/quota/window` answers, under the same `interface_version`, one past
@@ -3909,6 +3939,23 @@ them once the write succeeded. A write that failed leaves them for the next open
 A quota alert names the account by the name the owner gave it, else by its organization's,
 before the share spent, and says no name where there is neither, nor where the owner chose
 notifications whose text reveals nothing of the work.
+
+### Collecting all day
+
+Readings, the poll and the quota alerts live in the listener. One that login started holds
+the port and loads the server on the first connection, so until then nothing is read. With
+collecting on, the autostart entry carries `--collect` and the server loads at login:
+`valkama launcher autostart enable --collect`, or the switch in Settings. The entry is the
+only record of it. `--no-collect` and the switch's off state return the entry to loading on
+the first connection, and `valkama launcher autostart disable` takes it out.
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/quota/collecting` | `{"available": true, "on": false, "autostart": "enabled"}`: `autostart` is the entry's state as `launcher autostart status` names it, or `unmanaged` for a listener the managed launcher did not start |
+| `PUT /api/quota/collecting` | takes `{"on": true}` or `{"on": false}`; a listener that is not `available` refuses with 400, and an entry that cannot be written with 409 |
+
+A listener loaded this way also keeps the desktop app's
+[icon by the clock](guides/desktop-and-tray.md#the-apps-own-icon) up.
 
 ### The poll of the usage endpoint
 

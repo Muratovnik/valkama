@@ -14,6 +14,7 @@ import { validateMcpActivity } from '@/shared/api/analyticsMcpApi.ts'
 import { validatePausesAnswer } from '@/shared/api/analyticsPausesApi.ts'
 import { validateTimelineAnswer } from '@/shared/api/analyticsTimelineApi.ts'
 import { validateWaitsAnswer } from '@/shared/api/analyticsWaitsApi.ts'
+import { collectingSchema } from '@/shared/api/backgroundApi.ts'
 import { validateCommentWritten } from '@/shared/api/commentWriteModel.ts'
 import { validateDecisionsPage } from '@/shared/api/decisionsApi.ts'
 import {
@@ -133,6 +134,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'platform-context.json': (value) => validatePlatformContextPayload(value),
   'prices.json': (value) => modelPricesSchema.parse(value),
   'quota-account-names.json': (value) => namesSchema.parse(value),
+  'quota-collecting.json': (value) => collectingSchema.parse(value),
   'quota-settings.json': (value) => quotaSettingsSchema.parse(value),
   'refusal-apply-step.json': (value) => readRefusal(value) ?? unread(value),
   'refusal-cancel-list.json': (value) => readCancelList(value) ?? unread(value),

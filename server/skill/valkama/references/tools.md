@@ -467,6 +467,22 @@ none. Give a worker the task, not your number: the estimate is theirs. A release
 none. Where the owner requires an estimate, a claim without one is refused with
 `[estimate]`, `force` or not, and nothing is written.
 
+### Dated steps
+
+A step has no field for a date, so write the day into its text in one of these forms:
+
+- at the start, before a colon: `2026-12-05: compare the runs`, `05.12: …`,
+  `05.12.2026: …` or `05.12 or later: …`;
+- after `not before`, `no earlier than`, `no later than`, `не раньше` or `не позже`,
+  anywhere in the text;
+- after `by` or `due`, as `YYYY-MM-DD` only.
+
+`DD.MM` is the first such day on or after the item was created. Any other date in a
+step is not read as its day. A session start names the step overdue longest in the
+space and counts the rest: the open steps nobody holds, on items nobody holds that are
+not put off. When the whole item waits for a day, `defer` it instead: it comes back by
+itself.
+
 ## One call, several writes
 
 `apply_work_item_changes` takes `id`, `author`, `expected_revision`, `verbose`
@@ -515,7 +531,8 @@ writes nothing and answers with the step:
 
 Valkama attaches each commit you make to the task you hold, and its
 hook answer says where it went; `commits` is for the rest. When the answer names
-several tasks, attach the commit to the right one with the call the answer gives:
+several tasks, or says that the branch's commits are on a task you never took, attach
+the commit to the right one with the call the answer gives:
 the next commits of that branch then follow it, except on a branch many tasks
 share, such as `main`.
 Send `remove: true` on the item that has a commit by mistake, then attach it
@@ -708,6 +725,10 @@ description takes ` (2)`, ` (3)` in order. `section`, one key or a list of them,
 reads those sections with their `text`, in the description's order. A key the
 description no longer has is refused, naming the keys it has: a renamed heading
 and an edited paragraph get new keys, so a stale key never reads other text.
+
+A script without the MCP tools reads the same with `valkama item MAIN-12 MAIN-14`,
+one JSON object a line; `--parts card,comments` names the parts. It only reads. Exit
+code 3 means that a reference names no item, 4 that the store cannot be read.
 
 ## Reading a plan section
 
