@@ -317,7 +317,7 @@ for (const setup of conversations.flatMap((labels) =>
     await expect(details).toBeVisible()
     // A call says its outcome only when it is out of the ordinary.
     await expect(paired.locator('[data-dimension="transcript-result"]')).toHaveCount(0)
-    const arrow = await settledBox(details.locator(':scope > svg'))
+    const arrow = await settledBox(details.locator('.disclosure-chevron'))
     const text = await settledBox(details.getByText(toolName, { exact: true }))
     expect(arrow.x + arrow.width).toBeLessThanOrEqual(text.x)
     expect(calls.filter((query) => query.has('detail'))).toHaveLength(0)
