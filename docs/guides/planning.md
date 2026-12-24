@@ -231,7 +231,7 @@ whose commits are not on the main branch stays with its holder, and once a claim
 the card names those commits, their branches and who held it. **In progress** on the board
 counts and shows the tasks somebody works on. The rest stand under them as **Waiting**:
 press it to see each with what it waits for. The board remembers the choice per space, and a
-search opens the group. The list and the graph say **Waiting** for the same tasks. The rules
+search opens the group. The list, the graph and the card say **Waiting** for the same tasks. The rules
 are in
 [Who works on a task](../connection-contract.md#who-works-on-a-task).
 

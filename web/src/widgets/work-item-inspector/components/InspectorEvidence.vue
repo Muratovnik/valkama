@@ -134,6 +134,7 @@ const sectionStatus = computed(() =>
     <InspectorCommits
       v-if="commits.length"
       :commits="commits"
+      :unmerged="item.unmerged_work"
     />
   </section>
 </template>

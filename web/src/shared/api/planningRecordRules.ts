@@ -55,7 +55,12 @@ export const withheldField = () => uniqueList(enumField(WITHHELD_CODES), WITHHEL
  * Why a lease lapsed: its session ended, has no row, or went quiet, or nobody worked on the
  * task for a day while its session lived.
  */
-const LAPSE_REASONS = ['session-ended', 'session-missing', 'lease-expired', 'claim-idle'] as const
+export const LAPSE_REASONS = [
+  'session-ended',
+  'session-missing',
+  'lease-expired',
+  'claim-idle',
+] as const
 
 /**
  * Whose claim the lease sweep released, why and when; null while nothing lapsed, from

@@ -8,6 +8,7 @@
 import type { CountedTranslate } from '@/widgets/work-item-inspector/utils/workEventWords.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { LAPSE_REASONS } from '@/shared/api/planningRecordRules.ts'
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
 
 type Commits = NonNullable<WorkItem['commits']>
@@ -15,7 +16,7 @@ type Commits = NonNullable<WorkItem['commits']>
 /** As much of a condition as the server records, in code points (`model.STEP_DETAIL_LIMIT`). */
 const STEP_CUT = 120
 const SHORT_HASH = 9
-const EXPIRED = /^(session-ended|session-missing|lease-expired): ([\s\S]+)$/u
+const EXPIRED = new RegExp(`^(${LAPSE_REASONS.join('|')}): ([\\s\\S]+)$`, 'u')
 const ASKED = /(?:^|; |: )as asked by ([\s\S]+)$/u
 const CHECKS = new Set([
   'acceptance',

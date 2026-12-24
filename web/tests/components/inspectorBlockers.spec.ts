@@ -139,6 +139,74 @@ const ACTIVE = {
 }
 const BLOCKED = { ...ACTIVE, key: 'paused', category: 'blocked' as const }
 
+const lineOf = (wrapper: ReturnType<typeof facts>, id: string) =>
+  wrapper.findAll(`[data-hindrance="${id}"]`).map((line) => line.text())
+const stateOf = (wrapper: ReturnType<typeof facts>) => wrapper.get('[data-fact="state"]').text()
+const waiting = (waits: NonNullable<WorkItem['work']>['waits'], commits?: number) => ({
+  state: ACTIVE,
+  work: { working: false, waits, ...(commits ? { commits } : {}) },
+})
+
+describe('whether anybody works on a task, at the top of its card', () => {
+  it('names the state of one worked on, and of one an older server says nothing of', () => {
+    for (const work of [{ working: true, waits: null }, undefined]) {
+      const wrapper = facts(item({ state: ACTIVE, work }))
+      expect(stateOf(wrapper)).toContain('Development')
+      expect(lineOf(wrapper, 'waits')).toEqual([])
+    }
+  })
+
+  it('says of one that waits that it waits and for what, as its tile does', () => {
+    const wrapper = facts(item(waiting('unmerged', 3)), { locale: 'ru' })
+    expect(stateOf(wrapper)).toContain('Ждёт')
+    expect(stateOf(wrapper)).not.toContain('Development')
+    expect(lineOf(wrapper, 'waits')).toEqual(['3 коммита не в основной ветке'])
+  })
+
+  it('names what blocks it once: in the list of blockers where there is one', () => {
+    const listed = item({ ...waiting('blocked'), links: [blocker('MAIN-12', OPEN)] })
+    expect(lineOf(facts(listed), 'waits')).toEqual([])
+    expect(lineOf(facts(listed), 'link')).toHaveLength(1)
+    const unlisted = item({ ...waiting('blocked'), links: [], waits_for: ['MAIN-12'] })
+    expect(lineOf(facts(unlisted), 'waits')).toEqual(['Waiting on MAIN-12'])
+  })
+})
+
+const left = (branches: string[][], total = branches.length): Partial<WorkItem> => ({
+  claim_ref: '',
+  claim_state: null,
+  unmerged_work: {
+    holder: 'claude (session 00000000-0000-4000-8000-000000000021)',
+    commits: branches.map((names, at) => ({
+      repository: 'example-project',
+      hash: String(at + 1).repeat(40),
+      subject: 'feat: draft',
+      main: 'main',
+      branches: names,
+      branches_total: names.length,
+    })),
+    commits_total: total,
+  },
+})
+
+describe('the commits an earlier holder left off the main branch', () => {
+  it.each([
+    [[['draft'], ['draft']], 2, '2 коммита не в основной ветке · ветка draft · держал claude'],
+    [[['a', 'b']], 24, '24 коммита не в основной ветке · ветки a, b · держал claude'],
+    [[['a', 'b', 'c']], 1, '1 коммит не в основной ветке · ветки a, b и другие · держал claude'],
+    [[[]], 1, '1 коммит не в основной ветке · держал claude'],
+  ])('says how many, on which branches %j and who held it', (branches, total, said) => {
+    const wrapper = facts(item(left(branches, total)), { locale: 'ru' })
+    expect(lineOf(wrapper, 'unmerged')).toEqual([said])
+  })
+
+  it('names nobody where nobody held it', () => {
+    const { unmerged_work: work } = left([['draft']])
+    const wrapper = facts(item({ unmerged_work: work && { ...work, holder: null } }))
+    expect(lineOf(wrapper, 'unmerged')).toEqual(['1 commit not on the main branch · branch draft'])
+  })
+})
+
 describe('responsibility and impediments at the top of a card', () => {
   it('shows the reason, followed by the task owner, ahead of the other facts', async () => {
     const record = item({

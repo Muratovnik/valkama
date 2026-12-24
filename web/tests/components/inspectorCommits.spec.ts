@@ -105,6 +105,38 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('the commits an earlier holder left off the main branch', () => {
+  it('are marked in the list with their branch, and the others are not', () => {
+    const [first] = COMMITS
+    const wrapper = mount(InspectorEvidence, {
+      props: {
+        item: {
+          ...record(),
+          unmerged_work: {
+            holder: null,
+            commits_total: 1,
+            commits: [
+              {
+                repository: first.repository ?? '',
+                hash: first.hash,
+                subject: first.subject,
+                main: 'main',
+                branches: ['draft'],
+                branches_total: 1,
+              },
+            ],
+          },
+        },
+      },
+      global: { plugins: [createAppI18n('ru')] },
+    })
+    expect(
+      wrapper.findAll('[data-commit]').map((row) => row.find('[data-unmerged]').exists()),
+    ).toEqual([true, false])
+    expect(wrapper.get('[data-unmerged]').text()).toBe('не в main · ветка draft')
+  })
+})
+
 describe('the commits in «Связи»', () => {
   it('reads each by its subject, finds it by repository and hash, and marks one attached by hand', () => {
     mounted = card(record())

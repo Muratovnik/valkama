@@ -2,13 +2,23 @@
 /**
  * Open blockers and inherited waits sit below the state. The state row itself
  * explains deferrals, including on tabs that do not show Overview.
+ *
+ * Why a task at work stands with nobody on it stands here in the words of its tile
+ * (`useWaitWords`), unless the blockers it waits on are listed already. So do the commits an
+ * earlier holder left off the main branch: how many, on which branch and who held the task; which
+ * they are, the list of commits in Relations marks (`InspectorCommits`). Neither takes the tone of
+ * a hindrance: a merge or an answer is the way of work.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { openBlockers } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
 
+import { useWaitWords } from '@/entities/work-item/composables/useWaitWords.ts'
+import { waitOf } from '@/entities/work-item/utils/taskWork.ts'
+
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { actorName } from '@/shared/lib/actor.ts'
 import { semanticStatePresentation } from '@/shared/lib/uiSystem.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -32,6 +42,36 @@ const inherited = computed(() => {
       : []),
   ]
 })
+const waitWords = useWaitWords()
+const waits = computed(() =>
+  waitOf(props.item) === 'blocked' && blockers.value.length ? '' : waitWords(props.item),
+)
+/** The branches a line names before it says there are others. */
+const NAMED_BRANCHES = 2
+const left = computed(() => {
+  const work = props.item.unmerged_work
+  if (!work) return ''
+  const branches = [...new Set(work.commits.flatMap((commit) => commit.branches))]
+  const names = branches.slice(0, NAMED_BRANCHES).join(', ')
+  const count = work.commits_total
+  return [
+    t('workItem.work.waits.unmerged', { count }, count),
+    names &&
+      (branches.length > NAMED_BRANCHES
+        ? t('commits.branchesMore', { names })
+        : t('commits.branches', { names }, branches.length)),
+    work.holder && t('history.event.heldBy', { who: actorName(work.holder) }),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+})
+/** The two lines about the work itself, each by what a reader of the card finds it by. */
+const ofWork = computed(() =>
+  [
+    { id: 'waits', words: waits.value },
+    { id: 'unmerged', words: left.value },
+  ].filter(({ words }) => words),
+)
 const manual = computed(() => props.item.open && props.item.state?.category === 'blocked')
 /** A blocker as the facet registry words a wait: «Ждёт MAIN-12», then what it is. */
 const blockerTone = semanticStatePresentation({
@@ -42,7 +82,7 @@ const blockerTone = semanticStatePresentation({
 
 <template>
   <ul
-    v-if="manual || blockers.length || inherited.length"
+    v-if="manual || ofWork.length || blockers.length || inherited.length"
     class="blockers"
   >
     <li
@@ -71,6 +111,20 @@ const blockerTone = semanticStatePresentation({
           >{{ t('workItem.head.noBlockReason') }}</span
         >
       </div>
+    </li>
+    <li
+      v-for="line in ofWork"
+      :key="line.id"
+      class="blocker"
+      :data-hindrance="line.id"
+    >
+      <VIcon
+        class="blocker-glyph"
+        name="waiting"
+        :size="14"
+        :stroke-width="2"
+      />
+      <span class="blocker-text">{{ line.words }}</span>
     </li>
     <li
       v-for="link in blockers"
