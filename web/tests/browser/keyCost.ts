@@ -157,18 +157,31 @@ export async function keyCost(
   }
 }
 
+/** A frame at 60 a second: one task this much longer than another is seen as slower. */
+const FRAME_MS = 1000 / 60
+
+/** What the same keys cost in two views, read one right after the other. */
+export interface CostPair {
+  flat: KeyCost
+  tree: KeyCost
+}
+
 /**
- * The least a measure read in up to `most` readings, each of a page `read` opens anew: the first
- * with no long task, else the one whose longest task is shortest. Other work on the machine only
- * adds to what a task costs, since it shares the processor's cache and clock: the same task of End
- * read 27 to 58 ms in one run. So a cost every reading has is the page's own, and one a single
- * reading has is not.
+ * Whether the tree's keys cost a reader more than the flat list's: a long task, and one longer than
+ * the flat list's longest by over a frame. The line of 50 ms alone would not do: both views' End
+ * takes 27 to 46 ms, and a neighbour on the machine, which shares the processor's cache and clock,
+ * carries either over it. It slows both alike, so the two are read together and compared.
  */
-export async function leastCost(read: () => Promise<KeyCost>, most = 3): Promise<KeyCost> {
-  let least = await read()
-  for (let at = 1; at < most && least.long.length > 0; at += 1) {
-    const again = await read()
-    if (again.longest < least.longest) least = again
-  }
-  return least
+export const costsMore = ({ flat, tree }: CostPair) =>
+  tree.long.length > 0 && tree.longest - flat.longest > FRAME_MS
+
+/**
+ * The pairs `read` gives until one in which the tree costs no more, up to `most`. Other work can
+ * reach one view of a pair and not the other, so a cost every pair has is the tree's own, and one a
+ * single pair has is not.
+ */
+export async function pairedCosts(read: () => Promise<CostPair>, most = 3): Promise<CostPair[]> {
+  const pairs = [await read()]
+  while (pairs.length < most && pairs.every(costsMore)) pairs.push(await read())
+  return pairs
 }
