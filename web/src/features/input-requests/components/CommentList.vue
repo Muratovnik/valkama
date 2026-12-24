@@ -43,6 +43,7 @@ import {
   stillRefused,
 } from '@/features/input-requests/utils/validateAnswers.ts'
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
+import { writeRefusal } from '@/features/input-requests/utils/writeRefusal.ts'
 
 import { endedByClose } from '@/shared/api/inputRequestModel.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
@@ -92,6 +93,7 @@ const {
   request,
   resolve,
   sendDisabled,
+  serviceAnswer,
   unchanged,
 } = useRequestWrites({
   answerRead: () => props.answerRead,
@@ -175,10 +177,9 @@ const noteToggle = computed(() => ({
   title: t('requests.list.note'),
   written: noteWritten.value,
 }))
-const errorText = computed(() => {
-  const kept = hasDraft(props.draft) ? '' : 'Bare'
-  return error.value ? t(`requests.${error.value}${kept}`) : ''
-})
+const errorText = computed(() =>
+  writeRefusal(error.value, { answer: serviceAnswer.value, kept: hasDraft(props.draft) }, t),
+)
 
 const change = useAnswerChange({
   busy,

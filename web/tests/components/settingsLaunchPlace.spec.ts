@@ -3,6 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import readModel from '../fixtures/server/planning-read-model.json'
+import { answerIn } from '../support/failureAnswer.ts'
 import {
   checked,
   mountTab,
@@ -94,7 +95,10 @@ describe('the launch place', () => {
     await radio(wrapper, 'launch', 'From the space').trigger('click')
     await flushPromises()
     expect(checked(wrapper, 'launch')).toEqual(['From the card’s project'])
-    expect(row(wrapper, 'launch').get('[role="alert"]').text()).toContain('launch_place must be')
+    expect(row(wrapper, 'launch').get('[role="alert"]').text()).toBe(
+      'Not saved: The service refused this action',
+    )
+    expect(answerIn(row(wrapper, 'launch'))).toBe('launch_place must be space or item_project')
     // The participation write beside it held.
     expect(owned(wrapper, 'decision')).toBe(true)
     expect(checked(wrapper, 'decision')).toEqual(['Agent'])

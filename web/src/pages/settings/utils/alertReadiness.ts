@@ -1,4 +1,5 @@
 import type { AlertCheck, AlertStatus, AlertTrial } from '@/shared/api/alertsApi.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 
 /** Every answer the readiness row can give; each code has its words in `alerts.readiness`. */
 type AlertReadinessCode =
@@ -14,9 +15,11 @@ type AlertReadinessCode =
   | 'failed'
 
 export interface AlertReadiness {
+  /** The server's own words for why, which are English and only a disclosure may show. */
+  answer: string | null
   code: AlertReadinessCode
-  /** Why, in the server's words, where only the server can say. */
-  reason: string | null
+  /** Why, in the reader's language, where the check itself did not go through. */
+  reason: FailureWords | null
   /** The `integration-health` state that colours it. */
   state: 'ready' | 'unavailable' | 'degraded' | 'not-observed'
 }
@@ -52,7 +55,7 @@ const STATE_OF: Readonly<Record<AlertReadinessCode, AlertReadiness['state']>> = 
 /** A state this build has no words for is a failed check, not a working one. */
 export function readinessOfCheck(check: AlertCheck): AlertReadiness {
   const code = WINDOWS_ANSWERS[check.state] ?? 'failed'
-  return { code, state: STATE_OF[code], reason: check.reason }
+  return { code, state: STATE_OF[code], reason: null, answer: check.reason }
 }
 
 /**
@@ -64,7 +67,7 @@ export function readinessOfStatus(status: AlertStatus): AlertReadiness {
   const windows = readinessOfCheck(status.windows)
   return windows.state === 'not-observed' || status.shortcut
     ? windows
-    : { code: 'no-shortcut', state: STATE_OF['no-shortcut'], reason: null }
+    : { code: 'no-shortcut', state: STATE_OF['no-shortcut'], reason: null, answer: null }
 }
 
 /** Windows would show it, and the helper that shows it did not start. */
@@ -74,6 +77,6 @@ export function readinessOfTrial(trial: AlertTrial, notStarted: string): AlertRe
 }
 
 /** A check that could not be read at all. */
-export function failedReadiness(reason: string): AlertReadiness {
-  return { code: 'failed', state: STATE_OF.failed, reason }
+export function failedReadiness(reason: FailureWords): AlertReadiness {
+  return { code: 'failed', state: STATE_OF.failed, reason, answer: null }
 }

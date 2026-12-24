@@ -46,6 +46,10 @@ export class InputRequestError extends Error {
   }
 }
 
+/** The server's words for a refused write, or null where it gave none. */
+export const inputRequestRefusal = (error: unknown): string | null =>
+  error instanceof InputRequestError ? error.detail || null : null
+
 /** The question a read named is not in Valkama any more. */
 export const isGone = (error: unknown) => error instanceof InputRequestError && error.status === 404
 

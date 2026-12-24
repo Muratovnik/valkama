@@ -141,15 +141,19 @@ describe('SettingsPrices', () => {
       () => ({
         body: modelPrices({ failure: { at: '2030-03-05T12:00:00Z', reason: 'HTTP 503' } }),
       }),
-      /could not be read \(.*\): HTTP 503\. The prices stay as they were\./,
+      /could not be read \([^)]*\)\. The prices stay as they were\.$/,
+      ['HTTP 503'],
     ],
-    ['the server did not', () => ({ body: {}, status: 500 }), /^Not updated: /],
-  ])('keeps the prices and says why when %s', async (_case, refresh, words) => {
+    ['the server did not', () => ({ body: {}, status: 500 }), /^Not updated: /, []],
+  ])('keeps the prices and says why when %s', async (_case, refresh, words, answers) => {
     serve({ refresh })
     await mountPrices()
     const before = table()
     await update()
     expect(wrapper.get('[role="alert"]').text()).toMatch(words)
+    expect(
+      wrapper.findAll('[data-part="failure-answer"] [lang="en"]').map((one) => one.text()),
+    ).toEqual(answers)
     expect(outcome()).toBe('')
     expect(table()).toEqual(before)
   })

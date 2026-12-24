@@ -8,6 +8,7 @@ import SettingsAlerts from '@/pages/settings/components/SettingsAlerts.vue'
 import { messages } from '@/shared/i18n/index.ts'
 import SelectionControl from '@/shared/ui/SelectionControl.vue'
 
+import { answerIn } from '../support/failureAnswer.ts'
 import { mountAlerts, serve, STORED } from '../support/settingsAlerts.ts'
 import { groupHeads } from '../support/settingsGroups.ts'
 
@@ -163,9 +164,9 @@ describe('SettingsAlerts settings', () => {
     await flushPromises()
 
     expect(review?.element.checked).toBe(false)
-    expect(wrapper.get('[role="group"]').get('[role="alert"]').text()).toBe(
-      'Not saved: the store is read-only',
-    )
+    const group = wrapper.get('[role="group"]')
+    expect(group.get('[role="alert"]').text()).toBe('Not saved: The service refused this action')
+    expect(answerIn(group)).toBe('the store is read-only')
     expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
   })
 
@@ -235,7 +236,7 @@ describe('SettingsAlerts settings', () => {
     await flushPromises()
     await wrapper.setProps({ show: true })
     await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toContain('read-only')
+    expect(answerIn(wrapper)).toBe('read-only')
     expect(behind().text()).toContain('Notifications are still in another language: English')
     await behind().get('button').trigger('click')
     expect(writes).toEqual([{ locale: 'ru' }, { locale: 'ru' }])
@@ -251,7 +252,7 @@ describe('SettingsAlerts settings', () => {
     await flushPromises()
     held[0]?.release({ body: { error: 'read-only' }, status: 400 })
     await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toContain('read-only')
+    expect(answerIn(wrapper)).toBe('read-only')
     const behind = wrapper.get('[data-alert-row="language"]')
     expect(behind.text()).toContain('Notifications are still in another language: English')
     await behind.get('button').trigger('click')

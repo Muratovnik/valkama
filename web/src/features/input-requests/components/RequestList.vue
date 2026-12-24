@@ -74,6 +74,7 @@ import type { RequestDraft } from '@/features/input-requests/utils/validateAnswe
 
 import type { InputRequestEntry, InputRequestList } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { grantFocus, NO_FOCUS_RIGHT } from '@/shared/lib/focusRight.ts'
 import type { FocusRight } from '@/shared/lib/focusRight.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
@@ -312,7 +313,7 @@ type CardHandle = {
   $el: Element | null
   asksList: boolean
   holdsAnswer: boolean
-  refusal: string
+  refusal: FailureWords
   focusOutcome: () => void
   holdsFocus: () => boolean
   sendSeen: (draft: RequestDraft, right: FocusRight, seen: number) => Promise<Outcome>

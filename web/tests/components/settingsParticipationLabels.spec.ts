@@ -5,6 +5,7 @@ import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 
 import readModel from '../fixtures/server/planning-read-model.json'
 import { deferred } from '../fixtures/workItem.ts'
+import { answerIn } from '../support/failureAnswer.ts'
 import { mountTab, REFUSED, SPACE } from '../support/participationTab.ts'
 
 afterEach(() => {
@@ -39,7 +40,8 @@ describe('label rules', () => {
 
     const failed = wrapper.get('[data-participation-label="docs"]')
     expect(failed.text()).toContain('docs')
-    expect(failed.get('[role="alert"]').text()).toBe('Not saved: The store is busy.')
+    expect(failed.get('[role="alert"]').text()).toBe('Not saved: The service refused this action')
+    expect(answerIn(failed)).toBe('The store is busy.')
     await failed.get('button').trigger('click')
     await flushPromises()
     expect(writes).toEqual([
@@ -57,8 +59,8 @@ describe('label rules', () => {
   })
 
   it.each([
-    ['en', 'Not saved: The store is busy.'],
-    ['ru', 'Не сохранено: The store is busy.'],
+    ['en', 'Not saved: The service refused this action'],
+    ['ru', 'Не сохранено: Сервис отклонил действие'],
   ] as const)(
     'keeps a refused description beside the reason and retries on Enter in %s',
     async (locale, reason) => {
@@ -75,6 +77,7 @@ describe('label rules', () => {
       held[0].release(REFUSED('The store is busy.'))
       await flushPromises()
       expect(flow.get('[role="alert"]').text()).toBe(reason)
+      expect(answerIn(flow)).toBe('The store is busy.')
       expect(field().element.value).toBe(' Current work ')
       expect(flow.text()).toContain('The main line of work')
 
@@ -213,7 +216,10 @@ describe('label rules', () => {
     held[1]?.release(REFUSED('the store is busy'))
     await flushPromises()
     expect(ruleRow('docs').text()).toContain('Documents')
-    expect(ruleRow('docs').get('[role="alert"]').text()).toBe('Not saved: the store is busy')
+    expect(ruleRow('docs').get('[role="alert"]').text()).toBe(
+      'Not saved: The service refused this action',
+    )
+    expect(answerIn(ruleRow('docs'))).toBe('the store is busy')
   })
 
   it('in a space inherits the shared rule until it holds its own, and gives it back', async () => {

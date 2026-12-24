@@ -46,12 +46,15 @@ import { endedByClose } from '@/shared/api/inputRequestModel.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { actorName } from '@/shared/lib/actor.ts'
+import { failureSentence } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { titleRuns } from '@/shared/lib/titleRuns.ts'
 import { unbroken } from '@/shared/lib/unbroken.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import CollapsibleText from '@/shared/ui/CollapsibleText.vue'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import MetaLine from '@/shared/ui/MetaLine.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import { vTextRuns } from '@/shared/ui/textRuns.ts'
@@ -143,11 +146,18 @@ function warningDetail(reason: string) {
   if (cause === `${intro} is not in review`) return t('requests.reviewEnded')
   if (cause === `${intro} answers only the latest review question asked on it`)
     return t('requests.reviewSuperseded')
-  return reason
+  return null
 }
-const warningDetails = computed(
-  () => props.warnings?.map((reason) => warningDetail(reason)).join(' ') ?? '',
-)
+/** The causes known here in words, and the service's own for the rest. */
+const warningDetails = computed((): FailureWords => {
+  if (!props.warnings) return ''
+  const unsaid = props.warnings.filter((reason) => warningDetail(reason) === null)
+  const text = props.warnings
+    .map((reason) => warningDetail(reason))
+    .filter(Boolean)
+    .join(' ')
+  return unsaid.length ? { text, answer: unsaid.join(' ') } : text
+})
 const structured = computed(() => isStructured(props.request.fields))
 /** One text field reads as the sentence it is, with nothing to tell it from. */
 const bareText = computed(() => props.request.fields.length === 1)
@@ -208,8 +218,9 @@ const closing = computed(() => {
           name="alert"
           :size="16"
         />
-        <span><span v-text-runs="warningRuns" /> {{ warningDetails }}</span>
+        <span><span v-text-runs="warningRuns" /> {{ failureSentence(warningDetails) }}</span>
       </p>
+      <FailureAnswer :failure="warningDetails" />
       <p
         v-if="decided"
         class="request-decision"

@@ -16,6 +16,7 @@ import { serveUsage } from '../fixtures/analytics.ts'
 import { resetAt } from '../fixtures/quota.ts'
 import { stubAccountNames } from '../support/accountNames.ts'
 import { stubAnalyticsReads } from '../support/analyticsReads.ts'
+import { answerIn } from '../support/failureAnswer.ts'
 import {
   A,
   B,
@@ -289,8 +290,9 @@ describe('the accounts in Settings', () => {
     await input.trigger('focusout')
     await flushPromises()
     expect(wrapper.get('[role="alert"]').text()).toBe(
-      `Could not save the name of account 9c0de5b1 · weekly reset ${SIDE_RESET}: the name is too long`,
+      `Could not save the name of account 9c0de5b1 · weekly reset ${SIDE_RESET}: The service refused this action`,
     )
+    expect(answerIn(wrapper)).toBe('the name is too long')
     expect(valueOf(accountField(wrapper, WEEKLY))).toBe('Desk')
     expect(names.stored).toEqual({})
     await retryOf(wrapper).trigger('click')
@@ -333,7 +335,7 @@ describe('the accounts in Settings', () => {
     names.release()
     await flushPromises()
 
-    expect(wrapper.get('[role="alert"]').text()).toContain('the first name was refused')
+    expect(answerIn(wrapper)).toBe('the first name was refused')
     expect(valueOf(accountField(wrapper, A))).toBe('Desk')
     expect(names.stored).toEqual({ [B]: 'Laptop' })
     await retryOf(wrapper).trigger('click')
@@ -383,12 +385,17 @@ describe('the accounts in Settings', () => {
       [A]: 'Desk',
     })
     const failed = await mountAccounts()
-    const issue = 'Usage history could not be read (HTTP 503: Usage history is being rebuilt).'
+    const issue = 'Usage history could not be read. The local service did not complete the request.'
+    const answer = 'HTTP 503: Usage history is being rebuilt'
     expect(statusOf(failed).text()).toContain(issue)
+    expect(statusOf(failed).text()).not.toContain('HTTP')
+    expect(answerIn(failed)).toBe(answer)
     expect(reads.quotaAsked).toHaveLength(1)
     await retryOf(failed).trigger('click')
     await flushPromises()
     expect(statusOf(failed).text()).toContain(issue)
+    expect(statusOf(failed).text()).not.toContain('HTTP')
+    expect(answerIn(failed)).toBe(answer)
     expect(reads.grouped('seat')).toHaveLength(2)
     expect(names.writes).toEqual([])
     usageFailed = false
@@ -409,7 +416,8 @@ describe('the accounts in Settings', () => {
       () => (quotaFailed ? { status: 503 } : quota()),
     )
     const unread = await mountAccounts()
-    expect(statusOf(unread).text()).toContain('Accounts seen in quota could not be read (HTTP 503')
+    expect(statusOf(unread).text()).toContain('Accounts seen in quota could not be read. The local')
+    expect(answerIn(unread)).toBe('HTTP 503')
     expect(rowsOf(unread)).toEqual([])
     expect(reads.quotaAsked).toHaveLength(1)
 

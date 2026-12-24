@@ -18,8 +18,8 @@ export const accountAliasMessages = {
     retryName: 'Retry saving the name for {short}',
     failed: 'Could not load the accounts work was billed to.',
     sources: {
-      usage: 'Usage history could not be read ({reason}).',
-      quota: 'Accounts seen in quota could not be read ({reason}).',
+      usage: 'Usage history could not be read. {reason}',
+      quota: 'Accounts seen in quota could not be read. {reason}',
     },
     namesFailed: 'Could not load the account names kept in Valkama.',
     none: 'No work was billed to an account in the past year.',
@@ -50,8 +50,8 @@ export const accountAliasMessages = {
     retryName: 'Повторить сохранение имени для {short}',
     failed: 'Не удалось загрузить аккаунты, на которые записана работа.',
     sources: {
-      usage: 'Не удалось прочитать историю работы ({reason}).',
-      quota: 'Не удалось прочитать список аккаунтов из квоты ({reason}).',
+      usage: 'Не удалось прочитать историю работы. {reason}',
+      quota: 'Не удалось прочитать список аккаунтов из квоты. {reason}',
     },
     namesFailed: 'Не удалось загрузить имена аккаунтов из Valkama.',
     none: 'За год работа не записана ни на один аккаунт.',

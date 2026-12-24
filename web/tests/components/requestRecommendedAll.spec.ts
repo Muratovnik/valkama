@@ -24,6 +24,7 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import actionFixture from '../fixtures/server/request-option-actions.json'
 import { deferred } from '../fixtures/workItem.ts'
+import { answerIn } from '../support/failureAnswer.ts'
 import { firstAnswer, requestEntry, requestList } from '../support/inputRequests.ts'
 import { pendingAnswer } from '../support/pendingAnswer.ts'
 import { present } from '../support/present.ts'
@@ -38,6 +39,8 @@ vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
 }))
 
 type Wrapper = VueWrapper
+/** What the server says of a write it refuses, which no sentence of the list repeats. */
+const ANSWER = 'the question was answered in another window'
 const wrappers: Wrapper[] = []
 
 const recommends: InputRequestField = {
@@ -232,7 +235,7 @@ describe('accepting what is recommended in all the blocks', () => {
   it('sends each listed block through its own record; what did not go stays filled with its reason', async () => {
     vi.mocked(answerInputRequest).mockImplementation(async (entry) => {
       if (entry.request.request_id === second.request.request_id)
-        throw new InputRequestError('changed', 409)
+        throw new InputRequestError('changed', 409, { detail: ANSWER })
       return answered(entry)
     })
     const wrapper = list()
@@ -260,6 +263,7 @@ describe('accepting what is recommended in all the blocks', () => {
     expect(row.get('[data-row-why]').text()).toBe(
       'This request changed or closed. Check its status.',
     )
+    expect(answerIn(row)).toBe(ANSWER)
     const sent = await showRow(wrapper, 'First question')
     expect(sent.get('.request-state').text()).toContain('You answered')
     // What went folds: no form is left in it.
@@ -268,6 +272,7 @@ describe('accepting what is recommended in all the blocks', () => {
     expect(failed.get('.request-foot [role="alert"]').text()).toBe(
       'This request changed or closed. Check its status; your draft is kept.',
     )
+    expect(answerIn(failed.get('.request-foot'))).toBe(ANSWER)
     expect(checkedLabels(failed)).toEqual(['Merge'])
     expect(checkedLabels(await showRow(wrapper, 'Third question'))).toEqual([])
   })

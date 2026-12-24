@@ -35,6 +35,7 @@ import {
   declineInputRequest,
   fetchInputRequest,
   InputRequestError,
+  inputRequestRefusal,
 } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { planningSpaceEntity } from '@/shared/api/platformPlanningRefs.ts'
@@ -61,7 +62,7 @@ type Checked = ReturnType<typeof checkAnswers>
 export type Outcome = 'asked' | 'failed' | 'held' | 'refused' | 'sent'
 
 /** Why a write did not go through, by the message that says it. */
-type Failure = 'conflict' | 'mutationError' | 'taskClosed' | 'untilRefused'
+export type Failure = 'conflict' | 'mutationError' | 'taskClosed' | 'untilRefused'
 function failure(error: unknown): Failure {
   if (!(error instanceof InputRequestError)) return 'mutationError'
   if (error.reason === 'item_closed') return 'taskClosed'
@@ -164,7 +165,8 @@ export function useRequestWrites(host: {
       : [],
   )
   const warned = computed(() => warnings.value.length > 0)
-  const detail = ref('')
+  /** What the server answered to the write that did not go through, where it said anything. */
+  const serviceAnswer = ref<string | null>(null)
   let generation = 0
   const request = computed(() => local.value.request)
   const pastDue = useRequestDeadline(request)
@@ -172,12 +174,18 @@ export function useRequestWrites(host: {
     generation++
   })
   function forget() {
-    detail.value = ''
+    serviceAnswer.value = null
     error.value = ''
     listed.value = null
     refused.value = []
     requiresRefresh.value = false
     asked.value = false
+  }
+  /** The question moved on under an open change, which no write's answer says. */
+  function overtaken() {
+    error.value = 'conflict'
+    serviceAnswer.value = null
+    requiresRefresh.value = true
   }
   watch(host.entry, (entry) => {
     if (requestIdentity(entry) !== requestIdentity(local.value)) {
@@ -191,8 +199,7 @@ export function useRequestWrites(host: {
       entry.request.answer_version > request.value.answer_version &&
       !alreadySaid(entry.request, host.draft())
     ) {
-      error.value = 'conflict'
-      requiresRefresh.value = true
+      overtaken()
     }
     if (entry.request.status !== 'pending' && !changing.value) forget()
     local.value = entry
@@ -224,8 +231,7 @@ export function useRequestWrites(host: {
       // One's own change, sent from a form that was gone before the answer came, is no conflict.
       if (alreadySaid(request.value, host.draft())) host.write(EMPTY_DRAFT)
       else {
-        error.value = 'conflict'
-        requiresRefresh.value = true
+        overtaken()
       }
     },
     { immediate: true },
@@ -279,8 +285,14 @@ export function useRequestWrites(host: {
       : changing.value && error.value !== '',
   )
 
-  async function fail(code: Failure, blocking: boolean, right: FocusRight) {
+  async function fail(
+    code: Failure,
+    blocking: boolean,
+    right: FocusRight,
+    answer: string | null = null,
+  ) {
     error.value = code
+    serviceAnswer.value = answer
     if (blocking) requiresRefresh.value = true
     await host.failed(right)
   }
@@ -370,7 +382,7 @@ export function useRequestWrites(host: {
       identity,
       action === 'answer' && checked?.values.answer === 'later' ? 'postponing' : 'writing',
     )
-    detail.value = ''
+    serviceAnswer.value = null
     error.value = ''
     listed.value = null
     answerWarning.value = null
@@ -395,10 +407,9 @@ export function useRequestWrites(host: {
         listed.value = error_.cancelList
         await host.failed(right)
       } else {
-        if (error_ instanceof InputRequestError) detail.value = error_.detail
         // A day or card the server does not take leaves the question open for another answer.
         const code = failure(error_)
-        await fail(code, code !== 'untilRefused', right)
+        await fail(code, code !== 'untilRefused', right, inputRequestRefusal(error_))
       }
       return 'failed'
     } finally {
@@ -471,12 +482,12 @@ export function useRequestWrites(host: {
     resolve,
     sendDisabled,
     sendSeen,
+    serviceAnswer,
     stepBack,
     supported,
     unchanged,
     warned,
     warnings,
-    detail,
     writable,
   }
 }

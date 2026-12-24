@@ -342,7 +342,7 @@ describe('the menu at a quota account’s name', () => {
     await actions.rename()
     actions.type('Discard me')
     await actions.save()
-    expect(actions.failure.value).toContain('Rejected')
+    expect(actions.failure.value).toBe('Name not saved: The service refused this action')
     actions.press(press('Escape'))
     await actions.rename()
     expect(actions.draft.value).toBe('Original')
@@ -363,7 +363,7 @@ describe('the menu at a quota account’s name', () => {
     const again = actionsOf(ACCOUNT).actions
     await again.rename()
     expect(again.draft.value).toBe('  Desk  ')
-    expect(again.failure.value).toContain('Refused name')
+    expect(again.failure.value).toBe('Name not saved: The service refused this action')
     await again.save()
     expect(again.draft.value).toBeNull()
     expect(server.stored).toEqual({ [ID]: 'Desk' })

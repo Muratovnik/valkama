@@ -2,6 +2,9 @@
 /** A setting as the screen reads it: what it is on the left, its control on the right. */
 import { useI18n } from 'vue-i18n'
 
+import { failureSentence } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import FieldError from '@/shared/ui/FieldError.vue'
 
 defineProps<{
@@ -9,7 +12,7 @@ defineProps<{
   /** The original value in words, supplied only when the current value differs. */
   defaultValue?: string
   /** Why the last change to this row did not hold; it stands under the control. */
-  failure?: string
+  failure?: FailureWords
   hint?: string
   /** For a control that takes its description from this row's hint. */
   hintId?: string
@@ -59,8 +62,12 @@ const { t } = useI18n()
       <FieldError
         v-if="failure"
         role="alert"
-        >{{ failure }}</FieldError
+        >{{ failureSentence(failure) }}</FieldError
       >
+      <FailureAnswer
+        v-if="failure"
+        :failure="failure"
+      />
     </div>
   </div>
 </template>

@@ -8,6 +8,8 @@ import { defineComponent, h, ref } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 
+import SettingsPrices from '@/pages/settings/components/SettingsPrices.vue'
+
 import InspectorConditionAdd from '@/widgets/work-item-inspector/components/InspectorConditionAdd.vue'
 import InspectorRelations from '@/widgets/work-item-inspector/components/InspectorRelations.vue'
 import InspectorRenameDialog from '@/widgets/work-item-inspector/components/InspectorRenameDialog.vue'
@@ -26,7 +28,14 @@ import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 
 import { workItem } from '../browser/planningFixtures.ts'
 import { stateOf, workItemFixture } from '../fixtures/workItem.ts'
+import { stubAccountNames } from '../support/accountNames.ts'
+import { stubAnalyticsReads } from '../support/analyticsReads.ts'
+import { answerIn } from '../support/failureAnswer.ts'
+import { modelPrices } from '../support/modelPrices.ts'
 import { withSecurityBootstrap } from '../support/request.ts'
+import { quota } from '../support/seenAccounts.ts'
+import { mountAlerts, serve, STORED } from '../support/settingsAlerts.ts'
+import { mountAccounts, statusOf } from './settingsAccountsHost.ts'
 
 const ANSWER = 'the item names a thing this service does not hold'
 const refuse = (code = 'invalid_request', status = 400) =>
@@ -142,4 +151,57 @@ it('the space window', async () => {
   await flushPromises()
   expect(form.error).toMatchObject({ answer: ANSWER })
   expect(failureSentence(form.error)).toBe('Ничего не изменено: сервер отклонил запрос.')
+})
+
+it('the alerts: a refused change, and a check that failed', async () => {
+  const { held } = serve({
+    holdWrites: true,
+    initial: { ...STORED, locale: 'ru' },
+    status: () => ({
+      body: {
+        shortcut: true,
+        windows: { state: 'failed', setting: null, reason: 'no answer in time' },
+        helper: true,
+        autostart: 'disabled',
+      },
+    }),
+  })
+  const page = await mountAlerts('ru')
+  expect(page.text()).toContain('Не удалось узнать у Windows об оповещениях.')
+  expect(answerIn(page)).toBe('no answer in time')
+  await page.get('[role="switch"]').trigger('click')
+  await flushPromises()
+  held[0]?.release({ body: { error: { code: 'refused', message: ANSWER } }, status: 400 })
+  await flushPromises()
+  said(page.get('[role="alert"]').text(), page.getComponent(FailureAnswer))
+})
+
+it('the list of model prices that did not answer', async () => {
+  const failure = { at: '2030-03-05T12:00:00Z', reason: 'HTTP 503' }
+  vi.stubGlobal(
+    'fetch',
+    withSecurityBootstrap(() => Promise.resolve(Response.json(modelPrices({ failure })))),
+  )
+  const page = mount(SettingsPrices, { global: { plugins: plugins() } })
+  await flushPromises()
+  expect(page.get('[role="alert"]').text()).toMatch(
+    /^Не удалось прочитать список LiteLLM \([^)]*\)\. Цены остались прежними\.$/u,
+  )
+  expect(answerIn(page)).toBe('HTTP 503')
+  page.unmount()
+})
+
+it('the accounts whose usage could not be read', async () => {
+  stubAnalyticsReads(
+    () => ({ status: 503, body: { error: { code: 'busy', message: ANSWER } } }),
+    quota,
+  )
+  stubAccountNames({})
+  const page = await mountAccounts('ru')
+  expect(statusOf(page).text()).toContain(
+    'Не удалось прочитать историю работы. Локальный сервис не завершил запрос.',
+  )
+  expect(statusOf(page).text()).not.toMatch(/[A-Za-z]{3}/u)
+  expect(answerIn(page)).toBe(`HTTP 503: ${ANSWER}`)
+  page.unmount()
 })

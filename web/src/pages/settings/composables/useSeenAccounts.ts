@@ -11,6 +11,7 @@ import { computed, onMounted, ref } from 'vue'
 
 import { readAccountId } from '@/shared/api/accountIds.ts'
 import { fetchQuota, fetchUsage } from '@/shared/api/analyticsApi.ts'
+import { serviceRefusal } from '@/shared/api/serviceRefusal.ts'
 import { typedFailure } from '@/shared/api/typedFailure.ts'
 import { weekEnd } from '@/shared/lib/accountLabel.ts'
 import { localDay, shiftDays } from '@/shared/lib/periodDays.ts'
@@ -18,9 +19,7 @@ import { localDay, shiftDays } from '@/shared/lib/periodDays.ts'
 type AccountSource = 'usage' | 'quota'
 
 function sourceFailure(source: AccountSource, error: unknown) {
-  const failure = typedFailure(error)
-  const detail = error instanceof Error && 'detail' in error ? error.detail : undefined
-  return { source, failure, detail: typeof detail === 'string' && detail.trim() ? detail : null }
+  return { source, failure: typedFailure(error), answer: serviceRefusal(error) }
 }
 
 /** How far back an account counts as seen: a year of days, well inside the read's bound. */

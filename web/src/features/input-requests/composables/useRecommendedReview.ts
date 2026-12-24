@@ -12,6 +12,7 @@ import { requestIdentity } from '@/features/input-requests/utils/requestIdentity
 import type { RequestDraft } from '@/features/input-requests/utils/validateAnswers.ts'
 
 import { fetchInputRequest } from '@/shared/api/inputRequestApi.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 
 /** What the list asks of the questions it stands over. */
 export interface ReviewedQuestions {
@@ -23,7 +24,7 @@ export interface ReviewedQuestions {
   draftOf: (record: QuestionRecord) => RequestDraft
   held: (record: QuestionRecord) => boolean
   /** Why the last write of a question did not go; empty while none failed. */
-  refusalOf: (record: QuestionRecord) => string
+  refusalOf: (record: QuestionRecord) => FailureWords
   /** Writes one question as it was reviewed, through its record. */
   send: (answer: RecommendedAnswer) => Promise<Outcome>
 }
@@ -37,7 +38,7 @@ export interface ReviewRow {
   /** It goes with the next send, being still what was shown. */
   ticked: boolean
   /** Why it did not go, or no longer can. */
-  why: string
+  why: FailureWords
 }
 
 /** Whether the question now holds this very answer, though its reply never came. */
@@ -77,7 +78,7 @@ export function useRecommendedReview(
   const listed = shallowRef<readonly RecommendedAnswer[] | null>(null)
   const unticked = ref(new Set<string>())
   /** Why each row that did not go did not, by its question. */
-  const failed = shallowRef<ReadonlyMap<string, string>>(new Map())
+  const failed = shallowRef<ReadonlyMap<string, FailureWords>>(new Map())
   /** Of those, the questions that wait no more and were read: another answer closed them. */
   const closed = ref(new Set<string>())
   const batch = useBatchSend<ReviewRow>()
@@ -217,7 +218,7 @@ export function useRecommendedReview(
   async function send() {
     const out = going.value
     if (sending.value || blocked.value || !out.length) return false
-    await batch.send<string>(
+    await batch.send<FailureWords>(
       out,
       async ({ answer }) =>
         (await host.send(answer)) === 'sent'

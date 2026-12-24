@@ -15,7 +15,10 @@ import type { AlertReadiness } from '@/pages/settings/utils/alertReadiness.ts'
 
 import { ALERT_CONTENTS, ALERT_EVENTS } from '@/shared/api/alertsApi.ts'
 import type { AlertEvent } from '@/shared/api/alertsApi.ts'
+import { failureSentence, saidWithin } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import FieldError from '@/shared/ui/FieldError.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import SelectionControl from '@/shared/ui/SelectionControl.vue'
@@ -90,7 +93,7 @@ const testLabel = computed(() => (sending.value ? t('alerts.testSending') : t('a
 const testRefusal = computed(() =>
   testOutcome.value === null || testOutcome.value.code === 'ready'
     ? ''
-    : `${readinessLabel(testOutcome.value)}: ${readinessDetail(testOutcome.value)}`,
+    : refusedTest(testOutcome.value),
 )
 /** Waiting keeps focus on the button, so it is `aria-disabled`, and absent rather than false. */
 const checkingMark = computed(() => checking.value || undefined)
@@ -114,12 +117,19 @@ function readinessLabel(answer: AlertReadiness): string {
   return t(`alerts.readiness.${answer.code}.label`)
 }
 
-/** A failed check has only the server's words to give; the rest have the product's cure. */
-function readinessDetail(answer: AlertReadiness): string {
+/** A check that failed says what it could not learn, the server's answer kept; the rest, the cure. */
+function readinessDetail(answer: AlertReadiness): FailureWords {
   if (answer.code === 'ready') return ''
-  if (answer.code === 'failed' || answer.code === 'unavailable')
-    return answer.reason ?? t('alerts.readiness.failed.detail')
-  return t(`alerts.readiness.${answer.code}.detail`)
+  if (answer.code !== 'failed' && answer.code !== 'unavailable')
+    return t(`alerts.readiness.${answer.code}.detail`)
+  if (answer.reason !== null) return answer.reason
+  return answer.answer
+    ? { text: t('alerts.readiness.failed.answered'), answer: answer.answer }
+    : t('alerts.readiness.failed.detail')
+}
+
+function refusedTest(answer: AlertReadiness): FailureWords {
+  return saidWithin(readinessDetail(answer), (reason) => `${readinessLabel(answer)}: ${reason}`)
 }
 </script>
 
@@ -206,8 +216,9 @@ function readinessDetail(answer: AlertReadiness): string {
               v-if="failureOf(event)"
               :id="eventFailureId(event)"
               role="alert"
-              >{{ failureOf(event) }}</FieldError
+              >{{ failureSentence(failureOf(event)) }}</FieldError
             >
+            <FailureAnswer :failure="failureOf(event)" />
           </template>
         </div>
       </SettingsRow>
@@ -264,7 +275,7 @@ function readinessDetail(answer: AlertReadiness): string {
             <span
               v-if="readinessNote"
               class="settings-alerts-detail"
-              >{{ readinessNote }}</span
+              >{{ failureSentence(readinessNote) }}</span
             >
           </div>
           <VButton
@@ -281,6 +292,7 @@ function readinessDetail(answer: AlertReadiness): string {
             <VIcon name="refresh" />
           </VButton>
         </div>
+        <FailureAnswer :failure="readinessNote" />
       </SettingsRow>
 
       <SettingsRow
@@ -304,8 +316,9 @@ function readinessDetail(answer: AlertReadiness): string {
           v-else-if="testRefusal"
           class="settings-alerts-failure"
           role="alert"
-          >{{ testRefusal }}</FieldError
+          >{{ failureSentence(testRefusal) }}</FieldError
         >
+        <FailureAnswer :failure="testRefusal" />
       </SettingsRow>
     </template>
   </SettingsGroup>

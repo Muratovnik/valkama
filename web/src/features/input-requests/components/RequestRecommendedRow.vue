@@ -21,6 +21,8 @@ import type { ReviewRow } from '@/features/input-requests/composables/useRecomme
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
 
+import { failureSentence } from '@/shared/lib/failureWords.ts'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import RichText from '@/shared/ui/RichText.vue'
 
 const props = defineProps<{
@@ -92,9 +94,13 @@ function tick(event: Event) {
         v-if="row.why"
         class="recommended-why"
         data-row-why
-        >{{ row.why }}</span
+        >{{ failureSentence(row.why) }}</span
       >
     </div>
+    <FailureAnswer
+      class="recommended-answer"
+      :failure="row.why"
+    />
   </li>
 </template>
 
@@ -141,6 +147,11 @@ function tick(event: Event) {
 
 .recommended-what {
   display: grid;
+  grid-column: 2;
+  min-width: 0;
+}
+
+.recommended-answer {
   grid-column: 2;
   min-width: 0;
 }

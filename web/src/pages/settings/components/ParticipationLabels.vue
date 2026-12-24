@@ -27,6 +27,7 @@ import { useLabelError } from '@/entities/work-item/composables/useLabelError.ts
 import type { ParticipationEdit, ParticipationLabel } from '@/shared/api/participationApi.ts'
 import { collatorOf } from '@/shared/lib/collator.ts'
 import { enterCommits } from '@/shared/lib/enterCommits.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
@@ -44,7 +45,7 @@ const props = defineProps<{
   knownRead: 'failed' | 'reading' | 'read'
   rules: readonly ParticipationLabel[]
   scope: 'global' | 'space'
-  failureOf: (label: string) => string
+  failureOf: (label: string) => FailureWords
 }>()
 
 const emit = defineEmits<{ edit: [edit: LabelEdit, descriptionDraft?: string] }>()

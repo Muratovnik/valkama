@@ -25,6 +25,7 @@ import { useI18n } from 'vue-i18n'
 
 import SettingsRow from '@/pages/settings/components/SettingsRow.vue'
 
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -38,7 +39,7 @@ const props = withDefaults(
     /** The closest preset's value, only on a row that differs from it. */
     comparison?: string
     /** Why the last change did not hold; it stands under the choice. */
-    failure?: string
+    failure?: FailureWords
     /** One sentence on what happens at the value in force now, where the row's words leave it open. */
     hint?: string
     /** The shared value; only in a space's scope. */

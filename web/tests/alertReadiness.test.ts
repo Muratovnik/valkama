@@ -50,7 +50,8 @@ test('a state this build has no words for is a failed check, never a working one
 })
 
 test('the server keeps its own words for why a check failed', () => {
-  assert.equal(readinessOfCheck(windows('failed', null, 'no answer')).reason, 'no answer')
+  const { answer, reason } = readinessOfCheck(windows('failed', null, 'no answer'))
+  assert.deepEqual([answer, reason], ['no answer', null])
 })
 
 test('a missing shortcut is the first thing to fix, whatever Windows says of the app', () => {

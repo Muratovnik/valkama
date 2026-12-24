@@ -24,6 +24,7 @@ import { uiError, uiLoading } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import type { OwnPrice, OwnPriceWrite } from '@/shared/api/pricesApi.ts'
 import type { FailureMessage } from '@/shared/api/typedFailure.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import { useModelPricesStore } from '@/shared/stores/modelPricesStore.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
@@ -51,16 +52,16 @@ const saveFailure = computed(() =>
     ? t('settings.prices.auto.saveFailed', { reason: reasonOf(switchFailure.value) })
     : '',
 )
-const updateFailure = computed(() => {
+const updateFailure = computed((): FailureWords => {
   if (refreshing.value) return ''
   if (refreshFailure.value)
     return t('settings.prices.update.unanswered', { reason: reasonOf(refreshFailure.value) })
   const failure = shown.value?.failure
   return failure
-    ? t('settings.prices.update.failed', {
-        moment: moment(failure.at),
-        reason: failure.reason,
-      })
+    ? {
+        text: t('settings.prices.update.failed', { moment: moment(failure.at) }),
+        answer: failure.reason,
+      }
     : ''
 })
 /** An attribute that is absent, rather than false, while nothing is under way. */

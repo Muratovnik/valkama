@@ -39,8 +39,11 @@ import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.
 
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
+import { failureSentence } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
@@ -53,7 +56,7 @@ const props = withDefaults(
     disabled: boolean
     dismissable: boolean
     /** Why the last write did not go through; empty while nothing failed. */
-    error: string
+    error: FailureWords
     progress: AnswerProgress | undefined
     refreshable: boolean
     /** The form is long enough to keep this in sight while it scrolls. */
@@ -277,8 +280,12 @@ defineExpose({
       role="alert"
       tabindex="-1"
     >
-      {{ error }}
+      {{ failureSentence(error) }}
     </p>
+    <FailureAnswer
+      class="request-answer"
+      :failure="error"
+    />
   </footer>
 </template>
 
@@ -321,6 +328,11 @@ defineExpose({
 .request-confirm,
 .request-later-place {
   flex: 1 1 100%;
+}
+
+.request-answer {
+  flex: 1 1 100%;
+  min-width: 0;
 }
 
 .request-error {

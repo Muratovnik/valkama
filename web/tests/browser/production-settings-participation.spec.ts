@@ -75,7 +75,7 @@ for (const width of WIDTHS) {
 
     await row(page, 'decision').getByRole('radio', { name: 'Agent' }).click()
     await expect(row(page, 'decision').getByRole('alert')).toHaveText(
-      'Not saved: the store is busy',
+      'Not saved: The service refused this action',
     )
     await expect(checked(row(page, 'decision'))).toHaveText('Person')
     await expect(ownMark(page, 'decision')).toHaveCount(0)
@@ -160,7 +160,7 @@ for (const width of WIDTHS) {
 
     const removeDocs = docs.getByRole('button', { name: 'Remove the rule of docs' })
     await removeDocs.click()
-    await expect(docs.getByRole('alert')).toHaveText('Not saved: the store is busy')
+    await expect(docs.getByRole('alert')).toHaveText('Not saved: The service refused this action')
     await expect(docs).toContainText('Documents')
     await expect(removeDocs).toBeFocused()
     await expectNoSilentClipping(page, `Participation, a refused removal, at ${width}px`)
@@ -202,14 +202,16 @@ test('the longest Russian words fit a phone, with a refused save', async ({ page
   await installParticipation(
     page,
     { own: { MAIN: { goal_close: 'human' } } },
-    () => 'хранилище занято',
+    () => 'the store is busy',
   )
   await openParticipation(page, 390)
   await expect(row(page, 'goal_close')).toContainText('Вернуть общее: Агент')
   await row(page, 'cancel_shared').getByRole('radio', { name: 'Агент' }).click()
   await expect(row(page, 'cancel_shared').getByRole('alert')).toHaveText(
-    'Не сохранено: хранилище занято',
+    'Не сохранено: Сервис отклонил действие',
   )
+  await row(page, 'cancel_shared').getByRole('button', { name: 'Ответ сервиса' }).click()
+  await expect(row(page, 'cancel_shared').getByText('the store is busy')).toBeVisible()
   await expectNoSilentClipping(page, 'Participation in Russian at 390px')
 })
 
