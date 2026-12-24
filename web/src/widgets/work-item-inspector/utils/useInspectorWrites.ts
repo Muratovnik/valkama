@@ -18,6 +18,9 @@ import { useI18n } from 'vue-i18n'
 
 import { provideInspectorClosing } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
 
+import { sentNotes } from '@/entities/work-item/utils/reviewNotes.ts'
+import type { ReviewNote } from '@/entities/work-item/utils/reviewNotes.ts'
+
 import {
   attachWorkItemRef,
   claimWorkItem,
@@ -40,7 +43,11 @@ interface TransitionFields {
   to_check?: string
 }
 
-type TransitionChange = { state: string } & TransitionFields
+/** `sent` is the notes on lines the reason carries, kept as drafts until the move is made. */
+type TransitionChange = {
+  state: string
+  sent?: { of: string; rows: ReviewNote[] }
+} & TransitionFields
 
 /** A move between states, by the key the server takes and the name a reader knows. */
 export interface StateMove extends TransitionFields {
@@ -193,19 +200,28 @@ export function useInspectorWrites(options: {
   }
 
   function moveTo(change: TransitionChange) {
-    const { state: stateKey, expected_revision = options.item.value?.revision, ...fields } = change
+    const {
+      state: stateKey,
+      sent,
+      expected_revision = options.item.value?.revision,
+      ...fields
+    } = change
     if (!stateKey || expected_revision === undefined) return
-    const move = { id: options.reference(), ...change, expected_revision }
+    const move = { id: options.reference(), state: stateKey, ...fields, expected_revision }
+    const send = async (forcing?: { expected_refusal: string; force: true }) => {
+      await transitionWorkItem({ ...move, ...forcing })
+      if (sent) sentNotes(sent.of, sent.rows)
+    }
     const target = options.workflow()?.states.find((entry) => entry.key === stateKey)
     const state = target ? nameOf(target) : stateKey
-    void write(() => transitionWorkItem(move), {
+    void write(() => send(), {
       title: t('workItem.refusal.transition', { state }),
       move: { key: stateKey, name: state, ...fields },
       force: {
         label: t('workItem.refusal.force.transition'),
         overrides: 'workflow_guard',
         question: t('workItem.refusal.force.transitionQuestion', { state }),
-        run: (expected_refusal) => transitionWorkItem({ ...move, force: true, expected_refusal }),
+        run: (expected_refusal) => send({ force: true, expected_refusal }),
       },
     })
   }

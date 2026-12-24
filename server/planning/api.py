@@ -1100,7 +1100,7 @@ def _transition(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict
     state, reason = _text(payload, "state"), str(payload.get("reason") or "")
     before = commits.before_transition(conn, reference)
     with atomic_write(conn):
-        requests.returned_by_move(conn, reference, state, reason, author)
+        reason = requests.returned_by_move(conn, reference, state, reason, author)
         answer = service.transition_work_item(
             conn,
             reference,

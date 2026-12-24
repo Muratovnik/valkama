@@ -4216,7 +4216,8 @@ before it. While the field is closed, a line over the answers counts the notes a
 return carries them. While something is written in the field, Accept the result waits and says
 why, so what to fix is neither sent as praise nor lost. Moving the task
 back to open work from the card's state or on the board asks the same «What to fix» in place, and
-the server writes that move as the return: the question is answered with it. A group of findings shows the goal it proposes
+the server writes that move as the return: the question is answered with it. The notes on lines
+stand under that field too and go with the move, whichever of the three ways returns the task. A group of findings shows the goal it proposes
 with its conditions, its findings and why, and a goal its description, conditions and how much
 open work stands under it, both answering Do, Put off… or Don't do…; an accepted goal or stage an
 agent asks to put off answers Don't put off, Another date… or Cancel the goal… beside the approved

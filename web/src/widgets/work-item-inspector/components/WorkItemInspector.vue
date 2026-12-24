@@ -603,6 +603,7 @@ defineExpose({ close, openFrom, dirty })
         :busy="busy"
         :writable="writable"
         :parent="parent"
+        :target="target"
         :space-reading="spaceReading"
         :asking="questionWaits"
         @question="revealQuestion"
