@@ -15,7 +15,8 @@
  * `server/tool` among them, may break after each `/` (`vSlashBreaks`) rather than inside a word.
  *
  * A cost nobody reported says so and is never a zero. A read that failed says that it failed,
- * because not knowing is not the same as there being nothing, and offers to read again.
+ * because not knowing is not the same as there being nothing, and offers to read again: inside the
+ * summary it speaks of, at the distance of its parts, and on its own only where there is none.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -85,6 +86,9 @@ const sessionsHint = computed(() =>
 const failed = computed(() => Boolean(read?.failed.value))
 /** A goal's rows read their own runs; when those fail, the rows say so and Retry reads only the failed requests. */
 const runsFailed = computed(() => Boolean(runs?.failed.value))
+const unread = computed(() => failed.value || runsFailed.value)
+/** Whether the summary's section stands: a goal's holds the way to its card's figures before any. */
+const hasSummary = computed(() => Boolean(usage.value || inspector?.isContainer.value))
 const retry = () => {
   if (failed.value) read?.read()
   if (runsFailed.value) runs?.read()
@@ -241,7 +245,7 @@ const breakdownTitle = computed(() =>
 
 <template>
   <section
-    v-if="usage || inspector?.isContainer.value"
+    v-if="hasSummary"
     class="work-usage"
     :aria-label="t('workItem.usage.work')"
   >
@@ -386,6 +390,11 @@ const breakdownTitle = computed(() =>
         </p>
       </div>
     </VDisclosure>
+    <WorkUsageFailure
+      v-if="unread"
+      :stale="failed && !!usage"
+      @retry="retry"
+    />
   </section>
   <p
     v-if="!usage && !failed && !recorded?.mcp?.writes && recorded"
@@ -401,8 +410,8 @@ const breakdownTitle = computed(() =>
     :value="recorded.work_item_id"
   />
   <WorkUsageFailure
-    v-if="failed || runsFailed"
-    :stale="failed && !!usage"
+    v-if="unread && !hasSummary"
+    :stale="false"
     @retry="retry"
   />
 </template>

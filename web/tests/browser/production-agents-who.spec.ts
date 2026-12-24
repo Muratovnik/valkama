@@ -4,6 +4,11 @@
  * one known organization is followed by work under another, and each organization with its share. Every box is measured after the
  * last write, and nothing on the tab may clip what it holds. The tab's link opens the Analytics
  * page filtered to the item, and the app takes that address as the page's own.
+ *
+ * The figures of an organization stand in the columns of who did the work, at every width of the
+ * card and in both languages, and a refresh that failed is said nearer the summary it speaks of
+ * than the sessions under it: on an edge of their own the lists of one summary read as three
+ * tables, and 32px from both the line belonged to neither.
  */
 import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
@@ -16,6 +21,7 @@ import { CARD, openCardAnalytics, serve } from './agentsUsagePage.ts'
 import { shot } from './boardPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { noWorkThisWeek } from './served/agentsUsage.ts'
+import { installStreamDouble } from './streamDouble.ts'
 import { test } from './test.ts'
 
 interface Box {
@@ -176,6 +182,76 @@ test('nearby changes keep both marks and the full history without overlapping di
   await expect(accounts.locator('.account-change:visible')).toHaveCount(3)
   await expectNoSilentClipping(page, 'organization changes')
 })
+
+/** Where each figure of a list's rows ends or, wrapped under the name, starts, by its key. */
+function figureEdges(section: Element) {
+  const rows = (selector: string) =>
+    [...section.querySelectorAll(selector)].map((row) =>
+      Object.fromEntries(
+        [...row.querySelectorAll<HTMLElement>('[data-fact]')].map((fact) => {
+          const { left, right } = fact.getBoundingClientRect()
+          return [fact.dataset.fact, { left, right }]
+        }),
+      ),
+    )
+  const { right } = (section.querySelector('.work-usage') as Element).getBoundingClientRect()
+  return {
+    right,
+    roles: rows('[data-breakdown="roles"] .work-usage-row'),
+    accounts: rows('.account-row'),
+  }
+}
+
+for (const language of ['en', 'ru'] as const)
+  for (const { width, columns } of [
+    { width: 1280, columns: true },
+    { width: 620, columns: true },
+    { width: 390, columns: false },
+  ])
+    test(`at ${width}px the organizations' figures share the roles' columns and a failed refresh stays by the summary (${language})`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 1000 })
+      await page.addInitScript((lang) => localStorage.setItem('valkama-locale', lang), language)
+      await serve(page, whoUsage())
+      const stream = await installStreamDouble(page)
+      await page.clock.install()
+      await page.goto(CARD)
+      const section = await openCardAnalytics(page)
+      await section
+        .getByRole('button', { name: /^(?:Usage breakdown|Разбивка расходов)$/u })
+        .click()
+      const { right, roles, accounts } = await section.evaluate(figureEdges)
+      expect(roles).toHaveLength(3)
+      expect(accounts).toHaveLength(3)
+      const side = columns ? 'right' : 'left'
+      const keys = columns ? ['time', 'tokens', 'cost'] : ['time']
+      for (const row of accounts)
+        for (const key of keys)
+          expect(Math.abs(row[key][side] - roles[0][key][side]), key).toBeLessThanOrEqual(0.5)
+      // In columns the last of them ends on the summary's own edge.
+      const last = columns ? accounts.map((row) => row.cost.right) : [right]
+      for (const end of last) expect(Math.abs(end - right)).toBeLessThanOrEqual(0.5)
+
+      await page.unroute('**/api/planning/work-item/usage?*')
+      await page.route('**/api/planning/work-item/usage?*', (route) =>
+        route.fulfill({ status: 500, contentType: 'application/json', body: '{}' }),
+      )
+      await page.clock.fastForward('05:00')
+      await stream.signal('agents')
+      await expect(section.getByRole('alert')).toBeVisible()
+      const room = await section.evaluate((root) => {
+        const box = (selector: string) =>
+          (root.querySelector(selector) as Element).getBoundingClientRect()
+        const alert = box('[role="alert"]')
+        return {
+          over: alert.top - box('.work-usage-totals').bottom,
+          under: box('.agent-group').top - alert.bottom,
+        }
+      })
+      expect(room.over).toBeGreaterThanOrEqual(0)
+      expect(room.over, 'nearer the summary than the sessions').toBeLessThan(room.under)
+    })
 
 for (const width of [1440, 1024, 390]) {
   test(`the organizations the work ran under stand whole at ${width}px`, async ({ page }, info) => {

@@ -5030,7 +5030,10 @@ says the second of all time. Under one name, «Work», a card's 7 h 38 min besid
 Analytics gave the same task read as two answers to one question.
 
 In the Analytics tab the breakdown groups roles, organizations, quota and context. A role with
-no launch class needs no qualifier unless several rows share its name. The organization strip
+no launch class needs no qualifier unless several rows share its name. The organizations' figures
+stand in the roles' columns, and a refresh that failed is said inside the summary it is about. A
+session's «No task» row is always there and says «none» where all of its work is on items,
+so nothing under it moves when the read answers. The organization strip
 keeps every boundary. Where two numbers would overlap, the history under the strip still lists
 each change and its time. The quota hint explains the estimate. Any unattributed share stays
 visible. Context bars share one scale, with percentages and costs available as text.
