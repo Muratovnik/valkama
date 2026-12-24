@@ -27,7 +27,7 @@ const { t } = useI18n()
     <VButton
       v-if="failure.retryable"
       @click="emit('retry')"
-      >{{ t('graph.retry') }}</VButton
+      >{{ t('platform.actions.retry') }}</VButton
     >
     <VButton
       v-tooltip.name="t('graph.chainDismiss')"

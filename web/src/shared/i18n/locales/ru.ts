@@ -213,7 +213,6 @@ export const ru = {
     claimedBy: 'Закреплено за',
     layoutLoading: 'Строим граф…',
     layoutFailed: 'Не удалось построить граф.',
-    retry: 'Повторить',
     title: 'Граф работ',
     openOnly: 'Открытые · {count}',
     all: 'Все · {count}',

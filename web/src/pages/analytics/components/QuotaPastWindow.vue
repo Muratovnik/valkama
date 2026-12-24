@@ -247,7 +247,7 @@ async function close() {
             variant="text"
             @click="past.retry"
           >
-            {{ t('analytics.quota.past.retry') }}
+            {{ t('platform.actions.retry') }}
           </VButton>
         </p>
         <p

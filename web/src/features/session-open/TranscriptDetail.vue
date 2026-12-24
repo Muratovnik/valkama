@@ -8,6 +8,7 @@ import { commandParts, isCommand } from '@/features/session-open/commandParts.ts
 import { transcriptDetail } from '@/shared/api/sessionTranscriptApi.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { useCopyNote } from '@/shared/lib/copyNote.ts'
+import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -102,20 +103,11 @@ watch(
         >{{ t('transcript.clipped') }}</small
       >
     </WaitPlace>
-    <p
+    <ResultNotice
       v-if="failed"
       class="transcript-aside"
-      role="status"
-    >
-      {{ t('transcript.detailFailed') }}
-    </p>
-    <VButton
-      v-if="failed"
-      class="transcript-aside"
-      variant="text"
-      size="inline"
-      @click="retry++"
-      >{{ t('transcript.retry') }}</VButton
+      @retry="retry++"
+      >{{ t('transcript.detailFailed') }}</ResultNotice
     >
   </div>
 </template>

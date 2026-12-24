@@ -64,7 +64,6 @@ export const spaceWindowMessages = {
       removeKeep: 'Keep',
       removeGo: 'Remove',
       readFailed: 'The space and its projects could not be read.',
-      retry: 'Retry',
       registryUnreadableNew:
         'Cannot read the project list. Check the registry and reopen this window.',
       registryUnreadable:
@@ -178,7 +177,6 @@ export const spaceWindowMessages = {
       removeKeep: 'Оставить',
       removeGo: 'Удалить',
       readFailed: 'Пространство и его проекты не прочитаны.',
-      retry: 'Повторить',
       registryUnreadableNew:
         'Не удалось прочитать список проектов. Проверьте реестр и откройте окно заново.',
       registryUnreadable:

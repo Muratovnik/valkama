@@ -53,6 +53,17 @@ test('only what is under way ends in an ellipsis', () => {
   assert.deepEqual(trailing, [])
 })
 
+// A failed read is asked for again by one command, whatever part of the app it stands in: eight
+// parts had a message of their own for it, and two of them another word.
+test('asking a failed read again has one message', () => {
+  const again = new Set(['Retry', 'Try again', 'Повторить', 'Попробовать ещё раз'])
+  for (const catalog of Object.values(messages))
+    assert.deepEqual(
+      catalogKeys(catalog).filter((key) => again.has(String(catalogValue(catalog, key)))),
+      ['platform.actions.retry'],
+    )
+})
+
 test('a trailing count after a dash stays with the word it measures', () => {
   const loose: string[] = []
   for (const [locale, catalog] of Object.entries(messages)) {
