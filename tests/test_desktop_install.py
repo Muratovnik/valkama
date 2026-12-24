@@ -379,6 +379,27 @@ class InstallationTests(unittest.TestCase):
         self.assertEqual([], self.run_installer("old-current", error="Process 42"))
         self.assertEqual(["stop 41", "remove", "install"], self.run_installer("safe-current"))
 
+    def test_an_app_by_the_clock_is_asked_to_end_and_comes_back_after_the_update(self) -> None:
+        self.archive.write_bytes(b"const LEAVE = '--leave'")
+        self.assertEqual(
+            ["ask", "stop 41", "remove", "install", "icon"], self.run_installer("by-the-clock")
+        )
+
+    def test_a_preview_asks_nothing_and_does_not_refuse_the_app_it_would_ask(self) -> None:
+        self.archive.write_bytes(b"const LEAVE = '--leave'")
+        self.assertEqual([], self.run_installer("by-the-clock", "Preview"))
+
+    def test_an_app_with_a_window_open_is_left_to_its_owner(self) -> None:
+        self.archive.write_bytes(b"const LEAVE = '--leave'")
+        self.assertEqual(["ask"], self.run_installer("window-open", error="Close"))
+
+    def test_the_installer_asks_in_the_words_the_app_knows(self) -> None:
+        main = Path(DESKTOP_MAIN).read_text(encoding="utf-8")
+        for name, switch in (("LEAVE", "$LeaveSwitch"), ("ICON_ONLY", "$IconSwitch")):
+            with self.subTest(switch=switch):
+                [said] = re.findall(rf"^const {name} = '([^']+)'$", main, re.MULTILINE)
+                self.assertIn(f'{switch} = "{said}"', script_source())
+
     def test_rolling_back_just_the_uninstaller_restores_the_wider_check(self) -> None:
         self.assertEqual([], self.run_installer("stale-marker", error="Process 42"))
 

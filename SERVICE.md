@@ -139,7 +139,10 @@ no Valkama process runs from it.
 
 ## Updating the Windows desktop app
 
-Close the Valkama window before updating or uninstalling it. Setup uses Windows
+Close the Valkama window before updating or uninstalling it, and quit the app from
+its icon by the clock if you keep one there. The
+[migration script](docs/guides/installation.md#the-desktop-app-windows) does the
+second part itself. Setup uses Windows
 PowerShell to check for a running copy. Silent setup (`/S`) exits with an error
 if the app is busy or the process check fails. Before retrying, make sure the
 app is closed and Windows PowerShell can read the process list.
