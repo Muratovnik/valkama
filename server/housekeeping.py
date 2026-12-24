@@ -50,7 +50,8 @@ MCP process starts with every session. It holds no lock and opens no store.
 `start_landed` compares every attached commit with its repository's main branch
 (`planning.unlanded`) shortly after the start and every ten minutes, and throws the answer
 away: what Git said stays in the process and beside the store (`landed_known`), so the
-Volumes page finds it read. Only the listener on the owner's port does.
+Volumes page finds it read, and every process knows which commits of the open work the main
+branch lacks (`planning.landings`). Only the listener on the owner's port does.
 
 `start_pulse` says this process is alive once a minute (`telemetry.liveness`), beside
 the store rather than in it, until the surface that started it ends. Both surfaces
@@ -417,7 +418,7 @@ def start_landed(report: Callable[[str], None]) -> Background:
     def compare() -> None:
         try:
             with contextlib.closing(_sweep_connection(path)) as conn:
-                unlanded.read(conn, limit=0)
+                unlanded.ahead(conn)
             said.clear()
         except Exception as error:  # noqa: BLE001 -- a background thread has nobody to raise to
             _say_once(said, "", f"commits were not compared ahead: {_describe(error)}", report)

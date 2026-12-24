@@ -89,10 +89,11 @@ days without an event on the item. An open question to the owner there stops
 the count; your steps lapse with your claim. Take a stale claim over without
 `force`, a live one only on an instruction that says so. An ended session keeps
 its claims 12 hours: resuming makes them `live`, and the queue leaves them.
-A launch claims for the session it starts (`source: launch`): the agent's own,
-or the launch's when the client names its session only once it runs, as Codex
-does. What the agent left at work goes back to the queue 12 hours after it ends.
-An item's `lapsed_claim` names whose claim lapsed, why and when, until the next claim.
+Hold as many tasks as you hand out; name each first in its subagent's packet and label.
+[`work`](references/tools.md#who-works-on-a-task) says who works on a task and what it
+`waits` for; `merged`, `not_started` or `idle` for a day, it goes back to the queue.
+`lapsed_claim` names whose claim lapsed, why and when; `unmerged_work` and a claim's
+`previous_claim`, the commits left off the main branch: start from their branches.
 `release: true` gives an item back and returns it from the active state to a
 ready one, unless a checklist step of it is still claimed; a blocked one stays.
 With no ready state to return to, the release is refused: move the item first.
@@ -103,9 +104,8 @@ A transition to any state but an active or blocked one releases it: no release.
 1. Tick the steps that were done. A step still open keeps the item from
    completing: do it, or file it as an item of its own linked
    `discovered-from` this one and leave it off this checklist. A step marked
-   `by_previous_holder` was ticked by a holder whose claim lapsed: check the work
-   and tick it again, or reopen it; until then review and a completed state are
-   refused (`previous_holder`).
+   `by_previous_holder` was ticked by a holder whose claim ended: check the work and
+   tick it again, or reopen it; review and completing refuse it (`previous_holder`).
 2. Record the summary: `done` (what was done), `next` (what comes next) and
    `why` only when the choice is not obvious. When your instructions ask a
    closing summary for flow friction, give it in `friction` (`none`, or a line

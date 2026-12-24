@@ -219,6 +219,16 @@ continued, it claims the step again. The board and the holder's row on the card 
 stale claims. The exact rules are in
 [the connection contract](../connection-contract.md#claims-are-leases).
 
+A claim says who answers for a task, and a coordinator may hold as many as it hands out.
+Whether anybody works on each is read from the agents running and from the writes,
+commits and turns behind it. A task nobody has worked on for half an hour says what it
+waits for: your answer, another task, a merge, its close, its holder, or nothing. In the
+last three cases it goes back to the queue after a day without work, and the session
+hears of it and can take it back with one claim. A task whose commits are not on the main
+branch stays with its holder, and once a claim on it ends the card names those commits,
+their branches and who held it. The rules are in
+[Who works on a task](../connection-contract.md#who-works-on-a-task).
+
 ## Discussion and outcomes
 
 A card keeps an editable description and a shared discussion. A comment can target a

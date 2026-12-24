@@ -44,7 +44,9 @@ Executions already did the right thing for a launch: claim, then move a
    a lease expiring — moves an item in an active state to the first reachable
    `queued` state, or the backlog when there is none, and the answer says so
    (`requeued`). An item whose checklist still has a claimed step stays active:
-   that step's holder is still its executor.
+   that step's holder is still its executor. An active state therefore says that a
+   task is taken, not that somebody is at it this minute: every record of one says
+   that beside the state, and what the task waits for (ADR 0010, decision 3).
 
 3. **A state may be named by its category** when exactly one state of the
    workflow has it, and a key wins over a category. A name the workflow does

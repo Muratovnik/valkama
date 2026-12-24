@@ -338,6 +338,12 @@ def _waits(rows: Iterable[sqlite3.Row]) -> dict[str, dict[str, tuple[str, ...]]]
     }
 
 
+def blockers(conn: sqlite3.Connection, items: Iterable[str]) -> dict[str, tuple[str, ...]]:
+    """The open items that block each of these, by reference, as `Tree.waits_for` says it."""
+
+    return _waits(conn.execute(_WAITS_ON_ITEMS, (json.dumps(list(items)),)))["waits"]
+
+
 def cancelling(
     conn: sqlite3.Connection, *, spaces: Iterable[str] = (), items: Iterable[str] = ()
 ) -> frozenset[str]:

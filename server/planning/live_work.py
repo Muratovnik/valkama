@@ -16,12 +16,8 @@ An item takes its state from the sessions behind it:
 | not `active`, no row, or `last_seen` older than the common quiet period of a lease | none |
 | `last_seen` older than `LIVE_QUIET` | `quiet`, with `quiet_since` |
 | at work in a turn of its own, and this is the item it stands on | `working` |
-| at work, and a live subagent of it wrote to this item since that subagent last started | `working` |
-| at work, and a live subagent of it holds an open step of this item | `working` |
-| at work, this item is in work or held by the session, and the label of a live subagent of it names it by its number | `working` |
-| at work, this item is in work or held by the session, and a live subagent of it with no write and no step was given its number first in its packet | `working` |
-| at work, and a live subagent of it with no other sign is under a session holding this item and no other | `working` |
-| at work, and none of those | `held` |
+| at work, and a live subagent of it stands on this item | `working` |
+| at work, and neither | `held` |
 | otherwise: the turn ended, it waits for a person, or it was opened with no prompt | `waiting`, `long` once `last_seen` is older than `WAITING_LONG`, `asks` while a notice stands in its open turn, with its reason and time |
 
 A session is at work when a turn of its own runs or it has a live subagent.
@@ -71,11 +67,13 @@ takes it and when it hands it over and seldom between, so a rule asking for a wr
 since the last prompt left the item still for most of the turn spent on it.
 
 A prompt comes with every notice that wakes a coordinator, so its own turn says
-little about a subagent working for an hour. What places a live subagent is `ladder`'s
-order, the one usage is counted by, strongest first: it wrote to the item since it last
-started, it holds an open step, the packet it was given or the label its launch gave it
-names the item's number, as `mentions` reads a number in an agent's prose, or else its
-parent holds this one item. A parent holding several places it on none: `agents` may say
+little about a subagent working for an hour. A live subagent stands on one item, by
+`ladder`'s order, the one usage is counted by, strongest first: the item its latest write
+since it last started named, one it holds an open step of, the first its packet and then
+the label its launch gave it name by number, as `mentions` reads a number in an agent's
+prose, or else the one item its parent holds. An agent given ten items works on one of
+them, and the others it wrote to or was told of are `held`.
+A parent holding several places it on none: `agents` may say
 a subagent stands on each item its parent held when it started and how many those were,
 but as a reason to move they would move them all.
 
@@ -126,25 +124,26 @@ the transcript too, and reads as the turn going on. A session that went on to an
 item it holds stands on the one before until it writes to the new one. A subagent that
 fell moves its items for up to `SUBAGENT_SILENT` more, and one in a single step that
 writes nothing for longer stops moving until it writes. A label says what its launch
-meant and not what the subagent does, so one that names an item in work that it only
-reads moves that item. A link moves only its source item, the one its call names. A
+meant and not what the subagent does, so one that names first an item in work that it
+only reads moves that item. A link moves only its source item, the one its call names. A
 session that is not at work puts nothing in the map for an item it only wrote to.
 
 The map is at most eight reads, whatever the number of items: what the store holds, the
-claims, the sessions, their lifecycle, who holds an open step, what the sessions at work
+claims, the sessions, their lifecycle, who holds an open step, what those sessions
 hold with where each last wrote, which of the items their subagents mention are in work,
-and the attempts. The lifecycle is read only with a session heard from within
-`LIVE_QUIET`, and the two reads of what is held only with a session at work. It asks the
+and the attempts. The lifecycle and what is held are read only with a session heard from
+within `LIVE_QUIET`. It asks the
 status of one file for each session whose open turn is not a prompt within
 `TURN_SILENT`, and for each live subagent started longer ago than `SUBAGENT_SILENT`. A
 live subagent with no write of its own adds one read for each number its label names. A
 store an earlier build wrote may lack what they ask for, and then the map is empty
 rather than an error.
 
-`placed` is the same read, and the map it gives is this one. Beside it, it says where
+`placed` reads the map, and beside it says where
 each live subagent stands, on one item by `ladder`'s order, which session each item's
 state comes from, and what every session heard from within `LIVE_QUIET` is doing and
-on what, which the live-work frame (`live_frame`) lists. It adds no read.
+on what, which the live-work frame (`live_frame`) lists and `task_work` reads the last
+sign of work from. It adds no read.
 """
 
 from __future__ import annotations
@@ -339,12 +338,6 @@ _HOLDS = (
     " FROM (SELECT DISTINCT session_id FROM held) s"
 )
 
-#: Which of these items are in work: in an active state of their workflow.
-_IN_WORK = (
-    "SELECT w.work_item_id FROM work_items w JOIN workflow_states s ON s.state_id = w.state_id"
-    " WHERE w.work_item_id IN (SELECT value FROM json_each(?)) AND s.category = 'active'"
-)
-
 #: The items an attempt is running on.
 _ATTEMPTS = (
     "SELECT DISTINCT work_item_id FROM executions"
@@ -353,7 +346,9 @@ _ATTEMPTS = (
 )
 
 
-def _holds_everything(conn: sqlite3.Connection) -> bool:
+def holds_everything(conn: sqlite3.Connection) -> bool:
+    """Whether this store, which an earlier build may have written, has all these reads ask."""
+
     return int(conn.execute(_HOLDS_EVERYTHING).fetchone()[0]) == _COLUMNS_ASKED
 
 
@@ -375,8 +370,6 @@ class _Lifecycle:
     prompted: bool = False
     #: The item its own latest write since its last prompt named.
     wrote_last: str | None = None
-    #: What each subagent wrote to since it last started.
-    by_agent: dict[str, set[str]] = field(default_factory=dict)
     #: The item of each subagent's latest write since it last started.
     last_by_agent: dict[str, str] = field(default_factory=dict)
 
@@ -393,10 +386,6 @@ class _Unwritten:
 class _SeenOn:
     """What a session heard from within `LIVE_QUIET` is seen doing, at work or not."""
 
-    #: The items its live subagents wrote to.
-    items: set[str]
-    #: The listed items their labels name, whether or not a mention places anyone there.
-    named: set[str]
     #: Its live subagents, each spelled as a holder's label spells it.
     agents: set[str]
     #: What its own turn says before subagents contribute to the item state.
@@ -407,6 +396,11 @@ class _SeenOn:
     since: str
     #: Whether it was ever given a prompt.
     prompted: bool
+    #: When the client was last seen alive in its own turn; blank while the turn runs, and
+    #: for a session no turn of which is known.
+    turn_left: str
+    #: The item each subagent wrote to last since it last started, a stopped one's too.
+    written: dict[str, str]
     #: Its live subagents with no write of their own, and what their launch said of them.
     unwritten: dict[str, _Unwritten] = field(default_factory=dict)
     #: The others, each with the item its latest write named: where `ladder` places it.
@@ -434,6 +428,16 @@ class SessionWork:
     #: Only an observed turn, a pending notice or an explicit turn end.
     turn: dict[str, str] | None
     wait_reason: str | None = None
+    #: The item its own conversation stands on, or stood on when its turn ended.
+    stands: str | None = None
+    #: When the client was last seen alive in that turn, to the second; blank while it runs.
+    turn_left: str = ""
+    #: Its live subagents, each spelled as a holder's label spells it.
+    running: frozenset[str] = frozenset()
+    #: How many of them stand on no item: what they work on is not known.
+    unplaced: int = 0
+    #: The item each subagent wrote to last since it last started, a stopped one's too.
+    written: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -455,7 +459,7 @@ class Placement:
 
 @dataclass(frozen=True)
 class _Holds:
-    """What the sessions at work hold, in any space."""
+    """What the sessions heard from hold, in any space."""
 
     #: By its claims and the open steps it holds itself.
     own: dict[str, set[str]]
@@ -467,52 +471,27 @@ class _Holds:
     wrote_last: dict[str, str] = field(default_factory=dict)
 
 
-@dataclass(frozen=True)
-class _Mentions:
-    """The items that numbers in labels and packets place live subagents on."""
-
-    #: By session, every listed item a label of its subagents names.
-    items: dict[str, set[str]]
-    #: By session and agent, for one with no write and no step: its packet's item, else
-    #: the first its label names.
-    first: dict[tuple[str, str], str]
-
-
-@dataclass(frozen=True)
-class _LowerSigns:
-    """What `_lower_signs` finds for subagents with no write of their own."""
-
-    #: The items the map moves for them, each with the session that moves it: a mentioned
-    #: item, or a parent's single hold.
-    moved: dict[str, str]
-    #: Where each stands, by session and agent, as `ladder` orders the signs.
-    placed: dict[tuple[str, str], str]
-
-
 def _behind(
     conn: sqlite3.Connection, listed: list[Mapping]
-) -> tuple[dict[str, dict[str, set[str]]], dict[str, set[str]]]:
-    """The sessions behind each item, its claim's and its open steps' holders'.
+) -> tuple[dict[str, dict[str, None]], dict[str, set[str]]]:
+    """The sessions behind each item in order, its claim's and its open steps' holders'.
 
-    Each comes with the subagents of that session that hold an open step of the item.
     Beside them, the listed items each session holds an open step of itself.
     """
 
-    behind: dict[str, dict[str, set[str]]] = {}
+    behind: dict[str, dict[str, None]] = {}
     own_steps: dict[str, set[str]] = {}
     # An item whose record says nobody claims it is not read again.
     claimed = [str(item["work_item_id"]) for item in listed if item.get("claim_ref") != ""]
     for row in conn.execute(_CLAIMS, (json.dumps(claimed), calls.CONFIRMED)):
-        behind.setdefault(str(row["work_item_id"]), {}).setdefault(str(row["session_id"]), set())
+        behind.setdefault(str(row["work_item_id"]), {}).setdefault(str(row["session_id"]))
     for item in listed:
         for step in item["checklist"]:
             holder = None if step["done"] else calls.holder_ids(str(step["claimed_by"] or ""))
             if holder is not None:
                 identity = str(item["work_item_id"])
-                agents = behind.setdefault(identity, {}).setdefault(holder[0], set())
-                if holder[1] is not None:
-                    agents.add(holder[1])
-                else:
+                behind.setdefault(identity, {}).setdefault(holder[0])
+                if holder[1] is None:
                     own_steps.setdefault(holder[0], set()).add(identity)
     return behind, own_steps
 
@@ -524,10 +503,8 @@ def _lifecycle(conn: sqlite3.Connection, awake: list[str]) -> dict[str, _Lifecyc
         read = found[str(row["session_id"])]
         agent, item = str(row["agent_id"]), row["written"]
         if agent and item is None:
-            read.by_agent[agent] = set()
             read.last_by_agent.pop(agent, None)
         elif agent:
-            read.by_agent.setdefault(agent, set()).add(str(item))
             read.last_by_agent[agent] = str(item)
         elif item is not None:
             read.wrote_last = str(item)
@@ -551,16 +528,6 @@ def _lifecycle(conn: sqlite3.Connection, awake: list[str]) -> dict[str, _Lifecyc
             read.started = str(row["started"] or "")[:_SECOND]
             read.prompted = bool(row["prompted"])
     return found
-
-
-def _named_by(label: str, references: Mapping[str, str]) -> set[str]:
-    """The items a subagent's label names by number. A number its cut ran through names none."""
-
-    return {
-        references[reference]
-        for reference in ladder.named_references(label)
-        if reference in references
-    }
 
 
 def _runs(subagent: sqlite3.Row, session: str, transcript: str, now: datetime) -> bool:
@@ -609,17 +576,28 @@ def _turn(read: _Lifecycle, transcript: str, heard: str, now: datetime) -> str:
     return _RUNS if max(written or heard, read.last_at) >= limit else ""
 
 
+def _turn_left(read: _Lifecycle, transcript: str) -> str:
+    """When the client was last seen alive in the session's own turn, over or silent.
+
+    A window opened again since says nothing of the turn before it.
+    """
+
+    if read.turn_kind == "turn_end":
+        return read.turn_at
+    if read.turn_kind != "prompt" and not read.continued_at:
+        return ""
+    return max(read.last_at, read.continued_at, agents.session_transcript_moment(transcript))
+
+
 def _states(
     conn: sqlite3.Connection,
     named: set[str],
-    references: Mapping[str, str],
     horizon: timedelta,
 ) -> tuple[dict[str, dict], dict[str, _SeenOn]]:
     """The state of every live session, named or recently heard from, and what it is seen on.
 
     A session at work reads `working` here; which items it moves is the item's
-    question, answered in `placed`. `references` are the items a label can name.
-    `horizon` is how long a session may be silent and still be live: the common
+    question, answered in `placed`. `horizon` is how long a session may be silent and still be live: the common
     quiet period of a lease, since a session has no item of its own to take a
     space's from.
     """
@@ -652,8 +630,6 @@ def _states(
         return live, {}
     seen_on: dict[str, _SeenOn] = {}
     for session, read in _lifecycle(conn, awake).items():
-        items: set[str] = set()
-        named_items: set[str] = set()
         running: set[str] = set()
         unwritten: dict[str, _Unwritten] = {}
         last_written: dict[str, str] = {}
@@ -665,10 +641,7 @@ def _states(
             ):
                 agent, label = str(row["agent_id"]), str(row["label"] or "")
                 running.add(calls.label_id(agent))
-                written = read.by_agent.get(agent, set())
-                items |= written
-                named_items |= _named_by(label, references)
-                if written:
+                if agent in read.last_by_agent:
                     last_written[calls.label_id(agent)] = read.last_by_agent[agent]
                 else:
                     packet = row["packet_item"]
@@ -694,13 +667,13 @@ def _states(
         elif read.turn_kind == "turn_end":
             own = {"state": WAITING, "since": stamp}
         seen_on[session] = _SeenOn(
-            items=items,
-            named=named_items,
             agents=running,
             turn=own,
             wrote_last=read.wrote_last,
             since=stamp,
             prompted=read.prompted,
+            turn_left="" if turn == _RUNS else _turn_left(read, transcripts[session]),
+            written={calls.label_id(agent): item for agent, item in read.last_by_agent.items()},
             unwritten=unwritten,
             last_written=last_written,
         )
@@ -713,16 +686,16 @@ def _states(
 
 def _holds(
     conn: sqlite3.Connection,
-    at_work: list[str],
+    heard: list[str],
     own_steps: Mapping[str, set[str]],
     held_steps: Mapping[str, str] | None,
 ) -> _Holds:
-    """What the sessions at work hold in any space, and where each last wrote among it."""
+    """What the sessions heard from hold in any space, and where each last wrote among it."""
 
-    found = _Holds({session: set() for session in at_work}, {session: set() for session in at_work})
-    if not at_work:
+    found = _Holds({session: set() for session in heard}, {session: set() for session in heard})
+    if not heard:
         return found
-    for session in at_work:
+    for session in heard:
         found.own[session] |= own_steps.get(session, set())
     held = ladder.held_steps(conn) if held_steps is None else held_steps
     for holder, item in held.items():
@@ -734,21 +707,21 @@ def _holds(
         else:
             found.every[ids[0]].add(item)
             found.steps[(ids[0], ids[1])] = item
-    stepped = [[session, item] for session in at_work for item in sorted(found.own[session])]
-    parameters = (calls.CONFIRMED, json.dumps(at_work), json.dumps(stepped), calls.KIND)
+    stepped = [[session, item] for session in heard for item in sorted(found.own[session])]
+    parameters = (calls.CONFIRMED, json.dumps(heard), json.dumps(stepped), calls.KIND)
     for row in conn.execute(_HOLDS, parameters):
         session = str(row["session_id"])
         if not row["stands"]:
             found.own[session].add(str(row["item"]))
         elif row["item"] is not None:
             found.wrote_last[session] = str(row["item"])
-    for session in at_work:
+    for session in heard:
         found.every[session] |= found.own[session]
     return found
 
 
 def _stands(session: str, seen: _SeenOn, holds: _Holds) -> str | None:
-    """The one item a session whose own turn runs stands on; see the module's rule."""
+    """The one item a session's own turn stands on; see the module's rule."""
 
     own = holds.own[session]
     if not own:
@@ -759,62 +732,43 @@ def _stands(session: str, seen: _SeenOn, holds: _Holds) -> str | None:
 
 
 def _mentioned(
-    conn: sqlite3.Connection,
-    at_work: list[str],
-    seen_on: Mapping[str, _SeenOn],
-    holds: _Holds,
-) -> _Mentions:
-    """Where the numbers in labels and packets place subagents; see the module's rule."""
+    conn: sqlite3.Connection, seen_on: Mapping[str, _SeenOn], holds: _Holds
+) -> dict[tuple[str, str], str]:
+    """The item a number places each subagent with no write on, by session and agent: its
+    packet's, else the first its label names; see the module's rule."""
 
-    ordered: dict[tuple[str, str], list[str]] = {}
-    named: dict[str, set[str]] = {}
-    for session in at_work:
-        named[session] = set(seen_on[session].named)
-        for agent, known in seen_on[session].unwritten.items():
-            signs = [] if known.packet_item is None else [known.packet_item]
-            signs.extend(ladder.named_items(conn, known.label))
-            ordered[(session, agent)] = signs
-            named[session].update(signs)
-    asked = sorted(set().union(*named.values()))
-    in_work = (
-        {str(row[0]) for row in conn.execute(_IN_WORK, (json.dumps(asked),))} if asked else set()
-    )
-    counted = {
-        session: items & (in_work | holds.every[session]) for session, items in named.items()
+    ordered = {
+        (session, agent): [
+            *([] if known.packet_item is None else [known.packet_item]),
+            *ladder.named_items(conn, known.label),
+        ]
+        for session, seen in seen_on.items()
+        for agent, known in seen.unwritten.items()
     }
+    in_work = ladder.in_work(conn, {item for signs in ordered.values() for item in signs})
     first: dict[tuple[str, str], str] = {}
     for key, signs in ordered.items():
-        item = next((sign for sign in signs if sign in counted[key[0]]), None)
+        item = next((sign for sign in signs if sign in in_work | holds.every[key[0]]), None)
         if item is not None:
             first[key] = item
-    return _Mentions(
-        {session: items & seen_on[session].named for session, items in counted.items()}, first
-    )
+    return first
 
 
-def _lower_signs(
-    at_work: list[str], seen_on: Mapping[str, _SeenOn], holds: _Holds, mentions: _Mentions
-) -> _LowerSigns:
-    """What subagents with no write of their own stand on, by the rest of `ladder`'s order.
+def _standing(
+    conn: sqlite3.Connection, seen_on: Mapping[str, _SeenOn], holds: _Holds
+) -> dict[str, dict[str, str]]:
+    """The one item each live subagent stands on, by session, in `ladder`'s order."""
 
-    A step it holds, wherever that is, leaves nothing to add to the map: `placed`
-    moves a listed one, and an unlisted one still says this subagent is on it and not
-    on its parent's.
-    """
-
-    found = _LowerSigns({}, {})
-    for session in at_work:
-        for agent in seen_on[session].unwritten:
-            key = (session, agent)
-            step = holds.steps.get(key)
-            if step is not None:
-                found.placed[key] = step
-            elif key in mentions.first:
-                found.moved[mentions.first[key]] = session
-                found.placed[key] = mentions.first[key]
-            elif len(holds.every[session]) == 1:
-                found.moved.update(dict.fromkeys(holds.every[session], session))
-                found.placed[key] = next(iter(holds.every[session]))
+    mentioned = _mentioned(conn, seen_on, holds)
+    found: dict[str, dict[str, str]] = {}
+    for session, seen in seen_on.items():
+        found[session] = dict(seen.last_written)
+        for agent in seen.unwritten:
+            item = holds.steps.get((session, agent)) or mentioned.get((session, agent))
+            if item is None and len(holds.every[session]) == 1:
+                (item,) = holds.every[session]
+            if item is not None:
+                found[session][agent] = item
     return found
 
 
@@ -833,22 +787,6 @@ def _outdoes(first: dict | None, second: dict) -> bool:
     )
 
 
-def live_work(
-    conn: sqlite3.Connection, items: Iterable[Mapping], *, settings: participation.Settings
-) -> dict[str, dict]:
-    """The items with live work on them, each with its state; see the module's rule.
-
-    `items` are records as a list read presents them: an id, a claim and a checklist. One
-    with no `claim_ref` has its claim read.
-    `settings` is the read's snapshot of the participation setting.
-    """
-
-    listed = list(items)
-    if not listed:
-        return {}
-    return placed(conn, listed, settings=settings).live
-
-
 def placed(
     conn: sqlite3.Connection,
     items: Iterable[Mapping],
@@ -856,9 +794,11 @@ def placed(
     settings: participation.Settings,
     held_steps: Mapping[str, str] | None = None,
 ) -> Placement:
-    """The map `live_work` gives, with where each live subagent stands and what each session does.
+    """The items with live work on them, each with its state, with where each live subagent
+    stands and what each session does; see the module's rule.
 
-    One read for both: the map is the graph's, unchanged, and the rest is what the
+    `items` are records as a list read presents them: an id, a claim and a checklist. One
+    with no `claim_ref` has its claim read. The map is the graph's, and the rest is what the
     live-work frame lists. A subagent stands where `ladder` places it: the item of
     its latest write since it last started, else an open step it holds, the item its
     packet names first, the first item its label names, or its session's one hold. A
@@ -871,53 +811,40 @@ def placed(
     """
 
     listed = list(items)
-    if not _holds_everything(conn):
+    if not holds_everything(conn):
         return Placement({})
     order = [str(item["work_item_id"]) for item in listed]
     identities = json.dumps(order)
     behind, own_steps = _behind(conn, listed)
-    references = {
-        str(item["reference"]): str(item["work_item_id"]) for item in listed if "reference" in item
-    }
     states, seen_on = _states(
         conn,
         {session for held in behind.values() for session in held},
-        references,
         leases.quiet_period(settings, None),
     )
-    at_work = sorted(session for session in seen_on if states[session]["state"] == WORKING)
-    holds = _holds(conn, at_work, own_steps, held_steps)
-    mentions = _mentioned(conn, at_work, seen_on, holds)
+    holds = _holds(conn, sorted(seen_on), own_steps, held_steps)
     found: dict[str, dict] = {}
     shown_by: dict[str, str] = {}
     for identity, holders in behind.items():
-        for session, holding in holders.items():
+        for session in holders:
             state = states.get(session)
             if state is None:
                 continue
-            if state["state"] == WORKING and not holding & seen_on[session].agents:
+            if state["state"] == WORKING:
                 state = {"state": HELD}
             if _outdoes(found.get(identity), state):
                 found[identity] = state
                 shown_by[identity] = session
-    # Where a session at work stands and what its subagents are seen on moves,
-    # whether the session holds the item or not.
+    # Where a session at work and its subagents stand moves, whether the session
+    # holds the item or not.
     mapped = set(order)
-    stands: dict[str, str] = {}
-    for session in at_work:
-        seen = seen_on[session]
-        moved = seen.items | mentions.items[session]
-        running = seen.turn is not None and seen.turn["state"] == WORKING
-        own = _stands(session, seen, holds) if running else None
-        if own is not None:
-            stands[session] = own
+    stands = {session: _stands(session, seen, holds) for session, seen in seen_on.items()}
+    standing = _standing(conn, seen_on, holds)
+    for session, seen in sorted(seen_on.items()):
+        moved = set(standing[session].values())
+        own = stands[session]
+        if own is not None and seen.turn is not None and seen.turn["state"] == WORKING:
             moved.add(own)
         for identity in moved & mapped:
-            found[identity] = {"state": WORKING}
-            shown_by[identity] = session
-    lower = _lower_signs(at_work, seen_on, holds, mentions)
-    for identity, session in lower.moved.items():
-        if identity in mapped:
             found[identity] = {"state": WORKING}
             shown_by[identity] = session
     for row in conn.execute(_ATTEMPTS, (identities,)):
@@ -934,17 +861,12 @@ def placed(
     for session, seen in seen_on.items():
         state = states[session]
         work = {identity for identity, holders in behind.items() if session in holders}
-        if state["state"] == WORKING:
-            standing = dict(seen.last_written)
-            for agent in seen.unwritten:
-                item = lower.placed.get((session, agent))
-                if item is not None:
-                    standing[agent] = item
-            for item in standing.values():
-                agents[item] = agents.get(item, 0) + 1
-            work |= seen.items | mentions.items[session] | set(standing.values())
-            if session in stands:
-                work.add(stands[session])
+        for item in standing[session].values():
+            agents[item] = agents.get(item, 0) + 1
+        work.update(standing[session].values())
+        own = stands[session]
+        if own is not None and seen.turn is not None and seen.turn["state"] == WORKING:
+            work.add(own)
         known[session] = SessionWork(
             state=str(state["state"]),
             long=bool(state.get("long")),
@@ -955,6 +877,11 @@ def placed(
             subagents=len(seen.agents),
             turn=seen.turn,
             wait_reason=state.get("wait_reason"),
+            stands=own,
+            turn_left=seen.turn_left,
+            running=frozenset(seen.agents),
+            unplaced=len(seen.agents) - len(standing[session]),
+            written=seen.written,
         )
     return Placement(
         live,
