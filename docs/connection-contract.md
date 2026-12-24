@@ -1694,11 +1694,15 @@ commit has arrived when that branch, here or as it was last fetched, holds
 - one commit with everything the side branch adds, as a squash leaves;
 - for a commit on no branch, another version of it: a commit with the same author and
   author time that changes one of the same files. A rebase, a cherry-pick and an amend
-  keep the author and the time while a solved conflict or an edit changes the content.
+  keep the author and the time while a solved conflict or an edit changes the content;
+- at least three quarters of the lines it adds, added to the same files after the commit
+  it stands on, as an integration that joins several works in one commit leaves them.
+  Lines of fewer than eight characters without white space do not count, and a commit whose
+  lines hold under thirty characters is not judged so.
 
-A commit that still lies on a branch and whose change was edited on the way stays on the
-list: the branch may hold what the main branch lacks. So does one that shares only its
-subject with a commit there.
+A commit that shares only its subject with one there stays on the list. The files that
+`.gitattributes` marks `linguist-generated` are not work: their lines do not count, and a
+commit of them alone is a `no_change`.
 
 `unchecked` counts, by reason, the items not on the list that have a commit nothing
 could be said of. An item with two reasons counts under both:
@@ -1709,11 +1713,13 @@ could be said of. An item with two reasons counts under both:
 | `no_repository` | belongs to a project that has no repository on this machine |
 | `no_main_branch` | is in a repository that names no main branch |
 | `unreadable` | is in a repository Git could not read |
-| `no_change` | is a merge or an empty commit, and the item has no other to compare |
+| `no_change` | is a merge, an empty commit or a commit of generated files alone, and the item has no other to compare |
 
-The first read after the server starts goes through each repository's history and can take
-tens of seconds in a large one. Later reads take in only what is new. `GET
-/api/planning/volumes` does not wait for it and does not carry the number.
+The first read ever goes through each repository's history and can take most of a minute. What
+it learned stays in a file beside the store, `<store>.landed`, so later reads, those of the
+next process among them, take in only what is new. The listener on the owner's port makes this
+read itself five seconds after it starts and every ten minutes. Losing the file costs one slow
+read. `GET /api/planning/volumes` does not wait for this read and does not carry the number.
 
 A refusal is `invalid_request` (400): a `project` without its `space`, a space the store
 does not have, a registry that cannot be read, and a `limit` above 500 or below 0.

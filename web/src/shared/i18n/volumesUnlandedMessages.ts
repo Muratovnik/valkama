@@ -42,7 +42,7 @@ export const volumesUnlandedMessages = {
       unreadable:
         '{count} card: Git could not read its repository. | {count} cards: Git could not read their repositories.',
       no_change:
-        '{count} card: it holds only a merge or an empty commit. | {count} cards: they hold only merges or empty commits.',
+        '{count} card: it holds only a merge, an empty commit or generated files. | {count} cards: they hold only merges, empty commits or generated files.',
     },
   },
   ru: {
@@ -84,7 +84,7 @@ export const volumesUnlandedMessages = {
       unreadable:
         '{count} карточка: Git не смог прочитать её репозиторий. | {count} карточки: Git не смог прочитать их репозитории. | {count} карточек: Git не смог прочитать их репозитории.',
       no_change:
-        '{count} карточка: к ней прикреплено только слияние или пустой коммит. | {count} карточки: к ним прикреплены только слияния или пустые коммиты. | {count} карточек: к ним прикреплены только слияния или пустые коммиты.',
+        '{count} карточка: в её коммитах только слияния, пустые правки или сгенерированные файлы. | {count} карточки: в их коммитах только слияния, пустые правки или сгенерированные файлы. | {count} карточек: в их коммитах только слияния, пустые правки или сгенерированные файлы.',
     },
   },
 }

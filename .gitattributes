@@ -8,6 +8,9 @@
 # literals. They are generated artifacts; source and every other tracked file
 # remain covered by the repository-wide whitespace checks.
 web/dist/assets/*.js -whitespace
+# The bundle is written by the build: GitHub folds it in a diff, and a commit of it alone is
+# no work whose arrival on the main branch is asked about (`server/landed_lines.py`).
+web/dist/** linguist-generated
 /.github/relkit text eol=lf
 /.github/relkit.ps1 text eol=lf
 /.github/relkit.pin text eol=lf

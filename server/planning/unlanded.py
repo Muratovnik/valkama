@@ -17,24 +17,30 @@ main branch, and a merge attached alone say nothing either way: an item left out
 of them is counted by the reason instead (`unchecked`).
 
 Every commit is asked of Git, which takes seconds the first time, so the read is one of
-its own: the Volumes read never waits for it. The store is read first and whole, and no
-transaction is open while Git runs.
+its own: the Volumes read never waits for it. The store is read first, and no transaction is
+open while Git runs. What Git said is kept beside the store (`landed_known`), so only the
+first read after an upgrade goes through the whole history, and the listener makes that one
+itself (`housekeeping.start_landed`).
 """
 
 from __future__ import annotations
 
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
 
-from .. import git_commits, landed
+from .. import git_commits, landed, landed_known
 from ..projects import project_registry
+from ..store_identity import metadata
 from . import commits, item_projects, model, read_model, standing
 
 #: How long after its close an item joins the list.
 AFTER = timedelta(days=1)
 #: How long after its close an item counts as recent.
 RECENT = timedelta(days=30)
+#: How many repositories are asked at once: most of the time goes to starting Git.
+_AT_ONCE = 8
 #: How many items one read lists at most, and unasked.
 MOST = 500
 LIMIT = 100
@@ -89,24 +95,20 @@ def read(
     if listing["status"] != "available":
         raise commits.UnknownProjectsError(item_projects.REGISTRY_UNREADABLE)
     moment = datetime.now(UTC) if now is None else now
-    rows = _closed(conn, space, project, listing, moment)
-    answers = _asked(rows, listing)
+    scope = _scope(conn, space, project, listing)
+    closed = _closed(conn, scope, moment)
+    store = metadata.database_file(conn)
+    answers = _asked(closed, listing, landed_known.path_for(store) if store else None)
     names = {str(entry["project_id"]): str(entry["display_name"]) for entry in listing["projects"]}
     items: dict[str, dict[str, Any]] = {}
     reasons: dict[str, set[str]] = {}
     compared = set()
     recent = set()
-    for row in rows:
+    for row in closed:
         identity = str(row["work_item_id"])
-        project_id, recorded = row["project_id"], str(row["hash"])
-        answer = answers.get((project_id, recorded))
-        # No answer is none of a repository's: its project has none here, or, for a commit
-        # that names no project, no repository holds it.
-        reason = (
-            (GONE if project_id is None else NO_REPOSITORY) if answer is None else answer.reason
-        )
-        if answer is None or reason is not None:
-            reasons.setdefault(identity, set()).add(str(reason))
+        answer = _answer(answers, row)
+        if answer.reason is not None:
+            reasons.setdefault(identity, set()).add(answer.reason)
             continue
         compared.add(identity)
         if answer.branches is None:
@@ -114,20 +116,11 @@ def read(
         if row["recent"]:
             recent.add(identity)
         item = items.setdefault(
-            identity,
-            {
-                "reference": model.human_id(str(row["key"]), int(row["number"])),
-                "title": str(row["title"]),
-                "closed_at": str(row["closed_at"]),
-                "commits": [],
-            },
+            identity, {**_named(row), "closed_at": str(row["closed_at"]), "commits": []}
         )
         item["commits"].append(
             {
-                "repository": answer.project,
-                "display_name": names.get(answer.project),
-                "hash": recorded,
-                "subject": str(row["subject"]),
+                **_commit(answer, row, names),
                 "main": answer.main,
                 "branches": list(answer.branches[:MOST_BRANCHES]),
                 "branches_total": len(answer.branches),
@@ -146,16 +139,45 @@ def read(
     }
 
 
-def _closed(
+def _named(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "reference": model.human_id(str(row["key"]), int(row["number"])),
+        "title": str(row["title"]),
+    }
+
+
+def _commit(answer: _Answer, row: sqlite3.Row, names: dict[str, str]) -> dict[str, Any]:
+    return {
+        "repository": answer.project,
+        "display_name": names.get(answer.project),
+        "hash": str(row["hash"]),
+        "subject": str(row["subject"]),
+    }
+
+
+def _answer(answers: dict[tuple[str | None, str], _Answer], row: sqlite3.Row) -> _Answer:
+    project = row["project_id"]
+    found = answers.get((project, str(row["hash"])))
+    if found is not None:
+        return found
+    # No answer is none of a repository's: its project has none here, or, for a commit that
+    # names no project, no repository holds it.
+    return _Answer("", GONE) if project is None else _Answer(str(project), NO_REPOSITORY)
+
+
+class _Scope(NamedTuple):
+    """The items a read is of, as conditions on `work_items i` and their parameters."""
+
+    clauses: list[str]
+    parameters: list[object]
+
+
+def _scope(
     conn: sqlite3.Connection,
     space: str | None,
     project: str | None,
     listing: project_registry.RegistryResult,
-    moment: datetime,
-) -> list[sqlite3.Row]:
-    """The commits of the scope's items completed long enough before a moment, the last closed
-    first, each saying whether its item's close is `recent`."""
-
+) -> _Scope:
     held = None
     if space is not None:
         identity = read_model.space_identity(conn, space)
@@ -163,31 +185,46 @@ def _closed(
             "SELECT planning_space_id, key FROM planning_spaces WHERE planning_space_id = ?",
             (identity,),
         ).fetchone()
-    clauses, parameters = item_projects.space_read(conn, held, project, listing=listing)
-    where = " AND ".join(["s.category = 'completed'", "c.rewritten_to IS NULL", *clauses])
+    return _Scope(*item_projects.space_read(conn, held, project, listing=listing))
+
+
+#: Each commit an item holds now, with what names both.
+_HELD = (
+    " i.work_item_id, i.number, i.title, i.planning_space_id AS space, p.key, c.project_id,"
+    " c.hash, c.subject, c.commit_id"
+)
+_FROM = (
+    " FROM work_item_commits a"
+    " JOIN commits c ON c.commit_id = a.commit_id"
+    " JOIN work_items i ON i.work_item_id = a.work_item_id"
+    " JOIN workflow_states s ON s.state_id = i.state_id"
+    " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
+)
+
+
+def _closed(conn: sqlite3.Connection, scope: _Scope, moment: datetime) -> list[sqlite3.Row]:
+    """The commits of the scope's items completed long enough before a moment, the last closed
+    first, each saying whether its item's close is `recent`."""
+
+    where = " AND ".join(["s.category = 'completed'", "c.rewritten_to IS NULL", *scope.clauses])
     # Closed as every other read says it (`standing.ENTERED_AT`), and only of items with commits.
     return conn.execute(
         "SELECT *, julianday(closed_at) >= julianday(?) AS recent"  # noqa: S608 - fixed clauses
-        " FROM (SELECT i.work_item_id, i.number, i.title, p.key, c.project_id, c.hash,"
-        f" c.subject, c.commit_id, {standing.ENTERED_AT} AS closed_at"
-        " FROM work_item_commits a"
-        " JOIN commits c ON c.commit_id = a.commit_id"
-        " JOIN work_items i ON i.work_item_id = a.work_item_id"
-        " JOIN workflow_states s ON s.state_id = i.state_id"
-        " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
+        f" FROM (SELECT{_HELD}, {standing.ENTERED_AT} AS closed_at{_FROM}"
         f" WHERE {where}) WHERE julianday(closed_at) <= julianday(?)"
         " ORDER BY julianday(closed_at) DESC, work_item_id, commit_id",
-        ((moment - RECENT).isoformat(), *parameters, (moment - AFTER).isoformat()),
+        ((moment - RECENT).isoformat(), *scope.parameters, (moment - AFTER).isoformat()),
     ).fetchall()
 
 
 def _asked(
-    rows: list[sqlite3.Row], listing: project_registry.RegistryResult
+    rows: list[sqlite3.Row], listing: project_registry.RegistryResult, beside: str | None
 ) -> dict[tuple[str | None, str], _Answer]:
     """What a repository says of each commit, by its project and its hash, or why none does.
 
     A commit moved here from a store that kept no repository beside it names none. Its hash
     does: it is asked of every registered repository, and the one that holds it answers.
+    `beside` is the file the answers are kept in for the next process (`landed.compare`).
     """
 
     roots = {
@@ -198,19 +235,31 @@ def _asked(
     for row in rows:
         hashes.setdefault(row["project_id"], set()).add(str(row["hash"]))
     homeless = hashes.pop(None, set())
-    answers: dict[tuple[str | None, str], _Answer] = {}
-    for project in held if homeless else [one for one in held if one in hashes]:
-        own = hashes.get(project, set())
+    asked = list(held) if homeless else [one for one in held if one in hashes]
+
+    def compared(project: str) -> landed.Landing | None:
         try:
-            found = landed.compare(held[project], own | homeless)
+            return landed.compare(held[project], hashes.get(project, set()) | homeless, beside)
         except git_commits.GitReadError:
-            answers.update(((project, recorded), _Answer(project, UNREADABLE)) for recorded in own)
-            continue
-        answers.update(((project, recorded), _said(project, found, recorded)) for recorded in own)
-        answers.update(
-            ((None, recorded), _said(project, found, recorded))
-            for recorded in homeless - found.gone
-        )
+            return None
+
+    answers: dict[tuple[str | None, str], _Answer] = {}
+    with ThreadPoolExecutor(_AT_ONCE) as readers:
+        found_in = zip(asked, readers.map(compared, asked), strict=True)
+        for project, found in found_in:
+            own = hashes.get(project, set())
+            if found is None:
+                answers.update(
+                    ((project, recorded), _Answer(project, UNREADABLE)) for recorded in own
+                )
+                continue
+            answers.update(
+                ((project, recorded), _said(project, found, recorded)) for recorded in own
+            )
+            answers.update(
+                ((None, recorded), _said(project, found, recorded))
+                for recorded in homeless - found.gone
+            )
     return answers
 
 

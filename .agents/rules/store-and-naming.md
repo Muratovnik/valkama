@@ -43,10 +43,12 @@ to this build once, after a verified recovery point labelled `pre3.0`.
 
 Schema 11 added the usage tables (`telemetry/usage_store.py`), which a store can lose
 and read again from the transcripts. The ticks of `telemetry/liveness.py` are the one
-thing beside them in a file of their own, `<store>.liveness`, because a tick in the
+record kept in a file of its own, `<store>.liveness`, because a tick in the
 store would move `PRAGMA data_version` every minute and wake every watcher and stream.
 That file is not in a store snapshot, and a lost one turns its time back to `estimated`
-only for rows read after the loss.
+only for rows read after the loss. A second file, `<store>.landed` (`landed_known.py`),
+keeps what Git said of attached commits. It is derived whole from the repositories, so it has
+a number of its own instead of the store's schema: a build empties one of another number.
 
 Runtime state lives at `%USERPROFILE%\.valkama`. `store.adopt_legacy_store()`
 walks `LEGACY_LAYOUTS` newest-first, moves the whole directory once, and refuses

@@ -336,6 +336,7 @@ class ExportTests(CliTestCase):
         for suffix in (
             ".liveness",
             ".liveness-journal",
+            ".landed",
             counters,
             counters + "-wal",
             ".quota-poll.json",

@@ -8,11 +8,15 @@ not, never from what the read computes.
 
 from __future__ import annotations
 
+import contextlib
 import os
+import sqlite3
+import threading
+from typing import Any
 from unittest import mock
 
-from server import git_commits, landed, processes
-from server.planning import api, commits, model, service
+from server import git_commits, housekeeping, landed, landed_known, processes, store
+from server.planning import api, commits, model, service, unlanded
 from server.projects import project_registry
 from tests.test_released import PROJECT, SPACE, ReleasedTestCase
 
@@ -96,7 +100,10 @@ class ListTests(UnlandedCase):
         )
 
         self.git(self.repo, "merge", "--no-ff", "-m", "chore: merge", "feat-side")
-        self.assertEqual({"total": 0, "recent": 0, "unchecked": [], "items": []}, self.listed())
+        self.assertEqual(
+            {"total": 0, "recent": 0, "unchecked": [], "items": []},
+            self.listed(),
+        )
 
     def test_the_same_change_under_another_hash_has_landed(self) -> None:
         picked, _integrated = self.carried("feat: carried over")
@@ -262,6 +269,97 @@ class RewrittenTests(UnlandedCase):
         self.assertEqual(3, self.listed()["total"])
 
 
+def _work(name: str, count: int) -> list[str]:
+    return [f"line {number} of the {name} work" for number in range(count)]
+
+
+class CarriedTests(UnlandedCase):
+    """A commit whose work reached `main` inside one commit with other work, and what only
+    looks so. Which of its lines are there is what each test wrote there."""
+
+    def put(self, files: dict[str, list[str]], subject: str) -> str:
+        for name, lines in files.items():
+            path = os.path.join(self.repo, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write("\n".join(lines) + "\n")
+            self.git(self.repo, "add", name)
+        self.git(self.repo, "commit", "-m", subject)
+        return self.git(self.repo, "rev-parse", "HEAD")
+
+    def aside(self, name: str, files: dict[str, list[str]], start: str = "start") -> str:
+        """A commit on a branch of its own, attached to a closed item of the same name."""
+
+        self.git(self.repo, "switch", "-c", name.replace(" ", "-"), start)
+        commit = self.put(files, f"feat: {name}")
+        self.git(self.repo, "switch", "main")
+        self.closed(name, commit)
+        return commit
+
+    def left(self) -> set[str]:
+        return {item["title"] for item in self.listed()["items"]}
+
+    def test_work_joined_with_other_work_in_one_commit_has_landed(self) -> None:
+        whole, most, trial = _work("whole", 4), _work("most", 8), _work("trial", 8)
+        self.aside("whole", {"src/a.txt": whole, "src/é c.txt": _work("second", 4)})
+        self.aside("most", {"src/b.txt": most})
+        self.aside("trial", {"src/c.txt": trial})
+        self.aside("elsewhere", {"src/d.txt": _work("elsewhere", 4)})
+        self.aside("one short line", {"src/e.txt": ["return None"]})
+        self.assertEqual(5, len(self.left()))
+        self.put(
+            {
+                "src/a.txt": ["other work here", *whole],
+                "src/é c.txt": ["other work here", *_work("second", 4)],
+                # Three quarters of its lines, and under.
+                "src/b.txt": [*most[:6], "solved another way", "and once more"],
+                "src/c.txt": [*trial[:5], "what replaced the trial"],
+                "src/other.txt": _work("elsewhere", 4),
+                "src/e.txt": ["return None", "of other work"],
+            },
+            "feat: several works at once",
+        )
+        self.assertEqual({"trial", "elsewhere", "one short line"}, self.left())
+
+    def test_lines_the_main_branch_had_before_the_branch_left_it_prove_nothing(self) -> None:
+        lines = _work("undone", 4)
+        self.put({"src/a.txt": lines}, "feat: tried first")
+        self.put({"src/a.txt": ["undone"]}, "revert: the first try")
+        self.aside("tried again", {"src/a.txt": lines}, start="main")
+        self.put({"src/z.txt": ["and main goes on"]}, "feat: go on")
+        self.assertEqual({"tried again"}, self.left())
+
+    def test_only_the_new_commits_of_the_main_branch_are_read_for_the_rest(self) -> None:
+        lines = _work("slow", 8)
+        self.aside("slow", {"src/a.txt": lines})
+        self.put({"src/a.txt": lines[:4]}, "feat: the first half and more")
+        self.assertEqual({"slow"}, self.left())
+        half = self.git(self.repo, "rev-parse", "main")
+        self.put({"src/a.txt": ["all rewritten", *lines[4:]]}, "feat: the second half and more")
+        with mock.patch.object(
+            git_commits, "lines_since", side_effect=git_commits.lines_since
+        ) as read:
+            self.assertEqual(set(), self.left())
+        self.assertEqual([(half,)], [call.args[1] for call in read.call_args_list])
+        # A main branch taken back to where it was no longer has the work.
+        self.git(self.repo, "reset", "--hard", half)
+        self.assertEqual({"slow"}, self.left())
+
+    def test_a_build_of_files_a_program_writes_is_no_missing_work(self) -> None:
+        built = {"dist/app.js": _work("built", 4)}
+        self.aside("build alone", built)
+        self.aside("build beside work", {**built, "src/a.txt": _work("own", 4)})
+        self.aside("work", {"src/b.txt": _work("other", 4)})
+        self.assertEqual({"build alone", "build beside work", "work"}, self.left())
+        self.put(
+            {".gitattributes": ["dist/** linguist-generated"], "src/a.txt": _work("own", 5)},
+            "feat: the work and what else there is",
+        )
+        answer = self.listed()
+        self.assertEqual(["work"], [item["title"] for item in answer["items"]])
+        self.assertEqual([{"reason": "no_change", "items": 1}], answer["unchecked"])
+
+
 class UncheckedTests(UnlandedCase):
     def test_a_commit_that_cannot_be_compared_is_counted_and_never_called_missing(self) -> None:
         [pruned] = self.branch("topic", "feat: pruned")
@@ -367,3 +465,101 @@ class ReadTests(UnlandedCase):
             {first: ("feat-side",), second: ("origin/feat-side",)},
             found.missing,
         )
+
+
+class KeptTests(UnlandedCase):
+    """What a process leaves beside the store for the next one."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.kept = landed_known.path_for(self.database)
+
+    def next_process(self) -> None:
+        landed._REPOSITORIES.clear()
+
+    def reads(self) -> tuple[dict, int]:
+        """The next process's answer, and how many times it read what commits change."""
+
+        self.next_process()
+        with contextlib.ExitStack() as stack:
+            spies = [
+                stack.enter_context(
+                    mock.patch.object(git_commits, name, side_effect=getattr(git_commits, name))
+                )
+                for name in ("changed_files", "added_lines", "lines_since", "span_files")
+            ]
+            answer = self.listed()
+        return answer, sum(spy.call_count for spy in spies)
+
+    def test_the_next_process_reads_only_what_is_new(self) -> None:
+        self.closed("Side", *self.branch("feat-side", "feat: one", "feat: two"))
+        first = self.listed()
+        self.assertEqual(1, first["total"])
+        self.assertEqual((first, 0), self.reads())
+        self.commit(self.repo, "feat: next")
+        answer, count = self.reads()
+        self.assertEqual(first, answer)
+        self.assertGreater(count, 0)
+        self.assertEqual((first, 0), self.reads())
+
+    def test_a_file_that_cannot_be_used_costs_a_read_and_no_answer(self) -> None:
+        self.closed("Side", *self.branch("feat-side", "feat: one"))
+        first = self.listed()
+
+        def damaged() -> None:
+            with open(self.kept, "wb") as handle:
+                handle.write(b"no database at all, " * 100)
+
+        def of_another_build() -> None:
+            with contextlib.closing(sqlite3.connect(self.kept)) as conn:
+                conn.execute("UPDATE known SET value = x'00'")
+                conn.execute(f"PRAGMA user_version = {landed_known.FORMAT + 1}")
+                conn.commit()
+
+        for spoil in (damaged, of_another_build):
+            with self.subTest(spoil.__name__):
+                spoil()
+                answer, count = self.reads()
+                self.assertEqual(first, answer)
+                self.assertGreater(count, 0)
+                self.assertEqual((first, 0), self.reads())
+
+    def test_a_commit_that_came_after_it_was_missed_is_found_on_its_branch(self) -> None:
+        other = os.path.join(self.home.name, "other")
+        self.git(self.repo, "clone", "--quiet", self.repo, other)
+        self.git(other, "switch", "-c", "feat-other")
+        commit = self.commit(other, "feat: made elsewhere")
+        self.closed("Short", (None, commit[:9], "feat: made elsewhere"))
+        self.assertEqual([{"reason": "gone", "items": 1}], self.listed()["unchecked"])
+        self.next_process()
+        self.git(self.repo, "fetch", "--quiet", other, "feat-other:feat-other")
+        [item] = self.listed()["items"]
+        self.assertEqual(["feat-other"], item["commits"][0]["branches"])
+
+    def test_the_listener_reads_ahead_of_the_page(self) -> None:
+        self.closed("Side", *self.branch("feat-side", "feat: one"))
+        self.next_process()
+        said: list[str] = []
+        read = threading.Event()
+
+        def noted(*args: Any, **options: Any) -> dict:
+            try:
+                return whole(*args, **options)
+            finally:
+                read.set()
+
+        whole = unlanded.read
+        with (
+            mock.patch.object(housekeeping, "LANDED_START_SECONDS", 0),
+            mock.patch.object(store, "db_path", return_value=self.database),
+            mock.patch.object(unlanded, "read", side_effect=noted),
+        ):
+            loop = housekeeping.start_landed(said.append)
+            try:
+                self.assertTrue(read.wait(60))
+            finally:
+                loop.stop()
+        self.assertEqual([], said)
+        self.assertEqual(1, self.listed()["total"])
+        answer, count = self.reads()
+        self.assertEqual((1, 0), (answer["total"], count))
