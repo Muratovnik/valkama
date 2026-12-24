@@ -8,6 +8,7 @@ import unittest
 from collections.abc import Callable
 from concurrent import futures
 from functools import partial
+from typing import Any
 from unittest import mock
 
 from server.analytics import timeline, usage, waits, workers
@@ -32,6 +33,10 @@ def die(_conn: sqlite3.Connection, _piece: int) -> int:
 
 def count_items(conn: sqlite3.Connection, piece: int) -> tuple[int, int]:
     return piece, conn.execute("SELECT COUNT(*) FROM work_items").fetchone()[0]
+
+
+def linger(_conn: sqlite3.Connection, seconds: float) -> None:
+    time.sleep(seconds)
 
 
 def children_gone(within: float = 15.0) -> bool:
@@ -123,16 +128,48 @@ class PooledReadsTests(UsageStore):
 
         sent: list[int] = []
 
-        def over(path: str, task: Callable, pieces: list) -> list | None:
+        def over(path: str, task: Callable, pieces: list, **options: Any) -> list | None:
             sent.append(len(pieces))
-            return self.pool.map(path, task, pieces)
+            return self.pool.map(path, task, pieces, **options)
 
         with (
             mock.patch.object(timeline, "POOL_ROWS", 1),
             mock.patch.object(timeline, "_PIECE_ROWS", 1),
+            mock.patch.object(usage, "APART_STRETCHES", 1),
             mock.patch.object(workers.WORKERS, "map", side_effect=over),
         ):
             return read(), sum(sent)
+
+    def test_a_report_worked_out_apart_says_what_this_process_would(self) -> None:
+        # The oracle is the same report worked out here, which its fewer stretches keep here.
+        for by, compare, filters in (
+            ([], True, {}),
+            (["work_item"], True, {}),
+            (["context_source"], False, {}),
+            (["project", "model"], False, {usage.ROLE: ["main"]}),
+        ):
+            request = usage.query(
+                start=stamp(5), end=stamp(80), group_by=by, compare=compare, filters=filters
+            )
+            read = partial(usage.read, self.conn, request, share_segments=True)
+            with self.subTest(by=by):
+                here = read()
+                self.assertGreater(here["total"]["agent_seconds"], 0)
+                self.assertEqual((here, 1), self.pooled(read))
+
+    def test_a_report_of_one_work_is_worked_out_here(self) -> None:
+        request = usage.query(
+            start=stamp(5), end=stamp(80), filters={usage.EXECUTOR: ["session-1"]}
+        )
+        read = partial(usage.read, self.conn, request, share_segments=True)
+        self.assertEqual((read(), 0), self.pooled(read))
+
+    def test_a_report_nobody_waits_for_is_left(self) -> None:
+        left = mock.Mock(side_effect=[None, None, RuntimeError("abandoned")])
+        path = workers.store_path(self.conn)
+        assert path is not None
+        with self.assertRaisesRegex(RuntimeError, "abandoned"):
+            self.pool.map(path, linger, [2.0], checkpoint=left)
 
     def test_every_grouping_and_the_timeline_answer_alike_over_the_pool(self) -> None:
         # The oracle is the same store read by one process, which the pool's threshold keeps here.
@@ -170,7 +207,7 @@ class PooledReadsTests(UsageStore):
         self.assertNotIn(MODEL, answer["seconds_by_state"])
 
     def test_a_pool_that_cannot_start_or_dies_leaves_the_read_to_this_process(self) -> None:
-        path = timeline.store_path(self.conn)
+        path = workers.store_path(self.conn)
         assert path is not None
         self.assertIsNone(self.pool.map(path, die, [1]))
         # The dead pool is not kept: the next read starts one of its own.
@@ -182,7 +219,7 @@ class PooledReadsTests(UsageStore):
         self.assertEqual(waits.read(self.conn, waits.query(period)), answer)
 
     def test_an_idle_pool_ends_and_a_closed_one_leaves_no_process(self) -> None:
-        path = timeline.store_path(self.conn)
+        path = workers.store_path(self.conn)
         assert path is not None
         brief = workers.Workers(most=2, keep_seconds=0.05)
         self.addCleanup(brief.close)

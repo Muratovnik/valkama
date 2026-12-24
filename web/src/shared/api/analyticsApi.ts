@@ -282,8 +282,8 @@ async function readAnalytics(
   })
 }
 
-// The service computes usage reports one at a time. A daily series can span the entire
-// history, and its last tile waits for the selected report and the other tiles.
+// A daily series can span the entire history, and where the service cannot start processes of
+// its own for the reports, the last tile waits for the selected report and the other tiles.
 const DAILY_USAGE_TIMEOUT_MS = 60_000
 
 type ReadInit = Pick<RequestInit, 'priority' | 'signal'>

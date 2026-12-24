@@ -97,7 +97,7 @@ from ..sqlite_snapshot import read_snapshot
 from ..sqlite_uri import file_uri
 from ..telemetry import usage_reread
 from ..telemetry.usage_states import BACKGROUND
-from . import context_parts, skill_windows, space_scope
+from . import context_parts, skill_windows, space_scope, workers
 from .context_parts import KINDS, OUTPUT, REASONING
 from .timeline_intervals import Interval, joined
 from .turns import Turns
@@ -190,7 +190,11 @@ _COLUMN_OF = {
 }
 
 
-#: One read is worked out at a time in a process. The work is Python under one interpreter
+#: From this many stretches in its period on, a report is worked out in a process of its own
+#: (`workers`): about a tenth of a second here, more than passing it there and back takes.
+APART_STRETCHES = 5_000
+
+#: One read is worked out at a time in this process. The work is Python under one interpreter
 #: lock, so reads side by side cannot finish sooner than one after another; what they did
 #: instead was trade that lock on every row the store handed back, each read costing several
 #: times its own work, and every one of a page's reads answered only at the end of all of
@@ -1463,6 +1467,37 @@ def _queued(conn: sqlite3.Connection, request: UsageQuery) -> Iterator[_Period |
                     period.observer.close()
 
 
+def _apart(
+    conn: sqlite3.Connection, request: UsageQuery, checkpoint: Callable[[], None] | None
+) -> dict | None:
+    """The report from a process of its own, or None where it is worked out here.
+
+    The reports of one page then stand in no queue, and what else the server answers does not
+    share its processor time with them. A read of one work is short, and stays here to take
+    its turn ahead of them.
+    """
+
+    if {WORK_ITEM, EXECUTOR} & request.filters.keys():
+        return None
+    path = workers.store_path(conn)
+    if path is None:
+        return None
+    bounds, _ = _bounds(request)
+    held = conn.execute(
+        "SELECT COUNT(*) FROM (SELECT 1 FROM usage_segments"
+        " WHERE started_at < ? AND ended_at >= ? LIMIT ?)",
+        (stored_bound(bounds[-1], up=True), stored_bound(bounds[0], up=False), APART_STRETCHES),
+    ).fetchone()[0]
+    if held < APART_STRETCHES:
+        return None
+    parts = workers.WORKERS.map(path, _report, [request], checkpoint=checkpoint)
+    return None if parts is None else parts[0]
+
+
+def _report(conn: sqlite3.Connection, request: UsageQuery) -> dict:
+    return _read(conn, request, None, None)
+
+
 def read(
     conn: sqlite3.Connection,
     request: UsageQuery,
@@ -1470,8 +1505,13 @@ def read(
     checkpoint: Callable[[], None] | None = None,
     share_segments: bool = False,
 ) -> dict:
-    """Share raw stretches only among the server's unrestricted HTTP connections."""
+    """`share_segments` is for the server's own HTTP connections: a long report is then worked
+    out in a process of its own, and short ones over the same period share its stretches."""
 
+    if share_segments:
+        apart = _apart(conn, request, checkpoint)
+        if apart is not None:
+            return apart
     share = (
         share_segments
         and not conn.in_transaction
