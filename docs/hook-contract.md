@@ -26,7 +26,8 @@ store, and an internal error:
 - **Exit status 0.** A hook never fails or blocks its client because of
   Valkama. The one exception is deliberate: `claude watch` exits 2 to wake its
   session (see [the watcher](#the-watcher)).
-- **Stdout carries one JSON answer or nothing.** The one answer is a notice from
+- **Stdout carries one JSON answer or nothing.** `claude launch-check` answers with the
+  denial of a launch (see [the launch check](#the-launch-check)). Any other answer is a notice from
   `post-tool-use`, `user-prompt-submit` or `stop` (see
   [Telling the agent what a person did](#telling-the-agent-what-a-person-did)),
   or the note `session-start` gives after a resume or a compaction (see
@@ -51,6 +52,7 @@ store, and an internal error:
 | `post-tool-use` | `PostToolUse` | `agent_launch`, for the Agent tool only; `resume`, after a [wait for the person](#a-notification-and-the-tool-call-after-it) | yes | nothing recorded |
 | `post-tool-use-failure` | `PostToolUseFailure` | `resume`, after a [wait for the person](#a-notification-and-the-tool-call-after-it); otherwise only [commits](#commits) | yes | no such hook |
 | `pre-tool-use` | `PreToolUse` | nothing in the store: [the call pair](#the-call-pair) | yes | not needed |
+| `launch-check` | `PreToolUse` on `^(Agent\|Task)$` | nothing: [the launch check](#the-launch-check) | yes | [no readable packet](#the-launch-check) |
 | `watch` | `UserPromptSubmit` and `Stop`, with `asyncRewake` in Claude Code | nothing: [the watcher](#the-watcher) | yes | launched internally by `stop` when opted in |
 
 `post-tool-use`, `user-prompt-submit` and `stop` may also answer with a notice.
@@ -686,6 +688,58 @@ A Codex call is identified by its own `_meta`, as it was before the call pair:
 `sessionId`, and `callId` the tool use id (`codex-meta`). No Codex hook writes a
 pair or changes a call, `valkama hook codex pre-tool-use` records nothing, and
 the server never looks up a pair for a call that carries `sessionId`.
+
+## The launch check
+
+`valkama hook claude launch-check` runs as Claude Code's `PreToolUse` hook on the Agent
+tool, before a subagent starts. A subagent reads its whole packet before its claim is
+refused, so the hook asks first whether the session may take the tasks the packet hands
+over. When it may not, the hook denies the launch
+(`permissionDecision: "deny"`) and the reason names each task, why its claim is refused
+and what to do. It never returns `updatedInput` or an approval, and it writes nothing: no
+row, no spool, no file.
+
+**Who decides.** The claim itself. The hook opens the store read-only and makes the
+session's own `claim_work_item` there (`planning/launchable.py`): a refusal comes before
+the claim's first write, and a claim that would hold ends at that write. So the hook
+refuses what the claim refuses and nothing else: work the owner has not decided on or that
+waits for the owner's word, a task in review or closed, one another session holds. What
+the session or any agent of it holds may be handed on. The check knows a session by the
+calls [the call pair](#the-call-pair) proved, so register the two together.
+
+**Which tasks a packet hands over.** Packets name most numbers for reference only.
+
+1. A line of the prompt that starts with `Valkama:` and goes on with numbers, such as
+   `Valkama: MAIN-1, MAIN-2`, or with `none`, says it outright. Without one in the
+   prompt, the first such line of a packet file counts. Nothing else is read then.
+2. Without a line, a number counts in the launch's description, in a sentence of the
+   prompt that says to claim or take (`claim`, «возьми», «взять», «бери») and does not say not
+   to, at the start of a numbered point of the prompt or of a packet file, and in a packet
+   file's title. A goal or stage found this way is context and is not checked.
+
+A packet file is a `.md` file the prompt names by an absolute path without spaces on a
+local drive. The first six are read, 128 KB of each. Nothing of the prompt or the files is
+kept.
+
+The second way can take a reference for a task. The denial then says how to settle it: add
+the line. The line `Valkama: none` also lets through a launch the plain claim would refuse
+on purpose, such as a worker told to take the work over with `force`, or one that takes a
+single step of a task another session holds.
+
+**What lets the launch go.** A missing or protected store, one at another schema or that
+cannot be read, an input it cannot parse, an internal error, and the client's `timeout`:
+Claude Code runs the call when a `PreToolUse` command hook times out. The hooks of one
+event run side by side, and a denial by any of them stops the call, so another hook on the
+Agent tool works beside this one in any order.
+
+**What it costs.** Measured on Windows against a store of 1.5 GB, from process start to
+exit, 31 launches each: a packet that names no task took a median of 41 ms and at most
+63 ms; one that names a task took a median of 256 ms and at most 342 ms, most of it
+loading the planning modules, and twenty tasks took no longer than one.
+
+**Codex.** Its `PreToolUse` covers `spawn_agent`, but the `message` that call records is
+encrypted (seen in 0.178 and 0.179), and its other arguments name no task. The hook
+answers nothing for Codex.
 
 ## Telling the agent what a person did
 
@@ -2413,6 +2467,7 @@ empty conversation.
 | --- | --- | --- |
 | `CLAUDE_CODE_ENTRYPOINT`, `CLAUDE_CODE_SESSION_KIND`, `CLAUDE_CODE_HOST_SESSION_ID`, `CODEX_INTERNAL_ORIGINATOR_OVERRIDE` | a session start and the call pair ([Where a session is open](#where-a-session-is-open)) | the session is not placed and opens in the fallback place |
 | `tool_use_id` in Claude Code's `PreToolUse` input, and the same id in a call's `_meta["claudecode/toolUseId"]` | [the call pair](#the-call-pair) | the call is unconfirmed (`claude-no-pair` or `mcp`) and its claims hold by author; `doctor` warns |
+| `tool_name` `Agent` or `Task` in Claude Code's `PreToolUse` input, with `prompt` and `description` in its `tool_input` | [the launch check](#the-launch-check) | every launch goes unchecked, and a worker learns of a refusal from its claim |
 | `sessionId`, `threadId` and `callId` in a Codex call's `_meta` | [the call identity](connection-contract.md#call-identity) | the call is unconfirmed (`mcp`); `doctor` warns |
 | The executable names above the hook: `Code.exe` and its forks, a JetBrains `…64.exe`, `WindowsTerminal.exe`, `OpenConsole.exe`, `ChatGPT.exe` | a session start on Windows | the IDE is taken for VS Code, and a Codex app session is not placed |
 | The last `entrypoint` in a Claude Code transcript, and `payload.originator` on the first line of a Codex rollout | the open plan, for a session recorded before places were | the session is not placed |

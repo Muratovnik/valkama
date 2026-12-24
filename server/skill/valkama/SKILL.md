@@ -476,8 +476,8 @@ cause found from two places — fold them into one with `merge_work_items`, as
 
 ## Delegating
 
-Before you launch a worker, see that its task can be taken, and make its claim the
-first call of the worker's packet: [Handing out work](references/work-model.md#handing-out-work).
+Before a launch, see that the task can be taken, name it on a prompt line `Valkama: MAIN-12`
+and make its claim the worker's first call: [Handing out work](references/work-model.md#handing-out-work).
 A worker writes to its own item: ticks, refs, its report as the root of a thread and
 its replies there. You file and close what it reports, one item per cause. Give one agent
 several items only [as the work model allows](references/work-model.md#one-agent-several-items).
