@@ -299,14 +299,37 @@ describe('what is not known yet', () => {
     expect(drawn().toSorted()).toEqual(['Payroll check', 'Quarterly report'])
   })
 
-  it('draws the list after half a second without the names, by what is known', async () => {
+  it('draws the list after half a second, with an outline for a name still being read', async () => {
     const untitled = liveSession(ID('0078'), { title: null, folder: 'example-folder' })
-    vi.stubGlobal('fetch', () => new Promise<Response>(() => {}))
-    mountRail({ frame: frameOf([untitled]) })
+    const names = deferred<Response>()
+    vi.stubGlobal('fetch', () => names.promise)
+    const { wrapper } = mountRail({
+      frame: frameOf([one('0001', 'Quarterly report'), untitled]),
+    })
+    const awaited = () =>
+      section(wrapper)
+        .findAll('[data-part="awaited-name"]')
+        .map((name) => [name.text(), name.attributes('data-waiting')])
     await flushPromises()
     expect(drawn()).toEqual([])
     await vi.advanceTimersByTimeAsync(500)
-    expect(drawn()).toEqual(['example-folder'])
+    expect(awaited().toSorted()).toEqual([
+      ['Quarterly report', undefined],
+      ['example-folder', 'true'],
+    ])
+    names.reject(new Error('offline'))
+    await vi.waitFor(() => expect(awaited().filter(([, waiting]) => waiting)).toEqual([]))
+    expect(drawn()).toContain('example-folder')
+  })
+
+  it('says that the conversations could not be read, not that there are none', async () => {
+    const { store, wrapper } = mountRail()
+    store.disconnect()
+    await flushPromises()
+    expect(section(wrapper).get('p[role="status"]').text()).toBe('Conversations could not be read')
+    store.accept(liveFrame([]))
+    await flushPromises()
+    expect(section(wrapper).get('p[role="status"]').text()).toBe('No conversations at work')
   })
 
   it('claims nothing current while the connection is lost, and says it again after', async () => {

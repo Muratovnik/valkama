@@ -59,6 +59,7 @@ export const liveWorkMessages = {
       },
       noMatches: 'No matches',
       empty: 'No conversations at work',
+      unread: 'Conversations could not be read',
       agents: '{count} agent | {count} agents',
       doing: {
         quiet: 'silent',
@@ -147,6 +148,7 @@ export const liveWorkMessages = {
       },
       noMatches: 'Совпадений нет',
       empty: 'Бесед в работе нет',
+      unread: 'Не удалось прочитать беседы',
       agents: '{count}\u{A0}агент | {count}\u{A0}агента | {count}\u{A0}агентов',
       doing: {
         quiet: 'молчит',

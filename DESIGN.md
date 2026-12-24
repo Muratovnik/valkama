@@ -1182,8 +1182,10 @@ one that asks and the one on show, the rest behind «N more». The search looks 
 by name, task, reference, space and folder.
 
 A row is a sign, a name and one line. The name is the client's own title for the conversation, the
-same words as on its tab, a card or a question; the list is drawn once the names are known or after
-half a second, so no row appears under one name and changes to another. The sign (`SessionSign`)
+same words as on its tab, a card or a question. The list is drawn once the names are known or after
+half a second, and a name still being read then stands as an outline (`AwaitedName`), so no row
+appears under one name and changes to another. A list the server never sent says that the
+conversations could not be read, and the way to connect again stands at the rail's foot. The sign (`SessionSign`)
 turns for work and for agents at work, asks in the warning tone, and is a check for an answer the
 reader has not opened. Opening the conversation, or having it in sight as it answers, takes the
 check away: from then on the answer is no news here, on the home page and in «Needs my answer»
@@ -4716,8 +4718,9 @@ people, steps and agents, over a comment and a question, in the reports and in t
 its name, which opens the conversation in Valkama, and before it, where somebody is at work, the
 sign of what it does. The name is the title its client gave it; with none, its folder and when it
 began, «orchard · 23 дек., 18:40»; a subagent goes by what it was started for. The names of all a
-screen shows come in one read of the server, and until it answers the words the record was signed
-with stand. Everything else is on the card a resting pointer or the keyboard's focus brings up:
+screen shows come in one read of the server. Until it answers, the words the record was signed with
+hold the name's place and are kept from sight, and after half a second the wait's outline is drawn
+over them (`AwaitedName`); a failed read leaves those words. Everything else is on the card a resting pointer or the keyboard's focus brings up:
 the state and the last signal, the client, the folder and the start, the id with its copy button,
 and the way to open it in its own client. An id told nobody which conversation it was, and eleven
 places printed its start beside signs of their own, so it stands on the card alone, in the head of

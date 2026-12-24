@@ -33,6 +33,7 @@ import type { SessionFamily } from '@/shared/lib/settings.ts'
 import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
+import AwaitedName from '@/shared/ui/AwaitedName.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -43,6 +44,8 @@ const props = defineProps<{
   /** It is the page on show: the conversation, or the card of a task no session is behind. */
   current: boolean
   name: string
+  /** Its name is being read, and what stands for it is not shown: `late` once that has lasted. */
+  naming: boolean | 'late'
   row: Conversation
   /** The reader has opened it since its last turn ended. */
   seen: boolean
@@ -201,7 +204,7 @@ onBeforeUnmount(() => {
       <span
         v-tooltip.clipped="name"
         class="row-title one-line"
-        >{{ name }}</span
+        ><AwaitedName :waiting="naming">{{ name }}</AwaitedName></span
       >
     </component>
     <span class="row-line">

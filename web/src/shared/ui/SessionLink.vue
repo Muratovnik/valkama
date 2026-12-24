@@ -10,8 +10,8 @@
  * one of its conversation where nobody named it.
  *
  * Where nothing can be opened, another store's record or a holder who is no session, the words
- * the record was signed with stand as text. While the name is being read those words are kept from
- * sight for a moment: drawn at once, «claude» turned into the conversation's name before the eyes.
+ * the record was signed with stand as text; while the name is being read they are not shown
+ * (`AwaitedName`).
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -21,6 +21,7 @@ import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
 import { knownSession, useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import AwaitedName from '@/shared/ui/AwaitedName.vue'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -95,7 +96,7 @@ provideReferenceLinks((reference, parent) => {
 <template>
   <span
     class="session-link"
-    :class="{ 'has-sign': sign, 'is-naming': naming }"
+    :class="{ 'has-sign': sign }"
     ><span
       v-if="sign"
       v-tooltip.name="doing"
@@ -106,8 +107,8 @@ provideReferenceLinks((reference, parent) => {
       ><SessionSign
         :sign="sign"
         :turn-complete="turnComplete" /></span
-    ><RichInlines :nodes="drawn"
-  /></span>
+    ><AwaitedName :waiting="naming"><RichInlines :nodes="drawn" /></AwaitedName
+  ></span>
 </template>
 
 <style scoped>
@@ -120,17 +121,6 @@ provideReferenceLinks((reference, parent) => {
     display: inline-flex;
     gap: var(--space-2);
     align-items: baseline;
-  }
-}
-
-/* A read that takes longer than half a second, or fails, leaves the record's own words. */
-.is-naming {
-  animation: session-words var(--duration-quick) 0.5s backwards;
-}
-
-@keyframes session-words {
-  from {
-    opacity: 0;
   }
 }
 

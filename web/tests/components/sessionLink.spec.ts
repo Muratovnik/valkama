@@ -109,7 +109,7 @@ it('names a subagent by what it was started for, or as one of its conversation',
   drawn.wrapper.unmount()
 })
 
-it('stands on the words the record was signed with until the read answers', async () => {
+it('shows no other words for a name that is being read', async () => {
   const session = newSession()
   const answer = deferred<Response>()
   vi.stubGlobal('fetch', () => answer.promise)
@@ -118,13 +118,13 @@ it('stands on the words the record was signed with until the read answers', asyn
     global: { plugins: [createAppI18n('en')] },
   })
   await flushPromises()
+  // Read out by the words the record was signed with, which the eye is not shown.
   expect(waiting.text()).toBe('claude-fable')
-  // Read out, and kept from sight for the moment the read usually takes.
-  expect(waiting.classes()).toContain('is-naming')
+  expect(waiting.get('[data-part="awaited-name"]').attributes('data-waiting')).toBe('true')
   answer.resolve(sessionNamesAnswer([namedSession(session, { title: 'Build the demo' })]))
   await flushPromises()
   expect(waiting.text()).toBe('Build the demo')
-  expect(waiting.classes()).not.toContain('is-naming')
+  expect(waiting.get('[data-part="awaited-name"]').attributes('data-waiting')).toBeUndefined()
   waiting.unmount()
 })
 
