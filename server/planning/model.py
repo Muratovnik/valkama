@@ -275,6 +275,9 @@ EVENT_ACTIONS = (
     # was asked on (`planning.option_actions`): `<outcome>: <line>`, and `: <why>` behind
     # one not carried out.
     "option_action",
+    # Schema 36: an estimate named (`planning.named_estimates`): its minutes, and
+    # `: <step>` behind them when it is of one step.
+    "estimated",
 )
 _EVENT_ACTION_SET = frozenset(EVENT_ACTIONS)
 #: The actions that say which state an item came to stand in: `created` and

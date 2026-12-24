@@ -6,7 +6,7 @@ from .store_identity import ownership
 
 # The hooks must check the store generation without importing the full service.
 # tests/test_hooks_statusline.py pins this against store.STORE_SCHEMA_VERSION.
-SCHEMA_VERSION = 35
+SCHEMA_VERSION = 36
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -55,6 +55,7 @@ HISTORY = frozenset(
         "work_item_confirmations",
         "work_item_deferrals",
         "work_item_description_versions",
+        "work_item_estimates",
         "work_item_events",
         "work_item_images",
         "work_item_links",
@@ -98,9 +99,14 @@ def thread_columns(conn: sqlite3.Connection) -> set[str]:
 
 
 def problem(
-    conn: sqlite3.Connection, *, before_interactions: bool = False, legacy_threads: bool = False
+    conn: sqlite3.Connection,
+    *,
+    before_interactions: bool = False,
+    legacy_threads: bool = False,
+    lacks: frozenset[str] = frozenset(),
 ) -> str | None:
-    """Describe a declaration the current build cannot safely use or complete."""
+    """Describe a declaration the current build cannot safely use or complete. A migration's
+    source names in `lacks` the tables its schema did not have yet."""
 
     import _sqlite3
 
@@ -109,7 +115,7 @@ def problem(
         return "empty database" if empty(conn) else "missing planning tables"
     # These histories predate the interaction preview. Once the store is stamped,
     # CREATE IF NOT EXISTS would hide a loss and a backup would preserve the loss.
-    missing = HISTORY - tables
+    missing = HISTORY - tables - lacks
     if before_interactions:
         # The hook may meet a 3.2 store before its first full open adds subscriptions.
         # Hooks and read-only opens must still wait for that upgrade.

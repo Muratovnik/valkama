@@ -27,6 +27,7 @@ export const historyEventMessages = {
       watch_expired: 'Watch expired',
       watch_cancelled: 'Watch cancelled',
       option_action: 'Action of the chosen option',
+      estimated: 'Estimate, minutes',
     },
     event: {
       byLabel: '{basis} “{label}”',
@@ -84,6 +85,7 @@ export const historyEventMessages = {
       watch_expired: 'Срок наблюдателя вышел',
       watch_cancelled: 'Наблюдатель снят',
       option_action: 'Действие выбранного варианта',
+      estimated: 'Оценка, минут',
     },
     event: {
       byLabel: '{basis} «{label}»',

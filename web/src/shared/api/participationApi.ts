@@ -32,8 +32,10 @@ export const PARTICIPATION_POINTS = [
   'goal_close',
   'goal_defer',
 ] as const
-/** The switches, each `on` or `off`: the queue hands out work, the reminder to triage shows. */
-export const PARTICIPATION_SWITCHES = ['queue', 'triage_reminder'] as const
+/** The switches a set gives: the queue hands out work, the reminder to triage shows. */
+const SET_SWITCHES = ['queue', 'triage_reminder'] as const
+/** Every switch, each `on` or `off`. No set gives the last: an agent takes work with its estimate. */
+export const PARTICIPATION_SWITCHES = [...SET_SWITCHES, 'estimate_required'] as const
 /** The numbers beside the points, which no set gives, with the bounds the server holds them to. */
 export const PARTICIPATION_NUMBERS = {
   triage_age_days: { least: 1, most: 365 },
@@ -74,7 +76,7 @@ const participationSchema = strictObject({
         strictObject(
           Object.fromEntries([
             ...PARTICIPATION_POINTS.map((key) => [key, decider]),
-            ...PARTICIPATION_SWITCHES.map((key) => [key, onOff]),
+            ...SET_SWITCHES.map((key) => [key, onOff]),
           ]),
         ),
       ]),

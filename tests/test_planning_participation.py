@@ -40,6 +40,8 @@ DESIGNED = {
 }
 SET_NAMES = ("minimal", "default", "maximal", "manual")
 SWITCHES = ("queue", "triage_reminder")
+#: The switch no set gives, with its default.
+APART = {"estimate_required": "off"}
 #: The numbers: the default, the least and the most each takes.
 NUMBERS = {
     "triage_age_days": (10, 1, 365),
@@ -138,6 +140,8 @@ class SetTests(Harness):
             self.assertEqual("default", settings.set(scope))
             for key, (default, _least, _most) in NUMBERS.items():
                 self.assertEqual(default, settings.number(scope, key))
+            for key, kept in APART.items():
+                self.assertEqual(kept == "on", settings.on(scope, key))
         self.assertEqual([], self.rows())
 
     def test_changing_one_value_of_a_set_leaves_its_name_behind(self) -> None:
@@ -146,6 +150,18 @@ class SetTests(Harness):
         self.assertEqual("custom", read["set"])
         self.assertEqual("custom", participation.set_of({**designed("maximal"), "queue": "off"}))
         self.assertEqual("maximal", participation.set_of(designed("maximal")))
+
+    def test_a_switch_kept_apart_is_set_by_no_set_and_moves_none(self) -> None:
+        self.person(space=None, key="estimate_required", value="on")
+        read = self.person(space="ALPHA", set="maximal")
+        self.assertEqual("maximal", read["set"])
+        row = next(one for one in read["values"] if one["key"] == "estimate_required")
+        self.assertEqual(("on", False, "on"), (row["value"], row["own"], row["inherited"]))
+        self.person(space="ALPHA", key="estimate_required", value="off")
+        read = self.person(space="ALPHA", set=None)
+        settings = participation.load(self.conn)
+        self.assertFalse(settings.on(self.space, "estimate_required"), "it stays as the numbers do")
+        self.assertTrue(settings.on(self.other, "estimate_required"))
 
 
 class ScopeTests(Harness):
@@ -264,7 +280,7 @@ class ScopeTests(Harness):
         self.assertEqual(100, settings.number(self.space, "triage_count"))
 
     def test_the_store_takes_a_key_of_the_setting_and_no_other(self) -> None:
-        self.assertEqual(set(DESIGNED) | set(NUMBERS), set(planning_store.PARTICIPATION_KEYS))
+        self.assertEqual({*DESIGNED, *NUMBERS, *APART}, set(planning_store.PARTICIPATION_KEYS))
         with self.assertRaisesRegex(sqlite3.IntegrityError, "CHECK"):
             self.conn.execute(
                 "INSERT INTO participation_settings(key, value, updated_at)"

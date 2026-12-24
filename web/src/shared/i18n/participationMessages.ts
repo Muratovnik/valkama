@@ -54,6 +54,11 @@ export const participationMessages = {
         on: 'A reminder appears in Findings when either threshold below is passed.',
         off: 'No line reminds about triage.',
       },
+      estimate_required: {
+        label: 'Agents estimate the work they take',
+        on: 'An agent that names no time is refused the work.',
+        off: 'An agent may take work without naming a time.',
+      },
     },
     numbers: {
       triage_age_days: {
@@ -159,6 +164,11 @@ export const participationMessages = {
         label: 'Напоминать о разборе',
         on: 'Напоминание появится в «Находках», когда пройден один из порогов ниже.',
         off: 'Строки о разборе нет.',
+      },
+      estimate_required: {
+        label: 'Агент оценивает работу, которую берёт',
+        on: 'Без названного времени агент работу не получит.',
+        off: 'Агент может взять работу, не называя времени.',
       },
     },
     numbers: {

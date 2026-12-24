@@ -81,7 +81,9 @@ def _moved(item: dict) -> dict:
     a move out took the item out of, with the reason; `converted` what a conversion
     made of the item and the task it left; `waits_for_owner` the write the owner's
     setting kept back for their answer, with the question they answer, and
-    `waits_for_sessions` a cancel that waits for the sessions whose work it ends.
+    `waits_for_sessions` a cancel that waits for the sessions whose work it ends;
+    `estimate` the newest estimate of the task and its plan, `estimate_missing` a claim
+    that named none.
     """
 
     return {
@@ -96,6 +98,8 @@ def _moved(item: dict) -> dict:
             "converted",
             "waits_for_owner",
             "waits_for_sessions",
+            "estimate",
+            "estimate_missing",
         )
         if item.get(name)
     }

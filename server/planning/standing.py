@@ -23,12 +23,13 @@ from collections.abc import Sequence
 
 from . import model
 
-_ENTRIES = ", ".join(f"'{action}'" for action in model.STATE_ENTRY_ACTIONS)
+#: The actions that say an item came to stand somewhere, as SQL lists them.
+ENTRIES = ", ".join(f"'{action}'" for action in model.STATE_ENTRY_ACTIONS)
 #: When the item `i` came to stand where it is: the `created_at` of its last state entry in
 #: history order, or its creation when the history holds none.
 ENTERED_AT = (
     "COALESCE((SELECT e.created_at FROM work_item_events e"  # noqa: S608 - constant actions
-    f" WHERE e.work_item_id = i.work_item_id AND e.action IN ({_ENTRIES})"
+    f" WHERE e.work_item_id = i.work_item_id AND e.action IN ({ENTRIES})"
     " ORDER BY e.id DESC LIMIT 1), i.created_at)"
 )
 

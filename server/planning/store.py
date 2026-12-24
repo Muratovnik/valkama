@@ -16,7 +16,7 @@ import sqlite3
 
 from .. import utc_time
 from ..sqlite_snapshot import write_lock
-from . import model, request_model
+from . import model, request_model, standing
 
 _EVENT_ACTION_SQL = ",".join(f"'{action}'" for action in model.EVENT_ACTIONS)
 _CATEGORY_SQL = ",".join(f"'{category}'" for category in model.STORED_CATEGORIES)
@@ -238,6 +238,19 @@ WATCH_INDEXES = (
     " ON work_item_watches(expires_at) WHERE state = 'waiting'",
 )
 
+#: What the read of every closed item takes from the history (`read_model._CLOSINGS`), so that
+#: it opens no row of it: when an item came to stand where it is (`standing.ENTERED_AT`) and
+#: whom its releases name. SQLite takes an index of some rows only for a statement that says
+#: the same condition, so both conditions are spelled as those reads spell them.
+CLOSING_INDEXES = (
+    "CREATE INDEX IF NOT EXISTS work_item_events_entered"
+    " ON work_item_events(work_item_id, id, action, created_at)"
+    f" WHERE action IN ({standing.ENTRIES})",
+    "CREATE INDEX IF NOT EXISTS work_item_events_released"
+    " ON work_item_events(work_item_id, id, detail) WHERE action = 'released'",
+)
+_CLOSING_INDEXES = "".join(f"{statement};\n" for statement in CLOSING_INDEXES)
+
 #: The keys of the owner's participation setting (`planning.participation` says what
 #: each means and which values it takes): the points and switches a set gives, then
 #: the numbers beside them.
@@ -257,6 +270,7 @@ PARTICIPATION_KEYS = (
     "triage_count",
     "lease_quiet_days",
     "recent_close_minutes",
+    "estimate_required",
 )
 _PARTICIPATION_KEY_SQL = ",".join(f"'{key}'" for key in PARTICIPATION_KEYS)
 #: The owner's participation setting, one row per value set: without a space the common
@@ -739,6 +753,16 @@ def add_watch_outcomes(conn: sqlite3.Connection) -> dict[str, object]:
     return {"columns": added}
 
 
+def closing_indexes_missing(conn: sqlite3.Connection) -> bool:
+    """Whether the store lacks one of `CLOSING_INDEXES`."""
+
+    found = conn.execute(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'index'"
+        " AND name IN ('work_item_events_entered', 'work_item_events_released')"
+    ).fetchone()
+    return int(found[0]) < len(CLOSING_INDEXES)
+
+
 def add_watches(conn: sqlite3.Connection) -> dict[str, object]:
     """The watches' step, inside the caller's transaction and under its recovery point: the
     table of watches and its indexes, empty, without the outcome's columns
@@ -820,7 +844,7 @@ CREATE TABLE IF NOT EXISTS work_item_events(
     call_id INTEGER REFERENCES execution_events(id)
 );
 CREATE INDEX IF NOT EXISTS work_item_events_item ON work_item_events(work_item_id, id);
-CREATE TABLE IF NOT EXISTS work_item_requests{_WORK_ITEM_REQUESTS};
+{_CLOSING_INDEXES}CREATE TABLE IF NOT EXISTS work_item_requests{_WORK_ITEM_REQUESTS};
 CREATE INDEX IF NOT EXISTS work_item_requests_item ON work_item_requests(work_item_id,created_at);
 {ADDRESSEE_INDEX};
 -- The answers a question's current one replaced, one row per version. The
@@ -912,6 +936,38 @@ def migrate_interactions(conn: sqlite3.Connection) -> None:
     widen_event_actions(conn)
 
 
+def event_actions_refused(conn: sqlite3.Connection) -> bool:
+    """Whether the history's CHECK refuses an action this build declares."""
+
+    event = conn.execute("SELECT sql FROM sqlite_master WHERE name='work_item_events'").fetchone()
+    return event is not None and any(
+        f"'{action}'" not in event[0] for action in model.EVENT_ACTIONS
+    )
+
+
+def participation_keys_refused(conn: sqlite3.Connection) -> bool:
+    """Whether the participation setting's CHECK refuses a key this build declares."""
+
+    table = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE name='participation_settings'"
+    ).fetchone()
+    return table is not None and any(f"'{key}'" not in table[0] for key in PARTICIPATION_KEYS)
+
+
+def widen_participation_keys(conn: sqlite3.Connection) -> None:
+    """Build the participation setting's table again so that it takes every declared key,
+    with each value it held. One that takes them all already is left alone."""
+
+    if participation_keys_refused(conn):
+        definition = PARTICIPATION_SETTINGS.replace(
+            "CREATE TABLE IF NOT EXISTS participation_settings",
+            f"CREATE TABLE participation_settings{REPLACEMENT}",
+        )
+        rebuild_table(
+            conn, "participation_settings", definition, "SELECT * FROM participation_settings"
+        )
+
+
 def widen_event_actions(conn: sqlite3.Connection) -> None:
     """Give `work_item_events` the CHECK of every action `model.EVENT_ACTIONS` declares, once.
 
@@ -922,9 +978,9 @@ def widen_event_actions(conn: sqlite3.Connection) -> None:
     is what makes a second call in the same open, or a later open, write nothing.
     """
 
-    event = conn.execute("SELECT sql FROM sqlite_master WHERE name='work_item_events'").fetchone()
-    if event is None or all(f"'{action}'" in event[0] for action in model.EVENT_ACTIONS):
+    if not event_actions_refused(conn):
         return
+    event = conn.execute("SELECT sql FROM sqlite_master WHERE name='work_item_events'").fetchone()
     definition = re.sub(
         r'CREATE TABLE(?: IF NOT EXISTS)?\s+"?work_item_events"?',
         f"CREATE TABLE work_item_events{REPLACEMENT}",

@@ -34,6 +34,13 @@ from tests import schema17, schema25, schema30
 from tests.test_store_schema_pin import declaration_digest
 
 DAY = "2030-03-04"
+#: The declaration schema 35 was pinned to (`test_store_schema_pin`), its last build's word.
+SCHEMA_35_DIGEST = "0d8ff1d972e88d72511cc8a1e1af252246dc3cf570ddaa437f0d5b3a4ed95697"
+
+
+def step_result(report: dict, name: str) -> dict:
+    [step] = [step for step in report["steps"] if step["name"] == name]
+    return step["result"]
 
 
 class ReleaseMigrationTests(unittest.TestCase):
@@ -122,6 +129,9 @@ class ReleaseMigrationTests(unittest.TestCase):
                 "description-versions",
                 "mcp-activity",
                 "discussion-history",
+                "named-estimates",
+                "closing-indexes",
+                "quota-sources",
             ],
             list(steps),
         )
@@ -161,7 +171,7 @@ class ReleaseMigrationTests(unittest.TestCase):
             {"columns": ["work_item_watches.outcome_key", "work_item_watches.outcome_values"]},
             steps["watch-outcomes"]["result"],
         )
-        self.assertEqual([(35,)], self.read("PRAGMA user_version"))
+        self.assertEqual([(store.STORE_SCHEMA_VERSION,)], self.read("PRAGMA user_version"))
         self.assertEqual(
             {
                 "kinds": [
@@ -516,7 +526,7 @@ class Release32MigrationTests(unittest.TestCase):
             )
             self.assertEqual(expected, declaration_digest(conn))
         report = store.migrate_release_3_2(self.path)
-        self.assertEqual({"from": 30, "to": 35}, report["schema"])
+        self.assertEqual({"from": 30, "to": store.STORE_SCHEMA_VERSION}, report["schema"])
         self.assertNotIn("read_again", report)
         self.assertEqual([(checklist,)], self.read("SELECT checklist FROM work_items"))
         self.assertEqual([(3,)], self.read("SELECT count FROM analytics_surface_uses"))
@@ -573,15 +583,23 @@ class Release32MigrationTests(unittest.TestCase):
                 ).fetchone()
             )
         report = store.migrate_release_3_2(preview)
-        self.assertEqual({"from": 33, "to": 35}, report["schema"])
+        self.assertEqual({"from": 33, "to": store.STORE_SCHEMA_VERSION}, report["schema"])
         self.assertEqual(
-            {"check-receipts", "description-versions", "mcp-activity", "discussion-history"},
+            {
+                "check-receipts",
+                "description-versions",
+                "mcp-activity",
+                "discussion-history",
+                "named-estimates",
+                "closing-indexes",
+                "quota-sources",
+            },
             {s["name"] for s in report["steps"] if s["needed"] and s["name"] != "rows-before"},
         )
         self.assertEqual("current", store.migrate_release_3_2(preview)["status"])
         restored = preview + "-restored"
         shutil.copyfile(report["recovery_point"], restored)
-        for path, version in ((preview, 35), (restored, 33)):
+        for path, version in ((preview, store.STORE_SCHEMA_VERSION), (restored, 33)):
             with self.subTest(version=version), store.read_only(path) as conn:
                 self.assertEqual(version, conn.execute("PRAGMA user_version").fetchone()[0])
                 self.assertEqual(
@@ -643,9 +661,10 @@ class Release32MigrationTests(unittest.TestCase):
                 tuple(row) for row in conn.execute("SELECT * FROM work_item_events ORDER BY id")
             ]
         report = store.migrate_release_3_2(path)
-        self.assertEqual({"from": 34, "to": 35}, report["schema"])
+        self.assertEqual({"from": 34, "to": store.STORE_SCHEMA_VERSION}, report["schema"])
         self.assertEqual(
-            {"marks": 2, "events": 5, "decisions_filled": 1}, report["steps"][-1]["result"]
+            {"marks": 2, "events": 5, "decisions_filled": 1},
+            step_result(report, "discussion-history"),
         )
         point = report["recovery_point"]
         self.assertIn("pre3.2", os.path.basename(point))
@@ -664,7 +683,7 @@ class Release32MigrationTests(unittest.TestCase):
             conn.commit()
         replay = store.migrate_release_3_2(restored)
         self.assertNotEqual(point, replay["recovery_point"])
-        self.assertEqual(0, replay["steps"][-1]["result"]["decisions_filled"])
+        self.assertEqual(0, step_result(replay, "discussion-history")["decisions_filled"])
         precise = "2030-03-04T10:01:00.654321Z"
         for index, detail in ((-2, "12"), (-1, "11: Final: keep")):
             event = rows[index]
@@ -695,6 +714,78 @@ class Release32MigrationTests(unittest.TestCase):
                 }
                 self.assertEqual({11: (False, True), 13: (False, None), 14: (False, True)}, waits)
 
+    def schema_35_store(self) -> str:
+        path = os.path.join(self.home, "schema-35.sqlite3")
+        Path(path).unlink(missing_ok=True)
+        fixture = Path(__file__).parent / "fixtures" / "store-schema-35.sql"
+        schema25.build(path, fixture=fixture, version=35)
+        self.seed(path)
+        with contextlib.closing(sqlite3.connect(path)) as conn:
+            self.assertEqual(SCHEMA_35_DIGEST, declaration_digest(conn))
+            conn.executescript("""
+                INSERT INTO work_item_events(work_item_id,action,detail)
+                  VALUES ('i1','claimed',''), ('i1','released','claude');
+                INSERT INTO participation_settings(key,value,updated_at)
+                  VALUES ('finding','agent','2030-03-04T10:00:00Z');
+                INSERT INTO quota_samples(id,at,source,organization,account_uuid,kind,percent)
+                  VALUES (3,'2030-03-04T10:00:00.000Z','import','acc','acc','week',40),
+                         (9,'2030-03-04T11:00:00.000Z','poll','org',NULL,'week',41);
+            """)
+        return path
+
+    def test_schema_35_gains_the_estimates_and_keeps_every_row_through_a_restore(self) -> None:
+        path = self.schema_35_store()
+        self.assertEqual("3.2 at schema 35", store.store_generation(path))
+        with self.assertRaises(store.Release32MigrationRequiredError):
+            store.connect(path)
+        tables = ("work_item_events", "participation_settings", "quota_samples")
+
+        def rows(found: str) -> list[list[tuple]]:
+            with store.read_only(found) as conn:
+                return [
+                    [tuple(row) for row in conn.execute(f"SELECT * FROM {table} ORDER BY rowid")]
+                    for table in tables
+                ]
+
+        before = rows(path)
+        self.assertEqual([4, 1, 2], [len(found) for found in before])
+        report = store.migrate_release_3_2(path)
+        self.assertEqual({"from": 35, "to": store.STORE_SCHEMA_VERSION}, report["schema"])
+        self.assertEqual(
+            ["rows-before", "named-estimates", "closing-indexes", "quota-sources"],
+            [step["name"] for step in report["steps"] if step["needed"]],
+        )
+        self.assertEqual(before, rows(path))
+        restored = path + "-restored"
+        shutil.copyfile(report["recovery_point"], restored)
+        self.assertEqual("3.2 at schema 35", store.store_generation(restored))
+        self.assertEqual(before, rows(restored))
+        self.assertEqual("migrated", store.migrate_release_3_2(restored)["status"])
+        writes = (
+            "INSERT INTO work_item_estimates(work_item_id,minutes,named_at) VALUES('i1',45,'x')",
+            "INSERT INTO work_item_events(work_item_id,action,detail) VALUES('i1','estimated','45')",
+            "INSERT INTO participation_settings(key,value,updated_at)"
+            " VALUES('estimate_required','on','x')",
+            "INSERT INTO quota_samples(at,source,organization,kind,percent)"
+            " VALUES('x','rollout','acc','week',42)",
+        )
+        with contextlib.closing(store.connect(path)) as conn:
+            for write in writes:
+                conn.execute(write)
+        former = self.schema_35_store()
+        with contextlib.closing(sqlite3.connect(former)) as conn:
+            for write in writes:
+                with self.subTest(write=write), self.assertRaises(sqlite3.Error):
+                    conn.execute(write)
+
+    def test_a_schema_35_stamp_without_its_tables_is_refused_before_backup(self) -> None:
+        path = self.schema_35_store()
+        with contextlib.closing(sqlite3.connect(path)) as conn:
+            conn.execute("DROP TABLE work_item_check_receipts")
+        with self.assertRaisesRegex(sqlite3.OperationalError, "schema-35 declaration"):
+            store.migrate_release_3_2(path)
+        self.assertFalse(os.path.exists(os.path.join(self.home, "backups")))
+
     def test_empty_detail_and_two_decisions_in_the_same_call(self) -> None:
         path = self.discussion_store()
         with contextlib.closing(sqlite3.connect(path)) as conn:
@@ -704,7 +795,7 @@ class Release32MigrationTests(unittest.TestCase):
                 UPDATE work_item_comments SET resolution='Final:  keep — без изменений' WHERE id=11;
             """)
         report = store.migrate_release_3_2(path)
-        self.assertEqual(1, report["steps"][-1]["result"]["decisions_filled"])
+        self.assertEqual(1, step_result(report, "discussion-history")["decisions_filled"])
         with store.read_only(path) as conn:
             rows = conn.execute(
                 "SELECT detail,created_at FROM work_item_events WHERE detail LIKE '11: %' ORDER BY id"
@@ -731,7 +822,7 @@ class Release32MigrationTests(unittest.TestCase):
         foreign = path + "-foreign"
         shutil.copyfile(path, foreign)
         report = store.migrate_release_3_2(path)
-        self.assertEqual(2, report["steps"][-1]["result"]["marks"])
+        self.assertEqual(2, step_result(report, "discussion-history")["marks"])
         with store.read_only(path) as conn:
             self.assertEqual(
                 [("Lee", mark, 8)],
@@ -890,7 +981,7 @@ class Release32MigrationTests(unittest.TestCase):
         report = store.migrate_release_3_2()
 
         self.assertEqual("migrated", report["status"])
-        self.assertEqual({"from": 30, "to": 35}, report["schema"])
+        self.assertEqual({"from": 30, "to": store.STORE_SCHEMA_VERSION}, report["schema"])
         self.assertEqual(
             [
                 "rows-before",
@@ -902,6 +993,9 @@ class Release32MigrationTests(unittest.TestCase):
                 "description-versions",
                 "mcp-activity",
                 "discussion-history",
+                "named-estimates",
+                "closing-indexes",
+                "quota-sources",
             ],
             [step["name"] for step in report["steps"]],
         )
@@ -913,7 +1007,7 @@ class Release32MigrationTests(unittest.TestCase):
             [check["name"] for check in report["postconditions"]],
         )
         self.assertTrue(all(check["passed"] for check in report["postconditions"]))
-        self.assertEqual([(35,)], self.read("PRAGMA user_version"))
+        self.assertEqual([(store.STORE_SCHEMA_VERSION,)], self.read("PRAGMA user_version"))
         self.assertEqual(
             events, self.read("SELECT id, work_item_id, action, detail FROM work_item_events")
         )

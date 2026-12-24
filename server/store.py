@@ -53,6 +53,7 @@ from .planning import (
     description_versions,
     discussion_history,
     item_projects_map,
+    named_estimates,
     work_model_migration,
 )
 from .planning import images as planning_images
@@ -79,6 +80,7 @@ SCHEMA = (
     planning_store.SCHEMA
     + check_receipts.SCHEMA
     + description_versions.SCHEMA
+    + named_estimates.SCHEMA
     + """
 CREATE TABLE IF NOT EXISTS sessions(
     id TEXT PRIMARY KEY,
@@ -395,7 +397,11 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # 34 adds check receipts, description history and anonymous tunnel read counts.
 # Stores from the schema-33 preview keep their watches, outcomes and option results on the same explicit 3.2 route.
 # 35 keeps historical thread decisions in the event stream alone.
-STORE_SCHEMA_VERSION = 35
+# 36 keeps the estimates agents name as they take work (`planning.named_estimates`), with their
+# event and the setting that requires them, gives the read of closed items two indexes of the
+# history (`planning.store.CLOSING_INDEXES`) and lets a quota sample say it was read from a
+# Codex rollout. No earlier row changes: a sample kept as `import` stays so.
+STORE_SCHEMA_VERSION = 36
 
 
 class StoreTooNewError(RuntimeError):
@@ -473,6 +479,10 @@ RELEASE_3_0_SCHEMA_VERSION = 25
 RELEASE_3_1_SCHEMA_VERSION = 30
 PREVIEW_3_2_SCHEMA_VERSION = 33
 RELEASE_3_2_SCHEMA_VERSION = 34
+#: The schema that keeps thread decisions in the history alone, as builds after 3.2.0 left it.
+THREADS_RETIRED_SCHEMA_VERSION = 35
+#: What the stores at 34 and 35 did not have yet.
+_BEFORE_ESTIMATES = frozenset({named_estimates.TABLE})
 
 
 class ReleaseMigrationRequiredError(RuntimeError):
@@ -492,7 +502,7 @@ class ReleaseMigrationRequiredError(RuntimeError):
 
 
 class Release32MigrationRequiredError(RuntimeError):
-    """A store at schema 30, 33 or 34 awaiting the explicit 3.2 migration."""
+    """A store at schema 30, 33, 34 or 35 awaiting the explicit 3.2 migration."""
 
     def __init__(self, stored: int) -> None:
         super().__init__(
@@ -656,6 +666,7 @@ SCHEMA_TABLES = (
     *planning_store.SCHEMA_TABLES,
     check_receipts.TABLE,
     description_versions.TABLE,
+    named_estimates.TABLE,
     "sessions",
     "session_events",
     "execution_events",
@@ -813,15 +824,22 @@ def refuse_another_generation(
     ):
         raise sqlite3.OperationalError("this store does not have the schema-33 preview declaration")
     if stored_version == RELEASE_3_2_SCHEMA_VERSION:
-        issue = store_shape.problem(conn, legacy_threads=True)
+        issue = store_shape.problem(conn, legacy_threads=True, lacks=_BEFORE_ESTIMATES)
         if issue or store_shape.thread_columns(conn) != store_shape.THREAD_MARKS:
             raise sqlite3.OperationalError(
                 f"this store does not have the schema-34 declaration ({issue or 'discussion columns'})"
+            )
+    if stored_version == THREADS_RETIRED_SCHEMA_VERSION:
+        issue = store_shape.problem(conn, lacks=_BEFORE_ESTIMATES)
+        if issue:
+            raise sqlite3.OperationalError(
+                f"this store does not have the schema-35 declaration ({issue})"
             )
     if stored_version in (
         RELEASE_3_1_SCHEMA_VERSION,
         PREVIEW_3_2_SCHEMA_VERSION,
         RELEASE_3_2_SCHEMA_VERSION,
+        THREADS_RETIRED_SCHEMA_VERSION,
     ):
         _require_primary(conn)
         raise Release32MigrationRequiredError(stored_version)
@@ -1181,9 +1199,19 @@ def connect(path: str | None = None) -> sqlite3.Connection:
 WORK_MODEL_LABEL = "pre3.0"
 
 
+#: What `migrate 3.2` carries, by the schema a store stands at.
+_GENERATIONS_3_2 = {
+    RELEASE_3_1_SCHEMA_VERSION: "3.1",
+    PREVIEW_3_2_SCHEMA_VERSION: "3.2 preview",
+    RELEASE_3_2_SCHEMA_VERSION: "3.2",
+    THREADS_RETIRED_SCHEMA_VERSION: "3.2 at schema 35",
+}
+
+
 def store_generation(path: str) -> str:
     """`current` for a store of this build, `2.9` for one Valkama 2.9 left, `3.0` for one
-    Valkama 3.0 left, `3.1` for one Valkama 3.1 left, `3.2 preview` for schema 33 and `3.2` for schema 34.
+    Valkama 3.0 left, `3.1` for one Valkama 3.1 left, `3.2 preview` for schema 33, `3.2` for schema 34
+    and `3.2 at schema 35` for a later build's.
 
     Any other store is refused as `refuse_another_generation` refuses it, and a file
     that holds no table as a store older than 2.9 would be: none of them is one a
@@ -1201,9 +1229,7 @@ def store_generation(path: str) -> str:
         except ReleaseMigrationRequiredError:
             return "3.0"
         except Release32MigrationRequiredError as error:
-            if error.stored == RELEASE_3_2_SCHEMA_VERSION:
-                return "3.2"
-            return "3.2 preview" if error.stored == PREVIEW_3_2_SCHEMA_VERSION else "3.1"
+            return _GENERATIONS_3_2[error.stored]
         stored = int(probe.execute("PRAGMA user_version").fetchone()[0])
         if stored != STORE_SCHEMA_VERSION:
             raise StoreTooOldError(stored)
@@ -1663,6 +1689,53 @@ DESCRIPTION_VERSIONS = _usage_tables(
     description_versions.SCHEMA,
     (description_versions.TABLE,),
 )
+
+
+def _closing_indexes_missing(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
+    del context
+    return planning_store.closing_indexes_missing(conn)
+
+
+def _add_closing_indexes(conn: sqlite3.Connection, context: store_steps.Context) -> None:
+    del context
+    for statement in planning_store.CLOSING_INDEXES:
+        conn.execute(statement)
+
+
+#: Schema 36's indexes for the read of every closed item.
+CLOSING_INDEXES = store_steps.Step(
+    "closing-indexes",
+    "the indexes the read of closed items takes from the history",
+    _add_closing_indexes,
+    _closing_indexes_missing,
+)
+
+
+def _sources_refused(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
+    del context
+    return bool(quota_store.sources_refused(conn))
+
+
+def _widen_sources(conn: sqlite3.Connection, context: store_steps.Context) -> Mapping[str, Any]:
+    del context
+    refused = quota_store.sources_refused(conn)
+    definition = quota_store.SAMPLES.replace(
+        "CREATE TABLE IF NOT EXISTS quota_samples",
+        f"CREATE TABLE quota_samples{planning_store.REPLACEMENT}",
+    )
+    planning_store.rebuild_table(conn, "quota_samples", definition, "SELECT * FROM quota_samples")
+    return {"sources": refused}
+
+
+#: Schema 36's source of a quota sample, `rollout`: the samples' table built again, each row as
+#: it was. What an earlier build read from a rollout it kept as `import`, and it stays so.
+QUOTA_SOURCES = store_steps.Step(
+    "quota-sources",
+    "the sources a quota sample may name",
+    _widen_sources,
+    _sources_refused,
+)
+
 #: Each migration applies the 3.2 steps in this order; steps already present verify themselves.
 LINE_3_2_STEPS = (
     WATCHES,
@@ -1672,6 +1745,9 @@ LINE_3_2_STEPS = (
     DESCRIPTION_VERSIONS,
     MCP_ACTIVITY,
     discussion_history.STEP,
+    named_estimates.STEP,
+    CLOSING_INDEXES,
+    QUOTA_SOURCES,
 )
 
 
@@ -1840,7 +1916,7 @@ RELEASE_3_2_LABEL = "pre3.2"
 
 
 def migrate_release_3_2(path: str | None = None, *, clear: Clear | None = None) -> dict[str, Any]:
-    """Carry a store at schema 30, 33 or 34 to this build once and report the run.
+    """Carry a store at schema 30, 33, 34 or 35 to this build once and report the run.
 
     The only way such a store reaches this build: `connect()` refuses it with
     `Release32MigrationRequiredError`, which names this. A store of this build is left alone
@@ -1858,7 +1934,7 @@ def migrate_release_3_2(path: str | None = None, *, clear: Clear | None = None) 
         path,
         _Migration(
             "3.2",
-            ("3.1", "3.2 preview", "3.2"),
+            tuple(_GENERATIONS_3_2.values()),
             RELEASE_3_2_LABEL,
             (ROWS_BEFORE, ANALYTICS_KINDS, *LINE_3_2_STEPS),
             _RELEASE_POSTCONDITIONS,

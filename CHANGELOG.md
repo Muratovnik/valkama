@@ -32,8 +32,8 @@ checkouts are therefore distinguishable even at the same version.
   decisions and withdrawals remain in card history. Remove `unresolved` and
   `resolutions` from client calls and stop reading the status and its counts.
   See the [API changes](docs/connection-contract.md#threads).
-- **store:** Stop all sessions and [migrate to schema 35](docs/guides/store-upgrades.md).
-  For a store at schema 34, run `valkama migrate 3.2`. To go back, restore
+- **store:** Stop all sessions and [migrate to schema 36](docs/guides/store-upgrades.md).
+  For a store at schema 34 or 35, run `valkama migrate 3.2`. To go back, restore
   the verified snapshot and pin the previous build.
 
 ### Features
@@ -41,6 +41,12 @@ checkouts are therefore distinguishable even at the same version.
 - **planning:** an agent reads the plan section an item's `source` names in one
   call with `get_plan_section`, which only reads. A long section stops before a
   subsection and names the anchor to read next; `outline: true` lists the anchors.
+
+- **planning:** agents name an estimate in agent minutes as they take a task or a
+  step, and the first one stays as the plan. Two reads hold estimates against the
+  time work took, for a task and for a scope. A setting, off by default, refuses an
+  agent's claim that names none. See
+  [Estimates agents name](docs/connection-contract.md#estimates-agents-name).
 
 ### Bug Fixes
 

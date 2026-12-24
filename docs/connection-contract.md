@@ -114,9 +114,9 @@ changed. `url` is described in [The address of a work item](#the-address-of-a-wo
 | Tool | Also carries |
 | --- | --- |
 | `create_work_item` | `title`, `kind`, `priority`; `similar`, up to three open items of the space that read like the new one, each `{reference, title}`, best first and possibly empty; `label_hints` when there are any ([Labels spelled another way](#labels-spelled-another-way)); `applied` when it took `claim`, `links` or `group`, and `waits_for_owner` when a group waits for the owner ([A group of findings](#a-group-of-findings)); `started` and `warnings` from its claim when there are any; `project_roots` when it took `claim` |
-| `claim_work_item` | `claim_ref` is the holder and `claim_state` its lease; `started`, `requeued`, `warnings` and `overridden` when there are any (see [A claim starts the work](#a-claim-starts-the-work)); `project_roots` unless it released |
-| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `started`, `requeued` and `warnings` when the step's claim or release moved the task; `overridden` when `force` carried another holder's claim through |
-| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `label_hints` when its `update` put labels there is something to say of ([Labels spelled another way](#labels-spelled-another-way)); `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
+| `claim_work_item` | `claim_ref` is the holder and `claim_state` its lease; `estimate` or `estimate_missing` ([Estimates agents name](#estimates-agents-name)); `started`, `requeued`, `warnings` and `overridden` when there are any (see [A claim starts the work](#a-claim-starts-the-work)); `project_roots` unless it released |
+| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `estimate` or `estimate_missing`; `started`, `requeued` and `warnings` when the step's claim or release moved the task; `overridden` when `force` carried another holder's claim through |
+| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `estimate` or `estimate_missing` when it claimed or estimated the item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `label_hints` when its `update` put labels there is something to say of ([Labels spelled another way](#labels-spelled-another-way)); `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
 | `merge_work_items` | `merged`, what each item moved (see [Merging items that are one change](#merging-items-that-are-one-change)); `warnings` and `overridden` when there are any |
 
 `project_roots` is the root of each project the claimed task changes, or of its
@@ -486,12 +486,15 @@ the same at any setting. A point of the setting is `agent` or `human`:
 | `finding` | the review of work in `triage`; a finding an agent files lies in `triage` at any setting |
 
 Two switches stand beside them, `queue` (`on`, or `off` where the owner hands out
-work by hand, see [The order of work](#the-order-of-work)) and `triage_reminder`,
-and four numbers: `triage_age_days` (10, from 1 to 365), `triage_count` (100,
+work by hand, see [The order of work](#the-order-of-work)) and `triage_reminder`.
+A third, `estimate_required`, says whether an agent must name an estimate to take
+work ([Estimates agents name](#estimates-agents-name)); it is `off` until the owner
+turns it on, and no set names it. There are
+four numbers: `triage_age_days` (10, from 1 to 365), `triage_count` (100,
 from 1 to 10,000), `lease_quiet_days` (3, from 1 to 60, the
 [lease term](#claims-are-leases)) and `recent_close_minutes` (30, from 1 to
 1,440). The sets `minimal`, `default`, `maximal` and `manual` name a value for
-every point and switch; a store starts at `default`, which is `human` at
+every point and for the first two switches; a store starts at `default`, which is `human` at
 `proposed_goal`, `decision`, `cancel_shared`, `condition` and `finding` and
 `agent` at the rest. A space overrides single values and inherits the others,
 later changes of the common ones included; a rule of a label says whether a task
@@ -4507,6 +4510,7 @@ records its summary and moves its state. It takes `id`, `author`, `expected_revi
 | Group | Shape | HTTP write of one step |
 | --- | --- | --- |
 | `claim` | `true`; `false` is no change | `/claim`, as `claim_work_item` |
+| `estimate_minutes` | whole minutes, 1 to 6000: with `claim`, the claim's; alone, a new estimate of a task the caller holds | `/claim` takes it too; alone only here, see [Estimates agents name](#estimates-agents-name) |
 | `subscribe` | `true` or `false` | [Subscriptions](#subscriptions); only here |
 | `update` | `{title?, description?, labels?, labels_add?, labels_remove?, priority?, kind?, parent?, source?, mentions?}` | `/update` |
 | `convert` | `{to, leftover?: {title?, steps?}, force?}`; not with `transition`, `defer` or `move_out` | `/convert`, see [Converting a task into a goal or stage](#converting-a-task-into-a-goal-or-stage) |
@@ -5354,6 +5358,73 @@ never back to `triage`, so the queue offers it before work nobody has accepted.
 after the claim's move: `{"claim": true, "summary": {…}, "transition": {"state":
 "review", "to_check": "…"}}` moves a task in `triage` with no open step to `dev` and
 then to `review`.
+
+### Estimates agents name
+
+An agent says what work will take as it takes it: `estimate_minutes`, whole minutes from
+1 to 6000, on `claim_work_item`, `claim_work_item_checklist_item` and, with `claim`, on
+`create_work_item` and `apply_work_item_changes`, and on their HTTP writes. The number
+is agent time, the time a card counts, subagents included, left from that moment until
+the task closes; on a step, the agent's own time until it is ticked. Each estimate is
+kept, with the call that named it, and leaves an `estimated` event whose detail is the
+minutes, or `45: <step>`. None is ever changed.
+
+- **The plan** is a task's first estimate, when it was named as an agent first took the
+  task. A task first taken without one has no plan, whatever is named later.
+- **A new estimate** by the holder, in another claim or in `estimate_minutes` of
+  `apply_work_item_changes` alone, says what is left now. Anybody else is refused with
+  `workflow_guard`.
+- **Whoever takes the work over** names their own. The holder who claims again what they
+  hold needs none. A step's estimate changes nothing of the task's.
+
+A claim answers `estimate`, `{minutes, plan_minutes}` with the newest estimate of the
+task and its plan or `null`; a step's claim answers `{minutes}` of the step. An agent's
+claim that rests on no estimate of its own answers `estimate_missing: true`.
+
+Where the owner has `estimate_required` on, such a claim is refused with
+`workflow_guard` (409) and `[estimate]`, after every other refusal and before
+anything is written, so the same call with the number passes. The refusal says how long
+the store's done tasks took once five are measured. `force` does not lift it. A release
+needs no estimate, and neither does a person's claim in the browser.
+
+The queue and a launch give a task its new holder has not read. `claim_ready_work_item`
+answers `estimate_due: true` in its `work_item`, and the holder's next write to the
+item is refused until it names `estimate_minutes` or releases the item. Named there, the
+estimate is the plan; after another write it is not.
+
+`GET /api/planning/work-item/plan-fact` with `id` reads one task's estimates beside its
+agent time, as `plan_fact`:
+
+| Field | What it holds |
+| --- | --- |
+| `reference`, `closed_at` | the task and when it closed, `null` while it is open |
+| `plan_minutes` | the plan, or `null` |
+| `spent_seconds` | the agent time since the first estimate, up to the close or to now |
+| `left_seconds` | what the newest estimate leaves of itself, never below 0; `null` once closed |
+| `forecast_seconds` | the two together: what the task should take in all since its first estimate |
+| `calendar_seconds` | from the first time an agent took the task to its close, or to now |
+| `estimates` | each estimate of the task in order: `minutes`, `named_at`, `session_id`, `agent_id`, `model`, the one that did most of that agent's work on the task, `plan` and `spent_seconds`, the time on the task from it on |
+| `steps` | each estimate of a step: `step_id`, `text`, `minutes`, `named_at`, `session_id`, `agent_id`, `spent_seconds`, that agent's time on the task until it ticked the step or `null`, and `together`, `true` where the agent held another step at the same time, so the time is not the step's alone |
+
+With no estimate of the task the three figures of time but `calendar_seconds` are `null`.
+
+`GET /api/planning/plan-fact` compares them over a scope, given as `volumes` takes it,
+with its filters `kind` and `label` and no period. It reads the completed tasks agents
+took since the store's first estimate, `since`. A pair is a task with a plan and at least
+a minute of agent time after it. `without_plan` counts those with no plan and
+`after_work` those estimated when the work was done. `total`, each row of `by_model`
+(`model`, of the agent that named the plan) and each of `by_project_kind` (named as the
+rows of [Estimates](#estimates)) hold:
+
+| Field | What it holds |
+| --- | --- |
+| `pairs` | how many pairs it adds up |
+| `fact_to_plan` | the median of fact over plan; below 1 the plans were too long |
+| `within_twice` | the share, 0 to 1, whose fact and plan are within two times of each other |
+| `typical_miss` | by how many times the median pair is off, whichever way |
+| `calendar_seconds` | `{median, p85}` from the first claim to the close |
+
+Below `min_pairs` (20) every figure but `pairs` is `null`.
 
 ### A close ends the claims
 

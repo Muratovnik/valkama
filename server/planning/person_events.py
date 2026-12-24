@@ -143,6 +143,7 @@ WORK_KINDS = frozenset(
 #: `returned`: why put-off work came back, beside the move that brought it, which is told.
 #: `split_from`: a part's origin, which says no more than its creation does.
 #: `triage_seen`: a review's mark on an item it left where it is, which decides nothing.
+#: `estimated`: how long whoever took the work says it will take, which the card shows.
 #: `watch_set`: a watch set, which its setter knows and the card shows; how it ends is told.
 NOT_TOLD = frozenset(
     {
@@ -162,6 +163,7 @@ NOT_TOLD = frozenset(
         "commit_detached",
         "commit_rewritten",
         "triage_seen",
+        "estimated",
         "watch_set",
     }
 )

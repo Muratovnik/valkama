@@ -4,7 +4,7 @@ At each point an agent decides something the owner may want to decide instead --
 a finding outside the accepted goal, a goal it proposes, a cancel, a close -- the
 setting says `agent` (it goes ahead) or `human` (it waits for the owner). Two
 switches say whether the queue hands out work and whether the reminder to triage
-shows, and four numbers stand beside them. A set names a value for every point and
+shows. A third switch, whether taking work needs an estimate, and four numbers stand beside them, outside the sets. A set names a value for every point and
 switch; changing one of them leaves the set's name behind, as `custom`.
 
 There is one common setting, and a space overrides single values of it and inherits
@@ -51,9 +51,11 @@ POINTS = (
     "goal_close",
     "goal_defer",
 )
-#: The switches of a scope, each `on` or `off`: the queue hands out work, and the
-#: reminder to triage shows.
-SWITCHES = ("queue", "triage_reminder")
+#: The switches of a scope, each `on` or `off`: the queue hands out work, the reminder to
+#: triage shows, and an agent takes work only with its estimate (`service`).
+SWITCHES = ("queue", "triage_reminder", "estimate_required")
+#: The switches no set gives, with their defaults: they say nothing of who decides.
+APART: Mapping[str, str] = {"estimate_required": OFF}
 #: The numbers beside the points, which no set gives: the default, the least and the
 #: most. The bounds keep a slip of the hand from turning a lease or a reminder off.
 NUMBERS: Mapping[str, tuple[int, int, int]] = {
@@ -64,8 +66,8 @@ NUMBERS: Mapping[str, tuple[int, int, int]] = {
 }
 #: Every key, in the order the setting is read out.
 KEYS = planning_store.PARTICIPATION_KEYS
-#: The keys a set gives: the points and the switches.
-CHOSEN = tuple(key for key in KEYS if key not in NUMBERS)
+#: The keys a set gives: the points and the switches but those kept apart.
+CHOSEN = tuple(key for key in KEYS if key not in NUMBERS and key not in APART)
 
 MINIMAL = "minimal"
 DEFAULT = "default"
@@ -170,7 +172,7 @@ class Settings:
 
     def inherited(self, space: str | None, key: str) -> Value:
         """What the scope would read without a value of its own: the common one's for a
-        space, the default set's (or the number's default) for the common one."""
+        space, the default set's (or the key's own default) for the common one."""
 
         if space is not None:
             common = self.own(None, key)
@@ -178,6 +180,8 @@ class Settings:
                 return common
         if key in NUMBERS:
             return NUMBERS[key][0]
+        if key in APART:
+            return APART[key]
         return SETS[DEFAULT][key]
 
     def value(self, space: str | None, key: str) -> Value:
@@ -316,7 +320,8 @@ def write_value(conn: sqlite3.Connection, space: str | None, key: object, value:
 
 def write_set(conn: sqlite3.Connection, space: str | None, name: object) -> None:
     """Give every point and switch of a scope the value of a set, or with `name` None
-    take the scope's own points and switches away; its numbers stay."""
+    take the scope's own points and switches away; its numbers and the switch kept apart
+    stay."""
 
     if name is None:
         _put(conn, space, dict.fromkeys(CHOSEN))
@@ -413,6 +418,7 @@ def shown(conn: sqlite3.Connection, space: str | None) -> dict:
 
 __all__ = [
     "AGENT",
+    "APART",
     "CHOSEN",
     "CUSTOM",
     "DEFAULT",

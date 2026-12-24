@@ -454,6 +454,7 @@ adds comments and replies, records its summary and moves its state.
 | Group | Shape | Does |
 | --- | --- | --- |
 | `claim` | `true` | claims the item as `claim_work_item` does |
+| `estimate_minutes` | `45`, a number from 1 to 6000 | with `claim`, the claim's estimate; alone, a new one of a task you hold |
 | `subscribe` | `true` or `false` | follows the item's news for this session, or stops |
 | `update` | `{"title": "…", "priority": "high", "parent": "MAIN-3", "labels_add": ["…"]}` | edits the fields a transition does not own |
 | `convert` | `{"to": "stage", "leftover": {"title": "…", "steps": ["…"]}, "force": false}`, not with `transition`, `defer` or `move_out` | turns a task into a goal or stage, or one with nothing under it into a task ([work model](work-model.md#goals-and-stages)) |

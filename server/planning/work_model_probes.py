@@ -189,6 +189,7 @@ _ROWS: dict[str, dict[str, object]] = {
         "reason": "probe",
         "since": "probe",
     },
+    "work_item_estimates": {"work_item_id": _NEW, "minutes": 1, "named_at": "probe"},
     "work_item_events": {"work_item_id": _NEW, "action": "created"},
     "work_item_images": {
         "work_item_id": _NEW,
@@ -303,6 +304,10 @@ _WRITTEN: dict[tuple[str, str], tuple[_Values, _Values]] = {
         ({"outcome": "dropped"}, {"ended_at": "probe"}),
         ({"outcome": "dropped", "ended_at": "probe"},),
     ),
+    ("work_item_estimates", "minutes BETWEEN 1 AND 6000"): (
+        ({"minutes": 0}, {"minutes": 6001}),
+        ({"minutes": 1}, {"minutes": 6000}),
+    ),
     ("planning_spaces", "next_number >= 1"): (({"next_number": 0},), ({"next_number": 1},)),
     ("quota_account_names", "length(account) BETWEEN 1 AND 512"): (
         ({"account": ""}, {"account": "o" * 513}),
@@ -316,7 +321,7 @@ _WRITTEN: dict[tuple[str, str], tuple[_Values, _Values]] = {
         ({"kind": "week_model"}, {"model": "probe"}),
         ({"kind": "week_model", "model": "probe"},),
     ),
-    ("quota_samples", "(source IN ('poll', 'import')) = (organization IS NOT NULL)"): (
+    ("quota_samples", "(source IN ('poll', 'import', 'rollout')) = (organization IS NOT NULL)"): (
         ({"source": "poll"}, _POLLED),
         ({"source": "poll", **_POLLED},),
     ),
@@ -429,6 +434,7 @@ _TAKEN_WITH: dict[tuple[str, str, object], dict[str, object]] = {
     ("quota_samples", "kind", "week_model"): {"model": "probe"},
     ("quota_samples", "source", "poll"): _POLLED,
     ("quota_samples", "source", "import"): _POLLED,
+    ("quota_samples", "source", "rollout"): _POLLED,
     ("work_item_watches", "condition", "state"): {
         "target_item_id": "probe",
         "target_state": "review",

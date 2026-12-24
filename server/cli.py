@@ -169,7 +169,7 @@ def _shown_state(item: dict) -> str:
 
 
 #: The migrations `migrate` names: of a store Valkama 2.9 left, of one Valkama 3.0 left,
-#: and of a store at schema 30, 33 or 34.
+#: and of a store at schema 30, 33, 34 or 35.
 MIGRATIONS = ("work-model", "3.1", "3.2")
 
 
@@ -202,7 +202,7 @@ def migrate_main(
     """Run the one named migration and print its report as JSON.
 
     `work-model` carries a store Valkama 2.9 left, `3.1` one Valkama 3.0 left and `3.2`
-    one at schema 30, 33 or 34. The
+    one at schema 30, 33, 34 or 35. The
     permission is this command and nothing else: `connect()` refuses either store, and
     no environment value or setting a spawned session could inherit lets it through. A dry run copies the store with `VACUUM INTO` and
     migrates the copy, in `into` when it is named and kept there, or in a directory

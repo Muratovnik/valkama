@@ -288,15 +288,8 @@ def table(basis: Basis, labels: Sequence[str] = ()) -> dict:
         groups.setdefault(done.group, []).append(done)
     names = usage.project_names(done.projects for done in kept)
     rows: list[dict] = []
-    for key, found in sorted(groups.items(), key=lambda entry: _ranked(*entry)):
-        first = found[0]
-        shown = {
-            "project": usage.project_group(first.project, names, (done.projects for done in found)),
-            "space": None
-            if first.space is None
-            else {"key": first.space[0], "name": first.space[1]},
-            "kind": key[-1],
-        }
+    for _key, found in sorted(groups.items(), key=lambda entry: ranked(entry[0], len(entry[1]))):
+        shown = group_shown(found[0], names, found)
         rows.append(_row(PROJECT_KIND, shown, None, found))
         by_label: dict[str, list[Task]] = {}
         for done in found:
@@ -310,12 +303,22 @@ def table(basis: Basis, labels: Sequence[str] = ()) -> dict:
     return {"min_basis": MIN_BASIS, "basis": len(kept), "rows": rows}
 
 
-def _ranked(key: tuple, found: list[Task]) -> tuple:
+def group_shown(first: Task, names: dict[str, str], found: Sequence[Task]) -> dict:
+    """The project, space and kind a group of tasks shares, as a row names them."""
+
+    return {
+        "project": usage.project_group(first.project, names, (done.projects for done in found)),
+        "space": None if first.space is None else {"key": first.space[0], "name": first.space[1]},
+        "kind": first.kind,
+    }
+
+
+def ranked(key: tuple, tasks: int) -> tuple:
     """Where a group's row stands: the most tasks first, then by project as a breakdown
     orders it, then by space and kind."""
 
     project, space, kind = key
-    return (*usage.ranking(len(found), None, (project,)), space or ("", ""), kind)
+    return (*usage.ranking(tasks, None, (project,)), space or ("", ""), kind)
 
 
 def _row(level: str, shown: dict, label: str | None, tasks: Iterable[Task]) -> dict:

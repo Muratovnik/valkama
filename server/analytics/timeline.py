@@ -14,7 +14,13 @@ from typing import Any, Literal
 
 from .. import sessions, utc
 from ..planning import item_strip, item_tree, model, read_model
-from ..planning.usage import EPOCH, UsageQueryError, micro, period
+from ..planning.usage import (
+    EPOCH,
+    UsageQueryError,
+    micro,
+    period,
+    segment_work_milliseconds,
+)
 from ..projects import project_registry
 from ..sqlite_snapshot import read_snapshot
 from ..telemetry.usage_states import COMPACTION, HOOK, MODEL, TOOL
@@ -794,7 +800,7 @@ def _ledger_work(
         )
         if allowed is not None and item not in allowed:
             continue
-        spent = usage.segment_work_milliseconds(
+        spent = segment_work_milliseconds(
             started, ended, seconds, window.start * 1000, window.end * 1000
         )
         total += spent

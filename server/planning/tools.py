@@ -32,6 +32,7 @@ from . import (
     leases,
     mention_records,
     model,
+    named_estimates,
     option_actions,
     person_events,
     plan_sections,
@@ -164,6 +165,14 @@ _AUTHOR = {
 _FORCE = {
     "type": "boolean",
     "description": "Carry a refusal through. The override is recorded as an event.",
+}
+#: What an agent says the work it takes will take: beside a claim, and anew while it holds it.
+_ESTIMATE = {
+    "type": "integer",
+    "minimum": named_estimates.LEAST,
+    "maximum": named_estimates.MOST,
+    "description": "Agent minutes left from now until it closes, your subagents included: agent"
+    " work, not human hours or waiting.",
 }
 #: The four levels of `priority`, each defined; a level added to model.PRIORITIES
 #: must be defined here, which the schema test checks.
@@ -741,6 +750,8 @@ TOOLS = [
                 " which starts it: it is created in its first state and then moved"
                 " to the active one. A goal or stage is refused and nothing is created.",
             },
+            "estimate_minutes": _ESTIMATE
+            | {"description": "With claim, as claim_work_item takes it."},
             "checklist": {
                 "type": "object",
                 "description": "The new item's steps, as apply_work_item_changes takes"
@@ -1087,7 +1098,10 @@ TOOLS = [
         " nobody working there: read them before you start. Refused while the owner has not"
         " answered whether the item, or the goal or stage over an item not yet accepted, is"
         " to be done (acceptance_question). Refused, force or not, while a goal or stage over"
-        " it waits for the owner's word to start (start_on_word): do not start.",
+        " it waits for the owner's word to start (start_on_word): do not start. Name"
+        " estimate_minutes; where the owner requires it, a claim without one is refused"
+        " (estimate), force or not. Claiming again a task you hold needs none, and a new number"
+        " says what is left now.",
         WRITES,
         {
             "id": WORK_ITEM_REFERENCE,
@@ -1095,6 +1109,7 @@ TOOLS = [
             "author": _AUTHOR,
             "force": _FORCE,
             "release": _BOOL,
+            "estimate_minutes": _ESTIMATE,
             "expected_revision": _EXPECTED_REVISION,
             "verbose": _VERBOSE,
         },
@@ -1114,7 +1129,8 @@ TOOLS = [
         " stage, at any depth), label and project narrow it; project keeps the tasks that"
         " name that project. A task of any space is claimed by number with claim_work_item."
         " Refused with queue_off where the owner hands out work by hand."
-        " The claim starts the task as claim_work_item does. The answer names the root of"
+        " The claim starts the task as claim_work_item does. estimate_due in the answer: name"
+        " estimate_minutes in your first write to it, with apply_work_item_changes. The answer names the root of"
         " each project the task changes in project_roots: read each one's instructions"
         " before editing it. started.left_with_summary in work_item says the task already had a"
         " closing summary: read its summary before doing the work again."
@@ -1168,6 +1184,8 @@ TOOLS = [
             "author": _AUTHOR,
             "force": _FORCE,
             "release": _BOOL,
+            "estimate_minutes": _ESTIMATE
+            | {"description": "Your own agent minutes from now until you tick this step."},
             "expected_revision": _EXPECTED_REVISION,
             "verbose": _VERBOSE,
         },
@@ -1227,7 +1245,7 @@ TOOLS = [
         "apply_work_item_changes",
         "Apply several changes to a work item",
         "Several writes to one item in one call, all or nothing. The groups apply"
-        " in this order: claim,"
+        " in this order: claim, estimate_minutes,"
         " subscribe, update, convert, checklist, checklist_add, checklist_ticks, refs, commits,"
         " links, comment or comments,"
         " questions, summary, triage_seen, then one of transition, defer or"
@@ -1265,6 +1283,11 @@ TOOLS = [
                 "description": "true claims the item as claim_work_item does,"
                 " starting it when it is in a triage, deferred or ready state; the answer"
                 " then carries waiting as claim_work_item's does.",
+            },
+            "estimate_minutes": _ESTIMATE
+            | {
+                "description": "With claim, as claim_work_item takes it; alone, on a task you hold,"
+                " what is left now.",
             },
             "subscribe": {
                 "type": "boolean",
