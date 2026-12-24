@@ -421,10 +421,9 @@ def category_counts(
         for category in model.STORED_CATEGORIES
     }
     first: dict[str, tuple] = {}
+    sources = [(str(read_store_metadata(store)["data_scope_id"]), store) for store in stores]
     for source, row in (
-        (str(read_store_metadata(store)["data_scope_id"]), row)
-        for store in stores
-        for row in _standing(store, scope)
+        (source, row) for source, store in sources for row in _standing(store, scope)
     ):
         if not _counted(row, period):
             continue

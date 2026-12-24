@@ -139,7 +139,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'planning-portfolio.json': (value) => validatePlatformPlanningPayload(value),
   'planning-read-model.json': (value) => validateReadModel(value),
   'planning-space.json': validateSpaceFrame,
-  'planning-space-containers.json': validateOpenContainers,
+  'planning-space-parents.json': validateOpenContainers,
   'planning-search.json': validateGlobalPlanningSearch,
   'platform-context.json': (value) => validatePlatformContextPayload(value),
   'prices.json': (value) => modelPricesSchema.parse(value),

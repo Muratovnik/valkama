@@ -4108,7 +4108,7 @@ space, without the items beside them: `planning_space` and `workflow` as the who
 below gives them, and `labels`, each label the space's own items carry with how many carry
 it. Any other parameter is refused with 400.
 
-`GET /api/planning/space/containers` takes the same two and answers `containers`, the space's
+`GET /api/planning/space/parents` takes the same two and answers `parents`, the space's
 open goals and stages by number, which a choice of a parent offers: each with `work_item_id`,
 `reference`, `number`, `title`, `kind`, `parent_id`, `open`, `state` and `container_state`, as
 its row in the whole read has them.

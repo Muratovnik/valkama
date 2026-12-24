@@ -615,7 +615,7 @@ def _planning_read(call: _Call) -> _Answer | None:
     exact = {"data_scope_id", "space_key"} & call.parameters.keys()
     alone = {
         planning_api.SPACE,
-        planning_api.SPACE_CONTAINERS,
+        planning_api.SPACE_PARENTS,
         "/api/planning/participation",
     }
     if exact and call.path in alone:

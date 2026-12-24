@@ -804,7 +804,7 @@ SCOPED_READS = _OWNER_READS | {"/api/planning/volumes"}
 SPACE = "/api/planning/space"
 
 #: The open goals and stages of one space, named as `SPACE` names it.
-SPACE_CONTAINERS = "/api/planning/space/containers"
+SPACE_PARENTS = "/api/planning/space/parents"
 
 #: The item's usage read, the one read that takes a reader of the quota.
 _ITEM_USAGE = "/api/planning/work-item/usage"
@@ -814,7 +814,7 @@ _SESSION_USAGE = "/api/planning/session/usage"
 _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]] = {
     "/api/planning": _read_model,
     SPACE: _space_alone,
-    SPACE_CONTAINERS: _open_containers,
+    SPACE_PARENTS: _open_containers,
     "/api/planning/spaces": _spaces,
     "/api/planning/graph": _graph,
     "/api/planning/activity": _activity,

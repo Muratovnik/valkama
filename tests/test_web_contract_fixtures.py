@@ -1155,7 +1155,7 @@ class _Scenario:
         _settle(model)
         space = self.http(f"/api/planning/space?{urlencode(self.space_ref)}")
         _order_moves(space["workflow"])
-        containers = self.http(f"/api/planning/space/containers?{urlencode(self.space_ref)}")
+        parents = self.http(f"/api/planning/space/parents?{urlencode(self.space_ref)}")
         due = self.triage_due()
         found = self.http(f"/api/modules/planning/search?{urlencode({'q': 'Tree', 'limit': '50'})}")
         # Equal matches stand in the order of their ids, which change run to run.
@@ -1163,7 +1163,7 @@ class _Scenario:
         return {
             "planning-read-model": model,
             "planning-space": space,
-            "planning-space-containers": containers,
+            "planning-space-parents": parents,
             "requests-triage-due": due,
             "planning-chain-tree": self.http(
                 f"/api/planning/work-item/chain?{urlencode({'id': goal, 'scope': 'tree'})}"

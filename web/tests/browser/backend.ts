@@ -205,7 +205,7 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
         // The space without its items: a card beside no board, a new task, the settings.
         '/api/planning/space': () => spacePart(spaceFrameOf),
         // Its open goals and stages: what a choice of a parent offers.
-        '/api/planning/space/containers': () => spacePart(openContainersOf),
+        '/api/planning/space/parents': () => spacePart(openContainersOf),
         // Every card asks for its chain; these items head none.
         '/api/planning/work-item/chain': () =>
           fulfill(

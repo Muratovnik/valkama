@@ -106,7 +106,7 @@ const ITEM_WRITES = [
 const GET: Record<string, Check> = {
   '/api/planning': (body) => validateReadModel(body),
   '/api/planning/space': (body) => validateSpaceFrame(body),
-  '/api/planning/space/containers': (body) => validateOpenContainers(body),
+  '/api/planning/space/parents': (body) => validateOpenContainers(body),
   '/api/planning/search': parsed(planningSearchSchema, 'planning.search'),
   '/api/planning/work-items': parsed(planningSearchSchema, 'planning.search'),
   '/api/planning/work-item/chain': (body) => validateWorkItemChain(body),
