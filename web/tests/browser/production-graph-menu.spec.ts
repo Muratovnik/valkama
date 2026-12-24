@@ -11,6 +11,7 @@ import { installBackend } from './backend.ts'
 import { graphRoute, routeState, serve, smallChain } from './chainFixtures.ts'
 import { camera, fitWhole, openBroadField, zoomOutUnder } from './graphFieldCamera.ts'
 import { expectFolded, framesThat } from './graphFrames.ts'
+import { holdBack } from './heldWrite.ts'
 import { test } from './test.ts'
 
 /** Found on the way and filed under nothing, both open. */
@@ -171,6 +172,24 @@ test('a chain chosen in the menu narrows the field with the card in focus, and B
   await expect(card(page, CHILD)).toBeFocused()
   await page.goBack()
   await expect(page.locator('.graph-chip')).toHaveCount(0)
+})
+
+test('a chain that takes its time still gives the card the focus the menu left', async ({
+  page,
+}) => {
+  await openGraph(page)
+  const chain = holdBack()
+  await page.route('**/api/planning/work-item/chain?*', async (route) => {
+    await chain.held
+    await route.fallback()
+  })
+  await card(page, CHILD).click({ button: 'right' })
+  await menuOf(page, CHILD).getByRole('menuitem', { name: 'Show a chain' }).press('ArrowRight')
+  await page.getByRole('menuitem', { name: new RegExp(`^${ROOT}`, 'u') }).press('Enter')
+  // The card is redrawn, and the page has given its focus a place to wait on.
+  await expect(page.locator('.focus-landing')).toBeFocused()
+  chain.release()
+  await expect(card(page, CHILD)).toBeFocused()
 })
 
 test('a link is made by pointing at the other task, says so and is undone', async ({ page }) => {

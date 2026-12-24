@@ -17,6 +17,7 @@
  */
 import { onMounted, onUnmounted, ref, useId } from 'vue'
 
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { levelWithGround } from '@/shared/lib/ground.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -49,8 +50,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  const now = document.activeElement
-  if (opener?.isConnected && (now === null || now === document.body)) placeFocus(opener)
+  if (opener?.isConnected && focusOnNothing()) placeFocus(opener)
 })
 </script>
 

@@ -4,6 +4,7 @@ import { useEventListener } from '@vueuse/core'
 
 import type { Entry } from '@/app/composables/workspaceEntry.ts'
 
+import { isNoPlace } from '@/shared/lib/focusRight.ts'
 import { overlayTop, popupOpen } from '@/shared/ui/overlayStack.ts'
 
 /**
@@ -29,7 +30,7 @@ export function useWorkspaceEscape(
     const strip = target?.closest<HTMLElement>('[data-workspace-tabs]')
     if (key) close(key)
     else if (strip?.dataset.selectedReader) close(strip.dataset.selectedReader)
-    else if (target === document.body && current.value && current.value.kind !== 'module')
+    else if (isNoPlace(target) && current.value && current.value.kind !== 'module')
       close(current.value.key)
   })
 }
