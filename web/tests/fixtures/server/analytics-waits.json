@@ -1,0 +1,15 @@
+{
+  "interface_version": "valkama-analytics-api",
+  "waits": {
+    "scope": "all",
+    "from": "2026-01-02T03:04:05.000Z",
+    "to": "2026-01-02T03:04:05.000Z",
+    "by": "work",
+    "coverage": {
+      "current": 0,
+      "total": 6
+    },
+    "seconds_by_state": {},
+    "groups": []
+  }
+}

@@ -353,6 +353,13 @@ def confirmed_session() -> str | None:
     return identity.session_id
 
 
+def caller() -> tuple[str | None, str | None] | None:
+    """The session and agent the call in progress names, proved or not; None outside a call."""
+
+    identity = current()
+    return None if identity is None else (identity.session_id, identity.agent_id)
+
+
 def from_agent() -> bool:
     """Whether an agent is making this call: bound, and neither the interface, Valkama nor a launch."""
 

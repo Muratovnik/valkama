@@ -37,13 +37,20 @@ releases -- does not run before the first request at all. A copy has no size
 bound, and a transcript of hundreds of megabytes copied and flushed before
 `initialize` is answered makes a server the client has already given up on.
 `start_transcript_sweep` runs it on its own connection in a background thread, where
-nobody waits for it. A process that ends first leaves at most a `*.partial`,
-which a later sweep removes, and the copy stays owed.
+nobody waits for it. Every process of the store starts one, and they take turns
+(`store_lock.take_turn`): one sweeps, and another sweeps after it only when that one
+died, stopped or had begun too early to stand for it. A process that ends first leaves
+at most a `*.partial`, which a later sweep removes, and the copy stays owed.
 
 `start_archive_compression` has the file system compress the archive's copies where they
 lie, a couple of seconds of work at a time with a pause between. Only the listener on the
 owner's port runs it: Windows spreads one file's compression over several cores, and an
 MCP process starts with every session. It holds no lock and opens no store.
+
+`start_landed` compares every attached commit with its repository's main branch
+(`planning.unlanded`) shortly after the start and every ten minutes, and throws the answer
+away: what Git said stays in the process and beside the store (`landed_known`), so the
+Volumes page finds it read. Only the listener on the owner's port does.
 
 `start_pulse` says this process is alive once a minute (`telemetry.liveness`), beside
 the store rather than in it, until the surface that started it ends. Both surfaces
@@ -69,10 +76,11 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
-from . import daily_backups, file_compression, store, transcripts
+from . import daily_backups, file_compression, store, store_lock, transcripts
 from .alerts import quota as quota_alerts
 from .hooks import ingest, spool
 from .planning import sweep as planning_sweep
+from .planning import unlanded
 from .quota import samples as quota_samples
 from .sqlite_snapshot import immediate_write
 from .telemetry import liveness, price_updates, usage_reread
@@ -105,6 +113,12 @@ USAGE_START_SECONDS = 5.0
 USAGE_PAUSE_SECONDS = 60.0
 #: Between its passes while history remains, which keeps it to a small share of the time.
 USAGE_BACKLOG_PAUSE_SECONDS = 5.0
+#: The thread that compares commits with the main branches, by name.
+LANDED_THREAD = "valkama-landed-commits"
+#: It waits this long before its first pass, which starts Git some hundred times.
+LANDED_START_SECONDS = 5.0
+#: Between its passes.
+LANDED_PAUSE_SECONDS = 600.0
 #: The archive compressor's thread, by name.
 ARCHIVE_COMPRESSION_THREAD = "valkama-archive-compression"
 #: It waits this long before its first portion, and between two while copies still wait.
@@ -393,6 +407,23 @@ def start_archive_compression(report: Callable[[str], None]) -> Background | Non
     )
 
 
+def start_landed(report: Callable[[str], None]) -> Background:
+    """Keep the comparison of the attached commits with the main branches read ahead."""
+
+    path = store.db_path()
+    said: dict[str, str] = {}
+
+    def compare() -> None:
+        try:
+            with contextlib.closing(_sweep_connection(path)) as conn:
+                unlanded.read(conn, limit=0)
+            said.clear()
+        except Exception as error:  # noqa: BLE001 -- a background thread has nobody to raise to
+            _say_once(said, "", f"commits were not compared ahead: {_describe(error)}", report)
+
+    return _periodic(LANDED_THREAD, LANDED_PAUSE_SECONDS, compare, delay=LANDED_START_SECONDS)
+
+
 def start_pulse(report: Callable[[str], None]) -> Background:
     """Tick in the background until the pulse this returns is stopped.
 
@@ -514,10 +545,19 @@ def start_usage(report: Callable[[str], None], *, alerts: bool = False) -> threa
 
 def _sweep(path: str, root: str, report: Callable[[str], None]) -> None:
     try:
+        store_lock.take_turn(path, "transcript-sweep", lambda: _sweep_once(path, root, report))
+    except OSError as error:
+        report(f"transcript sweep not started: {_describe(error)}")
+
+
+def _sweep_once(path: str, root: str, report: Callable[[str], None]) -> bool:
+    """One pass over the archive; whether it got to its end."""
+
+    try:
         conn = ingest.open_light(path, store.STORE_SCHEMA_VERSION)
     except ingest.UnwritableError as refusal:
         report(f"transcript sweep not started: {refusal}")
-        return
+        return False
     try:
         # Nobody waits for this thread, so it may wait for a writer longer
         # than a hook does.
@@ -525,8 +565,9 @@ def _sweep(path: str, root: str, report: Callable[[str], None]) -> None:
         result = transcripts.sweep(conn, root=root)
     except Exception as error:  # noqa: BLE001 -- a background thread has nobody to raise to
         report(f"transcript sweep did not finish: {_describe(error)}")
-        return
+        return False
     finally:
         conn.close()
     if result.stopped:
         report(f"transcript sweep stopped: {result.stopped}")
+    return not result.stopped

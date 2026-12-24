@@ -157,6 +157,13 @@ def subagent_transcript_path(
     return agent_transcript(str(Path(parent_path)), session_id, agent_id)
 
 
+_SHOWN_TYPES = frozenset({"user", "assistant"})
+
+
+def shown_record_types() -> frozenset[str]:
+    return _SHOWN_TYPES
+
+
 def read_transcript_record(
     row: dict,
     *,
@@ -175,7 +182,7 @@ def read_transcript_record(
     if row.get("type") == "attachment":
         return [] if tools_only else _sent_mid_turn(row)
     role, message = row.get("type"), row.get("message")
-    if role not in ("user", "assistant") or not isinstance(message, dict):
+    if role not in _SHOWN_TYPES or not isinstance(message, dict):
         return []
     if message.get("role", role) != role or row.get("isMeta") or row.get("isCompactSummary"):
         return []

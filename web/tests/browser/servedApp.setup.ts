@@ -3,11 +3,13 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { bundleCache, bundleDirectory } from './browserBundle.ts'
-import { appPort, bundleReceipt, staleAppReason } from './browserRun.ts'
+import { appPort, bundleReceipt, bundleVariable, staleAppReason } from './browserRun.ts'
 
 /**
  * Refuses the run before its first spec unless the app port serves the bundle this run
  * prepared. The receipt is written after a fresh build or verification of cached bytes.
+ * The bundle that passed is named in `bundleVariable`, for the record of the run's cases: the
+ * receipt is the port's, and the next run writes over it.
  */
 export default async function servedAppIsThisRunsBuild(): Promise<void> {
   const web = fileURLToPath(new URL('../..', import.meta.url))
@@ -22,4 +24,5 @@ export default async function servedAppIsThisRunsBuild(): Promise<void> {
     performance.timeOrigin,
   )
   if (reason) throw new Error(reason)
+  process.env[bundleVariable] = directory
 }

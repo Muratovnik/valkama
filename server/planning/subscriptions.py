@@ -40,6 +40,7 @@ import sqlite3
 from collections.abc import Iterator
 from datetime import timedelta
 
+from ..hooks import notify
 from . import calls, leases, model, participants
 
 #: How long a session may stay silent before what it follows lapses. The hook's
@@ -189,11 +190,7 @@ def holds_claim(row: sqlite3.Row, suffix: str) -> bool:
 def holds_step(row: sqlite3.Row, suffix: str) -> bool:
     """Whether a step not yet done is held under a label ending in `suffix`."""
 
-    return any(
-        str(step["claimed_by"] or "").endswith(suffix)
-        for step in model.checklist(row["checklist"])
-        if not step["done"]
-    )
+    return notify.holds_open_step(model.checklist(row["checklist"]), suffix)
 
 
 #: Each row with its call's columns named as in `leases.CALL`, so `leases.of_call` reads it.

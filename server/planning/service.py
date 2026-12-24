@@ -4621,7 +4621,7 @@ def claim_ready_work_item(
 
     The queue gives a task `queue.withheld` names nothing for, read over the
     whole of its space. The next one is the first by the key of work
-    (`queue.work_key`) — urgent, started, under way above, priority, age — the
+    (`queue.work_key`) — urgent, raised by repeats, started, under way above, priority, age — the
     smaller number first on a tie: the item whose `queue_order` reads 1.
 
     The space is `space`, else the space of `within`, else the space of the

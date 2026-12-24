@@ -35,6 +35,10 @@ class BundleCase(unittest.TestCase):
         )
         environment.start()
         self.addCleanup(environment.stop)
+        # The suite itself runs under `heavy-gate quiet`, of which `serve` has a word to say.
+        desktop = mock.patch.object(isolated, "_desktop", return_value="Default")
+        desktop.start()
+        self.addCleanup(desktop.stop)
         self.repo = self.root / "repo"
         self.repo.mkdir()
         self.git("init", "-b", "main")
@@ -252,6 +256,50 @@ class BuiltBundleTests(PreparedBundleCase):
         self.assertIn("src/main.ts does not parse", said)
         start.assert_not_called()
         self.assertFalse((self.out / isolated.BUNDLES).exists())
+
+
+class BesideBundleTests(PreparedBundleCase):
+    """`serve --dist`: the bundle to compare with, named by its directory or its revision."""
+
+    def beside(self, named: str) -> dict[str, str]:
+        code, said, start = self.prepare("--dist", named)
+        self.assertEqual(0, code, said)
+        found = start.call_args.kwargs["beside"]
+        self.assertTrue(found.is_relative_to(self.out))
+        return {
+            path.relative_to(found).as_posix(): path.read_text("utf-8")
+            for path in found.rglob("*")
+            if path.is_file()
+        }
+
+    def test_a_revision_gives_the_bundle_it_was_committed_with(self) -> None:
+        before = self.git("rev-parse", "HEAD").strip()
+        self.build_here(at=time.time())
+        self.commit("build(web): the second bundle")
+
+        self.assertEqual(
+            {
+                "index.html": '<script src="assets/main-1.js"></script>\n',
+                "assets/main-1.js": "mount()\n",
+            },
+            self.beside(before),
+        )
+
+    def test_a_directory_is_copied_so_a_later_build_there_changes_nothing(self) -> None:
+        self.write("other/index.html", "other\n")
+
+        self.assertEqual({"index.html": "other\n"}, self.beside(str(self.repo / "other")))
+
+    def test_what_is_no_bundle_is_refused_before_anything_starts(self) -> None:
+        for named, reason in (
+            ("no-such-revision", "neither a directory nor a revision"),
+            (str(self.repo / "server"), "has no index.html"),
+        ):
+            with self.subTest(named=named):
+                code, said, start = self.prepare("--dist", named)
+                self.assertEqual(1, code)
+                self.assertIn(reason, said)
+                start.assert_not_called()
 
 
 if __name__ == "__main__":

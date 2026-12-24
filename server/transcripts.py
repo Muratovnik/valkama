@@ -23,6 +23,14 @@ with no later `transcript_archived` row -- and `sweep` copies it from a
 long-lived process. A session closed together with its window sends no end at all,
 so one that has been silent for `QUIET_DAYS` counts as ended here.
 
+A client goes on writing a subagent's transcript after the stop its copy was made
+at: the report on the stop's own hook, and whatever a subagent woken again without a
+new stop does. `sweep` puts a whole copy in the place of such a short one.
+
+What a person asked to delete stays deleted: a transcript only grows, so any later
+copy of that session would hold the same content again. No copy of it is made or
+recorded after the request (`refused`), whatever was under way or arrives later.
+
 A copy keeps its name, size and content for good. On Windows a long-lived process has
 the file system compress it afterwards (`Compressor`), which no reader sees.
 
@@ -83,14 +91,20 @@ RETENTION_DAYS = 90
 #: over a weekend is not copied in the middle.
 QUIET_DAYS = 7
 
+#: How long a subagent's transcript that outgrew its copy is left to settle before it
+#: is copied again. One still being written would be copied whole at every sweep.
+SETTLED_SECONDS = 3600
+
 CHUNK_BYTES = 1024 * 1024
 PARTIAL_SUFFIX = ".partial"
 ARCHIVE_SUFFIX = ".jsonl"
 
 #: Why a row ends a pending copy without a file: the source is gone.
 SOURCE_MISSING = "source-missing"
-#: Why an archive was purged: retention released it, or a person asked.
+#: Why an archive was purged: retention released it, a later copy that begins with all
+#: of it took its place, or a person asked.
 RETENTION = "retention"
+REPLACED = "replaced"
 ON_REQUEST = "on-request"
 
 _SAFE = re.compile(r"[A-Za-z0-9._-]{1,128}")
@@ -161,10 +175,14 @@ def _mkdir(path: str) -> None:
 
 @dataclass(frozen=True)
 class Copy:
-    """One copy in place: where it is, relative to the root, and its digest."""
+    """One copy in place: where it is, relative to the root, and its digest.
+
+    `head_sha256` is the digest of its first `head_bytes`, when `copy` was asked for one.
+    """
 
     archive_path: str
     sha256: str
+    head_sha256: str | None = None
 
 
 def copy(
@@ -176,6 +194,7 @@ def copy(
     max_bytes: int | None = None,
     deadline: float | None = None,
     roots: tuple[str, ...] | None = None,
+    head_bytes: int = 0,
 ) -> Copy:
     r"""Copy one transcript into the archive and return where it landed.
 
@@ -211,13 +230,18 @@ def copy(
     _mkdir(folder)
     partial = os.path.join(folder, f".{uuid.uuid4().hex}{PARTIAL_SUFFIX}")
     digest = hashlib.sha256()
+    head, head_sha256 = head_bytes, None
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
     try:
         with open(path, "rb") as reader, os.fdopen(os.open(partial, flags, 0o600), "wb") as out:
-            while chunk := reader.read(CHUNK_BYTES):
+            while chunk := reader.read(min(head, CHUNK_BYTES) or CHUNK_BYTES):
                 if deadline is not None and time.monotonic() >= deadline:
                     raise DeferredError("the copy ran out of time")
                 digest.update(chunk)
+                if head:
+                    head -= len(chunk)
+                    if not head:
+                        head_sha256 = digest.hexdigest()
                 out.write(chunk)
             out.flush()
             os.fsync(out.fileno())
@@ -231,7 +255,7 @@ def copy(
     except BaseException:
         _discard(partial)
         raise
-    return Copy(relative, sha256)
+    return Copy(relative, sha256, head_sha256)
 
 
 def _discard(path: str) -> None:
@@ -253,49 +277,112 @@ def _append(
     sha256: str | None = None,
     reason: str | None = None,
 ) -> None:
-    """One row of the execution tree in its own transaction, committed before returning."""
+    """One row of the execution tree, in the write transaction the caller holds."""
 
-    with immediate_write(conn):
+    conn.execute(
+        "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
+        " occurred_at, client, session_id, agent_id, transcript_path, archive_path,"
+        " archive_sha256, reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            str(uuid.uuid4()),
+            kind,
+            IDENTITY_STATE,
+            IDENTITY_SOURCE,
+            timestamp(time.time_ns()),
+            client,
+            session_id,
+            agent_id,
+            transcript_path,
+            archive,
+            sha256,
+            reason,
+        ),
+    )
+
+
+def _append_purge(conn: sqlite3.Connection, archive: Archive, reason: str) -> None:
+    _append(
+        conn,
+        kind=PURGED,
+        client=archive.client,
+        session_id=archive.session_id,
+        agent_id=archive.agent_id,
+        transcript_path=archive.transcript_path,
+        archive=archive.archive_path,
+        sha256=archive.sha256,
+        reason=reason,
+    )
+
+
+def refused(conn: sqlite3.Connection, session_id: str) -> bool:
+    """Whether a person asked to delete this session's copies: none is made after that."""
+
+    return (
         conn.execute(
-            "INSERT INTO execution_events(event_uid, kind, identity_state, identity_source,"
-            " occurred_at, client, session_id, agent_id, transcript_path, archive_path,"
-            " archive_sha256, reason) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (
-                str(uuid.uuid4()),
-                kind,
-                IDENTITY_STATE,
-                IDENTITY_SOURCE,
-                timestamp(time.time_ns()),
-                client,
-                session_id,
-                agent_id,
-                transcript_path,
-                archive,
-                sha256,
-                reason,
-            ),
+            "SELECT 1 FROM execution_events WHERE session_id = ? AND reason = ?"
+            " AND kind IN ('transcript_archived', 'transcript_purged') LIMIT 1",
+            (session_id, ON_REQUEST),
+        ).fetchone()
+        is not None
+    )
+
+
+def _refused_sessions(conn: sqlite3.Connection) -> set[str]:
+    """Every session `refused` answers for, in one reading of the execution tree."""
+
+    return {
+        str(row[0])
+        for row in conn.execute(
+            "SELECT DISTINCT session_id FROM execution_events WHERE reason = ?"
+            " AND kind IN ('transcript_archived', 'transcript_purged')"
+            " AND session_id IS NOT NULL",
+            (ON_REQUEST,),
         )
+    }
 
 
 def _record_copy(
     conn: sqlite3.Connection,
+    root: str,
     copied: Copy,
     *,
     client: str | None,
     session_id: str,
     agent_id: str | None,
     transcript_path: str,
-) -> None:
-    _append(
-        conn,
-        kind=ARCHIVED,
-        client=client,
-        session_id=session_id,
-        agent_id=agent_id,
-        transcript_path=normalize_path(transcript_path),
-        archive=copied.archive_path,
-        sha256=copied.sha256,
-    )
+    owed: Pending | None = None,
+) -> bool:
+    """Record a copy in place, or delete it when a request to delete came first.
+
+    The request is looked for under the write lock the row is written under, so one
+    made while the file was being copied is seen. So is a row that has answered `owed`
+    meanwhile with this same copy, which needs no second one; a copy with other content
+    is recorded beside it. Whether the copy was recorded.
+    """
+
+    with immediate_write(conn):
+        kept = not refused(conn, session_id)
+        recorded = kept and (owed is None or copied.archive_path not in _answers(conn, owed))
+        if recorded:
+            _append(
+                conn,
+                kind=ARCHIVED,
+                client=client,
+                session_id=session_id,
+                agent_id=agent_id,
+                transcript_path=normalize_path(transcript_path),
+                archive=copied.archive_path,
+                sha256=copied.sha256,
+            )
+    if not kept:
+        _remove_copy(root, copied.archive_path)
+    return recorded
+
+
+def _remove_copy(root: str, relative: str) -> None:
+    path = _absolute(root, relative)
+    _discard(path)
+    _remove_if_empty(os.path.dirname(path))
 
 
 def _agent_path(client: str | None, session: str, agent: str, path: str, *, shared: bool) -> bool:
@@ -335,8 +422,9 @@ def archive_event(
     the subagent's own transcript, and only when the client reported one. The
     copy is bounded by `HOOK_MAX_BYTES` and `deadline`; whatever does not fit,
     and a source that is missing or unreadable now, is left pending for
-    `sweep`, which decides whether it is gone for good. Returns what happened:
-    `none`, `pending` or `archived`.
+    `sweep`, which decides whether it is gone for good. A session whose copies a
+    person asked to delete gets none. Returns what happened: `none`, `pending` or
+    `archived`.
     """
 
     if event.kind == "session_end":
@@ -345,12 +433,13 @@ def archive_event(
         source, agent_id = reported_child_path(event), event.agent_id
     else:
         return "none"
-    if not source:
+    if not source or refused(conn, event.session_id):
         return "none"
+    root = directory(store_path)
     try:
         copied = copy(
             source,
-            directory(store_path),
+            root,
             event.session_id,
             agent_id,
             max_bytes=HOOK_MAX_BYTES,
@@ -358,15 +447,16 @@ def archive_event(
         )
     except DeferredError, SourceMissingError, OutsideRootsError, OSError:
         return "pending"
-    _record_copy(
+    recorded = _record_copy(
         conn,
+        root,
         copied,
         client=event.client,
         session_id=event.session_id,
         agent_id=agent_id,
         transcript_path=source,
     )
-    return "archived"
+    return "archived" if recorded else "none"
 
 
 @dataclass(frozen=True)
@@ -454,19 +544,40 @@ def pending(conn: sqlite3.Connection, *, quiet_before: str | None = None) -> lis
     """Every copy still owed, oldest end first.
 
     A session without an end is owed one when its last event is earlier than
-    `quiet_before` (a UTC timestamp), `QUIET_DAYS` ago unless given.
+    `quiet_before` (a UTC timestamp), `QUIET_DAYS` ago unless given. A session
+    whose copies a person asked to delete owes none.
     """
 
     if quiet_before is None:
         quiet_before = timestamp(time.time_ns() - QUIET_DAYS * 86_400 * 10**9)
     owed = []
+    closed = _refused_sessions(conn)
     for event_id, client, session, agent, path, shared, quiet in conn.execute(
         _PENDING_SQL, {"quiet_before": quiet_before}
     ):
+        if session in closed:
+            continue
         if agent is not None and not _agent_path(client, session, agent, path, shared=bool(shared)):
             continue
         owed.append(Pending(event_id, client, session, agent, path, bool(quiet)))
     return owed
+
+
+def _answers(conn: sqlite3.Connection, owed: Pending) -> set[str | None]:
+    """The archive paths recorded for `owed` since its end, None for a row without a file.
+
+    `pending` is read once for a whole sweep, and a hook, or a process of an earlier
+    release, may have made the copy since.
+    """
+
+    return {
+        row[0]
+        for row in conn.execute(
+            "SELECT archive_path FROM execution_events WHERE session_id = ? AND id > ?"
+            " AND agent_id IS ? AND transcript_path = ? AND kind = 'transcript_archived'",
+            (owed.session_id, owed.event_id, owed.agent_id, owed.transcript_path),
+        )
+    }
 
 
 #: Every event `_PENDING_SQL` can take as an end, without the searches that decide
@@ -616,6 +727,8 @@ class SweepResult:
     """What one sweep did. `missing` counts copies given up because the source is gone."""
 
     archived: int = 0
+    #: Copies of a subagent put in the place of one its transcript had outgrown.
+    replaced: int = 0
     missing: int = 0
     unreadable: int = 0
     #: Owed copies left pending because their source is outside `transcript_roots`.
@@ -632,7 +745,9 @@ def sweep(
     root: str | None = None,
     now: str | None = None,
 ) -> SweepResult:
-    """Copy what is pending, purge what retention releases, finish interrupted removals.
+    """Copy what is owed, purge what retention releases, replace copies that fell short.
+
+    Removals a crash interrupted are finished last.
 
     `conn` must not be inside a transaction: each row is its own. With
     `seconds`, no new step starts once that much time has passed; a copy
@@ -664,11 +779,131 @@ def sweep(
             if purgeable(conn, session_id, now=now):
                 _purge(conn, root, archives)
                 result.purged += len(archives)
+        for short in _outgrown(conn, root, roots):
+            if out_of_time():
+                return result
+            _replace(conn, short, root, result, roots)
         if not out_of_time():
-            result.orphans = _remove_orphans(root, purged(conn))
+            result.orphans = _remove_orphans(conn, root)
     except sqlite3.Error as error:
         result.stopped = str(error)
     return result
+
+
+@dataclass(frozen=True)
+class _Outgrown:
+    """A subagent's newest copy, which its transcript has grown past since."""
+
+    event_id: int
+    archive: Archive
+    source: str
+    size: int
+
+
+#: The newest word on each subagent's transcript, a copy or a purge. A session's own
+#: transcript is not looked at: what comes after its copy brings events, and those owe
+#: a new one.
+_NEWEST_AGENT_COPIES_SQL = """
+SELECT MAX(id), kind, archive_path, archive_sha256, client, session_id, agent_id, transcript_path
+FROM execution_events
+WHERE kind IN ('transcript_archived', 'transcript_purged')
+  AND session_id IS NOT NULL AND agent_id IS NOT NULL AND transcript_path IS NOT NULL
+GROUP BY session_id, agent_id, transcript_path
+ORDER BY 1
+"""
+
+
+def _outgrown(conn: sqlite3.Connection, root: str, roots: tuple[str, ...]) -> list[_Outgrown]:
+    """The subagents' copies shorter than a transcript that has settled, oldest first.
+
+    Sizes and times only, so a sweep with nothing to replace reads no transcript. A
+    transcript shorter than its copy is no reason to give the copy up.
+    """
+
+    sizes = {relative: info.st_size for relative, _path, info in _files(root)}
+    settled_ns = time.time_ns() - SETTLED_SECONDS * 10**9
+    closed = _refused_sessions(conn)
+    found = []
+    for event_id, kind, path, sha256, client, session, agent, source in conn.execute(
+        _NEWEST_AGENT_COPIES_SQL
+    ).fetchall():
+        if kind != ARCHIVED or path not in sizes or session in closed:
+            continue
+        if not readable(source, roots):
+            continue
+        try:
+            info = os.stat(source)
+        except OSError:
+            continue
+        if info.st_size > sizes[path] and info.st_mtime_ns <= settled_ns:
+            archive = Archive(path, sha256, client, session, agent, source)
+            found.append(_Outgrown(event_id, archive, source, sizes[path]))
+    return found
+
+
+def _is_newest(conn: sqlite3.Connection, short: _Outgrown) -> bool:
+    """Whether nothing was recorded for this transcript since the copy found short."""
+
+    newest = conn.execute(
+        "SELECT MAX(id) FROM execution_events WHERE session_id = ? AND agent_id = ?"
+        " AND transcript_path = ? AND kind IN ('transcript_archived', 'transcript_purged')",
+        (short.archive.session_id, short.archive.agent_id, short.source),
+    ).fetchone()[0]
+    return bool(newest == short.event_id)
+
+
+def _replace(
+    conn: sqlite3.Connection,
+    short: _Outgrown,
+    root: str,
+    result: SweepResult,
+    roots: tuple[str, ...],
+) -> None:
+    """Put a whole copy in the place of a short one.
+
+    The short file goes last, after the new copy is in place and one transaction has
+    recorded both, so a crash at any point leaves a copy that a row names. It goes only
+    when the new copy begins with all of it: a transcript the client rewrote may have
+    lost what the earlier copy holds. Another process may have done the same meanwhile,
+    or a person may have asked for the deletion; then nothing is recorded.
+    """
+
+    old = short.archive
+    if not _is_newest(conn, short):
+        return
+    try:
+        copied = copy(
+            short.source, root, old.session_id, old.agent_id, roots=roots, head_bytes=short.size
+        )
+    except SourceMissingError, OutsideRootsError:
+        return
+    except OSError:
+        result.unreadable += 1
+        return
+    whole = copied.head_sha256 == old.sha256
+    with immediate_write(conn):
+        recorded = _is_newest(conn, short) and not refused(conn, old.session_id)
+        if recorded:
+            if whole:
+                _append_purge(conn, old, REPLACED)
+            # After the purge: the newest row of the transcript is its copy.
+            _append(
+                conn,
+                kind=ARCHIVED,
+                client=old.client,
+                session_id=old.session_id,
+                agent_id=old.agent_id,
+                transcript_path=short.source,
+                archive=copied.archive_path,
+                sha256=copied.sha256,
+            )
+        named = recorded or copied.archive_path in current(conn)
+    if not named:
+        _remove_copy(root, copied.archive_path)
+    if recorded:
+        result.replaced += 1
+        if whole:
+            _discard(_absolute(root, old.archive_path))
 
 
 def _adoptable(root: str, owed: Pending, archives: dict[str, Archive]) -> Copy | None:
@@ -713,6 +948,8 @@ def _copy_pending(
     result: SweepResult,
     roots: tuple[str, ...],
 ) -> None:
+    if refused(conn, owed.session_id) or _answers(conn, owed):
+        return
     try:
         copied = copy(owed.transcript_path, root, owed.session_id, owed.agent_id, roots=roots)
     except OutsideRootsError:
@@ -721,41 +958,46 @@ def _copy_pending(
     except SourceMissingError:
         adopted = _adoptable(root, owed, current(conn))
         if adopted is not None:
-            _record_copy(
+            result.archived += _record_copy(
                 conn,
+                root,
                 adopted,
                 client=owed.client,
                 session_id=owed.session_id,
                 agent_id=owed.agent_id,
                 transcript_path=owed.transcript_path,
+                owed=owed,
             )
-            result.archived += 1
             return
         # Gone for good: the client deleted it before anything could copy it.
         # One row says so, and the end stops being owed.
-        _append(
-            conn,
-            kind=ARCHIVED,
-            client=owed.client,
-            session_id=owed.session_id,
-            agent_id=owed.agent_id,
-            transcript_path=normalize_path(owed.transcript_path),
-            reason=SOURCE_MISSING,
-        )
+        with immediate_write(conn):
+            if _answers(conn, owed):
+                return
+            _append(
+                conn,
+                kind=ARCHIVED,
+                client=owed.client,
+                session_id=owed.session_id,
+                agent_id=owed.agent_id,
+                transcript_path=normalize_path(owed.transcript_path),
+                reason=SOURCE_MISSING,
+            )
         result.missing += 1
         return
     except OSError:
         result.unreadable += 1
         return
-    _record_copy(
+    result.archived += _record_copy(
         conn,
+        root,
         copied,
         client=owed.client,
         session_id=owed.session_id,
         agent_id=owed.agent_id,
         transcript_path=owed.transcript_path,
+        owed=owed,
     )
-    result.archived += 1
 
 
 def _purge(
@@ -768,17 +1010,8 @@ def _purge(
     """
 
     for archive in archives:
-        _append(
-            conn,
-            kind=PURGED,
-            client=archive.client,
-            session_id=archive.session_id,
-            agent_id=archive.agent_id,
-            transcript_path=archive.transcript_path,
-            archive=archive.archive_path,
-            sha256=archive.sha256,
-            reason=reason,
-        )
+        with immediate_write(conn):
+            _append_purge(conn, archive, reason)
         _discard(_absolute(root, archive.archive_path))
     if archives:
         _remove_if_empty(os.path.dirname(_absolute(root, archives[0].archive_path)))
@@ -834,27 +1067,31 @@ def _is_unnamed(relative: str, archives: dict[str, Archive]) -> bool:
     return name.endswith(ARCHIVE_SUFFIX) and relative not in archives
 
 
-def _removable(relative: str, purged_paths: set[str]) -> bool:
-    """A file a sweep may delete: an abandoned partial, or a copy whose newest row is its purge.
+def _remove_orphans(conn: sqlite3.Connection, root: str) -> int:
+    """Remove, past the grace period, what an interrupted copy or removal left behind.
 
-    A copy no row names at all is never one of them. A store restored from a
-    snapshot older than its archive, or a second store in the same directory,
-    has no rows for files that may be the only copies left; such a file is
-    adopted when an owed end matches it (`_adoptable`) and otherwise left for
-    `doctor` to report.
+    That is an abandoned partial, a copy whose newest row is its purge, and a copy
+    without a row in the folder of a session whose copies a person asked to delete: a
+    process that died between copying and recording leaves one there.
+
+    Any other copy no row names stays. A store restored from a snapshot older than
+    its archive, or a second store in the same directory, has no rows for files that
+    may be the only copies left; such a file is adopted when an owed end matches it
+    (`_adoptable`) and otherwise left for `doctor` to report.
     """
 
-    name = relative.rpartition("/")[2]
-    return name.endswith(PARTIAL_SUFFIX) or relative in purged_paths
-
-
-def _remove_orphans(root: str, purged_paths: set[str]) -> int:
-    """Remove purged copies a crash left behind, and abandoned partials, past the grace period."""
-
     cutoff = time.time() - ORPHAN_GRACE_SECONDS
+    newest = _newest(conn)
+    closed = {safe(session_id) for session_id in _refused_sessions(conn)}
     removed = 0
     for relative, path, info in _files(root):
-        if _removable(relative, purged_paths) and info.st_mtime <= cutoff:
+        if relative in newest:
+            unwanted = newest[relative] is None
+        else:
+            unwanted = relative.endswith(PARTIAL_SUFFIX) or (
+                relative.endswith(ARCHIVE_SUFFIX) and relative.partition("/")[0] in closed
+            )
+        if unwanted and info.st_mtime <= cutoff:
             try:
                 os.remove(path)
             except OSError:
@@ -961,8 +1198,11 @@ def purge_on_request(
     the fact of the deletion and a hash, never the content.
 
     A copy still owed for such a session, or one its silence would make owed
-    later, is settled with a `transcript_archived` row without a file, so no
-    later sweep makes it. A file in a named session's folder that no row names is
+    later, is settled with a `transcript_archived` row without a file, and a session
+    given by name gets such a row even with nothing to delete. These rows are written
+    before the copies are listed: from then on no process records a copy of the
+    session (`refused`), so none slips in beside the ones deleted here, and none is
+    made of it later. A file in a named session's folder that no row names is
     deleted too, with its own purge row. With `dry_run`, nothing is written or
     deleted and the counts say what would be.
     """
@@ -971,25 +1211,30 @@ def purge_on_request(
         raise ValueError("name at least one session or a date to purge before")
     root = root if root is not None else directory(store.db_path())
     named = set(sessions)
-    archives = current(conn)
-    by_session: dict[str, list[Archive]] = {}
-    for archive in archives.values():
-        by_session.setdefault(archive.session_id, []).append(archive)
     owed_by_session: dict[str, list[Pending]] = {}
     # Any session without an end, however lately it was heard from: its silence
     # must not bring back what a person asked to delete.
     for entry in pending(conn, quiet_before=timestamp(time.time_ns())):
         owed_by_session.setdefault(entry.session_id, []).append(entry)
+    archived = {archive.session_id for archive in current(conn).values()}
+    selected = [
+        session_id
+        for session_id in sorted(named or archived | set(owed_by_session))
+        if before is None or _active_before(conn, session_id, before)
+    ]
+    if not dry_run:
+        for session_id in selected:
+            _settle(conn, session_id, owed_by_session.get(session_id, []))
+
+    archives = current(conn)
+    by_session: dict[str, list[Archive]] = {}
+    for archive in archives.values():
+        by_session.setdefault(archive.session_id, []).append(archive)
     files = {relative: info for relative, _path, info in _files(root)}
     purged_paths = purged(conn)
-
     result = PurgeResult(dry_run=dry_run)
     open_items: set[str] = set()
-    for session_id in sorted(set(by_session) | set(owed_by_session) | named):
-        if named and session_id not in named:
-            continue
-        if before is not None and not _active_before(conn, session_id, before):
-            continue
+    for session_id in selected:
         kept = by_session.get(session_id, [])
         folder = f"{safe(session_id)}/"
         unnamed = (
@@ -1019,33 +1264,48 @@ def purge_on_request(
             continue
         _purge(conn, root, kept, reason=ON_REQUEST)
         for relative in unnamed:
-            path = _absolute(root, relative)
             if relative not in purged_paths:
-                _append(
-                    conn,
-                    kind=PURGED,
-                    client=None,
-                    session_id=session_id,
-                    agent_id=None,
-                    transcript_path=None,
-                    archive=relative,
-                    sha256=_digest(path),
-                    reason=ON_REQUEST,
-                )
-            _discard(path)
-            _remove_if_empty(os.path.dirname(path))
+                with immediate_write(conn):
+                    _append(
+                        conn,
+                        kind=PURGED,
+                        client=None,
+                        session_id=session_id,
+                        agent_id=None,
+                        transcript_path=None,
+                        archive=relative,
+                        sha256=_digest(_absolute(root, relative)),
+                        reason=ON_REQUEST,
+                    )
+            _remove_copy(root, relative)
+    result.open_items = len(open_items)
+    return result
+
+
+def _settle(conn: sqlite3.Connection, session_id: str, owed: list[Pending]) -> None:
+    """Record the request to delete, which answers every copy owed now or later."""
+
+    with immediate_write(conn):
         for debt in owed:
             _append(
                 conn,
                 kind=ARCHIVED,
                 client=debt.client,
-                session_id=debt.session_id,
+                session_id=session_id,
                 agent_id=debt.agent_id,
                 transcript_path=normalize_path(debt.transcript_path),
                 reason=ON_REQUEST,
             )
-    result.open_items = len(open_items)
-    return result
+        if not refused(conn, session_id):
+            _append(
+                conn,
+                kind=ARCHIVED,
+                client=None,
+                session_id=session_id,
+                agent_id=None,
+                transcript_path=None,
+                reason=ON_REQUEST,
+            )
 
 
 def _active_before(conn: sqlite3.Connection, session_id: str, before: str) -> bool:
@@ -1117,8 +1377,8 @@ def summary(conn: sqlite3.Connection, root: str) -> dict:
     `archived` and `bytes` count current copies whose file is there, `disk_bytes`
     is what those take on the disk, less than `bytes` once compressed, `lost`
     counts current copies whose file is not there, `pending` copies still owed,
-    and `orphans` files under the root that no current row names -- which a sweep
-    removes only when their newest row is a purge or they are a partial.
+    and `orphans` files under the root that no current row names, of which a sweep
+    removes only what `_remove_orphans` says.
     """
 
     archives = current(conn)

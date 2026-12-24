@@ -71,7 +71,7 @@ and the installer.
 
 The server lives in `server/`, split into domain and surfaces. Domain modules
 answer questions about the store and know nothing about who asked: `store`,
-`sessions`, `session_open`, `federation`, `refs`, `released`, `documents`, `runner`, `processes`,
+`sessions`, `session_open`, `federation`, `refs`, `git_commits`, `landed`, `landed_lines`, `landed_known`, `released`, `documents`, `runner`, `processes`,
 `git_worktrees`, `static_assets`, `watchers`, `shared_reads`, `app_shell`, `ui_state`, plus the
 `planning/`, `executions/`, `platform/`, `store_identity/`, `memory/`,
 `projects/`, `alerts/`, `ops/` and `telemetry/` subpackages. The four
@@ -365,7 +365,9 @@ explicitly authorizes that hook mutation and its rollback:
   covered modules with the cumulative diff, including `mypy` for code and the
   related Vitest files printed by `affected.py`. Keep its log even for an
   empty selection. A touched step needs untouched coverage in the chain.
-  Exit 1 names failed steps. Exit 3 means the evidence is insufficient.
+  Exit 1 names failed steps; `.agents/rules/quality-gates.md` says how `on-base` and
+  `withdraw` settle one that fails on BASE too or a mistyped command. Exit 3 means
+  the evidence is insufficient.
   After a merge, the branch's records count on the merged
   head the same way, beside a record made there. On the integrated head the
   integrator runs, under `tests/run_record.py run`, each step that
@@ -402,14 +404,27 @@ What a web test may select a set by, and what lets its check fail, is in
 `.agents/rules/web-tests.md`: read it before writing or changing a test under
 `web/tests`.
 
-`npm run build` is mandatory, and it is not the last step. The server serves the
-snapshot of `web/dist` it read when it started, so a browser check against a
-listener that predates the build inspects the bundle that build replaced, and a
-green screenshot means nothing. Rebuild, then prove that the listener on port
-8642 is the Valkama-managed process in scope before restarting it for live
-verification and handoff. If ownership cannot be proved, do not stop it and
-report live acceptance blocked. Leaving it stale is not a cosmetic loss: the tray
-compares runtime identities, so a stale listener makes it refuse every click. When anything under `desktop/` changed, run
+`npm run build` is mandatory, and it is not the last step. The managed listener on
+port 8642 serves the release `launcher install` pinned, a copy of one commit, and
+never this checkout's `web/dist`. So a browser check there after a build or a plain
+restart inspects the bundle of the earlier release, and a green screenshot means
+nothing. To look at a bundle before it is installed, use `tests/isolated.py serve
+--build`. For live verification and handoff:
+
+1. Prove with `launcher listener status` that the listener is the Valkama-managed
+   process in scope (`managed`). If ownership cannot be proved, do not stop it and
+   report live acceptance blocked.
+2. Commit the build and run `python valkama.py launcher install --revision <commit>`.
+   It pins that commit and itself replaces an on-demand listener with one of the new
+   release, so the install and the restart are one step and one permission to ask for.
+   Do not run `launcher listener stop` after it: that stops the new listener and
+   leaves the port free. `on_demand_listener` in the answer says what happened.
+3. If autostart is on and the port is free after the install, start the listener with
+   the `command` that `launcher autostart status` prints. The install leaves a plain
+   `serve` as it was: that one you do restart.
+
+A listener left on an earlier release is not a cosmetic loss: the tray compares
+runtime identities and answers a click with an offer to restart. When anything under `desktop/` changed, run
 `npm run dist` there as well; the installed app is a separate artifact that no
 web build touches, and reporting a desktop change as delivered without it hands
 the owner their previous binary. A browser an agent drives against a real listener

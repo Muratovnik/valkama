@@ -175,7 +175,7 @@ test('a crowded fanout keeps its selected anchor readable', async () => {
   assert.ok(camera)
   assert.equal(camera.zoom, 1)
   inCamera(placed, 1, camera)
-}, 15_000)
+})
 test('small graphs fit naturally and missing selections use an existing root', async () => {
   const small = await graph(3)
   const camera = graphCameraView(small, SIZE)

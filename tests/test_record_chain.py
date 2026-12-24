@@ -136,6 +136,107 @@ class ConfigurationTests(ChainCase):
         self.assertNotIn("step browser-specs", said)
 
 
+class CommandFormTests(ChainCase):
+    """One check under two commands is one check where the record proves it, and only there."""
+
+    tools: Mapping[str, str | None] = {"python": "3.15.3", "mypy": "2.5.0"}
+
+    def mypy(
+        self,
+        run: str,
+        *argv: str,
+        code: int = 0,
+        home: str | None = None,
+        tools: Mapping[str, str | None] | None = None,
+    ) -> Path:
+        path = self.record(run, [TYPOS, ("mypy", list(argv), "", code, "")])
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["tools"] = dict(self.tools if tools is None else tools)
+        if home is not None:
+            data["steps"][1]["environment_home"] = home
+        path.write_text(json.dumps(data), encoding="utf-8")
+        return path
+
+    def test_a_tool_and_python_m_of_one_environment_answer_for_each_other(self) -> None:
+        own = ["C:/work/.venv/Scripts/mypy.EXE"]
+        module = ["C:/work/.venv/Scripts/python.exe", "-m", "mypy"]
+        linked = ["C:/other/.venv/Scripts/python.exe", "-m", "mypy"]
+        for code in (0, 1):
+            earlier = self.mypy(f"own-{code}", *own, code=code, home="c:/work/.venv")
+            unlinked = self.mypy(f"legacy-{code}", *own, code=code)
+            if code == 0:
+                self.write("server/app.py", "print('two')\n")
+                self.commit("fix: say two")
+                refused = run_record.REFUSED
+            else:
+                refused = run_record.FAILED
+            with self.subTest(code=code):
+                same = self.mypy("same", *module, home="c:/work/.venv")
+                through_link = self.mypy("link", *linked, home="c:/work/.venv")
+                for newer in (same, through_link):
+                    result, said = self.judged(newer, earlier)
+                    self.assertEqual(run_record.PASSED, result, said)
+                # A record made before the environment was kept says it by its path alone.
+                self.assertEqual(
+                    run_record.PASSED, self.judged(self.mypy("old", *module), unlinked)[0]
+                )
+                # One path names one environment to a record that does not say where it led.
+                kept = self.mypy("kept", *module, home="c:/shared/.venv")
+                self.assertEqual(run_record.PASSED, self.judged(kept, unlinked)[0])
+                for name, newer in {
+                    "a link that led elsewhere": kept,
+                    "another environment": self.mypy("a", *linked, home="c:/other/.venv"),
+                    "a link not followed": self.mypy("b", *linked),
+                    "another version": self.mypy(
+                        "c", *module, home="c:/work/.venv", tools={**self.tools, "mypy": "2.6.0"}
+                    ),
+                    "an unknown version": self.mypy("d", *module, home="c:/work/.venv", tools={}),
+                    "an option": self.mypy("e", module[0], "-O", *module[1:], home="c:/work/.venv"),
+                    "other files": self.mypy("f", *module, "server", home="c:/work/.venv"),
+                    "a program outside one": self.mypy("g", "C:/Python315/Scripts/mypy.exe"),
+                }.items():
+                    if name == "a program outside one" and code == 0:
+                        continue  # The same words of the same program, which a pass may repeat.
+                    with self.subTest(newer=name):
+                        self.assertEqual(refused, self.judged(newer, earlier)[0])
+
+    def test_ruff_over_more_paths_answers_for_the_same_command_over_fewer(self) -> None:
+        tools = {"python": "3.15.3", "ruff": "0.16.0"}
+        ruff = "C:/work/.venv/Scripts/ruff.exe"
+
+        def checked(run: str, *words: str, code: int = 0, program: str = ruff) -> Path:
+            return self.mypy(run, program, *words, code=code, tools=tools)
+
+        narrow = ("check", "server/app.py", "tests/test_app.py")
+        for code in (0, 1):
+            earlier = checked(f"narrow-{code}", *narrow, code=code)
+            if code == 0:
+                self.write("server/app.py", "print('two')\n")
+                self.commit("fix: say two")
+            for name, words, expected in (
+                ("more", (*narrow, "server/other.py"), True),
+                ("fewer", narrow[:2], False),
+                ("another command", ("format", *narrow[1:], "server/other.py"), False),
+                ("another option", ("check", "--fix", *narrow[1:], "server/other.py"), False),
+                # What the configuration keeps out of a whole run, a named path does not.
+                ("the whole tree", ("check",), False),
+            ):
+                with self.subTest(code=code, newer=name):
+                    result, said = self.judged(checked("newer", *words), earlier)
+                    self.assertEqual(expected, result == run_record.PASSED, said)
+
+    def test_an_owner_audit_carries_the_plain_one_and_not_the_other_way_round(self) -> None:
+        owner: Step = (AUDIT[0], [*AUDIT[1], "--owner"], *AUDIT[2:])
+        plain, strict = self.record("plain", [AUDIT]), self.record("strict", [owner])
+        self.write("docs/guides/use.md", "how to use it\n")
+        self.commit("docs: say how to use it")
+        code, said = self.judged(self.record("now", [owner]), plain)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertEqual(run_record.REFUSED, self.judged(self.record("now", [AUDIT]), strict)[0])
+        failed: Step = (*owner[:3], 1, "")
+        self.assertEqual(run_record.REFUSED, self.judged(self.record("now", [failed]), plain)[0])
+
+
 class DocumentTests(ChainCase):
     def test_a_document_commit_after_a_record_is_accepted_with_a_record_of_typos_and_subjects(
         self,
@@ -300,17 +401,35 @@ class PlacementTests(ChainCase):
     ) -> None:
         full, said = self.changed_after_full("desktop/main.js", "app.start()\n")
 
-        self.assertIn("step unit ran tests.test_app, which may read desktop/main.js by", said)
-        self.assertIn("step unit ran tests.test_docs, which may read desktop/main.js by", said)
-        self.assertIn("step report reads tests.test_app, which may read desktop/main.js", said)
+        self.assertIn("step unit ran tests.test_docs, which names desktop/main.js", said)
+        self.assertIn("step report reads tests.test_docs, which names desktop/main.js", said)
+        self.assertNotIn("tests.test_app", said)
         self.assert_touches(
             said,
             ["audit", "unit", "report"],
             ["npm-run-lint", "browser-specs", "ruff", "mypy", "vulture", "semgrep"],
         )
-        # The control: the tests and the report run again complete the chain.
-        again = self.record("again", [TYPOS, SUBJECTS, AUDIT, UNIT, REPORT])
+        # The control: the module that reads the file and the report, run again, complete the
+        # chain, and the module that does not read it alone leaves it refused.
+        docs: Step = ("docs", [sys.executable, "-m", "unittest", "tests.test_docs"], "", 0, "")
+        app: Step = ("app", [sys.executable, "-m", "unittest", "tests.test_app"], "", 0, "")
+        wrong = self.record("wrong", [TYPOS, SUBJECTS, AUDIT, app, REPORT])
+        self.assertEqual(run_record.REFUSED, self.judged(wrong, full)[0])
+        again = self.record("again", [TYPOS, SUBJECTS, AUDIT, docs, REPORT])
         self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
+
+    def test_a_file_only_a_whole_tree_reader_opens_leaves_the_report_as_it_was(self) -> None:
+        whole = {"tests.test_app": "reads every file but Python"}
+        reach = record_chain.Reach(lambda _paths: whole)
+        with mock.patch.object(record_chain, "reach_for", return_value=reach):
+            _, said = self.changed_after_full("desktop/main.js", "app.start()\n")
+            self.assertIn("step report reads tests.test_app", said)
+            with mock.patch.object(record_chain.affected, "WHOLE_TREE", whole):
+                self.write("desktop/main.js", "app.stop()\n")
+                self.commit("fix(desktop): stop the app")
+                _, said = self.changed_after_full("desktop/main.js", "app.start(1)\n")
+        self.assertIn("step unit ran tests.test_app", said)
+        self.assertNotIn("step report reads", said)
 
     def test_pyproject_touches_the_python_tools_the_tests_and_the_report_and_not_the_web(
         self,
@@ -333,7 +452,7 @@ class PlacementTests(ChainCase):
         full, said = self.changed_after_full("windows/release.py", "print('release')\n")
 
         self.assertIn("step ruff reads windows/release.py, which changed since", said)
-        self.assertIn("step unit ran tests.test_app, which may read windows/release.py", said)
+        self.assertIn("step unit ran tests.test_docs, which names windows/release.py", said)
         self.assert_touches(
             said,
             ["audit", "unit", "report", "ruff", "mypy"],
@@ -342,7 +461,7 @@ class PlacementTests(ChainCase):
         again = self.record("again", [TYPOS, SUBJECTS, AUDIT, UNIT, REPORT, RUFF, MYPY])
         self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
 
-    def test_the_tray_script_the_server_starts_touches_the_tests_and_not_ruff_or_the_mocked_app(
+    def test_the_tray_script_no_test_reads_touches_the_audit_alone(
         self,
     ) -> None:
         # The browser run of a full record runs no spec on the real server (`ServerSpecTests`).
@@ -350,18 +469,36 @@ class PlacementTests(ChainCase):
 
         self.assert_touches(
             said,
-            ["audit", "unit", "report"],
-            ["ruff", "mypy", "vulture", "npm-run-lint", "browser-specs", "semgrep"],
+            ["audit"],
+            [
+                "unit",
+                "report",
+                "ruff",
+                "mypy",
+                "vulture",
+                "npm-run-lint",
+                "browser-specs",
+                "semgrep",
+            ],
         )
 
-    def test_a_workflow_touches_the_audit_the_tests_and_the_report_alone(self) -> None:
+    def test_a_workflow_no_test_reads_touches_the_audit_alone(self) -> None:
         full, said = self.changed_after_full(".github/workflows/ci.yml", "on: push\n")
 
         self.assertIn("step audit reads every file or commit", said)
         self.assert_touches(
             said,
-            ["audit", "unit", "report"],
-            ["ruff", "mypy", "vulture", "npm-run-lint", "browser-specs", "semgrep"],
+            ["audit"],
+            [
+                "unit",
+                "report",
+                "ruff",
+                "mypy",
+                "vulture",
+                "npm-run-lint",
+                "browser-specs",
+                "semgrep",
+            ],
         )
         again = self.record("again", [TYPOS, SUBJECTS, AUDIT, UNIT, REPORT])
         self.assertEqual(run_record.PASSED, self.judged(again, full)[0])
@@ -611,6 +748,12 @@ class PlaceTests(unittest.TestCase):
         )
         browser = ["C:/node/npm.CMD", "run", "test:browser:allowed", "--", SPECS]
         self.assertEqual(record_chain.BROWSER, self.placed(browser, "C:/tree/web").kind)
+        for argv in (
+            ["npx", "vitest", "related", "--run", "playwright.config.ts"],
+            ["npx", "eslint", "playwright.config.ts", "tests/browser/test.ts"],
+        ):
+            with self.subTest(argv=argv):
+                self.assertEqual(record_chain.WEB, self.placed(argv, "C:/tree/web").kind)
         for argv in (["C:/node/npm.CMD", "test"], ["C:/node/node.exe", "--test", "x.test.js"]):
             with self.subTest(argv=argv):
                 self.assertEqual(record_chain.DESKTOP, self.placed(argv, "C:/tree/desktop").kind)
@@ -749,6 +892,35 @@ class PlaceTests(unittest.TestCase):
         ]
         self.assertEqual(self.placed(parallel), self.placed(wrapped))
         self.assertEqual(frozenset({"tests.test_x"}), self.placed(wrapped).units)
+        quiet = ["C:/bin/heavy-gate.CMD", "quiet", "--"]
+        leased = ["heavy-gate", "run", "--kind=unittest-parallel", "--want", "4", "--wait", "--"]
+        for wrapper in (quiet, leased, [*quiet, *leased], [*leased, *quiet]):
+            with self.subTest(wrapper=wrapper):
+                self.assertEqual(self.placed(parallel), self.placed([*wrapper, *parallel]))
+                self.assertEqual(
+                    self.placed(browser, "C:/tree/web"),
+                    self.placed([*wrapper, *browser], "C:/tree/web"),
+                )
+
+    def test_a_form_of_the_gate_not_known_stays_a_reader_of_everything(self) -> None:
+        parallel = ["C:/Python315/python.exe", "tests/parallel.py", "tests.test_x"]
+        for wrapper in (
+            ["heavy-gate", "quiet"],
+            ["heavy-gate", "quiet", "--keep", "--"],
+            ["heavy-gate", "--state", "C:/state", "quiet", "--"],
+            ["heavy-gate", "run", "--kind", "x", "--except", "tests.test_x", "--"],
+            ["heavy-gate", "run", "--kind", "--", "--"],
+            ["heavy-gate", "run", "--wait", "--"],
+            ["heavy-gate", "quiet", "--", "heavy-gate", "mode", "--"],
+            ["python", "tests/heavy_gate.py", "run", "--kind", "x", "--lock", "y", "--"],
+            ["some-gate", "quiet", "--"],
+        ):
+            with self.subTest(wrapper=wrapper):
+                command = [*wrapper, *parallel]
+                self.assertEqual(record_chain.NEWEST, self.placed(command).kind)
+                self.assertIsNotNone(
+                    record_chain.unread({"argv": command, "cwd": "C:/tree"}, "C:/tree")
+                )
 
     def test_the_interpreter_options_before_the_script_are_not_the_step(self) -> None:
         python = "C:/Python315/python.exe"

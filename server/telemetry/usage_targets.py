@@ -45,6 +45,7 @@ import os
 import sqlite3
 import time
 from collections.abc import Iterable, Iterator, Sequence
+from concurrent import futures
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -64,6 +65,12 @@ WALK_SECONDS = 60.0
 QUIET_SECONDS = 24 * 3600.0
 #: How often such a session's files are looked at all the same.
 QUIET_LOOK_SECONDS = 600.0
+#: Threads that open rollouts at once for their headers. The first opening of a file waits on
+#: the disk and a virus scanner, several milliseconds each, and years of work hold thousands.
+_HEAD_READERS = 16
+#: What a search with a deadline reads headers for even past it, so that one asked again and
+#: again always gets further.
+_HEAD_SECONDS = 1.0
 CLAUDE_ROOT = "claude_session_root"
 CODEX_ROOT = "codex_rollout_root"
 _SESSIONS = "sessions"
@@ -134,6 +141,28 @@ def _rollout_head(path: str) -> _Head | None:
     if identity is not None and (head is not None or rollouts.is_compressed(path)):
         _HEADS[path] = (identity, head)
     return head
+
+
+class LateError(Exception):
+    """A search for transcripts whose deadline passed. The headers it read are kept."""
+
+
+def _rollout_heads(paths: Sequence[str], until: float | None) -> list[_Head | None]:
+    """`_rollout_head` of each path; `LateError` once `until` passes with some still to read,
+    and not within `_HEAD_SECONDS` of the start."""
+
+    if until is None and len(paths) < _HEAD_READERS:
+        return [_rollout_head(path) for path in paths]
+
+    last = None if until is None else max(until, time.monotonic() + _HEAD_SECONDS)
+
+    def head(path: str) -> _Head | None:
+        if last is not None and time.monotonic() >= last:
+            raise LateError
+        return _rollout_head(path)
+
+    with futures.ThreadPoolExecutor(_HEAD_READERS, "valkama-rollout-heads") as readers:
+        return list(readers.map(head, paths))
 
 
 def _day_folder(path: str) -> dt.date | None:
@@ -227,11 +256,16 @@ def _walk_roots(roots: Sequence[str], bounds: tuple[str, ...]) -> list[str]:
     return sorted(allowed)
 
 
-def _walk(roots: Sequence[str], since: str, bounds: tuple[str, ...]) -> _Walk:
-    """Every rollout under `roots` from the day `since` on, the plain one of a thread first."""
+def _walk(
+    roots: Sequence[str], since: str, bounds: tuple[str, ...], until: float | None = None
+) -> _Walk:
+    """Every rollout under `roots` from the day `since` on, the plain one of a thread first.
+
+    Past `until`, a `time.monotonic()` moment, it stops with `LateError`; the next walk opens
+    only the rollouts this one did not reach."""
 
     found = _Walk(tuple(roots), since, time.monotonic())
-    seen: set[str] = set()
+    rollout_files: list[tuple[str, os.stat_result]] = []
     # Check each folder before opening it, including junctions. Keep each DirEntry
     # for its cached stat as well. os.walk yields only names after opening a folder.
     folders = _walk_roots(roots, bounds)
@@ -257,19 +291,20 @@ def _walk(roots: Sequence[str], since: str, bounds: tuple[str, ...]) -> _Walk:
                 stat = entry.stat()
             except OSError:
                 continue
-            seen.add(entry.path)
-            head = _rollout_head(entry.path)
-            if head is None:
-                continue
-            kept = found.files.get(head.thread)
-            if kept is not None and not (
-                rollouts.is_compressed(kept) and not rollouts.is_compressed(entry.path)
-            ):
-                continue
-            found.files[head.thread] = entry.path
-            found.heads[head.thread] = head
-            found.stamps[entry.path] = cache.file_identity(stat)
-    for gone in _HEADS.keys() - seen:
+            rollout_files.append((entry.path, stat))
+    paths = [path for path, _stat in rollout_files]
+    for (path, stat), head in zip(rollout_files, _rollout_heads(paths, until), strict=True):
+        if head is None:
+            continue
+        kept = found.files.get(head.thread)
+        if kept is not None and not (
+            rollouts.is_compressed(kept) and not rollouts.is_compressed(path)
+        ):
+            continue
+        found.files[head.thread] = path
+        found.heads[head.thread] = head
+        found.stamps[path] = cache.file_identity(stat)
+    for gone in _HEADS.keys() - set(paths):
         _HEADS.pop(gone, None)
     return found
 
@@ -313,9 +348,17 @@ class Finder:
         self.archives: dict[str, dict[str, str]] = {}
 
     def targets(
-        self, moved: set[str], *, wanted: set[tuple[str, str]] | None = None
+        self,
+        moved: set[str],
+        *,
+        wanted: set[tuple[str, str]] | None = None,
+        until: float | None = None,
     ) -> Iterator[Target]:
-        """Everything to look at. `moved` is filled in by the caller as it finds new bytes."""
+        """Everything to look at. `moved` is filled in by the caller as it finds new bytes.
+
+        Past `until`, a `time.monotonic()` moment, the walk over the Codex rollouts stops with
+        `LateError`, and a search asked again goes on from the headers this one read.
+        """
 
         selected: dict[str, set[str]] | None = None
         if wanted is not None:
@@ -344,7 +387,7 @@ class Finder:
             and not any(row["id"] in selected for row in codex)
         ):
             codex = []
-        walk = self._walk(codex, bounds)
+        walk = self._walk(codex, bounds, until)
         parents = {thread: head.parent for thread, head in walk.heads.items()}
         for row in codex:
             if str(row["id"]) not in parents:
@@ -415,14 +458,16 @@ class Finder:
             if owner not in moved:
                 self._settled[owner] = stamps
 
-    def _walk(self, codex: Sequence[sqlite3.Row], bounds: tuple[str, ...]) -> _Walk:
+    def _walk(
+        self, codex: Sequence[sqlite3.Row], bounds: tuple[str, ...], until: float | None
+    ) -> _Walk:
         """The last walk while it stands, else a new one."""
 
         roots = codex_roots(normalize_path(str(row["transcript_path"] or "")) for row in codex)
         since = _since(codex)
         last = self._walked
         if last.roots != roots or last.since != since or time.monotonic() - last.at >= WALK_SECONDS:
-            self._walked = _walk(roots, since, bounds) if since else _Walk(roots, since)
+            self._walked = _walk(roots, since, bounds, until) if since else _Walk(roots, since)
         return self._walked
 
     @staticmethod

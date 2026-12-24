@@ -52,6 +52,7 @@ from . import (
     states,
     subscriptions,
     task_filter,
+    unlanded,
     usage,
     views,
     volumes,
@@ -643,6 +644,19 @@ def _unattached(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -
     )
 
 
+def _unlanded(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    """The closed items of a space, of a project in it or of the whole store whose code is not
+    on the main branch, the last closed first."""
+
+    limit = _count(parameters, "limit")
+    return unlanded.read(
+        conn,
+        space=_first(parameters, "space"),
+        project=_first(parameters, "project"),
+        limit=unlanded.LIMIT if limit is None else limit,
+    )
+
+
 #: What the volumes read takes: its scope (`project_id` alone may be left out), its period,
 #: and a filter of its tasks, each part of which may be repeated or left out.
 _VOLUMES_SCOPE = ("scope_kind", "data_scope_id", "space_key", "project_id")
@@ -766,6 +780,7 @@ _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]]
     "/api/planning/participation": _participation,
     "/api/planning/decisions": _decisions,
     "/api/planning/commits/unattached": _unattached,
+    "/api/planning/commits/unlanded": _unlanded,
     "/api/planning/volumes": _volumes,
     "/api/planning/goal-volumes": _goal_volumes,
     # What the owner's space window reads; its one write has a boundary of its own,

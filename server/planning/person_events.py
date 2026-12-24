@@ -9,7 +9,10 @@ It keeps no state. The window is what the store already holds: the writes that
 came through the interface after the last write an agent made to this item, so
 an agent's write moves the boundary by being written, and a refused one, rolled
 back, moves nothing. It belongs to the item and not to one agent: whichever agent
-writes next is the one told, once.
+writes next is the one told, once. A write that only files the item among others, a
+label, a priority or a link (`FILED_FIELDS`, `FILING`), is not work on it: it moves the
+boundary for the agent that made it, which was told, and for nobody else. Otherwise a
+pass over the labels of a hundred items would spend the news of whoever works on them.
 
 The close guard asks a narrower question where it can (`since_told`): what the agent
 closing has not been told. Its place is its own last write or what its client hook
@@ -202,10 +205,21 @@ _ITEM_FIELDS = (
     " FROM work_items WHERE work_item_id = ?"
 )
 
+#: What an agent's write changes when it only files an item: the fields its call row names,
+#: and the actions its events record. The work itself is untouched.
+FILED_FIELDS = frozenset({"labels", "priority", "projects", "parent_id", "kind", "source"})
+FILING = ("labels_changed", "linked", "unlinked", "triage_seen", "accepted")
+
 _LAST_AGENT_EVENT = (
     "SELECT MAX(c.id) FROM work_item_events e JOIN execution_events c ON c.id = e.call_id"
     " WHERE e.work_item_id = ? AND c.work_item_id = ?"
     " AND c.identity_source NOT IN (?,?,?) AND c.id <> ?"
+    " AND e.action NOT IN (?,?,?,?,?)"
+)
+#: Whether a call left a ref on the item, and whether it left an event there.
+_CALL_LEFT = (
+    "SELECT EXISTS (SELECT 1 FROM work_item_refs WHERE work_item_id = :item AND call_id = :call),"
+    " EXISTS (SELECT 1 FROM work_item_events WHERE work_item_id = :item AND call_id = :call)"
 )
 _LAST_AGENT_COMMENT = (
     "SELECT MAX(c.id) FROM work_item_comments m JOIN execution_events c ON c.id = m.call_id"
@@ -271,6 +285,7 @@ def since_last_agent_write(
     *,
     own_call: int | None = None,
     spared: Collection[int] = (),
+    asking: tuple[str | None, str | None] | None = None,
 ) -> list[dict]:
     """The person's events on one item that no agent's write has come after, oldest first.
 
@@ -282,10 +297,12 @@ def since_last_agent_write(
     `own_call` is the call in progress, left out of the agent's writes: everything
     one call writes is one write, so what its first group wrote does not move the
     boundary for its last. A read outside any call passes nothing. `spared` are calls of
-    a person's whose events are left out.
+    a person's whose events are left out. `asking` is the session and agent of the call,
+    each None when it has none: a write of theirs that only filed the item counts too,
+    since its answer told them.
     """
 
-    boundary, edits = _boundary_and_edits(conn, work_item_id, own_call)
+    boundary, edits = _boundary_and_edits(conn, work_item_id, own_call, asking)
     return [
         for_write_answer(entry)
         for call, entry in _window(conn, work_item_id, boundary, edits)
@@ -976,41 +993,55 @@ def _window(
     return [(order[0], entry) for order, entry in sorted(found, key=lambda pair: pair[0])]
 
 
+def _only_filed(conn: sqlite3.Connection, work_item_id: str, call: int, edited: str) -> bool:
+    """Whether an agent's call, known to have left no comment and no event of work on the
+    item, only filed it: a call that left nothing readable did something else."""
+
+    left_ref, left_event = conn.execute(_CALL_LEFT, {"item": work_item_id, "call": call}).fetchone()
+    if left_ref:
+        return False
+    return FILED_FIELDS.issuperset(edited.split(",")) if edited else bool(left_event)
+
+
 def _boundary_and_edits(
-    conn: sqlite3.Connection, work_item_id: str, own_call: int | None
+    conn: sqlite3.Connection,
+    work_item_id: str,
+    own_call: int | None,
+    asking: tuple[str | None, str | None] | None,
 ) -> tuple[int, list[tuple]]:
     """The last call an agent made on this item, and the person's edits after it.
 
     The events and comments give it through their item's index. A call that wrote
-    neither, an edit or a ref, is found only on the call rows, which have no such
-    index, so those are read from the last call known by then: the range is what
-    happened since, and no more of the table than that. An agent's row on another
-    item's write, the far end of a link, is not this item's: that agent was told
-    about the item it wrote to, so this item's news has not reached anybody.
+    neither, an edit or a ref, is found only on the call rows after that, through
+    their own index by item. One that only filed the item counts for the agent that made
+    it (`asking`) alone. An agent's row on another item's write, the far end of a link,
+    is not this item's: that agent was told about the item it wrote to, so this item's
+    news has not reached anybody.
     """
 
     excluded = -1 if own_call is None else own_call
     bound = (work_item_id, work_item_id, BROWSER, VALKAMA, LAUNCH, excluded)
     boundary = 0
-    for query in (_LAST_AGENT_EVENT, _LAST_AGENT_COMMENT):
-        boundary = max(boundary, conn.execute(query, bound).fetchone()[0] or 0)
-    start = boundary
-    if not start:
-        first = conn.execute(
-            "SELECT MIN(call_id) FROM work_item_events WHERE work_item_id = ?", (work_item_id,)
-        ).fetchone()[0]
-        start = (first or 1) - 1
+    for query, values in (
+        (_LAST_AGENT_EVENT, (*bound, *FILING)),
+        (_LAST_AGENT_COMMENT, bound),
+    ):
+        boundary = max(boundary, conn.execute(query, values).fetchone()[0] or 0)
     edits: list[tuple] = []
     for row in conn.execute(
-        "SELECT id, identity_source, tool, reason, received_at FROM execution_events"
+        "SELECT id, identity_source, tool, reason, received_at, session_id, agent_id"
+        " FROM execution_events"
         " WHERE id > ? AND work_item_id = ? AND kind = ? AND id <> ? ORDER BY id",
-        (start, work_item_id, KIND, excluded),
+        (boundary, work_item_id, KIND, excluded),
     ).fetchall():
         source = str(row[1])
         if source == BROWSER:
             if row[2] in _EDIT_TOOLS and row[3]:
                 edits.append(row)
-        elif source not in (VALKAMA, LAUNCH):
+        elif source not in (VALKAMA, LAUNCH) and (
+            (row[5], row[6]) == asking
+            or not _only_filed(conn, work_item_id, int(row[0]), str(row[3] or ""))
+        ):
             boundary = int(row[0])
             edits.clear()
     return boundary, edits

@@ -25,7 +25,7 @@ is a prompt injection. A diagnostic goes to stderr. The one other exit status
 is the watcher's 2, which is how Claude Code's `asyncRewake` is told to wake.
 
 `valkama.py` dispatches here before it imports the command line, so a hook
-loads neither the MCP nor the HTTP surface. Nothing is imported here at module
+loads neither the MCP nor the HTTP surface. No module is imported here at module
 level: `post-tool-use` runs on every tool call, and the notice path loads only
 `notify`. The note loads the planning modules, and only for a start it answers.
 The lifecycle path imports the store module for the store's path and
@@ -36,6 +36,8 @@ status line command does, and does not.
 from __future__ import annotations
 
 import sys
+
+from . import note
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -97,23 +99,6 @@ def main(
         note(f"{type(error).__name__}: {error}")
         return 0
     return 2 if status == 2 else 0
-
-
-def note(message: str, command: str = "hook") -> None:
-    """One diagnostic line on stderr, `valkama <command>: <message>`; it never raises."""
-
-    # Bytes: under `-I` stderr takes the console's code page, and a path or a
-    # message it cannot encode would raise from this very handler.
-    line = f"valkama {command}: {message}\n"
-    try:
-        buffer = getattr(sys.stderr, "buffer", None)
-        if buffer is None:
-            sys.stderr.write(line)
-        else:
-            buffer.write(line.encode("utf-8", "replace"))
-            buffer.flush()
-    except OSError, ValueError:
-        pass
 
 
 def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:

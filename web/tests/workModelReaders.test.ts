@@ -155,6 +155,12 @@ describe('a record of the work model', () => {
     expect(() => validateWorkItemBrief({ ...brief(), cancelled_blockers: ['main 5'] })).toThrow()
   })
 
+  it('reads how many sessions wrote on a task nobody took, which only a raised one carries', () => {
+    expect(validateWorkItemBrief({ ...brief(), repeats: 5 }).repeats).toBe(5)
+    expect(validateWorkItemBrief(brief()).repeats).toBeUndefined()
+    expect(() => validateWorkItemBrief({ ...brief(), repeats: 0 })).toThrow()
+  })
+
   it('reads that an open task was left with its summary written, and that a claim found it so', () => {
     expect(validateWorkItemBrief({ ...brief(), left_with_summary: true }).left_with_summary).toBe(
       true,

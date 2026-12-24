@@ -13,6 +13,9 @@
   summary [--space KEY]    short planning-space report for session hooks
   triage export --space KEY
                            print every unseen triage item as JSON Lines
+  triage check --space KEY FILE
+                           hold a review's proposals against the cards and print
+                           what is left to write; exits 1 while anything is
   signal ITEM NAME [--note TEXT]
                            fire the watches on ITEM that wait for the signal NAME;
                            exits 1 when none waits for it
@@ -44,6 +47,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -74,7 +78,7 @@ from .http_surface import serve_main
 from .mcp_surface import LEGACY_PROTOCOLS, MODERN_PROTOCOL, catalogue, mcp_main
 from .ops import adapter_check, configuration, doctor, export, git_hook, setup, skills
 from .planning import calls as planning_calls
-from .planning import item_projects_map, triage_export
+from .planning import item_projects_map, triage_check, triage_export
 from .planning import model as planning_model
 from .planning import service as planning_service
 from .planning import views as planning_views
@@ -682,6 +686,28 @@ def _triage_export_main(space: str) -> None:
         print(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
 
 
+def _triage_check_main(space: str, path: str) -> None:
+    """Print what a review's proposals and the cards differ in, and exit 1 while something
+    is left to do; the counts go to stderr."""
+
+    try:
+        with open(path, encoding="utf-8-sig") as lines:
+            proposals = [json.loads(line) for line in lines if line.strip()]
+        with contextlib.closing(open_read_only()) as conn:
+            conn.row_factory = sqlite3.Row
+            conn.execute("BEGIN")
+            rows = triage_check.check(conn, space, proposals)
+    except (OSError, ValueError, sqlite3.Error, planning_model.PlanningError) as error:
+        raise SystemExit(f"triage check: {error}") from error
+    for row in rows:
+        print(json.dumps(row, ensure_ascii=False, separators=(",", ":")))
+    counts = Counter(str(row["status"]) for row in rows)
+    said = ", ".join(f"{status} {count}" for status, count in counts.items()) or "all settled"
+    print(f"triage check: {len(proposals)} proposals: {said}", file=sys.stderr)
+    if counts.keys() - triage_check.SETTLED:
+        raise SystemExit(1)
+
+
 def _map_items(options: argparse.Namespace) -> dict[str, Any]:
     """`projects map-items`: the file the work-model migration carries labels by.
 
@@ -1158,6 +1184,11 @@ def _reporting_parser(commands: argparse._SubParsersAction) -> None:
     triage_sub = triage_cmd.add_subparsers(dest="triage_command", required=True)
     triage_export_cmd = triage_sub.add_parser("export", help="print the unseen stack as JSON Lines")
     triage_export_cmd.add_argument("--space", required=True, metavar="KEY")
+    triage_check_cmd = triage_sub.add_parser(
+        "check", help="print what a review's proposals and the cards still differ in"
+    )
+    triage_check_cmd.add_argument("--space", required=True, metavar="KEY")
+    triage_check_cmd.add_argument("file", metavar="FILE", help="the proposals, as JSON Lines")
     released_cmd = commands.add_parser(
         "released",
         help="list open work items whose commits a release range took in, or with"
@@ -1668,7 +1699,10 @@ def main(argv: list[str] | None = None) -> None:
         case "summary":
             summary_main(options.space)
         case "triage":
-            _triage_export_main(options.space)
+            if options.triage_command == "check":
+                _triage_check_main(options.space, options.file)
+            else:
+                _triage_export_main(options.space)
         case "signal":
             signal_main(options.item, options.name, options.note)
         case "released":

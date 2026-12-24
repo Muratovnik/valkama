@@ -7,8 +7,9 @@
  * draws over a later one. While it asks, the last answer stays on screen as a refresh in flight
  * rather than blanking into a wait, and the page says a new view is being read (`anew`); only the
  * first read waits with nothing to show. A refresh of the view on show replaces its answer once
- * what is drawn with it is in hand too — its accounts and, on the overview, the steps of its
- * period before — so nothing the page draws blanks, flashes or moves between the two.
+ * what is drawn with it is in hand too — its accounts and, on the overview, its own breakdowns and
+ * the steps of its period before — so nothing the page draws blanks, flashes or moves between the
+ * two, and a chart the reader scrolled stays the chart they scrolled.
  *
  * A refresh that fails leaves what is on show as it stood, an empty period too, and says so
  * (`refreshFailed`) until an answer replaces it; the next refresh — the bar's, its retry or the
@@ -17,6 +18,8 @@
  * the table's columns of the period before, and push the words that say it was not read in over
  * the figures, moving the panel under them. So does a refresh whose accounts or, on the overview,
  * steps of the period before could not be read: shown, it would take the marks they draw away.
+ * A breakdown of the overview that could not be read holds back nothing: its own card or chart
+ * says so.
  * A new view whose read fails says it failed: the last view's answer is not its own. A new view
  * whose accounts or steps of the period before could not be read shows its answer without what
  * they mark, and the bar says the read failed as it says a refresh did (`lateFailed`): said by
@@ -29,6 +32,7 @@
 import { computed, onScopeDispose, ref, shallowRef, watch } from 'vue'
 
 import type { ColourPlaces } from '@/pages/analytics/composables/useColourPlaces.ts'
+import { OVERVIEW_CARDS } from '@/pages/analytics/composables/useOverviewWords.ts'
 import { BEFORE_BY, beforeStepsQuery } from '@/pages/analytics/composables/usePeriodBefore.ts'
 import {
   providePanelParts,
@@ -287,8 +291,9 @@ export function useUsageRead(options: {
    * compared with — the server's own preceding period, or the one `comparedPeriod` names, read on
    * its own — and the period by account. The answer is shown when the first two land; the
    * accounts follow it, and the last answer's accounts go with the last answer. A refresh shows
-   * its answer with its accounts and, on the overview, with the steps of the period before, which
-   * it asks first through the shared reads for the part that draws them to take at once.
+   * its answer with its accounts and, on the overview, with its breakdowns and the steps of the
+   * period before, which it asks first through the shared reads for the parts that draw them to
+   * take at once.
    */
   async function read() {
     reading?.abort()
@@ -382,6 +387,25 @@ export function useUsageRead(options: {
   }
 
   /**
+   * The period of an overview's answer by each dimension its cards and its chart read it by
+   * (`useTopValues`), asked through the shared reads for them to take. Done once each was read or
+   * could not be, which its card or the chart says.
+   */
+  async function breakdownsRead(
+    usage: Usage,
+    answer: ShownAnswer,
+    { overview, signal }: ShowingWith,
+  ) {
+    if (!overview) return
+    const { filters: askedWith, period } = answer
+    const { step } = usage.period
+    const reads = OVERVIEW_CARDS.filter((by) => by !== usage.group_by[0]).map((by) =>
+      orNull(ask({ ...period, groupBy: [by], filters: askedWith, compare: false, step }, signal)),
+    )
+    await Promise.all(reads)
+  }
+
+  /**
    * Shows a new view's answer as it lands, and its accounts as they follow it; that they or the
    * overview's steps of the period before could not be read is said as a failed read is.
    */
@@ -402,8 +426,9 @@ export function useUsageRead(options: {
 
   /**
    * Shows a refreshed answer once what is drawn with it is in hand too: its accounts and, on the
-   * overview, the steps of the period before, which the part that draws them takes at once. When
-   * either could not be read the refresh failed, and what stood stays.
+   * overview, its breakdowns and the steps of the period before, which the parts that draw them
+   * take at once. When the accounts or the steps could not be read the refresh failed, and what
+   * stood stays.
    */
   async function showRefreshed(
     usage: Usage,
@@ -411,9 +436,11 @@ export function useUsageRead(options: {
     answer: ShownAnswer,
     showing: ShowingWith,
   ) {
+    const breakdowns = breakdownsRead(usage, answer, showing)
     const steps = stepsRead(usage, answer, showing)
     const byAccount = askingAccounts ? await askingAccounts : usage
     const stepsInHand = await steps
+    await breakdowns
     if (showing.signal.aborted) return
     if (byAccount && stepsInHand) show(usage, byAccount, answer)
     else fail(showing.kept)

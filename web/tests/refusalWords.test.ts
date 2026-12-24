@@ -5,9 +5,9 @@ import { expect, it } from 'vitest'
 import { refusalGuardMessages } from '@/shared/i18n/refusalGuardMessages.ts'
 import { refusalText, SHARED_GUARDS } from '@/shared/lib/refusalWords.ts'
 
-const source = (name: string) =>
-  readFileSync(new URL(`../../server/planning/${name}.py`, import.meta.url), 'utf8')
-const rules = source('transitions')
+// Each path is written whole: `tests/web_mentions.py` finds what a test reads by its path.
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+const rules = source('../../server/planning/transitions.py')
 /** The guards only an agent meets: a person's move is itself the decision they wait for. */
 const AGENT_ONLY = ['acceptance_question', 'person_spoke', 'question']
 
@@ -26,7 +26,8 @@ it('words every guard a person’s move can meet, in both languages', () => {
 })
 
 it('tells apart the refusals the server names alike, by phrases it still uses', () => {
-  const server = `${rules} ${source('service')} ${source('deferral')}`
+  const service = source('../../server/planning/service.py')
+  const server = `${rules} ${service} ${source('../../server/planning/deferral.py')}`
   const phrases = Object.entries(SHARED_GUARDS).flatMap(([guard, found]) =>
     found.map(([phrase, key]) => ({ guard, phrase, key })),
   )

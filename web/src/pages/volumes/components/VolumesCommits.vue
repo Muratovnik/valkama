@@ -276,10 +276,15 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
 <style scoped src="@/pages/volumes/components/volumesSection.css"></style>
 
 <style scoped>
+/* The dialog gives the list its whole height, which a short one leaves empty under it, and the
+   ground its table's kept column is laid on. */
 .volumes-commits {
+  --color-chart-table-ground: var(--color-surface);
+
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+  align-content: start;
   min-width: 0;
   container: volumes-commits / inline-size;
 }

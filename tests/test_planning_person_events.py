@@ -629,6 +629,61 @@ class TheWindowTests(Harness):
                 self.assertEqual(1, len(told["from_person"]))
                 self.assertEqual([], self.window())
 
+    def test_filing_the_item_spends_the_news_only_for_the_agent_that_filed_it(self) -> None:
+        goal = service.create_work_item(
+            self.conn, space=self.space["key"], title="A goal", kind="goal"
+        )
+        self.conn.commit()
+        taker = {"sessionId": "019a3c2e-7777-7c11-9e0f-2f4b6d8a1c3e"}
+        for name, filer, arguments in (
+            ("labels", AGENT, {"update": {"labels_add": ["one"]}}),
+            ("labels by a call that proved no session", {}, {"update": {"labels_add": ["one"]}}),
+            ("priority", SUBAGENT, {"update": {"priority": "high"}}),
+            ("parent", AGENT, {"update": {"parent": goal["reference"]}}),
+            ("link", AGENT, {"links": [{"other": goal["reference"], "kind": "relates-to"}]}),
+            ("mark", AGENT, {"triage_seen": True}),
+        ):
+            with self.subTest(name):
+                item = service.create_work_item(self.conn, space=self.space["key"], title=name)
+                self.conn.commit()
+                self.ref = str(item["reference"])
+                self.says(name)
+                told = self.agent("apply_work_item_changes", meta=filer, id=self.ref, **arguments)
+                self.assertEqual([name], [event["text"] for event in told["from_person"]])
+                # The one that filed it was told, and is not told again.
+                again = self.agent(
+                    "apply_work_item_changes",
+                    meta=filer,
+                    id=self.ref,
+                    update={"labels_add": ["two"]},
+                )
+                self.assertNotIn("from_person", again)
+                taken = self.agent("claim_work_item", meta=taker, id=self.ref)
+                self.assertEqual([name], [event["text"] for event in taken["from_person"]])
+
+    def test_filing_beside_work_in_one_call_is_work(self) -> None:
+        for name, arguments in {
+            "a ref": {"refs": [{"kind": "memory", "value": "abc1234"}]},
+            "a comment": {"comment": {"body": "Read it"}},
+            "a step": {"checklist_add": {"items": ["One more"]}},
+        }.items():
+            with self.subTest(name):
+                self.says()
+                self.agent(
+                    "apply_work_item_changes",
+                    id=self.ref,
+                    update={"labels_add": [name]},
+                    **arguments,
+                )
+                self.assertEqual([], self.window())
+        self.says()
+        self.agent(
+            "apply_work_item_changes",
+            id=self.ref,
+            update={"labels_add": ["last"], "title": "Another title"},
+        )
+        self.assertEqual([], self.window())
+
     def test_a_person_editing_after_such_a_write_is_told(self) -> None:
         self.agent("apply_work_item_changes", id=self.ref, update={"title": "Agent's title"})
         self.person("/api/planning/work-item/update", id=self.ref, title="Person's title")
@@ -896,6 +951,22 @@ class CloseGuardTests(Harness):
         self.assertIn(
             ("overridden", "person_spoke"),
             [(event["action"], event["detail"]) for event in history],
+        )
+
+    def test_another_agents_filing_does_not_let_the_close_through(self) -> None:
+        self.worked()
+        self.says("Stop, it is not needed")
+        self.agent(
+            "apply_work_item_changes",
+            meta={"sessionId": "019a3c2e-7777-7c11-9e0f-2f4b6d8a1c3e"},
+            id=self.ref,
+            update={"labels_add": ["tidy"]},
+        )
+        self.assertIn(
+            "Stop, it is not needed",
+            self.refused_agent(
+                "apply_work_item_changes", id=self.ref, transition={"state": "done"}
+            ),
         )
 
     def test_another_write_first_lets_the_close_through(self) -> None:

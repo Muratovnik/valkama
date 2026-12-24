@@ -103,6 +103,9 @@ REACHES = {
     "tests/test_app.py": {"tests.test_app": "changed: tests/test_app.py"},
     "docs/rules.md": {"tests.test_docs": "names docs/rules.md"},
     ".github/relkit.pin": {"tests.test_docs": "names .github/relkit.pin"},
+    "desktop/main.js": {"tests.test_docs": "names desktop/main.js"},
+    "pyproject.toml": {"tests.test_docs": "names pyproject.toml"},
+    "windows/release.py": {"tests.test_docs": "names windows/release.py"},
 }
 
 
@@ -113,7 +116,7 @@ def stand_in(_top: str) -> record_chain.Reach:
             found.update(REACHES.get(path, {}))
         return found
 
-    return record_chain.Reach(select, {"tests.test_app", "tests.test_docs"})
+    return record_chain.Reach(select)
 
 
 class ChainCase(test_run_record.TreeCase):
@@ -157,10 +160,7 @@ class ChainCase(test_run_record.TreeCase):
             entry = run_record.step(name, argv, cwd, log, code)
             if any(Path(word).name in {"unittest", "parallel.py", "affected.py"} for word in argv):
                 entry["unit_mode"] = unit_environment.mode({})
-            # The browser fixtures exercise legacy records as well as explicitly
-            # timed attempts. Other steps model the runner's sequential attempts.
-            if not any("test:browser" in word or "playwright" in word for word in argv):
-                entry.update(started=started, finished=run_record.now("microseconds"))
+            entry.update(started=started, finished=run_record.now("microseconds"))
             if lists := run_record.named_lists(argv, cwd):
                 entry["lists"] = lists
             entries.append(entry)

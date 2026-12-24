@@ -699,7 +699,7 @@ class OwnerTests(Harness):
             "E has ended, so only B's request is still open",
         )
         self.assertEqual(
-            {"count": 1, "open": 1, "addressed_open": 1},
+            {"count": 1, "open": 1, "lists_open": 0, "addressed_open": 1},
             requests.question_counts(self.conn, self.work_item_id(self.t2)),
             "the card counts what the questions part reads",
         )
@@ -707,7 +707,10 @@ class OwnerTests(Harness):
     def test_a_card_with_only_a_request_asked_of_a_session_names_its_questions(self) -> None:
         card = tools.OPS["get_work_item"](self.conn, {"id": self.t2})
         assert isinstance(card, dict)
-        self.assertEqual({"count": 0, "open": 0, "addressed_open": 2}, card["parts"]["questions"])
+        self.assertEqual(
+            {"count": 0, "open": 0, "lists_open": 0, "addressed_open": 2},
+            card["parts"]["questions"],
+        )
 
     def test_a_session_lists_the_open_requests_asked_of_it(self) -> None:
         [to_b, _to_e] = self.asked

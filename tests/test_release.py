@@ -318,6 +318,16 @@ class ReleaseToolchainTests(unittest.TestCase):
                 self.assertEqual("kept", found["OTHER"])
                 self.assertEqual(2, len(found))
 
+    def test_a_stage_gets_one_environment_whichever_shell_of_a_client_starts_it(self) -> None:
+        plain = {"PATH": str(self.shared)}
+        client = {**plain, "NO_COLOR": "1", "Force_Color": "3", "ELECTRON_RUN_AS_NODE": "1"}
+        interpreter = self.environment.interpreter()
+
+        self.assertEqual(
+            release.tool_environment(interpreter, plain),
+            release.tool_environment(interpreter, client),
+        )
+
     # -- the early refusal ----------------------------------------------------
 
     def test_a_missing_or_mismatched_pin_is_refused_with_what_to_run(self) -> None:

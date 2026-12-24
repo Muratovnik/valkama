@@ -5,9 +5,11 @@ import { expect, vi } from 'vitest'
 import { LOADING_DELAY_MS, LOADING_MIN_SHOWN_MS } from '@/shared/ui/loadingPresence.ts'
 
 import { deferred } from '../fixtures/workItem.ts'
-import { requestUrl } from '../support/request.ts'
 
-/** The page and the shell share the result of the same outstanding request. */
+/**
+ * The page and the shell share the result of the same outstanding request. Only the report's own
+ * reads count: a page may read something beside it on the same press.
+ */
 export async function checkReportRefresh(
   page: VueWrapper,
   refresh: () => Promise<boolean | null>,
@@ -15,10 +17,11 @@ export async function checkReportRefresh(
 ) {
   const request = deferred<Response>()
   const fetch = vi.mocked(globalThis.fetch)
-  /** The reads of the report, apart from the names of the sessions it draws. */
-  const reads = () =>
-    fetch.mock.calls.filter(([url]) => !requestUrl(url).startsWith('/api/planning/sessions'))
   fetch.mockClear().mockReturnValueOnce(request.promise)
+  const pathOf = (input: Parameters<typeof globalThis.fetch>[0] | undefined) =>
+    new URL(input as string, 'http://valkama.test').pathname
+  const reads = () =>
+    fetch.mock.calls.filter(([input]) => pathOf(input) === pathOf(fetch.mock.calls[0]?.[0]))
   const button = page.get<HTMLButtonElement>('button[aria-label="Refresh"]')
   const readyIcon = button.get('svg').html()
   await button.trigger('click')
@@ -28,7 +31,7 @@ export async function checkReportRefresh(
   const shell = refresh()
   await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)
   expect(reads()).toHaveLength(1)
-  expect(reads()[0]?.[1]?.signal?.aborted).toBe(false)
+  expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(false)
   expect(button.attributes('aria-label')).toBe('Refreshing…')
   expect(button.get('svg').html()).not.toBe(readyIcon)
   checkData()

@@ -106,6 +106,22 @@ export async function runInOrder(
   return failure
 }
 
+/**
+ * Why the check does not start: npm kept `--force` for itself, as `npm run typecheck --force`
+ * makes it, and vue-tsc would run without it under a command that reads as forced.
+ */
+export function forceNpmTook(
+  check: Check,
+  args: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  return check !== 'typecheck' || !env.npm_config_force || args.includes('--force')
+    ? undefined
+    : 'Refused, nothing was checked: npm took --force for itself, and the types would be checked ' +
+        'from the cache. A forced check is npm run typecheck -- --force, with the -- quoted in ' +
+        "PowerShell ('--'); without --force the check reads what changed."
+}
+
 function main(args: string[]): Promise<number> {
   const leasedCommand = args[0] === '--leased-command'
   const [check, ...flags] = leasedCommand ? args.slice(1) : args
@@ -115,6 +131,11 @@ function main(args: string[]): Promise<number> {
   const forwarded = leasedCommand
     ? (JSON.parse(Buffer.from(flags[0] ?? '', 'base64').toString('utf8')) as string[])
     : flags
+  const refusal = forceNpmTook(check, forwarded, process.env)
+  if (refusal) {
+    process.stderr.write(`${refusal}\n`)
+    return Promise.resolve(2)
+  }
   const leased = leasedCommand || Boolean(process.env.HEAVY_GATE_LEASE)
   const { commands, note } = staticCheck(check, forwarded, leased, lockAvailable)
   if (note) process.stderr.write(`${note}\n`)

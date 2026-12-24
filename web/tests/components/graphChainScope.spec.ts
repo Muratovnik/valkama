@@ -4,8 +4,6 @@
  * controls that change either. A chain grown from a goal, drawn in frames, has
  * a spec of its own.
  */
-import { ref } from 'vue'
-
 import { flushPromises } from '@vue/test-utils'
 import ELK from 'elkjs/lib/elk.bundled.js'
 import { describe, expect, it, vi } from 'vitest'
@@ -31,23 +29,14 @@ import {
   taskEdges,
   taskItems,
 } from '../fixtures/graphChainScope.ts'
+import { vueFlowField } from '../support/vueFlowField.ts'
 
-const dimensions = ref({ width: 1200, height: 680 })
-const viewport = ref({ x: 0, y: 0, zoom: 1 })
+const flow = vueFlowField({ width: 1200, height: 680 })
+const { viewport } = flow
 
 vi.mock('@vue-flow/core', async (original) => ({
   ...(await original<typeof import('@vue-flow/core')>()),
-  useVueFlow: () => ({
-    fitView: vi.fn().mockResolvedValue(true),
-    setViewport: vi.fn().mockResolvedValue(true),
-    dimensions,
-    viewport,
-    minZoom: ref(0.01),
-    maxZoom: ref(1.45),
-    viewportRef: ref(null),
-    vueFlowRef: ref(null),
-    onMoveStart: vi.fn(),
-  }),
+  useVueFlow: () => flow,
 }))
 
 vi.mock('@/widgets/work-item-graph/utils/graphLayoutEngine.ts', () => ({
@@ -56,6 +45,11 @@ vi.mock('@/widgets/work-item-graph/utils/graphLayoutEngine.ts', () => ({
     return { layout: elk.layout.bind(elk), terminateWorker: vi.fn() }
   },
 }))
+
+const namesLive = async (graph: ReturnType<typeof openGraph>) => {
+  const key = await openKey(graph)
+  return key.find('[data-line="live"]').exists()
+}
 
 describe('the whole-space graph and the items no link touches', () => {
   it('draws every open item in its frame, with no switch to leave the unlinked out', async () => {
@@ -146,10 +140,6 @@ describe('the whole-space graph and the items no link touches', () => {
         chain,
         live: { [id(work)]: { state: 'working' } },
       })
-    const namesLive = async (graph: ReturnType<typeof openGraph>) => {
-      const key = await openKey(graph)
-      return key.find('[data-line="live"]').exists()
-    }
     const outside = moving(7)
     expect(await drawn(outside)).not.toContain('MAIN-7')
     expect(await namesLive(outside)).toBe(false)

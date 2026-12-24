@@ -94,7 +94,7 @@ const lines = (locator: Locator) =>
 /** The numbers' list, its first number and its last, which the lines are held to. */
 async function numbers(page: Page) {
   const all = page.locator('[data-number]')
-  await expect(all).toHaveCount(10)
+  await expect(all).toHaveCount(11)
   return {
     first: await box(all.first()),
     last: await box(all.last()),

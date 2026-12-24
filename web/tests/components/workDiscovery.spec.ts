@@ -104,7 +104,7 @@ describe('work discovery', () => {
     // Every row and the head's.
     expect(wrapper.get('table').attributes('aria-rowcount')).toBe('1202')
     expect(wrapper.emitted('view')).toBeUndefined()
-  }, 15_000)
+  })
   it('intersects the text with a condition and resets a filtered empty result', async () => {
     const wrapper = workspace()
     const workable = await menuRow(wrapper, 'Workable')

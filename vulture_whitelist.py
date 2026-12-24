@@ -80,3 +80,7 @@ _.load_tests  # unused function (tests\__init__.py)
 # the paths it only names, and `tests/affected.py` reads each declaration from its text without importing it.
 _.READS_DIRECTORIES  # unused variable (tests\test_docs_lifecycle.py)
 _.NAMES_ONLY  # unused variable (tests\commit_fixtures.py)
+
+# The first field of the waits kept for a group's longest, read by order alone:
+# the rows are compared as tuples, so that a person's waits go first.
+_.not_for_person  # unused variable (server\analytics\waits.py)

@@ -23,6 +23,10 @@
  * selector path, the owning component, the offsets and what was found instead, and a summary by
  * class and owner — and exits 1 when anything missed, 2 when the run itself failed. The rules each
  * class judges by are in `sweepRules.ts`; how the page is walked, in `sweepStates.ts`.
+ *
+ * Each section at each width is written as it is done (`sweepParts.ts`). A run that was cut off
+ * goes on where it stopped when asked again with the same `--out` against the same stand, still
+ * serving: a new copy of the store or another build starts from nothing.
  */
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -35,12 +39,15 @@ import type { Browser, Page } from '@playwright/test'
 import { lockAvailable, lockedCommand, spawnInherited } from '../heavyLock.ts'
 import { sweepWriter } from './sweepOutput.ts'
 import { installHelpers, readCore, readForbidden, readOverflow, watchNames } from './sweepPage.ts'
+import { isFailure, partsOf } from './sweepParts.ts'
+import { quotaNow } from './sweepQuota.ts'
+import type { QuotaObservation } from './sweepQuota.ts'
 import { rest, sweepReach } from './sweepReach.ts'
 import { coreMiss, holdsCore, occurrences, panelNote, scrollMiss } from './sweepRules.ts'
 import { chartViews, chooseView, discover, MEASURES, openPanel, openView } from './sweepStates.ts'
 import type { PeriodChoice } from './sweepStates.ts'
 import { daysSpanned, quotaByWidth, summarize } from './sweepSummary.ts'
-import type { Miss, QuotaReading, StateName } from './sweepSummary.ts'
+import type { Miss, StateName } from './sweepSummary.ts'
 
 const { values } = parseArgs({
   options: {
@@ -243,39 +250,6 @@ async function measure(
   return { misses, pointed: reach.pointed, cores: core.read, state }
 }
 
-interface QuotaAnswer {
-  quota: { accounts: { windows: { state: string }[] }[]; fresh_for_seconds: number; now: string }
-}
-
-type QuotaObservation = QuotaReading & { freshForSeconds: number }
-
-/** Reads quota freshness at the server's reported time. */
-async function quotaNow(width: number): Promise<QuotaObservation | null> {
-  try {
-    const response = await fetch(new URL('api/analytics/quota?utc_offset=0', base), {
-      signal: AbortSignal.timeout(15_000),
-    })
-    if (!response.ok) return null
-    const { quota } = (await response.json()) as QuotaAnswer
-    if (
-      !Number.isFinite(Date.parse(quota.now)) ||
-      !Number.isFinite(quota.fresh_for_seconds) ||
-      quota.fresh_for_seconds <= 0
-    )
-      return null
-    const states = quota.accounts.flatMap(({ windows }) => windows.map(({ state }) => state))
-    return {
-      width,
-      at: quota.now,
-      fresh: states.filter((state) => state === 'fresh').length,
-      silent: states.filter((state) => state === 'silent').length,
-      freshForSeconds: quota.fresh_for_seconds,
-    }
-  } catch {
-    return null
-  }
-}
-
 /** One period of one section at one width: the views it opens on, every other view, the panel. */
 async function walkPeriod(
   page: Page,
@@ -339,7 +313,7 @@ async function walkSection(
   const page = await context.newPage()
   const results: Measured[] = []
   const notes: string[] = []
-  const quota = [await quotaNow(width)]
+  const quota = [await quotaNow(base, width)]
   for (const measure of measures)
     for (const period of periods) {
       const state = (name: string, panel = false): StateName => ({
@@ -362,7 +336,7 @@ async function walkSection(
   if (unread)
     notes.push(`${width} ${section}: ${unread} API answers not read in time, their names unknown`)
   await context.close()
-  quota.push(await quotaNow(width))
+  quota.push(await quotaNow(base, width))
   if (quota.includes(null)) notes.push(`${width} ${section}: the quota was not read`)
   return { results, notes, quota: quota.filter((one) => one !== null) }
 }
@@ -385,9 +359,16 @@ async function offered(browser: Browser) {
 }
 
 async function main() {
-  const started = new Date()
+  const begun = new Date()
   const browser = await chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] })
   const { sections, periods } = await offered(browser)
+  const parts = await partsOf<Awaited<ReturnType<typeof walkSection>>>({
+    base,
+    copiedAt: stand?.copiedAt ?? null,
+    asked: { periods, measures, forbid, perSort, timeZone },
+    scratch,
+    out,
+  })
   const jobs = widths.flatMap((width) => sections.map((section) => ({ width, section })))
   const misses: Miss[] = []
   const notes: string[] = []
@@ -398,7 +379,10 @@ async function main() {
   let states = 0
   const worker = async () => {
     for (let job = jobs.shift(); job; job = jobs.shift()) {
-      const done = await walkSection(browser, job.width, job.section, periods)
+      const { width, section } = job
+      const { part: done, kept } = await parts.take(`${width} ${section}`, () =>
+        walkSection(browser, width, section, periods),
+      )
       for (const result of done.results) {
         misses.push(...result.misses)
         cores += result.cores
@@ -409,7 +393,7 @@ async function main() {
       notes.push(...done.notes)
       quota.push(...done.quota)
       console.log(
-        `${job.width} ${job.section}: ${done.results.length} states, ${misses.length} misses so far`,
+        `${width} ${section}: ${done.results.length} states, ${misses.length} misses so far${kept ? ', measured before' : ''}`,
       )
     }
   }
@@ -418,7 +402,8 @@ async function main() {
   if (!cores && widths.some((width) => holdsCore(width)))
     notes.push('core-out read no section table core heading at a width it holds')
   const finished = new Date()
-  const minutes = Math.round((finished.getTime() - started.getTime()) / 6000) / 10
+  const started = parts.earliest(begun)
+  const minutes = Math.round((finished.getTime() - begun.getTime()) / 6000) / 10
   const summary = summarize(misses)
   const copiedAt = stand?.copiedAt ?? null
   const freshFor = quota.at(-1)?.freshForSeconds ?? null
@@ -444,6 +429,7 @@ async function main() {
     pointed,
     cores,
     minutes,
+    resumed: parts.resumed(),
     calendar: { timeZone, ...daysSpanned(started, finished), today },
     notes,
   }
@@ -453,7 +439,8 @@ async function main() {
     console.log(`${group.class} ${group.rule} ${group.owner}: ${group.count}`)
   for (const note of notes) console.log(`note: ${note}`)
   console.log(`wrote ${join(out, 'sweep.json')}`)
-  const failed = notes.some((note) => note.startsWith('failed'))
+  const failed = notes.some((note) => isFailure(note))
+  if (!failed) parts.clear()
   process.exitCode = failed ? 2 : Math.sign(misses.length)
 }
 

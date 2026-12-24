@@ -492,6 +492,31 @@ class WhoListensTests(Harness):
         assert told is not None, "no longer held, the item is heard as any other"
         self.assertIn(f"by session {A}, in your thread #{root}: «In B's thread, marker MR-1»", told)
 
+    def test_a_ticked_step_holds_nothing_whoever_it_names(self) -> None:
+        self.set_up_b()
+        ticked = self.item("With a ticked step")
+        self.conn.commit()
+        steps = self.agent(
+            "apply_work_item_changes", AS_A, id=ticked, checklist={"items": ["one", "two"]}
+        )["applied"]["checklist"]
+        self.agent(
+            "apply_work_item_changes",
+            AS_A,
+            id=ticked,
+            checklist_ticks=[{"item_id": steps[0]["item_id"]}],
+        )
+        for step, listens in ((steps[0], "not_following"), (steps[1], "muted")):
+            self.agent("claim_work_item_checklist_item", AS_B, id=ticked, item_id=step["item_id"])
+            marker = f"News for {listens}"
+            self.assertIsNone(self.hook())
+            self.comment(AS_A, ticked, marker)
+            told = self.hook()
+            if listens == "muted":
+                self.assertIn(marker, told or "")
+            else:
+                self.assertIsNone(told)
+            self.assertEqual(listens, self.subscribe(AS_B, ticked, False))
+
     def test_a_subscriber_hears_a_persons_acts_at_its_next_call_and_is_not_woken(self) -> None:
         self.set_up_b()
         self.assertIsNone(self.hook(event="stop"), "B is idle now")

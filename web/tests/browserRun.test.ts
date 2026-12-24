@@ -84,6 +84,17 @@ describe('the app a browser run serves', () => {
     ).toBeNull()
   })
 
+  it('knows the page under the digest the real server writes in it, and only that page', () => {
+    const marked = `<meta content="__VALKAMA_STATIC_SHA256__">${page}`
+    const prepared = { html: marked, writtenAt: runStartedAt + 1 }
+    const served = marked.replace('__VALKAMA_STATIC_SHA256__', '0a'.repeat(32))
+
+    expect(staleAppReason(served, prepared, runStartedAt)).toBeNull()
+    expect(staleAppReason(served.replace('Bx81', 'C4kq'), prepared, runStartedAt)).toMatch(
+      /serves a different/,
+    )
+  })
+
   it('refuses a page another build wrote, even one this run also built', () => {
     const other = '<script type="module" src="/assets/index-C4kq0e1P.js"></script>'
     expect(

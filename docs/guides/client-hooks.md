@@ -162,9 +162,10 @@ When a session ends, the hook also copies the session's transcript, and a
 subagent's own transcript when the client reports one, into `transcripts/`
 beside the store, and records the copy's sha256. The copy survives the client
 deleting its original. A transcript too large to copy within the hook's time
-budget is left for the transcript sweep to copy later. Copies stay on this
-machine and never appear in an export. They are kept while an open work item
-refers to the session, and for at least 90 days after the later of the
+budget is left for the transcript sweep to copy later. The sweep also replaces a
+subagent's copy when its transcript grew after the subagent stopped. Copies stay
+on this machine and never appear in an export. They are kept while an open work
+item refers to the session, and for at least 90 days after the later of the
 session's last activity and the closing of the last item that refers to it.
 Transcripts can contain secrets and personal data, so treat the store's
 directory accordingly.
@@ -187,14 +188,15 @@ valkama transcripts purge --session <id> [--session <id> ...] [--dry-run]
 valkama transcripts purge --before 2026-01-01 [--dry-run]
 ```
 
-`--session` names sessions by exact id; `--before` takes the sessions whose
-last activity is earlier than that date (UTC) or time. Given both, a session
-must match both. The copies go even while an open work item refers to the
-session, and the command says how many such items there were. A copy still
-owed for those sessions is never made. The store keeps only the fact of each
+`--session` names sessions by exact id; `--before` takes the sessions whose last
+activity is earlier than that date (UTC) or time. Given both, a session must
+match both. The copies go even while an open work item refers to the session,
+and the command says how many such items there were. A copy still owed for those
+sessions is never made, and neither is any later one: a session that goes on
+after its deletion is no longer archived. The store keeps only the fact of each
 deletion and the copy's hash, never its content, and the command prints counts
-of sessions, files and bytes, never a session id or a path. `--dry-run`
-prints the same counts and changes nothing.
+of sessions, files and bytes, never a session id or a path. `--dry-run` prints
+the same counts and changes nothing.
 
 ## What doctor reports
 

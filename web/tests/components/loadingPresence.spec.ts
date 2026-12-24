@@ -170,3 +170,9 @@ describe('a wait is shown only once it has lasted, and then long enough to be re
     expect(seen(partway)).toBe('loading')
   })
 })
+
+it('a test on the real clock never sees a wait, however long the read took', () => {
+  vi.useRealTimers()
+  const panel = mountPanel(uiLoading(), Date.now() - LOADING_DELAY_MS)
+  expect(seen(panel)).toBe('nothing')
+})

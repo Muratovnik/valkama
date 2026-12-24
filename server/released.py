@@ -39,18 +39,14 @@ import json
 import os
 import re
 import sqlite3
-import subprocess
 from dataclasses import dataclass
 
-from . import git_worktrees, store
+from . import git_commits, git_worktrees, store
 from .planning import item_tree, model, read_model, states
 from .planning import service as planning_service
 from .projects import project_registry, scopes
 from .store_identity.metadata import read_store_metadata
 
-# A whole range's patches are read at once, so this is not the few seconds one
-# lookup gets.
-_GIT_TIMEOUT = 120
 # The steps that rest on a subject, which two commits can share.
 _WEAK_STEPS = frozenset({"changed-patch", "subject"})
 # How much of a hash the answer for a person shows.
@@ -76,29 +72,6 @@ def open_store() -> sqlite3.Connection:
     return conn
 
 
-def _git(repository: str, *args: str, stdin: bytes | None = None) -> str:
-    """One git command's output, with every byte it wrote recoverable.
-
-    `surrogateescape` because a patch goes back into `git patch-id` and has to
-    arrive as it left: a file in a legacy encoding changes no hash then, and a
-    subject holding such bytes cannot equal a recorded one, so it matches nothing.
-    """
-
-    try:
-        done = git_worktrees.git_text(
-            repository,
-            *args,
-            errors="surrogateescape",
-            timeout=_GIT_TIMEOUT,
-            stdin=stdin,
-        )
-    except (OSError, subprocess.SubprocessError) as error:
-        raise ReleasedError(f"git unavailable: {error}") from error
-    if done.returncode != 0:
-        raise ReleasedError(f"git {args[0]} failed in {repository}: {done.stderr.strip()}")
-    return done.stdout
-
-
 def _normalized(text: str) -> str:
     return " ".join(text.split()).casefold()
 
@@ -112,7 +85,7 @@ def _range_start(repository: str, revisions: str) -> list[str]:
 
     if revisions.startswith("-"):
         raise ReleasedError("a range cannot begin with '-'")
-    parsed = _git(repository, "rev-parse", revisions).split()
+    parsed = git_commits.git(repository, "rev-parse", revisions).split()
     start = [line[1:] for line in parsed if line.startswith("^")]
     if not start:
         raise ReleasedError(f"{revisions!r} is not a range; name both ends, as in v1.0.0..v1.1.0")
@@ -122,7 +95,7 @@ def _range_start(repository: str, revisions: str) -> list[str]:
 def _subjects(repository: str, *selection: str, stdin: bytes | None = None) -> dict[str, str]:
     """Each selected commit, by full hash, with its normalized subject."""
 
-    listed = _git(
+    listed = git_commits.git(
         repository, "log", "--no-show-signature", "--format=%H%x00%s", *selection, stdin=stdin
     )
     subjects: dict[str, str] = {}
@@ -134,43 +107,6 @@ def _subjects(repository: str, *selection: str, stdin: bytes | None = None) -> d
     return subjects
 
 
-def _existing_commits(repository: str, hashes: set[str]) -> dict[str, str]:
-    """The full hash of each recorded hash whose commit is in this repository."""
-
-    # One process for all of them; the answer has one line per question, in order.
-    ordered = sorted(hashes)
-    question = "".join(f"{value}^{{commit}}\n" for value in ordered).encode("ascii")
-    answer = _git(repository, "cat-file", "--batch-check", stdin=question).split("\n")
-    found: dict[str, str] = {}
-    for value, line in zip(ordered, answer, strict=False):
-        fields = line.split()
-        if len(fields) == 3 and fields[1] == "commit":
-            found[value] = fields[0]
-    return found
-
-
-def _patch_ids(repository: str, *selection: str, stdin: bytes | None = None) -> dict[str, str]:
-    """Each selected commit's patch-id; a merge or an empty commit has none."""
-
-    patches = _git(
-        repository,
-        "log",
-        "-p",
-        "--no-color",
-        "--no-ext-diff",
-        "--no-textconv",
-        "--no-show-signature",
-        "--format=commit %H",
-        *selection,
-        stdin=stdin,
-    )
-    listed = _git(
-        repository, "patch-id", "--stable", stdin=patches.encode("utf-8", "surrogateescape")
-    )
-    pairs = (line.split() for line in listed.split("\n") if line)
-    return {commit: patch for patch, commit in pairs}
-
-
 def _project(repository: str, listing: project_registry.RegistryResult) -> dict | None:
     """The registered project whose root is this checkout, or the checkout it is linked to.
 
@@ -178,8 +114,8 @@ def _project(repository: str, listing: project_registry.RegistryResult) -> dict 
     to be in says nothing about which project it is. Nothing is guessed from a name.
     """
 
-    top = _git(repository, "rev-parse", "--show-toplevel").strip()
-    common = _git(repository, "rev-parse", "--git-common-dir").strip()
+    top = git_commits.git(repository, "rev-parse", "--show-toplevel").strip()
+    common = git_commits.git(repository, "rev-parse", "--git-common-dir").strip()
     checkout = os.path.dirname(os.path.normpath(os.path.join(repository, common)))
     projects = {
         git_worktrees.canonical(str(project["canonical_root"])): project
@@ -246,7 +182,7 @@ class _Release:
 def _read_release(repository: str, revisions: str, hashes: set[str]) -> _Release:
     start = _range_start(repository, revisions)
     subjects = _subjects(repository, "--end-of-options", revisions)
-    existing = _existing_commits(repository, hashes)
+    existing = git_commits.existing(repository, hashes)
     outside = sorted(set(existing.values()) - set(subjects))
     # Reading every patch of a range is the expensive part, and a commit in the
     # range or gone altogether does not need it.
@@ -257,11 +193,11 @@ def _read_release(repository: str, revisions: str, hashes: set[str]) -> _Release
     if outside:
         chosen = ("--no-walk=unsorted", "--stdin")
         listed = "\n".join(outside).encode("ascii")
-        patch_of = _patch_ids(repository, *chosen, stdin=listed)
+        patch_of = git_commits.patch_ids(repository, *chosen, stdin=listed)
         subject_of = _subjects(repository, *chosen, stdin=listed)
-        ranged = _patch_ids(repository, "--end-of-options", revisions)
+        ranged = git_commits.patch_ids(repository, "--end-of-options", revisions)
         by_patch = {patch: commit for commit, patch in ranged.items()}
-        before_range = set(_git(repository, "rev-list", *start).split())
+        before_range = set(git_commits.git(repository, "rev-list", *start).split())
     return _Release(
         by_subject={subject: commit for commit, subject in subjects.items() if subject},
         by_patch=by_patch,

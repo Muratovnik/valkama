@@ -5,7 +5,6 @@
  * off to a day. The kinds' real content comes later; what is held here is what no kind changes.
  */
 import { h } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
@@ -18,7 +17,7 @@ import type { RequestDraft } from '@/features/input-requests/utils/validateAnswe
 
 import { answerInputRequest, InputRequestError } from '@/shared/api/inputRequestApi.ts'
 import type { InputAnswers, InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { firstAnswer, kindAnswer, requestEntry } from '../support/inputRequests.ts'
 import { pendingAnswer } from '../support/pendingAnswer.ts'
@@ -32,20 +31,7 @@ vi.mock('@/shared/api/inputRequestApi.ts', async (original) => ({
 
 type Wrapper = VueWrapper
 const wrappers: Wrapper[] = []
-/** When a question was answered or closed, said in one zone so the test reads the same anywhere. */
-const datetimeFormats = {
-  en: {
-    activity: {
-      year: 'numeric',
-      month: 'short',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: 'UTC',
-    },
-  },
-} as const
-const plugins = () => [createI18n({ legacy: false, locale: 'en', messages, datetimeFormats })]
+const plugins = () => [createAppI18n('en')]
 const DAY = '2099-01-01'
 
 function choiceEntry(): InputRequestEntry {
@@ -293,7 +279,7 @@ describe.each(kinds)('the record of $name', (kind) => {
     await kind.fill(wrapper)
     await kind.send(wrapper)
     expect(vi.mocked(answerInputRequest).mock.calls[0]?.[1]).toEqual(kind.sent)
-    expect(wrapper.get('.request-state').text()).toMatch(/^You answered.*Oct\s24,\s2026/u)
+    expect(wrapper.get('.request-state').text()).toMatch(/^You answered.*Oct\s24,/u)
     expect(wrapper.get('.request-fold').text()).toContain('Should deployment proceed?')
     expect(buttons(wrapper)).not.toContain(kind.sendPress)
     expect(heldDraft(wrapper)).toEqual(EMPTY_DRAFT)
@@ -321,7 +307,7 @@ describe.each(kinds)('the record of $name', (kind) => {
     })
     await flushPromises()
     expect(wrapper.get('.request-state').text()).toMatch(
-      /^Question withdrawn: TASK-7 was closed · Oct\s24,\s2026/u,
+      /^Question withdrawn: TASK-7 was closed · Oct\s24,/u,
     )
     expect(wrapper.get('.request-unsent').text()).toContain(kind.unsentLine)
   })

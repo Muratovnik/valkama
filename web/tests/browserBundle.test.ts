@@ -1,10 +1,10 @@
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
-import { browserBundle, treeDigest } from './browser/browserBundle.ts'
+import { browserBundle, bundleCache, treeDigest } from './browser/browserBundle.ts'
 
 function fixture() {
   const web = mkdtempSync(join(realpathSync(tmpdir()), 'valkama-browser-bundle-'))
@@ -52,6 +52,25 @@ describe('the browser build cache', () => {
       reused: true,
     })
     expect(build).toHaveBeenCalledTimes(2)
+  })
+
+  it('serves its own build when a run beside it published the same inputs first', async () => {
+    const { web, inputs, build } = fixture()
+    const cache = join(realpathSync(web), bundleCache)
+    const pointer = join(cache, `${inputs()}.txt`)
+    const beside = async (output: string) => {
+      await build(output)
+      // A directory cannot be replaced by a file on any system, as a file being read on Windows.
+      mkdirSync(pointer)
+    }
+
+    const { directory, reused } = await browserBundle(web, inputs, beside)
+
+    expect(reused).toBe(false)
+    expect(readdirSync(directory)).toContain('index.html')
+    expect(readdirSync(cache).toSorted()).toEqual(
+      [basename(directory), basename(pointer)].toSorted(),
+    )
   })
 
   it('does not publish a build if its inputs change while it runs', async () => {

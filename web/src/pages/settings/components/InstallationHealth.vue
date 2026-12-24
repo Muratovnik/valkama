@@ -19,7 +19,7 @@ import DoctorCommand from '@/pages/settings/components/DoctorCommand.vue'
 import DoctorTechnical from '@/pages/settings/components/DoctorTechnical.vue'
 import { DOCTOR_FIELDS, doctorField } from '@/pages/settings/utils/doctorField.ts'
 import type { DoctorField } from '@/pages/settings/utils/doctorField.ts'
-import { findingParameters, formatMoment } from '@/pages/settings/utils/doctorParameters.ts'
+import { findingParameters } from '@/pages/settings/utils/doctorParameters.ts'
 
 import { fetchDoctorReport } from '@/shared/api/doctorApi.ts'
 import type {
@@ -33,6 +33,7 @@ import { uiDegraded, uiError, uiLoading, uiReady } from '@/shared/api/platformUi
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import { useDiagnosticsStore } from '@/shared/stores/diagnosticsStore.ts'
 import CountBadge from '@/shared/ui/CountBadge.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
@@ -54,7 +55,8 @@ const emit = defineEmits<{
   'checked': [report: DoctorReport]
   'open-field': [field: DoctorField]
 }>()
-const { d, locale, t, te } = useI18n()
+const { t, te } = useI18n()
+const moment = useMoment()
 const report = ref<DoctorReport | null>(props.previous ?? null)
 let present = true
 onBeforeUnmount(() => {
@@ -112,9 +114,12 @@ const resourceState = computed<PlatformUiState<true>>(() => {
   if (failed.value) return uiDegraded(PANEL_PAYLOAD, observedAt, 'health.refreshFailed')
   return loading.value ? uiDegraded(PANEL_PAYLOAD, observedAt) : uiReady(PANEL_PAYLOAD)
 })
-const checkedAt = computed(() =>
-  report.value ? formatMoment(report.value.checked_at, { d, locale: locale.value }) : '',
-)
+const checkedAt = computed(() => moment(report.value?.checked_at))
+
+/** Passed checks whose detail names somebody, so a passed row says it beside the title. */
+function namedWhenPassed(check: DoctorCheck): boolean {
+  return ['hook-last-event', 'planning-write-other-clients'].includes(check.presentation.code)
+}
 
 function tone(status: DoctorStatus): string {
   return {
@@ -148,7 +153,7 @@ function finding(check: DoctorCheck | DoctorFact, part: 'title' | 'detail' | 'fi
       .join(' ')
   }
   const key = `health.finding.${code}.${part}`
-  if (te(key)) return t(key, findingParameters(check, { d, locale: locale.value, t, te }))
+  if (te(key)) return t(key, findingParameters(check, { moment, t, te }))
   if (part === 'fix' && (!('fix' in check) || !check.fix)) return ''
   return t(`health.findingFallback.${part}`)
 }
@@ -390,7 +395,7 @@ const optionalNames = computed(() =>
                   />
                   <span
                     >{{ finding(check, 'title')
-                    }}<template v-if="check.presentation.code === 'hook-last-event'">
+                    }}<template v-if="namedWhenPassed(check)">
                       · {{ finding(check, 'detail') }}</template
                     ></span
                   >

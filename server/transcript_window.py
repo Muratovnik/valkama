@@ -8,6 +8,10 @@ view. Details bind the exact line, including the part that was not displayed.
 An entry marked `final` is the answer that ended a turn, as the client's own
 record says. It arrives with its whole text, up to the size of one detail read,
 since it is what the reader came for. Any other message arrives as a preview.
+
+`skipped` counts the records a page could not read that may hold something it would
+have shown, each once in either direction of reading. A record too long to read is
+left out of the count when its beginning names a type the client keeps for itself.
 """
 
 from __future__ import annotations
@@ -32,6 +36,10 @@ MAX_LINE = MESSAGE_LIMIT
 #: up to this size, by itself, and its pictures are dropped before it is parsed.
 LONGEST = 32 * 1024 * 1024
 MAX_ROWS = 1024
+#: How far back the beginning of a line longer than the window is looked for.
+_LINE_SCAN = 16 * WINDOW
+#: How much of a line too long to read is looked at for the type of its record.
+_LINE_HEAD = 4096
 #: How far back the answer that ended a turn is looked for: a turn going on now stands after it,
 #: with every result its tools have read.
 _ANSWER_TAIL = 4 * 1024 * 1024
@@ -42,6 +50,7 @@ _IMAGE = re.compile(
     rb'("image_url"[ \t\r]*:[ \t\r]*")data:image/[a-zA-Z0-9.+-]{1,48};base64,[A-Za-z0-9+/]+={0,2}"'
     rb'|("(?:data|base64)"[ \t\r]*:[ \t\r]*")[A-Za-z0-9+/]{1024,}={0,2}"'
 )
+_DECODER = json.JSONDecoder()
 _DIGEST_KEY = secrets.token_bytes(32)
 _TOKEN = re.compile(r"([0-9]{1,20})\.([0-9]{1,6})\.([0-9]{1,20})\.(-?[0-9]{1,21})\.([0-9a-f]{32})")
 
@@ -72,6 +81,31 @@ def record(line: bytes, *, limit: int = MAX_LINE) -> dict | None:
     except ValueError, RecursionError:
         return None
     return value if isinstance(value, dict) else None
+
+
+def _record_type(head: bytes) -> str | None:
+    """The type a record's own first fields give, or None when `head` ends before it.
+
+    Values are passed over whole, so a name inside one of them is not taken for the
+    record's. Nothing after the type is looked at, valid or not.
+    """
+
+    rest = head.decode("utf-8", "ignore").lstrip()
+    mark = "{"
+    try:
+        while rest.startswith(mark):
+            name, end = _DECODER.raw_decode(rest[1:].lstrip())
+            rest = rest[1:].lstrip()[end:].lstrip()
+            if not rest.startswith(":"):
+                return None
+            rest = rest[1:].lstrip()
+            value, end = _DECODER.raw_decode(rest)
+            if name == "type":
+                return value if isinstance(value, str) else None
+            rest, mark = rest[end:].lstrip(), ","
+    except ValueError, RecursionError:
+        return None
+    return None
 
 
 def _short(text: str, limit: int) -> tuple[str, bool]:
@@ -179,6 +213,44 @@ class Window:
         """The cursor that opens the journal at one block, with what follows it."""
 
         return self._token("after", offset, part)
+
+    def _missed(self, line: bytes) -> int:
+        """What a whole line that gave no record adds to `skipped`.
+
+        One short enough to read was damaged, and what it held is not known.
+        """
+
+        return 1 if len(line) <= MAX_LINE else self._hides(line[:_LINE_HEAD])
+
+    def _hides(self, head: bytes) -> int:
+        """0 when a line too long to read begins as a record that is never shown, else 1."""
+
+        kind = _record_type(head)
+        return int(kind is None or kind in self.source.driver.shown_record_types())
+
+    def _before_overlong(self, inside: int) -> tuple[int, int]:
+        """Where the line around `inside` begins, and what it adds to `skipped`.
+
+        A line that goes on for longer than the search is taken to hide something, and
+        the place reached is still inside it.
+        """
+
+        pos, found = self._beginning(inside, _LINE_SCAN)
+        if not found:
+            return pos, 1
+        return pos, self._hides(self._read(pos, min(_LINE_HEAD, self.size - pos)))
+
+    def _beginning(self, inside: int, reach: int) -> tuple[int, bool]:
+        """Where the line around `inside` begins, or where a search of `reach` bytes stopped."""
+
+        pos, floor = inside, max(0, inside - reach)
+        while pos > floor:
+            low = max(floor, pos - WINDOW)
+            found = self._read(low, pos - low).rfind(b"\n")
+            if found >= 0:
+                return low + found + 1, True
+            pos = low
+        return pos, not pos
 
     def progress(self) -> dict:
         """The latest calls of a live journal, at most three, without detail tokens or results."""
@@ -340,24 +412,20 @@ class Window:
             "after": self._token("after", *newer),
         }
 
-    def _line_before(self, end: int) -> int | None:
-        """Where the line that ends at `end` starts, looked for a window at a time."""
-
-        start = end
-        while start and end - start < LONGEST:
-            start = max(0, start - WINDOW)
-            found = self._read(start, min(WINDOW, end - 1 - start)).rfind(b"\n")
-            if found >= 0:
-                return start + found + 1
-        return None if start else 0
-
     def _older(self, end: int, part: int) -> dict:
         start = max(0, end - WINDOW)
         data = self._read(start, end - start)
-        lower = 0 if start == 0 or self._read(start - 1, 1) == b"\n" else data.find(b"\n") + 1
-        if start and lower == len(data) and (line := self._line_before(end)) is not None:
-            start, lower = line, 0
-            data = self._read(start, end - start)
+        lower = 0
+        if start and self._read(start - 1, 1) != b"\n":
+            # The end of a line begun before the window is no record of its own.
+            lower = data.find(b"\n") + 1 or len(data)
+            finished = data.endswith(b"\n") or (end == self.size and not self.source.live)
+            if lower == len(data) and finished:
+                # The window holds nothing but that line: it is read whole.
+                begins, found = self._beginning(end - 1, LONGEST)
+                if found:
+                    start, lower = begins, 0
+                    data = self._read(start, end - start)
         high = len(data)
         skipped = 0
         rows: list[dict] = []
@@ -367,7 +435,10 @@ class Window:
             high = data.rfind(b"\n") + 1
         newer = (start + high, 0)
         if high == 0 and start:
-            return self._response([], 1, (start, 0), newer)
+            # Inside one line longer than the window. The page that met its end has
+            # counted it, unless this is the first page and the line is unfinished.
+            begins, missed = self._before_overlong(start)
+            return self._response([], missed if end == self.size else 0, (begins, 0), (end, 0))
         for _ in range(MAX_ROWS):
             if high <= lower:
                 break
@@ -376,7 +447,7 @@ class Window:
             raw = data[low:high]
             blocks = self.blocks(raw)
             if blocks is None:
-                skipped += 1
+                skipped += self._missed(raw)
             elif blocks:
                 upto = part or len(blocks)
                 for index in range(upto - 1, -1, -1):
@@ -389,8 +460,9 @@ class Window:
             high, part = low, 0
         if start and start + high == end:
             # A single complete line larger than our whole read window ends
-            # exactly here. Advance past its suffix without parsing it.
-            return self._response(rows[::-1], skipped + 1, (start, 0), newer)
+            # exactly here. Advance past it without parsing it.
+            begins, missed = self._before_overlong(start)
+            return self._response([], missed, (begins, 0), newer)
         return self._response(rows[::-1], skipped, (start + high, 0), newer)
 
     def _newer(self, start: int, part: int) -> dict:
@@ -414,7 +486,7 @@ class Window:
             end = data.find(b"\n", low) + 1
             if not end:
                 if len(data) - low == WINDOW and (self.source.live or high < self.size):
-                    skipped += 1
+                    skipped += self._hides(data[:_LINE_HEAD])
                     low = len(data)
                     break
                 if self.source.live or high < self.size:
@@ -423,7 +495,7 @@ class Window:
             raw = data[low:end]
             blocks = self.blocks(raw)
             if blocks is None:
-                skipped += 1
+                skipped += self._missed(raw)
             elif blocks:
                 for index in range(part, len(blocks)):
                     rows.append(self._entry(blocks[index], start + low, index, raw))

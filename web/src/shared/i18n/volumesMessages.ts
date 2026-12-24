@@ -4,9 +4,12 @@
  * card. A state's, a kind's and a standing's own words are `workItem`'s.
  */
 
+import { volumesUnlandedMessages } from '@/shared/i18n/volumesUnlandedMessages.ts'
+
 export const volumesMessages = {
   en: {
     title: 'Volumes',
+    unlanded: volumesUnlandedMessages.en,
     sections: { label: 'Show sections', all: 'All sections' },
     filter: {
       kind: 'Kind',
@@ -170,6 +173,7 @@ export const volumesMessages = {
   },
   ru: {
     title: 'Объёмы',
+    unlanded: volumesUnlandedMessages.ru,
     sections: { label: 'Показать разделы', all: 'Все разделы' },
     filter: {
       kind: 'Тип',

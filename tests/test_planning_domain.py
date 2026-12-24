@@ -641,6 +641,36 @@ class PlanningDomainTests(unittest.TestCase):
             views.graph_payload(self.conn),
         )
 
+    def test_a_text_keeps_the_indent_of_its_first_line_and_loses_the_blank_lines_around(
+        self,
+    ) -> None:
+        kept = "    valkama serve\n    valkama doctor\n\nThen read the report."
+        written = f" \n \r\n{kept}  \n \n"
+        filed = self.item("Run it", description=written)
+        reference = filed["reference"]
+        self.assertEqual(kept, filed["description"])
+        service.update_work_item(self.conn, reference, description="Something else")
+        edited = service.update_work_item(self.conn, reference, description=written)
+        self.assertEqual(kept, edited["description"])
+        service.comment_work_item(self.conn, reference, written)
+        service.set_summary(self.conn, reference, {"done": written, "next": "n"})
+        card = service.get_work_item(self.conn, reference)
+        self.assertIn(kept, [comment["body"] for comment in card["comments"]])
+        self.assertEqual(kept, card["summary"]["done"])
+        for text, stored in (
+            ("  - one\n    - under it\n  - two", "  - one\n    - under it\n  - two"),
+            ("    valkama serve", "    valkama serve"),
+            ("\tvalkama serve", "\tvalkama serve"),
+            ("   A word after spaces", "A word after spaces"),
+        ):
+            with self.subTest(text=text):
+                saved = service.update_work_item(self.conn, reference, description=text)
+                self.assertEqual(stored, saved["description"])
+        for blank in ("", " \n \n", "   "):
+            with self.subTest(blank=blank):
+                emptied = service.update_work_item(self.conn, reference, description=blank)
+                self.assertEqual("", emptied["description"])
+
     def test_search_reads_title_description_and_summary(self) -> None:
         first = self.item("Land the planning domain", description="the store and the service")
         second = self.item("Something else")

@@ -15,6 +15,7 @@ import type { FacetId, FacetMark } from '@/entities/work-item/utils/facets.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 
 /** Why the card has no item to show: what a read answered instead of a record. */
 type PreviewFailure = Exclude<PreviewRead['status'], 'ready'>
@@ -53,20 +54,17 @@ const factMarks = (subject: WorkItemPreviewSubject, item: WorkItemBrief) =>
   surfaceMarks('preview', item, context(subject), FACTS)
 
 export function useWorkItemPreviewWords() {
-  const { t, d } = useI18n()
+  const { t } = useI18n()
+  const moment = useMoment()
   const words = useMarkWords()
 
   /**
    * When the item last changed, or closed: a finished item's date is its close.
-   * The year only when it is not this one, as the list says it.
    */
   function when(item: WorkItemBrief): { closed: boolean; iso: string; text: string } {
     const closed = !item.open && Boolean(item.closed_at)
     const iso = (closed ? item.closed_at : null) ?? item.updated_at
-    const date = new Date(iso)
-    if (Number.isNaN(date.valueOf())) return { closed, iso, text: iso }
-    const format = date.getFullYear() === new Date().getFullYear() ? 'day' : 'activity'
-    return { closed, iso, text: d(date, format) }
+    return { closed, iso, text: moment(iso) }
   }
 
   /** The one line a card without an item prints. */

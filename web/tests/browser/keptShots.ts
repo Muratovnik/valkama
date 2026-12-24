@@ -22,8 +22,10 @@ import { test } from '@playwright/test'
  * into its output directory and every attachment it gave as a body into one directory per
  * run, `test-results/<port>/shots/<run>/`, beside the results Playwright empties. Each
  * file there is named by its spec and then by the name the test gave it, so two specs'
- * shots of the same screen never share a name, however they are copied on. The ten newest
- * runs of a port keep theirs; a run removes older ones as it starts.
+ * shots of the same screen never share a name, however they are copied on. As the run ends, the
+ * trace, the shot and the error context Playwright left of each failed test go there too
+ * (`keepFailures`). The ten newest runs of a port keep theirs; a run removes older ones as it
+ * starts.
  */
 
 /** The variable naming this run's directory of kept files, set once by the global setup. */
@@ -31,6 +33,12 @@ export const shotRunVariable = 'VALKAMA_SHOT_RUN'
 
 /** How many runs of one port keep their files. */
 export const keptRuns = 10
+
+/**
+ * The most bytes of failed tests' traces and shots one run keeps: a trace takes up to several
+ * megabytes, and a broken build fails hundreds of tests.
+ */
+const failureBytes = 100 * 1024 * 1024
 
 const RUN_NAME = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z$/u
 
@@ -132,6 +140,45 @@ export function keepTestOutput(output: TestOutput, directory: string): number {
       writeFileSync(target, body as Buffer, { flag: 'wx' }),
     )
   return written.length + attached.length
+}
+
+/** What Playwright leaves of a failed test, the smallest and most telling first. */
+const FAILURE_FILES = [/^error-context\.md$/u, /^test-failed-\d+\.png$/u, /^trace\.zip$/u]
+
+/**
+ * Copies what Playwright left of the failed tests in `results` into the run's directory, each
+ * file named by its test's directory there and then by its own: every error context, then the
+ * shots, then the traces, up to `limit` bytes in all. Returns how many files it kept and how
+ * many did not fit.
+ */
+export function keepFailures(
+  results: string,
+  directory: string,
+  limit = failureBytes,
+): { kept: number; left: number } {
+  const files = filesUnder(results)
+    .toSorted()
+    .map((path) => path.split(/[/\\]/u))
+  let bytes = 0
+  let kept = 0
+  let left = 0
+  for (const pattern of FAILURE_FILES)
+    for (const [folder = '', name = '', ...deeper] of files) {
+      if (deeper.length > 0 || !pattern.test(name)) continue
+      const source = join(results, folder, name)
+      const { size } = lstatSync(source)
+      if (bytes + size > limit) {
+        left += 1
+        continue
+      }
+      mkdirSync(directory, { recursive: true })
+      writeNew(directory, `${folder}__${name}`, (target) =>
+        copyFileSync(source, target, constants.COPYFILE_EXCL),
+      )
+      bytes += size
+      kept += 1
+    }
+  return { kept, left }
 }
 
 /** Removes the runs of `root` past the newest `keep`; only directories a run made, never a link. */

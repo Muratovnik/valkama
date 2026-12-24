@@ -542,7 +542,14 @@ class ThreeReadsTests(QuestionCase):
 
     def test_nothing_is_cut_at_five_and_no_questions_read_as_none(self) -> None:
         self.assertEqual(
-            {"total": 0, "open": 0, "items": [], "truncated": False, "addressed_open": 0},
+            {
+                "total": 0,
+                "open": 0,
+                "lists_open": 0,
+                "items": [],
+                "truncated": False,
+                "addressed_open": 0,
+            },
             self.tool("get_work_item", id=self.reference, parts="questions")["questions"],
         )
         for index in range(5):

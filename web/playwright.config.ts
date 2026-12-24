@@ -44,9 +44,17 @@ const testIgnore = clipboardIgnore(process.env)
 const production = /(?:^|[\\/])production-(?!locale\.)[a-z0-9-]+\.spec\.ts$/
 const inEnglish = { ...devices['Desktop Chrome'], baseURL: app, locale: 'en-US' }
 
-// A failed run names the heavy runs going as it ends; a `--reporter` given on the
-// command line replaces both, as the suite runner's does.
-const reporter: ReporterDescription[] = [['line'], [join(specs, 'lockHolderReporter.ts')]]
+// Before the first spec: this run's directory of kept files (`keptShots.ts`), and the
+// app port serving the bundle this run prepared by content.
+const globalSetup = [join(specs, 'keptShots.setup.ts'), join(specs, 'servedApp.setup.ts')]
+
+// A run under a record keeps its cases there, and a failed run names the heavy runs going as it
+// ends; a `--reporter` given on the command line replaces them all, as the suite runner's does.
+const reporter: ReporterDescription[] = [
+  ['line'],
+  [join(specs, 'caseRecord.ts')],
+  [join(specs, 'lockHolderReporter.ts')],
+]
 
 // A blocked action should report its locator while the test can still finish. A spec
 // that deliberately waits longer sets its own action timeout.
@@ -61,8 +69,7 @@ export default store
       testDir: specs,
       testIgnore,
       outputDir,
-      // Before the first spec: this run's directory of kept files (`keptShots.ts`).
-      globalSetup: join(specs, 'keptShots.setup.ts'),
+      globalSetup,
       fullyParallel: false,
       retries: 0,
       reporter,
@@ -79,9 +86,8 @@ export default store
       ],
       webServer: {
         ...appServer,
-        // The real server serves the tracked `dist/` and no other directory, so this
-        // branch still runs the release build there.
-        command: `npm run build && "${python}" ../valkama.py serve --port ${appPort}`,
+        // The real server over the bundle this run prepared, not over the tracked `dist/`.
+        command: `node tests/browser/serveBrowserApp.ts "${python}" ../tests/bundle_server.py {dist} serve --port ${appPort}`,
         env: storeEnvironment(store),
       },
     })
@@ -89,9 +95,7 @@ export default store
       testDir: specs,
       testIgnore,
       outputDir,
-      // Before the first spec: this run's directory of kept files (`keptShots.ts`), and the
-      // app port serving the bundle this run prepared by content.
-      globalSetup: [join(specs, 'keptShots.setup.ts'), join(specs, 'servedApp.setup.ts')],
+      globalSetup,
       fullyParallel: false,
       retries: 0,
       reporter,
@@ -127,9 +131,9 @@ export default store
           // The tests of the production specs that bound a time (`timedChecks.ts`), once every
           // project above has ended, whatever it ended in, as a teardown is run, and one at a
           // time: the other workers are the heaviest work beside a test. Playwright runs it whole,
-          // so it takes the specs the runner's list names (`timedSpecs`).
+          // so it takes only the specs the run names (`timedSpecs`).
           name: timedProject,
-          testMatch: timedSpecs(production, process.env),
+          testMatch: timedSpecs(production, process),
           grep: timedTitle,
           workers: 1,
           use: inEnglish,

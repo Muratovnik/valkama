@@ -229,13 +229,11 @@ describe('the Volumes page’s goals', () => {
     expect(zero.text()).toBe('0')
   })
 
-  it('says closed N of M, K, both spending figures and the estimate with its basis', async () => {
+  it('says closed N of M, the count at acceptance, the spending with its total and the estimate', async () => {
     const page = mountPage(volumesDouble(() => volumesAnswer({ goals: [goalOfTwoStages()] })))
     await flushPromises()
 
-    expect(page.text()).toContain('over the goal’s lifetime')
-    expect(figure(page, 'MAIN-10', 'closed').text()).toBe('3 of 6')
-    expect(figure(page, 'MAIN-10', 'baseline').text()).toBe('5')
+    expect(figure(page, 'MAIN-10', 'closed').text()).toBe('3 of 6 5 at acceptance')
     expect(figure(page, 'MAIN-10', 'remaining').text()).toBe(
       '≈\u{A0}5\u{A0}h · 40K tokens from 7 done tasks',
     )
@@ -245,9 +243,16 @@ describe('the Volumes page’s goals', () => {
     expect(figure(page, 'MAIN-11', 'spent').text()).toBe('1\u{A0}h · 10K tokens · ≈\u{A0}$0.01')
     expect(figure(page, 'MAIN-12', 'spent').text()).toBe('2\u{A0}h · 20K tokens · ≈\u{A0}$0.02')
     expect(figure(page, 'MAIN-10', 'spent').text()).toBe('3\u{A0}h · 30K tokens · ≈\u{A0}$0.03')
-    expect(figure(page, 'MAIN-11', 'spent-all').text()).toBe('2\u{A0}h · 30K tokens · ≈\u{A0}$0.03')
-    expect(figure(page, 'MAIN-12', 'spent-all').text()).toBe('2\u{A0}h · 20K tokens · ≈\u{A0}$0.02')
-    expect(figure(page, 'MAIN-10', 'spent-all').text()).toBe('4\u{A0}h · 50K tokens · ≈\u{A0}$0.05')
+    const withCancelled = (reference: string) =>
+      figure(page, reference, 'spent').attributes('aria-description')
+    expect(withCancelled('MAIN-11')).toBe(
+      'Including cancelled: 2\u{A0}h · 30K tokens · ≈\u{A0}$0.03.',
+    )
+    // No cancelled work under it: the total would repeat the figure.
+    expect(withCancelled('MAIN-12')).toBeUndefined()
+    expect(withCancelled('MAIN-10')).toBe(
+      'Including cancelled: 4\u{A0}h · 50K tokens · ≈\u{A0}$0.05.',
+    )
   })
 
   it('draws a goal of five levels, each under the one over it', async () => {
@@ -274,7 +279,7 @@ describe('the Volumes page’s goals', () => {
     ])
   })
 
-  it('asks for the kind and label chosen, and shows K as «—» with why under them', async () => {
+  it('asks for the kind and label chosen, and leaves out the count at acceptance under them', async () => {
     const filtered = { kinds: ['task' as const], labels: ['ui'] }
     const double = volumesDouble((query) =>
       volumesAnswer({
@@ -284,6 +289,7 @@ describe('the Volumes page’s goals', () => {
           goalRow({
             reference: 'MAIN-10',
             total: 2,
+            baseline: 1,
             baselineAbsent: query.getAll('kind').length ? 'filtered' : null,
           }),
         ],
@@ -291,7 +297,7 @@ describe('the Volumes page’s goals', () => {
     )
     const page = mountPage(double)
     await flushPromises()
-    expect(figure(page, 'MAIN-10', 'baseline').text()).toBe('2')
+    expect(figure(page, 'MAIN-10', 'closed').text()).toBe('0 of 2 1 at acceptance')
 
     const field = page.getComponent(FacetFilter)
     field.vm.$emit('pick', 'kind:task', 'kind', '')
@@ -303,10 +309,8 @@ describe('the Volumes page’s goals', () => {
     const last = double.asked.at(-1)
     expect(last?.getAll('kind')).toEqual(['task'])
     expect(last?.getAll('label')).toEqual(['ui'])
-    expect(figure(page, 'MAIN-10', 'baseline').text()).toBe('— Filtered')
-    expect(figure(page, 'MAIN-10', 'baseline').attributes('aria-description')).toBe(
-      'The task count at acceptance covers the whole goal and cannot be filtered.',
-    )
+    // It covers the whole goal, so it stands beside no narrowed count.
+    expect(figure(page, 'MAIN-10', 'closed').text()).toBe('0 of 2')
   })
 
   it('offers the labels the read names, and keeps the one chosen', async () => {
@@ -390,7 +394,7 @@ describe('the Volumes page’s states', () => {
     )
   })
 
-  it('says «—» with why for the count at acceptance of a goal moved from before it was counted', async () => {
+  it('leaves out the count at acceptance of a goal accepted before it was counted', async () => {
     const page = mountPage(
       volumesDouble(() =>
         volumesAnswer({
@@ -399,11 +403,7 @@ describe('the Volumes page’s states', () => {
       ),
     )
     await flushPromises()
-    const baseline = figure(page, 'MAIN-10', 'baseline')
-    expect(baseline.text()).toBe('— Not recorded')
-    expect(baseline.attributes('aria-description')).toBe(
-      'Unknown: it was accepted before tasks at acceptance were counted.',
-    )
+    expect(figure(page, 'MAIN-10', 'closed').text()).toBe('0 of 2')
   })
 
   it('says a space without goals has none, and counts its work outside goals', async () => {
@@ -442,6 +442,5 @@ describe('the Volumes page’s states', () => {
     )
     await flushPromises()
     expect(figure(page, 'MAIN-10', 'spent').text()).toBe('nothing spent')
-    expect(figure(page, 'MAIN-10', 'spent-all').text()).toBe('nothing spent')
   })
 })

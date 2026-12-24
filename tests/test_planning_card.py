@@ -27,7 +27,7 @@ CARD = frozenset(
         "reference", "title", "kind", "priority", "revision", "created_at", "updated_at",
         "labels", "source", "state", "open", "container_state", "start_on_word", "acceptance", "triage_stack",
         "started_at", "waits_for", "cancelled_blockers", "deferred", "returned", "watches", "workable",
-        "withheld", "left_with_summary", "returned_from_review", "projects", "claim_ref", "claim_state",
+        "withheld", "left_with_summary", "repeats", "returned_from_review", "projects", "claim_ref", "claim_state",
         "last_claim_ref", "closed_at", "lapsed_claim", "url", "parent", "description",
         "checklist", "summary", "verification",
     }
@@ -154,6 +154,7 @@ class FullItemCase(CardCase):
             return {
                 "count": questions["total"],
                 "open": questions["open"],
+                "lists_open": questions["lists_open"],
                 "addressed_open": questions["addressed_open"],
             }
         if name == "claim":
@@ -551,7 +552,7 @@ class SizeTests(unittest.TestCase):
         counts: dict[str, dict[str, int]] = {name: {"count": most} for name in read_model.PARTS}
         counts["comments"] |= {"threads": most, "chars": most}
         counts["events"] |= {"chars": most}
-        counts["questions"] |= {"open": most, "addressed_open": most}
+        counts["questions"] |= {"open": most, "lists_open": most, "addressed_open": most}
         # An item has one lease or none.
         counts["claim"] = {"count": 1}
         # The confirmation part is not the card's own: it stands only on a goal or stage

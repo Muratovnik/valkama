@@ -27,7 +27,28 @@ afterEach(() => {
   localStorage.clear()
 })
 
+/** The paths asked of the server at `priority`, or at none. */
+const asked = (priority?: RequestPriority) =>
+  vi
+    .mocked(fetch)
+    .mock.calls.filter(([, init]) => init?.priority === priority)
+    .map(([url]) => new URL(url as string, 'http://127.0.0.1').pathname)
+
 describe('the pauses read', () => {
+  it('is asked ahead of the rail’s tiles, which hold no more than two connections', async () => {
+    // Nothing is answered, so what is asked is what stands in the browser's queue together.
+    stubAnalyticsReads(
+      () => 'hold',
+      undefined,
+      () => 'hold',
+    )
+    await mountAnalytics({ routeState: { by: 'pauses' } })
+    expect(asked()).toContain('/api/analytics/pauses')
+    const tiles = asked('low')
+    expect(new Set(tiles)).toEqual(new Set(['/api/analytics/usage']))
+    expect(tiles.length).toBeLessThanOrEqual(2)
+  })
+
   it('says a first read failed and reads again on retry', async () => {
     let failing = true
     const reads = stubAnalyticsReads(usage, undefined, () =>

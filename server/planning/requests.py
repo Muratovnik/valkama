@@ -374,8 +374,10 @@ def open_owner_prompts(conn: sqlite3.Connection, identity: str, limit: int) -> l
 def item_questions(conn: sqlite3.Connection, work_item_id: str) -> dict:
     """What an agent reading an item learns of its questions without another call.
 
-    Open ones first, because they are what is waiting, then the newest closed;
-    how many there are in all and whether this is all of them. A request asked of
+    Open ones first, because they are what is waiting, then the open lists on comments,
+    then the newest closed; how many there are in all and whether this is all of them.
+    `open` counts what waits for the owner's answer; nobody waits for a list, nor is the
+    owner told of one, so those have a count of their own, `lists_open`. A request asked of
     an agent session is left out, and `addressed_open` counts the open ones: that
     session reads them, and they would take the places of the owner's questions.
     """
@@ -386,7 +388,11 @@ def item_questions(conn: sqlite3.Connection, work_item_id: str) -> dict:
         1 for record in every if record["addressee"] is not None and record["status"] == "pending"
     )
     # A hold stands open beside them, and nobody waits on the owner for it (`start_word`).
-    waiting = [record for record in found if record["status"] == "pending"]
+    waiting = sorted(
+        (record for record in found if record["status"] == "pending"),
+        key=lambda record: record["comment_id"] is not None,
+    )
+    lists_open = sum(record["comment_id"] is not None for record in waiting)
     closed = sorted(
         (record for record in found if record["status"] != "pending"),
         key=lambda record: record["resolved_at"] or record["created_at"],
@@ -395,7 +401,9 @@ def item_questions(conn: sqlite3.Connection, work_item_id: str) -> dict:
     shown = (waiting + closed)[:ITEM_QUESTIONS]
     return {
         "total": len(found),
-        "open": sum(not request_model.is_start_hold(record["fields"]) for record in waiting),
+        "open": sum(not request_model.is_start_hold(record["fields"]) for record in waiting)
+        - lists_open,
+        "lists_open": lists_open,
         "items": compact_all(conn, shown),
         "truncated": len(shown) < len(found),
         "addressed_open": addressed_open,
@@ -403,8 +411,9 @@ def item_questions(conn: sqlite3.Connection, work_item_id: str) -> dict:
 
 
 def question_counts(conn: sqlite3.Connection, work_item_id: str) -> dict[str, int]:
-    """How many questions `item_questions` counts on one item, how many are open, and
-    how many requests asked of agent sessions are open (`addressed_open`).
+    """What `item_questions` counts on one item: every question to the owner, the open ones,
+    the open lists (`lists_open`) and the open requests asked of agent sessions
+    (`addressed_open`).
 
     Counted rather than read: only a pending row can be open, and only it is read,
     to ask whether it has lapsed as `item_questions` would.
@@ -425,9 +434,12 @@ def question_counts(conn: sqlite3.Connection, work_item_id: str) -> dict[str, in
         ).fetchall()
         if not _expired(conn, row, at)
     ]
+    of_owner = [row for row in waiting if _addressee(row) is None]
+    lists_open = sum(row["comment_id"] is not None for row in of_owner)
     return {
         "count": total,
-        "open": sum(_addressee(row) is None and not _is_hold(row) for row in waiting),
+        "open": sum(not _is_hold(row) for row in of_owner) - lists_open,
+        "lists_open": lists_open,
         "addressed_open": sum(_addressee(row) is not None for row in waiting),
     }
 

@@ -15,8 +15,9 @@ from unittest import mock
 
 import grimp
 
+from server import git_worktrees
 from tests import affected, isolated, record_chain, run_record, unit_environment, worktree
-from tests.chain_fixtures import REACHES, SUBJECTS, TYPOS, UNIT, ChainCase, Step
+from tests.chain_fixtures import LINT, REACHES, SUBJECTS, TYPOS, UNIT, ChainCase, Step
 from windows import release
 
 
@@ -182,8 +183,43 @@ class FailedModuleTests(ChainCase):
         code, said = self.judged(self.retry(*both), original, required=["suite"])
         self.assertEqual(run_record.PASSED, code, said)
         self.assertIn("failed modules", said)
+        self.assertIn("nothing tests.test_docs reads changed", said)
+        # A change of the product reaches the module that imports it, as after a passed run.
         self.change("server/app.py")
-        self.assertNotEqual(run_record.PASSED, self.judged(self.retry(*both), original)[0])
+        for modules, expected in ((both[1:], False), (both, True)):
+            with self.subTest(modules=modules):
+                code, said = self.judged(self.retry(*modules), original)
+                self.assertEqual(expected, code == run_record.PASSED, said)
+
+    def test_a_failed_module_run_again_clears_the_run_whatever_changed_since(self) -> None:
+        answer = "web/tests/fixtures/server/card.json"
+        log = self.error + "Ran 12 tests in 0.1s\n\nFAILED (errors=1)\n"
+        original = self.earlier(log)
+        retried = self.retry("tests.test_docs")
+        code, said = self.judged(retried, original)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("nothing tests.test_docs reads changed", said)
+        # A run that ended before the failure answers for nothing.
+        original = self.earlier(log)
+        self.assertEqual(run_record.FAILED, self.judged(retried, original)[0])
+
+        self.write(answer, "{}\n")
+        self.write("web/src/App.vue", "<template>two</template>\n")
+        self.commit("test(web): keep the new answer")
+        reached = {answer: {"tests.test_docs": f"names {answer}"}}
+        with mock.patch.dict(REACHES, reached):
+            code, said = self.judged(self.retry("tests.test_docs"), original)
+            self.assertEqual(run_record.PASSED, code, said)
+            self.assertNotIn("reads changed", said)
+        # Another module that reads the new answer passed on the old one, so it is due too.
+        reached[answer]["tests.test_app"] = f"names {answer}"
+        with mock.patch.dict(REACHES, reached):
+            self.assertNotEqual(
+                run_record.PASSED, self.judged(self.retry("tests.test_docs"), original)[0]
+            )
+            both = self.retry("tests.test_docs", "tests.test_app")
+            code, said = self.judged(both, original)
+            self.assertEqual(run_record.PASSED, code, said)
 
     def test_parallel_errors_need_importers_of_changed_test_helpers_too(self) -> None:
         prior = self.record(
@@ -231,9 +267,13 @@ class FailedModuleTests(ChainCase):
         self.assertEqual(run_record.PASSED, code, said)
         self.assertNotEqual(run_record.PASSED, self.judged(newer, broken)[0])
         self.change("server/app.py")
-        self.assertNotEqual(
-            run_record.PASSED, self.judged(self.retry("tests.test_app", "tests.test_docs"), old)[0]
-        )
+        for modules, expected in (
+            (("tests.test_docs",), False),
+            (("tests.test_app", "tests.test_docs"), True),
+        ):
+            with self.subTest(modules=modules):
+                code, said = self.judged(self.retry(*modules), old)
+                self.assertEqual(expected, code == run_record.PASSED, said)
 
     def test_a_worker_summary_is_not_the_result_of_the_parallel_run(self) -> None:
         selection = "tests.test_app\ntests.test_docs\n2 test modules for 1 changed files\n"
@@ -260,6 +300,49 @@ class FailedModuleTests(ChainCase):
             self.commit("test: update data")
             result = self.judged(self.retry("tests.test_app"), old)
             self.assertNotEqual(run_record.PASSED, result[0], result[1])
+
+    def test_a_run_that_chose_no_module_is_answered_by_a_later_pass_of_its_selection(self) -> None:
+        missing = "tests/affected.py: No module named 'grimp' in C:/Python315/python.exe"
+        chosen = "tests.test_app\n1 test modules for 1 changed files\n"
+        unittest_failed = "Ran 1 test in 0.1s\n\nFAILED (failures=1)\n"
+
+        def run(name: str, log: str, code: int, *words: str, python: str = sys.executable) -> Step:
+            return (name, [python, "tests/affected.py", *words], "", code, log)
+
+        def failed(log: str = missing) -> Step:
+            return run("first", log, 1, "HEAD~1..HEAD", python="C:/Python315/python.exe")
+
+        passed = run("again", chosen, 0, "HEAD~1..HEAD")
+        whole: Step = ("whole", [sys.executable, "tests/parallel.py"], "", 0, "")
+        app: Step = ("app", [sys.executable, "-m", "unittest", "tests.test_app"], "", 0, "")
+        accepted = {
+            "the same selection": [failed(), LINT, passed],
+            "the whole suite": [failed(), LINT, whole],
+        }
+        refused = {
+            "no later run": [passed, failed()],
+            "another range": [failed(), run("again", chosen, 0, "HEAD~2..HEAD")],
+            "one module": [failed(), app],
+            "a repeat that failed": [
+                failed(),
+                run("again", chosen + unittest_failed, 1, "HEAD~1..HEAD"),
+            ],
+            "a listing": [failed(), run("again", chosen, 0, "HEAD~1..HEAD", "--list")],
+            "a module had been named": [failed("tests.test_app\n" + missing), passed],
+            "a test had failed": [failed(chosen + self.failure + unittest_failed), passed],
+            "a lost log": [failed(""), passed],
+        }
+        for cases, good in ((accepted, True), (refused, False)):
+            for name, steps in cases.items():
+                with self.subTest(case=name):
+                    code, said = self.judged(self.record("one", steps))
+                    self.assertEqual(run_record.PASSED if good else run_record.FAILED, code, said)
+                    self.assertIn("first", said)
+        earlier = self.record("earlier", [failed(), LINT])
+        self.change("docs/rules.md")
+        code, said = self.judged(self.record("now", [TYPOS, passed]), earlier)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("chose no module, then passed in a later run: first exit=1", said)
 
     def test_a_list_only_run_cannot_pass_for_a_retry(self) -> None:
         old = self.earlier(self.failure + "Ran 2 tests in 0.1s\n\nFAILED (failures=1)\n")
@@ -369,10 +452,7 @@ class UnitTests(ChainCase):
         for module in ("tests.test_app", "tests.test_docs"):
             graph.add_module(module)
         sources = {"tests/test_docs.py": 'DOCS = ROOT / "docs"\nREADS_DIRECTORIES = ("docs",)\n'}
-        reach = record_chain.Reach(
-            lambda paths: affected.select(paths, graph, sources),
-            {"tests.test_app", "tests.test_docs"},
-        )
+        reach = record_chain.Reach(lambda paths: affected.select(paths, graph, sources))
         full = self.record("full", [TYPOS, SUBJECTS, UNIT])
         self.write("docs/guides/new-thing.md", "a new guide\n")
         self.commit("docs: a new guide")
@@ -640,6 +720,17 @@ class LinkedEnvironmentTests(ChainCase):
         refused(restored)
         point(earlier, shared)
         refused(restored)
+
+    def test_the_environment_of_a_program_is_where_its_link_leads(self) -> None:
+        shared, link = self.root / "shared" / ".venv", self.repo / ".venv"
+        self.install_sample(shared)
+        worktree.link_directory(link, shared)
+        self.addCleanup(worktree.unlink_directory, link)
+        program = release.environment_interpreter(link).executable
+        home = unit_environment.environment_home(str(program))
+        self.assertEqual(git_worktrees.canonical(shared), home)
+        self.assertIsNone(unit_environment.environment_home(sys.executable + "/none"))
+        self.assertIsNone(unit_environment.environment_home("mypy"))
 
     def test_runner_options_need_not_reach_its_worker(self) -> None:
         prefix = self.root / ".venv"

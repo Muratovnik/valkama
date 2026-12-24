@@ -17,6 +17,9 @@ machine's heavy-process gate wanting `--jobs` processes at once and runs the sha
 the gate gives. `--jobs 1` runs it in one `python -m unittest` instead, under a
 lease of the kind the whole suite in one process takes. In an agent's session a
 run that finds no room exits 75 at once, saying why; `HEAVY_GATE_WAIT=1` waits.
+A heavy selection that holds the check of the answers the web reads (`CONTRACT`)
+runs that module alone first and stops when it fails: a changed answer asks for new
+fixtures, and with those the rest would run again.
 
 A test module is reached when:
 
@@ -44,11 +47,26 @@ A test module is reached when:
   repository, lists that path in `NAMES_ONLY`, written the same way: its text then
   names nothing at or under it. The same test holds each such path to be opened
   nowhere in the module by a path built from `__file__`;
-- it is one of `SURFACES`, which run on every change under `server/`.
+- it imports a module of a package whose own file imports a changed module: Python runs
+  the package's file first;
+- its text, or that of a helper under `tests/` it imports, spells a changed module
+  out, as `server.app_shell` or as `from server import app_shell`, in a string for a
+  process it starts or a patch it makes: that counts as an import of it;
+- it is one of `STARTS_PROGRAM`, which start `valkama.py`, or imports one, and that
+  program imports a changed module, directly or through others;
+- it imports the module that reads a changed data file as it is imported
+  (`READ_ON_IMPORT`);
+- it is one of `SURFACES`, which run on every change under `server/`, or of
+  `WHOLE_TREE`, which run on every change of a file that is not Python.
 
 A change under `web/`, other than `web/dist`, is printed as the command that covers it,
 `npx vitest related`, which follows the web's own module graph; this script does
-not run node. Browser specs are not selected at all: they are chosen by what
+not run node. Vitest runs its whole suite for a changed `package.json` or a changed
+configuration of it or of Vite, so for one of those the command is
+`npm run test:unit`, which takes a lease for that suite. A change of
+`web/package.json` that leaves everything but its `scripts` as it was is no such
+change: only the web's modules that read that file see it, and the command names
+those instead. Browser specs are not selected at all: they are chosen by what
 they premise, a route, a fixture or a page helper, not by what they import. Nor
 does this replace the gates a stage or a release runs: it is the targeted run
 between commits.
@@ -58,6 +76,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import functools
 import io
 import json
 import re
@@ -69,7 +88,16 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import grimp
+try:
+    import grimp
+except ModuleNotFoundError as missing:
+    if __name__ != "__main__":
+        raise
+    # Before any module is chosen, so a record of this run holds no test of it.
+    sys.exit(
+        f"tests/affected.py: {missing} in {sys.executable}: run it on the Python of the"
+        " checkout's .venv, which requirements-dev.txt describes"
+    )
 
 from server import git_worktrees
 
@@ -77,6 +105,10 @@ from server import git_worktrees
 #: names the first. `valkama.py` is a module of its own that grimp does not take,
 #: so it is reached by name.
 PACKAGES = ("server", "tests")
+
+#: The module of `SURFACES` a change of an answer turns red until its fixtures are written
+#: again, in seconds, where the rest of a heavy selection takes minutes.
+CONTRACT = "tests.test_web_contract_fixtures"
 
 #: Modules that hold a whole surface of the server against a list of their own,
 #: so an addition anywhere under `server/` turns them red whatever it imports.
@@ -89,13 +121,47 @@ SURFACES: Mapping[str, str] = {
         "holds every declared planning HTTP path to its own list, and an exact read's"
         " full record to the fields it always had"
     ),
-    "tests.test_web_contract_fixtures": (
+    CONTRACT: (
         "holds every answer the web reads to the fixtures committed under web/tests/fixtures/server"
     ),
     "tests.test_planning_label_edits": (
         "holds every history action the server writes to the list the web's card reads"
     ),
 }
+
+#: Modules that read every tracked file but Python, so any other change reaches them.
+WHOLE_TREE: Mapping[str, str] = {
+    "tests.test_removed_tool_names": "looks for a removed tool's name in every file but Python",
+}
+#: Data files outside `server/` that a module of it reads as it is imported, with that module:
+#: whatever imports the module has read the file. `tests/placed_reads.py` holds the tests to it.
+READ_ON_IMPORT: Mapping[str, str] = {
+    "desktop/listener_port.json": "server.ops.configuration",
+}
+#: The program at the root, which grimp does not take, and the test modules, and helpers whose
+#: importers count with them, that start it from this checkout: no import of theirs says what it loads. `tests/placed_reads.py` holds every
+#: test to this list; a module that only names the program, as most that do, is not on it.
+PROGRAM = "valkama.py"
+STARTS_PROGRAM: Mapping[str, str] = dict.fromkeys(
+    (
+        "tests.commit_fixtures",
+        "tests.test_agent_probes",
+        "tests.test_agent_probes_judge",
+        "tests.test_cli",
+        "tests.test_hooks",
+        "tests.test_hooks_codex",
+        "tests.test_hooks_statusline",
+        "tests.test_isolated",
+        "tests.test_launcher_queries",
+        "tests.test_mcp_surface",
+        "tests.test_on_demand",
+        "tests.test_ops_git_hook",
+        "tests.test_release",
+        "tests.test_server",
+        "tests.test_transcripts",
+    ),
+    f"starts {PROGRAM}",
+)
 
 #: Modules that take over a minute each, with what makes them long. A targeted run
 #: leaves one to integration, whose whole suite runs it, unless the change edits its
@@ -144,12 +210,31 @@ UNREAD_DECLARATION = "NAMES_ONLY"
 
 WEB = "web/"
 WEB_BUILD = "web/dist/"
+WEB_PACKAGE = "web/package.json"
+#: The files a change of which makes `vitest related` run the whole suite: the default of
+#: Vitest's `forceRerunTriggers`, which `web/vitest.config.ts` leaves as it is.
+_RERUNS_VITEST = re.compile(r"(?:.*/)?(?:package\.json|(?:vitest|vite)\.config\.[^/]*)")
+_WEB_MODULES = (".ts", ".mts", ".js", ".mjs", ".vue")
+#: A string that is the web's own `package.json`, by a path or alone, and not a package's, as
+#: `eslint/package.json` is.
+_OWN_PACKAGE = re.compile(
+    r"""['"](?:(?:[^'"\n]*(?:[^\w'"\n-]|\bweb))?/)?package\.json['"]"""
+    r"""|`[^`\n]*(?:[^\w`\n-]|\bweb)/package\.json`"""
+)
+_DOTTED = re.compile(r"(?<![\w.])server(?:\.\w+)+")
+_FROM = re.compile(r"\bfrom (server(?:\.\w+)*) import ([\w, ]+)")
 _JOINED = re.compile(r"[\"']\s*[/,]\s*[\"']")
 _STRING = re.compile(r"\"([^\"\\\n]*)\"|'([^'\\\n]*)'")
 
 
 def is_test_module(module: str) -> bool:
     return module.startswith("tests.") and module.rsplit(".", 1)[-1].startswith("test_")
+
+
+def compared(revisions: str | None, *, staged: bool) -> str:
+    """What `git diff` is given for the range, the index or the working tree."""
+
+    return "--cached" if staged else revisions or "HEAD"
 
 
 def changed_files(revisions: str | None, *, staged: bool) -> list[str]:
@@ -161,25 +246,66 @@ def changed_files(revisions: str | None, *, staged: bool) -> list[str]:
     top = Path(_git("rev-parse", "--show-toplevel").rstrip("\r\n"))
     if top.resolve() != ROOT.resolve():
         raise SystemExit(f"{ROOT} is not the checkout root ({top})")
-    diff = ["diff", "--name-only", "--no-renames", "-z"]
-    if staged:
-        found = [_git(*diff, "--cached")]
-    elif revisions:
-        found = [_git(*diff, revisions)]
-    else:
-        found = [_git(*diff, "HEAD"), _git("ls-files", "--others", "--exclude-standard", "-z")]
+    words = compared(revisions, staged=staged)
+    found = [_git("diff", "--name-only", "--no-renames", "-z", words)]
+    if not staged and not revisions:
+        found.append(_git("ls-files", "--others", "--exclude-standard", "-z"))
     return sorted({path for listing in found for path in listing.split("\0") if path})
 
 
-def _git(*arguments: str) -> str:
-    result = git_worktrees.git_text(str(ROOT), *arguments)
+def _git(*arguments: str, root: Path | None = None) -> str:
+    result = git_worktrees.git_text(str(root or ROOT), *arguments)
     if result.returncode != 0:
         raise SystemExit(f"git {' '.join(arguments)}: {result.stderr.strip()}")
     return result.stdout
 
 
 def build_graph() -> grimp.ImportGraph:
-    return grimp.build_graph(*PACKAGES, cache_dir=None)
+    """The import graph of the packages, with two loads grimp does not count as imports."""
+
+    graph = grimp.build_graph(*PACKAGES, cache_dir=None)
+    link_packages(graph)
+    link_spelled(graph, test_sources())
+    return graph
+
+
+def link_packages(graph: grimp.ImportGraph) -> None:
+    """Let each module import the package it stands in when that package's own file imports.
+
+    Python runs `a/b/__init__.py` before `a.b.c`, so a test of `a.b.c` alone loads what the
+    package imports. One whose file imports nothing adds nothing but edges, and is left out.
+    """
+
+    for package in sorted(graph.modules):
+        if children := graph.find_children(package):
+            if package not in PACKAGES and graph.find_modules_directly_imported_by(package):
+                for child in children:
+                    graph.add_import(importer=child, imported=package)
+
+
+def spelled_modules(text: str) -> set[str]:
+    """Every dotted name under `server` a text holds, as `server.a.b` or `from server.a import b`."""
+
+    found = set(_DOTTED.findall(text))
+    for package, names in _FROM.findall(text):
+        found.update(f"{package}.{name.strip()}" for name in names.split(","))
+    return found
+
+
+def link_spelled(graph: grimp.ImportGraph, sources: Mapping[str, str]) -> None:
+    """Add an import of each module of the graph a test source spells out and does not import."""
+
+    for source, text in sources.items():
+        holder = module_of(source)
+        if holder is None or holder not in graph.modules:
+            continue
+        imported = graph.find_modules_directly_imported_by(holder)
+        for name in spelled_modules(text):
+            # `server.a.b.Class` spells the module it stands in.
+            while name and name not in graph.modules:
+                name = name.rpartition(".")[0]
+            if name not in {"", "server", *imported}:
+                graph.add_import(importer=holder, imported=name)
 
 
 def test_sources(root: Path = ROOT) -> dict[str, str]:
@@ -256,6 +382,24 @@ def _declared(text: str, declaration: str, kind: str) -> tuple[str, ...]:
     return ()
 
 
+@functools.cache
+def program_imports(root: Path) -> frozenset[str]:
+    """The modules of `server/` that `PROGRAM` imports, in whichever branch of it."""
+
+    try:
+        tree = ast.parse((root / PROGRAM).read_text(encoding="utf-8"))
+    except OSError:
+        return frozenset()
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            found.add(node.module)
+            found.update(f"{node.module}.{alias.name}" for alias in node.names)
+    return frozenset(name for name in found if name.startswith("server"))
+
+
 def under(path: str, directory: str) -> bool:
     """Whether `path` is under `directory`."""
 
@@ -274,9 +418,24 @@ class _Naming:
         self.strings = {value.rstrip("/") for value in strings}
         self.tails = {value.rsplit("/", 1)[-1] for value in self.strings}
 
+    def _imports(self, module: str) -> bool:
+        """Whether the text imports a module outside the graph, such as `windows.release`."""
+
+        package, _, name = module.rpartition(".")
+        return bool(package) and (
+            re.search(
+                rf"(?<![\w.]){re.escape(module)}(?!\w)"
+                rf"|\bfrom {re.escape(package)} import [\w, ]*\b{re.escape(name)}\b",
+                self.text,
+            )
+            is not None
+        )
+
     def names(self, path: str) -> bool:
         pure = PurePosixPath(path)
         directory = pure.parent.as_posix()
+        if pure.suffix == ".py" and self._imports(".".join(pure.with_suffix("").parts)):
+            return True
         return (
             pure.name in self.tails
             or (directory.count("/") >= 1 and directory in self.strings)
@@ -286,6 +445,20 @@ class _Naming:
                 is not None
             )
         )
+
+
+def reads_path(source: str, text: str, path: str) -> bool:
+    """Whether a source names `path` as a file it reads, or declares a directory it is under."""
+
+    if any(
+        under(path, directory)
+        for directory in _read_declaration(source, text, declared_directories)
+    ):
+        return True
+    unread = _read_declaration(source, text, names_only)
+    return _Naming(text).names(path) and not any(
+        path == name or under(path, name) for name in unread
+    )
 
 
 def _read_declaration(
@@ -314,15 +487,27 @@ def select(
     changed = list(changed)
     named: list[str] = []
     touches_server = False
+    program = program_imports(ROOT)
     for path in changed:
         touches_server = touches_server or path.startswith("server/")
         module = module_of(path)
         if module is None or module not in graph.modules:
             named.append(path)
+            reader = READ_ON_IMPORT.get(path)
+            if reader in graph.modules:
+                take(graph.find_downstream_modules(reader), f"imports {reader}, which reads {path}")
             continue
         take([module], f"changed: {path}")
         for target in sorted({module} | graph.find_descendants(module)):
-            take(graph.find_downstream_modules(target), f"imports {target}")
+            importers = graph.find_downstream_modules(target)
+            take(importers, f"imports {target}")
+            if not program.isdisjoint({target, *importers}):
+                for starter in sorted(STARTS_PROGRAM.keys() & graph.modules):
+                    why = f"starts {PROGRAM}, which imports {target}"
+                    take([starter], why)
+                    take(graph.find_downstream_modules(starter), f"imports {starter}, which {why}")
+    if any(not path.endswith(".py") for path in changed):
+        take(WHOLE_TREE.keys() & graph.modules, "reads every file but Python")
 
     if named:
         namings = {path: _Naming(text) for path, text in sources.items()}
@@ -387,18 +572,74 @@ def over_a_minute(chosen: Iterable[str], durations: Path) -> dict[str, float]:
     }
 
 
-def web_files(changed: Iterable[str], root: Path) -> list[str]:
+def only_scripts_changed(root: Path, *revisions: str) -> bool:
+    """Whether `git diff REVISIONS` changes `web/package.json` in its `scripts` and nowhere else.
+
+    False where that is not known: the file is new, gone or not the object npm reads.
+    """
+
+    listed = ("diff", "--raw", "--no-abbrev", "--no-renames", *revisions, "--", WEB_PACKAGE)
+    raw = _git(*listed, root=root).split()
+    if not raw:
+        return False
+    before, after = raw[2:4]
+    try:
+        old = json.loads(_git("cat-file", "blob", before, root=root))
+        # Git names no blob for a file it compares as it lies in the working tree.
+        new = json.loads(
+            _git("cat-file", "blob", after, root=root)
+            if after.strip("0")
+            else (root / WEB_PACKAGE).read_text(encoding="utf-8")
+        )
+        return old.pop("scripts") != new.pop("scripts") and old == new
+    except OSError, ValueError, KeyError, AttributeError, TypeError, SystemExit:
+        return False
+
+
+def package_readers(root: Path) -> list[str]:
+    """The modules of `web/` that name the web's own `package.json`, by repository path."""
+
+    listed = ("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", WEB)
+    return sorted(
+        path
+        for path in set(_git(*listed, root=root).split("\0"))
+        if path.endswith(_WEB_MODULES)
+        and not path.startswith(WEB_BUILD)
+        and (root / path).is_file()
+        and _OWN_PACKAGE.search((root / path).read_text(encoding="utf-8", errors="ignore"))
+    )
+
+
+def web_files(changed: Iterable[str], root: Path, *, only_scripts: bool = False) -> list[str]:
+    """The sources the web's tests are chosen by, as `web/` names them.
+
+    `only_scripts` says that `web/package.json` changed in its scripts alone
+    (`only_scripts_changed`): the modules that read it then stand for it.
+    """
+
+    paths = set(changed)
+    if only_scripts and WEB_PACKAGE in paths:
+        paths.remove(WEB_PACKAGE)
+        paths.update(package_readers(root))
     return sorted(
         path[len(WEB) :]
-        for path in changed
+        for path in paths
         if path.startswith(WEB) and not path.startswith(WEB_BUILD) and (root / path).is_file()
     )
 
 
-def web_command(changed: Iterable[str]) -> list[str]:
+def in_module_graph(path: str) -> bool:
+    """Whether `vitest related` follows a change of this file of `web/` from its importers."""
+
+    return path.endswith(_WEB_MODULES) and not _RERUNS_VITEST.fullmatch(path)
+
+
+def web_command(changed: Iterable[str], *, only_scripts: bool = False) -> list[str]:
     """The web's own command for the changed web sources, run from `web/`; empty when none."""
 
-    files = web_files(changed, ROOT)
+    files = web_files(changed, ROOT, only_scripts=only_scripts)
+    if any(_RERUNS_VITEST.fullmatch(path) for path in files):
+        return ["npm", "run", "test:unit"]
     return ["npx", "vitest", "related", "--run", "--maxWorkers=2", *files] if files else []
 
 
@@ -420,6 +661,18 @@ def run_command(chosen: Sequence[str], test_modules: int, jobs: int | None = Non
         *(sys.executable, gate, "run", "--kind", HEAVY_SELECTION_KIND),
         *("--size", str(len(chosen)), "--", *command),
     ]
+
+
+def first_command(chosen: Sequence[str], test_modules: int) -> list[str]:
+    """The command that runs `CONTRACT` before a heavy selection that holds it; empty when none.
+
+    Through the runner, whose summary says it ran one module, so that a record of the run is
+    not read as one that finished the selection.
+    """
+
+    if CONTRACT not in chosen or len(chosen) <= max(1, test_modules * HEAVY_SHARE):
+        return []
+    return [sys.executable, str(PARALLEL), CONTRACT]
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -455,7 +708,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.exit(2, f"{parser.prog}: {error}\n")
     left = {} if options.with_slow else left_to_integration(chosen, changed)
     chosen = {module: reason for module, reason in chosen.items() if module not in left}
-    command = web_command(changed)
+    words = compared(options.range, staged=options.staged)
+    only_scripts = WEB_PACKAGE in changed and only_scripts_changed(ROOT, words)
+    command = web_command(changed, only_scripts=only_scripts)
     if isinstance(sys.stdout, io.TextIOWrapper):
         # The list goes on to another command, and a console stream on Windows ends a line
         # with `\r\n`, whose `\r` stays in every name a shell's `$(...)` hands on.
@@ -485,6 +740,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     if options.list or not chosen:
         return 0
     test_modules = sum(1 for module in graph.modules if is_test_module(module))
+    if first := first_command(list(chosen), test_modules):
+        code = subprocess.run(first, cwd=ROOT, check=False).returncode
+        if code != 0:
+            sys.stderr.write(
+                f"the other modules did not run: {CONTRACT} comes first. Where an answer changed"
+                f" on purpose, write its fixtures with python -m {CONTRACT} --write\n"
+            )
+            return code
     command = run_command(list(chosen), test_modules, options.jobs)
     return subprocess.run(command, cwd=ROOT, check=False).returncode
 

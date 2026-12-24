@@ -173,7 +173,7 @@ async function openPage(page: Page, width: number) {
   )
   await page.setViewportSize({ width, height: 900 })
   await page.goto(serializePlatformRoute({ module_id: 'volumes', scope: spaceScope, state: {} }))
-  await expect(page.locator('[data-number]')).toHaveCount(10)
+  await expect(page.locator('[data-number]')).toHaveCount(11)
   await page.evaluate(() => document.fonts.ready)
 }
 
@@ -265,15 +265,15 @@ for (const lang of ['en', 'ru'] as const)
 
         // The figures of each row of numbers at one height.
         const rows = await figureRows(page)
-        expect(rows.flat()).toHaveLength(10)
+        expect(rows.flat()).toHaveLength(11)
         const heights = await page
           .locator('[data-number]')
           .evaluateAll((numbers) => numbers.map((number) => number.getBoundingClientRect().height))
-        expect(heights).toHaveLength(10)
+        expect(heights).toHaveLength(11)
         expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1)
         const parts = await shortfalls(page, '[data-number] [data-part]')
-        // Ten labels and figures, six open category ages and one waiting age.
-        expect(parts).toHaveLength(27)
+        // Eleven labels and figures, six open category ages and one waiting age.
+        expect(parts).toHaveLength(29)
         expect(parts.filter((part) => part.short > 0.5)).toEqual([])
         const extra = await page
           .locator('.volumes-numbers')

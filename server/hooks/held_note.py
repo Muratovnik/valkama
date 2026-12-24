@@ -46,7 +46,8 @@ SOURCES = frozenset({"resume", "compact"})
 HOOK_EVENT = "SessionStart"
 #: The most characters of the text the client puts in the model's context.
 MOST_CHARACTERS = 600
-#: The most items the note names; the header counts all of them.
+#: The most items the note names, the first of `held.held_for_note`; the header counts
+#: all of them.
 MOST_TASKS = 3
 #: For each level of the fit: the most characters of an item's title and of its
 #: next condition, and how many references a line of losses or requests names.
@@ -179,7 +180,7 @@ def _header(held: int, shown: int, agent: bool) -> str:
         return f"Valkama now: {holder} holds no open item."
     if shown == held:
         return f"Valkama now: {holder} holds {_counted(held, 'open item')}:"
-    return f"Valkama now: {holder} holds {_count(held)} open items; the {shown} it wrote to last:"
+    return f"Valkama now: {holder} holds {_count(held)} open items; the {shown} to see to first:"
 
 
 def _task_line(item: dict, most_title: int, most_condition: int, root: str | None) -> str:

@@ -1,0 +1,93 @@
+{
+  "interface_version": "valkama-planning-api",
+  "activity": [
+    {
+      "event_id": 116,
+      "work_item_id": "00000000-0000-4000-8000-000000000077",
+      "reference": "ALPHA-6",
+      "title": "Goal finished inside the period",
+      "action": "transitioned",
+      "detail": "done",
+      "state_category": "completed",
+      "author": "agent",
+      "at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "event_id": 112,
+      "work_item_id": "00000000-0000-4000-8000-000000000077",
+      "reference": "ALPHA-6",
+      "title": "Goal finished inside the period",
+      "action": "created",
+      "detail": "",
+      "state_category": null,
+      "author": "agent",
+      "at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "event_id": 111,
+      "work_item_id": "00000000-0000-4000-8000-000000000078",
+      "reference": "ALPHA-5",
+      "title": "Cancelled inside the period",
+      "action": "transitioned",
+      "detail": "cancelled",
+      "state_category": "cancelled",
+      "author": "agent",
+      "at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "event_id": 108,
+      "work_item_id": "00000000-0000-4000-8000-000000000079",
+      "reference": "ALPHA-4",
+      "title": "Cancelled at the first moment after it",
+      "action": "transitioned",
+      "detail": "cancelled",
+      "state_category": "cancelled",
+      "author": "agent",
+      "at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "event_id": 105,
+      "work_item_id": "00000000-0000-4000-8000-000000000075",
+      "reference": "ALPHA-3",
+      "title": "Finished at the period's last second",
+      "action": "transitioned",
+      "detail": "done",
+      "state_category": "completed",
+      "author": "agent",
+      "at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "event_id": 101,
+      "work_item_id": "00000000-0000-4000-8000-000000000073",
+      "reference": "ALPHA-2",
+      "title": "Finished a second before the period",
+      "action": "transitioned",
+      "detail": "done",
+      "state_category": "completed",
+      "author": "agent",
+      "at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "event_id": 97,
+      "work_item_id": "00000000-0000-4000-8000-000000000074",
+      "reference": "ALPHA-1",
+      "title": "Finished at the period's first moment",
+      "action": "transitioned",
+      "detail": "done",
+      "state_category": "completed",
+      "author": "agent",
+      "at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "event_id": 91,
+      "work_item_id": "00000000-0000-4000-8000-000000000060",
+      "reference": "MAIN-30",
+      "title": "Group of export findings",
+      "action": "created",
+      "detail": "triage",
+      "state_category": "triage",
+      "author": "agent",
+      "at": "2026-01-02T03:04:05Z"
+    }
+  ]
+}

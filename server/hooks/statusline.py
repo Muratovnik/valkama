@@ -118,7 +118,7 @@ def main(
 
 
 def _note(message: str) -> None:
-    from .entry import note
+    from . import note
 
     note(message, "statusline")
 

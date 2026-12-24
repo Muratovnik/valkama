@@ -74,3 +74,16 @@ export const cardRead = (reference: string, brief = false) =>
     reference,
     ...(brief ? { brief: 'true' } : {}),
   })}`
+
+/** The programs a session or a folder opens in, two editors of the four not installed. */
+export const OPEN_PLACES = {
+  places: {
+    'vscode': true,
+    'vscode-insiders': false,
+    'cursor': false,
+    'windsurf': false,
+    'terminal': true,
+    'claude-desktop': true,
+    'codex-app': true,
+  },
+}

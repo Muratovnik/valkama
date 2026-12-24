@@ -102,7 +102,7 @@ describe('the Volumes page’s numbers', () => {
     )
   }
 
-  it('shows ten numbers, an open category’s and the first question’s with their age', async () => {
+  it('shows eleven numbers, an open category’s and the first question’s with their age', async () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
     const page = mountPage(
       volumesDouble(() =>
@@ -126,6 +126,7 @@ describe('the Volumes page’s numbers', () => {
       'blocked',
       'waiting',
       'commits',
+      'unlanded',
       'completed',
       'cancelled',
     ])
@@ -140,7 +141,7 @@ describe('the Volumes page’s numbers', () => {
     expect(number(page, 'waiting').attributes('aria-description')).toContain(
       'oldest question 2\u{A0}d',
     )
-    expect(page.get('[data-count-window="current"]').findAll('[data-number]')).toHaveLength(8)
+    expect(page.get('[data-count-window="current"]').findAll('[data-number]')).toHaveLength(9)
     expect(
       page
         .get('[data-count-window="period"]')

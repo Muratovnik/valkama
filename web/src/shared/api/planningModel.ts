@@ -178,6 +178,8 @@ const workItemBriefShape = {
   withheld: withheldField(),
   /** Only on an open task nobody holds that already has its closing summary: true. */
   left_with_summary: z.literal(true).optional(),
+  /** How many sessions wrote on a ready task nobody took, given once they raise it in the queue. */
+  repeats: positiveInt().optional(),
   /** Whose claim the lease sweep released, until the next claim. */
   lapsed_claim: lapsedClaimField(),
   /**

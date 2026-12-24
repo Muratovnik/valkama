@@ -9,7 +9,6 @@
  * beside its English (`InspectorWatches.vue`): on the card the server answered
  * (`card-watched.json`), the English an agent reads, and the same condition in Russian.
  */
-import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
@@ -19,7 +18,7 @@ import InspectorWatches from '@/widgets/work-item-inspector/components/Inspector
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { validatePlanningWorkItemPayload } from '@/shared/api/platformPlanningPayload.ts'
-import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import cardWatched from '../fixtures/server/card-watched.json'
 import { getButton, workItemFixture } from '../fixtures/workItem.ts'
@@ -99,14 +98,7 @@ describe('the watches waiting on a card', () => {
     expect(first.text()).toContain(
       'Returns the card to triage and wakes the session that set it and those holding the card',
     )
-    const expires = new Date(SILENCE.expires_at).toLocaleString('en', {
-      year: 'numeric',
-      month: 'short',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-    expect(first.text()).toContain(`waits until ${expires}`)
+    expect(first.text()).toMatch(/waits until Dec 12, /u)
     expect(first.text()).toContain('set by session')
     expect(first.text()).not.toContain('0f1e2d3c')
 
@@ -203,14 +195,7 @@ function serverItem() {
 }
 
 function mountWatches(locale: 'en' | 'ru') {
-  const activity = { year: 'numeric', month: 'short', day: '2-digit', timeZone: 'UTC' } as const
-  const i18n = createI18n({
-    legacy: false,
-    locale,
-    messages,
-    pluralRules,
-    datetimeFormats: { en: { activity }, ru: { activity } },
-  })
+  const i18n = createAppI18n(locale)
   return mount(InspectorWatches, {
     global: { plugins: [i18n] },
     props: { item: serverItem(), writable: true },

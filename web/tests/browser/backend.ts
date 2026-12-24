@@ -51,7 +51,7 @@ import {
 } from './planningFixtures.ts'
 import { planningReadFor, scopeOf } from './planningReadFixture.ts'
 import { improvementProfile, signalSummary } from './platformFixtures.ts'
-import { itemAnswer, withoutPlace } from './servedAnswers.ts'
+import { itemAnswer, OPEN_PLACES, withoutPlace } from './servedAnswers.ts'
 import { accountNamesDouble, modelPricesDouble } from './settingsDoubles.ts'
 import { skillMatrixPayload, skillsPayload } from './skillsFixtures.ts'
 
@@ -236,18 +236,7 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
           fulfill(
             options.decisions?.(url.searchParams) ?? decisionsDouble([]).read(url.searchParams),
           ),
-        '/api/open-places': () =>
-          fulfill({
-            places: {
-              'vscode': true,
-              'vscode-insiders': false,
-              'cursor': false,
-              'windsurf': false,
-              'terminal': true,
-              'claude-desktop': true,
-              'codex-app': true,
-            },
-          }),
+        '/api/open-places': () => fulfill(OPEN_PLACES),
         '/api/execution/capabilities': () => fulfill(structuredClone(executionCapabilities)),
         '/api/memory/search': () => fulfill(structuredClone(memorySearch)),
         '/api/memory/providers': () => fulfill(structuredClone(memoryProviders)),
@@ -441,6 +430,15 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
           fulfill({ paths: resolvedPaths(url.searchParams.getAll('path')) }),
         // A project with no file the query names, unless a test says otherwise.
         '/api/documents/search': () => fulfill({ documents: [] }),
+        // Every closed card's code is on the main branch, unless a test says otherwise.
+        '/api/planning/commits/unlanded': () =>
+          fulfill({
+            total: 0,
+            recent: 0,
+            unchecked: [],
+            items: [],
+            still_open: { total: 0, items: [] },
+          }),
         '/api/documents/read': () => {
           const found = projectDocument(url.searchParams.get('path') ?? '')
           return found ? fulfill(found) : fulfill({ error: { code: 'not_found' } }, 404)

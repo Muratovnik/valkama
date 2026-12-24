@@ -271,7 +271,7 @@ refactor(server)!: name the module platform and publish the contract as valkama
 `python tests/commit_subjects.py` holds every commit reachable from `HEAD` to
 this, a merge commit included, so Git's default `Merge branch …` subject fails it.
 Run it once with `--install-hook` and Git refuses such a subject before the
-commit exists.
+commit exists, and a commit whose web files Prettier or Stylelint would change.
 
 Write the subject as what the commit does, not what you did. The body is where
 the reasoning goes, and reasoning is welcome — the history here is meant to be

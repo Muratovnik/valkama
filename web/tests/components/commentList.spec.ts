@@ -255,7 +255,7 @@ describe('a list under a comment', () => {
     const line = listIn(wrapper).get('.request-state').text()
     expect(line).toMatch(/^You ticked 2 of 3 · /u)
     // The time is one phrase that a line does not break inside.
-    expect(line.split(' · ')[1]).toMatch(/2026/u)
+    expect(line.split(' · ')[1]).toMatch(/^Oct\s24,/u)
     expect(line.split(' · ')[1]).not.toContain(' ')
     wrapper.unmount()
     expect(named(wrapper, 'Change')).toHaveLength(1)

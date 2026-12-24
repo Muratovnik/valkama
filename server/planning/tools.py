@@ -28,6 +28,7 @@ from . import (
     images,
     item_projects,
     label_hints,
+    label_topic,
     leases,
     mention_records,
     model,
@@ -36,6 +37,7 @@ from . import (
     plan_sections,
     planned_files,
     read_model,
+    repeats,
     request_model,
     requests,
     service,
@@ -632,7 +634,8 @@ TOOLS = [
         "get_planning_space",
         "Read a planning space",
         "One space and its workflow: the states, their categories, and the"
-        " transitions between them, its projects with their roots, and its launch place."
+        " transitions between them, its projects with their roots, its launch place, and"
+        " labels, the ones most open items carry."
         " Read this before asking for a state by name.",
         READ_ONLY,
         {"space": _SPACE},
@@ -793,7 +796,8 @@ TOOLS = [
         " container_state, acceptance, started_at, waits_for, cancelled_blockers (the"
         " cancelled items still linked to block it, only when there are any), workable,"
         " withheld, left_with_summary (only on an open task nobody holds that already has a"
-        " closing summary), returned_from_review (what the owner said to fix, until it enters"
+        " closing summary), repeats (how many sessions wrote on a ready task nobody took),"
+        " returned_from_review (what the owner said to fix, until it enters"
         " review again), projects, claim_ref, claim_state, last_claim_ref, lapsed_claim, labels, revision, parent,"
         " url, description, checklist (each condition with its id) and summary, and parts:"
         " every other part it has, with count and size. parts names what to read: "
@@ -809,7 +813,8 @@ TOOLS = [
         f" starting from the first. events: the newest {read_model.PART_EVENTS} history"
         " events, or the newest n, with events_total and events_truncated."
         " event_id reads a single history record on this item. questions: its"
-        " questions in compact form: total, open, at most"
+        " questions in compact form: total, open (waiting for the owner), lists_open (lists on"
+        " comments, which nobody waits for), at most"
         f" {requests.ITEM_QUESTIONS} items with the open ones first; requests asked of agent"
         " sessions stay out of them, and addressed_open counts the open ones; after a resume"
         " or a compaction, your session's Valkama note names the items with one asked of"
@@ -911,6 +916,8 @@ TOOLS = [
         " the queue gives adds queue_order, its place in its space's queue; any other row"
         " adds withheld, why the queue does not give it. left_with_summary marks an open task"
         " nobody holds that already has a closing summary: read it before taking the task."
+        " repeats: how many sessions wrote on a ready task nobody took, from"
+        f" {repeats.RAISED_AT} on."
         " With space, the list holds that"
         " space's items and other spaces' items that name one of its projects, marked"
         " other_space. project keeps the items that name that project, in every space"
@@ -1003,7 +1010,9 @@ TOOLS = [
         " One compact row per item: reference, title, kind and state, then only what"
         " says something: the priority, parent, holder and withheld of an open item,"
         " claim_state when the claim is not live, labels, and the stretch of the comment"
-        " or question holding the words when that is where they are."
+        " or question holding the words when that is where they are. try_label, when there,"
+        " names the label the query's topic stands under: list_work_items with it gives its"
+        " open_items open items, more than this page shows."
         f" A page holds {COMPACT_SEARCH_LIMIT} items a query by default and at most"
         f" {service.MAX_SEARCH_PAGE}." + _PAGING,
         READ_ONLY,
@@ -1098,7 +1107,7 @@ TOOLS = [
         " state, unheld, with nothing unfinished blocking it and no open question to the"
         " owner, under no goal or stage that is in triage, deferred, closed, blocked or"
         " waiting for the owner's word to start."
-        " Order: urgent first, then work already started, then tasks of a goal or stage"
+        " Order: urgent first, then a task with repeats, then work already started, then tasks of a goal or stage"
         " already under way, then by priority, oldest first. The queue is one space's:"
         " space, else the space of within, else the space whose project root holds your"
         " session's folder (session_space in list_planning_spaces). within (a goal or"
@@ -2100,7 +2109,9 @@ def _told(
             return answer
         told: dict[str, object] = {}
         events = (
-            person_events.since_last_agent_write(conn, own[1], own_call=own[0])
+            person_events.since_last_agent_write(
+                conn, own[1], own_call=own[0], asking=calls.caller()
+            )
             if own[1] is not None
             else []
         )
@@ -2297,7 +2308,28 @@ def _search(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object
     answer = api.handle_get(conn, "/api/planning/search", parameters)
     if answer is None:  # pragma: no cover - the path table above is closed
         raise ValueError("no planning search boundary")
-    return answer[1]
+    return _with_label_topic(conn, answer[1], parameters)
+
+
+def _with_label_topic(
+    conn: sqlite3.Connection, answer: dict, parameters: Mapping[str, list[str]]
+) -> dict:
+    """The first page of a search by words, with the label that gathers its topic, if any.
+
+    A search already narrowed by a label, of closed work alone, of one substring or of a
+    title about to be filed is not after a topic's open work.
+    """
+
+    if (
+        any(name in parameters for name in ("label", "offset"))
+        or parameters.get("open") == ["false"]
+        or "true" in (*parameters.get("exact", ()), *parameters.get("similar", ()))
+    ):
+        return answer
+    space = parameters.get("space")
+    key = None if space is None else str(read_model.space_row(conn, space[0])["key"])
+    found = label_topic.of_search(conn, parameters["q"], answer["work_items"], key)
+    return answer if found is None else answer | {"try_label": found}
 
 
 def _compact_row(conn: sqlite3.Connection, item: dict) -> dict:
@@ -2331,6 +2363,9 @@ def _compact_row(conn: sqlite3.Connection, item: dict) -> dict:
     # Its work may be done already: the summary is read before the task is taken.
     if item.get("left_with_summary"):
         row["left_with_summary"] = True
+    # Several sessions met what it describes while nobody took it.
+    if item.get("repeats"):
+        row["repeats"] = item["repeats"]
     # The space an item of another space lies in, where a space's list holds it.
     if item.get("other_space") is not None:
         row["other_space"] = item["other_space"]
@@ -2500,7 +2535,7 @@ def _space(conn: sqlite3.Connection, arguments: Mapping[str, object]) -> object:
     (shown,) = item_projects.spaces_shown(
         conn, [service.get_planning_space(conn, str(arguments["space"]))]
     )
-    return shown
+    return {**shown, "labels": label_topic.of_space(conn, str(shown["planning_space_id"]))}
 
 
 OPS: dict[str, Callable[[sqlite3.Connection, Mapping[str, object]], object]] = {

@@ -1,0 +1,46 @@
+{
+  "cancels": [
+    {
+      "reference": "MAIN-10",
+      "title": "Tree stage",
+      "kind": "stage",
+      "state": null,
+      "container_state": "not_started",
+      "holder": []
+    },
+    {
+      "reference": "MAIN-11",
+      "title": "Tree nested stage",
+      "kind": "stage",
+      "state": null,
+      "container_state": "not_started",
+      "holder": []
+    },
+    {
+      "reference": "MAIN-12",
+      "title": "Tree work in the nested stage",
+      "kind": "task",
+      "state": {
+        "key": "ready",
+        "name": "Ready",
+        "category": "ready"
+      },
+      "container_state": null,
+      "holder": []
+    },
+    {
+      "reference": "MAIN-13",
+      "title": "Tree work under the stage",
+      "kind": "task",
+      "state": {
+        "key": "ready",
+        "name": "Ready",
+        "category": "ready"
+      },
+      "container_state": null,
+      "holder": []
+    }
+  ],
+  "dependents": [],
+  "list_token": "9fc694d19f253ea9"
+}

@@ -155,6 +155,20 @@ class NamedFilesTest(unittest.TestCase):
         sources = {"tests/test_doc.py": 'subprocess.run([sys.executable, ROOT / "valkama.py"])\n'}
         self.assertEqual({"tests.test_doc"}, self.selected("valkama.py", sources))
 
+    def test_a_python_file_outside_the_graph_is_reached_by_its_import(self) -> None:
+        for text, taken in (
+            ("from windows import release\n", True),
+            ("from windows import make_icon, release as made\n", True),
+            ("import windows.release\n", True),
+            ("from windows import released\n", False),
+            ("from windows import make_icon\n", False),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(
+                    {"tests.test_doc"} if taken else set(),
+                    self.selected("windows/release.py", {"tests/test_doc.py": text}),
+                )
+
 
 class DeclaredDirectoriesTest(unittest.TestCase):
     """A test that reads a directory whole declares it, and so names every file under it."""
@@ -286,10 +300,102 @@ class SurfacesTest(unittest.TestCase):
         # A name that is no module, such as one renamed since, would leave nothing
         # out, or keep a surface from running, and say nothing.
         real = affected.build_graph()
-        for module in [*affected.SURFACES, *affected.SLOW]:
+        lists = (affected.SURFACES, affected.SLOW, affected.WHOLE_TREE, affected.STARTS_PROGRAM)
+        for module in [name for names in lists for name in names]:
             with self.subTest(module=module):
                 self.assertIn(module, real.modules)
-                self.assertTrue(affected.is_test_module(module))
+                # A helper that starts the program stands for the tests that import it.
+                self.assertTrue(
+                    affected.is_test_module(module) or module in affected.STARTS_PROGRAM
+                )
+        for path, reader in affected.READ_ON_IMPORT.items():
+            with self.subTest(path=path):
+                self.assertIn(reader, real.modules)
+                self.assertTrue((affected.ROOT / path).is_file())
+
+
+class UnimportedTest(unittest.TestCase):
+    """What a test reads or loads though no import of its own says so."""
+
+    def test_a_module_of_a_package_loads_what_the_package_imports(self) -> None:
+        built = graph(
+            {
+                "tests.test_contract": ("server.drivers.contract",),
+                "server.drivers": ("server.drivers.claude",),
+                "tests.test_plain": ("server.plain.contract",),
+            },
+            "server.drivers.contract",
+            "server.plain",
+            "server.plain.contract",
+            "server.plain.other",
+        )
+
+        affected.link_packages(built)
+
+        self.assertIn("tests.test_contract", chosen(["server/drivers/claude.py"], built))
+        self.assertNotIn("tests.test_plain", chosen(["server/plain/other.py"], built))
+
+    def test_a_module_spelled_out_in_a_string_counts_as_imported(self) -> None:
+        built = graph(
+            {"tests.test_through_a_helper": ("tests.helper",), "server.beta": ("server.alpha",)},
+            "tests.helper",
+            "tests.test_code",
+            "tests.test_patch",
+            "tests.test_other",
+        )
+        sources = {
+            "tests/helper.py": 'CODE = "import server.beta"\n',
+            "tests/test_code.py": 'CODE = "from server import gamma, alpha"\n',
+            "tests/test_patch.py": 'mock.patch("server.alpha.Thing.read")\n',
+            "tests/test_other.py": 'NAMES = "server.alphabet", "my.server.alpha", "server"\n',
+        }
+
+        affected.link_spelled(built, sources)
+
+        self.assertEqual(
+            {"tests.test_through_a_helper", "tests.test_code", "tests.test_patch"},
+            chosen(["server/alpha.py"], built) - set(affected.SURFACES),
+        )
+
+    def test_what_the_program_imports_reaches_the_tests_that_start_it(self) -> None:
+        built = graph(
+            {"server.cli": ("server.alpha",), "tests.test_through": ("tests.helper",)},
+            "server.other",
+            "tests.test_starts",
+            "tests.test_not",
+        )
+
+        starters = ("tests.test_starts", "tests.helper")
+
+        def reached(path: str) -> set[str]:
+            return chosen([path], built) - set(affected.SURFACES)
+
+        with (
+            mock.patch.object(affected, "STARTS_PROGRAM", dict.fromkeys(starters, "starts it")),
+            mock.patch.object(affected, "program_imports", return_value={"server.cli"}),
+        ):
+            self.assertEqual({"tests.test_starts", "tests.test_through"}, reached("server/cli.py"))
+            self.assertEqual(
+                {"tests.test_starts", "tests.test_through"}, reached("server/alpha.py")
+            )
+            self.assertEqual(set(), reached("server/other.py"))
+        self.assertLessEqual(
+            {"server.cli", "server.hooks.entry"}, affected.program_imports(affected.ROOT)
+        )
+
+    def test_a_file_read_on_import_reaches_every_importer_of_its_reader(self) -> None:
+        built = graph({"tests.test_app": ("server.config",)}, "tests.test_other")
+        with mock.patch.object(affected, "READ_ON_IMPORT", {"desktop/port.json": "server.config"}):
+            self.assertEqual({"tests.test_app"}, chosen(["desktop/port.json"], built))
+            self.assertEqual(set(), chosen(["desktop/other.json"], built))
+
+    def test_a_reader_of_the_whole_tree_runs_on_any_file_but_python(self) -> None:
+        built = graph({}, "server.alpha", "tests.test_tree", "tests.test_other")
+        with mock.patch.object(affected, "WHOLE_TREE", {"tests.test_tree": "reads all"}):
+            for path in ("docs/guide.md", "desktop/main.js", "server/skill/app/SKILL.md"):
+                with self.subTest(path=path):
+                    self.assertIn("tests.test_tree", chosen([path], built))
+            self.assertNotIn("tests.test_tree", chosen(["server/alpha.py"], built))
 
 
 class SlowTest(unittest.TestCase):
@@ -402,6 +508,48 @@ class WebTest(unittest.TestCase):
     def test_no_web_change_gives_no_command(self) -> None:
         self.assertEqual([], affected.web_command(["web/dist/index.html", "docs/guide.md"]))
 
+    def test_what_makes_vitest_run_whole_is_the_whole_suite_under_its_lease(self) -> None:
+        for path in (
+            "web/package.json",
+            "web/vitest.config.ts",
+            "web/tests/browser/vite.config.ts",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(
+                    ["npm", "run", "test:unit"], affected.web_command([path, "web/src/App.vue"])
+                )
+
+    def test_the_scripts_alone_are_handed_on_as_the_modules_that_read_them(self) -> None:
+        command = affected.web_command(
+            ["web/package.json", "web/src/shared/api/planningModel.ts"], only_scripts=True
+        )
+        self.assertEqual("related", command[2])
+        self.assertNotIn("package.json", command)
+        # The test that checks the scripts by importing the file.
+        self.assertIn("tests/eslintCache.test.ts", command)
+        self.assertIn("src/shared/api/planningModel.ts", command)
+
+    def test_the_web_package_is_told_from_the_package_of_a_dependency(self) -> None:
+        own = (
+            "import web from '../package.json'",
+            "join(web, 'package.json')",
+            'read("web/package.json")',
+            "read(`${web}/package.json`)",
+            "read(web + '/package.json')",
+        )
+        others = (
+            "import eslint from 'eslint/package.json'",
+            "import native from '@typescript/native/package.json'",
+            "'node_modules/.package-lock.json'",
+            " * `package.json` does not",
+        )
+        for text in own:
+            with self.subTest(text=text):
+                self.assertRegex(text, affected._OWN_PACKAGE)
+        for text in others:
+            with self.subTest(text=text):
+                self.assertNotRegex(text, affected._OWN_PACKAGE)
+
 
 class RunTest(unittest.TestCase):
     UNITTEST: ClassVar[list[str]] = [sys.executable, "-m", "unittest"]
@@ -436,6 +584,30 @@ class RunTest(unittest.TestCase):
         options = command[: command.index("--")]
         self.assertEqual(tests.WHOLE_SUITE_KIND, options[options.index("--kind") + 1])
         self.assertEqual("2", options[options.index("--size") + 1])
+
+    def test_a_heavy_selection_checks_the_answers_the_web_reads_before_the_rest(self) -> None:
+        contract = affected.CONTRACT
+        self.assertEqual(
+            [sys.executable, str(affected.PARALLEL), contract],
+            affected.first_command(["tests.test_a", contract], 4),
+        )
+        self.assertEqual([], affected.first_command(["tests.test_a", contract], 8))
+        self.assertEqual([], affected.first_command(["tests.test_a", "tests.test_b"], 4))
+        self.assertEqual([], affected.first_command([contract], 1))
+
+        for code, started in ((1, 1), (75, 1), (0, 2)):
+            with (
+                self.subTest(code=code),
+                mock.patch.object(affected, "changed_files", return_value=["server/store.py"]),
+                mock.patch.object(affected.subprocess, "run") as run,
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()) as said,
+            ):
+                run.return_value.returncode = code
+                self.assertEqual(code, affected.main([]))
+                self.assertEqual(started, run.call_count)
+                self.assertEqual(contract, run.call_args_list[0].args[0][-1])
+                self.assertEqual(code != 0, "the other modules did not run" in said.getvalue())
 
 
 def present(commit: str) -> bool:
@@ -539,7 +711,27 @@ class HistoryTest(unittest.TestCase):
     ) -> None:
         spec = "web/tests/browser/production-card-notes.spec.ts"
         chosen = affected.select([spec], self.graph, self.sources)
-        self.assertEqual({"tests.test_record_chain_checkout"}, set(chosen))
+        self.assertEqual({"tests.test_record_chain_checkout", *affected.WHOLE_TREE}, set(chosen))
+
+    def test_a_hook_handler_reaches_its_own_tests_and_not_every_reader_of_the_status_line(
+        self,
+    ) -> None:
+        # The status line once took a helper from the hook command, which loads each handler
+        # in its own branch, so every importer of the status line read as importing them all.
+        chosen = affected.select(["server/hooks/codex_wake.py"], self.graph, self.sources)
+        self.assertIn("tests.test_hooks_codex", chosen)
+        status = self.graph.find_downstream_modules("server.hooks.statusline")
+        self.assertNotIn(
+            "server.hooks.statusline", self.graph.find_downstream_modules("server.hooks.entry")
+        )
+        self.assertLess(2 * len(chosen), len([name for name in status if "test_" in name]))
+
+    def test_a_file_of_the_desktop_app_reaches_the_tests_that_name_it(self) -> None:
+        chosen = affected.select(["desktop/startup_page.js"], self.graph, self.sources)
+        self.assertIn("tests.test_record_chain_checkout", chosen)
+        self.assertLess(len(chosen), 10, chosen)
+        port = affected.select(["desktop/listener_port.json"], self.graph, self.sources)
+        self.assertIn("tests.test_cli", port)
 
     def test_a_new_judged_case_reaches_the_judge_test_that_a_helper_reads_it_for(self) -> None:
         # `agent_probes.load_cases(JUDGED, None)` reads the directory inside the

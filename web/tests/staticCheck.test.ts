@@ -1,6 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 
-import { runInOrder, staticCheck } from './staticCheck.ts'
+import { forceNpmTook, runInOrder, staticCheck } from './staticCheck.ts'
+
+it('refuses a forced type check whose --force npm took for itself, and no other run', () => {
+  const taken = { npm_config_force: 'true' }
+  // As `npm run typecheck --force` starts it, and then as `npm run typecheck -- --force` does.
+  expect(forceNpmTook('typecheck', [], taken)).toContain('npm run typecheck -- --force')
+  expect(forceNpmTook('typecheck', ['--force'], {})).toBeUndefined()
+  expect(forceNpmTook('typecheck', ['--force'], taken)).toBeUndefined()
+  expect(forceNpmTook('typecheck', [], {})).toBeUndefined()
+  expect(forceNpmTook('eslint', ['.'], taken)).toBeUndefined()
+})
 
 describe('admission of the full web static checks', () => {
   it.each([

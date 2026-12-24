@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import type { PlaywrightTestConfig } from '@playwright/test'
 
 import { lockedCommand, spawnInherited } from '../heavyLock.ts'
-import { everyClipboardSpec, parseArguments, Refusal } from './allowedOptions.ts'
+import { everyClipboardSpec, optionsNpmTook, parseArguments, Refusal } from './allowedOptions.ts'
 import type { Request } from './allowedOptions.ts'
 import { harnessPortFor, portVariable, settleHarnessPort } from './browserPorts.ts'
 import { clipboardOptIn, clipboardSpecs } from './clipboardSpecs.ts'
@@ -39,7 +39,9 @@ import { timedList } from './timedChecks.ts'
  * fewer workers than it asks for; with no room it exits 75 at once
  * in an agent's session, saying why, and waits elsewhere or with `HEAVY_GATE_WAIT=1`. A run
  * under `--list` runs no test, and takes no lease. The command line is read whole, and refused,
- * before the lease is asked for, so a refusal never comes after a wait for room. With
+ * before the lease is asked for, so a refusal never comes after a wait for room. So is the app
+ * built: a build that fails ends the run there, and a good one is kept by the content of its
+ * sources, so neither the run under the lease nor a repeat after exit 75 builds it again. With
  * VALKAMA_BROWSER_STORE naming a store, the configuration narrows the run to the `server` project
  * without saying so, so the run must name it with `--project=server`, or it is refused.
  *
@@ -53,6 +55,8 @@ import { timedList } from './timedChecks.ts'
  * name, by that name without `.spec.ts` or by its path, and so does `--with-clipboard`, which also
  * takes `all`; an option of the runner's or of Playwright's that needs a value takes it after `=`
  * or as the next word (`--grep "a|b"`). A word that is no option and no option's value is refused.
+ * So is a run whose options npm kept to itself because the `--` before them was lost on the way
+ * (`optionsNpmTook`): without its `--specs` it would be the whole suite.
  *
  *   npm run test:browser:allowed -- --list                 what would run, and the total
  *   npm run test:browser:allowed -- --specs=<file>         the specs a file names, one a line
@@ -80,6 +84,8 @@ interface BrowserLease {
 export interface RunnerIo {
   /** The configuration Playwright will load, with clipboard specs let in. */
   configuration: () => Promise<{ projects: readonly ProjectRule[]; workers?: number | string }>
+  /** The environment npm started the run in, which names the options npm kept to itself. */
+  environment: () => NodeJS.ProcessEnv
   /**
    * Runs Playwright with these arguments and resolves with its exit code; `clipboard` says
    * whether its configuration may select the clipboard specs, `lease` gives the size of the
@@ -92,6 +98,8 @@ export interface RunnerIo {
     lease: BrowserLease | null,
     list: string,
   ) => Promise<number>
+  /** Builds the app the run serves, unless it is built already; resolves with the exit code. */
+  prepareApp: () => Promise<number>
   /** A list file's text, or null when there is no such file. */
   readList: (file: string) => string | null
   /** Whether the run is a step `tests/run_record.py run` records (`recordVariable`). */
@@ -289,7 +297,20 @@ function refuseUnrecorded(request: Request, size: number, store: boolean): void 
     )
 }
 
+/** Refuses a run whose options npm took: it would start as a wider run than the one asked for. */
+function refuseLostOptions(argv: readonly string[], io: RunnerIo): void {
+  const taken = optionsNpmTook(argv, io.environment())
+  if (taken.length > 0)
+    throw new Refusal(
+      `npm took ${taken.join(', ')} for its own instead of passing it on, since no "--" came ` +
+        'before it: give the options after one, as npm run test:browser:allowed -- ' +
+        "--specs=<file>, and in PowerShell quote each one, '--', when the command goes " +
+        'through another program',
+    )
+}
+
 async function planRun(argv: readonly string[], io: RunnerIo) {
+  refuseLostOptions(argv, io)
   const request = parseArguments(argv)
   const store = io.storeNamed()
   if (store && !request.projects.some((name) => name.toLowerCase() === 'server'))
@@ -341,7 +362,17 @@ export async function runAllowed(argv: readonly string[], io: RunnerIo): Promise
   const left = clipboardSpecs.filter((name) => !specs.includes(name))
   io.say(`${specs.length} spec files; clipboard specs left out: ${left.join(', ') || 'none'}`)
   if (reportProjectSpecs) io.say(`Named project spec files: ${specs.join(', ')}`)
-  const summary = fileURLToPath(new URL('runSummary.ts', import.meta.url))
+  if (lease !== null) {
+    const failed = await io.prepareApp()
+    if (failed !== 0) {
+      io.say('No test ran: the app did not build')
+      return failed
+    }
+  }
+  // The summary last: its line of the specs not passed ends the run.
+  const reporters = ['caseRecord.ts', 'runSummary.ts'].map((name) =>
+    fileURLToPath(new URL(name, import.meta.url)),
+  )
   const list = io.writeList(specs)
   const projectFlags = request.projects.map((name) => `--project=${name}`)
   const workerFlags = request.workers === undefined ? [] : [`--workers=${request.workers}`]
@@ -349,7 +380,7 @@ export async function runAllowed(argv: readonly string[], io: RunnerIo): Promise
     [
       'test',
       `--test-list=${list}`,
-      `--reporter=line,${summary}`,
+      `--reporter=${['line', ...reporters].join(',')}`,
       ...projectFlags,
       ...request.playwright,
       ...workerFlags,
@@ -441,6 +472,13 @@ export const realIo: RunnerIo = {
     })
   },
   configuration: loadConfiguration,
+  environment: () => process.env,
+  // In a process of its own, because Vite sets NODE_ENV in the one it builds in.
+  prepareApp: () =>
+    spawnInherited(
+      [process.execPath, fileURLToPath(new URL('prepareBrowserApp.ts', import.meta.url))],
+      { cwd: web, env: process.env },
+    ),
   readList: (file) => (existsSync(file) ? readFileSync(file, 'utf8') : null),
   recorded: () => Boolean(process.env[recordVariable]),
   say: (line) => process.stdout.write(`${line}\n`),

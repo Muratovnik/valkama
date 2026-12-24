@@ -238,6 +238,16 @@ takes `q` once a query, and `similar=true`; it adds `any_word` only with
 `any_word=true`, which the tool always sends, so a screen's search of one `q`
 answers as before.
 
+`search_work_items` adds `try_label`, `{label, open_items}`, when the query says a
+label's name, its words side by side, at least three rows of that query and half of
+them carry it, and three or more open items carry it that the page does not show.
+`open_items` counts the open items with the label in the space searched, or in all of
+them. It is one label at most, the one the largest share of rows carries, on a first
+page only, and never with `label`, `exact`, `similar` or `open: false`. The HTTP search
+answers without it. `get_planning_space` answers `labels` over MCP: up to 30 labels that
+three or more open items of the space carry, the most used first, each `{label,
+open_items}` with the owner's `description` where there is one.
+
 `list_work_items` also takes `parent`, a work item by reference or id, and then
 lists only that item's children; the HTTP read `GET /api/planning/work-items`
 takes the same `parent` parameter. An unknown `parent` is refused with
@@ -273,7 +283,7 @@ filters and each `next_offset` until it is `null` returns every matching item
 exactly once, as long as nothing writes to the store in between: a list orders
 every item its filters keep before it cuts the page. A write between two pages
 that changes an item's place -- a transition, a priority, a start, a goal or
-stage coming under way -- can move it across the boundary; time passing, a lease
+stage coming under way, a comment that gives a task its `repeats` -- can move it across the boundary; time passing, a lease
 lapsing or a question's deadline passing moves no row, only its `queue_order`. An `offset` that is negative or
 not an integer is refused with `invalid_request`.
 
@@ -387,6 +397,7 @@ model; the card's `state` has no `is_terminal`:
 | `workable` | whether its space's take-next queue may give it now: `withheld` is empty. It is the rule `claim_ready_work_item` takes work by |
 | `withheld` | why the queue does not give it, as codes in this order: `goal_or_stage` (a goal or stage, whose only other codes are `question`, beside it while a question to the owner on it is open, `start_on_word` and `ancestor_start_on_word`; a claim of it is refused with `goal_or_stage` alone), `not_ready` (not in a `ready` state), `held` (a claim, or a claimed step), `waits` (an unfinished blocker), `question` (an open question to the owner), `start_on_word` (a goal or stage that waits for the owner's word to start), `no_start` (in a `ready` state its workflow leads nowhere into work from), `ancestor_triage` and `ancestor_deferred` (a goal or stage over it stands there), `ancestor_start_on_word` (a goal or stage over it waits for the owner's word to start), `ancestor_cancelling` (a cancel of a goal or stage over it waits for the owner or for the sessions it asked), `ancestor_waits` (a goal or stage over it has an unfinished blocker), `ancestor_closed` (a goal or stage over it is closed while it is open), `queue_off` (the owner hands out work in its space by hand: the switch `queue` of the participation setting is off there, and `claim_ready_work_item` refuses that space's queue with `queue_off`), `outside_space` (a read of another space holds it, for a project of that space it names: that space's queue never gives it). Empty exactly when `workable` |
 | `left_with_summary` | `true`, only on an open task that already has a closing summary while nobody holds it or a step of it, in a `triage`, `deferred` or `ready` state: its work may be done already, so read the summary before taking it. A reopened task keeps its summary and carries the field too; work under way, blocked, in review or closed never does, and neither does a goal or stage. It says nothing to the queue, which gives such a task in its usual place |
+| `repeats` | how many agent sessions wrote a comment on it since it last came to stand in a `ready` state, only on a `ready` task nobody holds and only from 5 on: several sessions met what it describes and nobody took it. A session counts once however much it wrote, a subagent as its session, and a call that proved no session does not count. It puts the task right after urgent work in [the order of work](#the-order-of-work) and asks nobody; a claim or any change of state ends it. A list row, a search row and the acknowledgement of a write carry it too |
 | `projects` | the projects it changes, by `project_id`: each with the registry's `display_name` (`null` while the registry does not record it) and its `source`, `named`, `commits` or `migrated` (see [The projects an item changes](#the-projects-an-item-changes)). A goal's or stage's are those of every task under it |
 
 Four other answers carry only some of these fields:
@@ -1152,7 +1163,8 @@ retired name is refused as [Retired words](#retired-words) says.
 ### The order of work
 
 The order work is taken in is computed, never set. The key of work puts first
-the item that is `urgent`; then one already started (`started_at` set), which
+the item that is `urgent`; then one that carries `repeats` (see
+[The work model](#the-work-model)); then one already started (`started_at` set), which
 includes work the lease sweep handed back; then one whose goal or stage, its
 parent, is `in_progress`; then by priority, `high`, `medium`, `low`; then the
 older by `created_at`. `claim_ready_work_item` gives the `workable` tasks in
@@ -1392,7 +1404,7 @@ nothing in it:
 | --- | --- |
 | `comments` | `count`, `threads` (the roots) and `chars`, the length of every body and report |
 | `events` | `count` and `chars`, the length of every `detail` |
-| `questions` | `count` and `open`, the questions to the owner, and `addressed_open`, the open requests asked of agent sessions; it stands while any of them is above 0 |
+| `questions` | `count`, the questions to the owner and the [lists](#a-list-on-a-comment); `open`, the questions that wait for an answer; `lists_open`, the open lists, which nobody waits for; and `addressed_open`, the open requests asked of agent sessions. It stands while any of them is above 0 |
 | `sections` | `count`, and only for a description longer than 2,000 characters; a shorter one is cheaper to read whole |
 | `claim` | `count`, 1 while somebody holds the item |
 | `commits` | `count`, the commits attached now |
@@ -1652,6 +1664,91 @@ anything; attaching a commit the item holds already changes nothing.
             "agent": null, "attached_by": "manual", "label": ""},
  "changed": true}
 ```
+
+### Closed work not on the main branch, and open work that is
+
+An item closes on its steps and its summary, and a close does not ask where its commits
+are. This read names the items completed more than a day ago with at least one attached
+commit that has not reached the main branch of its repository. A cancelled item is never
+on it, and an item leaves it once its code is there.
+
+`GET /api/planning/commits/unlanded` reads it by one scope:
+
+- `space=<key>`: the items the space's board holds;
+- `space=<key>&project=<id>`: those of them that name the project;
+- neither: every item of the store.
+
+```json
+{"total": 1,
+ "recent": 1,
+ "unchecked": [{"reason": "gone", "items": 2}],
+ "items": [{"reference": "MAIN-12", "title": "Read the record once",
+            "closed_at": "2026-11-20T07:31:04.120Z",
+            "commits": [{"repository": "valkama", "display_name": "Valkama",
+                         "hash": "3f2a9c1…", "subject": "fix(hooks): read the record once",
+                         "main": "main", "branches": ["fix-hooks"],
+                         "branches_total": 1}]}],
+ "still_open": {"total": 1,
+  "items": [{"reference": "MAIN-9", "title": "Name the reader",
+             "touched_at": "2026-11-12T07:31:04.120Z",
+             "commits": [{"repository": "valkama", "display_name": "Valkama",
+                          "hash": "9b1c4d2…", "subject": "feat: name the reader",
+                          "main": "main"}]}]}}
+```
+
+`items` is ordered by `closed_at`, the last closed first, and lists at most `limit` of
+them: 100 when it is left out, 0 to 500. `total` counts them all, and `recent` those closed in
+the last 30 days, which stand first in `items`. `commits` holds only
+the commits that did not arrive. `branches` names at most five of the branches that
+hold each, the one with the fewest commits of its own first, and is empty for a commit on
+no branch; `branches_total` counts them all.
+
+`main` is the branch the repository's `origin` names as its default. Where `origin`
+names none, it is `main`, `master` or `trunk` when the repository has exactly one of them. A
+commit has arrived when that branch, here or as it was last fetched, holds
+
+- the commit itself;
+- another commit with the same change (`git patch-id --stable`), as a cherry-pick or a
+  rebase leaves;
+- one commit with everything the side branch adds, as a squash leaves;
+- for a commit on no branch, another version of it: a commit with the same author and
+  author time that changes one of the same files. A rebase, a cherry-pick and an amend
+  keep the author and the time while a solved conflict or an edit changes the content;
+- at least three quarters of the lines it adds, added to the same files after the commit
+  it stands on, as an integration that joins several works in one commit leaves them.
+  Lines of fewer than eight characters without white space do not count, and a commit whose
+  lines hold under thirty characters is not judged so.
+
+A commit that shares only its subject with one there stays on the list. The files that
+`.gitattributes` marks `linguist-generated` are not work: their lines do not count, and a
+commit of them alone is a `no_change`.
+
+`unchecked` counts, by reason, the items not on the list that have a commit nothing
+could be said of. An item with two reasons counts under both:
+
+| `reason` | The commit |
+|---|---|
+| `gone` | is no longer in its repository, or, recorded with no repository, is in none that is registered |
+| `no_repository` | belongs to a project that has no repository on this machine |
+| `no_main_branch` | is in a repository that names no main branch |
+| `unreadable` | is in a repository Git could not read |
+| `no_change` | is a merge, an empty commit or a commit of generated files alone, and the item has no other to compare |
+
+`still_open` is the other way round: tasks in triage, ready or at work whose every attached
+commit has arrived, with no step left undone, no open question to the owner and no open item
+that blocks them, which nobody has touched for three days. `touched_at` says since when,
+the longest first, and `limit` holds for this list too. A task with a commit that could not
+be compared is not on it. The read closes nothing: code on the main branch does not say the
+work is finished.
+
+The first read ever goes through each repository's history and can take most of a minute. What
+it learned stays in a file beside the store, `<store>.landed`, so later reads, those of the
+next process among them, take in only what is new. The listener on the owner's port makes this
+read itself five seconds after it starts and every ten minutes. Losing the file costs one slow
+read. `GET /api/planning/volumes` does not wait for this read and does not carry the number.
+
+A refusal is `invalid_request` (400): a `project` without its `space`, a space the store
+does not have, a registry that cannot be read, and a `limit` above 500 or below 0.
 
 ### The net at a close
 
@@ -3291,6 +3388,8 @@ as well. The wait counts as `human.question` when that question is the only call
 open, and as `human.permission` otherwise.
 
 Both GETs read saved history and return the normal Analytics interface version.
+A long period is read by several processes at once. Each run is whole in the answer,
+but while the store is being written to, one run may be a moment newer than another.
 Times in the reports are in seconds. See [the CLI commands](guides/commands.md#usage-timeline).
 
 ### MCP activity and journal coverage
@@ -3457,8 +3556,8 @@ is refused (`invalid_request`, 400). The answer is `{"interface_version":
 transcripts, and only the files that changed since the last read are read again. The
 store is only read. No MCP tool reads it.
 
-A first read can have gigabytes of transcripts to parse. A read that has not parsed them
-all within about 4 seconds answers `202` with how far it got:
+A first read can have thousands of transcripts to find and gigabytes to parse. A read that
+has not done both within about 4 seconds answers `202` with how far it got:
 `{"interface_version": "valkama-analytics-api", "reading": {"runs_read": 640,
 "runs_left": 1199}}`. The server goes on parsing after that answer and keeps what it parsed,
 so the same read asked again goes on from there. Ask again until the answer is `200` with
@@ -4767,9 +4866,11 @@ handler sees it. No published input schema names it, and `tools/list` is the
 same with or without a hook. An `_identity` that does not match this shape is
 dropped: the call runs and is recorded as if it carried none.
 
-When the client opened with `initialize`, the `clientInfo` name and version it
-sent are recorded with each call; otherwise the client is named after the
-identity channel (`codex`, `claude`). Nothing else from `_meta` is stored.
+The name and version the client gives itself are recorded with each call: from the
+`clientInfo` of `initialize`, or from `io.modelcontextprotocol/clientInfo` in the
+`_meta` of a modern request, which a client may leave out. Without either the client
+is named after the identity channel (`codex`, `claude`), and a call that came through
+none has no name. The name proves nothing. Nothing else from `_meta` is stored.
 
 Every history event that the `events` part of `get_work_item` or the HTTP item
 read answers with carries its call's identity:
@@ -5727,7 +5828,11 @@ claim only what came later counts, and before any agent wrote, everything a
 person did since the item was made. The window keeps no state: an agent's write
 moves it by being written, a refused write is rolled back and moves nothing, and
 whichever agent writes next -- an orchestrator or its subagent -- is the one told,
-once. Valkama's own release of a lapsed claim and a write made outside any call
+once. A write that only files the item among others is not work on it: an edit of
+nothing but `labels`, `priority`, `projects`, `parent`, `kind` or `source`, a link, a
+`triage_seen` mark, or these together. Its answer carries `from_person` like any
+other, and it moves the window only for the session and agent that made it, so
+whoever takes the item next is still told. Valkama's own release of a lapsed claim and a write made outside any call
 are on neither side. An agent's write to another item -- the far end of a link, or
 a comment there that [mentions](#mentions) this one -- does not move this item's
 window. Order is the call rows' ids.
@@ -5879,7 +5984,8 @@ orchestrator, and the orchestrator being told does not tell its subagent.
 
 When the call proves no session, or there is no marks file for that session and
 agent, the item's window decides instead: the close is refused while the window
-is not empty, and any agent's write empties it. That covers a client without the
+is not empty, and any agent's write empties it, as [above](#what-a-person-did-reaches-the-agent),
+another agent's filing apart. That covers a client without the
 hook, notices switched off, and a marks file that does not read.
 
 The place is read when the close is judged. A hook of a parallel call of the same
@@ -6332,9 +6438,11 @@ changed: p10-steps +lock −glob; p12 later→accept; p15 comment: Frozen until 
 An agent reads a question three ways:
 
 - The `questions` part of `get_work_item`, which the card counts in its `parts`
-  as `count`, `open` and `addressed_open`:
-  `{"total": 6, "open": 2, "items": […], "truncated": true, "addressed_open": 0}`.
-  At most 5 items, the open ones first and then the newest closed. A request asked
+  as `count`, `open`, `lists_open` and `addressed_open`:
+  `{"total": 6, "open": 2, "lists_open": 1, "items": […], "truncated": true, "addressed_open": 0}`.
+  At most 5 items: the open questions first, then the open lists, then the newest
+  closed. A [list on a comment](#a-list-on-a-comment) is in `total` but never in `open`:
+  the owner is not told of it, so an item with `open` 0 waits for no answer. A request asked
   of an agent session is none of them and counts in none of the numbers but
   `addressed_open`, the open ones. The full record of the HTTP read has no such
   key; an HTTP read that names the part does.
@@ -6745,6 +6853,14 @@ once; while a request still waits, the session asked finds its item again in the
 line `Waiting for your answer: …` of its
 [resume note](hook-contract.md#the-resume-note) after a resume or a compaction,
 and none of its subagents does.
+
+### A text of several lines
+
+A description, a comment, a summary, a question or a note is kept as it was written, the
+indent of its first line included, because Markdown reads that indent: four columns make
+the line code, and in a text of several lines the others are nested by it. What Markdown
+gives no meaning is dropped: blank lines before the text, blank space after it, and an
+indent of less than four columns on a text of one line.
 
 ### Steps from a comment
 

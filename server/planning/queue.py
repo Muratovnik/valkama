@@ -15,7 +15,8 @@ so the queue and every record answer it the same way: the queue gives the items 
 read of their space shows with nothing withheld. There is no query form of it.
 
 The order is computed too, and nothing stores it. The key of work (`work_key`)
-puts urgent work first, then work already started — which is also work the lease
+puts urgent work first, then a task several sessions came back to while nobody took it
+(`repeats`), then work already started — which is also work the lease
 sweep handed back, since it keeps its start — then the work of a goal or stage
 already under way, then priority, then age. The queue gives its items by that key,
 the smaller number first on a tie, and an item's `queue_order` is its place there.
@@ -190,8 +191,13 @@ def _startable(conn: sqlite3.Connection, row: sqlite3.Row, loaded: bool | None) 
     return states.start_state(conn, row) is not None if loaded is None else loaded
 
 
-def work_key(row: sqlite3.Row, tree: item_tree.Tree) -> tuple[bool, bool, bool, int, str]:
-    """The key of work, smaller first: urgent, started, under way above, priority, age.
+#: The parts of `work_key`, in order.
+WorkKey = tuple[bool, bool, bool, bool, int, str]
+
+
+def work_key(row: sqlite3.Row, tree: item_tree.Tree) -> WorkKey:
+    """The key of work, smaller first: urgent, raised by repeats, started, under way
+    above, priority, age.
 
     `row` carries the item's `work_item_id`, `parent_id`, `priority` and
     `created_at`; `tree` holds its space (`item_tree.of_spaces`). A goal or stage
@@ -205,6 +211,7 @@ def work_key(row: sqlite3.Row, tree: item_tree.Tree) -> tuple[bool, bool, bool, 
     under_way = parent is not None and tree.container_state(str(parent)) == "in_progress"
     return (
         priority != "urgent",
+        tree.repeats(str(row["work_item_id"])) is None,
         tree.started_at(str(row["work_item_id"])) is None,
         not under_way,
         _PRIORITY_ORDER.get(priority, len(_PRIORITY_ORDER)),
@@ -212,9 +219,7 @@ def work_key(row: sqlite3.Row, tree: item_tree.Tree) -> tuple[bool, bool, bool, 
     )
 
 
-def list_key(
-    row: sqlite3.Row, tree: item_tree.Tree
-) -> tuple[float, tuple[bool, bool, bool, int, str], str, int]:
+def list_key(row: sqlite3.Row, tree: item_tree.Tree) -> tuple[float, WorkKey, str, int]:
     """The total order of every read of many items, given and not given alike.
 
     The state's place in its workflow (`state_position`), the key of work, the

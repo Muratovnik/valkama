@@ -15,7 +15,7 @@ from . import calls, event_detail, item_tree, leases, model, questions
 
 # Only these states interrupt held idle. Calls overlay work, but a consumer
 # that supplies them separately can pass hook intervals as well.
-_BUSY = frozenset({"model", "tool", "hook", "background"})
+BUSY = frozenset({"model", "tool", "hook", "background"})
 _CAN_HOLD = frozenset({"active", "blocked"})
 _STATE_EVENTS = frozenset({"created", "transitioned", "opened"})
 _ITEMS = (
@@ -233,7 +233,7 @@ def _activity_rows(rows: Iterable[Mapping[str, object]], selected: Collection[st
         if not isinstance(item, str) or item not in selected or not isinstance(session, str):
             continue
         agent, state = row.get("agent_id"), row.get("state")
-        if state is not None and (not isinstance(state, str) or state not in _BUSY):
+        if state is not None and (not isinstance(state, str) or state not in BUSY):
             continue
         start, end = _time(row.get("started_at")), _time(row.get("ended_at"))
         if start is not None and end is not None and start < end:

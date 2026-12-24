@@ -13,6 +13,10 @@ export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   test: {
     clearMocks: true,
+    // By the clock, so they allow for a machine shared with other heavy runs, where the suite
+    // gets two or three cores of the nine it uses: they catch a test that hangs, not a slow one.
+    testTimeout: 20_000,
+    hookTimeout: 30_000,
     // Off until vitejs/vite-plugin-vue#873 is fixed: with Vitest's persistent module cache an
     // SFC read from the cache never registers the owner of its `<style scoped src>`, so a
     // change to the shared CSS file alone (`reach.css`) fails every suite that loads it.
@@ -23,7 +27,7 @@ export default defineConfig({
           name: 'contracts',
           environment: 'node',
           include: ['tests/*.{test,spec}.{ts,mts,mjs}'],
-          setupFiles: ['tests/support/networkRefusal.ts'],
+          setupFiles: ['tests/support/networkRefusal.ts', 'tests/support/waitLimit.ts'],
         },
       },
       {
@@ -34,6 +38,7 @@ export default defineConfig({
           setupFiles: [
             'tests/support/networkRefusal.ts',
             'tests/support/absentMessages.ts',
+            'tests/support/waitLimit.ts',
             'tests/components/setup.ts',
           ],
         },

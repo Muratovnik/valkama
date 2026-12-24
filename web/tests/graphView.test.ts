@@ -285,7 +285,7 @@ test('large disconnected work and context pack across both axes without dropping
     `${placed.width}x${placed.height}`,
   )
   assertClearGeometry(placed)
-}, 20_000)
+})
 
 test('small disconnected chains stay compact with consistent card geometry', async () => {
   const placed = await layout({

@@ -17,6 +17,8 @@ const outcome = z.object({
 const answer = strictObject({ interface_version: z.string(), activity: z.array(outcome) })
 export type Outcome = z.infer<typeof outcome>
 
+export const validateOutcomes = (payload: unknown): Outcome[] => answer.parse(payload).activity
+
 /** The newest outcome of each task, so one that was checked and then accepted is told once. */
 export async function fetchOutcomes(count: number, signal: AbortSignal): Promise<Outcome[]> {
   const query = new URLSearchParams({ outcomes: '1', limit: String(count * 4) })
@@ -25,8 +27,7 @@ export async function fetchOutcomes(count: number, signal: AbortSignal): Promise
   })
   if (!response.ok) throw new Error(`Activity: ${response.status}`)
   const seen = new Set<string>()
-  return answer
-    .parse(payload)
-    .activity.filter(({ reference }) => !seen.has(reference) && seen.add(reference))
+  return validateOutcomes(payload)
+    .filter(({ reference }) => !seen.has(reference) && seen.add(reference))
     .slice(0, count)
 }

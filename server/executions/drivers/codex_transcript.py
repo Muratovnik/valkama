@@ -230,6 +230,13 @@ def _event(row: dict, payload: dict, thread: str, thread_only: bool) -> list[dic
     return []
 
 
+_SHOWN_TYPES = frozenset({"event_msg", "response_item"})
+
+
+def shown_record_types() -> frozenset[str]:
+    return _SHOWN_TYPES
+
+
 def read_transcript_record(
     row: dict,
     *,

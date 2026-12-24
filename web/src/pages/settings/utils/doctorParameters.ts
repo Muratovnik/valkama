@@ -10,9 +10,8 @@ import type { DoctorCheck } from '@/shared/api/doctorApi.ts'
 import { ISO } from '@/shared/api/platformApiGuards.ts'
 
 interface Words {
-  locale: string
-  /** vue-i18n's `d`, with the interface's named date formats. */
-  d: (value: Date, format: 'moment' | 'time') => string
+  /** A server time as every place writes one (`useMoment`); text that is no time stays as it is. */
+  moment: (value: string) => string
   t: (key: string) => string
   te: (key: string) => boolean
 }
@@ -29,19 +28,6 @@ const ADAPTER_LABELS: Readonly<Record<string, string>> = {
   'git-artifacts': 'git',
 }
 
-/** A server time in the reader's locale; text that is not a time stays as it is. */
-export function formatMoment(value: string, words: Pick<Words, 'd' | 'locale'>): string {
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.valueOf())) return value
-  const today = new Date()
-  if (parsed.toDateString() === today.toDateString()) {
-    // «today»: vue-i18n names no relative time, so the platform writes it.
-    const day = new Intl.RelativeTimeFormat(words.locale, { numeric: 'auto' }).format(0, 'day')
-    return `${day}, ${words.d(parsed, 'time')}`
-  }
-  return words.d(parsed, 'moment')
-}
-
 function shownText(
   check: Pick<DoctorCheck, 'presentation'>,
   name: string,
@@ -54,10 +40,10 @@ function shownText(
   // An enumerated value has its words beside the finding that sends it.
   const key = `health.finding.${check.presentation.code}.values.${name}.${value}`
   if (words.te(key)) return words.t(key)
-  return ISO.test(value) ? formatMoment(value, words) : value
+  return ISO.test(value) ? words.moment(value) : value
 }
 
-/** Each entry of a list by its title, or its id when it has none, and its time. */
+/** Each entry of a list by its title, or its id when it has none, and its time or count. */
 function shownList(name: string, entries: readonly Record<string, Scalar>[], words: Words): string {
   return entries
     .map((entry) => {
@@ -72,8 +58,9 @@ function shownList(name: string, entries: readonly Record<string, Scalar>[], wor
           String(entry.count ?? ''),
         ].join(' · ')
       }
-      const title = String(entry.title ?? entry.client ?? '')
-      const at = typeof entry.at === 'string' ? formatMoment(entry.at, words) : ''
+      const title = String(entry.title ?? entry.client ?? '') || words.t('doctorView.unnamedClient')
+      const at = typeof entry.at === 'string' ? words.moment(entry.at) : ''
+      if (typeof entry.count === 'number') return `${title}\u{A0}\u{2014} ${String(entry.count)}`
       return at ? `${title}: ${at}` : title
     })
     .join('; ')

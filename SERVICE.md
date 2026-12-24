@@ -122,6 +122,12 @@ again needs no relocation exception or old-path scan.
 An edited or partially missing managed file is reported as `drifted` and is not
 overwritten or removed without `--force`.
 
+`missing` means that no launcher file is in the directory `launcher status` reads,
+and `detail` says which one that is. A process with another profile, such as one in
+an agent client's sandbox, reads another directory: name the real one with
+`--directory` before you install again. `unreadable` means that the process has no
+access to the launcher's files, so it cannot say whether one is installed.
+
 Remove only the managed launcher files with:
 
 ```text

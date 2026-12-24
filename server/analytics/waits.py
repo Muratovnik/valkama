@@ -8,6 +8,8 @@ import sqlite3
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
+from itertools import chain
 from typing import NamedTuple
 
 from ..sqlite_snapshot import read_snapshot
@@ -86,11 +88,49 @@ def query(
 
 
 def read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:
+    pool = timeline.store_path(conn)
     with read_snapshot(conn):
-        return _read(conn, request)
+        return _read(conn, request, pool)
 
 
-def _read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:
+type Windows = Mapping[usage.TrackPlace, tuple[Interval, ...]]
+
+
+@dataclass(frozen=True, slots=True)
+class _Part:
+    """What one piece of the runs adds to the answer."""
+
+    #: Each run's seconds by state, apart, so that they add up in one order however cut.
+    seconds: list[dict[str, float]]
+    groups: dict[str, Measures]
+    works: dict[WorkPlace, Measures]
+
+
+def _measure(
+    by: str,
+    limit: int,
+    windows: Windows | None,
+    conn: sqlite3.Connection,
+    piece: timeline.Piece,
+) -> _Part:
+    seconds: list[dict[str, float]] = []
+    samples: list[Sample] = []
+    works: list[WorkSample] = []
+    for saved in timeline.saved_tracks(conn, piece):
+        spans = _cut_spans(saved.spans, saved.run, piece.window, windows)
+        seconds.append(timeline.state_totals(spans))
+        if by == "state":
+            samples.extend(state_samples(saved.run, spans))
+        elif by == BY_WORK:
+            works.extend(work_samples(saved.run, spans))
+        elif by == "hook":
+            samples.extend(hook_samples(saved, spans, piece.window, windows))
+        else:
+            samples.extend(call_samples(saved, piece.window, by, windows))
+    return _Part(seconds, _by_group(samples, limit), _by_place(works, limit))
+
+
+def _read(conn: sqlite3.Connection, request: WaitsQuery, pool: str | None) -> dict:
     track = request.track
     scope, selected, cardless = timeline.selection(conn, track)
     if request.clients:
@@ -104,27 +144,25 @@ def _read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:
         else None
     )
     state_seconds: dict[str, float] = defaultdict(float)
-    samples: list[Sample] = []
-    works: list[WorkSample] = []
-    for saved in timeline.saved_tracks(
+    groups: dict[str, list[Measures]] = defaultdict(list)
+    works: dict[WorkPlace, list[Measures]] = defaultdict(list)
+    for part in timeline.reduce_tracks(
         conn,
         current,
         track.window,
         scope,
         cardless,
         holds,
+        partial(_measure, request.by, request.limit, windows),
         detail="hooks" if request.by in {"state", "hook", BY_WORK} else "calls",
+        pool=pool,
     ):
-        spans = _cut_spans(saved.spans, saved.run, track.window, windows)
-        timeline.add_totals(state_seconds, timeline.state_totals(spans))
-        if request.by == "state":
-            samples.extend(state_samples(saved.run, spans))
-        elif request.by == BY_WORK:
-            works.extend(work_samples(saved.run, spans))
-        elif request.by == "hook":
-            samples.extend(hook_samples(saved, spans, track.window, windows))
-        else:
-            samples.extend(call_samples(saved, track.window, request.by, windows))
+        for seconds in part.seconds:
+            timeline.add_totals(state_seconds, seconds)
+        for group, measures in part.groups.items():
+            groups[group].append(measures)
+        for place, measures in part.works.items():
+            works[place].append(measures)
     return {
         "scope": track.scope,
         "from": timeline.stamp(track.window.start),
@@ -132,9 +170,9 @@ def _read(conn: sqlite3.Connection, request: WaitsQuery) -> dict:
         "by": request.by,
         "coverage": {"current": len(current), "total": len(selected)},
         "seconds_by_state": dict(state_seconds),
-        "groups": summarize_work(conn, works, limit=request.limit)
+        "groups": _render_work(conn, works, request.limit)
         if request.by == BY_WORK
-        else summarize(samples, limit=request.limit),
+        else _render(groups, request.limit),
     }
 
 
@@ -163,7 +201,7 @@ class Sample(NamedTuple):
     held_background: float | None = None
 
 
-def state_samples(run: sqlite3.Row, spans: Iterable[StateSpan]) -> Iterable[Sample]:
+def state_samples(run: timeline.Run, spans: Iterable[StateSpan]) -> Iterable[Sample]:
     session = run["session_id"]
     agent = run["agent_id"] or None
     for span in spans:
@@ -177,20 +215,32 @@ def state_samples(run: sqlite3.Row, spans: Iterable[StateSpan]) -> Iterable[Samp
 
 
 class WorkSample(NamedTuple):
-    """One wait in the work of a session on a task, or on none."""
+    """A sample with the state it was a wait in, which only a grouping by work tells."""
 
-    state: str
+    state: str | None
     sample: Sample
 
 
-def work_samples(run: sqlite3.Row, spans: Iterable[StateSpan]) -> Iterator[WorkSample]:
+def work_samples(run: timeline.Run, spans: Iterable[StateSpan]) -> Iterator[WorkSample]:
     waits = [span for span in spans if span.state in WAITS]
     for span, sample in zip(waits, state_samples(run, waits), strict=True):
         yield WorkSample(span.state, sample)
 
 
-def summarize_work(
-    conn: sqlite3.Connection, works: Iterable[WorkSample], *, limit: int = DEFAULT_LIMIT
+#: The task, or none, and the session a wait stood in.
+type WorkPlace = tuple[str | None, str]
+
+
+def _by_place(works: Iterable[WorkSample], limit: int) -> dict[WorkPlace, Measures]:
+    places: dict[WorkPlace, list[WorkSample]] = defaultdict(list)
+    for work in works:
+        example = work.sample.example
+        places[example.work_item_id, example.session_id].append(work)
+    return {place: Measures.of(rows, limit) for place, rows in places.items()}
+
+
+def _render_work(
+    conn: sqlite3.Connection, works: Mapping[WorkPlace, Sequence[Measures]], limit: int
 ) -> list[dict]:
     """The waits by task and session: those an agent stopped at until a person answered
     first, then those for a person's next message, then the rest, each the longest first.
@@ -200,25 +250,19 @@ def summarize_work(
     the two the agent waited for, then the rest.
     """
 
-    groups: dict[tuple[str | None, str], list[WorkSample]] = defaultdict(list)
-    for work in works:
-        example = work.sample.example
-        groups[example.work_item_id, example.session_id].append(work)
-    items = usage.named_values(conn, usage.WORK_ITEM, {item for item, _session in groups})
-    sessions = usage.named_values(conn, usage.EXECUTOR, {session for _item, session in groups})
-    ranked = []
-    for (item, session), rows in groups.items():
-        longest = heapq.nsmallest(
-            limit, rows, key=lambda row: (row.state not in PERSON, _known_order(row.sample))
-        )
-        ranked.append(
-            {
-                **_group(f"{item or ''}|{session}", [row.sample for row in rows], limit),
-                "subject": {"work_item": items[item], "executor": sessions[session]},
-                "person": {"answer": _held_in(rows, ANSWER), "message": _held_in(rows, MESSAGE)},
-                "longest": [_example(row.sample, row.state) for row in longest],
-            }
-        )
+    items = usage.named_values(conn, usage.WORK_ITEM, {item for item, _session in works})
+    sessions = usage.named_values(conn, usage.EXECUTOR, {session for _item, session in works})
+    ranked = [
+        {
+            **_group(f"{item or ''}|{session}", parts, limit),
+            "subject": {"work_item": items[item], "executor": sessions[session]},
+            "person": {
+                "answer": round(math.fsum(chain.from_iterable(part.answer for part in parts)), 6),
+                "message": round(math.fsum(chain.from_iterable(part.message for part in parts)), 6),
+            },
+        }
+        for (item, session), parts in works.items()
+    ]
     return sorted(
         ranked,
         key=lambda group: (
@@ -230,13 +274,9 @@ def summarize_work(
     )
 
 
-def _held_in(rows: Iterable[WorkSample], states: frozenset[str]) -> float:
-    return round(math.fsum(row.sample.held or 0 for row in rows if row.state in states), 6)
-
-
 def _item_windows(
-    windows: Mapping[usage.TrackPlace, tuple[Interval, ...]] | None,
-    run: sqlite3.Row,
+    windows: Windows | None,
+    run: timeline.Run,
     item: str | None,
     whole: Interval,
 ) -> tuple[Interval, ...]:
@@ -247,9 +287,9 @@ def _item_windows(
 
 def _cut_spans(
     spans: list[StateSpan],
-    run: sqlite3.Row,
+    run: timeline.Run,
     window: Interval,
-    windows: Mapping[usage.TrackPlace, tuple[Interval, ...]] | None,
+    windows: Windows | None,
 ) -> list[StateSpan]:
     if windows is None:
         return spans
@@ -266,7 +306,7 @@ def _call_parts(
     item: str | None,
     interval: Interval,
     window: Interval,
-    windows: Mapping[usage.TrackPlace, tuple[Interval, ...]] | None,
+    windows: Windows | None,
 ) -> list[Interval]:
     if track.visible is not None and item not in track.visible:
         return []
@@ -308,7 +348,7 @@ def hook_samples(
     track: timeline.SavedTrack,
     spans: Iterable[StateSpan],
     window: Interval,
-    windows: Mapping[usage.TrackPlace, tuple[Interval, ...]] | None,
+    windows: Windows | None,
 ) -> Iterable[Sample]:
     hooks = [
         (row, Interval(timeline.millis(row["started_at"]), timeline.millis(row["ended_at"])))
@@ -348,7 +388,7 @@ def call_samples(
     track: timeline.SavedTrack,
     window: Interval,
     by: str,
-    windows: Mapping[usage.TrackPlace, tuple[Interval, ...]] | None = None,
+    windows: Windows | None = None,
 ) -> Iterable[Sample]:
     run = track.run
     for row in track.calls:
@@ -385,60 +425,133 @@ def _rounded(value: float | None) -> float | None:
     return None if value is None else round(value, 6)
 
 
-def _sum(measures: Iterable[float | None]) -> float | None:
-    known = [value for value in measures if value is not None]
-    return _rounded(math.fsum(known)) if known else None
+class _Case(NamedTuple):
+    """A wait that may stand among a group's longest, its first fields in the order they do."""
+
+    not_for_person: bool
+    minus_held: float
+    at: int
+    session_id: str
+    agent_id: str
+    call_id: str
+    work_item_id: str | None
+    state: str | None
+    ran: float | None
+
+    @classmethod
+    def of(cls, state: str | None, sample: Sample, held: float) -> _Case:
+        example = sample.example
+        return cls(
+            state not in PERSON,
+            -held,
+            example.at,
+            example.session_id,
+            example.agent_id or "",
+            example.call_id or "",
+            example.work_item_id,
+            state,
+            sample.ran,
+        )
+
+    def as_dict(self) -> dict:
+        example = Example(
+            self.session_id,
+            self.agent_id or None,
+            self.work_item_id,
+            self.at,
+            self.call_id or None,
+        )
+        return {
+            **example.as_dict(),
+            "held": _rounded(-self.minus_held),
+            "ran": _rounded(self.ran),
+            "state": self.state,
+        }
 
 
-def _known_order(sample: Sample) -> tuple[float, int, str, str, str]:
-    held = sample.held if sample.held is not None else -1.0
-    return (
-        -held,
-        sample.example.at,
-        sample.example.session_id,
-        sample.example.agent_id or "",
-        sample.example.call_id or "",
-    )
+def _longest(cases: Iterable[_Case], limit: int) -> list[_Case]:
+    return heapq.nsmallest(limit, cases, key=lambda case: case[:6])
+
+
+def _known(values: Iterable[float | None]) -> list[float]:
+    return [value for value in values if value is not None]
+
+
+@dataclass(frozen=True, slots=True)
+class Measures:
+    """What a group's answer needs of some of its samples, small enough to pass between
+    processes. Every measure is kept, not its sum: the sums and quantiles of a group are then
+    the same however its samples were cut."""
+
+    count: int
+    held: list[float]
+    ran: list[float]
+    held_background: list[float]
+    #: How long the agent waited for a person's answer and for a person's next message.
+    answer: list[float]
+    message: list[float]
+    longest: list[_Case]
+
+    @classmethod
+    def of(cls, rows: Sequence[WorkSample], limit: int) -> Measures:
+        return cls(
+            len(rows),
+            _known(row.sample.held for row in rows),
+            _known(row.sample.ran for row in rows),
+            _known(row.sample.held_background for row in rows),
+            _known(row.sample.held for row in rows if row.state in ANSWER),
+            _known(row.sample.held for row in rows if row.state in MESSAGE),
+            _longest(
+                (
+                    _Case.of(state, sample, sample.held)
+                    for state, sample in rows
+                    if sample.held is not None
+                ),
+                limit,
+            ),
+        )
+
+
+def _by_group(samples: Iterable[Sample], limit: int) -> dict[str, Measures]:
+    groups: dict[str, list[WorkSample]] = defaultdict(list)
+    for sample in samples:
+        groups[sample.group].append(WorkSample(None, sample))
+    return {name: Measures.of(rows, limit) for name, rows in groups.items()}
 
 
 def summarize(samples: Iterable[Sample], *, limit: int = DEFAULT_LIMIT) -> list[dict]:
     """Group known measurements, leaving incomplete holding time out of the quantiles."""
 
-    groups: dict[str, list[Sample]] = defaultdict(list)
-    for sample in samples:
-        groups[sample.group].append(sample)
-    rendered = [_group(name, rows, limit) for name, rows in groups.items()]
+    return _render({name: [part] for name, part in _by_group(samples, limit).items()}, limit)
+
+
+def _render(groups: Mapping[str, Sequence[Measures]], limit: int) -> list[dict]:
+    rendered = [_group(name, parts, limit) for name, parts in groups.items()]
     return sorted(rendered, key=lambda group: (-(group["held"] or 0), group["group"]))
 
 
-def _group(name: str, rows: Sequence[Sample], limit: int) -> dict:
-    known = sorted(row.held for row in rows if row.held is not None)
-    longest = heapq.nsmallest(
-        limit, (row for row in rows if row.held is not None), key=_known_order
-    )
+def _sum(parts: Iterable[list[float]]) -> float | None:
+    known = [part for part in parts if part]
+    return _rounded(math.fsum(chain.from_iterable(known))) if known else None
+
+
+def _group(name: str, parts: Sequence[Measures], limit: int) -> dict:
+    known = sorted(chain.from_iterable(part.held for part in parts))
+    longest = _longest(chain.from_iterable(part.longest for part in parts), limit)
     middle = len(known) // 2
     median = None
     if known:
         median = known[middle] if len(known) % 2 else (known[middle - 1] + known[middle]) / 2
     return {
         "group": name,
-        "count": len(rows),
+        "count": sum(part.count for part in parts),
         "holding_measured": len(known),
-        "held": _sum(known),
-        "ran": _sum(row.ran for row in rows),
-        "held_background": _sum(row.held_background for row in rows),
+        "held": _sum(part.held for part in parts),
+        "ran": _sum(part.ran for part in parts),
+        "held_background": _sum(part.held_background for part in parts),
         "median": _rounded(median),
         "p90": _rounded(known[math.ceil(0.9 * len(known)) - 1]) if known else None,
-        "longest": [_example(row) for row in longest],
+        "longest": [case.as_dict() for case in longest],
         "subject": None,
         "person": None,
-    }
-
-
-def _example(row: Sample, state: str | None = None) -> dict:
-    return {
-        **row.example.as_dict(),
-        "held": _rounded(row.held),
-        "ran": _rounded(row.ran),
-        "state": state,
     }

@@ -116,14 +116,16 @@ describe('a goal’s row of the Work list', () => {
       { other: goalVolumes },
     )
     await flushPromises()
-    const onPage = {
-      spent: figure(page, 'MAIN-1', 'spent').text(),
-      all: figure(page, 'MAIN-1', 'spent-all').text(),
-    }
-    // The page says the cost after the time and the tokens, which the list leaves to the card.
+    const spent = figure(page, 'MAIN-1', 'spent')
+    const onPage = { spent: spent.text(), all: spent.attributes('aria-description') }
+    // The page says the cost after the time and the tokens, which the list leaves to the card,
+    // and the total with cancelled work in the figure's hint.
     const cost = { spent: ' · ≈\u{A0}$0.03', all: ' · ≈\u{A0}$0.05' }
     const said = { spent: '2\u{A0}h · 30K tokens', all: '4\u{A0}h · 50K tokens' }
-    expect(onPage).toEqual({ spent: said.spent + cost.spent, all: said.all + cost.all })
+    expect(onPage).toEqual({
+      spent: said.spent + cost.spent,
+      all: `Including cancelled: ${said.all}${cost.all}.`,
+    })
 
     await list()
     expect(spendOfRows()).toEqual({
@@ -166,7 +168,7 @@ describe('a goal’s row of the Work list', () => {
     ])
   })
 
-  it('keeps one form of a token count, and says a difference it hides in the second’s hint', async () => {
+  it('says one figure where the total with cancelled work reads the same', async () => {
     const close = {
       ...goal,
       spent: spentOf(7200, 10_200_000),
@@ -174,14 +176,9 @@ describe('a goal’s row of the Work list', () => {
     }
     const page = mountPage(volumesDouble(() => volumesAnswer({ goals: [close] })))
     await flushPromises()
-    const [base, all] = ['spent', 'spent-all'].map((key) => figure(page, 'MAIN-1', key))
-    // The columns stand whatever they hold, both in the short form every amount has.
-    expect([base.text(), all.text()]).toEqual([
-      '2\u{A0}h · 10.2M tokens · ≈\u{A0}$10.20',
-      '2\u{A0}h · 10.2M tokens · ≈\u{A0}$10.20',
-    ])
-    expect(base.attributes('aria-description') ?? '').not.toContain('Exactly')
-    expect(all.attributes('aria-description')).toContain('Exactly: 2\u{A0}h · 10,201,000 tokens.')
+    const spent = figure(page, 'MAIN-1', 'spent')
+    expect(spent.text()).toBe('2\u{A0}h · 10.2M tokens · ≈\u{A0}$10.20')
+    expect(spent.attributes('aria-description') ?? '').not.toContain('Including cancelled')
     page.unmount()
     serveGoalVolumes([close])
     await list('ru')

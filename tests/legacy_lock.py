@@ -105,7 +105,21 @@ def lock_path() -> Path:
         directory = Path(logon_local_app_data() or caller_local_app_data()) / "Temp"
     else:
         directory = Path("/tmp")
-    return directory / f"valkama-heavy-tests-{getpass.getuser()}.lock"
+    return directory / f"valkama-heavy-tests-{_user()}.lock"
+
+
+def _user() -> str:
+    """Who runs this, as `getpass` names them, or as Windows does where no variable says it.
+
+    A client may start a shell without `USERNAME`, and `getpass` then raises. The name
+    Windows gives for the account is the one it sets `USERNAME` to at logon, so both
+    kinds of shell come to one lock.
+    """
+
+    try:
+        return getpass.getuser()
+    except OSError:
+        return os.getlogin()
 
 
 def caller_local_app_data() -> str:

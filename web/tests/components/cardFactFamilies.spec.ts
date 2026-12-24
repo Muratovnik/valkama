@@ -4,7 +4,6 @@
  * holder marked, and who works on a goal. One family a block, each with the record that gives
  * the fact and one that does not.
  */
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
@@ -13,7 +12,7 @@ import InspectorFacts from '@/widgets/work-item-inspector/components/InspectorFa
 import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { messages } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import SessionLink from '@/shared/ui/SessionLink.vue'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
@@ -25,8 +24,7 @@ const READY = { key: 'todo', name: 'To do', category: 'ready', is_terminal: fals
 const DEV = { key: 'dev', name: 'Development', category: 'active', is_terminal: false } as const
 const AT = '2026-11-03T10:00:00Z'
 
-const DATES = { en: { activity: { year: 'numeric', month: 'short', day: '2-digit' } } } as const
-const i18n = () => createI18n({ legacy: false, locale: 'en', messages, datetimeFormats: DATES })
+const i18n = () => createAppI18n('en')
 
 function task(overrides: Partial<WorkItem> = {}): WorkItem {
   return {
@@ -74,7 +72,7 @@ describe('a card’s facts, each where the record gives it', () => {
     const owner = facts(task({ acceptance: { basis: 'owner', at: AT } }))
     const accepted = row(owner, 'acceptance')
     expect(accepted.get('.card-row-label').text()).toBe('Accepted')
-    expect(accepted.get('.card-row-value').text()).toMatch(/^owner · .*2026/u)
+    expect(accepted.get('.card-row-value').text()).toMatch(/^owner · Nov 03, /u)
     const inherited = facts(task({ acceptance: { basis: 'inherited', at: AT } }))
     expect(row(inherited, 'acceptance').text()).toContain('as part of the goal')
     // Work nobody accepted yet says nothing of it.

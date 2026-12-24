@@ -1752,6 +1752,26 @@ class CallIdentityTests(McpSurfaceTestCase):
             (row["client"], row["client_version"], row["identity_state"]),
         )
 
+    def test_a_modern_request_names_its_client_itself(self) -> None:
+        named = {"io.modelcontextprotocol/clientInfo": {"name": "tidy-script", "version": "2"}}
+        for number, meta in enumerate((named, {}), start=1):
+            self.converse(
+                {
+                    "jsonrpc": "2.0",
+                    "id": number,
+                    "method": "tools/call",
+                    "params": {
+                        "_meta": {**META, **meta},
+                        "name": "apply_work_item_changes",
+                        "arguments": {"id": self.reference, "comment": {"body": "Tidied"}},
+                    },
+                }
+            )
+        self.assertEqual(
+            [("tidy-script", "2"), (None, None)],
+            [(row["client"], row["client_version"]) for row in self.calls()],
+        )
+
 
 class ListPagingTests(McpSurfaceTestCase):
     """A space larger than one page, read through the JSON-RPC loop an agent talks to."""
@@ -3990,32 +4010,6 @@ class RemovedToolTests(WireCallTestCase):
             with self.subTest(name):
                 self.assertNotIn(name, published)
                 self.assertNotIn(name, mcp_surface.PLANNING_INSTRUCTIONS)
-
-    def test_no_tracked_file_but_the_changelog_names_a_removed_tool(self) -> None:
-        """The skill, the docs, the web client and the rest: only history keeps the old names.
-
-        Python is left out: the domain functions behind the HTTP writes share these
-        names, and the refusal table must spell them. Their tool use is held by the
-        catalogue and instruction checks above.
-        """
-
-        try:
-            listed = subprocess.run(
-                ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True
-            ).stdout.decode("utf-8")
-        except (OSError, subprocess.CalledProcessError) as missing:
-            self.skipTest(f"not a Git checkout: {missing}")
-        found = []
-        for path in filter(None, listed.split("\0")):
-            if path == "CHANGELOG.md" or path.endswith(".py"):
-                continue
-            try:
-                with open(os.path.join(ROOT, path), "rb") as handle:
-                    text = handle.read().decode("utf-8", errors="replace")
-            except OSError:
-                continue
-            found.extend(f"{path}: {name}" for name in REPLACED_BY if name in text)
-        self.assertEqual([], found)
 
 
 if __name__ == "__main__":

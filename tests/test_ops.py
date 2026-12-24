@@ -1066,10 +1066,15 @@ class DoctorHookTests(unittest.TestCase):
         # Confirmed agents, the command line and the owner's UI are nothing to act on.
         self.assertNotIn("planning-write-identity-fallback", self.by_id())
 
-        for uid, source in (("5", "mcp"), ("6", "claude-no-pair"), ("7", "mcp")):
+        for uid, source, client in (
+            ("5", "mcp", "claude-code"),
+            ("6", "claude-no-pair", "claude"),
+            ("7", "mcp", "claude-code"),
+        ):
             self.event(
                 conn,
                 uid,
+                client=client,
                 kind="planning_write",
                 identity_state="unconfirmed",
                 identity_source=source,
@@ -1089,11 +1094,66 @@ class DoctorHookTests(unittest.TestCase):
         parameters = check["presentation"]["parameters"]
         self.assertEqual((3, 24), (parameters["count"], parameters["hours"]))
         self.assertTrue(parameters["at"])
-        self.assertIn("found no confirmed session: claude-no-pair 1, mcp 2", check["detail"])
+        self.assertEqual([{"client": "Claude Code", "count": 3}], parameters["clients"])
+        self.assertIn(
+            "found no confirmed session: Claude Code 1 (claude-no-pair), Claude Code 2 (mcp)",
+            check["detail"],
+        )
         # Each method says what it means: a key sent with no pair, or no key at all.
         self.assertIn("left no pair", check["fix"])
         self.assertIn("stopped sending the key", check["fix"])
         self.assertNotIn("claude-hook-unverified", check["fix"])
+
+    def test_a_write_without_a_session_is_a_fault_only_of_a_client_that_proves_one(self) -> None:
+        conn = store.connect()
+        self.addCleanup(conn.close)
+
+        def wrote(uid: str, client: str | None, source: str = "mcp") -> dict[str, dict]:
+            self.event(
+                conn,
+                uid,
+                client=client,
+                kind="planning_write",
+                identity_state="unconfirmed",
+                identity_source=source,
+            )
+            conn.commit()
+            return self.by_id()
+
+        checks = wrote("1", "tidy-script")
+        self.assertNotIn("planning-write-identity-fallback", checks)
+        others = checks["planning-write-other-clients"]
+        self.assertEqual(("ok", ""), (others["status"], others["fix"]))
+        self.assertIn("tidy-script 1 (mcp)", others["detail"])
+        self.assertNotIn("stopped sending the key", json.dumps(checks))
+
+        checks = wrote("2", "codex-mcp-client")
+        fault = checks["planning-write-identity-fallback"]
+        self.assertIn("Codex 1 (mcp)", fault["detail"])
+        self.assertIn("Codex sent no `sessionId`", fault["fix"])
+        self.assertNotIn("Claude Code", fault["detail"] + fault["fix"])
+
+        checks = wrote("3", None)
+        fault = checks["planning-write-identity-fallback"]
+        self.assertEqual("warn", fault["status"], "it may be a client that proves a session")
+        self.assertIn("a client that gave no name 1 (mcp)", fault["detail"])
+        self.assertNotIn("Claude Code", fault["detail"] + fault["fix"])
+
+        checks = wrote("4", "claude-code")
+        fault = checks["planning-write-identity-fallback"]
+        self.assertIn("Claude Code sent no `claudecode/toolUseId`", fault["fix"])
+        self.assertEqual(
+            [
+                {"client": "", "count": 1},
+                {"client": "Claude Code", "count": 1},
+                {"client": "Codex", "count": 1},
+            ],
+            fault["presentation"]["parameters"]["clients"],
+        )
+        self.assertEqual(
+            [{"client": "tidy-script", "count": 1}],
+            checks["planning-write-other-clients"]["presentation"]["parameters"]["clients"],
+        )
 
     def test_call_pairs_no_call_took_are_counted(self) -> None:
         store.connect().close()

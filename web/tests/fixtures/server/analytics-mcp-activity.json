@@ -1,0 +1,31 @@
+{
+  "interface_version": "valkama-analytics-api",
+  "activity": {
+    "period": {
+      "from": "2026-01-02T03:04:05+00:00",
+      "to": "2026-01-02T03:04:05+00:00"
+    },
+    "total": {
+      "pairs": 0,
+      "measured_pairs": 0,
+      "partial_sessions": 0,
+      "writes": 0,
+      "tunnel_writes": 0,
+      "unconfirmed_writes": 0,
+      "sessions": 0,
+      "without_usage": 0,
+      "first_at": null,
+      "last_at": null
+    },
+    "changed_items": 0,
+    "choices": {
+      "executors": [],
+      "items": []
+    },
+    "tunnel_reads": 0,
+    "tunnel_missed": 0,
+    "tools": [],
+    "rows": [],
+    "truncated": false
+  }
+}

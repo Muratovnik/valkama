@@ -39,6 +39,7 @@ from __future__ import annotations
 import sqlite3
 from collections import Counter
 from collections.abc import Container, Mapping, Sequence
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 
 from .. import utc
@@ -51,6 +52,7 @@ from . import (
     participation,
     queue,
     read_model,
+    repeats,
     standing,
     states,
 )
@@ -85,6 +87,7 @@ def ordered_members(conn: sqlite3.Connection, root: sqlite3.Row, scope: str) -> 
     if scope == "tree":
         tree = item_tree.work_tree(conn, [root_id])
         members = set(tree.nodes) - {root_id}
+        tree = replace(tree, raised=repeats.raised(conn, items=members))
     else:
         tree = item_tree.of_spaces(conn, [space_id])
         links = conn.execute(
