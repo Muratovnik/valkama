@@ -330,6 +330,7 @@ onBeforeUnmount(() => {
 .row-name {
   grid-area: 1 / 2;
   min-width: 0;
+  min-block-size: 0;
   padding: 0;
   border: 0;
   color: inherit;
@@ -370,7 +371,7 @@ onBeforeUnmount(() => {
   gap: 0 var(--space-2);
   align-items: center;
   min-width: 0;
-  block-size: 1lh;
+  block-size: var(--space-5);
   color: var(--color-navigation-text-muted);
   font: var(--font-line);
   white-space: nowrap;
@@ -424,13 +425,18 @@ onBeforeUnmount(() => {
   align-items: center;
 }
 
+/* Two pixels lower than its line, clear of the letters over it and of the ring under it. Out of
+   the flow, a side with no line named goes to the row's edge, so all four are. */
 .row-menu {
-  grid-area: 2 / 2;
+  inset-block-end: calc(-1 * var(--space-half));
+  display: flex;
+  grid-area: 2 / 2 / 3 / 3;
   background: var(--row-ground);
   border-radius: var(--radius-control);
 
   .touch & {
     position: relative;
+    inset-block-end: 0;
     grid-area: 1 / 3 / 3 / 4;
   }
 }

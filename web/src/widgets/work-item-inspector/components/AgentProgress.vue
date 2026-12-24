@@ -18,13 +18,20 @@ const { active, enabled, notice, progress } = useAgentProgress(region, () => ({
 const { shown, held } = useLoadingPresence(() => active.value && !progress.value)
 const busy = computed(() => (active.value && held.value) || undefined)
 const showWait = computed(() => active.value && shown.value)
+/** Whether it stands at the height of its calls: while they are read, and with the first of them. */
+const roomy = computed(
+  () =>
+    !progress.value ||
+    held.value ||
+    (progress.value.state === 'ready' && progress.value.tools.length > 0),
+)
 </script>
 <template>
   <div
     v-if="enabled"
     ref="region"
     class="agent-progress"
-    :class="{ 'is-waiting': !progress || held }"
+    :class="{ 'has-calls': roomy }"
     :aria-busy="busy"
   >
     <template v-if="!progress || held">
@@ -58,8 +65,9 @@ const showWait = computed(() => active.value && shown.value)
   overflow-wrap: anywhere;
 }
 
-/* The heading and the three calls an agent at work has nearly from its start. */
-.is-waiting {
+/* The heading and the three calls an agent at work has nearly from its start: the first of them
+   and the next move nothing under them. */
+.has-calls {
   align-content: start;
   min-block-size: calc(4lh + 3 * var(--space-1));
 }

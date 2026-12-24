@@ -82,7 +82,7 @@ defineExpose({ refresh: () => events.value?.refresh() })
 
 .home {
   gap: var(--space-8);
-  padding-block-start: var(--space-6);
+  padding-block-start: var(--space-4);
 }
 
 /* What waits takes two parts of three. Narrower than both need, they stand one under another. */

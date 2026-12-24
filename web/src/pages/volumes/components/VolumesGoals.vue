@@ -412,6 +412,7 @@ defineExpose({ show })
 .volumes-goal-reference {
   color: var(--color-text-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* Where the table is too narrow for its headings on one line (`SectionTable`), a spend stands on

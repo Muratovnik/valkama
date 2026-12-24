@@ -332,8 +332,8 @@ for (const lang of ['en', 'ru'] as const)
         await record(info, `bar-old-record ${lang} ${count}`, shown)
         expect(shown.words).toMatch(
           lang === 'ru'
-            ? /^Последняя запись \d\d:\d\d · 6\sч\s44\sмин\sназад$/u
-            : /^Newest record \d\d:\d\d · 6\sh\s44\smin\sago$/u,
+            ? /^Последняя запись \d\d:\d\d · 6\sч\sназад$/u
+            : /^Newest record \d\d:\d\d · 6\sh\sago$/u,
         )
         expect(shown.cut, `the age is cut with ${count} filters`).toBe(false)
       }

@@ -60,6 +60,8 @@ const state = computed(() => {
 })
 /** Whether the read is over, so what the spaces are is known. */
 const known = computed(() => state.value === 'ready' || state.value === 'empty')
+/** Whether a space stands here, whose window the projects in none can be added in. */
+const placed = computed(() => cards.value.length > 0)
 /** The way to a new space, where the main store can be written. */
 const creation = computed(() => {
   if (!known.value || !spaceWindow?.creatable()) return null
@@ -139,7 +141,10 @@ function press(event: MouseEvent, space: PlanningSpaceRef) {
       </article>
     </div>
   </HomeBlock>
-  <UnplacedProjects v-if="known" />
+  <UnplacedProjects
+    v-if="known"
+    :hint="placed"
+  />
 </template>
 
 <style scoped src="@/shared/ui/reveal.css"></style>

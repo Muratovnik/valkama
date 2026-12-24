@@ -419,7 +419,10 @@ defineExpose({ gave: room.gave, scopeTarget })
    line's end lends the second row its parts, which the page places on the four columns: the first
    as wide as its row leaves it, the three after it as wide as what stands in them. */
 @container (width <= 30rem) {
+  /* The words of a field in the bar start at one inset on every page, less than a wide bar's. */
   .period-bar-line {
+    --space-text-input-inline: var(--space-2);
+
     display: grid;
     grid-template-columns: minmax(min-content, 1fr) auto auto auto;
     gap: var(--space-2);

@@ -160,6 +160,7 @@ defineExpose({ active: activeSession, branches, jumps, labelFor })
       role="region"
       tabindex="0"
       :aria-label="t('transcript.history')"
+      data-conversation-feed
       data-overlay-scroller
       @scroll.passive="scrolled"
     >
@@ -347,6 +348,12 @@ defineExpose({ active: activeSession, branches, jumps, labelFor })
   scrollbar-gutter: stable;
   scroll-padding-block: var(--space-2);
   overflow-anchor: none;
+
+  /* Inside its edges: the frame round it clips what stands past them, which left of the ring two
+     lines, over and under the conversation. */
+  &:focus-visible {
+    outline-offset: calc(-1 * var(--size-focus-ring));
+  }
 }
 
 .transcript-earlier {

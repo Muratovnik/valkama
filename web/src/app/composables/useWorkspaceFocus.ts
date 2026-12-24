@@ -54,9 +54,7 @@ function enterReader(panel: Element, { focused, overlay }: Start) {
     (!fromDialog && document.activeElement !== focused && !focusOnNothing())
   )
     return false
-  const feed = panel.querySelector<HTMLElement>(
-    '[data-transcript-active="true"] [data-overlay-scroller]',
-  )
+  const feed = panel.querySelector<HTMLElement>('[data-conversation-feed]')
   if (!feed) return false
   placeFocus(feed, { preventScroll: true })
   return true

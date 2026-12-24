@@ -93,8 +93,8 @@ defineExpose({ takeFocus: () => field.value?.takeFocus() })
 }
 
 .analytics-filter-add-short {
-  --space-text-input-inline: var(--space-1);
+  --space-text-input-inline: var(--space-2);
 
-  min-inline-size: 3.88rem;
+  min-inline-size: 4rem;
 }
 </style>
