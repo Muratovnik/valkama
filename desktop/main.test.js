@@ -772,6 +772,29 @@ test('a second launch for the icon leaves the open window where it is', async ()
   assert.equal(run.windows.length, 1)
 })
 
+test('asked to leave, the app by the clock ends, and one with a window open stays', async () => {
+  const byTheClock = await desktop({ kept: { tray: true }, launchedFor: '--tray' })
+  byTheClock.second('--leave')
+  await turn()
+  assert.deepEqual(
+    [byTheClock.icons[0].gone, byTheClock.signs[0].left, byTheClock.quits(), byTheClock.windows.length],
+    [true, true, 1, 0],
+  )
+
+  const open = await desktop({ kept: { tray: true } })
+  const before = open.focused()
+  open.second('--leave')
+  await turn()
+  assert.deepEqual([open.quits(), open.focused(), open.icons.length], [0, before, 1])
+  assert.notEqual(open.icons[0].gone, true)
+})
+
+test('asked to leave while nothing runs, the app ends without a window or an icon', async () => {
+  const run = await desktop({ kept: { tray: true }, launchedFor: '--leave' })
+  await turn()
+  assert.deepEqual([run.windows.length, run.icons.length, run.quits()], [0, 0, 1])
+})
+
 test('the switch acts at once, and switching it off brings back the plain window', async () => {
   const run = await desktop()
   assert.equal(JSON.stringify(await run.ask('valkama:icon-switches')), '{"tray":false,"mini":false}')

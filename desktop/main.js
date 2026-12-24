@@ -131,6 +131,8 @@ let requestedPath = openPathFromArgv(process.argv)
 let activeLoad = null
 /** The word a listener that collects all day starts the app with: its icon and no window. */
 const ICON_ONLY = '--tray'
+/** The word the installer asks the app by the clock to end with, for its files to be replaced. */
+const LEAVE = '--leave'
 /** The app's icon by the clock while it stands (`tray_icon.js`), or null. */
 let trayIcon = null
 /** Brings the window up, or opens it; set once this launch was accepted. */
@@ -705,6 +707,8 @@ if (refusesLaunch(process.argv)) {
 } else if (!app.requestSingleInstanceLock({ port: PORT })) {
   log('second-launch', { outcome: 'handed to the running window' })
   app.quit()
+} else if (process.argv.includes(LEAVE)) {
+  app.quit() // nothing was running
 } else {
   // Every window, as it is created: anything that is not Valkama opens in the real browser,
   // never in here.
@@ -727,6 +731,12 @@ if (refusesLaunch(process.argv)) {
   }
 
   app.on('second-instance', (_event, argv, _cwd, additionalData) => {
+    if (Array.isArray(argv) && argv.includes(LEAVE)) {
+      // A window may hold words nobody has saved, so only the person closes it.
+      log('leave-asked', { window: Boolean(mainWindow) })
+      if (!mainWindow) void quitWithIcon()
+      return
+    }
     // The window exists from app-ready on, so a click during startup lands
     // here and brings the starting window forward instead of being lost.
     const requested = openPathFromArgv(argv)

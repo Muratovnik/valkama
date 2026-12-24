@@ -115,6 +115,7 @@ function Get-ItemProperty([Alias('LiteralPath')]$Path) {
     }
 }
 $Exited = [Collections.Generic.HashSet[int]]::new()
+$Left = $false
 function Get-CimInstance($ClassName, $Filter) {
     $program = $OldProgram
     $created = [DateTime]'2026-01-05'
@@ -144,7 +145,9 @@ function Get-CimInstance($ClassName, $Filter) {
         if ($Scenario -in 'old-current', 'safe-current', 'stale-marker') {
             $other = Join-Path "$Destination-old" 'other.exe'
         }
-        if ($Scenario -eq 'busy-current') { $other = $NewProgram }
+        if ($Scenario -in 'busy-current', 'window-open' -or ($Scenario -eq 'by-the-clock' -and -not $script:Left)) {
+            $other = $NewProgram
+        }
         [pscustomobject]@{
             ProcessId = 42; Name = [IO.Path]::GetFileName($other); ExecutablePath = $other
             CreationDate = $created
@@ -230,6 +233,11 @@ function Start-Process($FilePath, $ArgumentList) {
             $binary = Join-Path $ProfileRoot 'desktop' 'release' 'win-unpacked' "$($PackageData.build.productName).exe"
             [IO.File]::Copy($binary, $NewProgram, $true)
         }
+    } elseif ($FilePath -eq $NewProgram -and $ArgumentList -ceq '--leave') {
+        Record-Effect 'ask'
+        $script:Left = $true
+    } elseif ($FilePath -eq $NewProgram -and $ArgumentList -ceq '--tray') {
+        Record-Effect 'icon'
     } else { Record-Effect 'foreign'; throw 'unexpected command' }
     $result = [pscustomobject]@{ ExitCode = $code }
     $result | Add-Member ScriptMethod WaitForExit { $Scenario -ne 'timed-out' }

@@ -11,6 +11,10 @@ the previous copy instead of over it: the old executable, its Start Menu entry
 and its uninstaller all stay, and only the current name matches the path the
 tray opens. That is the whole reason installing is not one click.
 
+The current copy keeps running by the clock with no window open. The script asks
+it to end and starts it there again after the update. A copy with a window open
+is left alone, and the script says to close it.
+
 This performs the exchange. It reads what is actually registered under HKCU
 rather than guessing paths, stops anything running out of those directories,
 runs each stale copy's own registered silent uninstaller, and then installs the
@@ -67,6 +71,12 @@ $AllProducts = @($CurrentProduct) + $FormerProducts
 $Installer = Join-Path $ReleaseRoot "$CurrentProduct Setup $($package.version).exe"
 $StagedExe = Join-Path $ReleaseRoot "win-unpacked" "$CurrentProduct.exe"
 $InstalledExe = Join-Path $ProgramsRoot $CurrentDirectory "$CurrentProduct.exe"
+
+# The words desktop/main.js knows: end if no window is open, and start with the icon alone.
+$LeaveSwitch = "--leave"
+$IconSwitch = "--tray"
+$LeaveSeconds = 15
+$MayLeave = $false # in a preview, whether the update itself would ask
 
 # With input redirected, PowerShell repeats a prompt whose answer it does not
 # know, and at the end of the input fails with a bare null reference. The keys it
@@ -268,13 +278,35 @@ function Assert-Destination($Current) {
     }
 }
 
-function Wait-For([scriptblock]$Condition) {
-    $deadline = [DateTime]::UtcNow.AddSeconds($TimeoutSeconds)
+function Wait-For([scriptblock]$Condition, [int]$Seconds = $TimeoutSeconds) {
+    $deadline = [DateTime]::UtcNow.AddSeconds($Seconds)
     while ([DateTime]::UtcNow -lt $deadline) {
         if (& $Condition) { return $true }
         Start-Sleep -Milliseconds 500
     }
     return $false
+}
+
+function Test-AppRunning {
+    return [bool](Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object ExecutablePath -eq $InstalledExe)
+}
+
+function Request-Leave {
+    <# Whether the app ran by the clock alone and ended when asked. #>
+    if (-not (Test-AppRunning)) { return $false }
+    # An app from before the word takes it for a plain launch and opens its window.
+    $archive = Join-Path (Split-Path $InstalledExe) "resources" "app.asar"
+    if (-not (Test-Path -LiteralPath $archive -PathType Leaf) -or
+        -not (Select-String -LiteralPath $archive -SimpleMatch "'$LeaveSwitch'" -CaseSensitive -Quiet)) {
+        return $false
+    }
+    if (-not (Confirm-Step $InstalledExe "ask it to end if it has no window open")) {
+        $script:MayLeave = $WhatIfPreference
+        return $false
+    }
+    Write-Step "Asking $CurrentProduct by the clock to end"
+    (Start-Process -FilePath $InstalledExe -ArgumentList $LeaveSwitch -PassThru -Confirm:$false).Dispose()
+    return Wait-For { -not (Test-AppRunning) } ([Math]::Min($LeaveSeconds, $TimeoutSeconds))
 }
 
 function Get-CopyProcesses($Copy) {
@@ -284,6 +316,7 @@ function Get-CopyProcesses($Copy) {
     foreach ($owner in Get-CimInstance Win32_Process -ErrorAction Stop) {
         $path = $owner.ExecutablePath
         if ($Copy.IsCurrent) {
+            if ($MayLeave -and $path -eq $InstalledExe) { continue }
             if ($path -eq $InstalledExe -or (-not $path -and $owner.Name -eq "$CurrentProduct.exe")) {
                 throw "Close $CurrentProduct before installing the update."
             }
@@ -456,6 +489,7 @@ $StartMenu = $Folders::Path('a77f5d77-2e2b-44c3-a6a2-aba601054a51')
 $copies = @(Get-RegisteredCopies)
 $stale = @($copies | Where-Object { -not $_.IsCurrent })
 $current = @($copies | Where-Object { $_.IsCurrent })
+$leftTheClock = $current.Count -eq 1 -and (Request-Leave)
 Assert-Destination $current
 # Check all old copies before stopping any process, including in -WhatIf.
 # Recheck each process immediately before removal because this list can change.
@@ -548,5 +582,9 @@ foreach ($product in $FormerProducts) {
 if ($problems.Count -gt 0) {
     foreach ($problem in $problems) { Write-Warning $problem }
     exit 1
+}
+if ($leftTheClock) {
+    (Start-Process -FilePath $InstalledExe -ArgumentList $IconSwitch -PassThru -Confirm:$false).Dispose()
+    Write-Detail "$CurrentProduct is by the clock again"
 }
 Write-Step "Done. $CurrentProduct $($package.version) is the only copy installed."
