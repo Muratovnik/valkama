@@ -399,7 +399,7 @@ for (const width of [1440, 1024, 390])
     await page.goto(serializePlatformRoute({ module_id: 'settings', scope: spaceScope }))
     const edges: { column: number; name: string; track: number }[] = []
     for (const [section, held] of [
-      ['General', 2],
+      ['General', 1],
       ['Notifications', 1],
       ['Accounts and quota', 1],
       ['Model prices', 1],
