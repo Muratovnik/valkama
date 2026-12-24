@@ -89,6 +89,7 @@ const lines = computed(() => {
 
 <template>
   <PlatformStatePanel
+    outline="report"
     :state="state"
     @retry="emit('retry')"
   >

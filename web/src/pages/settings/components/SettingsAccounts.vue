@@ -39,6 +39,7 @@ import { overLimit } from '@/shared/lib/textLimit.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const { t, n, locale } = useI18n()
 const namesStore = useAccountNamesStore()
@@ -199,6 +200,9 @@ function retry() {
   if (namesState.value === 'failed') void namesStore.read()
 }
 
+const reading = computed(
+  () => state.value !== 'failed' && (state.value === 'loading' || !known.value),
+)
 const status = computed(() => {
   if (state.value === 'failed') {
     const details = readFailures.value.map(({ source, failure, detail }) => {
@@ -211,7 +215,7 @@ const status = computed(() => {
     return [t('settings.accountAliases.failed'), ...details].join(' ')
   }
   if (namesState.value === 'failed') return t('settings.accountAliases.namesFailed')
-  if (state.value === 'loading' || !known.value) return t('settings.accountAliases.loading')
+  if (reading.value) return ''
   const saving = rows.value.find((row) => row.attempt?.kind === 'saving')
   if (saving) return t(`${saving.status}saving`, { short: saving.short })
   const said = outcome.value
@@ -224,6 +228,16 @@ onMounted(() => void namesStore.read())
 
 <template>
   <SettingsGroup :title="t('settings.accountAliases.title')">
+    <div
+      v-if="reading"
+      class="accounts-wait"
+    >
+      <WaitPlace
+        form="fields"
+        announced
+        waiting
+      />
+    </div>
     <SettingsRow
       v-for="row in rows"
       :key="row.id"
@@ -293,6 +307,10 @@ onMounted(() => void namesStore.read())
 </template>
 
 <style scoped>
+.accounts-wait {
+  padding: var(--space-4);
+}
+
 .account-profile {
   display: block;
   overflow-wrap: anywhere;

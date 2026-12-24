@@ -119,7 +119,7 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
         :key="line"
         aria-hidden="true"
         class="session-placeholder usage-row"
-        :class="{ 'reading-placeholder': shown }"
+        :class="{ 'wait-breath': shown }"
       >
         <span
           v-for="cell in cells"
@@ -127,7 +127,7 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
           class="session-cell reading-cell"
         />
       </span>
-      <span class="session-reading">{{ t('workItem.usage.readingSession') }}</span>
+      <span class="visually-hidden">{{ t('platform.states.loading') }}</span>
     </div>
     <WorkUsageFailure
       v-else-if="failed"
@@ -170,6 +170,7 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
 
 <style scoped src="@/widgets/work-item-inspector/components/usageRows.css"></style>
 <style scoped src="@/widgets/work-item-inspector/components/agentLoading.css"></style>
+<style scoped src="@/shared/ui/wait/waitBreath.css"></style>
 
 <style scoped>
 /* The columns are the group's, so its figures stand over its agents' figures. */
@@ -178,11 +179,6 @@ const hasRows = computed(() => held.value || rows.value.length > 0)
   grid-column: 1 / -1;
   color: var(--color-text-muted);
   font: var(--font-detail);
-}
-
-.session-progress,
-.session-reading {
-  grid-column: 1 / -1;
 }
 
 .session-progress {

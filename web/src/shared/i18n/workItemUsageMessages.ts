@@ -51,7 +51,6 @@ export const workItemUsageMessages = {
 
       sessionTimeline: 'Session timeline',
       wholeSession: 'Whole session',
-      readingSession: 'Loading session usage…',
       failedSession: 'Could not load session usage.',
       staleSession: 'Could not update usage. Showing previous figures.',
       background: 'Background',
@@ -149,7 +148,6 @@ export const workItemUsageMessages = {
 
       sessionTimeline: 'Шкала сессии',
       wholeSession: 'Вся сессия',
-      readingSession: 'Загружаем расходы сессии…',
       failedSession: 'Не удалось загрузить расходы сессии.',
       staleSession: 'Не удалось обновить расходы. Показаны предыдущие значения.',
       background: 'Фон',

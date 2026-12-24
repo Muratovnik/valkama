@@ -32,6 +32,7 @@ import { knownSession, useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { termOf } from '@/shared/lib/textFold.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{
   activeSession: string | null
@@ -107,7 +108,6 @@ const moreShown = computed(
   () => !query.value && found.value.length > FIRST && (all.value || hidden.value > 0),
 )
 const caption = computed(() => {
-  if (waits.value) return wait.shown.value ? t('platform.states.loading') : ''
   if (!drawn.value || listed.value.length) return ''
   return t(query.value ? 'liveWork.noMatches' : 'liveWork.empty')
 })
@@ -181,6 +181,15 @@ watch(openPanel, async (now) => {
         :hidden="hidden"
       />
     </template>
+    <div
+      v-if="waits"
+      class="conversations-wait"
+    >
+      <WaitBlock
+        form="options"
+        :shown="wait.shown.value"
+      />
+    </div>
     <p
       v-if="caption"
       class="conversations-caption"
@@ -192,6 +201,10 @@ watch(openPanel, async (now) => {
 </template>
 
 <style scoped>
+.conversations-wait {
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-nav-lead);
+}
+
 .conversations-caption {
   min-height: var(--size-control-height);
   padding: 0;

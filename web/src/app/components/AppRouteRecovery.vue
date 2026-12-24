@@ -29,7 +29,7 @@ import BrandMark from '@/shared/ui/BrandMark.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import VButton from '@/shared/ui/VButton.vue'
-import WaitStatus from '@/shared/ui/WaitStatus.vue'
+import WaitStatus from '@/shared/ui/wait/WaitStatus.vue'
 
 const props = defineProps<{
   failure: string | TypedFailure | null

@@ -54,6 +54,7 @@ import { OTHER_TITLES, scanTitleBreaks } from './ui-system/title-breaks.mjs'
 import { scanTooltipImports } from './ui-system/tooltip-imports.mjs'
 import { scanTreeRoles } from './ui-system/tree-roles.mjs'
 import { scanTrimmedWords } from './ui-system/trimmed-word.mjs'
+import { scanWaitingWords, WAITING_WORDS } from './ui-system/waiting-words.mjs'
 
 export function scanUiTree(root = defaultSourceRoot) {
   const sources = collectVueSources(root)
@@ -71,6 +72,7 @@ export function scanUiTree(root = defaultSourceRoot) {
   const sided = product ? SIDED_TOOLTIPS : new Map()
   const sessionIds = product ? SESSION_IDS : new Map()
   const rawTexts = product ? RAW_TEXTS : new Map()
+  const waitingWords = product ? WAITING_WORDS : new Map()
   const stateReads = product ? STATE_NAME_READS : new Map()
   const oneLines = product ? ONE_LINE_COPIES : new Map()
   return [
@@ -92,6 +94,7 @@ export function scanUiTree(root = defaultSourceRoot) {
     ...scanStateNames(sources, stateReads),
     ...scanSessionIds(sources, sessionIds),
     ...scanRawTexts(sources, rawTexts),
+    ...scanWaitingWords(sources, waitingWords),
     ...scanTreeRoles(sources),
     ...scanControlSizes(sources, sizes),
     ...scanFocusRingWidths(sources),

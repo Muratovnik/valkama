@@ -12,6 +12,7 @@ import InfoTip from '@/shared/ui/InfoTip.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{ anew: boolean; project: string; read: ContextRead }>()
 const { t } = useI18n()
@@ -22,7 +23,7 @@ const refreshes = ref(0)
 const profile = shallowRef<Awaited<ReturnType<typeof fetchSkillProfile>>>(null)
 const status = ref<'failed' | 'loading' | 'missing' | 'ready' | 'refreshing' | 'stale'>('loading')
 const pending = computed(() => status.value === 'loading' || status.value === 'refreshing')
-const current = computed(() => status.value === 'ready')
+const current = computed(() => status.value === 'ready' || status.value === 'refreshing')
 
 const observed = computed(() => {
   const { read, anew } = props
@@ -91,13 +92,19 @@ watch([open, () => props.project, refreshes], async ([show, project], _, onClean
           />
           <VButton
             size="compact"
-            :aria-disabled="pending"
+            :aria-busy="pending"
             @click="!pending && refreshes++"
             >{{ say('refresh') }}</VButton
           >
         </div>
+        <WaitPlace
+          v-if="status === 'loading'"
+          form="rows"
+          announced
+          waiting
+        />
         <p
-          v-if="!current"
+          v-else-if="!current"
           role="status"
           class="profile-note"
         >

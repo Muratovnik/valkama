@@ -113,10 +113,10 @@ export function useAnalyticsFilter(input: {
   /** Whether the menu shows a wait: the page says the word once for all of them. */
   useReadWaitReport(computed(() => needed.value.some((dimension) => waits[dimension].shown.value)))
 
-  /** What the menu says under a dimension's values: that they are read, or could not be. */
-  function noteOf(dimension: UsageDimension): string | null {
-    if (waits[dimension].shown.value) return t('platform.states.loading')
-    return input.values()[dimension] === 'failed' ? t('analytics.filters.failed') : null
+  /** What the menu shows under a dimension's values: that they are read, or could not be. */
+  function standingOf(dimension: UsageDimension) {
+    if (waits[dimension].shown.value) return { waits: true }
+    return input.values()[dimension] === 'failed' ? { note: t('analytics.filters.failed') } : {}
   }
 
   const source: FacetSource<ValueRow> = {
@@ -124,7 +124,6 @@ export function useAnalyticsFilter(input: {
     values(facet) {
       const dimension = facet as UsageDimension
       const keys = chosen(dimension, panel.open.value ? panel.draft.value : input.filters())
-      const note = noteOf(dimension)
       return {
         rows: options(dimension, input.values()[dimension], keys).map((option) => ({
           key: rowKey(dimension, option.value),
@@ -133,7 +132,7 @@ export function useAnalyticsFilter(input: {
           ...(option.description ? { detail: option.description } : {}),
           selected: keys.includes(option.value),
         })),
-        ...(note ? { note } : {}),
+        ...standingOf(dimension),
       }
     },
   }

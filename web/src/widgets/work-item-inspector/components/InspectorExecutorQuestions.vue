@@ -20,6 +20,7 @@ import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
   item: WorkItem
@@ -340,13 +341,12 @@ const sendLabel = computed(() => message(attempt.value ? 'retry' : 'send'))
         >{{ message('loadFailed') }}</span
       >
     </div>
-    <p
+    <WaitPlace
       v-if="readBusy && !entries.length"
-      role="status"
-      class="executor-questions-meta"
-    >
-      {{ message('loading') }}
-    </p>
+      form="rows"
+      announced
+      waiting
+    />
     <ul
       v-if="historyOpen && entries.length"
       class="executor-questions-list"

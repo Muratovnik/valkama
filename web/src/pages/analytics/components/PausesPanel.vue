@@ -286,6 +286,7 @@ const distributionHeading = computed(() =>
       {{ t('analytics.pauses.failedAgain') }}
     </p>
     <PlatformStatePanel
+      outline="report"
       :state="state"
       :wait-detail="progress"
       @retry="refresh"

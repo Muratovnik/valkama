@@ -53,6 +53,7 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{
   inbox: Inbox
@@ -196,7 +197,6 @@ function refresh() {
 const { shown: listWait, held: listHeld } = useLoadingPresence(
   () => shown.value.loading && !shown.value.result,
 )
-const listLoading = computed(() => (listWait.value ? t('platform.states.loading') : ''))
 const noFindings = computed(() =>
   t(shown.value.partial ? 'requests.hub.noFindingsChecked' : 'requests.hub.noFindings'),
 )
@@ -348,11 +348,12 @@ const noFindings = computed(() =>
       value="start"
       :tabs="tabs"
     >
-      <span
+      <WaitBlock
         v-if="listHeld"
-        role="status"
-        >{{ listLoading }}</span
-      >
+        form="rows"
+        :shown="listWait"
+        announced
+      />
       <div
         v-else-if="shown.failed || shown.partial"
         role="status"
@@ -376,11 +377,12 @@ const noFindings = computed(() =>
       value="findings"
       :tabs="tabs"
     >
-      <span
+      <WaitBlock
         v-if="listHeld"
-        role="status"
-        >{{ listLoading }}</span
-      >
+        form="rows"
+        :shown="listWait"
+        announced
+      />
       <div
         v-else-if="shown.failed || shown.partial"
         role="status"

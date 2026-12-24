@@ -21,6 +21,7 @@ import ToggleChip from '@/shared/ui/ToggleChip.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{ anew: boolean; read: ContextRead }>()
 const { locale, n, t } = useI18n()
@@ -65,11 +66,11 @@ const usage = computed(() =>
 )
 const noSkills: ReadonlyMap<string, ObservedSkill> = new Map()
 const observed = computed(() => (usage.value ? observedSkills(usage.value) : noSkills))
+const reading = computed(() => props.anew || props.read.status === 'loading')
 const status = computed(() => {
-  if (props.anew || props.read.status === 'loading') return 'loading'
+  if (props.anew || props.read.status === 'loading') return ''
   if (props.read.status === 'no-period') return 'choosePeriod'
   if (props.read.status === 'failed') return 'unavailable'
-  if (props.read.refreshing) return 'refreshing'
   return props.read.failedAgain ? 'stale' : ''
 })
 
@@ -178,6 +179,11 @@ function figure(key: (typeof measures)[number], skill: ObservedSkill) {
           </ul>
         </InfoTip>
       </div>
+      <WaitPlace
+        v-if="reading"
+        form="rows"
+        waiting
+      />
       <div role="status">
         <p
           v-if="storageFailed"

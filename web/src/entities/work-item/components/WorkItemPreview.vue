@@ -41,6 +41,7 @@ import type { WorkItemPreviewSubject } from '@/entities/work-item/composables/us
 
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import SemanticState from '@/shared/ui/SemanticState.vue'
+import WaitOutline from '@/shared/ui/wait/WaitOutline.vue'
 import { vWholeWords } from '@/shared/ui/wholeWords.ts'
 
 const props = withDefaults(defineProps<WorkItemPreviewSubject>(), {
@@ -69,11 +70,9 @@ const stale = computed(() => (drawn.value ? preview.staleClaim(drawn.value) : fa
 const when = computed(() => (drawn.value ? preview.when(drawn.value) : null))
 /** What the card holds: the item, or why there is none yet. */
 const read = computed(() => (drawn.value ? 'item' : (props.failure ?? 'loading')))
-/** The line under a reference with no item: why there is none, or the wait once it is shown. */
-const note = computed(() => {
-  if (props.failure) return preview.note(props)
-  return presence.shown.value ? preview.note(props) : ''
-})
+const waitSeen = computed(() => presence.shown.value)
+/** The line under a reference with no item: why there is none. */
+const note = computed(() => (props.failure ? preview.note(props) : ''))
 const copied = useWorkItemCopy(
   () => props.reference,
   () => props.target,
@@ -154,7 +153,12 @@ const copied = useWorkItemCopy(
       data-preview-part="note"
       aria-hidden="true"
     >
-      {{ note }}
+      <template v-if="note">{{ note }}</template>
+      <WaitOutline
+        v-else
+        form="lines"
+        :shown="waitSeen"
+      />
     </p>
   </div>
 </template>

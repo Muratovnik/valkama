@@ -41,6 +41,7 @@ import SemanticState from '@/shared/ui/SemanticState.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
   item: WorkItem
@@ -253,12 +254,12 @@ function submit() {
       />
       {{ t('workItem.closeActions.cancelGoal.changed') }}
     </p>
-    <p
+    <WaitPlace
       v-if="!list && !readFailed"
-      class="cancel-note"
-    >
-      {{ t('workItem.closeActions.cancelGoal.reading') }}
-    </p>
+      form="rows"
+      announced
+      waiting
+    />
     <div
       v-else-if="readFailed"
       class="cancel-failed"

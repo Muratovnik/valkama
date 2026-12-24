@@ -25,6 +25,7 @@ import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{
   contents: ChainReading
@@ -43,7 +44,7 @@ provideFactLinks(
 )
 
 const area = ref<HTMLElement | null>(null)
-const { held, word } = useChainWait(
+const { held, shown } = useChainWait(
   {
     get chain() {
       return props.contents.chain
@@ -124,8 +125,10 @@ const parts = computed(() => {
     <span
       v-if="standing === 'waiting'"
       class="goal-answer-quiet"
-      >{{ word }}</span
-    >
+      ><WaitBlock
+        form="value"
+        :shown="shown"
+    /></span>
     <div
       v-if="chain"
       class="inline-facts"

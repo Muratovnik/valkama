@@ -65,6 +65,7 @@ import { moveFailure } from '@/pages/planning/utils/moveFailure.ts'
 import { oneReadAtATime } from '@/pages/planning/utils/oneReadAtATime.ts'
 import { readingModel } from '@/pages/planning/utils/readingModel.ts'
 import { withoutUnreadValues } from '@/pages/planning/utils/savedViewReads.ts'
+import { WAIT_OF_VIEW } from '@/pages/planning/utils/viewWaits.ts'
 
 import { provideDefaultProject } from '@/widgets/work-item-inspector/utils/memorySource.ts'
 
@@ -606,6 +607,7 @@ defineExpose({ forCard, openComposer, refresh, selectedId, writable, keyView })
     <div class="planning-frame-content">
       <PlatformStatePanel
         :state="planning"
+        :outline="WAIT_OF_VIEW[view]"
         :retryable="planningRetryable"
         @retry="loadPlanning"
       />

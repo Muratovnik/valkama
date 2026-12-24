@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** A previous description is plain text until the owner deliberately saves it again. */
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useInspectorMutation } from '@/widgets/work-item-inspector/utils/useInspectorMutation.ts'
@@ -12,6 +12,7 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{ item: WorkItem; reread: () => Promise<unknown> }>()
 const { t, d } = useI18n()
@@ -65,7 +66,6 @@ function restore() {
     },
   )
 }
-const loadingLabel = computed(() => (shown.value ? t('platform.states.loading') : ''))
 const expanded = (revision: number) => selected.value === revision
 function toggleRevision(revision: number) {
   selected.value = expanded(revision) ? undefined : revision
@@ -82,12 +82,18 @@ const cannotRestore = (description: string) =>
     class="version-list"
     :aria-label="t('workItem.versions.heading')"
   >
+    <WaitBlock
+      v-if="held"
+      form="rows"
+      :shown="shown"
+      announced
+    />
     <p
+      v-else
       class="version-note"
       role="status"
     >
-      <template v-if="held">{{ loadingLabel }}</template>
-      <template v-else-if="failed">{{ t('workItem.versions.unavailable') }}</template>
+      <template v-if="failed">{{ t('workItem.versions.unavailable') }}</template>
       <template v-else-if="history?.revision !== item.revision">{{
         t('workItem.versions.stale')
       }}</template>

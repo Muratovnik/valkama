@@ -69,7 +69,6 @@ export const globalFinderMessages = {
       },
       truncated: 'More matches are available. Refine your search to see them.',
       expand: 'Show more matches',
-      loadingMore: 'Loading more matches…',
       moreFailed: 'Could not load more matches. The matches already shown are still available.',
       retryMore: 'Retry loading more matches',
       matchesShown: '{count} match shown. | {count} matches shown.',
@@ -150,7 +149,6 @@ export const globalFinderMessages = {
       },
       truncated: 'Есть другие совпадения. Уточните запрос, чтобы увидеть их.',
       expand: 'Показать ещё совпадения',
-      loadingMore: 'Загружаем ещё совпадения…',
       moreFailed: 'Не удалось загрузить ещё совпадения. Уже показанные результаты доступны.',
       retryMore: 'Повторить загрузку совпадений',
       matchesShown:

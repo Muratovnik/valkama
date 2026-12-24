@@ -263,7 +263,7 @@ const optionalNames = computed(() =>
       </div>
     </header>
     <PlatformStatePanel
-      outline="diagnostics"
+      outline="settings"
       :state="resourceState"
       @retry="load"
     >

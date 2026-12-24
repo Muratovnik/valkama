@@ -30,6 +30,7 @@ import SessionLink from '@/shared/ui/SessionLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -198,7 +199,7 @@ function referenceValue(entry: ActivityEntry) {
   return value && value !== entry.detail ? value : ''
 }
 const sourceMessages = {
-  loading: 'requests.hub.changesLoading',
+  loading: '',
   ready: '',
   missing: 'requests.hub.originGone',
   readOnly: 'history.eventReadOnly',
@@ -275,6 +276,12 @@ const sourceMessages = {
       >
         <DrawRecord :entry="source" />
       </ol>
+      <WaitPlace
+        v-else-if="sourceStatus === 'loading'"
+        form="options"
+        announced
+        waiting
+      />
       <p
         v-else
         role="status"

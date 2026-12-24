@@ -35,6 +35,7 @@ import { optionGroupItemId } from '@/shared/ui/choiceControls.ts'
 import type { OptionGroup, OptionRow } from '@/shared/ui/choiceControls.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{
   groups: readonly OptionGroup<Row>[]
@@ -197,7 +198,16 @@ const NO_VALUE = undefined
         />
       </div>
       <div
-        v-if="row.group.note"
+        v-if="row.group.waits"
+        class="option-note"
+      >
+        <WaitBlock
+          form="options"
+          shown
+        />
+      </div>
+      <div
+        v-else-if="row.group.note"
         class="option-note"
       >
         {{ row.group.note }}

@@ -41,6 +41,7 @@ import StepLine from '@/shared/ui/StepLine.vue'
 import StepLineTable from '@/shared/ui/StepLineTable.vue'
 import { useChartSummaryLabels } from '@/shared/ui/useChartSummaryLabels.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
   account: QuotaAccount
@@ -229,14 +230,11 @@ async function close() {
       >
         {{ lead }}
       </p>
-      <p
+      <WaitPlace
         v-if="status === 'reading'"
-        class="quota-past-quiet"
-        role="status"
-        data-past="status"
-      >
-        {{ t('analytics.quota.past.reading') }}
-      </p>
+        announced
+        waiting
+      />
       <p
         v-else-if="status === 'failed'"
         class="quota-past-quiet"

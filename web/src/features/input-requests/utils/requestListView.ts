@@ -9,4 +9,5 @@ import { lazyView } from '@/shared/ui/lazyView.ts'
  */
 export const requestListView = lazyView(
   () => import('@/features/input-requests/components/RequestList.vue'),
+  { outline: 'questions' },
 )

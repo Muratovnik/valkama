@@ -18,6 +18,7 @@ import { fetchSpaceChanges, historyEventRoute } from '@/shared/api/turnResultApi
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
   scope: QuestionScope | null
@@ -156,12 +157,12 @@ defineExpose({
     >
       {{ t('requests.hub.changesFailed') }}
     </ResultNotice>
-    <p
+    <WaitPlace
       v-else-if="!page"
-      role="status"
-    >
-      {{ t('requests.hub.changesLoading') }}
-    </p>
+      form="rows"
+      announced
+      waiting
+    />
     <ResultNotice
       v-else-if="page.reset"
       :action="t('requests.hub.changesRestart')"

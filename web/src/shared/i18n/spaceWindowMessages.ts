@@ -64,7 +64,6 @@ export const spaceWindowMessages = {
       removeAsk: 'Remove space {key}? Its projects stay registered, in no space.',
       removeKeep: 'Keep',
       removeGo: 'Remove',
-      reading: 'Reading the space and its projects…',
       readFailed: 'The space and its projects could not be read.',
       retry: 'Retry',
       registryUnreadableNew:
@@ -179,7 +178,6 @@ export const spaceWindowMessages = {
         'Удалить пространство {key}? Его проекты останутся зарегистрированными, без пространства.',
       removeKeep: 'Оставить',
       removeGo: 'Удалить',
-      reading: 'Читаем пространство и его проекты…',
       readFailed: 'Пространство и его проекты не прочитаны.',
       retry: 'Повторить',
       registryUnreadableNew:

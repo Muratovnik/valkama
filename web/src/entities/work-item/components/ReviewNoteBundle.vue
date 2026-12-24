@@ -11,6 +11,7 @@ import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{ rows: ReviewNote[]; draft?: boolean; target?: PlanningTarget }>()
 const emit = defineEmits<{ remove: [index: number] }>()
@@ -141,13 +142,11 @@ const expanded = (index: number) => opened.value === index
         >{{ t('reviewLines.remove') }}</VButton
       >
       <template v-if="opened === index">
-        <p
+        <WaitPlace
           v-if="loading"
-          class="message"
-          role="status"
-        >
-          {{ t('platform.states.loading') }}
-        </p>
+          announced
+          waiting
+        />
         <p
           v-else-if="missing"
           class="message"

@@ -105,29 +105,15 @@
 }
 
 /* A read in progress holds the place of the overview's band, the axis and three rows of lanes,
-   unlit, each where it stands once read, and lays the one loading panel over the rows, so the
-   read's end moves nothing that was already there. A held row is a row's two cells at a read
+   unlit, each where it stands once read, so the read's end moves nothing that was already
+   there. A held row is a row's two cells at a read
    row's sizes: its name a line of the names' words, its lane as tall as a drawn lane with its
    band where a track's states stand in it (`TimelineLane`), so the rows step down as read ones
-   do at every width. They stand at the top of the place the panel takes: stretched to the
-   panel's height, they stood a third of it apart. */
-.timeline-rows-loading {
-  grid-template-areas: 'rows';
-}
-
-.timeline-placeholder-rows,
-.timeline-loading {
-  grid-area: rows;
-  min-width: 0;
-}
-
+   do at every width. */
 .timeline-placeholder-rows {
   display: grid;
   align-content: start;
-}
-
-.timeline-loading {
-  place-self: center;
+  min-width: 0;
 }
 
 .timeline-placeholder {

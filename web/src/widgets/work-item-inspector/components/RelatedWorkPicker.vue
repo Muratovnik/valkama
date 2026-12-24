@@ -26,6 +26,7 @@ import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{
   initialDirection: WorkItem['links'][number]['direction']
@@ -145,8 +146,6 @@ const frozen = computed(
  * with its results held back meanwhile.
  */
 const { shown: searchShown, held: searchHeld } = useLoadingPresence(() => searching.value)
-/** What the dialog's status line says of the search: the panel's word once it is shown. */
-const searchWord = computed(() => (searchShown.value ? t('platform.states.loading') : ''))
 
 watch(
   [query, mode, () => props.open, () => props.item.work_item_id],
@@ -307,14 +306,12 @@ function close() {
         :maxlength="TEXT_LIMITS.query"
         :disabled="busy || !writable"
       />
-      <!-- Empty from the start of the search, and given its word only when the wait is shown. -->
-      <p
+      <WaitBlock
         v-if="searchHeld"
-        class="picker-note picker-wait"
-        role="status"
-      >
-        {{ searchWord }}
-      </p>
+        form="rows"
+        :shown="searchShown"
+        announced
+      />
       <p
         v-else-if="searchError"
         class="picker-error"
@@ -393,11 +390,6 @@ function close() {
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
-}
-
-/* One line tall before the wait's word arrives, so the word moves nothing when it does. */
-.picker-wait {
-  min-height: 1lh;
 }
 
 .picker-error {

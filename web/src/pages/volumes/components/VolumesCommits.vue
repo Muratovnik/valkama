@@ -127,6 +127,7 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
       {{ said }}
     </p>
     <PlatformStatePanel
+      outline="rows"
       :state="state"
       compact
       @retry="read"

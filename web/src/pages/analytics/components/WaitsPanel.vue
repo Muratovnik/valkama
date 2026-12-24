@@ -28,6 +28,7 @@ import RankedBars from '@/shared/ui/RankedBars.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
   refreshes: number
@@ -325,13 +326,11 @@ const exampleLink = (example: WaitExample) => ({
             </tr>
           </tbody>
         </ChartTable>
-        <p
+        <WaitPlace
           v-else-if="reading"
-          aria-busy="true"
-          class="waits-note"
-        >
-          {{ t('platform.states.loading') }}
-        </p>
+          form="rows"
+          waiting
+        />
         <p
           v-if="data"
           class="waits-note"

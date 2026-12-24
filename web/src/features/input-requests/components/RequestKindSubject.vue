@@ -47,6 +47,7 @@ import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -114,10 +115,6 @@ const { held, shown: waitShown } = useLoadingPresence(() =>
   item.value ? goalUnread.value : readsCard.value && !failed.value,
 )
 watch(held, (waiting) => emit('wait', waiting), { immediate: true })
-const readNote = computed(() => {
-  if (!held.value) return t('requests.kinds.unread')
-  return waitShown.value ? t('platform.states.loading') : ''
-})
 const action = computed(() => props.entry.request.action)
 const proposed = computed(() => action.value?.proposed ?? {})
 const words = (text: string | undefined | null) => text?.trim() ?? ''
@@ -218,12 +215,18 @@ const shownParts = computed(() => (held.value ? [] : parts.value))
     class="kind-subject"
     :data-kind-subject="kind"
   >
+    <WaitBlock
+      v-if="held"
+      form="lines"
+      :shown="waitShown"
+      announced
+    />
     <p
-      v-if="held || failed"
+      v-else-if="failed"
       class="kind-note"
       role="status"
     >
-      {{ readNote }}
+      {{ t('requests.kinds.unread') }}
     </p>
     <section
       v-for="part in shownParts"

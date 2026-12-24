@@ -149,6 +149,7 @@ onBeforeMount(store.load)
     >
       <PlatformStatePanel
         :key="panelState.status"
+        outline="fields"
         :state="panelState"
         compact
         @retry="store.load"

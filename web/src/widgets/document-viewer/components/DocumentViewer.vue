@@ -352,6 +352,7 @@ async function copyPath() {
         tabindex="-1"
       >
         <PlatformStatePanel
+          outline="text"
           :state="panel"
           :retryable="false"
           compact

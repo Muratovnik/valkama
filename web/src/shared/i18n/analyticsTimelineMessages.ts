@@ -113,7 +113,6 @@ export const analyticsTimelineMessages = {
       label: 'The whole span',
       frame: 'Shown: {span}',
     },
-    loading: 'Loading the tracks…',
     empty: 'No work in this scope',
     counted: '{share} of runs read again',
     strip: {
@@ -238,7 +237,6 @@ export const analyticsTimelineMessages = {
       label: 'Весь охват',
       frame: 'Видно: {span}',
     },
-    loading: 'Дорожки загружаются…',
     empty: 'Работы в охвате нет',
     counted: 'Перечитано {share} прогонов',
     strip: {

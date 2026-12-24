@@ -31,6 +31,7 @@ import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{ active: boolean; target: TranscriptTarget }>()
 const emit = defineEmits<{
@@ -49,7 +50,6 @@ const {
   verifiedOnly,
   prepending,
   paused,
-  detached,
   openAt,
   atStart,
   away,
@@ -65,10 +65,12 @@ const {
 } = useTranscriptHistory(props.target, () => props.active, feed, list)
 
 const wait = useLoadingPresence(() => prepending.value || state.value === 'loading')
-/** What stands instead of the entries, once a wait for them has lasted long enough to say so. */
+const reading = computed(() => state.value === 'loading')
+const waitSeen = computed(() => wait.shown.value)
+/** What stands instead of the entries, once they have been read. */
 const standIn = computed(() => {
-  if (state.value !== 'ready')
-    return state.value === 'loading' && !wait.shown.value ? '' : state.value
+  if (state.value === 'loading') return ''
+  if (state.value !== 'ready') return state.value
   if (verifiedOnly.value) return 'verifiedOnly'
   return entries.value.length ? '' : 'empty'
 })
@@ -161,8 +163,15 @@ defineExpose({ active: activeSession, branches, jumps, labelFor })
       data-overlay-scroller
       @scroll.passive="scrolled"
     >
+      <WaitBlock
+        v-if="reading"
+        class="transcript-wait"
+        form="conversation"
+        :shown="waitSeen"
+        announced
+      />
       <p
-        v-if="standIn"
+        v-else-if="standIn"
         role="status"
       >
         {{ t(`transcript.${standIn}`) }}
@@ -218,16 +227,16 @@ defineExpose({ active: activeSession, branches, jumps, labelFor })
       :marks="marks"
       @visit="visitReply"
     />
-    <small
-      v-if="prepending && atStart && wait.shown.value"
+    <WaitBlock
+      v-if="prepending && atStart && waitSeen"
       class="transcript-progress"
-      role="status"
-      >{{ t('transcript.earlier') }}</small
-    >
+      form="value"
+      shown
+      announced
+    />
     <div
       v-if="
         activeSession ||
-        hasNewer ||
         canJump ||
         skipped ||
         failed ||
@@ -262,7 +271,6 @@ defineExpose({ active: activeSession, branches, jumps, labelFor })
         role="status"
         >{{ t('transcript.refreshFailed') }}</span
       >
-      <span v-else-if="hasNewer && !detached && unread === 0">{{ t('transcript.loading') }}</span>
       <VButton
         v-if="failed"
         variant="text"

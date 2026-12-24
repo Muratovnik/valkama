@@ -62,6 +62,7 @@ import { vTextRuns } from '@/shared/ui/textRuns.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VField from '@/shared/ui/VField.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -85,7 +86,7 @@ const props = withDefaults(
      */
     placeholder?: string
     /** What the list says while its options are being read and may still come; empty otherwise. */
-    waiting?: string
+    waiting?: boolean
     /** Explain a refused new value in the list and keep the full text available to edit. */
     createError?: (text: string) => string
     /** The row that adds the typed words as a new value; several values only. */
@@ -104,7 +105,7 @@ const props = withDefaults(
     max: Number.POSITIVE_INFINITY,
     placeholder: '',
     removeLabel: (label: string) => label,
-    waiting: '',
+    waiting: false,
   },
 )
 const emit = defineEmits<{
@@ -314,20 +315,11 @@ function pressBox(event: MouseEvent) {
   input.click()
 }
 
-const wait = useLoadingPresence(() => props.waiting !== '')
-/** The wait's words outlive it for as long as a wait once said stays said. */
-const waitWords = ref('')
-watch(
-  () => props.waiting,
-  (words) => {
-    if (words) waitWords.value = words
-  },
-  { immediate: true },
-)
+const wait = useLoadingPresence(() => props.waiting)
 const bare = computed(() => !searched.value.found.length && !searched.value.fresh)
-/** Before the wait is said, its line stands empty only where the list would hold nothing. */
-const waitLine = computed(() => wait.shown.value || (wait.held.value && bare.value))
-const waitSaid = computed(() => (wait.shown.value ? waitWords.value : ''))
+/** Before the wait is seen, its place stands empty only where the list would hold nothing. */
+const waits = computed(() => wait.shown.value || (wait.held.value && bare.value))
+const waitSeen = computed(() => wait.shown.value)
 
 defineExpose({ show })
 </script>
@@ -464,14 +456,16 @@ defineExpose({ show })
             >
               {{ issue }}
             </p>
-            <p
-              v-else-if="waitLine"
+            <div
+              v-else-if="waits"
               class="combo-empty combo-wait"
-              aria-busy="true"
-              role="status"
             >
-              {{ waitSaid }}
-            </p>
+              <WaitBlock
+                form="options"
+                :shown="waitSeen"
+                announced
+              />
+            </div>
             <p
               v-else-if="bare"
               class="combo-empty"

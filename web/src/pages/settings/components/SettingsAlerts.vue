@@ -126,6 +126,7 @@ function readinessDetail(answer: AlertReadiness): string {
       class="settings-alerts-panel"
     >
       <PlatformStatePanel
+        outline="fields"
         :state="panelState"
         compact
         @retry="load"

@@ -30,6 +30,7 @@ import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import DrawerFrame from '@/shared/ui/DrawerFrame.vue'
 import InfoTip from '@/shared/ui/InfoTip.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
   /** The account's key among the quota's answer (`accountKey`). */
@@ -117,12 +118,11 @@ function choose(value: Shown) {
         :title="t('analytics.quota.panel.failed')"
         inline
       />
-      <p
+      <WaitPlace
         v-else
-        class="window-detail-wait"
-      >
-        {{ t('platform.states.loading') }}
-      </p>
+        form="report"
+        waiting
+      />
     </div>
   </DrawerFrame>
 </template>
@@ -141,11 +141,5 @@ function choose(value: Shown) {
 
 .window-detail-basis {
   margin: 0;
-}
-
-.window-detail-wait {
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
 }
 </style>

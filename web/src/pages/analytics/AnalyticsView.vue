@@ -112,7 +112,7 @@ import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import ReportRoom from '@/shared/ui/ReportRoom.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
-import WaitStatus from '@/shared/ui/WaitStatus.vue'
+import WaitStatus from '@/shared/ui/wait/WaitStatus.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -658,6 +658,7 @@ defineExpose({ refresh, scopeTarget: computed(() => bar.value?.scopeTarget ?? nu
           />
           <PlatformStatePanel
             v-else
+            outline="report"
             :state="read.state.value"
             :empty-description="emptyDescription"
             reason-as-title

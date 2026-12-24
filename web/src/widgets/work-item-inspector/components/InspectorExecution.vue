@@ -33,6 +33,7 @@ import SemanticState from '@/shared/ui/SemanticState.vue'
 import SessionLink from '@/shared/ui/SessionLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{
   busy: boolean
@@ -61,12 +62,9 @@ const { t, d } = useI18n()
  * read that answers quickly, and once shown, long enough to be read, with what it read held
  * back meanwhile. A read again keeps the attempts on screen and is no wait.
  *
- * The section is a block of the card, so its wait is no announcement of its own: it says
- * the wait by its busy mark and its word on screen.
+ * The section is a block of the card, so its wait is no announcement of its own.
  */
 const { shown: waitShown, held: waitHeld } = useLoadingPresence(() => props.loading)
-/** The word the held line shows: the panel's, once the wait is shown, and nothing before. */
-const waitWord = computed(() => (waitShown.value ? t('platform.states.loading') : ''))
 /** Busy only while the first read runs; absent otherwise rather than a claim of `false`. */
 const busyMark = computed(() => props.loading || undefined)
 const query = defineModel<string>('query', { default: '' })
@@ -218,12 +216,11 @@ function evidence(attempt: Execution): string {
       {{ t('execution.historyStale') }}
     </p>
 
-    <p
+    <WaitBlock
       v-if="waitHeld"
-      class="quiet"
-    >
-      {{ waitWord }}
-    </p>
+      form="rows"
+      :shown="waitShown"
+    />
     <p
       v-else-if="error"
       class="execution-error"
@@ -382,14 +379,6 @@ function evidence(attempt: Execution): string {
 }
 
 .attempt-context {
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-}
-
-/* One line tall before its word arrives, so the word moves nothing when it does. */
-.quiet {
-  min-height: 1lh;
-  margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
 }

@@ -22,6 +22,7 @@ import RichText from '@/shared/ui/RichText.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import SessionLink from '@/shared/ui/SessionLink.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{ scope: QuestionScope | null }>()
 const emit = defineEmits<{
@@ -38,7 +39,6 @@ let pages = 1
 const failure = ref<TypedFailure | null>(null)
 const loaded = ref(false)
 const { shown, held } = useLoadingPresence(() => !loaded.value && !failure.value)
-const loading = computed(() => (shown.value ? t('platform.states.loading') : ''))
 const reason = computed(() => (failure.value ? t(failureMessageKey(failure.value)) : ''))
 
 const count = computed(() => {
@@ -210,11 +210,12 @@ defineExpose({ refresh: () => void refresh(true) })
         >{{ t('requests.hub.markAll') }}</VButton
       >
     </div>
-    <span
+    <WaitBlock
       v-if="held"
-      role="status"
-      >{{ loading }}</span
-    >
+      form="rows"
+      :shown="shown"
+      announced
+    />
     <ResultNotice
       v-else-if="failure"
       @retry="refresh(true, pageFailed)"

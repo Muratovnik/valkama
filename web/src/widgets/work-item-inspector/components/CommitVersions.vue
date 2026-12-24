@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { fetchCommit } from '@/shared/api/api.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{ hash: string; repository: string; base?: string }>()
 const { t } = useI18n()
@@ -17,12 +18,14 @@ const versions = computed(() => {
 })
 type Version = { hash: string; label: string }
 const selected = ref<Version>()
-const result = ref('')
+/** What was read, or null while it is read. */
+const result = ref<string | null>(null)
+const reading = computed(() => result.value === null)
 const shortHash = (value: string) => value.slice(0, 12)
 async function show(version: Version) {
   selected.value = { ...version }
   const current = selected.value
-  result.value = t('platform.states.loading')
+  result.value = null
   try {
     const answer = await fetchCommit(props.repository, version.hash)
     if (selected.value === current)
@@ -53,10 +56,12 @@ async function show(version: Version) {
       @close="selected = undefined"
     >
       <code class="detail">{{ selected.hash }}</code>
-      <pre
-        class="detail"
-        role="status"
-        >{{ result }}</pre>
+      <WaitPlace
+        :waiting="reading"
+        announced
+      >
+        <pre class="detail">{{ result }}</pre>
+      </WaitPlace>
     </DialogFrame>
   </div>
 </template>

@@ -33,6 +33,7 @@ import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
 import PlanningWorkspaceBar from '@/pages/planning/PlanningWorkspaceBar.vue'
 import { graphView } from '@/pages/planning/utils/graphView.ts'
 import { sortOf, withSort } from '@/pages/planning/utils/viewSortRoute.ts'
+import { WAIT_OF_VIEW } from '@/pages/planning/utils/viewWaits.ts'
 
 import type { GraphCameraMemory } from '@/widgets/work-item-graph/composables/useGraphCamera.ts'
 import WorkItemBoard from '@/widgets/work-item-views/components/WorkItemBoard.vue'
@@ -505,6 +506,7 @@ defineExpose({
       <PlatformStatePanel
         ref="stagePanel"
         :state="stageState"
+        :outline="WAIT_OF_VIEW[stageView]"
         compact
       >
         <DataEmptyState

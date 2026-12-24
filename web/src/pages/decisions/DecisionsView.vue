@@ -194,6 +194,7 @@ defineExpose({
         :class="{ 'decisions-pending': read.pending.value }"
       >
         <PlatformStatePanel
+          outline="table"
           :state="read.state.value"
           :empty-description="emptyDescription"
           @retry="read.refresh"

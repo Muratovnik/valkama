@@ -110,6 +110,5 @@ export function useCardSearch(scope: () => CardSearchScope) {
     if (failed.value) return t('finder.failures.request_failed')
     return t(scope().anyCard ? 'requests.kinds.noCardsAny' : 'requests.kinds.noCards')
   })
-  const waiting = computed(() => (unanswered.value ? t('platform.states.loading') : ''))
-  return { choose, emptyLabel, options, search, waiting }
+  return { choose, emptyLabel, options, search, waiting: unanswered }
 }

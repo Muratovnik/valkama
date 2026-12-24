@@ -163,6 +163,7 @@ const findVariant = computed(() => (missedIn.value ? 'secondary' : 'primary'))
     </DataEmptyState>
     <PlatformStatePanel
       v-else
+      outline="card"
       :state="uiLoading()"
     />
   </main>

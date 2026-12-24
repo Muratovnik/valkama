@@ -187,6 +187,7 @@ defineExpose({ choices: computed(() => data.value?.choices) })
     </div>
     <PlatformStatePanel
       v-else
+      outline="report"
       :state="state"
       @retry="reload++"
     >

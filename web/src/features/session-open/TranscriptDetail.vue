@@ -11,6 +11,7 @@ import { useCopyNote } from '@/shared/lib/copyNote.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
   label: string
@@ -114,12 +115,10 @@ watch(
       @click="retry++"
       >{{ t('transcript.retry') }}</VButton
     >
-    <small
+    <WaitPlace
       v-else-if="!detail"
-      class="transcript-aside"
-      role="status"
-      >{{ t('transcript.reading') }}</small
-    >
+      waiting
+    />
   </div>
 </template>
 <style scoped>

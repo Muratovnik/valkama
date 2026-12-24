@@ -59,7 +59,7 @@ export const DETAIL_TOOLTIPS = new Map([
     "what a press on a failure's words does, where a line short of room gave up the retry's own word",
   ],
   [
-    'pages/analytics/components/RailTile.vue <span> v-tooltip.detail="{ text: leadDetail, words: lead }"',
+    'pages/analytics/components/RailTile.vue <span> v-tooltip.detail="{ text: tile.leadDetail, words: tile.lead }"',
     'the whole id of the first value a tile names by the start of it, an account; while the name is cut, it comes first, whole',
   ],
   [

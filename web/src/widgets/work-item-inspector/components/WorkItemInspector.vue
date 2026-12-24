@@ -95,10 +95,10 @@ import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
  * already is the reference, with no identity line, no facts, no tabs and no
  * writes, and Close is the way on.
  *
- * The head waits for the read. Everything in it is sized by the record, so a head
- * drawn before the answer stood its title as a reference, with no facts and the tabs
- * under it, and moved all of that when the answer came. The bar's controls and the
- * waiting mark are all that stand until then, and a failed read gets the head back.
+ * A card whose record is being read stands with what the space already knows of it: its
+ * identity line and its title, as they will read, over the outline of the rest. Nothing the
+ * space does not know is guessed at: the facts and the tabs wait for the record, and a card
+ * from a space that is not read, or one this space does not hold, waits whole.
  */
 import SessionLink from '@/shared/ui/SessionLink.vue'
 import TabPanel from '@/shared/ui/TabPanel.vue'
@@ -413,17 +413,27 @@ function openFrom(to: string, before?: () => void) {
   })
 }
 
-const title = computed(() => item.value?.title || props.reference)
+/** What the space knows of the card while its record is read. */
+const known = computed(() =>
+  pending.value
+    ? (props.board?.work_items.find((entry) => entry.reference === props.reference) ?? null)
+    : null,
+)
+const identified = computed(() => !missing.value && (!pending.value || known.value !== null))
+const headless = computed(() => pending.value && known.value === null)
+const outline = computed(() => (known.value ? 'cardBody' : 'card'))
+const title = computed(() => item.value?.title || known.value?.title || props.reference)
 /** One number is said once: the bar's place covers the review's while the view is all triage. */
 const triagePlaced = computed(() => {
   const { neighbours, triagePlace } = props
   return neighbours?.position === triagePlace?.position && neighbours?.total === triagePlace?.total
 })
 const target = computed(() => inspectorTarget(props))
-// The window says which card is open, by the title the card read.
+// The window says which card is open, by its title once that is known.
 useShownCardTitle(() => {
   const here = target.value
-  return here && item.value ? { ...here, title: item.value.title } : null
+  const card = item.value ?? known.value
+  return here && card ? { ...here, title: card.title } : null
 })
 watch(
   () => {
@@ -503,7 +513,7 @@ defineExpose({ close, openFrom, dirty })
     :action-anchor="facts?.actionCell"
     :embedded="embedded"
     :close-label="t('drawer.close')"
-    :headless="pending"
+    :headless="headless"
     :holding="holding"
     @close="close"
   >
@@ -512,7 +522,7 @@ defineExpose({ close, openFrom, dirty })
     </template>
 
     <template
-      v-if="writable && item && !missing"
+      v-if="writable && identified"
       #title-actions
     >
       <VButton
@@ -520,14 +530,14 @@ defineExpose({ close, openFrom, dirty })
         variant="ghost"
         size="compact"
         :aria-label="t('workItem.rename.action')"
-        :disabled="busy"
+        :disabled="busy || !item"
         icon
         @click="renaming = true"
       >
         <VIcon name="edit" />
       </VButton>
       <InspectorRenameDialog
-        v-if="renaming"
+        v-if="item && renaming"
         :key="item.reference"
         :item="item"
         :reread="reloaded"
@@ -554,12 +564,12 @@ defineExpose({ close, openFrom, dirty })
     </template>
 
     <template
-      v-if="!missing && !pending"
+      v-if="identified"
       #identity
     >
       <InspectorIdentity
         :target="target"
-        :item="item"
+        :item="item ?? known"
         :reference="reference"
         :resource-ref="resourceRef"
         :timing="timing"
@@ -692,7 +702,7 @@ defineExpose({ close, openFrom, dirty })
       />
       <PlatformStatePanel
         v-else
-        outline="card"
+        :outline="outline"
         :state="state"
         :retryable="readRetryable"
         @retry="retryRead"

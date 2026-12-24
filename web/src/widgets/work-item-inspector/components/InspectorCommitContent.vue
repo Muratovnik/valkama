@@ -11,6 +11,7 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { ResolvedRef } from '@/shared/types/reference.ts'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{
   commit: AttachedCommit
@@ -76,7 +77,6 @@ const meta = computed(() => {
 const finding = computed(() => {
   if (browsable.value) return ''
   if (!props.commit.repository) return t('commits.noRepository')
-  if (waitHeld.value) return waitShown.value ? t('platform.states.loading') : ''
   if (failed.value) return t('textLinks.failed')
   return resolved.value?.resolved ? '' : resolved.value?.detail || t('textLinks.commitMissing')
 })
@@ -113,9 +113,14 @@ const finding = computed(() => {
       :hash="commit.hash"
       :item="item"
     />
-    <!-- Stands empty from the start of the lookup, so its word is announced when shown. -->
+    <WaitBlock
+      v-if="waitHeld"
+      form="lines"
+      :shown="waitShown"
+      announced
+    />
     <p
-      v-if="finding || waitHeld"
+      v-else-if="finding"
       class="peek-meta peek-finding"
       role="status"
     >

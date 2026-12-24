@@ -18,7 +18,6 @@
  * (`readPending.css`).
  */
 import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
 
 import type { RailTileModel } from '@/pages/analytics/composables/useRailTiles.ts'
 import { useAnewDimmed, usePageStanding } from '@/pages/analytics/composables/useReadStanding.ts'
@@ -29,6 +28,7 @@ import MiniShareBar from '@/shared/ui/MiniShareBar.vue'
 import MiniTrend from '@/shared/ui/MiniTrend.vue'
 import { vTextRuns } from '@/shared/ui/textRuns.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import WaitOutline from '@/shared/ui/wait/WaitOutline.vue'
 import WindowBar from '@/shared/ui/WindowBar.vue'
 
 const props = defineProps<{
@@ -41,7 +41,6 @@ const props = defineProps<{
   wrapLead: boolean
 }>()
 
-const { t } = useI18n()
 const leadLines = computed(() => (props.wrapLead ? 'two-lines' : 'one-line'))
 
 /** Whether the tile waits for figures: its first read, or the next while the last ones stay. */
@@ -49,16 +48,10 @@ const busy = computed(() =>
   props.tile.busy || props.tile.state === 'loading' ? 'true' : undefined,
 )
 
-/**
- * The wait's words are shown once it has lasted and stay for the minimum after it, while the
- * tile keeps its place and paints nothing before that. The page says it once for all its waits
- * (`useReadWaits`), from the sign this reports.
- */
+/** The page says the wait once for all its waits (`useReadWaits`), from the sign this reports. */
 const { shown } = useLoadingPresence(() => props.tile.state === 'loading')
 useReadWaitReport(shown)
-const lead = computed(() => (shown.value ? t('platform.states.loading') : props.tile.lead))
-const leadDetail = computed(() => (shown.value ? undefined : props.tile.leadDetail))
-const leadRuns = computed(() => (shown.value ? undefined : props.tile.leadRuns))
+const waits = computed(() => shown.value || props.tile.state === 'loading')
 
 /** Dimmed while its figures are the last view's and a new view is read. */
 const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
@@ -77,20 +70,28 @@ const pending = useAnewDimmed(usePageStanding(), () => props.tile.busy)
   >
     <span class="rail-tile-line">
       <span
-        v-if="leadRuns"
-        v-text-runs="leadRuns"
-        v-tooltip.detail="{ text: leadDetail, words: lead }"
+        v-if="waits"
+        class="rail-tile-lead"
+        :class="leadLines"
+        ><WaitOutline
+          form="value"
+          :shown="shown"
+      /></span>
+      <span
+        v-else-if="tile.leadRuns"
+        v-text-runs="tile.leadRuns"
+        v-tooltip.detail="{ text: tile.leadDetail, words: tile.lead }"
         class="rail-tile-lead"
         :data-rail-account="accountLine"
         :class="[leadLines, { quiet: tile.quiet }]"
       />
       <span
         v-else
-        v-tooltip.detail="{ text: leadDetail, words: lead }"
+        v-tooltip.detail="{ text: tile.leadDetail, words: tile.lead }"
         class="rail-tile-lead"
         :data-rail-account="accountLine"
-        :class="[leadLines, { quiet: tile.quiet || shown }]"
-        >{{ lead }}</span
+        :class="[leadLines, { quiet: tile.quiet }]"
+        >{{ tile.lead }}</span
       >
       <span
         v-if="tile.aside && !shown"

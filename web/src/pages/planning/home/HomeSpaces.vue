@@ -69,6 +69,7 @@ const configure = (space: PlanningSpaceRef) => spaceWindow?.edit(space)
 
 <template>
   <HomeBlock
+    form="cards"
     :title="t('home.spaces')"
     :state="state"
     :empty="t('home.spacesEmpty')"

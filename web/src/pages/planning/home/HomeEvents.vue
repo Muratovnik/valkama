@@ -78,6 +78,7 @@ defineExpose({ refresh: load })
 
 <template>
   <HomeBlock
+    form="rows"
     :title="t('home.events')"
     :state="state"
     :empty="t('home.eventsEmpty')"

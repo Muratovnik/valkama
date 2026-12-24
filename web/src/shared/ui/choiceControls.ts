@@ -130,8 +130,10 @@ export interface OptionGroup<Row> {
     text: string
     title: string
   }[]
-  /** Said under the rows, and no row: a wait for them, a read that failed, nothing found. */
+  /** Said under the rows, and no row: a read that failed, nothing found. */
   note?: string
+  /** The rows are being read: their outline stands under those that are there. */
+  waits?: boolean
 }
 
 /** The id of an option in a grouped list (`OptionGroups`), by its place in reading order. */

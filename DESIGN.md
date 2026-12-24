@@ -728,25 +728,47 @@ and only fades the end of a strip that scrolls on past it.
   the view's bar and never the bar: the controls that say how the work is looked at are the
   operator's, not the data's, and a switch of space that took them away for the length of
   a read read as the view being lost. What the bar counts it says only once it has read it.
-- A wait is said only once it has lasted, and then long enough to be read: nothing for
-  the first 500 ms, and once shown at least 200 ms, with whatever arrives meanwhile held
-  back until then. `web/src/shared/ui/loadingPresence.ts` holds both numbers and the rule,
-  and every read wait goes through it: `PlatformStatePanel`, the downloaded views, and a
-  wait said in a line of its own — a section of a card, a dialog's note, a search, whose
-  delay counts from the keystroke. A screen whose own branch takes the panel away keeps
-  the branch while the rule says the wait is held. While it is not shown, the panel keeps
-  its box and its busy mark and paints nothing, and a line keeps a line's height, so the
-  place does not collapse and grow back.
-  The shared panel's dots begin their pulse when the wait is shown. Under reduced motion
-  the dots remain still, with the same reserved space and loading announcement.
-  The delay is 500 ms because that is the default of the spin-delay library and of
+- Every wait is one of these, whatever screen it is on:
+
+  | What is waited for | What is on screen |
+  | --- | --- |
+  | The first read of a screen or a section | The outline of what is coming, in its place |
+  | The next task | Its identity line and title at once, as the space already knows them, over the outline of the rest; a card read before, or ahead of the press, stands whole |
+  | The next period, filter or scope of a report | The figures on show, dimmed, until the new ones replace them |
+  | A write or a refresh somebody pressed for | The pressed control, busy in itself |
+  | More of a list | The list, with an outline under it; a conversation reads its earlier part before its start is reached |
+  | Long work of a known size | How much of it is done, in numbers |
+  | A refresh nobody pressed for | Nothing |
+
+  `web/src/shared/ui/wait/` draws them. A form (`waitForms.ts`) is the parts of a screen as bars
+  and boxes, each where the part will stand and about as large, so the answer comes into a place
+  already laid out: a board's columns, a list's rows, a graph's groups, a card, a conversation,
+  a report, a table, questions beside their list, cards, settings, a document. A screen's form
+  goes out towards the window's foot and gives nothing to scroll to, and on a narrow screen its
+  rows keep what they say and drop what stands beside it. `PlatformStatePanel` and the
+  downloaded views take a form by name, a section stands in `WaitPlace`, and one that has to know
+  about its own wait draws `WaitBlock`. Everything that stands in for something breathes alike
+  (`waitBreath.css`), slowly, and stands still under reduced motion.
+- An outline is painted only once the wait has lasted 500 ms, and then for at least 200 ms, with
+  whatever arrives meanwhile held back until then; its place is held from the first moment, so
+  nothing moves as it appears. `web/src/shared/ui/loadingPresence.ts` holds both numbers. The
+  delay is 500 ms because that is the default of the spin-delay library and of
   Turbo's progress bar, and because Primer advises showing no indicator for a wait under
   a second. The minimum of 200 ms is the spin-delay default too; it keeps a read that only
   just outlasts the delay from flashing for a few dozen milliseconds. The earlier 300 ms
   delay was too short for a cold first entry: a reply that arrived just after 300 ms
   lengthened the wait by about 370 ms, in 2 of 10 cold board entries and 3 of 10 list
   entries. A switch of space on a two-megabyte board reads in about 170–200 ms, which
-  the 500 ms delay also covers with room to spare.
+  the 500 ms delay also covers with room to spare. A search counts the delay from the keystroke.
+- A wait is not written on screen. Its one word, «Загрузка», "Loading", is for a screen reader:
+  a view says it in a `role="status"` region that stands, empty, before the wait begins
+  (`WaitStatus`), so it is heard once and only when the eye sees the wait; a section inside a
+  view keeps the word beside its outline and announces nothing of its own, so one wait is not
+  said twice. `aria-busy` only marks what is being read — most screen readers ignore it — and is
+  absent rather than `false` when nothing is. Sixteen sentences had come to say that something
+  was loading, and `check:ui-system` refuses another (`waiting-words.mjs`). Two things that are
+  no read keep words of their own: the graph being laid out, said over the drawing after 600 ms,
+  and a search told to open its first match.
 - Before the application mounts, `web/index.html` draws the shell's chrome and nothing
   else: the rail with its mark and the outline of its first entries, the row of tabs and
   the workspace panel, each where the shell draws it, so the shell takes its place
@@ -773,36 +795,17 @@ and only fades the end of a strip that scrolls on past it.
   each download behind `web/src/shared/ui/lazyView.ts`: the card once the board stands and
   the page is idle, because opening one is the board's first action; the questions when
   their section first opens, beside the read that opening starts. One opened before its
-  code has arrived says so with the panel's wait in the place it will stand — the drawer
-  or the stage — after the same delay, and is never an empty panel. One whose code
+  code has arrived waits as its first read does, under the outline of the view in the place it
+  will stand — the drawer, the stage or a page's own inset (`WaitPage`). One whose code
   failed to arrive, as it does while the connection is lost, says so with «Retry» and asks
   again by itself, so it comes back with the rest of the screen. A view that
   draws its own frame around its own waits hands that frame to the boundary (`frame`), and
   the download's wait and failure stand in it: the card's stand in the headless frame it
   draws while its record is read (`InspectorWaitFrame`), with its bar and Close from the
-  first frame, so the dots stand in the card's column and do not move when the card's own
-  wait takes over. On the drawer's bare ground they stood a frame's inset, 24 px, to the
-  left of that column. Only what is
+  first frame, so the outline does not move when the card's own wait takes over. Only what is
   drawn inside such a place goes behind that boundary: a component that stands closed
   beside the shell, such as a dialog with its frame, would draw that wait in the shell's
   flow. `production-lazy.spec.ts` holds each of them.
-- A read wait has one word, the panel's: «Загрузка», "Loading". The surfaces that each
-  said what they were reading — «Читаем цепочку…», «Ищу коммит…», «Поиск…» — gave one
-  state five names. «Строим граф…» is not a read but the layout of what was read: it keeps
-  its words and its longer delay over a drawing (600 ms), and once shown it stays as long
-  as any wait does. A search told to open its first match says that instead of the word.
-  A list that is typed into (`SearchCombobox`) says the word in itself while its options are
-  being read or searched, a failed read or search says so there, and only an answer lets it
-  say that nothing matches. A new value can be typed whole all the while.
-- A wait is announced once, when it is shown: its word is written into a `role="status"`
-  region that stands, empty, before the wait begins, and leaves it with the mark. A region
-  drawn together with its words is not reliably announced, and one that held them from the
-  first frame announced reads that answered before anyone saw them. A view or a dialog has
-  one such region (`web/src/shared/ui/WaitStatus.vue`, which the panel carries): a section
-  waiting inside it, a card's chain or its attempts, keeps its visible word and its busy
-  mark and announces nothing of its own, so one wait is not said twice. `aria-busy` only
-  marks what is being read — most screen readers ignore it — and is absent rather than
-  `false` when nothing is.
 - Interface copy leads with the useful action, state, or cause. Do not append
   self-justifying capability disclaimers, restate the inverse state, or use
   vague quality claims. Name a concrete boundary only where it changes the
@@ -1002,8 +1005,8 @@ which the panel beside it already shows.
 
 Every row of the page is one template (`HomeRow`): a name of up to two lines to open, one quiet
 line of what it is and where, and how long ago at the end. Each block reads, waits, is empty and
-fails on its own (`HomeBlock`): a wait holds the room of five rows and shows their outline after
-the common delay, a failure says what was not read beside the way to read it again, and an
+fails on its own (`HomeBlock`): a wait shows the outline of the rows or the cards the block
+holds, a failure says what was not read beside the way to read it again, and an
 absence is one quiet line. An address that names a space this workstation lacks stands on this
 page, saying which space is missing over the spaces there are.
 
@@ -2073,8 +2076,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   do; → goes into a lane, ← and → walk its stretches, Home and End go to its ends, + and − zoom
   about the stretch, and ← from the first goes back to the row; Ctrl with the wheel zooms about
   the pointer and the wheel sideways moves along. A read in progress holds the places of the
-  overview, the axis and three rows of empty lanes where the read draws them, the one loading
-  panel laid over the rows; a scope with no work says so (`DataEmptyState`), and a reread under
+  overview, the axis and three rows of empty lanes where the read draws them, which breathe as
+  every wait does; a scope with no work says so (`DataEmptyState`), and a reread under
   way says over the tracks how much of it is done.
 - **Details walked from the keyboard:** a text that is no control and whose hint is a detail —
   a whole id or date where the line prints its start, an exact figure, how a figure is counted —
@@ -2240,7 +2243,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   its values. A facet's values are asked for only while they show — the facet stepped into,
   or every facet while text searches them all — so a host that reads them reads none for a
   closed menu; what is not there is said under them, in the muted detail words and no row:
-  a wait once it has lasted, a read that failed, nothing found. Every row keeps to one line
+  a read that failed, nothing found; values still being read stand as their outline. Every row keeps to one line
   by the one-line labels' rule, its words cut with an ellipsis where the menu is too narrow
   and said whole in its hint. The menu is as wide as the field, up to 24rem, or as wide as
   its host asks, and never past the window's end; it stands as tall as the window lets it,
@@ -3563,9 +3566,8 @@ The key explains each session's sign a card on the field shows, and only those, 
 card's own glyph at the card's size. Explain work on this item, a request,
 waiting without detected work, a held item and prolonged silence separately.
 A sign is a stroke, so a forced palette draws it in its host's
-ink. The loading panel's three dots, the one indicator still drawn as dots, keep their
-fill in the palette's text colour: a palette clears every fill to its ground, and dots
-made of a fill would vanish with it. A forced palette clears the hues and does not reach a
+ink. A wait's bars keep their fill in the palette's text colour: a palette clears every fill to
+its ground, and the bars would vanish with it. A forced palette clears the hues and does not reach a
 drawing's stroke, which kept the theme's on the palette's ground, a block's as faint as
 2.2:1 on a light one; so every line takes a colour of the palette's own, lit or not: a block
 the text's (`CanvasText`), solid; a context line the colour kept for what is quieter
@@ -3684,7 +3686,7 @@ finished work is to be confirmed. With nothing waiting the line ends in «нич
 all of it closed it says «Закрыто 19 из 19 · ждёт подтверждения», the second part only while the goal
 awaits that; an empty goal says «Внутри пока нет задач.». The first part opens the contents in
 «Связи», and a named item opens as a number in text does. The line keeps its height before its
-answer comes and shows no figure until then: a slow read says the wait's word, a failed one that
+answer comes and shows no figure until then: a slow read stands as an outline, a failed one says that
 the contents could not be read, with «Повторить», and a failed refresh keeps the last answer and says so.
 It stands on every tab, so choosing one moves nothing. An item of an attached store has no such line.
 **Reading line.** A card, a conversation and a question are read in one column,
@@ -4478,8 +4480,8 @@ If an agent picked the same option, the person's choice remains unsent.
 While checking a change announced by another window or reopening a cached
 queue, hold submission until the latest answer is available. A pending write stays
 with its question across views, leaving the other questions available. Restore the
-spinner on the same question when the list opens again. A slow check shows
-«Answer status · Loading». A failed check explains how to
+spinner on the same question when the list opens again. A slow check shows the same sign.
+A failed check explains how to
 retry, including under a list of marks in a comment.
 While a question waits, the card's
 facts carry a mark that brings it into view under the tabs from any section.

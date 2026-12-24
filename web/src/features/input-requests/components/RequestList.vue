@@ -80,6 +80,7 @@ import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -186,10 +187,9 @@ const { shown: firstShown, held: firstHeld } = useLoadingPresence(
 )
 /** What the reading of a question no list brought came to, said in its place. */
 const { shown: seekingShown } = useLoadingPresence(() => props.seeking === 'reading')
-const seekingText = computed(() => {
-  if (props.seeking === 'reading') return seekingShown.value ? t('platform.states.loading') : ''
-  return props.seeking ? t(`requests.hub.question.${props.seeking}`) : ''
-})
+const seekingText = computed(() =>
+  props.seeking ? t(`requests.hub.question.${props.seeking}`) : '',
+)
 const { recordOf, recordOver, answersOf } = useQuestionRecords(() => all.value, draftFor)
 /** The kinds are of what to answer whichever tab is up, so the kind chosen outlives a visit. */
 const kinds = useKindTabs(
@@ -361,13 +361,12 @@ function holdsReader(entry: InputRequestEntry) {
 }
 /** Folded until opened, and then open as the person left it while more is put aside. */
 const answeredOpen = defineModel<boolean>('answeredOpen', { default: false })
-/** What an opened fold says while it holds no card: that it is read, failed, or is empty. */
 const { shown: dayShown } = useLoadingPresence(
   () => answeredOpen.value && props.answeredRead === 'unread',
 )
+/** What an opened fold says once it is read and holds no card. */
 const dayText = computed(() => {
   if (props.answeredRead === 'failed') return t('requests.hub.answeredFailed')
-  if (props.answeredRead === 'unread') return dayShown.value ? t('platform.states.loading') : ''
   return shownAnswered.value.length ? '' : t('requests.hub.answeredNone')
 })
 /** The answer on show, whose latest version is read again before it can be changed. */
@@ -394,7 +393,7 @@ const busyMark = computed(() => props.loading || undefined)
 const onShow = (key: string) => key === chosenKey.value
 const announcedOnly = computed(() => waiting.value > 0 && !props.failed && !firstHeld.value)
 const statusText = computed(() => {
-  if (firstHeld.value) return firstShown.value ? t('platform.states.loading') : ''
+  if (firstHeld.value) return ''
   if (props.failed) return t(drafted.value ? 'requests.error' : 'requests.errorBare')
   const count = waiting.value
   if (!count && !inPlace.value.length) return ''
@@ -482,10 +481,16 @@ defineExpose({
     class="request-list"
     :aria-busy="busyMark"
   >
-    <!-- Stands from the start of the first read, so the wait's word, written into its
-         status line only once the wait is shown, is announced. -->
+    <!-- What the first read found is held back while its wait is shown. -->
+    <WaitBlock
+      v-if="firstHeld"
+      class="request-wait"
+      form="questions"
+      :shown="firstShown"
+      announced
+    />
     <div
-      v-if="statusText || firstHeld || waiting"
+      v-if="statusText || waiting"
       class="request-toolbar"
       :class="{ 'visually-hidden': announcedOnly }"
     >
@@ -499,14 +504,13 @@ defineExpose({
         {{ statusText }}
       </p>
       <p
-        v-else-if="statusText || firstHeld"
+        v-else-if="statusText"
         class="request-status"
         role="status"
       >
         {{ statusText }}
       </p>
     </div>
-    <!-- What the first read found is held back while its wait is shown. -->
     <template v-if="!firstHeld">
       <RequestListNotes :result="result" />
       <div
@@ -552,8 +556,14 @@ defineExpose({
               v-model:open="answeredOpen"
             >
               <template #summary>{{ answeredLabel }}</template>
+              <WaitBlock
+                v-if="answeredOpen && answeredRead === 'unread'"
+                form="rows"
+                :shown="dayShown"
+                announced
+              />
               <p
-                v-if="dayText"
+                v-else-if="dayText"
                 class="request-status"
                 role="status"
               >
@@ -578,8 +588,14 @@ defineExpose({
           class="request-pane request-reader"
           data-hint-walk
         >
+          <WaitBlock
+            v-if="seeking === 'reading'"
+            form="card"
+            :shown="seekingShown"
+            announced
+          />
           <p
-            v-if="seeking"
+            v-else-if="seeking"
             class="request-status"
             role="status"
           >
@@ -636,6 +652,10 @@ defineExpose({
 /* The list keeps to its column and the question to a line that reads, the two in the middle of a
    wide panel (`--space-inbox-side`, `RequestInbox`); each scrolls by itself, so neither loses its place
    to the other, and scrolls under the pointer up to the panel's edge. */
+.request-wait {
+  padding-inline: calc(var(--space-2) + var(--space-inbox-side));
+}
+
 .request-split {
   display: grid;
   flex: 1;

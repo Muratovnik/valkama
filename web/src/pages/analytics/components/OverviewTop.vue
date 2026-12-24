@@ -43,6 +43,7 @@ import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import RankedBars from '@/shared/ui/RankedBars.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import WaitOutline from '@/shared/ui/wait/WaitOutline.vue'
 
 const props = defineProps<{
   dimension: OverviewCard
@@ -70,8 +71,6 @@ const values = computed(() => (Array.isArray(props.read) ? props.read : null))
 /** The first read's wait, shown once it has lasted and held for the minimum (`useLoadingPresence`). */
 const { shown } = useLoadingPresence(() => props.read === 'loading')
 useReadWaitReport(shown)
-/** The word on screen, once the wait has lasted. */
-const waitWord = computed(() => (shown.value ? t('platform.states.loading') : ''))
 
 const weight = (line: SpendingLine) => measureOf(props.measure, line.spent) ?? 0
 
@@ -167,7 +166,10 @@ const barWords = computed(() => ({
       v-else
       class="overview-top-wait"
     >
-      {{ waitWord }}
+      <WaitOutline
+        form="rows"
+        :shown="shown"
+      />
     </p>
   </section>
 </template>

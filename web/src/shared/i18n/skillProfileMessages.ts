@@ -12,8 +12,6 @@ export const skillProfileMessages = {
       'An uncertain plugin version or project trust setting leaves the state unknown. Check the client for the final list.',
     period:
       'Skill watch counts observations by name in the selected period. A name can refer to several installations.',
-    loading: 'Reading skill settings…',
-    refreshing: 'Checking for changes…',
     refresh: 'Refresh settings',
     failed: 'Could not read the skill profile. Try refreshing.',
     stale: 'Refresh failed. Showing the previous settings. Refresh before previewing changes.',
@@ -83,8 +81,6 @@ export const skillProfileMessages = {
       'Если версию плагина или доверие к проекту определить не удалось, состояние остаётся неизвестным. Итоговый список можно проверить в клиенте.',
     period:
       'Наблюдения за выбранный период сгруппированы по имени. Одно имя может относиться к нескольким установкам.',
-    loading: 'Читаем настройки навыков…',
-    refreshing: 'Проверяем изменения…',
     refresh: 'Обновить настройки',
     failed: 'Не удалось прочитать профиль навыков. Попробуйте обновить настройки.',
     stale: 'Обновление не удалось. Показаны прежние данные. Для предпросмотра обновите настройки.',

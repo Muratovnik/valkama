@@ -328,6 +328,7 @@ defineExpose({
           {{ attachNotice }}
         </p>
         <PlatformStatePanel
+          outline="report"
           :state="read.state.value"
           :empty-description="emptyDescription"
           @retry="read.refresh"

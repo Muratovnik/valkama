@@ -47,7 +47,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   /** Null when the record could not be read: the line holds the reference alone. */
-  item: WorkItem | null
+  item: WorkItem | WorkItemBrief | null
   reference: string
   resourceRef: PlanningSpaceEntityRef
   target?: PlanningTarget
@@ -60,7 +60,8 @@ const { t, d } = useI18n()
 const documents = useDocumentLinks(() => ({ space: props.resourceRef.resource_id }))
 /** What the anchor does; none where `source` holds no path, which Relations shows as text. */
 const sourceLink = computed(() => {
-  const reference = sourceDocument(props.item?.source ?? '')
+  const { item } = props
+  const reference = sourceDocument((item && 'source' in item && item.source) || '')
   return reference && documents(reference)
 })
 /** Absent rather than false: a control that is not waiting makes no claim about it. */

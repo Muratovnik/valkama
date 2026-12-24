@@ -42,6 +42,7 @@ import ScopeChip from '@/shared/ui/ScopeChip.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{
   chain: WorkItemChain | null
@@ -70,7 +71,7 @@ const stateName = useStateName()
 
 /** The section, whose first read is held back as every wait is, and whose Retry waits with it. */
 const area = ref<HTMLElement | null>(null)
-const { held: firstHeld, word: firstWord } = useChainWait(props, area)
+const { held: firstHeld, shown: firstShown } = useChainWait(props, area)
 
 /** The answer on screen is the root's contents, which stand even where nothing is inside. */
 const contents = computed(() => props.chain?.scope === 'tree')
@@ -271,12 +272,11 @@ defineExpose({ restore, reveal, view })
       inline
     />
 
-    <p
+    <WaitBlock
       v-if="firstHeld"
-      class="chain-quiet"
-    >
-      {{ firstWord }}
-    </p>
+      form="rows"
+      :shown="firstShown"
+    />
     <div
       v-if="failed"
       v-show="!firstHeld"
@@ -404,14 +404,6 @@ defineExpose({ restore, reveal, view })
   color: var(--color-text);
   font: var(--font-detail);
   font-variant-numeric: tabular-nums;
-}
-
-/* One line tall before its word arrives, so the word moves nothing when it does. */
-.chain-quiet {
-  min-height: 1lh;
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
 }
 
 .chain-failure {

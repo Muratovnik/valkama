@@ -38,6 +38,7 @@ import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 /** Eight of the widest letter, the most room a key of 2 to 8 letters and digits takes. */
 const WIDEST_KEY = 'W'.repeat(8)
@@ -260,12 +261,12 @@ const submitLabel = computed(() => {
     >
       {{ notice }}
     </p>
-    <p
+    <WaitPlace
       v-if="phase === 'reading'"
-      class="space-reading"
-    >
-      {{ t('spaceWindow.reading') }}
-    </p>
+      form="fields"
+      announced
+      waiting
+    />
     <div
       v-else-if="phase === 'failed'"
       class="space-failed"
@@ -372,7 +373,6 @@ const submitLabel = computed(() => {
   border-radius: var(--radius-card);
 }
 
-.space-reading,
 .space-failed-text,
 .space-registry-unread {
   margin: 0;

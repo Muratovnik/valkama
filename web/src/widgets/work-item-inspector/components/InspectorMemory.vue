@@ -41,6 +41,7 @@ import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
+import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
 
 const props = defineProps<{
   item: WorkItem
@@ -286,13 +287,12 @@ function when(value: string): string {
         >
       </form>
 
-      <p
+      <WaitPlace
         v-if="busy"
-        class="quiet memory-searching"
-        role="status"
-      >
-        {{ t('memory.searching') }}
-      </p>
+        form="rows"
+        announced
+        waiting
+      />
       <p
         v-if="failure"
         class="memory-error"

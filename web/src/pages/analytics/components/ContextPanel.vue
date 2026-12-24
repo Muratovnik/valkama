@@ -424,6 +424,7 @@ const showTable = () => table.value?.reveal()
         :anew="anew"
       />
       <PlatformStatePanel
+        outline="report"
         :state="state"
         :empty-description="emptyDescription"
         @retry="emit('retry')"

@@ -59,10 +59,9 @@ watch(expanded, async (show, _, cleanup) => {
 })
 const showingRest = computed(() => expanded.value && Boolean(rest.value))
 const reading = computed(() => messageState.value === 'reading')
-const messageLabel = computed(() => {
-  if (reading.value) return t('transcript.reading')
-  return t(showingRest.value ? 'transcript.hideMessage' : 'transcript.showMessage')
-})
+const messageLabel = computed(() =>
+  t(showingRest.value ? 'transcript.hideMessage' : 'transcript.showMessage'),
+)
 /** The opening the page carries, up to its last whole paragraph: a cut inside one shows marks. */
 const opening = computed(() => {
   const text = entry.value.text ?? ''
@@ -166,7 +165,7 @@ function openChild(event: MouseEvent) {
           size="inline"
           variant="text"
           :aria-expanded="showingRest"
-          :aria-disabled="reading"
+          :aria-busy="reading"
           flush
           @click="!reading && (expanded = !expanded)"
           >{{ messageLabel }}</VButton

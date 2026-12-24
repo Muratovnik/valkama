@@ -18,7 +18,6 @@ export const accountAliasMessages = {
     clear: 'Clear',
     clearName: 'Clear the name of account {id}',
     retryName: 'Retry saving the name for {short}',
-    loading: 'Loading the accounts work was billed to…',
     failed: 'Could not load the accounts work was billed to.',
     sources: {
       usage: 'Usage history could not be read ({reason}).',
@@ -53,7 +52,6 @@ export const accountAliasMessages = {
     clear: 'Очистить',
     clearName: 'Очистить имя аккаунта {id}',
     retryName: 'Повторить сохранение имени для {short}',
-    loading: 'Загрузка аккаунтов, на которые записана работа…',
     failed: 'Не удалось загрузить аккаунты, на которые записана работа.',
     sources: {
       usage: 'Не удалось прочитать историю работы ({reason}).',
