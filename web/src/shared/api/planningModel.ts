@@ -137,10 +137,7 @@ const workItemBriefShape = {
     basis: enumField(ACCEPTANCE_BASES),
     at: boundedText(ISO, 96),
   }).nullable(),
-  /**
-   * Only on an item waiting for a triage review: when a review marked it seen and who,
-   * both null while none did.
-   */
+  /** Only on an item waiting for a triage review: when one marked it seen and who, or nulls. */
   triage_stack: strictObject({
     seen_at: boundedText(ISO, 96).nullable(),
     seen_by: holderField().nullable(),
