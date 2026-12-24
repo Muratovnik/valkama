@@ -446,8 +446,8 @@ Two failures need no new record at `handoff`, and `check` goes on naming both:
   worktree of its own, and `check --handoff BASE` passes the step when all that fails in it
   fails there with the same words. It takes unittest runs and the tools that report every
   finding at once, `mypy`, ruff, vulture, `typos`, lint-imports, `check:ui-system` and
-  `lint:dead`. A new test, other words or a script that stops at its first failing part,
-  such as `npm run lint`, leaves the step failed.
+  `lint:dead`. A new test, other words, a script that stops at its first failing part,
+  such as `npm run typecheck`, or `npm run lint` leaves the step failed.
 - A mistyped command:
   `python tests/run_record.py withdraw DIR STEP --reason TEXT` sets it aside when its log
   shows that nothing was checked, such as a module, script or option that is not there.

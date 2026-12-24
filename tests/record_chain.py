@@ -138,6 +138,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import tomllib
 from collections import defaultdict
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
@@ -895,13 +896,19 @@ def _installed_tool(link: Link, entry: Mapping[str, object]) -> _Tool | None:
 
 
 def _npm_runs(script: str) -> list[str]:
-    """The NAME of each `npm run NAME` part of a script's `&&` chain; other parts are ignored."""
+    """The NAME of each `npm run NAME` part of a script's `&&` chain, and of each stage of a
+    `node tests/everyStage.ts` part; other parts are ignored."""
 
     names = []
     for part in script.split("&&"):
-        words = part.split()
+        try:
+            words = shlex.split(part)
+        except ValueError:
+            continue
         if words[:2] == ["npm", "run"] and len(words) > 2:
             names.append(words[2])
+        elif words[:2] == ["node", "tests/everyStage.ts"]:
+            names.extend(stage.split()[0] for stage in words[2:] if stage.strip())
     return names
 
 

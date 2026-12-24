@@ -159,7 +159,7 @@ describe('the scripts of the package', () => {
 
   it('judge every file again, by every rule, in the full check and in format', () => {
     expect(test).toContain('npm run lint &&')
-    const [, added = ''] = /npm run lint:js -- (\S+)/u.exec(lint) ?? []
+    const [, added = ''] = /"lint:js -- ([^"\s]+)"/u.exec(lint) ?? []
     expect(given(lintJs, [added])).toEqual([['--concurrency', '4', '.', '--max-warnings', '0']])
     expect(given(format)).toEqual([['--concurrency', '4', '.', '--fix']])
   })
