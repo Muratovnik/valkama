@@ -183,7 +183,7 @@ test('the lanes, the list and the graph read the same tasks as the column does',
   await expect(head.locator('[data-column-waiting]')).toHaveText('ждут 49')
   // Short of room, the agents give way and the state's name does not.
   const name = head.getByText('В работе', { exact: true })
-  expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
+  expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
   await page.screenshot(shot(info, 'lanes-waiting-1440.png'))
 
   await page.goto(boardRoute({ view: 'list' }))

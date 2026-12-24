@@ -61,9 +61,10 @@ const { t } = useI18n()
   white-space: nowrap;
 }
 
-/* Short of room, it is the first to give way: the count and the state's name are read first. */
+/* It takes only the room the state's name and the count leave, so short of it the name is whole. */
 .column-aside.gives-way {
-  flex: 0 1000 auto;
+  flex: 1 1 0;
   min-inline-size: 0;
+  max-inline-size: max-content;
 }
 </style>
