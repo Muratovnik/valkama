@@ -856,7 +856,7 @@ def listener_status(
 
 
 @contextlib.contextmanager
-def _windows_process_handle(pid: int) -> Iterator[int]:
+def windows_process_handle(pid: int) -> Iterator[int]:
     """Hold the Windows process object so its PID cannot be substituted."""
 
     winapi = importlib.import_module("_winapi")
@@ -873,7 +873,7 @@ def _windows_process_handle(pid: int) -> Iterator[int]:
         winapi.CloseHandle(handle)
 
 
-def _terminate_windows_process_handle(handle: int) -> None:
+def terminate_windows_process_handle(handle: int) -> None:
     winapi = importlib.import_module("_winapi")
     winapi.TerminateProcess(handle, 1)
 
@@ -958,7 +958,7 @@ def stop_listener(
     manager = (
         process_guard(pid)
         if process_guard is not None
-        else _windows_process_handle(pid)
+        else windows_process_handle(pid)
         if stopper is None
         else contextlib.nullcontext(pid)
     )
@@ -990,7 +990,7 @@ def stop_listener(
                     "listener process identity changed before stop",
                     pid=confirmed.get("pid"),
                 )
-            terminate = stopper or _terminate_windows_process_handle
+            terminate = stopper or terminate_windows_process_handle
             terminate(handle)
     except ProcessLookupError:
         return {"state": "free", "port": port, "pid": None, "detail": "listener exited"}

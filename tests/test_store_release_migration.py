@@ -18,10 +18,11 @@ import sqlite3
 import tempfile
 import time
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
-from server import cli, store, store_steps
+from server import cli, store, store_servers, store_steps
 from server.analytics import store as analytics_store
 from server.analytics import uses
 from server.hooks import light
@@ -91,8 +92,9 @@ class ReleaseMigrationTests(unittest.TestCase):
         with self.assertRaises(store.ReleaseMigrationRequiredError) as raised:
             store.connect()
         self.assertEqual(
-            "this store is at schema 25; run `valkama migrate 3.1` once with every session"
-            " stopped; it takes a verified recovery point first",
+            "this store is at schema 25; run `valkama migrate 3.1` once with its servers"
+            " stopped (`--stop-servers` does that on Windows, clients left open);"
+            " it takes a verified recovery point first",
             str(raised.exception),
         )
         self.assertEqual("3.0", store.store_generation(self.path))
@@ -715,6 +717,91 @@ class Release32MigrationTests(unittest.TestCase):
                 [tuple(row) for row in rows],
             )
 
+    def test_an_event_a_second_after_its_mark_is_kept_when_one_call_wrote_both(self) -> None:
+        # The former writer stamped the mark in Python and SQLite stamped the event
+        # after it, so a second boundary between them leaves this pair.
+        path = self.discussion_store()
+        mark = "2030-03-04T10:01:00.999999Z"
+        with contextlib.closing(sqlite3.connect(path)) as conn:
+            conn.execute("UPDATE work_item_comments SET resolved_at=? WHERE id=11", (mark,))
+            conn.execute(
+                "UPDATE work_item_events SET created_at='2030-03-04T10:01:01Z' WHERE detail='11'"
+            )
+            conn.commit()
+        foreign = path + "-foreign"
+        shutil.copyfile(path, foreign)
+        report = store.migrate_release_3_2(path)
+        self.assertEqual(2, report["steps"][-1]["result"]["marks"])
+        with store.read_only(path) as conn:
+            self.assertEqual(
+                [("Lee", mark, 8)],
+                [
+                    tuple(row)
+                    for row in conn.execute(
+                        "SELECT author,created_at,call_id FROM work_item_events"
+                        " WHERE detail='11: Final: keep'"
+                    )
+                ],
+            )
+        # The same pair a microsecond apart, of two calls and of none.
+        for marked, logged in ((8, 7), (None, None)):
+            with self.subTest(marked=marked, logged=logged):
+                candidate = f"{foreign}-{logged}"
+                shutil.copyfile(foreign, candidate)
+                with contextlib.closing(sqlite3.connect(candidate)) as conn:
+                    conn.execute(
+                        "UPDATE work_item_comments SET resolved_call_id=? WHERE id=11", (marked,)
+                    )
+                    conn.execute(
+                        "UPDATE work_item_events SET call_id=? WHERE detail='11'", (logged,)
+                    )
+                    conn.commit()
+                with self.assertRaisesRegex(
+                    store_steps.RunFailedError,
+                    r"comment 11 contradicts discussion event \d+: .*time",
+                ):
+                    store.migrate_release_3_2(candidate)
+
+    def test_the_command_clears_the_servers_first_and_reports_each_outcome_apart(self) -> None:
+        self.enterContext(mock.patch.dict(os.environ, {"VALKAMA_DB": self.path}))
+        before = self.digest()
+
+        def run(clear: mock.Mock) -> tuple[object, dict, str]:
+            output, said = io.StringIO(), io.StringIO()
+            code: object = 0
+            with (
+                mock.patch.object(store_servers, "clear", clear),
+                contextlib.redirect_stdout(output),
+                contextlib.redirect_stderr(said),
+            ):
+                try:
+                    cli.main(["migrate", "3.2", "--stop-servers"])
+                except SystemExit as ended:
+                    code = ended.code
+            return code, json.loads(output.getvalue()), said.getvalue()
+
+        def busy(_path: str, _say: object) -> dict:
+            raise store_servers.NotClearedError("editor.exe (process 7) holds the store")
+
+        code, report, _ = run(mock.Mock(side_effect=busy))
+        self.assertEqual("editor.exe (process 7) holds the store; nothing was written", code)
+        self.assertEqual("refused", report["status"])
+        self.assertEqual(before, self.digest())
+
+        def cleared(_path: str, say: Callable[[str], None]) -> dict:
+            say("stopped the MCP server 7")
+            return {"stopped": [{"pid": 7, "role": "mcp"}], "seconds": 1.0}
+
+        code, report, said = run(mock.Mock(side_effect=cleared))
+        self.assertEqual((0, "migrated"), (code, report["status"]))
+        self.assertEqual([{"pid": 7, "role": "mcp"}], report["servers"]["stopped"])
+        self.assertIn("launcher install", said)
+
+    def test_a_server_that_ticked_after_the_clearing_still_refuses(self) -> None:
+        liveness.tick(self.path, time.time())
+        with self.assertRaises(store.WorkModelPreconditionError):
+            store.migrate_release_3_2(self.path, clear=lambda _path: {"stopped": []})
+
     def test_schema_34_conflicts_roll_back_without_reassigning_decisions(self) -> None:
         path = self.discussion_store()
         for change in (
@@ -724,7 +811,11 @@ class Release32MigrationTests(unittest.TestCase):
             "detail='11: Final: keep '",
             "detail='11: Final:' || char(10) || 'keep'",
             "call_id=7",
-            "created_at='2030-03-04T10:01:01Z'",
+            "created_at='2030-03-04T10:01:01Z', call_id=7",
+            "created_at='2030-03-04T10:01:01Z', call_id=NULL",
+            "created_at='2030-03-04T10:01:01Z', author='Rae'",
+            "created_at='2030-03-04T10:01:01.000001Z'",
+            "created_at='2030-03-04T10:00:59Z'",
             "created_at='2030-03-04T10:01:00.000123Z'",
             "action='comment_reopened'",
             "detail='14'",
@@ -745,6 +836,7 @@ class Release32MigrationTests(unittest.TestCase):
                 with self.assertRaises(store_steps.RunFailedError) as failed:
                     store.migrate_release_3_2(candidate)
                 self.assertEqual(["discussion-history"], failed.exception.report["failed"])
+                self.assertIn("nothing changed", failed.exception.report["steps"][-1]["error"])
                 with store.read_only(candidate) as conn:
                     self.assertEqual(before, store.store_backups.logical_identity(conn))
 
@@ -783,8 +875,9 @@ class Release32MigrationTests(unittest.TestCase):
         with self.assertRaises(store.Release32MigrationRequiredError) as raised:
             store.connect()
         self.assertEqual(
-            "this store is at schema 30; run `valkama migrate 3.2` once with every session"
-            " stopped; it takes a verified recovery point first",
+            "this store is at schema 30; run `valkama migrate 3.2` once with its servers"
+            " stopped (`--stop-servers` does that on Windows, clients left open);"
+            " it takes a verified recovery point first",
             str(raised.exception),
         )
         self.assertEqual("3.1", store.store_generation(self.path))

@@ -461,7 +461,8 @@ class WorkModelMigrationRequiredError(RuntimeError):
     def __init__(self, stored: int) -> None:
         super().__init__(
             f"this store is at schema {stored}; run `valkama migrate work-model` once"
-            " with every session stopped; it takes a verified recovery point first"
+            " with its servers stopped (`--stop-servers` does that on Windows, clients left open);"
+            " it takes a verified recovery point first"
         )
         self.stored = stored
 
@@ -484,7 +485,8 @@ class ReleaseMigrationRequiredError(RuntimeError):
     def __init__(self, stored: int) -> None:
         super().__init__(
             f"this store is at schema {stored}; run `valkama migrate 3.1` once"
-            " with every session stopped; it takes a verified recovery point first"
+            " with its servers stopped (`--stop-servers` does that on Windows, clients left open);"
+            " it takes a verified recovery point first"
         )
         self.stored = stored
 
@@ -495,7 +497,8 @@ class Release32MigrationRequiredError(RuntimeError):
     def __init__(self, stored: int) -> None:
         super().__init__(
             f"this store is at schema {stored}; run `valkama migrate 3.2` once"
-            " with every session stopped; it takes a verified recovery point first"
+            " with its servers stopped (`--stop-servers` does that on Windows, clients left open);"
+            " it takes a verified recovery point first"
         )
         self.stored = stored
 
@@ -1672,8 +1675,14 @@ LINE_3_2_STEPS = (
 )
 
 
+#: Clears a store of running servers before a migration, given its path; answers what it
+#: did, for the report, or raises `RuntimeError` saying what stands in the way. The
+#: command passes `store_servers.clear`, which knows processes; this module does not.
+Clear = Callable[[str], Mapping[str, Any]]
+
+
 def migrate_work_model(
-    path: str | None = None, *, item_projects: str | None = None
+    path: str | None = None, *, item_projects: str | None = None, clear: Clear | None = None
 ) -> dict[str, Any]:
     """Carry a store Valkama 2.9 left to the work model, once, and report the run.
 
@@ -1722,6 +1731,7 @@ def migrate_work_model(
             after,
             sqlite_floor=True,
         ),
+        clear,
     )
 
 
@@ -1767,7 +1777,10 @@ ROWS_KEPT = store_steps.Postcondition(
 
 
 def migrate_release_3_1(
-    path: str | None = None, *, read_again: Callable[[str], Mapping[str, Any]] | None = None
+    path: str | None = None,
+    *,
+    read_again: Callable[[str], Mapping[str, Any]] | None = None,
+    clear: Clear | None = None,
 ) -> dict[str, Any]:
     """Carry a store Valkama 3.0 left to this build once, and
     report the run.
@@ -1808,6 +1821,7 @@ def migrate_release_3_1(
             liveness_beside=True,
             read_again=read_again,
         ),
+        clear,
     )
 
 
@@ -1825,7 +1839,7 @@ _RELEASE_POSTCONDITIONS = (
 RELEASE_3_2_LABEL = "pre3.2"
 
 
-def migrate_release_3_2(path: str | None = None) -> dict[str, Any]:
+def migrate_release_3_2(path: str | None = None, *, clear: Clear | None = None) -> dict[str, Any]:
     """Carry a store at schema 30, 33 or 34 to this build once and report the run.
 
     The only way such a store reaches this build: `connect()` refuses it with
@@ -1849,6 +1863,7 @@ def migrate_release_3_2(path: str | None = None) -> dict[str, Any]:
             (ROWS_BEFORE, ANALYTICS_KINDS, *LINE_3_2_STEPS),
             _RELEASE_POSTCONDITIONS,
         ),
+        clear,
     )
 
 
@@ -1882,14 +1897,14 @@ class _Migration:
     read_again: Callable[[str], Mapping[str, Any]] | None = None
 
 
-def _migrate(path: str | None, migration: _Migration) -> dict[str, Any]:
+def _migrate(path: str | None, migration: _Migration, clear: Clear | None) -> dict[str, Any]:
     path = os.path.abspath(path or db_path())
     store_guard.check(path)
     report = store_steps.new_report(migration.name)
     report.update(store=path, schema={"from": STORE_SCHEMA_VERSION, "to": STORE_SCHEMA_VERSION})
     with store_steps.phase(report, "total"):
         try:
-            _run_migration(path, report, migration)
+            _run_migration(path, report, migration, clear)
         except store_steps.RunFailedError:
             report["status"] = "failed"
             raise
@@ -1914,6 +1929,15 @@ def _carried(path: str, migration: _Migration, report: dict[str, Any]) -> bool:
     return True
 
 
+#: The client applications may stay open: only their servers hold the store.
+_STOP_THE_SERVERS = (
+    "add --stop-servers to have this command stop them and wait, with every agent client"
+    " left open, or stop the listener and the clients yourself"
+    if os.name == "nt"
+    else "stop the listener and every agent client"
+)
+
+
 def _refuse_a_live_server(path: str, report: dict[str, Any]) -> None:
     """Refuse the migration while a Valkama server may still hold the store.
 
@@ -1921,7 +1945,7 @@ def _refuse_a_live_server(path: str, report: dict[str, Any]) -> None:
     migration commits, with the code of 2.9. The long-lived servers, MCP and HTTP,
     tick the store's liveness file once every `liveness.TICK_SECONDS`, so an interval
     that ended less than `liveness.BREAK_SECONDS` ago may belong to one still running.
-    Hooks are short processes and do not tick; closing the clients rules them out. A
+    Hooks are short processes and do not tick, and they wait for the store's lock. A
     store with no liveness file, such as the copy a dry run makes, has none to wait
     for. Only reads, and writes nothing to the store.
     """
@@ -1933,9 +1957,9 @@ def _refuse_a_live_server(path: str, report: dict[str, Any]) -> None:
     if ago >= liveness.BREAK_SECONDS:
         return
     message = (
-        f"a Valkama server was running {max(0, math.floor(ago))} s ago: stop the listener"
-        f" and every agent client, wait {math.ceil(liveness.BREAK_SECONDS - ago)} s and"
-        " run this again; nothing was written"
+        f"a Valkama server was running {max(0, math.floor(ago))} s ago: {_STOP_THE_SERVERS},"
+        f" wait {math.ceil(liveness.BREAK_SECONDS - ago)} s and run this again;"
+        " nothing was written"
     )
     report.update(status="refused", message=message)
     raise WorkModelPreconditionError(message, report)
@@ -1958,7 +1982,21 @@ def _preconditions(
             raise WorkModelPreconditionError(str(error), report) from error
 
 
-def _run_migration(path: str, report: dict[str, Any], migration: _Migration) -> None:
+def _clear(path: str, report: dict[str, Any], clear: Clear) -> None:
+    """Run `clear` under the store's lock, which keeps a server started meanwhile out."""
+
+    with store_steps.phase(report, "servers"):
+        try:
+            report["servers"] = dict(clear(path))
+        except RuntimeError as error:
+            message = f"{error}; nothing was written"
+            report.update(status="refused", message=message)
+            raise WorkModelPreconditionError(message, report) from error
+
+
+def _run_migration(
+    path: str, report: dict[str, Any], migration: _Migration, clear: Clear | None
+) -> None:
     if not _carried(path, migration, report):
         return
     report["environment"] = _environment(path)
@@ -1970,6 +2008,8 @@ def _run_migration(path: str, report: dict[str, Any], migration: _Migration) -> 
         if not _carried(path, migration, report):
             return
         report["schema"]["from"] = _read_stored_version_without_write(path)
+        if clear is not None:
+            _clear(path, report, clear)
         _refuse_a_live_server(path, report)
         conn = sqlite3.connect(path, timeout=5)
         conn.row_factory = sqlite3.Row

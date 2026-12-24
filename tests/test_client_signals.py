@@ -15,8 +15,10 @@ from unittest import mock
 from server import store
 from server.hooks import entry, input_diagnostics, statusline
 from server.ops import doctor
+from server.telemetry import record_shapes
 from server.telemetry.usage_collect import steps_of
 from server.telemetry.usage_targets import CLAUDE, CODEX, Target
+from tests.usage_fixtures import HOUR, Case, CodexRun, stamp
 
 
 class ClientSignalsTests(unittest.TestCase):
@@ -145,6 +147,68 @@ class ClientSignalsTests(unittest.TestCase):
                 self.assertEqual([13], inputs(target, row))
                 self.assertEqual([], inputs(target, changed))
 
+    def shapes(self) -> dict:
+        return {row["id"]: row for row in doctor._shape_checks(self.database)}
+
+    def test_an_accepted_input_with_other_fields_is_recorded_and_named(self) -> None:
+        whole = {
+            "hook_event_name": "SessionEnd",
+            "session_id": "fiction",
+            "cwd": "C:/fiction",
+            "transcript_path": "",
+            "reason": "other",
+        }
+        self.hook("claude", "session-end", json.dumps(whole).encode())
+        self.assertEqual({}, self.shapes())
+        changed = {**whole, "transcript_file": "private-value", "bad name": 1}
+        del changed["transcript_path"]
+        self.hook("claude", "session-end", json.dumps(changed).encode())
+        found = self.shapes()
+        self.assertEqual({"hook-shape-claude-missing", "hook-shape-claude-new"}, set(found))
+        lost, added = found["hook-shape-claude-missing"], found["hook-shape-claude-new"]
+        self.assertEqual(("warn", "unknown"), (lost["status"], added["status"]))
+        self.assertEqual(
+            {"client": "Claude Code", "version": "—", "names": "session-end: transcript_path"},
+            lost["presentation"]["parameters"],
+        )
+        self.assertEqual(
+            "session-end: transcript_file, session-end: unrecognized",
+            added["presentation"]["parameters"]["names"],
+        )
+        self.assertNotIn("private-value", json.dumps(found))
+        # The event itself is kept all the same.
+        with closing(store.connect(self.database)) as conn:
+            (kept,) = conn.execute("SELECT COUNT(*) FROM execution_events").fetchone()
+        self.assertEqual(2, kept)
+
+    def test_a_difference_is_written_once_a_day_and_forgotten_after_the_window(self) -> None:
+        body = b'{"hook_event_name":"Stop","session_id":"fiction","cwd":"","transcript_path":""}'
+        self.hook("codex", "stop", body)
+        marker = next(self.folder.glob("*.codex-hook-shape"))
+        self.assertRegex(marker.read_text(), r"^stop missing turn_id \d{4}-\d\d-\d\d\n$")
+        with mock.patch.object(input_diagnostics.atomic_files, "write") as write:
+            self.hook("codex", "stop", body)
+        write.assert_not_called()
+        marker.write_text("stop missing turn_id 2020-01-01\n")
+        self.assertEqual({}, self.shapes())
+
+    def test_a_quota_window_of_another_shape_is_named(self) -> None:
+        def show(limits: dict) -> dict:
+            body = json.dumps({"session_id": "fiction", "rate_limits": limits}).encode()
+            with redirect_stderr(io.StringIO()):
+                statusline.main([], io.BytesIO(body), io.BytesIO())
+            return self.shapes()
+
+        self.assertEqual({}, show({"five_hour": {"used_percentage": 0}, "seven_day": None}))
+        found = show({"five_hour": {"fraction": 0}, "one_month": {"used_percentage": 1}})
+        self.assertEqual(
+            [
+                "statusline: rate_limits.five_hour.used_percentage",
+                "statusline: rate_limits.one_month",
+            ],
+            sorted(row["presentation"]["parameters"]["names"] for row in found.values()),
+        )
+
     def test_quota_shape_drift_is_unknown_and_reported_zero_is_measured(self) -> None:
         now = datetime(2026, 1, 1, tzinfo=UTC)
         sample = {"session_id": "fiction", "rate_limits": {"five_hour": {"used_percentage": 0}}}
@@ -153,3 +217,106 @@ class ClientSignalsTests(unittest.TestCase):
         self.assertEqual(0, reading.windows[0].percent)
         changed = {**sample, "rate_limits": {"five_hour": {"fraction": 0}}}
         self.assertIsNone(statusline.reading(changed, now))
+
+
+class JournalShapeTests(Case):
+    """A journal whose records changed is read as far as it can be, and the doctor says so."""
+
+    def shapes(self) -> dict:
+        return {row["id"]: row for row in doctor._shape_checks(self.store_path)}
+
+    def reply(self, at: float, usage: object, **row: object) -> str:
+        message = {"id": f"reply-{at}", "model": "made-up", "content": [], "usage": usage}
+        return json.dumps(
+            {
+                "type": "assistant",
+                "sessionId": "sess-1",
+                "version": "9.9.9",
+                "timestamp": stamp(at),
+                "message": message,
+                **row,
+            }
+        )
+
+    def test_the_records_the_fixtures_write_are_all_known(self) -> None:
+        self.ticks((0, HOUR))
+        run = self.session()
+        run.prompt(0)
+        run.reply(5)
+        run.bookkeeping()
+        run.end_turn(9)
+        self.read()
+        self.assertEqual({}, self.shapes())
+        self.assertNotIn("shapes", json.loads(self.run_row()["state"]))
+
+    def test_renamed_claude_usage_is_named_with_the_version_across_chunks(self) -> None:
+        self.ticks((0, HOUR))
+        run = self.session()
+        run.prompt(0)
+        run.raw(self.reply(5, {"tokens_in": 13, "output_tokens": 2}) + "\n")
+        self.read()
+        run.raw(json.dumps({"type": "spend-note", "note": "private-value"}) + "\n")
+        self.read()
+        found = self.shapes()
+        self.assertEqual({"record-shape-claude-missing", "record-shape-claude-new"}, set(found))
+        lost, added = found["record-shape-claude-missing"], found["record-shape-claude-new"]
+        self.assertEqual(("warn", "unknown"), (lost["status"], added["status"]))
+        self.assertEqual(
+            {
+                "client": "Claude Code",
+                "version": "9.9.9",
+                "names": "assistant.message.usage.input_tokens",
+            },
+            lost["presentation"]["parameters"],
+        )
+        self.assertEqual(
+            "assistant.message.usage.tokens_in, spend-note",
+            added["presentation"]["parameters"]["names"],
+        )
+        self.assertNotIn("private-value", json.dumps(found) + self.run_row()["state"])
+
+    def test_a_claude_reply_without_a_time_or_usage_is_named(self) -> None:
+        self.ticks((0, HOUR))
+        run = self.session()
+        run.prompt(0)
+        run.raw(self.reply(5, None, timestamp=None) + "\n")
+        self.read()
+        self.assertEqual(
+            "assistant.message.usage, assistant.timestamp",
+            self.shapes()["record-shape-claude-missing"]["presentation"]["parameters"]["names"],
+        )
+
+    def test_renamed_codex_usage_is_named_and_an_empty_first_count_is_not(self) -> None:
+        path = self.root / "codex" / "rollout-sess-1.jsonl"
+        self.session(client="codex", path=path)
+        self.ticks((0, HOUR))
+        run = CodexRun(path, "sess-1", cli_version="9.9.9")
+        run.started(1)
+        run._row(2, "event_msg", {"type": "token_count", "info": None})
+        run.complete(3)
+        self.read()
+        self.assertEqual({}, self.shapes())
+        run.started(4)
+        run._row(5, "event_msg", {"type": "token_count", "info": {"totals": {}}})
+        run._row(6, "event_msg", {"type": "usage_update"})
+        self.read()
+        found = self.shapes()
+        self.assertEqual(
+            {"client": "Codex", "version": "9.9.9", "names": "token_count.total_token_usage"},
+            found["record-shape-codex-missing"]["presentation"]["parameters"],
+        )
+        self.assertEqual(
+            "event_msg.usage_update",
+            found["record-shape-codex-new"]["presentation"]["parameters"]["names"],
+        )
+
+    def test_a_name_a_later_build_knows_is_no_longer_new(self) -> None:
+        self.ticks((0, HOUR))
+        run = self.session()
+        run.prompt(0)
+        run.raw(json.dumps({"type": "spend-note", "timestamp": stamp(5)}) + "\n")
+        self.read()
+        self.assertIn("record-shape-claude-new", self.shapes())
+        known = {**record_shapes.KNOWN, CLAUDE: record_shapes.KNOWN[CLAUDE] | {"spend-note"}}
+        with mock.patch.object(record_shapes, "KNOWN", known):
+            self.assertEqual({}, self.shapes())

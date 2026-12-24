@@ -36,12 +36,19 @@ has.
 The same command upgrades stores at schemas 33 and 34. First try
 `valkama migrate 3.2 --dry-run` to migrate a disposable copy.
 
-Stop every process that holds the store -- the listener and every agent client --
-wait three minutes, and run:
+On Windows run:
 
 ```powershell
-valkama migrate 3.2
+valkama migrate 3.2 --stop-servers
+valkama launcher install --revision <commit>
 ```
+
+Run both with the release you upgrade to, from its checkout with
+`python valkama.py` in place of `valkama`: an earlier release does not know this
+migration. Agent clients stay open, see
+[Stopping the servers](#stopping-the-servers). Elsewhere stop the listener and
+the server of every agent client, wait three minutes, and run the command
+without the option.
 
 It migrates the configured store as the 3.0 store's migration below does, with what the
 work-model migration says of a server still running, the report, `--dry-run` and
@@ -66,17 +73,28 @@ replays changes by event id, preserving previous decisions and withdrawals.
 For each current mark it verifies the root, item, author, call, time and text.
 It restores a missing decision from the matching mark. The event time must
 match the mark exactly or equal its UTC time with fractional seconds dropped.
-In the latter case the event inherits the mark's full precision. The report
-counts `events`, `marks` and `decisions_filled`. After the upgrade, search the
-card's History for a decision.
+Earlier builds stamped the mark first and the event a moment later, so a mark at
+`12:00:00.999999Z` can stand beside an event at `12:00:01Z`. A later whole
+second is accepted only when both records name the same write call, which proves
+that one transaction wrote them. The event inherits the mark's full precision.
+The report counts `events`, `marks` and `decisions_filled`. After the upgrade,
+search the card's History for a decision.
 
-Any mismatch stops the migration and rolls back the transaction. In earlier
-builds, Python recorded the mark's time and SQLite separately recorded the
-event's time. The second could change between those writes. A mark at
-`12:00:00.999999Z` and an event at `12:00:01Z`
-therefore stop the upgrade even if the other fields agree. Keep the original
-store and snapshot. Use the comment and event IDs in the error to investigate
-on a copy. Do not select the nearest event or edit the history to make it fit.
+#### When discussion history does not match
+
+Any other mismatch stops the migration and rolls back the transaction, so the
+store stays at its earlier schema. The error in the report names the comment, the
+event and what differs: the card, author, call, time or decision text. Nearness
+in time never decides.
+
+1. Go on working with the build that created the store. Keep the store and the
+   `pre3.2` snapshot.
+2. Make a copy with `valkama migrate 3.2 --dry-run --into DIRECTORY` and look at
+   the two records there with any SQLite viewer: the comment in
+   `work_item_comments` (`resolved_at`, `resolved_by`, `resolution`,
+   `resolved_call_id`) and the event in `work_item_events`.
+3. Report the problem with the error text. Leave out the decision text if it is
+   private. Do not select the nearest event or edit the history to make it fit.
 
 To go back, [restore the `pre3.2` snapshot](#restoring-a-snapshot)
 and pin the build that created the original store with
@@ -84,13 +102,47 @@ and pin the build that created the original store with
 after the migration, including watches and the results of option writes.
 The old build cannot open a store at 35.
 
+### Stopping the servers
+
+Only Valkama's own servers hold the store: the HTTP listener, and one server for
+each open client session. A client application does not hold it, so a session can
+stay open. `--stop-servers`, for each `migrate` command on Windows:
+
+1. Asks Windows which processes have the store open. A program that is not a
+   Valkama server is named and the command ends with exit code 1, no server
+   stopped. So does an agent Valkama launched that is still at work.
+2. Holds the store's lock, which a server waits for before it opens the store,
+   and stops the Valkama servers found.
+3. Waits until no process holds the store and no server has been seen running for
+   three minutes, and stops a server that opened it meanwhile. After seven
+   minutes without that quiet it gives up and names what held the store.
+4. Migrates the store as without the option.
+
+Until the new release is installed, a session that calls Valkama gets an error
+that its server stopped, and has to connect Valkama again. A session that made
+no call goes on: after `launcher install` it switches to the new release by itself.
+A session opened during the wait starts without Valkama.
+
+The exit code and the JSON report on stdout say how the migration went and
+nothing else. The stopped servers are under `servers`. What follows has results
+of its own, and a failure there leaves the migrated store as it is:
+
+- `valkama launcher install` answers whether the release is installed, and under
+  `on_demand_listener` what became of the listener.
+- `valkama launcher ensure-listener` starts the HTTP listener or finds it
+  running, and answers which.
+- A Valkama call from an open session shows that MCP answers.
+
+If the migration fails, the store is at its earlier schema and the release that
+opened it still can. Start its listener with `valkama launcher ensure-listener`.
+
 ## Migrating a 3.0 store
 
-Stop every process that holds the store -- the listener and every agent client --
-wait three minutes, and run:
+[Stop the servers](#stopping-the-servers) with `--stop-servers` on Windows, or
+stop the listener and every agent client yourself and wait three minutes:
 
 ```powershell
-valkama migrate 3.1
+valkama migrate 3.1 --stop-servers
 ```
 
 It migrates the configured store as the work-model migration below does, with what
@@ -179,11 +231,11 @@ become `url` refs, those dropped and those that skipped a hash, and each commit 
 refs of one item label differently. Read the file before migrating, and add a
 project where it is right. It refuses a file that already exists.
 
-Then stop every process that holds the store -- the listener and every agent
-client, since each one runs its own server -- wait three minutes, and run:
+Then [stop the servers](#stopping-the-servers) with `--stop-servers` on Windows,
+or stop the listener and every agent client yourself and wait three minutes:
 
 ```powershell
-valkama migrate work-model --item-projects item-projects.json
+valkama migrate work-model --item-projects item-projects.json --stop-servers
 ```
 
 It migrates the configured store (`store` or `VALKAMA_DB`). First it checks that the
@@ -197,8 +249,7 @@ The service itself still runs on SQLite 3.43 or newer. Then it checks that no
 Valkama server is still running: the listener and each client's server mark the
 liveness file beside the store (`<store>.liveness`) once a minute, so a mark less
 than three minutes old refuses the run with "a Valkama server was running `<n>` s
-ago: stop the listener and every agent client, wait `<m>` s and run this again;
-nothing was written", a `refused` report and exit code 1. Then it checks, only
+ago", what to stop, how long to wait and "nothing was written", a `refused` report and exit code 1. Then it checks, only
 reading, that the registry is format 4 and binds each space's project to it, that no
 two spaces share a name, and that the file belongs to this store as it is now and
 names registered projects only, holds a well-formed record of every commit ref, and

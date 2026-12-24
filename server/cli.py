@@ -31,6 +31,8 @@
                            (--dry-run and --into as for work-model)
   migrate 3.2              carry a store Valkama 3.1 left to this build, once
                            (--dry-run and --into as for work-model)
+                           --stop-servers (Windows) stops the Valkama servers holding
+                           the store first and leaves every agent client open
 
 This is the one module allowed to import more than one surface: choosing
 between them is exactly what it is for.
@@ -48,6 +50,7 @@ import sys
 import tempfile
 import time
 from collections import Counter
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -61,6 +64,7 @@ from . import (
     released,
     static_assets,
     store,
+    store_servers,
     store_steps,
     transcripts,
     utc,
@@ -168,12 +172,31 @@ def _shown_state(item: dict) -> str:
 MIGRATIONS = ("work-model", "3.1", "3.2")
 
 
+_AFTER_THE_MIGRATION = (
+    "the store is migrated. Now run `launcher install` for this release: the sessions left"
+    " open switch to it by themselves. Then check HTTP with `valkama launcher ensure-listener` and"
+    " MCP with a call from a session. A failure of either says nothing about the store"
+)
+_AFTER_A_FAILURE = (
+    "the store was not changed, and the release that opened it still can. Start its listener"
+    " with `valkama launcher ensure-listener`, and reconnect Valkama in a session that says"
+    " its server stopped"
+)
+
+
+def _progress(line: str) -> None:
+    """A line for the person at the terminal; stdout carries the report."""
+
+    print(line, file=sys.stderr, flush=True)
+
+
 def migrate_main(
     target: str,
     *,
     dry_run: bool = False,
     into: str | None = None,
     item_projects: str | None = None,
+    stop_servers: bool = False,
 ) -> None:
     """Run the one named migration and print its report as JSON.
 
@@ -186,6 +209,10 @@ def migrate_main(
     migration refuses is refused before the copy too. A run that fails
     prints its report too, naming the step or the postconditions, and exits 1; one
     refused before it starts prints its report and exits with the refusal.
+
+    `stop_servers` stops the Valkama servers holding the store first (`store_servers`),
+    and what is left to do comes on stderr after the report: the migration's outcome is
+    the exit status, and neither the install nor a server that starts later changes it.
 
     `3.1` then reads every run again to the end before it lets the store go
     (`usage_reread.read_all`), a line of progress on stderr after each pass; a dry run
@@ -200,17 +227,30 @@ def migrate_main(
             raise SystemExit("--item-projects is the work-model migration's alone")
         item_projects = os.path.abspath(os.path.expanduser(item_projects))
 
+    said: list[str] = []
+
+    def clear(path: str) -> Mapping[str, object]:
+        def say(line: str) -> None:
+            said.append(line)
+            _progress(line)
+
+        return store_servers.clear(path, say)
+
     def migrate(path: str, *, read_again: bool = False) -> dict[str, Any]:
+        clearing = clear if stop_servers else None
         if work_model:
-            return store.migrate_work_model(path, item_projects=item_projects)
+            return store.migrate_work_model(path, item_projects=item_projects, clear=clearing)
         if target == "3.2":
-            return store.migrate_release_3_2(path)
-        return store.migrate_release_3_1(path, read_again=_read_all_saying if read_again else None)
+            return store.migrate_release_3_2(path, clear=clearing)
+        reading = _read_all_saying if read_again else None
+        return store.migrate_release_3_1(path, read_again=reading, clear=clearing)
 
     source = db_path()
     try:
         if not dry_run or store.store_generation(source) == "current":
             _print_report(migrate(source, read_again=True))
+            if said:
+                _progress(_AFTER_THE_MIGRATION)
             return
         refused = store_steps.new_report(target)
         refused.update(dry_run=True, source=os.path.abspath(source))
@@ -229,9 +269,13 @@ def migrate_main(
             _print_report(report)
     except store_steps.RunFailedError as failed:
         _print_report(failed.report)
+        if said:
+            _progress(_AFTER_A_FAILURE)
         raise SystemExit(1) from failed
     except store.WorkModelPreconditionError as refused:
         _print_report(refused.report)
+        if said:
+            _progress(_AFTER_A_FAILURE)
         raise SystemExit(str(refused)) from refused
     except (OSError, RuntimeError, sqlite3.Error) as error:
         raise SystemExit(str(error)) from error
@@ -240,7 +284,7 @@ def migrate_main(
 def _read_all_saying(path: str) -> dict[str, Any]:
     """`migrate 3.1`'s reading again, its progress on stderr: stdout carries the report."""
 
-    return usage_reread.read_all(path, lambda line: print(line, file=sys.stderr, flush=True))
+    return usage_reread.read_all(path, _progress)
 
 
 def _print_report(report: dict[str, Any]) -> None:
@@ -1350,6 +1394,12 @@ def _maintenance_parser(commands: argparse._SubParsersAction) -> None:
         metavar="DIRECTORY",
         help="with --dry-run, make the copy in this directory and keep it there",
     )
+    migrate_cmd.add_argument(
+        "--stop-servers",
+        action="store_true",
+        help="stop the Valkama servers that hold the store and wait three quiet minutes,"
+        " with every agent client left open (Windows)",
+    )
     signal_cmd = commands.add_parser(
         "signal", help="fire the watches on an item that wait for a signal of this name"
     )
@@ -1690,11 +1740,14 @@ def main(argv: list[str] | None = None) -> None:
         case "migrate":
             if options.into and not options.dry_run:
                 parser.error("--into names where a dry run makes its copy; add --dry-run")
+            if options.stop_servers and options.dry_run:
+                parser.error("--stop-servers is for the store itself; a dry run only reads it")
             migrate_main(
                 options.target,
                 dry_run=options.dry_run,
                 into=options.into,
                 item_projects=options.item_projects,
+                stop_servers=options.stop_servers,
             )
         case "summary":
             summary_main(options.space)

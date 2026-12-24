@@ -341,6 +341,18 @@ def _question(payload: dict) -> bool:
     return bool(_stage(asked.question, payload))
 
 
+def _shape(client: str, event: str, payload: dict) -> None:
+    """Leave word of the fields an accepted input lacks or adds, for the doctor."""
+
+    from . import shape
+
+    differing = shape.of_input(client, event, payload)
+    if differing:
+        from . import input_diagnostics
+
+        input_diagnostics.remember_shape(client, event, differing)
+
+
 def _lifecycle(client: str, event: str, payload: dict | None) -> None:
     import time
     import uuid
@@ -365,6 +377,7 @@ def _lifecycle(client: str, event: str, payload: dict | None) -> None:
         )
         if record is not None:
             _deliver(record, occurred_ns)
+            _stage(_shape, client, event, payload)
             return
     from . import input_diagnostics
 

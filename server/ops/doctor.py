@@ -62,6 +62,7 @@ from ..quota import settings as quota_settings
 from ..store_identity import metadata as store_metadata
 from ..telemetry import (
     price_updates,
+    record_shapes,
     usage_prices,
     usage_reread,
     usage_store,
@@ -447,6 +448,7 @@ def _store_checks(*, wait: bool = True) -> list[dict]:
     checks.append(_open_execution_check())
     checks.extend(_spool_checks(path))
     checks.extend(_execution_event_checks(path))
+    checks.extend(_shape_checks(path))
     checks.append(_transcript_check(path))
     checks.append(_unpriced_usage_check(path))
     checks.append(_usage_copies_check(path))
@@ -643,6 +645,100 @@ def _execution_event_checks(path: str) -> list[dict]:
             )
         )
     return checks
+
+
+#: How many names of one sort a line about a client's changed format shows.
+_SHAPES_SHOWN = 8
+
+
+def _shape_checks(path: str) -> list[dict]:
+    """What the clients' hooks and journals of the last `EVENT_WINDOW_DAYS` days said in a
+    form this build does not know, by client and version; nothing when all was known.
+
+    A field the reader needs and did not find is a warning: what it held is not counted.
+    A kind of record or a field a client added may mean nothing, and nobody here can tell.
+    """
+
+    since = utc.milliseconds((utc.now() - timedelta(days=EVENT_WINDOW_DAYS)).replace(microsecond=0))
+    checks: list[dict] = []
+    records: dict[str, dict[tuple[str, str], set[str]]] = {}
+    versions: dict[str, str] = {}
+    hooks = {
+        client: found
+        for client in ("claude", "codex")
+        if (found := input_diagnostics.recent_shapes(path, client, EVENT_WINDOW_DAYS))
+    }
+    try:
+        with store.read_only(path) as conn:
+            for client, saved in conn.execute(usage_store.SHAPES_BY_CLIENT, {"since": since}):
+                run = json.loads(saved)
+                for differing in record_shapes.unknown(str(client), run):
+                    names = records.setdefault(str(client), {}).setdefault(differing, set())
+                    names.add(str(run.get("version") or ""))
+            for client in hooks:
+                row = conn.execute(usage_store.NEWEST_VERSION, {"client": client}).fetchone()
+                versions[client] = str(row[0] or "") if row else ""
+    except (sqlite3.Error, ValueError) as failure:
+        return [
+            _check(
+                "client-shapes",
+                "Client record formats",
+                "unknown",
+                f"what the runs say of their records could not be read: {failure}",
+                "Open the store once with the current build.",
+                presentation_code="client-shapes-unreadable",
+            )
+        ]
+    for client, met in sorted(records.items()):
+        for sort in (record_shapes.MISSING, record_shapes.NEW):
+            named = sorted(name for kind, name in met if kind == sort)
+            seen = {version for name in named for version in met[sort, name]}
+            if named:
+                checks.append(_record_shape(client, sort == record_shapes.MISSING, named, seen))
+    for client, fields in sorted(hooks.items()):
+        for sort in (record_shapes.MISSING, record_shapes.NEW):
+            named = [f"{event}: {name}" for event, kind, name in fields if kind == sort]
+            if named:
+                lost = sort == record_shapes.MISSING
+                checks.append(_hook_shape(client, lost, named, versions[client]))
+    return checks
+
+
+def _shown(names: list[str]) -> str:
+    more = len(names) - _SHAPES_SHOWN
+    return ", ".join(names[:_SHAPES_SHOWN]) + (f" (+{more})" if more > 0 else "")
+
+
+def _record_shape(client: str, lost: bool, names: list[str], versions: set[str]) -> dict:
+    title = skills.CLIENT_TITLES.get(client, client)
+    version = ", ".join(sorted(filter(None, versions))) or "—"
+    sort = "lacks" if lost else "holds what this build does not know"
+    return _check(
+        f"record-shape-{client}-{'missing' if lost else 'new'}",
+        f"{title} journal format",
+        "warn" if lost else "unknown",
+        f"the journal of {title} {version} {sort}: {_shown(names)}",
+        "Update Valkama. If it is current, report the names above with the client version;"
+        " no transcript text is needed. Usage of these records may be missing.",
+        presentation_code="record-shape-missing" if lost else "record-shape-new",
+        parameters={"client": title, "version": version, "names": _shown(names)},
+    )
+
+
+def _hook_shape(client: str, lost: bool, names: list[str], version: str) -> dict:
+    title = skills.CLIENT_TITLES.get(client, client)
+    sort = "lack" if lost else "hold what this build does not know"
+    return _check(
+        f"hook-shape-{client}-{'missing' if lost else 'new'}",
+        f"{title} hook input",
+        "warn" if lost else "unknown",
+        f"hook inputs of {title} {sort}: {_shown(names)}; its newest journal names version"
+        f" {version or '—'}",
+        "Compare the fields with docs/hook-contract.md and update Valkama. If it is current,"
+        " report the names above with the client version.",
+        presentation_code="hook-shape-missing" if lost else "hook-shape-new",
+        parameters={"client": title, "version": version or "—", "names": _shown(names)},
+    )
 
 
 def _writer(source: str, client: str | None) -> tuple[str, str]:

@@ -166,9 +166,9 @@ class ListenerStopTests(unittest.TestCase):
                 self.subTest(readings=readings),
                 mock.patch.object(launcher, "listener_status", side_effect=readings),
                 mock.patch.object(
-                    launcher, "_windows_process_handle", return_value=contextlib.nullcontext(42)
+                    launcher, "windows_process_handle", return_value=contextlib.nullcontext(42)
                 ),
-                mock.patch.object(launcher, "_terminate_windows_process_handle") as terminate,
+                mock.patch.object(launcher, "terminate_windows_process_handle") as terminate,
             ):
                 self.assertEqual(outcome, self.stop(self.owner)["state"])
                 if outcome == "stopped":
