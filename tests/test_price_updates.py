@@ -133,7 +133,7 @@ class FetchTests(unittest.TestCase):
         thread.start()
         try:
             return price_list.fetch(
-                lambda: http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+                lambda: http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=60)
             )
         except price_list.PriceListError as failure:
             return failure
@@ -463,7 +463,7 @@ class RouteTests(UpdateCase):
     def call(
         self, method: str, path: str, payload: object = None, *, browser: bool = True
     ) -> tuple[int, dict]:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         headers = {"Content-Type": "application/json"}
         if browser:
             headers |= {

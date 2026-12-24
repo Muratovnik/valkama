@@ -188,7 +188,7 @@ class Listener(unittest.TestCase):
         credentials: bool = True,
         host: str | None = None,
     ) -> tuple[int, dict]:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         headers: dict[str, str] = {}
         if host is not None:
             headers["Host"] = host

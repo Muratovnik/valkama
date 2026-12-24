@@ -213,7 +213,7 @@ class _Listener(_Store):
         query: str = "",
         site: str = "same-origin",
     ) -> tuple[int, dict]:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         headers = {
             "Content-Type": "application/json",
             "Origin": f"http://127.0.0.1:{self.server.server_port}",

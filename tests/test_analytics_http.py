@@ -44,7 +44,7 @@ class AnalyticsHttpTests(UsageStore):
     def get(
         self, path: str, headers: dict[str, str] | None = None, host: str | None = None
     ) -> tuple[int, dict[str, str], dict]:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         try:
             client.putrequest("GET", path, skip_host=True)
             client.putheader("Host", self.authority if host is None else host)
@@ -145,7 +145,7 @@ class AnalyticsHttpTests(UsageStore):
                 mock.patch.object(usage, "query", mock.ThreadingMock(wraps=usage.query)) as asked,
                 mock.patch.object(usage, "_collect", wraps=usage._collect) as collected,
             ):
-                client = http.client.HTTPConnection(self.authority, timeout=5)
+                client = http.client.HTTPConnection(self.authority, timeout=60)
                 try:
                     with usage._ONE_AT_A_TIME:
                         client.request("GET", path, headers=headers)

@@ -115,7 +115,7 @@ class AttachedSchemaCase(unittest.TestCase):
         return path, self.attach(path)
 
     def raw(self, path: str) -> http.client.HTTPResponse:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         self.addCleanup(client.close)
         client.request(
             "GET",

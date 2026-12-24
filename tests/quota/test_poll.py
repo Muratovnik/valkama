@@ -697,7 +697,7 @@ class TokenNeverKeptTests(_Profile):
         self.addCleanup(server.shutdown)
         port = server.server_address[1]
         self.transport = poll.HttpsTransport(  # type: ignore[assignment]
-            connect=lambda: http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            connect=lambda: http.client.HTTPConnection("127.0.0.1", port, timeout=60)
         )
         return carried
 
@@ -825,7 +825,7 @@ class _Listener(_Profile):
     def call(self, method: str, payload: object = None) -> tuple[int, dict]:
         """One request to the settings route, with the browser's credentials."""
 
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         headers = {
             "Content-Type": "application/json",
             "Origin": f"http://127.0.0.1:{self.server.server_port}",

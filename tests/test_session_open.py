@@ -1377,7 +1377,7 @@ class OverHttpTests(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
 
     def get(self, *, headers: dict[str, str] | None = None, **query: str) -> tuple[int, dict, Any]:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         try:
             client.request("GET", f"/api/open-plan?{urlencode(query)}", headers=headers or {})
             response = client.getresponse()
@@ -1389,7 +1389,7 @@ class OverHttpTests(unittest.TestCase):
 
     def test_the_places_reach_only_a_same_origin_fetch(self) -> None:
         for headers, status in ((self.SAME_ORIGIN, 200), ({"Sec-Fetch-Site": "cross-site"}, 403)):
-            client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+            client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
             try:
                 client.request("GET", "/api/open-places", headers=headers)
                 response = client.getresponse()

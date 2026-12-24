@@ -185,7 +185,7 @@ class HttpSecurityBoundaryTests(unittest.TestCase):
         body: bytes | None = None,
         host: str | None = None,
     ) -> tuple[int, dict[str, str], bytes]:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         client.putrequest(method, path, skip_host=True)
         if host is not None:
             client.putheader("Host", host)

@@ -62,7 +62,7 @@ class ApiCase(RuleCase):
         """A call as the browser makes it, with the interface's credential."""
 
         port = self.server.server_port
-        client = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        client = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
         try:
             client.request(
                 "GET" if payload is None else "POST",

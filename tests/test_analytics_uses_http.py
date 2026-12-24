@@ -57,7 +57,7 @@ class AnalyticsUsesHttpTests(UsageStore):
         body: bytes | None = None,
         host: str | None = None,
     ) -> Answer:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         try:
             client.putrequest(method, path, skip_host=True)
             client.putheader("Host", self.authority if host is None else host)

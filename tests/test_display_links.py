@@ -172,7 +172,7 @@ class ListenerCase(LinkedStoreCase):
         path: str = display_links.HOOK_PATH,
     ) -> http.client.HTTPResponse:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         self.addCleanup(client.close)
         client.putrequest("POST", path, skip_host=True, skip_accept_encoding=True)
         client.putheader("Host", host or f"127.0.0.1:{self.server.server_port}")

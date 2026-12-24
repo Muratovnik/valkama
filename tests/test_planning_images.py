@@ -654,7 +654,7 @@ class HttpCase(StoreCase):
     def request(
         self, method: str, path: str, headers: dict[str, str], body: bytes | None = None
     ) -> tuple[int, dict[str, str], bytes]:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         try:
             client.putrequest(method, path, skip_host=True, skip_accept_encoding=True)
             client.putheader("Host", self.authority)

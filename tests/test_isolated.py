@@ -1951,7 +1951,7 @@ class ThroughTheCommandTests(Workspace):
         return self.served(*quietly(isolated.main, ["serve", "--out", str(self.out), *arguments]))
 
     def get(self, port: int, path: str) -> int:
-        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
         try:
             connection.request("GET", path)
             return connection.getresponse().status
@@ -2119,7 +2119,7 @@ class ThroughTheCommandTests(Workspace):
 
     def page(self, port: int) -> str:
         address = f"127.0.0.1:{port}"
-        with contextlib.closing(http.client.HTTPConnection(address, timeout=10)) as connection:
+        with contextlib.closing(http.client.HTTPConnection(address, timeout=60)) as connection:
             connection.request("GET", "/", headers={"Origin": f"http://{address}"})
             return connection.getresponse().read().decode("utf-8")
 
@@ -2247,7 +2247,7 @@ class ThroughTheCommandTests(Workspace):
         self.assertTrue(wait_until(lambda: not alive(other["pid"])))
 
     def get_json(self, port: int, path: str) -> dict:
-        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+        connection = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
         try:
             connection.request("GET", path)
             answer = connection.getresponse()

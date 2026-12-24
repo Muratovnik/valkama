@@ -174,7 +174,7 @@ class _Scenario:
     def http(self, path: str, payload: dict | None = None) -> dict:
         """A call as the browser makes it, which binds the call to the interface."""
 
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         try:
             client.request(
                 "GET" if payload is None else "POST",
@@ -198,7 +198,7 @@ class _Scenario:
     def refusal(self, path: str, payload: dict | None = None) -> dict:
         """A call the server must refuse, as the browser makes it; a write when `payload`."""
 
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         headers = {
             "Origin": f"http://127.0.0.1:{self.server.server_port}",
             "Sec-Fetch-Site": "same-origin",

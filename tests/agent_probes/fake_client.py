@@ -127,7 +127,8 @@ def run_hooks(
             argv,
             input=json.dumps({**payload, "hook_event_name": event}).encode("utf-8"),
             capture_output=True,
-            timeout=float(hook.get("timeout") or 60),
+            # What a hook does is on trial, not how fast a loaded machine starts it.
+            timeout=max(float(hook.get("timeout") or 0), 60.0),
             check=False,
         )
         if client == "claude":

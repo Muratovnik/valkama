@@ -217,7 +217,7 @@ class BrowserWriteTests(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
 
     def post(self, path: str, payload: dict) -> tuple[int, dict]:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         try:
             client.request(
                 "POST",

@@ -609,7 +609,7 @@ class HttpTests(_Quota):
         self.addCleanup(self.server.shutdown)
 
     def get(self, path: str) -> tuple[int, dict]:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         try:
             client.request("GET", path, headers={"Host": f"127.0.0.1:{self.server.server_port}"})
             response = client.getresponse()

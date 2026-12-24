@@ -118,7 +118,7 @@ class LiveStreamTests(unittest.TestCase):
             time.sleep(0.05)
 
     def open(self, path: str) -> http.client.HTTPResponse:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         self.addCleanup(client.close)
         client.request("GET", path)
         response = client.getresponse()

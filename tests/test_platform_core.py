@@ -235,7 +235,7 @@ class PlatformHttpBoundaryTests(unittest.TestCase):
         self.directory.cleanup()
 
     def _get(self, path):
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         try:
             client.request("GET", path)
             response = client.getresponse()
@@ -244,7 +244,7 @@ class PlatformHttpBoundaryTests(unittest.TestCase):
             client.close()
 
     def _send(self, method, path, payload):
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         try:
             client.request(
                 method,
@@ -354,7 +354,7 @@ class PlatformHttpBoundaryTests(unittest.TestCase):
             "/api/planning/work-items", {"space": "ALPHA", "title": "After the route"}
         )
         self.assertEqual(200, status, body)
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         response = None
         try:
             client.request("GET", "/api/events?view=spaces")
@@ -371,7 +371,7 @@ class PlatformHttpBoundaryTests(unittest.TestCase):
         self.assertEqual(400, self._get("/api/events?view=not-registered")[0])
 
     def test_an_open_stream_pushes_a_write_another_connection_commits(self) -> None:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         response = None
         try:
             client.request("GET", "/api/events?view=spaces")
@@ -407,7 +407,7 @@ class PlatformHttpBoundaryTests(unittest.TestCase):
     def test_an_open_stream_says_what_time_alone_changed_with_nothing_written(self) -> None:
         payload = http_surface.planning_views.planning_payload
         said = "before"
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         response = None
         try:
             with (

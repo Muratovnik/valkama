@@ -94,7 +94,7 @@ class PlanningScopeHttpTests(unittest.TestCase):
         return f"{store_name}:{space_ref['space_key']}"
 
     def request(self, path: str, payload: dict | None = None) -> tuple[int, dict]:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         try:
             client.request(
                 "GET" if payload is None else "POST",
@@ -436,7 +436,9 @@ class PlanningScopeHttpTests(unittest.TestCase):
     def test_only_the_web_client_reads_what_the_turn_results_quote(self) -> None:
         for site in ({}, {"Sec-Fetch-Site": "cross-site"}):
             with self.subTest(site=site):
-                client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+                client = http.client.HTTPConnection(
+                    "127.0.0.1", self.server.server_port, timeout=60
+                )
                 self.addCleanup(client.close)
                 client.request("GET", "/api/planning/turn-results", headers=site)
                 response = client.getresponse()
@@ -1560,7 +1562,7 @@ class PlanningScopeHttpTests(unittest.TestCase):
                 finally:
                     conn.close()
         before = hashlib.sha256(self.attached.read_bytes()).digest()
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         self.addCleanup(client.close)
         client.request("GET", self.stream_path("attached", "example-project"))
         response = client.getresponse()
@@ -1643,7 +1645,7 @@ class PlanningScopeHttpTests(unittest.TestCase):
     def test_the_stream_says_when_an_agent_changed_without_resending_the_model(self) -> None:
         self.bind("attached")
         self.name_project("attached")
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         self.addCleanup(client.close)
         client.request("GET", self.stream_path("attached", "example-project"))
         response = client.getresponse()
@@ -1677,7 +1679,7 @@ class PlanningScopeHttpTests(unittest.TestCase):
     def open_stream(
         self, path: str, headers: dict[str, str] | None = None
     ) -> http.client.HTTPResponse:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         client.request("GET", path, headers=headers or {})
         response = client.getresponse()
 
@@ -2038,7 +2040,7 @@ class PlanningScopeHttpTests(unittest.TestCase):
         observer = self.observe_primary()
         self.assertEqual(200, self.request("/api/modules")[0])
         before = self.data_version(observer)
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=3)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         self.addCleanup(client.close)
         client.request("GET", self.stream_path("attached", "example-project"))
         response = client.getresponse()

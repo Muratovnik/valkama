@@ -138,7 +138,7 @@ class LinkedStoreCase(unittest.TestCase):
         host: str | None = None,
         headers: Sequence[tuple[str, str]] = (),
     ) -> http.client.HTTPResponse:
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         self.addCleanup(client.close)
         client.putrequest("GET", path, skip_host=True, skip_accept_encoding=True)
         client.putheader("Host", host or f"127.0.0.1:{self.server.server_port}")

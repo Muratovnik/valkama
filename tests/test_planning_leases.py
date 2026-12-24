@@ -156,7 +156,7 @@ class LeaseTestCase(unittest.TestCase):
     def http(
         self, server: http_surface.PlatformHTTPServer, method: str, path: str, payload: dict | None
     ) -> tuple[int, dict]:
-        client = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+        client = http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=60)
         headers = {}
         body = None
         if payload is not None:

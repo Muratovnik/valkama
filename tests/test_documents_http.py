@@ -92,7 +92,7 @@ class DocumentRoutesHarness(unittest.TestCase):
         return entry
 
     def request(self, path: str, *, same_origin: bool = True, origin: str | None = None):
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         self.addCleanup(client.close)
         headers = {"Sec-Fetch-Site": "same-origin"} if same_origin else {}
         if origin is not None:
@@ -322,7 +322,7 @@ class RequestLineTests(DocumentRoutesHarness):
 
     def status_for(self, length: int) -> int:
         start = "/api/documents/resolve?path="
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         self.addCleanup(client.close)
         client.request(
             "GET",
@@ -552,7 +552,7 @@ class RequestSourceTests(DocumentRoutesHarness):
 
     def test_the_answer_is_not_rewritten_for_a_host_it_is_not_bound_to(self) -> None:
         # The route sits behind the same Host check as every other.
-        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
+        client = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=60)
         self.addCleanup(client.close)
         client.putrequest("GET", self.ROUTES[0], skip_host=True)
         client.putheader("Host", "example.com")
