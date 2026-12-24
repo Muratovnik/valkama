@@ -28,6 +28,10 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     cssTarget: 'chrome150',
+    // The service is on the reader's own machine, so a chunk costs its parsing and no download.
+    // The limit stands just over the largest two, the first screen's and the graph's layout
+    // worker (1.27 and 1.45 MB), so the build speaks only when one of them grows.
+    chunkSizeWarningLimit: 1500,
     rolldownOptions: {
       output: {
         // The libraries the first screen runs — Vue, the router, i18n, zod,
