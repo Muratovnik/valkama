@@ -12,9 +12,10 @@ moments are written here, so each expected day is counted by hand.
 
 from __future__ import annotations
 
+import json
 import unittest
 
-from server.planning import chain, service, standing, views
+from server.planning import chain, read_model, service, standing, views
 from tests.test_planning_volumes import VolumesCase
 
 #: Where each task's history stands, the period being 2026-11-10 to 2026-11-16 at UTC+3.
@@ -161,6 +162,23 @@ class ClosedMomentTests(VolumesCase):
         self.assertEqual({"2026-11-12": 1, "2026-11-14": 1}, closed)
         self.assertEqual(2, self.categories(volumes)["completed"]["tasks"])
 
+    def test_the_read_of_many_closes_opens_no_row_of_the_history(self) -> None:
+        # The history is the store's largest table, and a list of a space reads the close of
+        # every finished item: a page of the table for each event of theirs is what it cost.
+        ids = json.dumps([self.filed, self.reclosed])
+        steps = [
+            str(row[3])
+            for row in self.conn.execute("EXPLAIN QUERY PLAN " + read_model._CLOSINGS, (ids, ids))
+        ]
+        history = [step for step in steps if "work_item_events" in step]
+        self.assertEqual(3, len(history), steps)
+        for step in history:
+            self.assertIn("COVERING INDEX", step)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
 
 class RepeatedCloseTests(VolumesCase):
     """A move into the finished state an item already stands in is no new entry.
@@ -225,7 +243,3 @@ class RepeatedCloseTests(VolumesCase):
         self.assertEqual("cancelled", moved["state"]["key"])
         self.assertNotEqual(SECOND_CLOSE, moved["closed_at"])
         self.assertEqual({}, self.closed_days())
-
-
-if __name__ == "__main__":
-    unittest.main()

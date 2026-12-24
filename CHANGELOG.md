@@ -70,6 +70,8 @@ checkouts are therefore distinguishable even at the same version.
 
 - Draw the first screen of long question queues and lists before the remaining
   rows, while preserving full counts, drafts and keyboard navigation.
+- Read when finished items closed from an index of the history alone, so a board or
+  a list of a large space no longer reads the history itself.
 
 ## [3.2.0](https://github.com/Muratovnik/valkama/compare/v3.1.0...v3.2.0) (2026-12-11)
 
