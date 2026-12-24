@@ -50,6 +50,7 @@ import { useGraphPanCapture } from '@/widgets/work-item-graph/composables/useGra
 import { useGraphPanFocus } from '@/widgets/work-item-graph/composables/useGraphPanFocus.ts'
 import { useGraphProjection } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
 import type { OtherSpaceEnds } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
+import { useGraphWheelThrough } from '@/widgets/work-item-graph/composables/useGraphWheelThrough.ts'
 import { useHeldHeight } from '@/widgets/work-item-graph/composables/useHeldHeight.ts'
 import { drawnBranch } from '@/widgets/work-item-graph/utils/graphCamera.ts'
 import { FOUND_FRAME } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
@@ -308,6 +309,7 @@ useGraphPanFocus(canvas, flowId)
 useGraphLineJump({ field: canvas, flowId, placed, reveal })
 useGraphGroundTap(canvas)
 useGraphPanCapture(canvas)
+useGraphWheelThrough(canvas)
 const strip = useTemplateRef<HTMLElement>('strip')
 const stripHold = useHeldHeight(strip, pending)
 
