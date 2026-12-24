@@ -217,6 +217,7 @@ useEventListener(window, 'storage', ({ key, newValue }) => {
 <style scoped>
 /* The ground a drawer has. Windows draws the edge and the shadow of the window around it. */
 .limits {
+  position: relative;
   height: 100%;
   background: var(--color-surface);
   overflow: auto;
