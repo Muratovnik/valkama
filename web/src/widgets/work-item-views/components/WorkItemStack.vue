@@ -40,6 +40,8 @@ import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/wor
 
 import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
 import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
+import { motionOf } from '@/shared/lib/glide.ts'
+import type { Spot } from '@/shared/lib/glide.ts'
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
 import { NAVIGATION_KEYS } from '@/shared/lib/navigationKeys.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
@@ -47,6 +49,8 @@ import { markDragGhost } from '@/shared/ui/dragGhost.ts'
 
 /** The drop's provisional place, so a lane can expand its destination cell. */
 export interface StackLanding {
+  /** Where the tile stood on the window as it was let go. */
+  from: Spot
   position: number
 }
 
@@ -129,6 +133,9 @@ function startDrag({ from, originalEvent }: TileDrag) {
   window.addEventListener('keydown', escape, true)
   window.addEventListener('blur', cancelDrag)
   if (Sortable.ghost) markDragGhost(Sortable.ghost)
+  // The tiles make room by a transition the library writes inline, so less motion stills it
+  // (`shell.css`).
+  sortable.option('animation', motionOf(from, '--duration-quick').duration)
   emit('dragging', true)
 }
 
@@ -194,7 +201,10 @@ function dropped(event: TileDrag) {
   const reference = item.dataset.reference
   const state = to.dataset.state
   // The optimistic drop stands last, or first where the newest close leads.
-  const landing = { position: to.dataset.order === 'closing' ? 1 : to.children.length }
+  const landing = {
+    from: item.getBoundingClientRect(),
+    position: to.dataset.order === 'closing' ? 1 : to.children.length,
+  }
   // Back where Vue put it; the move is drawn from the data that comes back.
   const focused = document.activeElement
   item.remove()
@@ -207,7 +217,6 @@ function dropped(event: TileDrag) {
 
 const sortable = useSortable(list, [], {
   group: props.group,
-  animation: 150,
   disabled: !props.writable,
   // No stack is ordered by hand: a tile only crosses to another one.
   sort: false,
@@ -362,13 +371,22 @@ defineExpose({ focusAt, walkFrom })
 /* The space between two sheets belongs to the stack, so it is a gap and is
    never spent after the last one. The floor is a drop target's height, so an
    empty stack can still take a tile. */
+
+/* What a folding column moves through is inherited by the grids and the heads of the board, and
+   goes no further than here: each frame of it styled every tile again. */
 .work-item-stack {
+  --board-fold-width: 0px;
+  --lane-tracks: none;
+
   display: grid;
   gap: var(--space-2);
   align-content: start;
   min-height: 18px;
   padding: 0;
   margin: 0;
+
+  /* A tile carried over the others stays under a lane's own heading. */
+  isolation: isolate;
   list-style: none;
 }
 </style>

@@ -48,7 +48,7 @@ export async function openDetail(page: Page, width: number) {
   await expect(scrim(page)).toBeVisible()
   await expect(drawer).toHaveCSS('transform', 'none')
   await page.evaluate(() => {
-    document.documentElement.style.setProperty('--duration-surface', '0.6s')
+    document.documentElement.style.setProperty('--duration-quick', '0.6s')
   })
   return { drawer, opener, openX: await xOf(drawer) }
 }

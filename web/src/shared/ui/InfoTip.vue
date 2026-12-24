@@ -19,6 +19,7 @@ import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/vue'
 import { useTimeoutFn } from '@vueuse/core'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { useArrival } from '@/shared/ui/arrival.ts'
 import { leaveByTab } from '@/shared/ui/leaveByTab.ts'
 import { dismissOnSuspension } from '@/shared/ui/overlayScope.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -58,6 +59,7 @@ const popup = computed(() =>
 )
 const panelRole = computed(() => (props.interactive ? 'dialog' : 'tooltip'))
 const panelName = computed(() => (props.interactive ? props.label : undefined))
+const arrival = useArrival(() => isOpen.value, 'still')
 /** The control that opened the panel; focus returns to it. */
 const anchor = ref<HTMLElement | null>(null)
 const root = ref<HTMLElement | null>(null)
@@ -233,6 +235,7 @@ defineExpose({ close })
         :id="panelId"
         ref="panel"
         class="info-tip-panel"
+        :data-arrive="arrival"
         :role="panelRole"
         :aria-label="panelName"
         :style="panelStyle"

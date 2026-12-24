@@ -34,6 +34,7 @@ import { computed, useId } from 'vue'
 
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui'
 
+import { useArrival } from '@/shared/ui/arrival.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -54,6 +55,7 @@ const props = withDefaults(
 )
 
 const open = defineModel<boolean>('open', { default: false })
+const arrival = useArrival(() => open.value, 'under')
 const bodyId = useId()
 const chevron = computed(() => {
   if (props.trailing) return open.value ? 'chevron-down' : 'chevron-right'
@@ -105,6 +107,7 @@ const chevron = computed(() => {
         <div
           :id="bodyId"
           class="disclosure-body"
+          :data-arrive="arrival"
           :class="{ 'disclosure-subgrid': subgrid }"
         >
           <slot />

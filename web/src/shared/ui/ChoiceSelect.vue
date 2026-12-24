@@ -35,6 +35,7 @@ import {
 import type { SelectItemSelectEvent } from 'reka-ui'
 
 import { placeFocus, showPressed } from '@/shared/lib/scriptedFocus.ts'
+import { useArrival } from '@/shared/ui/arrival.ts'
 import {
   choiceRuns,
   choicesMatching,
@@ -95,6 +96,7 @@ const invalidMark = computed(() => (props.invalid ? 'true' : undefined))
 /** A heading's trigger keeps to its neighbours' size, chevron included. */
 const chevronSize = computed(() => (props.size === 'heading' || props.size === 'fact' ? 14 : 18))
 const open = ref(false)
+const arrival = useArrival(() => open.value, 'side')
 const query = ref('')
 const searchInput = useTemplateRef<InstanceType<typeof VTextInput>>('searchInput')
 const trigger = useTemplateRef<InstanceType<typeof SelectTrigger>>('trigger')
@@ -272,6 +274,7 @@ defineExpose({
           class="choice-popup"
           position="popper"
           sticky="always"
+          :data-arrive="arrival"
           :side-offset="5"
           :collision-padding="12"
           :avoid-collisions="true"

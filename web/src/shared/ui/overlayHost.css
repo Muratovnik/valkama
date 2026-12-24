@@ -41,6 +41,16 @@
   }
 }
 
+/* A surface comes in over the page and goes back out of the way: the reader who closed it has
+   already turned to what is under it, so it goes in the shorter time. */
+.overlay-enter-active {
+  --duration-overlay: var(--duration-surface);
+}
+
+.overlay-leave-active {
+  --duration-overlay: var(--duration-quick);
+}
+
 /* The host holds still for as long as what it holds is moving. The Transition reads the
    duration off this element and nothing here moves, so with none of its own it removed
    the host a frame into its leave, before the surface had gone anywhere. An enter got
@@ -49,12 +59,12 @@
    from this duration. Without this rule, unused as it looks, a close does not play. */
 .overlay-enter-active,
 .overlay-leave-active {
-  transition: opacity var(--duration-surface) var(--ease-out);
+  transition: opacity var(--duration-overlay) var(--ease-out);
 }
 
 :is(.overlay-enter-active, .overlay-leave-active)
   :is(.overlay-scrim, .overlay-surface-drawer.is-contained) {
-  transition: opacity var(--duration-surface) var(--ease-out);
+  transition: opacity var(--duration-overlay) var(--ease-out);
 }
 
 :is(.overlay-enter-from, .overlay-leave-to)
@@ -63,7 +73,7 @@
 }
 
 :is(.overlay-enter-active, .overlay-leave-active) .overlay-surface-drawer:not(.is-contained) {
-  transition: transform var(--duration-surface) var(--ease-out);
+  transition: transform var(--duration-overlay) var(--ease-out);
 }
 
 :is(.overlay-enter-from, .overlay-leave-to) .overlay-surface-drawer:not(.is-contained) {
@@ -76,8 +86,8 @@
 
 :is(.overlay-enter-active, .overlay-leave-active) .overlay-surface-dialog {
   transition:
-    opacity var(--duration-surface) var(--ease-out),
-    transform var(--duration-surface) var(--ease-out);
+    opacity var(--duration-overlay) var(--ease-out),
+    transform var(--duration-overlay) var(--ease-out);
 }
 
 :is(.overlay-enter-from, .overlay-leave-to) .overlay-surface-dialog {
