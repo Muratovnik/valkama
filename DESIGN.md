@@ -120,16 +120,16 @@ that reference was a direction for the mood, not a specification, and
 matching it is not a criterion anywhere in this document. No third-party brand
 assets (logos, proprietary typefaces, names) are used, with one narrow exception:
 an agent client's or editor's own mark may stand for that product as a client or
-a place to open in, and nowhere else. It is the vendor's own drawing, unchanged,
-filled in the ordinary icon colour and never the vendor's colours, sized like the
-glyphs beside it by the icon owner, which records its source beside it. Three are
-drawn. Cursor's cube, which its brand page gives in single colours. VS Code's
-icon in Microsoft's white variant, which Microsoft allows "only when there isn't
-enough contrast otherwise": the blue's darkest band has 2.5:1 on a list, 1.8:1 on
-a control and 1.5:1 on a highlighted row, under the 3:1 WCAG 1.4.11 asks of a
-graphic. Codex's icon as OpenAI draws it in one colour on its own Codex page.
-Claude keeps a neutral glyph, because Anthropic allows its marks only in
-materials it approves. A place with no mark of its own keeps a neutral glyph and
+a place to open in, and nowhere else. It is the vendor's published file, unchanged, in the variant the vendor gives for a dark ground,
+never the vendor's bright colours, sized like the glyphs beside it by the icon owner, which
+records its source beside it. The name always stands with it. Three are drawn. Cursor's cube, the
+light one-colour file of its brand page. VS Code's icon in Microsoft's white variant, which
+Microsoft allows "only when there isn't enough contrast otherwise": the blue's darkest band has
+2.5:1 on a list, 1.8:1 on a control and 1.5:1 on a highlighted row, under the 3:1 WCAG 1.4.11
+asks of a graphic. Codex's is the exception to the file: OpenAI publishes only its mark with the
+product's name, which no glyph's square holds, so it is the one-colour icon OpenAI draws for
+Codex in its own client, and OpenAI has not said it may be used. Claude keeps a neutral glyph,
+because Anthropic allows its marks only in materials it approves. A place with no mark of its own keeps a neutral glyph and
 never borrows another product's.
 
 This is an application, not a themed dashboard. The shell is dark throughout;
