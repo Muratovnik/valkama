@@ -12,7 +12,7 @@ const LIMIT = 9
  * The mark with `sign` on it. A tab resolves no custom property, so the badge takes the colours
  * the page has for them, and `ring` cuts it out of the mark.
  */
-export function badgedIcon(
+function badgedIcon(
   icon: string,
   sign: string,
   { ground, ink, ring }: { ground: string; ink: string; ring: string },
