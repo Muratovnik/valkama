@@ -788,8 +788,6 @@ export const en = {
     linkTotals: 'Items {items} · Links {links}',
     refLinks: 'Links',
     refSessions: 'Sessions',
-    refsIntro: 'Links, sessions and commits attached to this item.',
-    noRefs: 'No evidence has been attached.',
     refAttached: 'attached by {author} · {at}',
     noActivity: 'No activity has been recorded.',
     noteSend: 'Add note',

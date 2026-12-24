@@ -3259,6 +3259,7 @@ The evidence is grouped by kind, each named once over its rows: the plan anchor,
 attached it and when. The memory records attached to the item stand in Memory alone, read the
 same way: named by their labels, with the id in the window the name opens. Listed in both tabs,
 with a line for the kind, the name, the id and the author each, two records were read as four.
+Agents attach it all, so an item with nothing attached has no such section.
 The evidence ends with the item's commits, «Коммиты», newest first: each reads by its subject,
 which opens it, and under it stand its repository and the start of its hash, «valkama · a3cc0de4»,
 the pair that finds it, when it was committed and, for a commit attached by hand,

@@ -170,10 +170,12 @@ describe('the commits in «Связи»', () => {
     },
   )
 
-  it('says nothing of commits where the item has none', () => {
+  it('is a section only where something is attached', () => {
+    mounted = card(record([commit()]))
+    expect(mounted.text()).toContain('Evidence')
+    mounted.unmount()
     mounted = card(record([]))
-    expect(mounted.find('[data-commit]').exists()).toBe(false)
-    expect(mounted.text()).toContain('No evidence has been attached.')
+    expect(mounted.text()).toBe('')
   })
 })
 

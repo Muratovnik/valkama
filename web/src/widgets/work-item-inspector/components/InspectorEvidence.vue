@@ -4,7 +4,8 @@
  * its links, its sessions (`AttachedRefs`) and its commits (`InspectorCommits`), each kind named
  * once over its rows. The memory records attached to it stand in «Память» alone
  * (`InspectorMemory`): listed here too, one record was read twice. The heading counts what was
- * attached, and the plan anchor is not.
+ * attached, and the plan anchor is not. Agents attach it all, so an item with none shows no
+ * section: a heading over two lines saying so offered a reader nothing to do.
  */
 import { computed, onDeactivated, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -17,7 +18,6 @@ import { checkPlanSection, planSection } from '@/entities/project-document/planS
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
 import { sourceDocument } from '@/shared/lib/textReferences.ts'
-import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -29,7 +29,7 @@ const commits = computed(() => props.item.commits ?? [])
 const links = computed(() => props.item.refs.filter((entry) => entry.kind === 'url'))
 const sessions = computed(() => props.item.refs.filter((entry) => entry.kind === 'session'))
 const count = computed(() => links.value.length + sessions.value.length + commits.value.length)
-/** None attached is said in words below, not by a nought beside the heading. */
+/** A plan anchor alone is not counted: a nought beside the heading would say nothing is here. */
 const total = computed(() => count.value || '')
 const any = computed(() => count.value > 0 || Boolean(props.item.source))
 
@@ -88,7 +88,10 @@ const sectionStatus = computed(() =>
 </script>
 
 <template>
-  <section class="evidence">
+  <section
+    v-if="any"
+    class="evidence"
+  >
     <SectionHeader
       :title="t('workItem.refs')"
       :count="total"
@@ -131,12 +134,6 @@ const sectionStatus = computed(() =>
     <InspectorCommits
       v-if="commits.length"
       :commits="commits"
-    />
-    <DataEmptyState
-      v-if="!any"
-      :title="t('workItem.noRefs')"
-      :description="t('workItem.refsIntro')"
-      inline
     />
   </section>
 </template>

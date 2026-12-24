@@ -785,8 +785,6 @@ export const ru = {
     linkTotals: 'Элементов {items} · Связей {links}',
     refLinks: 'Ссылки',
     refSessions: 'Сессии',
-    refsIntro: 'Ссылки, сессии и коммиты, прикреплённые к работе.',
-    noRefs: 'Свидетельства не прикреплены.',
     refAttached: 'прикрепил {author} · {at}',
     noActivity: 'История пуста.',
     noteSend: 'Добавить',
