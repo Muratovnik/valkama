@@ -16,7 +16,9 @@
  * its side — scrolls the section, so the strip is reached whole. The section's scrollport
  * reaches a ring's width (`--space-1`: the 2px ring and its 2px offset) past its drawn edge
  * on each side, so a ring or a finger's reach on the bar's last control is not cut where it
- * stood whole over the workspace's gutter before the section scrolled.
+ * stood whole over the workspace's gutter before the section scrolled. Its end reaches
+ * further by the width of its own scrollbar (`useGraphSectionGutter`), so the bar and the
+ * canvas keep the workspace head's edges while a classic scrollbar shows.
  */
 import { computed, useId, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -54,6 +56,7 @@ import { useGraphPanCapture } from '@/widgets/work-item-graph/composables/useGra
 import { useGraphPanFocus } from '@/widgets/work-item-graph/composables/useGraphPanFocus.ts'
 import { useGraphProjection } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
 import type { OtherSpaceEnds } from '@/widgets/work-item-graph/composables/useGraphProjection.ts'
+import { useGraphSectionGutter } from '@/widgets/work-item-graph/composables/useGraphSectionGutter.ts'
 import { useGraphWheelThrough } from '@/widgets/work-item-graph/composables/useGraphWheelThrough.ts'
 import type { ChainFromCard } from '@/widgets/work-item-graph/utils/chainHolders.ts'
 import { drawnBranch } from '@/widgets/work-item-graph/utils/graphCamera.ts'
@@ -320,6 +323,7 @@ const {
 })
 
 const canvas = useTemplateRef<HTMLElement>('canvas')
+useGraphSectionGutter(useTemplateRef('bar'))
 // First: a press that stayed one moves the focus before a line or a frame's ground takes it.
 useGraphPanFocus(canvas, flowId)
 // Before the rest: the click a held finger ends in is not a press on what lies under it.
@@ -497,6 +501,7 @@ function toggleFrame(frameId: string) {
       {{ t('graph.menuHint') }}
     </p>
     <GraphBar
+      ref="bar"
       :show-done="showDone"
       :chain="chainChip"
       :branch="branchChip"
@@ -665,13 +670,15 @@ function toggleFrame(frameId: string) {
 
 <style scoped>
 .graph {
+  --graph-gutter: 0px; /* Its scrollbar's width (`useGraphSectionGutter`). */
+
   position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
   padding-inline: var(--space-1); /* A ring's room: see the script's head. */
-  margin-inline: calc(-1 * var(--space-1));
+  margin-inline: calc(-1 * var(--space-1)) calc(-1 * var(--space-1) - var(--graph-gutter));
   background: var(--color-surface-recess) content-box;
   overflow-y: auto; /* A window too short for the field's floor scrolls here. */
   container-type: size; /* Its height bounds the field's floor (`GraphField`). */

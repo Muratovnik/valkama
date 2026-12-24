@@ -3221,7 +3221,8 @@ that — a phone held on its side — scrolls the graph's view instead, so the s
 reached whole, never covered or cut. There the floor gives way to the view's own height:
 the field stays a finger's target shorter than the view, so wherever the view is scrolled
 the bar and the strips beside the field show that target between them, the larger at
-least half of it. A finger on the field moves the camera, not the view; on the bar or a
+least half of it. The view's own scrollbar then takes its room from the page's inset, so the
+bar and the field still end on the edge of the workspace's head. A finger on the field moves the camera, not the view; on the bar or a
 strip it scrolls the view. A view under one target tall leaves the field no floor. In a
 phone-wide workspace the count and its «i» take a line of their own under the filter or the chip,
 and the camera controls
