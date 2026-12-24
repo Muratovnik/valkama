@@ -159,11 +159,9 @@
   }
 }
 
-/* Its words stand on the rows' edge, and its fill's inset outside it. */
 .chain-more {
   grid-column: 1 / -1;
   justify-self: start;
-  margin-inline-start: calc(-1 * var(--space-fill-inset));
 }
 
 .chain-done-toggle {
