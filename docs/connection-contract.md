@@ -3503,6 +3503,24 @@ anywhere. The kinds are a closed list:
 | `context_cli` | a successful `valkama usage context` read |
 | `context_mcp` | a successful `read_context_usage` call |
 
+The page reports nothing from a browser that says it is driven (`navigator.webdriver`,
+true under Playwright, Selenium and other WebDriver automation). A browser that does not
+say so is counted as a person's, an agent's too: one driven by an extension or over a
+debugging connection, and a headless one started without automation. The `_cli` and `_mcp`
+kinds count agents' reads as well.
+
+Of the page's sections only Context composition, Timeline and Waits are counted each by
+itself. Overview, Token kinds, the quota's five hours and week, Pauses and lost cache, MCP
+activity and the sections by dimension have no kind of their own; `waits_open` is Waits,
+not Pauses and lost cache.
+
+To see how the interface is used, read the counts from a running Valkama, here for a week
+on the default port:
+
+```sh
+curl "http://127.0.0.1:8642/api/analytics/uses?from=2030-03-01&to=2030-03-08"
+```
+
 The CLI and MCP tool count successful reads on the machine's local day. If the current
 store is unwritable or busy, the report still returns without a count. The context HTTP
 read leaves both context command counters alone.
