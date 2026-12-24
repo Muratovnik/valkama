@@ -19,6 +19,9 @@
 }
 
 .report-sheet {
+  /* What the keyboard reaches at an edge of the scroll keeps room for its ring there. */
+  --size-focus-margin: var(--size-ring-room);
+
   position: relative;
   display: flex;
   flex-direction: column;
