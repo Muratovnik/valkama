@@ -255,7 +255,7 @@
     },
     {
       "event_id": 90,
-      "work_item_id": "00000000-0000-4000-8000-000000000081",
+      "work_item_id": "00000000-0000-4000-8000-000000000080",
       "reference": "MAIN-29",
       "title": "Another finding in the export",
       "goal_or_stage": false,
@@ -267,7 +267,7 @@
     },
     {
       "event_id": 89,
-      "work_item_id": "00000000-0000-4000-8000-000000000082",
+      "work_item_id": "00000000-0000-4000-8000-000000000081",
       "reference": "MAIN-28",
       "title": "Finding in the export",
       "goal_or_stage": false,
@@ -291,7 +291,7 @@
     },
     {
       "event_id": 87,
-      "work_item_id": "00000000-0000-4000-8000-000000000080",
+      "work_item_id": "00000000-0000-4000-8000-000000000082",
       "reference": "MAIN-26",
       "title": "Tree work cancelled under the goal",
       "goal_or_stage": false,
@@ -303,7 +303,7 @@
     },
     {
       "event_id": 86,
-      "work_item_id": "00000000-0000-4000-8000-000000000080",
+      "work_item_id": "00000000-0000-4000-8000-000000000082",
       "reference": "MAIN-26",
       "title": "Tree work cancelled under the goal",
       "goal_or_stage": false,
@@ -315,7 +315,7 @@
     },
     {
       "event_id": 84,
-      "work_item_id": "00000000-0000-4000-8000-000000000080",
+      "work_item_id": "00000000-0000-4000-8000-000000000082",
       "reference": "MAIN-26",
       "title": "Tree work cancelled under the goal",
       "goal_or_stage": false,

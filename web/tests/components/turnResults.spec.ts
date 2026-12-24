@@ -1,7 +1,7 @@
 /**
- * The result list records an explicit mark on a specific turn, one at a time or all that are
- * shown. A conversation is named and opened by `SessionLink`, whose own checks are in
- * sessionLink.spec.
+ * The list of answers not read records the mark of a specific turn: a press on its mark, on all
+ * that are shown, or on the conversation itself, which is reading it. A conversation is named and
+ * opened by `SessionLink`, whose own checks are in sessionLink.spec.
  */
 import { defineComponent, h } from 'vue'
 
@@ -11,13 +11,14 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import TurnResults from '@/features/session-open/TurnResults.vue'
 
 import { fetchTurnResults, recordOpenedResult } from '@/shared/api/turnResultApi.ts'
-import type { TurnResult } from '@/shared/api/turnResultApi.ts'
 import { i18n } from '@/shared/i18n/index.ts'
 
 import { deferred } from '../fixtures/workItem.ts'
 import { openedTranscript } from '../support/transcriptOpening.ts'
+import { turnResult } from '../support/turnResult.ts'
 
 vi.mock('@/shared/api/turnResultApi.ts', () => ({
+  recordSeenConversation: vi.fn(),
   fetchTurnResults: vi.fn(),
   recordOpenedResult: vi.fn(),
 }))
@@ -30,17 +31,7 @@ vi.mock('@/shared/api/sessionNamesApi.ts', async () => {
   }
 })
 
-const row = (event: number, session: string): TurnResult => ({
-  event_id: event,
-  session,
-  client: 'codex',
-  at: '2024-01-05T18:00:00Z',
-  reference: null,
-  task: null,
-  title: null,
-  folder: '',
-  message: null,
-})
+const row = (event: number, session: string) => turnResult(event, { session })
 const first = row(10, 'first-session')
 const second = row(11, 'second-session')
 const newer = row(12, first.session)
@@ -60,7 +51,7 @@ const MARK = 'li button[aria-label="Mark as read"]'
 
 beforeEach(() => vi.resetAllMocks())
 
-it('only records an explicit mark and lets the next turn of that session reappear', async () => {
+it('records a mark or an opened conversation, and lets the next turn of that session reappear', async () => {
   vi.mocked(fetchTurnResults)
     .mockResolvedValueOnce({ items: [first, second], has_more: false })
     .mockResolvedValueOnce({ items: [newer, second], has_more: false })
@@ -74,12 +65,9 @@ it('only records an explicit mark and lets the next turn of that session reappea
   const wrapper = mount(Reader, { attachTo: document.body, global: { plugins: [i18n] } })
   await flushPromises()
   expect(named(wrapper)).toEqual([first.session, second.session])
-  // Reading the conversation is no mark.
   await wrapper.get('li .turn-name [role="button"]').trigger('click')
-  expect(wrapper.get('output').text()).toBe(first.session)
-  expect(recordOpenedResult).not.toHaveBeenCalled()
-  await wrapper.get(MARK).trigger('click')
   await flushPromises()
+  expect(wrapper.get('output').text()).toBe(first.session)
   expect(recordOpenedResult).toHaveBeenCalledExactlyOnceWith(first)
   expect(named(wrapper)).toEqual([newer.session, second.session])
   vi.mocked(fetchTurnResults).mockResolvedValueOnce({ items: [second], has_more: false })
@@ -347,7 +335,7 @@ it('distinguishes a timeout from a refused connection and retries only the selec
     expect(wrapper.get('[role="status"]').text()).toContain(
       i18n.global.t('platform.failures.requestTimeout'),
     )
-    expect(wrapper.text()).not.toContain('No unopened turn results')
+    expect(wrapper.text()).not.toContain('Every reply is read')
     await wrapper.get('[role="status"] button').trigger('click')
     await flushPromises()
     expect(wrapper.get('[role="status"]').text()).toContain('No connection')
@@ -396,7 +384,7 @@ it('preserves the last good rows on an invalid reply with a retry', async () => 
     await wrapper.get('[role="status"] button').trigger('click')
     await flushPromises()
     expect(wrapper.findAll('li')).toHaveLength(0)
-    expect(wrapper.text()).toContain('No unopened turn results')
+    expect(wrapper.text()).toContain('Every reply is read')
     expect(recordOpenedResult).not.toHaveBeenCalled()
   } finally {
     wrapper.unmount()

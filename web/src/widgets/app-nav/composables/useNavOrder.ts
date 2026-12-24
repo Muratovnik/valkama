@@ -3,8 +3,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useStorage } from '@vueuse/core'
 
-import { deviceToken } from '@/widgets/app-nav/utils/deviceToken.ts'
-
+import { deviceToken } from '@/shared/lib/deviceToken.ts'
 import { listOrder, orderStorage } from '@/shared/lib/listOrder.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { listOrderActions } from '@/shared/ui/listOrderActions.ts'

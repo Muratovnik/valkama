@@ -1,12 +1,8 @@
-/** What happened lately: the newest events of the primary store's history, told as one list. */
+/** How the work goes: the newest events of the primary store's history, each write told once. */
 import { blankable, boundedText, strictObject, z } from '@/shared/api/contract.ts'
 import { STATE_CATEGORIES, TITLE, WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
 import { enumField, ISO } from '@/shared/api/platformApiGuards.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
-
-/** The ends of work, each task told once, or how the work goes, each write told once. */
-export const ACTIVITY_KINDS = ['outcomes', 'course'] as const
-export type ActivityKind = (typeof ACTIVITY_KINDS)[number]
 
 const event = z.object({
   event_id: z.number().int().positive(),
@@ -34,12 +30,16 @@ export type ActivityEvent = z.infer<typeof event>
 export const validateActivity = (payload: unknown): ActivityEvent[] =>
   answer.parse(payload).activity
 
-/** The newest events of one list, of every space or of the one its key names. */
+/** The newest events of every space or of the one its key names. */
 export async function fetchActivity(
-  { count, kind, space }: { count: number; kind: ActivityKind; space: string | null },
+  { count, space }: { count: number; space: string | null },
   signal: AbortSignal,
 ): Promise<ActivityEvent[]> {
-  const query = new URLSearchParams({ list: kind, limit: String(count), ...(space && { space }) })
+  const query = new URLSearchParams({
+    list: 'course',
+    limit: String(count),
+    ...(space && { space }),
+  })
   const { payload, response } = await readJsonResponse(`/api/planning/activity?${query}`, {
     signal,
   })

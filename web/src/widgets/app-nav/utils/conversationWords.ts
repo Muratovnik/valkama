@@ -7,6 +7,7 @@
 import type { Conversation } from '@/widgets/app-nav/utils/conversations.ts'
 
 import type { LiveSign } from '@/shared/lib/liveSign.ts'
+import { ranIn } from '@/shared/lib/sessionNames.ts'
 import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 
 /** The catalog's words through a component's own `t` and `d`, handed in so this stays pure. */
@@ -88,7 +89,7 @@ export function conversationLine(words: Words, row: Conversation, reading: Readi
     agents: atWork(row.state) && !reading.stale ? row.agents : 0,
     more: row.session === null ? 0 : Math.max(0, row.tasks.length - 1),
     /** Where it runs, for a conversation no task says it of. */
-    place: task ? '' : row.space || row.folder,
+    place: task ? '' : row.space || ranIn(row),
     span: span(words, row, reading),
     /** Work under way is said by the moving sign before the name, so the line spends no word. */
     state: atWork(row.state) && !reading.stale ? '' : stateWords(words, row, reading),

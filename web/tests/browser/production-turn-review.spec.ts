@@ -1,5 +1,6 @@
 import { expect } from '@playwright/test'
 
+import { turnResult } from '../support/turnResult.ts'
 import { inboxTab } from './inboxPage.ts'
 import { heldSessions, IN_DESKTOP, openPlanFor } from './openSessionFixtures.ts'
 import { openedLinks, restOn } from './openSessionPage.ts'
@@ -13,17 +14,13 @@ test('opening a turn retries only its receipt and leaves manual acceptance to th
 }) => {
   const review = ofPurpose('review')
   const receipts: unknown[] = []
-  const turn = {
-    event_id: 57,
+  const turn = turnResult(57, {
     session: IN_DESKTOP,
-    client: 'claude',
-    at: '2026-03-10T12:00:00Z',
     reference: workItemRef.reference,
     task: 'Delivery check',
     title: 'Keep both channels',
-    folder: 'sample',
     message: 'Both channels are kept.',
-  }
+  })
   const { section, requests, show } = await openKinds(page, [review], 390, {
     prepare: async () => {
       await serveSessionNames(page, heldSessions())
@@ -49,9 +46,9 @@ test('opening a turn retries only its receipt and leaves manual acceptance to th
   expect(receipts).toHaveLength(0)
   await section.getByRole('button', { name: 'Mark as read' }).click()
   await expect(section.getByText('The read mark could not be saved.')).toBeVisible()
-  await expect(section.getByText('Results you have not opened', { exact: true })).toBeVisible()
+  await expect(section.getByText('Unread replies', { exact: true })).toBeVisible()
   await section.getByRole('button', { name: 'Retry', exact: true }).click()
-  await expect(section.getByText('No unopened turn results.')).toBeVisible()
+  await expect(section.getByText('Every reply is read.')).toBeVisible()
   const receipt = { event_id: 57, session: IN_DESKTOP }
   expect(receipts).toEqual([receipt, receipt])
   expect(await openedLinks(page)).toEqual(['claude://code/continue?session=local_1'])

@@ -1006,17 +1006,27 @@ which the panel beside it already shows.
   on the card under the pointer and the keyboard, only on a space of the main store. «New space»
   stands once, in the block's heading. The grid cards used to hold eight state counts, a list of
   projects and a digest each, and nine spaces filled two screens with numbers nobody compared.
-- «Latest events» tells the history of the main store as one of two lists. «Outcomes» are the ends
-  of work: a task done, cancelled, blocked or handed over for a check, and a goal filed, each task
-  once, by its newest event. «Course of work» is how the work goes: filed, moved, asked, answered,
-  reported, one row for one write to a task. Links, steps and claims are the card's to tell. With
-  more than one space, a choice narrows the list to one. Both choices are kept on this device; a
-  space that is gone reads as all of them. The block shows seven rows, and «Show more» adds twenty
-  in place, up to 87: further back is the card's history. A new choice starts at seven again.
+- «Latest events» answers a reader who comes back, from the main store, as one of three lists.
+  - «Outcomes» are the ends of work by the day: a task done, cancelled, blocked or handed over for
+    a check, and a goal filed. A day's heading carries its totals, and under it stand the five
+    goals that moved most. What ended under a goal is told in the goal's row, «Under it: 6 done,
+    1 to review»; a task of no goal has a row of its own. Each task counts once, on the day of its
+    newest end. The block opens on the last two days with an end in them, «4 more» opens a day
+    whole in place, and «Show the day before» adds one, up to seven. The list used to hold the
+    newest seven ends, which on a night of a hundred was the last quarter of an hour of it.
+  - «Replies» are the agents' answers not read yet, seven of them: how each begins, on two lines
+    under the conversation's name. A press opens the conversation and takes the row away, and «Show
+    all replies» leads to «New» of «Needs my answer».
+  - «Course of work» is how the work goes: filed, moved, asked, answered, reported, one row for
+    one write to a task. Links, steps and claims are the card's to tell. It shows seven rows, and
+    «Show more» adds twenty in place, up to 87: further back is the card's history.
+
+  With more than one space, a choice narrows every list to one. Both choices are kept on this
+  device; a space that is gone reads as all of them. A new choice starts from the top again.
 
 Every row of the page is one template (`HomeRow`): a name of up to two lines to open, one quiet
-line of what it is and where, and how long ago at the end. Each block reads, waits, is empty and
-fails on its own (`HomeBlock`): a wait shows the outline of the rows or the cards the block
+line of what it is and where, two for an answer's words, and how long ago at the end. Each block reads, waits, is empty and
+fails on its own (`HomeState`): a wait shows the outline of the rows or the cards the block
 holds, a failure says what was not read beside the way to read it again, and an
 absence is one quiet line. An address that names a space this workstation lacks stands on this
 page, saying which space is missing over the spaces there are.
@@ -1176,9 +1186,10 @@ same words as on its tab, a card or a question; the list is drawn once the names
 half a second, so no row appears under one name and changes to another. The sign (`SessionSign`)
 turns for work and for agents at work, asks in the warning tone, and is a check for an answer the
 reader has not opened. Opening the conversation, or having it in sight as it answers, takes the
-check away: from then on the answer is no news. The line says, in this order, the state in words,
+check away: from then on the answer is no news here, on the home page and in «Needs my answer»
+alike (`useSeenTurns`). The line says, in this order, the state in words,
 how long, the first task's number with how many more it holds, a mark with the number of agents, and
-for a conversation without a task where it runs. Work under way has no word, since the turning sign
+for a conversation without a task where it runs, unless the folder is its name already. Work under way has no word, since the turning sign
 says it. A fact that does not fit is dropped whole, last first, and only the place is cut. How long
 is the largest whole unit and moves once a minute.
 
@@ -4159,7 +4170,7 @@ Let long titles wrap. Leave 12px between the head, prompt, fields and actions. T
 control beside a field label reaches into the gap without pushing the label away from the prompt.
 
 Refresh stands at the end of the row of tabs, before the menu. Its hint names the data it reads,
-that of the tab on show: Answer, Accept and Triage share a read, and New reads the turn results and
+that of the tab on show: Answer, Accept and Triage share a read, and New reads the unread replies and
 the changes of the primary store. In an attached store New explains the restriction and offers no
 refresh. A retry in one of the lists of New reads that list alone.
 
@@ -4413,7 +4424,9 @@ another reading.
 under one row of tabs, each with its number: Answer, the questions and decisions and the sessions
 stopped in their client; Accept, the results in review; Start, the goals that wait for the owner's
 word, a tab only while there are any; Triage, the findings due for it; New, the
-turn results not opened yet and the changes in the spaces. It opens on Answer, or on Accept when
+agents' replies not read yet and the changes in the spaces. A reply is read once its conversation
+is opened, from here or anywhere, or once it is marked; one of a conversation whose next turn is
+under way is no answer yet, and one older than seven days is no news. It opens on Answer, or on Accept when
 nothing waits for an answer and a result does; from then on the tab is the reader's. It is a
 section like the others, one tab of the workspace, and nothing on the screen is darkened or held
 back while it is open. The rail's row with its count, a notification, the desktop app, a space's

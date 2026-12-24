@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { LiveFrame } from '@/shared/api/liveFrameModel.ts'
 import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
+import { recordSeenConversation } from '@/shared/api/turnResultApi.ts'
 import { MINUTE_MS } from '@/shared/lib/useMinuteClock.ts'
 import { FADING_MS } from '@/shared/stores/liveWorkStore.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
@@ -28,6 +29,8 @@ import {
 import type { Rail } from '../support/navRail.ts'
 import { resetOutsideWorld, restoreOutsideWorld } from '../support/openActionHarness.ts'
 import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
+
+vi.mock('@/shared/api/turnResultApi.ts', () => ({ recordSeenConversation: vi.fn(async () => {}) }))
 
 const NOW = Date.parse('2026-11-10T12:00:00Z')
 const MINUTE = 60_000
@@ -76,6 +79,7 @@ const currentOf = (...names: string[]) =>
 
 beforeEach(() => {
   resetOutsideWorld()
+  vi.mocked(recordSeenConversation).mockClear()
   vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setInterval', 'clearInterval', 'setTimeout'] })
 })
 
@@ -238,7 +242,7 @@ describe('the menu of a row', () => {
 })
 
 describe('an answer nobody has opened', () => {
-  it('keeps its sign until the conversation is opened, on the next page load too', async () => {
+  it('keeps its sign until the conversation is opened, which the section and the next page hear', async () => {
     const { store } = mountRail({ frame: answeredFrame(9) })
     expect(signOf('Quarterly report')).not.toBeNull()
     expect(row('Quarterly report').line).toEqual(['answered', '9\u{A0}min', 'MAIN space'])
@@ -247,6 +251,7 @@ describe('an answer nobody has opened', () => {
     expect(signOf('Quarterly report')).toBeNull()
     expect(row('Quarterly report').line).toEqual(['9\u{A0}min', 'MAIN space'])
     expect(localStorage.getItem('valkama-nav-seen')).not.toContain(ID('0001'))
+    expect(recordSeenConversation).toHaveBeenCalledExactlyOnceWith(ID('0001'), ago(9))
     unmountRails()
     mountRail({ frame: answeredFrame(9) })
     expect(signOf('Quarterly report')).toBeNull()
@@ -262,6 +267,10 @@ describe('an answer nobody has opened', () => {
     store.accept(answeredFrame(1))
     await flushPromises()
     expect(signOf('Quarterly report')).toBeNull()
+    expect(vi.mocked(recordSeenConversation).mock.calls).toEqual([
+      [ID('0001'), ago(9)],
+      [ID('0001'), ago(1)],
+    ])
   })
 })
 

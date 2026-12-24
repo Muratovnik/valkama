@@ -31,6 +31,7 @@ import {
 } from '@/shared/api/inputRequestModel.ts'
 import { validateLiveFrame } from '@/shared/api/liveFrameModel.ts'
 import { validateOpenPlaces, validateOpenPlan } from '@/shared/api/openPlanModel.ts'
+import { validateOutcomes } from '@/shared/api/outcomesApi.ts'
 import { validateParticipation, validateSpaceRecord } from '@/shared/api/participationApi.ts'
 import { validateWorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { validateGlobalPlanningSearch } from '@/shared/api/planningGlobalSearchApi.ts'
@@ -65,7 +66,6 @@ const unread = (value: unknown): never => {
 /** Each fixture the web reads, with the validator of the call that reads it. */
 export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'activity-course.json': validateActivity,
-  'activity-outcomes.json': validateActivity,
   'alerts-settings.json': (value) => alertSettingsSchema.parse(value),
   'analytics-mcp-activity.json': validateMcpActivity,
   'analytics-pauses.json': validatePausesAnswer,
@@ -128,6 +128,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'open-plan-silent-desktop.json': validateOpenPlan,
   'open-plan-silent.json': validateOpenPlan,
   'open-plan-session.json': validateOpenPlan,
+  'outcomes.json': validateOutcomes,
   'participation-shared.json': validateParticipation,
   'participation-space.json': validateParticipation,
   'participation-written.json': validateParticipation,

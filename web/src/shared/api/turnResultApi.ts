@@ -14,9 +14,11 @@ const result = strictObject({
   session: z.string().min(1).max(128),
   client: z.string(),
   at: z.iso.datetime({ offset: true }),
-  /** The one task the turn worked on, and its title. */
+  /** The task the turn worked on most, else the one its session holds, and its title. */
   reference: z.string().nullable(),
   task: z.string().nullable(),
+  /** How many more tasks the turn wrote to or its session holds. */
+  more_tasks: z.number().int().nonnegative(),
   /** The session's own title, and the folder that stands in for none (`conversationName`). */
   title: z.string().nullable(),
   folder: z.string(),
@@ -60,14 +62,24 @@ export async function fetchTurnResults(
   return parsed.data
 }
 
-export async function recordOpenedResult(row: TurnResult) {
+async function postOpened(body: { session: string } & ({ event_id: number } | { until: string })) {
   const { payload, response } = await readJsonResponse('/api/planning/turn-results/opened', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ event_id: row.event_id, session: row.session }),
+    body: JSON.stringify(body),
   })
-  if (!response.ok || opened.parse(payload).event_id !== row.event_id)
+  if (!response.ok) throw new Error('Could not record the opened turn')
+  return opened.parse(payload).event_id
+}
+
+export async function recordOpenedResult({ event_id, session }: TurnResult) {
+  if ((await postOpened({ event_id, session })) !== event_id)
     throw new Error('Could not record the opened turn')
+}
+
+/** Keeps that a conversation was in sight up to a moment: the turn that had ended is no news. */
+export async function recordSeenConversation(session: string, until: string) {
+  await postOpened({ session, until })
 }
 
 const changes = strictObject({

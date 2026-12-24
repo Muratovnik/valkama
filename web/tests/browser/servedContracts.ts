@@ -43,6 +43,7 @@ import {
   searchSchema as memorySearchSchema,
 } from '@/shared/api/memoryApi.ts'
 import { validateOpenPlaces, validateOpenPlan } from '@/shared/api/openPlanModel.ts'
+import { validateOutcomes } from '@/shared/api/outcomesApi.ts'
 import { validateWorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { validateGlobalPlanningSearch } from '@/shared/api/planningGlobalSearchApi.ts'
 import { validateReadModel, validateWorkItemRecord } from '@/shared/api/planningModel.ts'
@@ -126,6 +127,7 @@ const GET: Record<string, Check> = {
   '/api/open-plan': (body) => validateOpenPlan(body),
   '/api/open-places': (body) => validateOpenPlaces(body),
   '/api/planning/activity': (body) => validateActivity(body),
+  '/api/planning/outcomes': (body) => validateOutcomes(body),
   '/api/planning/sessions': (body) => validateSessionNames(body),
   '/api/documents/resolve': (body) => validateResolved(body),
   '/api/documents/search': (body) => validateFound(body),

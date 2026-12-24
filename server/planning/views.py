@@ -168,16 +168,10 @@ def stale_claims(
     return abandoned
 
 
-#: The two lists the history is told as. `outcomes` is what a person who was away wants
-#: told: work that came to an end or stopped short of one, and the goals and stages filed
-#: meanwhile. `course` is how the work goes: filed, moved, asked, answered, reported. The
-#: links, steps and claims beside them are the card's to tell.
+#: The list the history is told as beside the whole of it. `course` is how the work goes: filed,
+#: moved, asked, answered, reported. The links, steps and claims beside them are the card's to
+#: tell, and what the work came to is told by the day (`outcomes`).
 ACTIVITY_LISTS = {
-    "outcomes": (
-        "((e.action = 'transitioned'"
-        " AND s.category IN ('review', 'completed', 'cancelled', 'blocked'))"
-        f" OR (e.action = 'created' AND i.kind = '{model.CONTAINER_KIND}'))"
-    ),
     "course": (
         "e.action IN ('created', 'transitioned', 'summarized', 'awaiting_confirmation',"
         " 'request_created', 'request_answered', 'request_declined')"
@@ -185,22 +179,17 @@ ACTIVITY_LISTS = {
 }
 
 
-def _told_once(rows: Iterable[sqlite3.Row], chosen: str, limit: int) -> list[sqlite3.Row]:
-    """The first `limit` rows a list tells, the newest first, read no further than it needs.
+def _told_once(rows: Iterable[sqlite3.Row], limit: int) -> list[sqlite3.Row]:
+    """The first `limit` rows the course tells, the newest first, read no further than it needs.
 
-    The outcomes tell an item once, by its newest end. The course tells one write to an item
-    once, by its newest event, or by the filing when the write filed it: a report written
-    with the close is told by the close. A write's events stand together in the history.
+    It tells one write to an item once, by its newest event, or by the filing when the write
+    filed it: a report written with the close is told by the close. A write's events stand
+    together in the history.
     """
 
     told: dict[tuple, sqlite3.Row] = {}
     call = None
     for row in rows:
-        if chosen == "outcomes":
-            told.setdefault((row["work_item_id"],), row)
-            if len(told) == limit:
-                break
-            continue
         if len(told) >= limit and (row["call_id"] is None or row["call_id"] != call):
             break
         call = row["call_id"]
@@ -218,7 +207,7 @@ def activity_feed(
     chosen: str | None = None,
     space: str | None = None,
 ) -> list[dict]:
-    """The newest events of every space or of one, as recorded or told as one of the lists."""
+    """The newest events of every space or of one, as recorded or told as a list."""
 
     bounded = max(1, min(int(limit), 500))
     clauses: list[str] = []
@@ -246,7 +235,7 @@ def activity_feed(
         f" ORDER BY e.id DESC{' LIMIT ?' if chosen is None else ''}",
         parameters,
     )
-    rows = found.fetchall() if chosen is None else _told_once(found, chosen, bounded)
+    rows = found.fetchall() if chosen is None else _told_once(found, bounded)
     return [
         {
             # The event's own row id, which is what lets a reader say "newer

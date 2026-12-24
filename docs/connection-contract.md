@@ -5032,22 +5032,26 @@ claims stay live. A `failed` session stays failed until a session start.
 ### The owner's unopened turn results
 
 `GET /api/planning/turn-results` lists the last completed top-level turn of each
-local session whose result has yet to be opened. `items` contains at most 25 rows,
+local session whose result has yet to be opened. A session with a newer turn under way is not
+listed: its own end brings the result. Nor is a turn that ended over seven days ago. `items`
+contains at most 25 rows,
 newest first, with `session`, `event_id`, `at`, `client`, the nullable `reference` and
-title (`task`) of its one task, the session's own nullable `title`, its `folder` and
-`message`. The title and the folder are those of the live-work frame. `message` is how the
-answer that ended the turn begins, at most 600 characters of its markdown and «…» where it is
-cut, or `null` with no journal to read. `has_more` indicates a further page after these results are opened. The
+title (`task`) of its task, how many more it has (`more_tasks`), the session's own nullable
+`title`, its `folder` and `message`. The task is the one a launch named, else the one the turn
+wrote to most, else the one the session holds. The title and the folder are those of the live-work frame. `message` is how the
+answer that ended the turn begins, past a table it opens with, at most 600 characters of its
+markdown and «…» where it is cut, or `null` with no journal to read. `has_more` indicates a further page after these results are opened. The
 optional `data_scope_id` and `space_key` identify a space together. `project_id`,
 repeated `task_kind` and `task_label` narrow the list as they narrow its questions.
-A session without an unambiguous work item appears only in the unfiltered list.
+A session whose turn wrote to no work item appears only in the unfiltered list.
 The message is read from the end of the session's transcript at each change of the file and kept
 nowhere, so the list answers only a same-origin fetch of the web client, as a transcript does
 (403 otherwise). The folder is its last part alone, never a path.
 
 After an opening through Valkama, `POST /api/planning/turn-results/opened` takes the
-exact `{session, event_id}` and returns `{event_id}`. Repeating it has no effect on a
-newer result. Opening the list, copying a command or declining a session launch leaves
+exact `{session, event_id}` and returns `{event_id}`. A reader who had the conversation itself in
+sight sends `{session, until}` instead, the time it was seen up to, and the turn that had ended
+by then is opened. Repeating it has no effect on a newer result. Opening the list, copying a command or declining a session launch leaves
 the result in the list. Pending questions and review decisions retain their own lifecycle.
 
 ### Changes in the planning spaces
@@ -5075,7 +5079,6 @@ of the one `space` names. `list` chooses what is told:
 
 | `list` | Events | Told once |
 | --- | --- | --- |
-| `outcomes` | a transition into a review, completed, cancelled or blocked state, and a goal or stage filed | for each item, by the newest |
 | `course` | an item filed, moved or reported on, a goal or stage that awaits confirmation, a question asked, answered or declined | for each write to an item, by its newest event, or by the filing when it filed the item |
 | absent | every event | |
 
@@ -5083,6 +5086,23 @@ Each has its `event_id`, the item's `reference`, `title` and whether it is a goa
 stage (`goal_or_stage`), the `action` with its `detail`, the `state_category` a transition
 led to, the `author` and the time `at`. `limit` is at most 500, 100 by default; the
 newest comes first.
+
+### What the work came to, by the day
+
+`GET /api/planning/outcomes` tells the latest days that saw an end of work, in the caller's
+days: `utc_offset` is required, in minutes east of UTC. An end is a transition into a review,
+completed, blocked or cancelled state, or a goal or stage filed, and an item is told once, on
+the day of its newest. `days` is how many days, at most 14 and 2 by default, `rows` how many
+rows each gives, at most 50 and 5 by default, and a day named in `whole`, which may repeat,
+gives up to 300. `space` narrows the read to one space.
+
+Each of `days`, the newest first, has its date (`day`), how many items came to each end
+(`ended`: `completed`, `review`, `blocked`, `cancelled` and `filed`), its `rows` and how many
+rows it did not give (`left`). A row stands for the top goal of the tasks that ended under it, or
+for a task under no goal or alone of its goal that day: its `reference`, `title` and
+`goal_or_stage`, the end it came to itself (`came_to`, or `null`), how many came to each end
+`under` it, and when the newest did (`at`). The rows with the most ends come first. `more` says
+whether an earlier day saw an end.
 
 ### Claims are leases
 

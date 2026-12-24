@@ -22,7 +22,9 @@ Select **Home** or the Valkama logo. **Waiting for you** shows up to five questi
 sessions stopped in their client and results to accept, from every space. Select one
 to answer it, or a session to read its conversation. **Show all** opens the full list
 in **Needs my answer**. **Opened recently** returns to the tasks and conversations
-you opened last on this device, and **Latest events** lists recent outcomes.
+you opened last on this device, and **Latest events** tells by
+the day what the work came to, lists the replies you have not read, or shows how the
+work goes.
 
 To see what waits on one space's board, open **Needs my answer**, then **Question
 actions**, and select the space. The list includes questions from shared projects.
@@ -36,7 +38,7 @@ Both need a writable main store. To see the tasks of one project, see
 [Choosing a project](#choosing-a-project).
 
 Select **Needs my answer**, then **New** to
-[read unopened results](planning.md#opening-a-turn-result).
+[read what the agents answered](planning.md#reading-what-an-agent-answered).
 
 ## Keeping a board in reach
 
