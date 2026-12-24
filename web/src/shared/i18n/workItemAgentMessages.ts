@@ -44,6 +44,7 @@ export const workItemAgentMessages = {
       toLastActivity: 'Start to last signal: {time} including pauses',
       linkExact: 'wrote to this item',
       linkClaim: "by the coordinator's claim",
+      spentOnly: 'No record of its start is kept: it is known by what it spent here.',
       linkAmbiguous:
         'ambiguous: the coordinator held {count} item | ambiguous: the coordinator held {count} items',
     },
@@ -93,6 +94,7 @@ export const workItemAgentMessages = {
       toLastActivity: 'От запуска до последнего сигнала — {time} с паузами',
       linkExact: 'писал в эту задачу',
       linkClaim: 'по захвату координатора',
+      spentOnly: 'Запись о запуске не сохранилась: агент известен по расходу в этой задаче.',
       linkAmbiguous:
         'неоднозначно: координатор держал {count}\u{A0}задачу | неоднозначно: координатор держал {count}\u{A0}задачи | неоднозначно: координатор держал {count}\u{A0}задач',
     },

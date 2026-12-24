@@ -19,10 +19,10 @@ import { useElementSize } from '@vueuse/core'
 
 import UsageFacts from '@/widgets/work-item-inspector/components/UsageFacts.vue'
 import { accountStrip } from '@/widgets/work-item-inspector/utils/accountStrip.ts'
-import { agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
+import { agentIdStart } from '@/shared/lib/agentName.ts'
 import { tabularWidth } from '@/shared/lib/textWidth.ts'
 import { useFontRevision } from '@/shared/lib/useFontRevision.ts'
 import type { PlacedTick } from '@/shared/ui/chartGeometry.ts'

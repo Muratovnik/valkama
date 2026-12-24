@@ -17,6 +17,7 @@ import { useSessionUsage } from '@/widgets/work-item-inspector/utils/useSessionU
 import { isEstimated, useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
+import { agentIdStart, unnamedAgent } from '@/shared/lib/agentName.ts'
 import { inlineWords, parseRichInline } from '@/shared/lib/richText.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { spanWordsOf } from '@/shared/lib/timeSpan.ts'
@@ -89,6 +90,12 @@ function linkWords(agent: WorkItemAgent): string {
     : t('workItem.agents.linkClaim')
 }
 
+/** An agent nobody named: on Agents its role stands before the name, so the id is enough. */
+function unnamedTitle(id: string): string {
+  if (!id) return ''
+  return props.analytics ? unnamedAgent(id, t) : agentIdStart(id)
+}
+
 /** The runs the rows name: a goal's own, which the whole read of a goal would widen. */
 const spent = computed(() => inspector?.rows.value ?? null)
 const estimated = computed(() => Boolean(spent.value && isEstimated(spent.value)))
@@ -116,7 +123,7 @@ const groups = computed(() =>
           agent,
           name,
           type,
-          title: name ? inlineWords(parseRichInline(name)) : type,
+          title: name ? inlineWords(parseRichInline(name)) : type || unnamedTitle(childId),
           link,
           childId,
           figures: run ? figures({ ...run }, estimated.value) : [],
@@ -235,7 +242,7 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
               :session="agent?.session_id || group.usageSession"
               :agent="childId"
               :client="agent?.executor?.family"
-              :name="title || t('transcript.subagent')"
+              :name="title"
             />
             <span
               v-else
@@ -326,6 +333,12 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
               <span class="agent-fact">{{ link }}</span>
             </p>
           </template>
+          <p
+            v-else-if="childId && !analytics"
+            class="agent-source"
+          >
+            {{ t('workItem.agents.spentOnly') }}
+          </p>
         </li>
       </ul>
     </div>
