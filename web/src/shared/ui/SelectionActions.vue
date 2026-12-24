@@ -9,7 +9,8 @@
  * below the words, where the system's own menu does not.
  *
  * Tab goes from the selected text to the bar, and Escape puts the bar away and leaves the text
- * selected and the card open. A press on the bar can drop the selection before it is heard, so
+ * selected and the card open. While a dialog stands over the text the bar stays away, for the
+ * words can stay selected under the dialog an action opened. A press on the bar can drop the selection before it is heard, so
  * the passage is read as the bar comes up. Two actions are the bar's own. Create a task opens
  * the shell's new-task dialog on the passage as `task` tells it (`taskFromText.ts`), and the bar
  * stays until the dialog stands. Copy link copies what `link` says, and the bar says what came
@@ -28,6 +29,7 @@ import { useTaskFromText } from '@/shared/lib/taskFromText.ts'
 import type { TaskPassage } from '@/shared/lib/taskFromText.ts'
 import { placeOf } from '@/shared/lib/textPlace.ts'
 import type { TextPlace } from '@/shared/lib/textPlace.ts'
+import { overlayAllowsPagePointer, overlaySurface } from '@/shared/ui/overlayStack.ts'
 import VButton from '@/shared/ui/VButton.vue'
 
 /** A selected passage: which marked text holds it, its words and where it stands there. */
@@ -83,6 +85,12 @@ function withinText(root: HTMLElement, whole: Range): Range | null {
   return range
 }
 
+/** Whether a dialog stands over `root`; one that leaves the page to the pointer does not. */
+function covered(root: HTMLElement) {
+  const top = overlaySurface()
+  return Boolean(top) && !overlayAllowsPagePointer() && !top?.contains(root)
+}
+
 function read(): { found: SelectedText; range: Range } | null {
   const selection = document.getSelection()
   if (!props.within || !selection?.rangeCount || selection.isCollapsed) return null
@@ -90,7 +98,7 @@ function read(): { found: SelectedText; range: Range } | null {
   const { startContainer } = whole
   const start = startContainer instanceof Element ? startContainer : startContainer.parentElement
   const root = start?.closest<HTMLElement>('[data-text-place]')
-  if (!root || !props.within.contains(root)) return null
+  if (!root || !props.within.contains(root) || covered(root)) return null
   const range = withinText(root, whole)
   const passage = range && placeOf(root, range)
   return passage && { range, found: { ...passage, key: root.dataset.textPlace ?? '', start } }

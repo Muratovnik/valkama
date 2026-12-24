@@ -220,6 +220,25 @@ test('a copied link leads back to the passage, and says so once the text has cha
   expect(OWN).toBe(item.reference)
 })
 
+test('the bar stays away while the dialog it opened stands, so one Escape closes the dialog', async ({
+  page,
+}) => {
+  const { bar, drawer } = await open(page, 1440)
+  const { passage } = await openPlan(page, drawer)
+  await selectParagraph(passage)
+  await expect(bar).toBeVisible()
+  await page.clock.install()
+  await bar.getByRole('button', { name: 'Leave a remark' }).click()
+  const form = page.getByRole('dialog', { name: 'Remark on the document' })
+  await expect(form).toBeVisible()
+  // The words stay selected under the dialog, and the bar waits for a selection to rest.
+  await page.clock.runFor(1000)
+  await expect(bar).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(form).toBeHidden()
+  await expect(passage).toBeVisible()
+})
+
 test('Escape puts the bar away and leaves the card, and Tab goes from the text to the bar', async ({
   page,
 }) => {
