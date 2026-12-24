@@ -99,19 +99,13 @@ describe('the line per hour under the tokens and the cost', () => {
 
   it('says the tokens an hour the same way, and nothing an hour of time', () => {
     const tiles = mountTiles(NOW, WAS, 'ru')
-    expect(rateOf(tiles, 'tokens').text).toBe(
-      'на час агента 1,4 млн, было 650 тыс.',
-    )
-    expect(rateOf(mountTiles(NOW, WAS, 'en'), 'tokens').text).toBe(
-      '1.4M an agent hour, was 650K',
-    )
+    expect(rateOf(tiles, 'tokens').text).toBe('на час агента 1,4 млн, было 650 тыс.')
+    expect(rateOf(mountTiles(NOW, WAS, 'en'), 'tokens').text).toBe('1.4M an agent hour, was 650K')
     expect(rateOf(tiles, 'time').place).toBe(false)
   })
 
   it('has no «was» without a period before, or one that worked no time', () => {
-    expect(rateOf(mountTiles(NOW, null, 'ru'), 'cost').text).toBe(
-      'на час агента 23,6 $',
-    )
+    expect(rateOf(mountTiles(NOW, null, 'ru'), 'cost').text).toBe('на час агента 23,6 $')
     expect(rateOf(mountTiles(NOW, { seconds: 0, cost: 2 }, 'ru'), 'cost').text).toBe(
       'на час агента 23,6 $',
     )

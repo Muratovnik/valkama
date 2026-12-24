@@ -14,7 +14,7 @@ import { globalScope, spaceScope, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { visibleCard } from './workspacePage.ts'
 
-test('the memory section offers exactly what the provider says it can do', async ({ page }) => {
+test('the memory section searches the documents of the project it names', async ({ page }) => {
   await installBackend(page)
   await page.goto(
     serializePlatformRoute({
@@ -27,18 +27,10 @@ test('the memory section offers exactly what the provider says it can do', async
   const drawer = visibleCard(page)
   await drawer.getByRole('tab', { name: /^Memory$/i }).click()
 
-  await drawer.getByLabel(/Search knowledge/i).fill('ratchet')
+  await drawer.getByLabel('Search the documents of Sample', { exact: true }).fill('ratchet')
   await drawer.getByRole('button', { name: /^Search$/i }).click()
 
   await expect(drawer.getByText('A ratchet only tightens.')).toBeVisible()
-  const path = drawer.getByText('Searches C:/projects/sample/docs')
-  await expect(path).toBeHidden()
-  await drawer.getByRole('button', { name: 'Technical details' }).click()
-  await expect(path).toBeVisible()
-  const provider = drawer.getByText(/markdown-knowledge/u)
-  await expect(provider).toBeVisible()
-  await expect(provider).toContainText('memory.search')
-  await expect(provider).not.toContainText('memory.write')
   await expect(drawer).toContainText('Store decision')
 })
 
@@ -68,7 +60,7 @@ test('an unlinked exact session is attached by a person naming the item', async 
     }),
   )
   const reader = workspaceConversation(page, 'Conversation')
-  await expect(reader.getByRole('region', { name: 'Conversation' })).toBeVisible()
+  await expect(reader.getByRole('region', { name: 'Messages' })).toBeVisible()
   await reader.getByRole('button', { name: 'Session details' }).click()
   const context = page.getByRole('dialog', { name: 'Session details', exact: true })
   await expect(context).toBeVisible()

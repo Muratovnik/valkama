@@ -53,10 +53,17 @@ describe('linked transitions', () => {
     })
     const query = wrapper.getComponent(VTextInput)
     expect(wrapper.findAll('li')).toHaveLength(2)
-    for (const term of ['23 октября', '619', '№619']) {
+    for (const [term, number] of [
+      ['23 октября', false],
+      ['619', true],
+      ['№619', true],
+    ] as const) {
       await query.setValue(term)
       expect(wrapper.findAll('li')).toHaveLength(1)
-      expect(wrapper.get('li').text()).toContain('№619')
+      const row = wrapper.get('li').text()
+      expect(row).toContain('check labels')
+      // The number stands on the row only while it is what the reader looks by.
+      expect(row.includes('№619')).toBe(number)
     }
     await query.setValue('activity.transitioned')
     expect(wrapper.findAll('li')).toHaveLength(0)

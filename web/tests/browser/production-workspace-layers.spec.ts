@@ -54,9 +54,10 @@ test('the board, conversation and card share the workspace ground', async ({ pag
     ]),
   )
   await rowName(sessionRow(page, id), 'Check import').press('Enter')
-  // The feed inside the conversation's own part, which stand under one name.
+  // The part of the pane a conversation is, and in it the messages: two names for two regions.
   const conversation = page.getByRole('region', { name: 'Conversation', exact: true })
-  await expect(conversation.and(page.locator('[data-overlay-scroller]'))).toBeVisible()
+  await expect(conversation).toHaveCount(1)
+  await expect(conversation.getByRole('region', { name: 'Messages', exact: true })).toBeVisible()
   expect({ card, conversation: await ground(pane) }).toEqual({ card: board, conversation: board })
 })
 

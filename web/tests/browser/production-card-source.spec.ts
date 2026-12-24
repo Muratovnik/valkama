@@ -74,7 +74,7 @@ test('a source that holds no path is text: nothing to press and nothing asked of
   await expect(drawer.locator('.identity-source')).toHaveCount(0)
 
   const row = await toRelations(drawer)
-  await expect(row.locator('.ref-value')).toHaveText(text)
+  await expect(row.locator('.source-value')).toHaveText(text)
   await expect(row.getByRole('button')).toHaveCount(0)
   await expect(row.getByRole('link')).toHaveCount(0)
   // The description's own paths are asked about, which shows that a question would be seen.
@@ -85,7 +85,7 @@ test('a source that holds no path is text: nothing to press and nothing asked of
 test('the row of Relations breaks no accessibility rule', async ({ page }) => {
   const drawer = await openCard(page)
   await toRelations(drawer)
-  const found = await new AxeBuilder({ page }).include('.ref-list').analyze()
+  const found = await new AxeBuilder({ page }).include('.plan-source').analyze()
   expect(found.violations).toEqual([])
 })
 

@@ -48,7 +48,7 @@ const WORDS = {
     attachTo: 'Attach to a card',
     attach: 'Attach',
     memory: 'Memory',
-    search: 'Search knowledge',
+    search: 'Search the documents of Sample',
   },
   ru: {
     discuss: `Обсудить условие «${STEP}»`,
@@ -61,7 +61,7 @@ const WORDS = {
     attachTo: 'Прикрепить к карточке',
     attach: 'Прикрепить',
     memory: 'Память',
-    search: 'Искать в знаниях',
+    search: 'Искать в документах проекта «Sample»',
   },
 } as const
 

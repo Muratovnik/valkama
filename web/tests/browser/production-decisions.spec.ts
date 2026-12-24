@@ -231,10 +231,10 @@ for (const size of SIZES) {
       })
       expect(planningWorkItemRef(opened.entity)).toEqual(workItemRef)
       await shoot(page, info, `card-${tag}`)
-      // The mark's sign starts on the edge its event's title starts on.
+      // The mark's sign starts on the edge of the words it marks.
       const eventRow = exact.locator('li.entry').first()
       const markLefts = await Promise.all(
-        ['.entry-title', '.entry-point'].map(async (part) => {
+        ['.entry-detail', '.entry-point'].map(async (part) => {
           const box = await eventRow.locator(part).boundingBox()
           return box?.x ?? Number.NaN
         }),

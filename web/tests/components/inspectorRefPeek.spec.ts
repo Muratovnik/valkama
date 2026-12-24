@@ -4,7 +4,6 @@ import { createI18n } from 'vue-i18n'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import InspectorEvidence from '@/widgets/work-item-inspector/components/InspectorEvidence.vue'
 import InspectorMemory from '@/widgets/work-item-inspector/components/InspectorMemory.vue'
 import InspectorReferenceScope from '@/widgets/work-item-inspector/components/InspectorReferenceScope.vue'
 
@@ -38,7 +37,6 @@ function answer(id: string, text: string) {
 
 const origins = {
   Memory: () => h(InspectorMemory, { item, writable: true, projectId: '' }),
-  Relations: () => h(InspectorEvidence, { item }),
   Text: () => h(RichText, { source: `See ${MEMORY} and ${LESSON}, not mem_unattached.` }),
 }
 
@@ -70,7 +68,9 @@ function card(origin: keyof typeof origins) {
     },
   })
   const links = wrapper.findAll('[role="button"]')
-  expect(links.map((link) => link.text())).toEqual([MEMORY, LESSON])
+  // «Memory» calls a record by its label, and a text by the id written in it.
+  const named = origin === 'Memory' ? 'Release decision' : MEMORY
+  expect(links.map((link) => link.text())).toEqual([named, LESSON])
   return { wrapper, fetch, memory: links[0], lesson: links[1], current, primary }
 }
 
@@ -97,7 +97,7 @@ afterEach(() => {
 })
 
 describe('attached memory in the inspector', () => {
-  it.each(['Memory', 'Relations', 'Text'] as const)(
+  it.each(['Memory', 'Text'] as const)(
     'reads only on opening from %s, draws its Markdown and leaves HTML as words',
     async (origin) => {
       mounted = card(origin)
@@ -167,7 +167,7 @@ describe('attached memory in the inspector', () => {
     mounted = card('Memory')
     mounted.primary.value = false
     await flushPromises()
-    expect(mounted.wrapper.text()).toContain(MEMORY)
+    expect(mounted.wrapper.text()).toContain('Release decision')
     expect(mounted.wrapper.findAll('[role="button"]')).toHaveLength(0)
     expect(mounted.fetch).not.toHaveBeenCalled()
   })

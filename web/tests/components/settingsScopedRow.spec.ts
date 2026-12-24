@@ -4,8 +4,8 @@ import { createI18n } from 'vue-i18n'
 import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
-import SettingsScopeNote from '@/pages/settings/components/SettingsScopeNote.vue'
 import SettingsScopedRow from '@/pages/settings/components/SettingsScopedRow.vue'
+import SettingsScopeNote from '@/pages/settings/components/SettingsScopeNote.vue'
 import { useStoredRecord } from '@/pages/settings/composables/useStoredRecord.ts'
 import { presetOf } from '@/pages/settings/utils/settingPresets.ts'
 

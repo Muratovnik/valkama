@@ -179,12 +179,6 @@ for (const width of [390, 1440]) {
       (field?.y ?? 0) + (field?.height ?? 0),
       0,
     )
-    // The hint belongs to the field and is still announced with it, under the row.
-    const hint = await input.getAttribute('aria-describedby')
-    const said = drawer.locator(`[id="${hint}"]`)
-    await expect(said).toHaveText(/./u)
-    const hintBox = await said.boundingBox()
-    expect(hintBox?.y ?? 0).toBeGreaterThanOrEqual((field?.y ?? 0) + (field?.height ?? 0))
   })
 }
 

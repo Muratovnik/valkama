@@ -93,9 +93,7 @@ describe('MCP activity', () => {
           // Writes, sessions and changed tasks; then what is above zero of the marks and gaps.
         ).toEqual(['3', '1', '1', '1', '1', '1', '0 / 1'])
         const bars = () =>
-          part
-            .findAll<HTMLElement>('.ranked-bar')
-            .map((bar) => bar.element.style.inlineSize)
+          part.findAll<HTMLElement>('.ranked-bar').map((bar) => bar.element.style.inlineSize)
         expect(bars()).toEqual(['100%', '50%'])
         expect(part.text()).toContain(messages[locale].mcpActivity.noSession)
         expect(part.text()).toContain(messages[locale].mcpActivity.noItem)

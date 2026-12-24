@@ -39,8 +39,5 @@ export const serveTranscripts = (page: Page) =>
     }),
   )
 
-/** The conversation's feed on show: the scrolling part of its region. */
-export const feed = (page: Page) =>
-  page
-    .getByRole('region', { name: 'Conversation', exact: true })
-    .and(page.locator('[data-overlay-scroller]'))
+/** The conversation's messages on show: the scrolling part of its region. */
+export const feed = (page: Page) => page.getByRole('region', { name: 'Messages', exact: true })

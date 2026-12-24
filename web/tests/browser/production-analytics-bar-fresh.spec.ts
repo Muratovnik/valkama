@@ -11,6 +11,7 @@
 import { expect } from '@playwright/test'
 import type { Page, Route } from '@playwright/test'
 
+import { present } from '../support/present.ts'
 import {
   barState,
   expectInPlace,
@@ -226,9 +227,7 @@ for (const locale of ['ru', 'en'] as const)
 
       // A failure is said in words at every width; at the narrowest it has the age's place.
       for (const width of WIDTHS) {
-        const failed = bars.failed?.[width]
-        if (!failed) throw new Error(`failed at ${width}px: not measured`)
-        expectSaid(`failed at ${width}px`, failed)
+        expectSaid(`failed at ${width}px`, present(bars.failed?.[width], `failed at ${width}px`))
       }
       expect(seen.rest?.[NARROW]?.shown, 'the age on show before the failure').toBe(true)
       expect(seen.failed?.[NARROW]?.shown, 'the age beside the failure').toBe(false)
@@ -236,5 +235,6 @@ for (const locale of ['ru', 'en'] as const)
       await at(page, NARROW)
       await page.locator('.refresh-failed-retry').click()
       await expect(page.locator('.refresh-failed')).toHaveCount(0)
-      expect((await freshState(page)).shown, 'the age after the next answer').toBe(true)
+      const { shown } = await freshState(page)
+      expect(shown, 'the age after the next answer').toBe(true)
     })

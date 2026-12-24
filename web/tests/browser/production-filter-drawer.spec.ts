@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { deferred } from '../fixtures/workItem.ts'
 import { pageAt } from './analyticsPage.ts'
 import {
   addressState,
@@ -13,7 +14,7 @@ import {
 } from './filterPage.ts'
 import { serveLive } from './liveDouble.ts'
 import { DAYS } from './served/analyticsBar.ts'
-import { longFilterSpace } from './served/filter.ts'
+import { longFilterSpace, realSpace, workflowOf } from './served/filter.ts'
 import { test } from './test.ts'
 
 function controls(page: Page) {
@@ -56,6 +57,52 @@ test('outside the filter drawer a click saves pending work without reaching the 
   await apply.click()
   await expect.poll(() => addressState(page)).toMatchObject({ query: 'MAIN', asked: true })
   await expectFilters(page, 1)
+})
+
+test('opened while the space is read, the panel moves no facet as the work arrives', async ({
+  page,
+}) => {
+  // Work held, labelled and under goals, in a workflow of the eight usual states: a facet the space
+  // has no value for would leave the panel once that is known.
+  await openSpace(page, {
+    items: realSpace(),
+    workflow: workflowOf(8),
+    width: 1280,
+    height: 900,
+  })
+  // From here the space's read is held, and the page opened again meets it unanswered.
+  const held = deferred<void>()
+  await page.route('**/api/planning?*', async (route) => {
+    await held.promise
+    await route.fallback()
+  })
+  await page.reload()
+  const { button, panel } = controls(page)
+  await button.click()
+  const heads = panel.locator('button[aria-expanded][aria-controls]')
+  const places = () =>
+    heads.evaluateAll((nodes) =>
+      nodes.map((node) => [node.textContent.trim(), Math.round(node.getBoundingClientRect().top)]),
+    )
+  await expect(heads).toHaveCount(9)
+  const before = await places()
+  expect(before.map(([name]) => name)).toEqual([
+    'Quick filters',
+    'State',
+    'Kind',
+    'Priority',
+    'Assignee',
+    'Project',
+    'Goal',
+    'Stage',
+    'Label',
+  ])
+  held.resolve()
+  // The work is in once the board under the panel draws it.
+  await expect(page.locator('.work-item-tile').first()).toBeAttached()
+  expect(await places()).toEqual(before)
+  await heads.last().click()
+  await expect(panel.getByRole('button', { name: /^label-/u }).first()).toBeVisible()
 })
 
 test('analytics project choices survive Escape until Cancel or Apply', async ({ page }) => {

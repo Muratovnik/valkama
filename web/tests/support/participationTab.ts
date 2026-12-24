@@ -1,6 +1,7 @@
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
+import type { VueWrapper } from '@vue/test-utils'
 import { vi } from 'vitest'
 
 import SettingsParticipation from '@/pages/settings/components/SettingsParticipation.vue'
@@ -116,3 +117,25 @@ export function mountTab(
   })
   return { double, wrapper, ...served }
 }
+
+/** A row of the tab by its key, and what stands chosen in it. */
+export const row = (wrapper: VueWrapper, key: string) =>
+  wrapper.get(`[data-participation-row="${key}"]`)
+export const checked = (wrapper: VueWrapper, key: string) =>
+  row(wrapper, key)
+    .findAll('[role="radio"][aria-checked="true"]')
+    .map((radio) => radio.text())
+export const radio = (wrapper: VueWrapper, key: string, name: string) => {
+  const found = row(wrapper, key)
+    .findAll('[role="radio"]')
+    .find((candidate) => candidate.text() === name)
+  if (found === undefined) throw new Error(`${key} has no «${name}»`)
+  return found
+}
+/** Whether the row says the value is the space's own. */
+export const owned = (wrapper: VueWrapper, key: string) =>
+  row(wrapper, key).find('[data-part="own-mark"]').exists()
+export const giveBack = (wrapper: VueWrapper, key: string) =>
+  row(wrapper, key).get('button[aria-label^="Use shared"]')
+export const apply = (wrapper: VueWrapper) =>
+  row(wrapper, 'set').get('button[aria-describedby]').trigger('click')

@@ -5,6 +5,7 @@ import { shot } from './boardPage.ts'
 import { openFirstConversation } from './conversationReading.ts'
 import { settledBox } from './editorPage.ts'
 import { openCard } from './openSessionPage.ts'
+import { workItemRef } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
 
@@ -76,7 +77,7 @@ async function open(page: Page, width: number, entries: object[], tails: object[
   await page.clock.install()
   const panel = await openFirstConversation(page)
   const row = (id: string) => panel.locator(`[data-transcript-entry="${id}"]`)
-  return { panel, row, feed: panel.getByRole('region', { name: 'Conversation', exact: true }) }
+  return { panel, row, feed: panel.getByRole('region', { name: 'Messages', exact: true }) }
 }
 
 const linesOf = (cell: Locator) =>
@@ -100,6 +101,24 @@ test('a table that fits its column keeps each cell on one line', async ({ page }
   await expect(panel.getByRole('region', { name: /What was done/u })).toHaveCount(0)
   for (const cell of await cells.all()) expect(await linesOf(cell)).toBe(1)
   await page.screenshot(shot(info, 'answer-1600.png'))
+})
+
+test('a table wider than the text runs on past its end while the panel has room', async ({
+  page,
+}, info) => {
+  const { panel, feed } = await open(page, 1600, [answer])
+  // The board and the card beside it take half the window: closed, they leave it whole.
+  await page.getByRole('button', { name: `Close ${workItemRef.reference}` }).click()
+  await page.getByRole('button', { name: 'Close Work MAIN', exact: true }).click()
+  const table = panel.getByRole('table').filter({ hasText: 'Why it stays' })
+  const text = await settledBox(panel.getByText('Every finding is sorted.', { exact: true }))
+  const drawn = await settledBox(table)
+  // It starts where the text does, and all of it is in sight: no frame of it scrolls.
+  expect(Math.abs(drawn.x - text.x)).toBeLessThanOrEqual(1)
+  expect(drawn.width).toBeGreaterThan(text.width + 1)
+  await expect(panel.getByRole('region', { name: /Why it stays/u })).toHaveCount(0)
+  expect(await spill(feed)).toBeLessThanOrEqual(1)
+  await page.screenshot(shot(info, 'answer-wide-1600.png'))
 })
 
 test('on a phone a table wider than its column scrolls in its own frame', async ({

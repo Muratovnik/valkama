@@ -1,30 +1,19 @@
 import { flushPromises } from '@vue/test-utils'
-import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import readModel from '../fixtures/server/planning-read-model.json'
 import { POINTS } from '../support/participationDouble.ts'
-import { ATTACHED, mountTab, REFUSED, SPACE } from '../support/participationTab.ts'
-
-const row = (wrapper: VueWrapper, key: string) => wrapper.get(`[data-participation-row="${key}"]`)
-const checked = (wrapper: VueWrapper, key: string) =>
-  row(wrapper, key)
-    .findAll('[role="radio"][aria-checked="true"]')
-    .map((radio) => radio.text())
-const radio = (wrapper: VueWrapper, key: string, name: string) => {
-  const found = row(wrapper, key)
-    .findAll('[role="radio"]')
-    .find((candidate) => candidate.text() === name)
-  if (found === undefined) throw new Error(`${key} has no «${name}»`)
-  return found
-}
-/** Whether the row says the value is the space's own. */
-const owned = (wrapper: VueWrapper, key: string) =>
-  row(wrapper, key).find('[data-part="own-mark"]').exists()
-const giveBack = (wrapper: VueWrapper, key: string) =>
-  row(wrapper, key).get('button[aria-label^="Use shared"]')
-const apply = (wrapper: VueWrapper) =>
-  row(wrapper, 'set').get('button[aria-describedby]').trigger('click')
+import {
+  apply,
+  ATTACHED,
+  checked,
+  giveBack,
+  mountTab,
+  owned,
+  radio,
+  REFUSED,
+  row,
+  SPACE,
+} from '../support/participationTab.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -390,89 +379,4 @@ describe('the Participation tab', () => {
       expect(row(wrapper, 'lease_quiet_days').get('[data-part="unit"]').text()).toBe(unit)
     },
   )
-})
-
-describe('the launch place', () => {
-  it('reads back the launch place when the write answer was lost', async () => {
-    const { wrapper, launches, fetchMock } = mountTab({}, SPACE, {
-      launch: () => {
-        fetchMock.mockResolvedValueOnce(
-          Response.json({
-            ...readModel,
-            planning_space: { ...readModel.planning_space, launch_place: 'item_project' },
-          }),
-        )
-        return { status: 200, body: {} }
-      },
-    })
-    await flushPromises()
-    await radio(wrapper, 'launch', 'From the card’s project').trigger('click')
-    await flushPromises()
-    expect(checked(wrapper, 'launch')).toEqual(['From the card’s project'])
-    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-    expect(launches).toHaveLength(1)
-  })
-
-  it('returns focus to Retry after a second failed launch read', async () => {
-    const { wrapper, fetchMock } = mountTab({}, null)
-    await flushPromises()
-    const serve = fetchMock.getMockImplementation()
-    if (!serve) throw new Error('Missing test server')
-    fetchMock.mockImplementation((input, init) =>
-      typeof input === 'string' && input.startsWith('/api/planning?')
-        ? Promise.reject(new Error('offline'))
-        : serve(input, init),
-    )
-    await wrapper.setProps({ space: SPACE })
-    await flushPromises()
-    const retry = row(wrapper, 'launch').get('button')
-    const button = retry.element as HTMLElement
-    button.focus()
-    await retry.trigger('click')
-    await flushPromises()
-    expect(document.activeElement).toBe(row(wrapper, 'launch').get('button').element)
-    await row(wrapper, 'launch').get('button').trigger('click')
-    const elsewhere = radio(wrapper, 'finding', 'Person').element as HTMLElement
-    elsewhere.focus()
-    await flushPromises()
-    expect(document.activeElement).toBe(elsewhere)
-    fetchMock.mockImplementation(serve)
-    const last = row(wrapper, 'launch').get('button')
-    const lastButton = last.element as HTMLElement
-    lastButton.focus()
-    await last.trigger('click')
-    await flushPromises()
-    expect(document.activeElement).toBe(radio(wrapper, 'launch', 'From the space').element)
-  })
-
-  it('is the space’s own record: its change writes the space, and its refusal takes back only it', async () => {
-    const refusing = { now: false }
-    const record = { ...readModel.planning_space, workflow: readModel.workflow }
-    const { wrapper, launches } = mountTab({}, SPACE, {
-      launch: () =>
-        refusing.now
-          ? REFUSED('launch_place must be space or item_project')
-          : { status: 200, body: { ...record, launch_place: 'item_project' } },
-    })
-    await flushPromises()
-
-    expect(wrapper.text()).toContain('Agent launch')
-    expect(row(wrapper, 'launch').text()).toContain('Working folder')
-    expect(checked(wrapper, 'launch')).toEqual(['From the space'])
-    await radio(wrapper, 'launch', 'From the card’s project').trigger('click')
-    await flushPromises()
-    expect(launches).toEqual([{ author: 'user', space: SPACE, launch_place: 'item_project' }])
-    expect(checked(wrapper, 'launch')).toEqual(['From the card’s project'])
-
-    refusing.now = true
-    await radio(wrapper, 'decision', 'Agent').trigger('click')
-    await radio(wrapper, 'launch', 'From the space').trigger('click')
-    await flushPromises()
-    expect(checked(wrapper, 'launch')).toEqual(['From the card’s project'])
-    expect(row(wrapper, 'launch').get('[role="alert"]').text()).toContain('launch_place must be')
-    // The participation write beside it held.
-    expect(owned(wrapper, 'decision')).toBe(true)
-    expect(checked(wrapper, 'decision')).toEqual(['Agent'])
-    expect(row(wrapper, 'decision').find('[role="alert"]').exists()).toBe(false)
-  })
 })

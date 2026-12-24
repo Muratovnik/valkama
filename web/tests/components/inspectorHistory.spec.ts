@@ -12,8 +12,7 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { createAppI18n, messages } from '@/shared/i18n/index.ts'
 import type { AppLocale } from '@/shared/i18n/index.ts'
 import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
-import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
-import VDisclosure from '@/shared/ui/VDisclosure.vue'
+import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 import { boardWorkflow } from '../fixtures/board.ts'
@@ -70,32 +69,64 @@ function activityItem() {
   return item
 }
 
+const row = (action: WorkItem['events'][number]['action'], author: string, minute: string) => ({
+  action,
+  author,
+  at: `2026-10-23T10:${minute}:30Z`,
+  detail: `line ${minute} ${action}`,
+  identity: unproved,
+})
+
 describe('recorded history', () => {
-  it('folds consecutive edits by one author and keeps holder changes, cancellation and every original time', async () => {
+  it('says who once over what they did in a row, and a name and a time once while they hold', () => {
     const item = activityItem()
     item.refs = []
-    item.events = (
-      ['labels_changed', 'labels_changed', 'taken_over', 'labels_changed', 'transitioned'] as const
-    ).map((action, index) => ({
-      action,
-      author: 'A',
-      at: `2026-10-23T10:0${9 - index}:00Z`,
-      detail: `original ${index}`,
-      identity: unproved,
-    }))
+    item.events = [
+      row('labels_changed', 'A', '09'),
+      row('labels_changed', 'A', '09'),
+      row('labels_changed', 'A', '08'),
+      row('linked', 'A', '08'),
+      row('linked', 'B', '08'),
+      row('linked', 'A', '08'),
+    ]
     const page = mount(InspectorActivity, { props: { item }, global: { plugins: plugins() } })
-    const reveal = page.getComponent(VDisclosure)
-    expect(reveal.get('button').attributes('aria-expanded')).toBe('false')
-    expect(
-      page.findAll('.feed > li').filter((row) => row.text().includes('Claim transferred')),
-    ).toHaveLength(1)
-    await reveal.get('button').trigger('click')
-    expect(reveal.findAll('.entry-at')).toHaveLength(2)
-    expect(reveal.text()).toContain('original 0')
-    expect(reveal.text()).toContain('original 1')
-    await page.getComponent(VTextInput).setValue('original')
-    expect(page.findComponent(VDisclosure).exists()).toBe(false)
-    expect(page.findAll('.entry-at')).toHaveLength(5)
+    expect(page.findAll('.history-run').map((run) => run.get('.entry-author').text())).toEqual([
+      'A',
+      'B',
+      'A',
+    ])
+    // Every line keeps its name and its time for a reader who hears it alone; what repeats the
+    // line over it is not drawn.
+    const drawn = (selector: string) =>
+      page.findAll(selector).map((part) => !part.classes('visually-hidden'))
+    expect(page.findAll('.feed > li')).toHaveLength(6)
+    expect(drawn('.entry-title')).toEqual([true, false, false, true, true, true])
+    expect(drawn('.entry-at > span')).toEqual([true, false, true, false, true, true])
+    expect(page.findAll('.entry-title').map((part) => part.text())).toEqual([
+      'Labels changed',
+      'Labels changed',
+      'Labels changed',
+      'Relationship added',
+      'Relationship added',
+      'Relationship added',
+    ])
+    page.unmount()
+  })
+
+  it('draws a choice only where it tells records apart', async () => {
+    const item = activityItem()
+    const page = mount(InspectorActivity, { props: { item }, global: { plugins: plugins() } })
+    const choices = () =>
+      page
+        .findAllComponents(ChoiceSelect)
+        .map((choice) => choice.get('button').attributes('aria-label'))
+    expect(choices()).toEqual(['Record category', 'Author'])
+    const alone = activityItem()
+    alone.refs = []
+    alone.events = alone.events.slice(0, 1)
+    await page.setProps({ item: alone })
+    expect(choices()).toEqual([])
+    expect(page.findComponent(VTextInput).exists()).toBe(true)
     page.unmount()
   })
 
@@ -207,7 +238,7 @@ describe('recorded history', () => {
     ])
     await wrapper.getComponent(VTextInput).setValue('sha-hidden-123')
     expect(wrapper.findAll('li')).toHaveLength(1)
-    await present(wrapper.findAllComponents(SearchCombobox)[0], 'category filter').vm.$emit(
+    await present(wrapper.findAllComponents(ChoiceSelect)[0], 'category filter').vm.$emit(
       'update:modelValue',
       'event',
     )
@@ -216,7 +247,7 @@ describe('recorded history', () => {
     next.work_item_id = '00000000-0000-4000-8000-000000000321'
     await wrapper.setProps({ item: next })
     expect(wrapper.findAll('li')).toHaveLength(3)
-    present(wrapper.findAllComponents(SearchCombobox)[1], 'author filter').vm.$emit(
+    present(wrapper.findAllComponents(ChoiceSelect)[1], 'author filter').vm.$emit(
       'update:modelValue',
       'B',
     )
@@ -295,10 +326,10 @@ describe('recorded history', () => {
     expect(wrapper.text()).toContain('System event: future_action')
     expect(wrapper.text()).toContain('Unknown date')
     expect(wrapper.text()).toContain('unknown timestamp')
-    // The substance is the row's second line, not hidden behind a disclosure.
-    expect(wrapper.findComponent(VDisclosure).exists()).toBe(false)
+    // The substance stands on the line beside its name, behind no button.
+    expect(wrapper.findAll('li button')).toHaveLength(0)
     expect(wrapper.get('li .entry-detail').text()).toBe('retained')
-    expect(wrapper.get('li > .entry-line').text()).toContain('System event: future_action')
+    expect(wrapper.get('li > .entry-title').text()).toBe('System event: future_action')
     wrapper.unmount()
   })
 

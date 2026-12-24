@@ -8,8 +8,8 @@ import { defineComponent, h, ref } from 'vue'
 import type { Ref } from 'vue'
 
 import SettingsGroup from '@/pages/settings/components/SettingsGroup.vue'
-import SettingsScopeNote from '@/pages/settings/components/SettingsScopeNote.vue'
 import SettingsScopedRow from '@/pages/settings/components/SettingsScopedRow.vue'
+import SettingsScopeNote from '@/pages/settings/components/SettingsScopeNote.vue'
 
 import ModuleFrame from '@/widgets/module-frame/components/ModuleFrame.vue'
 

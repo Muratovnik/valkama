@@ -34,16 +34,10 @@ describe('InspectorMemory source identity', () => {
       .mockResolvedValue(memorySearch as MemorySearch)
   })
 
-  it('names the project and keeps the folder and capabilities in details', async () => {
+  it('says whose documents the field searches, and searches none by itself', async () => {
     const wrapper = mountMemory()
     await flushPromises()
-    expect(wrapper.get('.memory-hint').text()).toContain('Sample')
-    const toggle = wrapper.get('.disclosure button')
-    expect(toggle.attributes('aria-expanded')).toBe('false')
-    await toggle.trigger('click')
-    expect(toggle.attributes('aria-expanded')).toBe('true')
-    expect(wrapper.get('.disclosure').text()).toContain(memorySearch.root)
-    expect(wrapper.get('.disclosure').text()).toContain('memory.search')
+    expect(wrapper.get('.memory-form label').text()).toBe('Search the documents of Sample')
     expect(wrapper.find('.memory-source').exists()).toBe(false)
     expect(searchMemory).not.toHaveBeenCalled()
   })
@@ -123,7 +117,7 @@ describe('InspectorMemory source identity', () => {
     answer.resolve({ ...memorySearch, results: [] } as MemorySearch)
     await flushPromises()
     expect(wrapper.text()).toContain('Nothing matched.')
-    expect(wrapper.text()).toMatch(/project documents/i)
+    expect(wrapper.text()).toContain('Search the documents of Sample')
     expect(wrapper.emitted('attach')).toBeUndefined()
   })
 
@@ -153,7 +147,7 @@ describe('InspectorMemory source identity', () => {
       ],
     })
     await flushPromises()
-    expect(wrapper.get('.memory-row').text()).toContain('mem_0123456789')
+    expect(wrapper.get('[data-attached-ref="memory"]').text()).toContain('Decision')
     expect(wrapper.get('.memory-source').text()).toContain(reason)
     expect((wrapper.get('input').element as HTMLInputElement).disabled).toBe(disabled)
     if (!disabled) return
@@ -189,14 +183,14 @@ describe('InspectorMemory source identity', () => {
     await flushPromises()
     expect(fetchMemoryProviders).toHaveBeenCalledTimes(2)
     expect(wrapper.find('.memory-source').exists()).toBe(false)
-    expect(wrapper.get('.memory-hint').text()).toContain('Sample')
+    expect(wrapper.get('.memory-form label').text()).toContain('Sample')
     expect((wrapper.get('input').element as HTMLInputElement).value).toBe('release decision')
   })
 
   it('distinguishes an empty knowledge list from task links and acknowledges an attachment', async () => {
     const wrapper = mountMemory()
     await flushPromises()
-    expect(wrapper.get('.data-empty').text()).toBe('No memory links attached.')
+    expect(wrapper.get('.data-empty').text()).toBe('No memory records attached.')
     await wrapper.get('input').setValue('decision')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
@@ -221,7 +215,7 @@ describe('InspectorMemory source identity', () => {
         ],
       },
     })
-    expect(wrapper.get('.memory-row').text()).toContain(result.label)
+    expect(wrapper.get('[data-attached-ref="memory"]').text()).toContain(result.label)
     expect(attach.text()).toBe('Attached')
     expect(attach.attributes('disabled')).toBeDefined()
     wrapper.unmount()
@@ -259,7 +253,7 @@ describe('InspectorMemory source identity', () => {
       ],
     })
     await flushPromises()
-    const row = wrapper.get('.memory-row')
+    const row = wrapper.get('[data-attached-ref="memory"]')
     expect(row.text()).toContain('Release decision')
     expect(row.text()).toContain('mem_0123456789')
     expect(row.find('a').exists()).toBe(false)

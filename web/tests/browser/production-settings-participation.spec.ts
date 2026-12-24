@@ -8,74 +8,23 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
-
-import { participationDouble, POINTS } from '../support/participationDouble.ts'
-import type { ParticipationDoubleState, Write } from '../support/participationDouble.ts'
+import { POINTS } from '../support/participationDouble.ts'
 import { installBackend } from './backend.ts'
 import { expectNoSilentClipping } from './overflow.ts'
-import { globalScope, planningReadModel, spaceRef, spaceScope } from './planningFixtures.ts'
+import {
+  ALL_SPACES,
+  checked,
+  giveBack,
+  installParticipation,
+  openParticipation,
+  ownMark,
+  row,
+} from './participationPage.ts'
+import { spaceRef } from './planningFixtures.ts'
 import { missesOf, segmentLines } from './segmentLines.ts'
 import { test } from './test.ts'
 
-const state = { section: 'participation' }
-const IN_SPACE = serializePlatformRoute({ module_id: 'settings', scope: spaceScope, state })
-const ALL_SPACES = serializePlatformRoute({ module_id: 'settings', scope: globalScope, state })
 const WIDTHS = [1280, 760, 390] as const
-
-/** The participation routes and the space's settings write; routed after the backend, so they win. */
-async function installParticipation(
-  page: Page,
-  given: ParticipationDoubleState = {},
-  refuse: (write: Write) => string | null = () => null,
-) {
-  const double = participationDouble(given, refuse)
-  type ScopedWrite = Omit<Write, 'space'> & { space: typeof spaceRef | null }
-  const writes: ScopedWrite[] = []
-  const launches: ScopedWrite[] = []
-  await page.route(
-    (url) => url.pathname === '/api/planning/participation',
-    (route) => {
-      const request = route.request()
-      if (request.method() !== 'POST') {
-        const space = new URL(request.url()).searchParams.get('space_key')
-        return route.fulfill({ json: double.read(space) })
-      }
-      const body = request.postDataJSON() as ScopedWrite
-      writes.push(body)
-      const answer = double.write({ ...body, space: body.space?.space_key ?? null })
-      return route.fulfill({ status: answer.status, json: answer.body })
-    },
-  )
-  await page.route(
-    (url) => url.pathname === '/api/planning/space/settings',
-    (route) => {
-      const body = route.request().postDataJSON() as ScopedWrite
-      launches.push(body)
-      return route.fulfill({
-        json: {
-          ...planningReadModel.planning_space,
-          workflow: planningReadModel.workflow,
-          launch_place: body.launch_place,
-        },
-      })
-    },
-  )
-  return { writes, launches }
-}
-
-async function open(page: Page, width: number, address = IN_SPACE) {
-  await page.setViewportSize({ width, height: 1000 })
-  await page.goto(address)
-  await expect(page.locator('[data-participation-row="set"]')).toBeVisible()
-}
-
-const row = (page: Page, key: string) => page.locator(`[data-participation-row="${key}"]`)
-const checked = (place: Locator) => place.locator('[role="radio"][aria-checked="true"]')
-/** The mark of a value of the space's own, and the way back from it; neither on a row that inherits. */
-const ownMark = (page: Page, key: string) => row(page, key).locator('[data-part="own-mark"]')
-const giveBack = (page: Page, key: string) =>
-  row(page, key).getByRole('button', { name: /^Use shared: /u })
 
 for (const width of WIDTHS) {
   test(`a set shows every row with its value, and rows that match no set choose none, at ${width}px`, async ({
@@ -83,7 +32,7 @@ for (const width of WIDTHS) {
   }) => {
     await installBackend(page)
     const { writes } = await installParticipation(page)
-    await open(page, width, ALL_SPACES)
+    await openParticipation(page, width, ALL_SPACES)
     await expect(page.locator('[data-part="scope-note"]')).toContainText('shared by all spaces')
     await expect(checked(row(page, 'set'))).toHaveText('Default')
 
@@ -109,7 +58,7 @@ for (const width of WIDTHS) {
     const { writes } = await installParticipation(page, {}, (write) =>
       write.key === 'decision' ? 'the store is busy' : null,
     )
-    await open(page, width)
+    await openParticipation(page, width)
     await expect(checked(row(page, 'finding'))).toHaveText('Person')
     await expect(page.locator('[data-part="own-mark"]')).toHaveCount(0)
 
@@ -143,7 +92,7 @@ for (const width of WIDTHS) {
     const { writes, launches } = await installParticipation(page, {
       labels: { '': { flow: { ready: true, description: 'The main line of work' } } },
     })
-    await open(page, width)
+    await openParticipation(page, width)
     const flow = page.locator('[data-participation-label="flow"]')
     await expect(flow).toContainText('The main line of work')
     // The shared rule stands in the space as its own rows do, unmarked.
@@ -199,7 +148,7 @@ for (const width of WIDTHS) {
       },
       (write) => (write.label === 'docs' ? 'the store is busy' : null),
     )
-    await open(page, width, ALL_SPACES)
+    await openParticipation(page, width, ALL_SPACES)
     const flow = page.locator('[data-participation-label="flow"]')
     const docs = page.locator('[data-participation-label="docs"]')
     await expect(flow).toBeVisible()
@@ -231,7 +180,7 @@ for (const width of WIDTHS) {
         'MAIN': { flow: { ready: true, description: null } },
       },
     })
-    await open(page, width)
+    await openParticipation(page, width)
     const flow = page.locator('[data-participation-label="flow"]')
     // In a space a rule is given back, not removed.
     await expect(flow.getByRole('button', { name: /^Remove the rule/u })).toHaveCount(0)
@@ -255,7 +204,7 @@ test('the longest Russian words fit a phone, with a refused save', async ({ page
     { own: { MAIN: { goal_close: 'human' } } },
     () => 'хранилище занято',
   )
-  await open(page, 390)
+  await openParticipation(page, 390)
   await expect(row(page, 'goal_close')).toContainText('Вернуть общее: Агент')
   await row(page, 'cancel_shared').getByRole('radio', { name: 'Агент' }).click()
   await expect(row(page, 'cancel_shared').getByRole('alert')).toHaveText(
@@ -280,7 +229,7 @@ for (const locale of ['en', 'ru'] as const)
       await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
       await installBackend(page)
       await installParticipation(page)
-      await open(page, width)
+      await openParticipation(page, width)
       await expect(row(page, 'launch').getByRole('radio').first()).toBeVisible()
       const lines = await page.evaluate(() =>
         Object.fromEntries(
@@ -339,7 +288,7 @@ for (const locale of ['en', 'ru'] as const)
     await page.addInitScript((chosen) => localStorage.setItem('valkama-locale', chosen), locale)
     await installBackend(page)
     await installParticipation(page)
-    await open(page, 390)
+    await openParticipation(page, 390)
     await expect(row(page, 'launch').getByRole('radio').first()).toBeVisible()
     // The set does not fit one line of a phone's row: the case this is about.
     const [phoneSet] = await choiceLines(page)
@@ -355,7 +304,7 @@ for (const locale of ['en', 'ru'] as const)
 test('a matching set still warns before replacing inheritance', async ({ page }) => {
   await installBackend(page)
   const { writes } = await installParticipation(page)
-  await open(page, 390)
+  await openParticipation(page, 390)
   const set = row(page, 'set')
   const applying = set.getByRole('button', { name: /Apply to space /u })
   await expect(checked(set)).toHaveText('Default')
@@ -375,7 +324,7 @@ test('returning from Diagnostics keeps a shared preview and applies it to shared
 }) => {
   await installBackend(page)
   const { writes } = await installParticipation(page)
-  await open(page, 1280, ALL_SPACES)
+  await openParticipation(page, 1280, ALL_SPACES)
   const set = row(page, 'set')
   await set.getByRole('radio', { name: 'Minimal' }).click()
   await page.getByRole('tab', { name: 'Diagnostics' }).click()
@@ -393,7 +342,7 @@ test('each segment of a wrapped set chosen by the arrows keeps its lines lined u
   await page.addInitScript(() => localStorage.setItem('valkama-locale', 'en'))
   await installBackend(page)
   const { writes } = await installParticipation(page)
-  await open(page, 390)
+  await openParticipation(page, 390)
   const set = row(page, 'set')
   await expect(set.getByRole('radio')).toHaveCount(4)
   await set.locator('[role="radio"][tabindex="0"]').focus()
@@ -417,7 +366,7 @@ const ground = (place: Locator) => place.evaluate((one) => getComputedStyle(one)
 test('a segment under the pointer takes the hovered ground', async ({ page }) => {
   await installBackend(page)
   await installParticipation(page)
-  await open(page, 1280)
+  await openParticipation(page, 1280)
   const set = row(page, 'set')
   const segment = set.locator('[role="radio"][aria-checked="false"]').first()
   const rest = await ground(segment)
@@ -432,21 +381,23 @@ test("a row's name stands on the line of its choice", async ({ page }) => {
   await installParticipation(page, {
     own: { MAIN: { goal_close: 'human', queue: 'off', lease_quiet_days: 5 } },
   })
-  await open(page, 1280)
+  await openParticipation(page, 1280)
   await expect(page.locator('[data-part="own-mark"]')).toHaveCount(3)
-  const offsets = await page.evaluate(() => {
-    const middle = (one: Element | null | undefined) => {
-      const range = document.createRange()
-      range.selectNodeContents(one as Element)
-      const box = range.getClientRects()[0]
-      return box.top + box.height / 2
-    }
-    return ['finding', 'goal_close', 'queue'].map((key) => {
+  const offsets = await page.evaluate(() =>
+    ['finding', 'goal_close', 'queue'].map((key) => {
       const row = document.querySelector(`[data-participation-row="${key}"]`)
-      const words = row?.querySelector('[role="radio"], .toggle-state')
-      return Math.abs(middle(row?.querySelector('.settings-row-label')) - middle(words))
-    })
-  })
+      const [name = Number.NaN, choice = Number.NaN] = [
+        '.settings-row-label',
+        '[role="radio"], .toggle-state',
+      ].map((selector) => {
+        const range = document.createRange()
+        range.selectNodeContents(row?.querySelector(selector) as Element)
+        const box = range.getClientRects()[0]
+        return box.top + box.height / 2
+      })
+      return Math.abs(name - choice)
+    }),
+  )
   expect(offsets).toHaveLength(3)
   expect(Math.max(...offsets), JSON.stringify(offsets)).toBeLessThanOrEqual(1)
 })
@@ -457,7 +408,7 @@ const addField = (page: Page) => page.getByRole('combobox', { name: 'Add a rule 
 async function fieldPastTheEnd(page: Page) {
   await installBackend(page)
   await installParticipation(page)
-  await open(page, 1280)
+  await openParticipation(page, 1280)
   const field = addField(page)
   await field.press('ArrowDown')
   await expect(page.getByRole('option', { name: 'platform' })).toBeVisible()

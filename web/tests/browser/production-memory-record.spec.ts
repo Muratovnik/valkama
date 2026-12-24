@@ -36,7 +36,7 @@ for (const width of [390, 1440]) {
       }),
     )
     await page.getByRole('tab', { name: /Memory/iu }).click()
-    const link = page.getByRole('button', { name: memoryRecord.id, exact: true })
+    const link = page.getByRole('button', { name: 'Release decision', exact: true })
     await expect(link).toBeVisible()
     const sampled = await watchLoading(page)
     await link.click()
@@ -90,13 +90,12 @@ const readings = [
     width: 390,
     memory: 'Память',
     relations: 'Связи',
-    lane: 'Показать только ветку MAIN-264',
-    selected: 'Ветка MAIN-264: показать все ветки',
-    query: 'Искать в знаниях',
+    query: 'Искать в документах проекта «Sample»',
+    discoveries: 'С находками',
     attached: 'Прикреплено',
     matches: 'Найденные документы проекта 1',
-    sources: 'Вложения из раздела «Связи» 2',
-    evidence: 'Свидетельства Прикреплено 4 · Из них сессий 2',
+    sources: 'Записи памяти 2',
+    evidence: 'Свидетельства 2',
     related: 'Связанная работа Элементов 1 · Связей 2',
   },
   {
@@ -104,13 +103,12 @@ const readings = [
     width: 1440,
     memory: 'Memory',
     relations: 'Relations',
-    lane: 'Show only lane MAIN-264',
-    selected: 'Lane MAIN-264: show every lane',
-    query: 'Search knowledge',
+    query: 'Search the documents of Sample',
+    discoveries: 'With discoveries',
     attached: 'Attached',
     matches: 'Matching project documents 1',
-    sources: 'Attachments also shown in Relations 2',
-    evidence: 'Evidence Attached 4 · Sessions included 2',
+    sources: 'Memory records 2',
+    evidence: 'Evidence 2',
     related: 'Related work Items 1 · Links 2',
   },
 ] as const
@@ -119,7 +117,7 @@ for (const words of readings) {
   test.describe(`sources at ${words.width}px`, () => {
     test.use({ locale: words.locale })
 
-    test('a branch and a matching attachment survive a visit to the same evidence', async ({
+    test('the chain chosen and the search survive a change of tab, and only Memory lists the records', async ({
       page,
     }) => {
       await page.setViewportSize({ width: words.width, height: 900 })
@@ -159,12 +157,14 @@ for (const words of readings) {
       const heading = (name: string) => page.getByRole('heading', { name, exact: true })
       await tab(words.relations)
       await withDiscoveries(page)
-      await expect(page.getByRole('slider')).toHaveCount(2)
-      await page.getByRole('button', { name: words.lane }).click()
-      const selected = page.getByRole('button', { name: words.selected })
-      await expect(selected).toBeVisible()
+      const chosen = page.getByRole('radio', { name: words.discoveries, exact: true })
+      await expect(chosen).toBeChecked()
       await tab(words.memory)
       await expect(heading(words.sources)).toBeVisible()
+      const record = page.getByRole('button', { name: 'Release decision', exact: true })
+      const attached = page.locator('[data-attached-ref="memory"]')
+      await expect(record).toHaveCount(1)
+      await expect(attached).toHaveCount(2)
       const query = page.getByRole('textbox', { name: words.query })
       await query.fill('ratchet')
       await query.press('Enter')
@@ -174,13 +174,14 @@ for (const words of readings) {
       await expect(query).toHaveCount(0)
       await expect(heading(words.related)).toBeVisible()
       await expect(heading(words.evidence)).toBeVisible()
-      await expect(page.getByRole('button', { name: memoryRecord.id, exact: true })).toHaveCount(1)
-      await expect(page.getByText(document.external_id, { exact: true })).toHaveCount(1)
+      // A record stands in Memory alone, so Relations never says it a second time.
+      await expect(attached).toHaveCount(0)
+      await expect(page.locator('[data-attached-ref="session"]')).toHaveCount(2)
       await tab(words.memory)
       await expect(query).toHaveValue('ratchet')
       await expect(heading(words.matches)).toBeVisible()
       await tab(words.relations)
-      await expect(selected).toBeVisible()
+      await expect(chosen).toBeChecked()
     })
   })
 }

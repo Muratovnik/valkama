@@ -135,7 +135,7 @@ test('slow scrolling holds the first readable message while earlier text settles
   )
   const panel = await openFirstConversation(page)
   await pending
-  const feed = panel.getByRole('region', { name: 'Conversation', exact: true })
+  const feed = panel.getByRole('region', { name: 'Messages', exact: true })
   const anchor = feed.getByText('Which check failed?', { exact: true })
   const offset = async () => {
     const [row, box] = await Promise.all([settledBox(anchor), settledBox(feed)])

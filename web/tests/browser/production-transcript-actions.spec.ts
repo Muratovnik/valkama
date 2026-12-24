@@ -86,7 +86,7 @@ test('a change of width follows the last entry or keeps the entry being read', a
       entry.text + ' from the inspection of the sample export and its supporting tables.'.repeat(2),
   }))
   const { panel } = await serve(page, 1646, history)
-  const feed = panel.getByRole('region', { name: 'Conversation', exact: true })
+  const feed = panel.getByRole('region', { name: 'Messages', exact: true })
   const jump = panel.getByRole('button', { name: 'Go to latest' })
   const gap = () => feed.evaluate((box) => box.scrollHeight - box.clientHeight - box.scrollTop)
   const { width } = await settledBox(feed)
@@ -123,7 +123,7 @@ for (const width of [390, 1646]) {
     page,
   }, info) => {
     const { panel, details } = await serve(page, width)
-    const feed = panel.getByRole('region', { name: 'Conversation', exact: true })
+    const feed = panel.getByRole('region', { name: 'Messages', exact: true })
     const jump = panel.getByRole('button', { name: 'Go to latest' })
     await expect(jump).toHaveCount(0)
     await feed.press('Home')

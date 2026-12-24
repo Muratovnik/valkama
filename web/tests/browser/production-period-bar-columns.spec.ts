@@ -95,15 +95,13 @@ async function misses(page: Page, track: string) {
  */
 const phoneRow = (list: Locator) =>
   list.evaluate((period) => {
-    const box = (element: Element | null | undefined) => {
-      const { left, right, top, height } = element?.getBoundingClientRect() ?? new DOMRect()
-      return { left, right, top, height }
-    }
     const line = period.closest('.period-bar-line')
-    const space = line?.querySelector('[data-scope-choice="section"]')
-    const drawn = (trigger: Element | null | undefined) => {
+    // What is missing measures as the whole line, which no expectation of a part of it takes.
+    const box = (element: Element = line ?? period) => element.getBoundingClientRect()
+    const space = line?.querySelector('[data-scope-choice="section"]') ?? undefined
+    const drawn = (trigger?: Element) => {
       const outer = box(trigger)
-      const glyph = trigger?.querySelector('svg')
+      const glyph = trigger?.querySelector('svg') ?? undefined
       const chevron = box(glyph)
       return {
         top: outer.top,
@@ -118,8 +116,8 @@ const phoneRow = (list: Locator) =>
       space: drawn(space),
       period: drawn(period),
       gap: box(period).left - box(space).right,
-      bar: box(line?.parentElement).height,
-      end: box(line).right - box(period).right,
+      bar: box(line?.parentElement ?? undefined).height,
+      end: box().right - box(period).right,
       sideways: root.scrollWidth > root.clientWidth,
     }
   })

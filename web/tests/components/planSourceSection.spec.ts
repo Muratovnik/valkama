@@ -27,7 +27,7 @@ it('discards a late check when the source changes, and leaves ordinary text with
       stubs: { RichInlines: true },
     },
   })
-  expect(evidence.get('.source-heading .ref-kind').text()).toBe('Источник')
+  expect(evidence.get('.source-heading .source-title').text()).toBe('Источник')
   await evidence.get('.source-heading .source-check').trigger('click')
   expect(evidence.get('[aria-live]').text()).toContain('Проверяем')
   const signal = vi.mocked(checkPlanSection).mock.calls[0]?.[2]
@@ -37,5 +37,27 @@ it('discards a late check when the source changes, and leaves ordinary text with
   await flushPromises()
   expect(evidence.find('.source-check').exists()).toBe(false)
   expect(evidence.text()).not.toContain('нет раздела')
+  evidence.unmount()
+})
+
+it('lists links and sessions by kind and leaves memory records to their own tab', () => {
+  const entry = { author: 'writer', at: '2027-03-01T10:00:00Z' }
+  const item = {
+    ...workItemFixture('Evidence', 2),
+    refs: [
+      { ...entry, kind: 'memory' as const, value: 'mem_day_ab12', label: 'Release decision' },
+      { ...entry, kind: 'url' as const, value: 'https://example.test/run', label: 'The run' },
+      { ...entry, kind: 'session' as const, value: 'review', label: 'Review' },
+    ],
+  }
+  const evidence = mount(InspectorEvidence, {
+    props: { item },
+    global: { plugins: [createI18n({ legacy: false, locale: 'ru', messages })] },
+  })
+  const rows = evidence.findAll('[data-attached-ref]')
+  expect(rows.map((row) => row.attributes('data-attached-ref'))).toEqual(['url', 'session'])
+  expect(evidence.get('h3').text()).toMatch(/^Свидетельства\s+2$/u)
+  expect(evidence.findAll('h4').map((title) => title.text())).toEqual(['Ссылки', 'Сессии'])
+  expect(evidence.text()).not.toContain('Release decision')
   evidence.unmount()
 })

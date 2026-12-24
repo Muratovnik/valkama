@@ -93,6 +93,31 @@ for (const { name, viewport, chosen, rail } of widths) {
   })
 }
 
+test('a list that goes on under the foot fades there, and one read to its end does not', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await installBackend(page)
+  const streams = await installLiveStreams(page)
+  await page.goto(SETTINGS)
+  await expect.poll(() => streams.open()).toHaveLength(1)
+  const panel = page.locator('.app-nav')
+  /** How much of the panel's height its first layer draws whole, against that height. */
+  const whole = () =>
+    panel.evaluate((node) => {
+      const [, height = ''] = getComputedStyle(node).maskSize.split(',')[0]?.split(' ') ?? []
+      return { cut: height !== '100%', scrolls: node.scrollHeight > node.clientHeight }
+    })
+  await streams.live(liveFrame([]))
+  await expect.poll(whole).toEqual({ cut: false, scrolls: false })
+  await streams.live(longFrame())
+  await showAll(page)
+  await panel.evaluate((node) => node.scrollTo({ top: 0 }))
+  await expect.poll(whole).toEqual({ cut: true, scrolls: true })
+  await panel.evaluate((node) => node.scrollTo({ top: node.scrollHeight }))
+  await expect.poll(whole).toEqual({ cut: false, scrolls: true })
+})
+
 test('a short window can scroll to a lower destination without moving Settings', async ({
   page,
 }) => {
