@@ -6,7 +6,7 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test context_menu.test.js icon_sign.test.js live_sessions.test.js main.test.js open_path.test.js open_plan_request.test.js opener_catalog.test.js preferences.test.js preload.test.js runtime_contract.test.js server_startup.test.js session_opener.test.js shell_hardening.test.js startup_log.test.js startup_page.test.js tray_icon.test.js window_policy.test.js",
+    "test": "node --test context_menu.test.js icon_sign.test.js live_sessions.test.js main.test.js open_path.test.js open_plan_request.test.js opener_catalog.test.js preferences.test.js preload.test.js quota_icon.test.js runtime_contract.test.js server_startup.test.js session_opener.test.js shell_hardening.test.js startup_log.test.js startup_page.test.js tray_icon.test.js window_policy.test.js",
     "dist": "electron-builder"
   },
   "devDependencies": {
@@ -31,6 +31,7 @@
       "listener_port.json",
       "opener_catalog.js",
       "preferences.js",
+      "quota_icon.js",
       "runtime_contract.js",
       "server_startup.js",
       "session_opener.js",

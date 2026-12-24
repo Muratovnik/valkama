@@ -1,11 +1,18 @@
 'use strict'
 
 // The app's icon by the clock: while it stands, closing the last window leaves the app
-// running. It is off until the person switches it on in Settings.
+// running. It is off until the person switches it on in Settings. It shows the tightest
+// subscription quota window (`quota_icon.js`), read from the listener once a minute.
+
+const { drawIcon, iconHint, iconLook } = require('./quota_icon')
+
+/** The listener's own reader looks for new readings once a minute, so no reading is missed. */
+const READ_MS = 60_000
+/** Windows' tray icon at 100 %; another scale of the main screen multiplies it. */
+const ICON_SIZE = 16
 
 const WORDS = {
   en: {
-    tooltip: 'Valkama',
     open: 'Open Valkama',
     remove: 'Remove the icon',
     quit: 'Quit Valkama',
@@ -13,7 +20,6 @@ const WORDS = {
     hint: 'To keep the icon in sight, drag it from the hidden icons onto the taskbar.',
   },
   ru: {
-    tooltip: 'Valkama',
     open: 'Открыть Valkama',
     remove: 'Убрать значок',
     quit: 'Выйти из Valkama',
@@ -23,13 +29,38 @@ const WORDS = {
 }
 
 /**
- * Put the icon up. `sign` tells Valkama's other processes that it stands (`icon_sign.js`);
+ * Put the icon up. `readGlance` answers the quota at a glance, or null when the listener
+ * gave none; `sign` tells Valkama's other processes that it stands (`icon_sign.js`);
  * `actions` are the app's: `open` shows the window, `remove` switches the icon off, and
  * `quit` ends the app.
  */
-function showTrayIcon({ electron, image, locale, actions, sign }) {
-  const { Menu, Tray } = electron
-  const tray = new Tray(image)
+function showTrayIcon({ electron, locale, actions, sign, readGlance }) {
+  const { Menu, Tray, nativeImage, nativeTheme, screen } = electron
+  /** The last glance the listener gave, and whether the latest read of it failed. */
+  let glance = null
+  let failed = false
+  let down = false
+
+  function image() {
+    const size = Math.round(ICON_SIZE * screen.getPrimaryDisplay().scaleFactor)
+    const look = iconLook(glance, { failed, contrast: nativeTheme.shouldUseHighContrastColors })
+    return nativeImage.createFromBitmap(drawIcon(look, size), { width: size, height: size })
+  }
+
+  const tray = new Tray(image())
+
+  function draw() {
+    if (down) return
+    tray.setImage(image())
+    tray.setToolTip(iconHint(glance, locale(), { failed }))
+  }
+
+  async function read() {
+    const answer = await readGlance()
+    failed = answer === null
+    glance = answer ?? glance
+    draw()
+  }
 
   function menu() {
     const words = WORDS[locale()]
@@ -41,7 +72,12 @@ function showTrayIcon({ electron, image, locale, actions, sign }) {
     ])
   }
 
-  tray.setToolTip(WORDS[locale()].tooltip)
+  tray.setToolTip('Valkama')
+  void read()
+  const timer = setInterval(() => void read(), READ_MS)
+  timer.unref() // the icon keeps the app running, not this
+  screen.on('display-metrics-changed', draw)
+  nativeTheme.on('updated', draw)
   tray.on('click', actions.open)
   // Built for each opening, in the language the workspace speaks then. The keyboard's
   // way in arrives here too: Windows sends an icon of this kind Enter as a mouse button.
@@ -55,10 +91,14 @@ function showTrayIcon({ electron, image, locale, actions, sign }) {
     },
     /** Take the icon away on purpose; resolves once the other processes were told. */
     async takeDown() {
+      down = true
+      clearInterval(timer)
+      screen.off('display-metrics-changed', draw)
+      nativeTheme.off('updated', draw)
       tray.destroy()
       await sign.leave()
     },
   }
 }
 
-module.exports = { WORDS, showTrayIcon }
+module.exports = { READ_MS, WORDS, showTrayIcon }

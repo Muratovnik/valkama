@@ -191,6 +191,7 @@ async function desktop({
       icons.push(this)
     }
     setToolTip() {}
+    setImage() {}
     displayBalloon(said) { this.balloons.push(said) }
     popUpContextMenu(menu) { this.menu = menu }
     destroy() { this.gone = true }
@@ -198,7 +199,6 @@ async function desktop({
   Object.assign(app, {
     requestSingleInstanceLock(data) { locks.push({ ...data }); return true },
     isReady: () => ready,
-    getFileIcon: async () => 'icon',
     quit() { quits++ },
     isPackaged: true,
     getPreferredSystemLanguages: () => ['en'],
@@ -208,6 +208,11 @@ async function desktop({
   const doubles = {
     electron: {
       app, BrowserWindow, ipcMain: ipc, Tray,
+      nativeImage: { createFromBitmap: (pixels, { width }) => ({ pixels, width }) },
+      nativeTheme: Object.assign(new EventEmitter(), { shouldUseHighContrastColors: false }),
+      screen: Object.assign(new EventEmitter(), {
+        getPrimaryDisplay: () => ({ scaleFactor: 1 }),
+      }),
       Menu: { setApplicationMenu() {}, buildFromTemplate: (template) => template },
       shell: {
         async openExternal(url) {

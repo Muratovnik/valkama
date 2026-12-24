@@ -287,6 +287,16 @@ ipcMain.on('valkama:preferences', (event, reported) => {
   }
 })
 
+/** What the listener says of the quota at a glance, or null when it gives no answer. */
+async function readQuotaGlance() {
+  const offset = -new Date().getTimezoneOffset()
+  const { status, body } = await readListener(
+    { host: HOST, port: PORT, path: `/api/analytics/quota/glance?utc_offset=${offset}` },
+    15000,
+  )
+  return status === 200 ? (parseJsonObject(body)?.quota_glance ?? null) : null
+}
+
 /** Put the icon by the clock up or take it away, as the preference says now. */
 async function settleTrayIcon() {
   const { tray } = iconSwitches(readPreferences(preferencesFile()))
@@ -300,9 +310,8 @@ async function settleTrayIcon() {
   }
   trayIcon = showTrayIcon({
     electron,
-    // Packaged, the executable carries the icon; from source electron.exe does not.
-    image: app.isPackaged ? await app.getFileIcon(process.execPath) : EVERY_WINDOW.icon,
     locale: startupLocale,
+    readGlance: readQuotaGlance,
     sign: raiseSign({ path: signPath(process.env), log }),
     actions: {
       open: () => showWindow?.(),

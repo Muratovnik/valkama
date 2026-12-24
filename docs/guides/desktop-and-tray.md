@@ -66,6 +66,16 @@ the app running by the clock: a click on the icon brings the window back. **Remo
 icon** in its menu turns the switch off again, and **Quit Valkama** ends the app, with a
 server the app itself started and no other.
 
+The icon is a number: the share spent of the quota window closest to its limit, over all
+your accounts. Its colour is the forecast for that window. Green lasts to the reset, amber may
+run out, red runs out early or is spent already, and white has too few readings for a
+forecast. A grey tile is an older reading, or the last one before Valkama stopped answering,
+and a dash means there is no reading at all. In a Windows high-contrast theme the icon is
+black and white: an inverted tile stands for red, and a line under the number for grey.
+
+Point at the icon for a line per account. When they do not all fit, the last line says how
+many are left out.
+
 Windows first puts a new icon among the hidden ones. Drag it onto the taskbar to keep it
 in sight; the app says so once, when its window closes for the first time.
 
