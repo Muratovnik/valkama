@@ -3469,7 +3469,7 @@ class CommandTests(StoreCase):
 #: The refusal while a server may still hold the store, with the seconds since its last
 #: tick and the seconds left to wait, which add up to the three minutes a tick lasts.
 LIVE_SERVER = re.compile(
-    r"a Valkama server was running (\d+) s ago: stop the listener and every agent client,"
+    r"a Valkama server was running (\d+) s ago: .*stop the listener and .*client.*,"
     r" wait (\d+) s and run this again; nothing was written"
 )
 

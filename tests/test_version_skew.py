@@ -251,7 +251,8 @@ class StoreSchemaVersionTests(unittest.TestCase):
                     store.connect()
                 self.assertEqual(
                     f"this store is at schema {schema}; run `valkama migrate work-model` once"
-                    " with every session stopped; it takes a verified recovery point first",
+                    " with its servers stopped (`--stop-servers` does that on Windows, clients left open);"
+                    " it takes a verified recovery point first",
                     str(raised.exception),
                 )
                 self.assert_left_as_it_was(before)
