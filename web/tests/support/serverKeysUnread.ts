@@ -166,8 +166,6 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
     searchSchema: ['next_cursor'],
   },
   'planningModel.ts': {
-    checkRunSchema: ['*'],
-    conditionResultSchema: ['*'],
     edgeSchema: ['*'],
     linkReceipt: ['*'],
     otherSpaceEndSchema: ['*'],
@@ -175,7 +173,6 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
     staleClaimSchema: ['*'],
     startSchema: ['*'],
     stateMoveSchema: ['*'],
-    verificationSchema: ['*'],
   },
   'planningRecordRules.ts': {
     lapsedClaimField: ['*'],
@@ -264,5 +261,10 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
   },
   'watchModel.ts': {
     watchSchema: ['ended_at', 'note', 'outcome', 'outcome_message'],
+  },
+  'workItemVerification.ts': {
+    checkRunSchema: ['*'],
+    conditionResultSchema: ['*'],
+    verificationSchema: ['*'],
   },
 }
