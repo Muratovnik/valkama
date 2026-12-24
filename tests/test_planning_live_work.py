@@ -10,10 +10,10 @@ start or event. A turn runs when a prompt is the last of the session's events th
 open or end one and its transcript was written within `TURN_SILENT`; a notice stops
 it until the transcript is written again, and the session `asks` meanwhile. A session whose own turn runs makes one
 item `working`: of those it holds, the one its own write named last, and holding
-none, the one it wrote to since its last prompt. A live subagent makes `working` the
-item it wrote to since it last started, holds an open step of, names by number in
-its label or first in its packet while that item is in work or its session holds it,
-or, with no such sign, the one item its session holds. A session's other items are `held`. A live subagent is an active row started
+none, the one it wrote to since its last prompt. A live subagent makes `working` one
+item: the one it wrote to last since it last started, else one it holds an open step of,
+else the first its packet and then its label names by number while that item is in work or
+its session holds it, else the one item its session holds. A session's other items are `held`. A live subagent is an active row started
 since the session really started, not silent past `SUBAGENT_SILENT` by its transcript.
 
 Every case reads `planning_payload`, so the key is checked where views take it.
@@ -726,13 +726,33 @@ class SubagentWorkTests(LiveWorkCase):
         self.wake(session)
         self.assertEqual(WORKING, self.state_of(reference))
 
-    def test_a_label_moves_the_items_it_names_by_number_and_no_other(self) -> None:
+    def test_a_label_moves_the_first_item_it_names_by_number_and_no_other(self) -> None:
         first, second_named, other = self.item(), self.item(), self.item()
         session = self.coordinator(first, second_named, other)
         self.subagent(session, "a1", f"build: both of them ({first}, {second_named})")
         self.assertEqual(
-            (WORKING, WORKING, HELD),
+            (WORKING, HELD, HELD),
             (self.state_of(first), self.state_of(second_named), self.state_of(other)),
+        )
+
+    def test_a_subagent_moves_the_one_item_it_wrote_to_last_whatever_else_points_at_it(
+        self,
+    ) -> None:
+        named, stepped, first, last = (
+            self.item(),
+            self.item(["step"]),
+            self.item(),
+            self.item(),
+        )
+        session = self.coordinator(named, stepped, first, last)
+        self.subagent(session, "a1", f"build {named}")
+        self.hold_step(stepped, session, agent="a1")
+        self.assertEqual(WORKING, self.state_of(stepped), "the step it took is its only write")
+        self.comment(first, session, "a1")
+        self.comment(last, session, "a1")
+        self.assertEqual(
+            [HELD, HELD, HELD, WORKING],
+            [self.state_of(reference) for reference in (named, stepped, first, last)],
         )
 
     def test_a_label_names_an_item_only_by_its_exact_number(self) -> None:
