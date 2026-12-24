@@ -20,16 +20,22 @@
  * closed, focus comes back to the toggle, which stays at the end of the cell.
  * Either way focus lands on something drawn, never on the page. The toggle is
  * part of the cell's arrow walk, so an arrow key always leads back to the tiles.
+ *
+ * A cell of work under way draws, limits and offers so what is worked on, and under it stands
+ * the head of the lane's tasks that wait with nobody on them (`WorkItemWaitingFold`), which
+ * opens onto all of them.
  */
 import { computed, nextTick, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import WorkItemStack from '@/widgets/work-item-views/components/WorkItemStack.vue'
 import type { StackLanding } from '@/widgets/work-item-views/components/WorkItemStack.vue'
+import WorkItemWaitingFold from '@/widgets/work-item-views/components/WorkItemWaitingFold.vue'
 import { clearOfHeading } from '@/widgets/work-item-views/composables/useLaneClearance.ts'
 import { drawnInCell } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 
+import { splitWork } from '@/entities/work-item/utils/taskWork.ts'
 import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
@@ -55,6 +61,8 @@ const props = defineProps<{
   selectedId?: string | null
   /** The stage each tile stands under, by its id, which its second line names. */
   stages?: ReadonlyMap<string, WorkItemBrief>
+  /** The lane's tasks that wait with nobody on them are shown. */
+  waitingOpen?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -64,6 +72,8 @@ const emit = defineEmits<{
   filter: [token: WorkFilterToken]
   open: [reference: string]
   place: [move: BoardMove, landing: StackLanding]
+  /** The head of the tasks that wait was pressed. */
+  waiting: []
 }>()
 
 const { t } = useI18n()
@@ -72,6 +82,7 @@ const stackId = useId()
 const cell = ref<HTMLElement | null>(null)
 const stack = ref<InstanceType<typeof WorkItemStack> | null>(null)
 
+const parts = computed(() => splitWork(props.items))
 /** Tiles this cell draws unasked; a terminal cell draws none. */
 const drawn = computed(() => drawnInCell(props.state))
 
@@ -82,18 +93,25 @@ const drawn = computed(() => drawnInCell(props.state))
 const whole = ref(false)
 const showWhole = computed(() => whole.value || props.revealed)
 const limit = computed(() => (showWhole.value ? undefined : drawn.value))
+const working = computed(() => parts.value.working.slice(0, limit.value))
+const tiles = computed(() =>
+  props.waitingOpen ? [...working.value, ...parts.value.waiting] : working.value,
+)
+const waits = computed(() => parts.value.waiting.length > 0)
+/** What the cell offers stands after the work drawn, over the tasks that wait. */
+const dividedAt = computed(() => (offered.value || waits.value ? working.value.length : undefined))
 /** The cell holds more than it draws, so it offers the rest, or offers to put it away again. */
-const offered = computed(() => props.items.length > drawn.value)
+const offered = computed(() => parts.value.working.length > drawn.value)
 /** Nothing of the cell is drawn yet, so at rest it has no ground to lay anything on. */
-const bare = computed(() => !props.items.length || limit.value === 0)
+const bare = computed(() => !tiles.value.length)
 const toggleLabel = computed(() =>
   showWhole.value
     ? t('workItem.lanes.showFewer')
-    : t('workItem.lanes.showAll', { count: props.items.length }),
+    : t('workItem.lanes.showAll', { count: parts.value.working.length }),
 )
 
 function toggleButton(): HTMLElement | null {
-  return cell.value?.querySelector<HTMLElement>(':scope > .lane-more') ?? null
+  return cell.value?.querySelector<HTMLElement>('.lane-more') ?? null
 }
 
 async function flip() {
@@ -113,10 +131,6 @@ async function flip() {
   await nextTick()
   stack.value?.focusAt(drawn.value)
 }
-
-function walk(event: KeyboardEvent) {
-  stack.value?.walkFrom(event, toggleButton())
-}
 </script>
 
 <template>
@@ -132,10 +146,10 @@ function walk(event: KeyboardEvent) {
       class="lane-stack"
       :group="props.group"
       :state="props.state"
-      :items="props.items"
+      :items="tiles"
+      :divided-at="dividedAt"
       :selected-id="props.selectedId"
       :stages="props.stages"
-      :limit="limit"
       :waiting="props.waiting"
       :live="props.live"
       :filter="props.filter"
@@ -145,18 +159,28 @@ function walk(event: KeyboardEvent) {
       @filter="emit('filter', $event)"
       @open="emit('open', $event)"
       @place="(move, landing) => emit('place', move, landing)"
-    />
-    <VButton
-      v-if="offered"
-      class="lane-more"
-      variant="text"
-      size="inline"
-      :aria-expanded="showWhole"
-      :aria-controls="stackId"
-      @click="flip"
-      @keydown="walk"
-      >{{ toggleLabel }}</VButton
     >
+      <template #divider="{ walk }">
+        <VButton
+          v-if="offered"
+          class="lane-more"
+          variant="text"
+          size="inline"
+          :aria-expanded="showWhole"
+          :aria-controls="stackId"
+          @click="flip"
+          @keydown="walk"
+          >{{ toggleLabel }}</VButton
+        >
+        <WorkItemWaitingFold
+          v-if="waits"
+          :waiting="parts.waiting"
+          :open="props.waitingOpen"
+          @keydown="walk"
+          @toggle="emit('waiting')"
+        />
+      </template>
+    </WorkItemStack>
   </div>
 </template>
 

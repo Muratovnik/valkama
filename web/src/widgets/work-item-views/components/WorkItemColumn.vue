@@ -17,6 +17,10 @@
  * the marker in view across pages without crossing the observer threshold.
  * The count in the header is always the whole state's.
  *
+ * A column of work under way stands in two parts (`splitWork`): over them its count is of what
+ * is worked on, then come those tasks, and under them the head of the ones nobody works on
+ * (`WorkItemWaitingFold`) and, while it is open, those. It pages through both as one stack.
+ *
  * Each column offers folding after its count. The viewport that pages the
  * stack carries `data-column-scroll`.
  */
@@ -28,8 +32,10 @@ import { useIntersectionObserver } from '@vueuse/core'
 import ColumnTotal from '@/widgets/work-item-views/components/ColumnTotal.vue'
 import WorkItemStack from '@/widgets/work-item-views/components/WorkItemStack.vue'
 import type { StackLanding } from '@/widgets/work-item-views/components/WorkItemStack.vue'
+import WorkItemWaitingFold from '@/widgets/work-item-views/components/WorkItemWaitingFold.vue'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 
+import { splitWork } from '@/entities/work-item/utils/taskWork.ts'
 import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
@@ -53,6 +59,10 @@ const props = defineProps<{
   live?: Readonly<Record<string, LiveWork>>
   moving?: boolean
   selectedId?: string | null
+  /** Agents at work on a task nothing names, which this column's head counts. */
+  unplaced?: number
+  /** The tasks that wait with nobody on them are shown. */
+  waitingOpen?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -61,6 +71,8 @@ const emit = defineEmits<{
   fold: []
   open: [reference: string]
   place: [move: BoardMove, landing: StackLanding]
+  /** The head of the tasks that wait was pressed. */
+  waiting: []
 }>()
 
 const stateName = useStateName()
@@ -71,12 +83,21 @@ const foldLabel = computed(() => t('workItem.columnFold.fold', { state: name.val
 /** Tiles drawn at first, and added each time the end of them comes near. */
 const PAGE = 30
 
+const parts = computed(() => splitWork(props.items))
+/** The tiles the column can draw now: a folded part's are none of them. */
+const tiles = computed(() =>
+  props.waitingOpen ? [...parts.value.working, ...parts.value.waiting] : parts.value.working,
+)
+const dividedAt = computed(() =>
+  parts.value.waiting.length ? parts.value.working.length : undefined,
+)
+
 const scroll = ref<HTMLElement | null>(null)
 const end = ref<HTMLElement | null>(null)
 const drawn = ref(PAGE)
 
 watch(
-  () => props.items.length,
+  () => tiles.value.length,
   (count) => {
     drawn.value = Math.max(PAGE, Math.min(drawn.value, count))
   },
@@ -84,14 +105,14 @@ watch(
 
 /** Draws the stack as far as this card, for a return that lands on it. */
 function drawTo(reference: string) {
-  const at = props.items.findIndex((item) => item.reference === reference)
+  const at = tiles.value.findIndex((item) => item.reference === reference)
   drawn.value = Math.max(drawn.value, at + 1)
 }
 const ahead = 600
 
 function drawNearEnd() {
   const box = scroll.value
-  if (!box || drawn.value >= props.items.length || !box.clientHeight) return
+  if (!box || drawn.value >= tiles.value.length || !box.clientHeight) return
   if (box.scrollHeight - box.scrollTop - box.clientHeight <= ahead) drawn.value += PAGE
 }
 
@@ -116,7 +137,8 @@ defineExpose({ drawTo })
     <header class="column-head">
       <ColumnTotal
         class="column-title"
-        :count="props.items.length"
+        :count="parts.working.length"
+        :unplaced="props.unplaced"
       >
         <h2 class="column-name">
           <SemanticState
@@ -157,7 +179,8 @@ defineExpose({ drawTo })
         class="column-stack"
         group="work-items"
         :state="props.state"
-        :items="props.items"
+        :items="tiles"
+        :divided-at="dividedAt"
         :selected-id="props.selectedId"
         :limit="drawn"
         :waiting="props.waiting"
@@ -169,9 +192,19 @@ defineExpose({ drawTo })
         @filter="emit('filter', $event)"
         @open="emit('open', $event)"
         @place="(move, landing) => emit('place', move, landing)"
-      />
+      >
+        <template #divider="{ walk }">
+          <WorkItemWaitingFold
+            :waiting="parts.waiting"
+            :open="props.waitingOpen"
+            :nobody="!parts.working.length"
+            @keydown="walk"
+            @toggle="emit('waiting')"
+          />
+        </template>
+      </WorkItemStack>
       <div
-        v-if="drawn < props.items.length"
+        v-if="drawn < tiles.length"
         ref="end"
         class="column-end"
         aria-hidden="true"

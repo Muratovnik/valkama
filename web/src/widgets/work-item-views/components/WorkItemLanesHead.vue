@@ -1,16 +1,20 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 /**
  * The row of state names over the lanes (`WorkItemLanes`): each state's name and how much
  * of it the lanes drawn hold, said once for all of them, for the eye; a lane's cells name
  * their own. Each column offers folding after its count, and a folded one stands here
- * as its narrow strip (`WorkItemColumnFold`), its chevron and its count.
+ * as its narrow strip (`WorkItemColumnFold`), its chevron and its count. A state of work under
+ * way counts what is worked on, and how many wait beside it: each lane folds its own.
  */
 import ColumnTotal from '@/widgets/work-item-views/components/ColumnTotal.vue'
 import WorkItemColumnFold from '@/widgets/work-item-views/components/WorkItemColumnFold.vue'
 
-import type { WorkflowState } from '@/shared/api/planningModel.ts'
+import { splitWork } from '@/entities/work-item/utils/taskWork.ts'
+
+import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -18,15 +22,29 @@ import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
-  columns: readonly { count: number; state: WorkflowState }[]
+  columns: readonly { items: readonly WorkItemBrief[]; state: WorkflowState }[]
   folded: ReadonlySet<string>
   movingColumn?: string
+  /** The agents at work on a task nothing names that this column's head counts. */
+  unplaced?: (state: WorkflowState) => number
 }>()
 
 const emit = defineEmits<{ fold: [state: WorkflowState] }>()
 
 const { t } = useI18n()
 const stateName = useStateName()
+const heads = computed(() =>
+  props.columns.map(({ items, state }) => {
+    const { waiting, working } = splitWork(items)
+    return {
+      items,
+      state,
+      count: working.length,
+      waiting: waiting.length,
+      agents: props.unplaced?.(state),
+    }
+  }),
+)
 const isFoldedState = (state: WorkflowState) => props.folded.has(state.state_id)
 const columnIsMoving = (state: WorkflowState) => props.movingColumn === state.state_id
 const foldLabel = (state: WorkflowState) =>
@@ -36,13 +54,13 @@ const foldLabel = (state: WorkflowState) =>
 <template>
   <div class="lanes-head">
     <template
-      v-for="{ state, count } in props.columns"
+      v-for="{ items, state, count, agents, waiting } in heads"
       :key="state.state_id"
     >
       <WorkItemColumnFold
         v-if="isFoldedState(state)"
         :state="state"
-        :count="count"
+        :items="items"
         compact
         @unfold="emit('fold', state)"
       />
@@ -55,6 +73,8 @@ const foldLabel = (state: WorkflowState) =>
         <ColumnTotal
           class="lanes-state-words"
           :count="count"
+          :waiting="waiting"
+          :unplaced="agents"
         >
           <SemanticState
             class="lanes-state-name"

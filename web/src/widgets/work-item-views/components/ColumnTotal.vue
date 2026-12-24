@@ -2,8 +2,19 @@
 /**
  * A state's name and how many cards its column holds (`data-column-total`), on one line. The
  * grouped and the plain board head their columns with it, so the two read alike.
+ *
+ * A column of work under way counts what is worked on. Beside it stand, on the same line, so
+ * neither moves a tile as it comes and goes: how many of the column's tasks wait, where the
+ * column has no head of its own for them (`waiting`), and the agents at work on a task nothing
+ * names (`unplaced`, `data-unplaced-agents`), who are in no column.
  */
-defineProps<{ count: number }>()
+import { useI18n } from 'vue-i18n'
+
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+
+const props = defineProps<{ count: number; unplaced?: number; waiting?: number }>()
+
+const { t } = useI18n()
 </script>
 
 <template>
@@ -12,7 +23,20 @@ defineProps<{ count: number }>()
     <span
       class="column-count"
       data-column-total
-      >{{ count }}</span
+      >{{ props.count }}</span
+    >
+    <span
+      v-if="props.waiting"
+      class="column-aside"
+      data-column-waiting
+      >{{ t('workItem.work.waitingBeside', { count: props.waiting }) }}</span
+    >
+    <span
+      v-if="props.unplaced"
+      v-tooltip.detail="t('workItem.work.unplacedWhole', { count: props.unplaced }, props.unplaced)"
+      class="column-aside gives-way one-line"
+      data-unplaced-agents
+      >{{ t('workItem.work.unplaced', { count: props.unplaced }) }}</span
     >
   </div>
 </template>
@@ -28,11 +52,18 @@ defineProps<{ count: number }>()
   min-width: 0;
 }
 
-.column-count {
+.column-count,
+.column-aside {
   flex: none;
   color: var(--color-text-tertiary);
   font: var(--font-line);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* Short of room, it is the first to give way: the count and the state's name are read first. */
+.column-aside.gives-way {
+  flex: 0 1000 auto;
+  min-inline-size: 0;
 }
 </style>
