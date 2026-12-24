@@ -51,13 +51,13 @@ import { useEditorSuggestions } from '@/shared/ui/useEditorSuggestions.ts'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 /** What a row stands for; the list is grouped by it, under the group's name. */
-export type SuggestionKind = 'file' | 'task'
+export type SuggestionKind = 'file' | 'session' | 'task'
 
 export interface EditorSuggestion {
   detail: string
   key: string
   kind: SuggestionKind
-  /** The row's short name, read first: a task's number, a file's name. */
+  /** The row's short name, read first: a task's number, a file's name, a conversation's folder. */
   name: string
   /** What is written into the text when the row is chosen. */
   reference: string

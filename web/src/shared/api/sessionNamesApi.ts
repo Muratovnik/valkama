@@ -20,9 +20,18 @@ export const NAMED_AT_ONCE = 200
 export const validateSessionNames = (payload: unknown): NamedSession[] =>
   answer.parse(payload).sessions
 
-export async function fetchSessionNames(ids: readonly string[]): Promise<NamedSession[]> {
-  const query = new URLSearchParams(ids.map((id) => ['session_id', id]))
-  const { payload, response } = await readJsonResponse(`/api/planning/sessions?${query}`)
+async function readSessions(query: URLSearchParams, signal?: AbortSignal) {
+  const { payload, response } = await readJsonResponse(
+    `/api/planning/sessions?${query}`,
+    signal && { signal },
+  )
   if (!response.ok) throw new Error(`Session names: ${response.status}`)
   return validateSessionNames(payload)
 }
+
+export const fetchSessionNames = (ids: readonly string[]) =>
+  readSessions(new URLSearchParams(ids.map((id) => ['session_id', id])))
+
+/** The conversations a person looks for by a word of the name or the folder, or the id's start. */
+export const searchSessions = (query: string, signal: AbortSignal) =>
+  readSessions(new URLSearchParams({ q: query }), signal)
