@@ -8,6 +8,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
+import type { WorkItem } from '@/shared/api/planningModel.ts'
 
 import { chainResponse, emptyChain, largeGoalChain, largeGoalContents } from '../fixtures/chain.ts'
 import {
@@ -28,6 +29,7 @@ vi.mock('@/shared/api/planningApi.ts', async (load) => ({
 }))
 
 const ROOT = { ...workItemFixture('Planning rethink', 1), kind: 'goal' as const }
+const TASK = workItemFixture('Planning rethink', 1)
 /** The standard queued state, read in the interface's words, heads its fourteen items. */
 const QUEUED = 'Ready · 14'
 
@@ -50,7 +52,7 @@ function serveChain(...answers: Response[]) {
   return asked
 }
 
-async function open(item = ROOT, overrides: { writable?: boolean } = {}) {
+async function open(item: WorkItem = ROOT, overrides: { writable?: boolean } = {}) {
   const wrapper = mountInspector(item, overrides)
   await flushPromises()
   await showChain(wrapper)
@@ -91,29 +93,27 @@ const eight = <T>(value: T) => Array.from({ length: 8 }, () => value)
 describe('the chain section of a card', () => {
   useInspectorHarness()
 
-  it('reads a MAIN-384-shaped chain as its count, the map, the groups, and only then its pace', async () => {
+  it('reads a goal’s chain as its count, its work as one tree, and only then its pace', async () => {
     const asked = serveChain(
       json(chainResponse(largeGoalContents())),
       json(chainResponse(largeGoalChain())),
     )
-    // A goal is read first as its contents, which draw no map.
+    // A goal is read first as its contents.
     const wrapper = await open()
     expect(asked.map((query) => query.get('scope'))).toEqual(['tree'])
     expect(asked[0].get('id')).toBe(ROOT.work_item_id)
-    expect(section(wrapper).find('.contents').exists()).toBe(true)
-    expect(section(wrapper).find('.branch-map').exists()).toBe(false)
+    expect(section(wrapper).findAll('tbody tr')).toHaveLength(273)
     await chooseScope(wrapper, 'With discoveries')
     expect(asked.map((query) => query.get('scope'))).toEqual(['tree', 'chain'])
     const chain = section(wrapper)
-    expect(chain.find('.contents').exists()).toBe(false)
 
     // The heading counts the work under the root, the scopes stand under it, and where the
     // chain is heading and how it got here stand after the work itself.
     const order = [
       'h3',
       '.chain-scope',
-      '.branch-map',
-      '.chain-members',
+      '.contents-counts',
+      '[role="treegrid"]',
       '.chain-forecast',
       '.chain-details',
     ]
@@ -121,11 +121,6 @@ describe('the chain section of a card', () => {
     expect(heading(wrapper)).toBe('Chain 616')
     expect(chain.get('.chain-scope').text()).toBe('ContentsWith discoveries')
     expect(getButton(wrapper, 'Show on graph').isVisible()).toBe(true)
-    // The map's key says what stands where, in the board's own state names —
-    // never lowercased keys — each with its figure.
-    expect(
-      chain.findAll('.branch-key-entry').map((entry) => entry.get('.branch-key-count').text()),
-    ).toEqual(['483', '1', '11', '14', '107'])
     // 53 added against 42 done: the open part grows unless more than
     // 53 ÷ 7 ≈ 7.57 close a day, said to a tenth and rounded up.
     expect(chain.get('.chain-forecast').text().replaceAll('\u{A0}', ' ')).toBe(
@@ -138,21 +133,12 @@ describe('the chain section of a card', () => {
       'Last 7 days: +53 added, −42 done',
     )
     expect(chain.get('.chain-chart').attributes('aria-label')).toContain('483 done and 133 open')
+  })
 
-    // Each origin is a lane of the map, its counts at its end.
-    expect(chain.findAll('.branch-map-label').map((label) => label.text())).toEqual([
-      'MAIN-384',
-      'MAIN-779',
-      'no parent',
-      'MAIN-900',
-    ])
-    expect(chain.findAll('.branch-map-count').map((count) => count.text())).toEqual([
-      '273 of 273 done',
-      '142 of 242 done',
-      '58 of 88 done',
-      '10 of 13 done',
-    ])
-
+  it('lists a task’s chain by where the work stands, the finished work folded', async () => {
+    serveChain(json(chainResponse(largeGoalChain())))
+    const wrapper = await open(TASK)
+    const chain = section(wrapper)
     const headings = chain.findAll('.chain-group-title').map((heading) => heading.text())
     expect(headings).toEqual(['Development · 11', 'Code review · 1', QUEUED, 'Triage · 107'])
     // Finished work is one folded group, closed until asked.
@@ -162,33 +148,6 @@ describe('the chain section of a card', () => {
     expect(chain.findAll('.chain-row')[0].text()).toContain('codex')
     // Workable is the norm of an open group, so no row prints it.
     expect(chain.get('.chain-members').text()).not.toContain('Workable')
-  })
-
-  it('calls each group one thing in the key and the headings, and says each figure once', async () => {
-    const mixed = largeGoalChain()
-    // The open items under MAIN-900 wait in a second backlog state, so the
-    // backlog spans two states and is named by the group's own word everywhere.
-    for (const member of mixed.members.filter(
-      (item) => item.parent_reference === 'MAIN-900' && !item.state.is_terminal,
-    ))
-      Object.assign(member.state, { key: 'icebox', name: 'Icebox' })
-    serveChain(json(chainResponse(mixed)))
-    const wrapper = await openChain()
-    const chain = section(wrapper)
-    const legend = chain.findAll('.branch-key .state-label').map((label) => label.text())
-    const headings = chain
-      .findAll('.chain-group-title, .chain-done-toggle')
-      .map((heading) => heading.text().replace(/ · \d+$/u, ''))
-    expect(legend).toEqual(['Done', 'Code review', 'Development', 'Ready', 'Triage'])
-    expect(new Set(headings)).toEqual(new Set(legend))
-    // The total is the heading's alone; the map's caption says it to a screen reader only.
-    const seen = chain.element.cloneNode(true) as Element
-    for (const hidden of seen.querySelectorAll('.visually-hidden')) hidden.remove()
-    expect(seen.textContent.split('616')).toHaveLength(2)
-    // Narrowing the list to a lane in one backlog state keeps the chain's word.
-    await getButton(wrapper, 'Show only lane MAIN-779').trigger('click')
-    expect(group(wrapper, 'Triage')?.get('.chain-group-title').text()).toBe('Triage · 74')
-    expect(new Set(details(wrapper, 'Triage'))).toEqual(new Set(['Triage']))
   })
 
   it('names a row state only where its group heading does not', async () => {
@@ -202,17 +161,16 @@ describe('the chain section of a card', () => {
     for (const member of mixed.members.slice(0, 2))
       Object.assign(member.state, { key: 'cancelled', name: 'Cancelled', category: 'cancelled' })
     Object.assign(mixed.by_category, { completed: 481, cancelled: 2 })
-    const plain = json(chainResponse(largeGoalChain()))
-    serveChain(plain, plain, json(chainResponse(mixed)))
+    serveChain(json(chainResponse(largeGoalChain())), json(chainResponse(mixed)))
     // One state per group: the heading names it, and the rows do not repeat it.
-    const single = await openChain()
+    const single = await open(TASK)
     expect(details(single, 'Ready')).toEqual(eight(null))
     await getButton(single, 'Done · 483').trigger('click')
     expect(details(single, 'Done')).toEqual(eight(null))
     single.unmount()
 
     // A group that mixes states is headed by its category, and each row names its own.
-    const several = await openChain()
+    const several = await open(TASK)
     expect(group(several, 'Triage')?.get('.chain-group-title').text()).toBe('Triage · 107')
     await getButton(several, 'Show all · 107').trigger('click')
     const backlog = details(several, 'Triage') ?? []
@@ -226,7 +184,7 @@ describe('the chain section of a card', () => {
 
   it('stops a long group after eight rows and shows the rest on request', async () => {
     serveChain(json(chainResponse(largeGoalChain())))
-    const wrapper = await openChain()
+    const wrapper = await open(TASK)
     const backlog = () =>
       section(wrapper)
         .findAll('section.chain-group')
@@ -241,7 +199,7 @@ describe('the chain section of a card', () => {
 
   it('opens a long group and closes it again, and focus never falls out of the list', async () => {
     serveChain(json(chainResponse(largeGoalChain())))
-    const wrapper = await openChain()
+    const wrapper = await open(TASK)
     const backlog = () => group(wrapper, 'Triage')
     const toggle = () => backlog()?.get('.chain-more')
     const list = backlog()?.get('ul')
@@ -347,98 +305,25 @@ describe('the chain section of a card', () => {
     expect(section(wrapper).find('.chain-body').exists()).toBe(false)
   })
 
-  it('opens a member, or a lane’s goal, through the card navigation', async () => {
+  it('opens a member through the card navigation', async () => {
     serveChain(json(chainResponse(largeGoalChain())))
-    const wrapper = await openChain()
+    const wrapper = await open(TASK)
     const row = section(wrapper).findAll('.chain-row')[0]
     const reference = row.get('.chain-row-reference').text()
     await row.trigger('click')
     await flushPromises()
-    await getButton(wrapper, 'Show only lane MAIN-779').trigger('click')
-    await getButton(wrapper, 'Open MAIN-779').trigger('click')
-    await flushPromises()
     expect(wrapper.emitted('open')).toEqual([
-      [reference, expect.objectContaining({ opened: reference, reference: ROOT.reference })],
-      ['MAIN-779', expect.objectContaining({ opened: 'MAIN-779', section: 'relations' })],
+      [reference, expect.objectContaining({ opened: reference, reference: TASK.reference })],
     ])
-  })
-
-  it('narrows the member list to the lane chosen on the map, and widens it back', async () => {
-    serveChain(json(chainResponse(largeGoalChain())))
-    const wrapper = await openChain()
-    const headings = () =>
-      section(wrapper)
-        .findAll('.chain-group-title')
-        .map((heading) => heading.text())
-    const chip = () => section(wrapper).find('.chain-lane-chip')
-    expect(chip().exists()).toBe(false)
-
-    await getButton(wrapper, 'Show only lane MAIN-779').trigger('click')
-    expect(chip().text()).toBe('Lane MAIN-779')
-    expect(chip().attributes('aria-label')).toBe('Lane MAIN-779: show every lane')
-    expect(headings()).toEqual(['Development · 11', 'Code review · 1', QUEUED, 'Triage · 74'])
-    expect(getButton(wrapper, 'Done · 142').exists()).toBe(true)
-    // The narrowed list follows the map directly and the whole chain's history stands
-    // below it, so the rows the choice narrowed are not a chart's height away from the
-    // label that narrowed them.
-    const order = ['.branch-map', '.chain-lane-filter', '.chain-members', '.chain-details']
-    expect(documentOrder(section(wrapper).element, order)).toEqual(order)
-    expect(section(wrapper).find('.chain-chart').exists()).toBe(false)
-    await getButton(wrapper, 'Chart and pace').trigger('click')
-    expect(section(wrapper).find('.chain-chart').exists()).toBe(true)
-
-    // Another lane takes its place; the lane of no parent has no parent to open.
-    await getButton(wrapper, 'no parent').trigger('click')
-    expect(chip().text()).toBe('Lane no parent')
-    expect(headings()).toEqual(['Triage · 30'])
-    expect(wrapper.findAll('button').some((button) => button.text().startsWith('Open '))).toBe(
-      false,
-    )
-
-    // The chip widens the list back, and so does the same label again.
-    await chip().trigger('click')
-    expect(chip().exists()).toBe(false)
-    expect(headings()).toEqual(['Development · 11', 'Code review · 1', QUEUED, 'Triage · 107'])
-    await getButton(wrapper, 'Show only lane MAIN-900').trigger('click')
-    await getButton(wrapper, 'Show only lane MAIN-900').trigger('click')
-    expect(chip().exists()).toBe(false)
-  })
-
-  it('drops a chosen lane on Contents, which draws no map to choose one on', async () => {
-    // The contents are the root's own children: one lane, and no MAIN-900 in it.
-    const contents = json(chainResponse(largeGoalContents()))
-    serveChain(contents, json(chainResponse(largeGoalChain())), contents)
-    const wrapper = await openChain()
-    await getButton(wrapper, 'Show only lane MAIN-900').trigger('click')
-    expect(section(wrapper).find('.chain-lane-chip').exists()).toBe(true)
-    await chooseScope(wrapper, 'Contents')
-    expect(section(wrapper).find('.branch-map').exists()).toBe(false)
-    expect(section(wrapper).find('.chain-lane-chip').exists()).toBe(false)
-    expect(section(wrapper).findAll('.contents-row').length).toBeGreaterThan(0)
   })
 
   it('hands the chain it shows to the graph', async () => {
     serveChain(json(chainResponse(largeGoalChain())))
     const wrapper = await openChain()
     await getButton(wrapper, 'Show on graph').trigger('click')
-    const [[shown, branch]] = wrapper.emitted('chain') as [
-      { root: { reference: string }; total: number },
-      string | null,
-    ][]
+    const [[shown]] = wrapper.emitted('chain') as [{ root: { reference: string }; total: number }][]
     expect(shown.root.reference).toBe('MAIN-384')
     expect(shown.total).toBe(616)
-    // No branch chosen on the map: the graph is framed on the root.
-    expect(branch).toBeNull()
-  })
-
-  it('hands the graph the branch chosen on the map', async () => {
-    serveChain(json(chainResponse(largeGoalChain())))
-    const wrapper = await openChain()
-    await getButton(wrapper, 'Show only lane MAIN-900').trigger('click')
-    await getButton(wrapper, 'Show on graph').trigger('click')
-    await getButton(wrapper, 'Show only lane MAIN-900').trigger('click')
-    await getButton(wrapper, 'Show on graph').trigger('click')
-    expect((wrapper.emitted('chain') ?? []).map(([, branch]) => branch)).toEqual(['MAIN-900', null])
   })
 
   it('reads once per open and once per refresh, and never for an attached store', async () => {

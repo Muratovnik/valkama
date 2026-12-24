@@ -223,7 +223,7 @@ export const ru = {
     emptyOpen: 'Открытой работы нет — рисовать нечего.',
     showDone: 'Показать готовые · {count}',
     edgeBlocks: 'блокирует',
-    edgeDiscovered: 'контекст',
+    edgeDiscovered: 'находка или связь',
     legendAhead: 'Впереди',
     edgeLive: 'работа идёт',
     // The dots that run along a line work goes on along, and the chevrons along every line, as the key names them.

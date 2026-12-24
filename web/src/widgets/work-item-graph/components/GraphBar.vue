@@ -47,7 +47,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const filter = computed(() => (props.showDone ? 'all' : 'open'))
 const branchName = computed(() =>
-  props.branch === '' ? t('workItem.chain.noParent') : (props.branch ?? ''),
+  props.branch === '' ? t('graph.frame.found') : (props.branch ?? ''),
 )
 const options = computed(() => [
   { value: 'open' as const, label: t('graph.openOnly', { count: props.openTotal }) },

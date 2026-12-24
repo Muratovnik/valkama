@@ -2335,7 +2335,7 @@ answers with `interface_version` and `chain`:
 
 | Field | What it holds |
 | --- | --- |
-| `root` | `work_item_id`, `reference`, `title`, `kind`, `has_children`, true when any item names the root as its parent, and `totals`, how many members each scope holds (`chain`, `tree`) whichever scope was asked; everything under the root is always a member of its chain, so equal totals mean the two scopes answer the same members |
+| `root` | `work_item_id`, `reference`, `title`, `kind`, `has_children`, true when any item names the root as its parent, and `totals`, how many members each scope holds (`chain`, `tree`) whichever scope was asked; everything under the root is always a member of its chain, so equal totals mean the two scopes answer the same members; and `above`, the goal and stages the root stands under, the goal first, each with `work_item_id`, `reference`, `title`, `kind`, `state`, `open` and `container_state` |
 | `scope` | `chain` or `tree` |
 | `total`, `closed`, `open`, `workable` | how many members there are, how many are closed, how many are open, and how many are `workable` |
 | `by_category` | members per workflow category, for the categories that have any; an accepted open goal or stage has no category and is counted only in `by_container_state` |

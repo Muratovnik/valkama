@@ -81,34 +81,51 @@ describe('a card reopened by Back', () => {
   it('comes back to the reading it was left in, focus on the row that was opened', async () => {
     const scopes = serveChain()
     // Read the 21st backlog row off the card as the reader would have reached it.
-    const first = await open()
+    const task = workItemFixture('Planning rethink', 1)
+    const first = await open(undefined, task)
     await showChain(first)
     await getButton(first, 'Show all · 107').trigger('click')
     const reference = rows(first, 'Triage')[20].get('.chain-row-reference').text()
     first.unmount()
 
-    const wrapper = await open({
-      chain: { details: true, doneOpen: true, expanded: ['triage'], lane: null, scope: 'tree' },
-      opened: reference,
-      reference: ROOT.reference,
-      scroll: 900,
-      section: 'chain',
-    })
+    const wrapper = await open(
+      {
+        chain: { details: false, doneOpen: true, expanded: ['triage'], scope: 'chain' },
+        opened: reference,
+        reference: task.reference,
+        scroll: 900,
+        section: 'chain',
+      },
+      task,
+    )
     // The scope it was read in is the one asked for, and the groups open as they were.
-    expect(scopes.at(-1)).toBe('tree')
+    expect(scopes.at(-1)).toBe('chain')
     expect(rows(wrapper, 'Triage')).toHaveLength(107)
     expect(wrapper.findAll('.chain-row.is-done')).toHaveLength(8)
-    // So is the chart it was reading, which starts folded on a card opened afresh.
-    expect(wrapper.find('.chain-chart').exists()).toBe(true)
     // Focus is on the row of the card Back came from, not at the top of the card.
     expect(focusedReference()).toBe(reference)
+  })
+
+  it('comes back to a goal in the scope and with the chart it was left with', async () => {
+    const scopes = serveChain()
+    const wrapper = await open({
+      chain: { details: true, doneOpen: false, expanded: [], scope: 'chain' },
+      opened: 'MAIN-1',
+      reference: ROOT.reference,
+      scroll: 0,
+      section: 'relations',
+    })
+    // The head reads the contents whichever scope Relations shows.
+    expect(new Set(scopes)).toEqual(new Set(['chain', 'tree']))
+    // The chart starts folded on a card opened afresh.
+    expect(wrapper.find('.chain-chart').exists()).toBe(true)
   })
 
   it('reveals the row it comes back to, though the list it sits in was folded', async () => {
     serveChain()
     const done = largeGoalChain().members.find((member) => member.state.is_terminal)
     await open({
-      chain: { details: false, doneOpen: false, expanded: [], lane: null, scope: 'chain' },
+      chain: { details: false, doneOpen: false, expanded: [], scope: 'chain' },
       opened: done?.reference ?? '',
       reference: ROOT.reference,
       scroll: 0,
@@ -166,7 +183,7 @@ describe('a card reopened by Back', () => {
   it('takes no return point meant for another card', async () => {
     const scopes = serveChain()
     await open({
-      chain: { details: true, doneOpen: true, expanded: ['triage'], lane: null, scope: 'chain' },
+      chain: { details: true, doneOpen: true, expanded: ['triage'], scope: 'chain' },
       opened: 'MAIN-1',
       reference: 'MAIN-2',
       scroll: 0,

@@ -172,14 +172,7 @@ def chain(
                 "reference": model.human_id(key, int(row["number"])),
                 "title": row["title"],
                 "kind": model.outward_kind(row["kind"], row["parent_id"]),
-                "state": states.public_state(
-                    {
-                        "key": row["state_key"],
-                        "name": row["state_name"],
-                        "category": row["state_category"],
-                        "is_terminal": terminal,
-                    }
-                ),
+                "state": _state(row),
                 "open": not terminal,
                 "container_state": tree.container_state(identity),
                 "claim_ref": row["claim_ref"],
@@ -204,6 +197,7 @@ def chain(
             "kind": model.outward_kind(root["kind"], root["parent_id"]),
             "has_children": root_id in children,
             "totals": totals,
+            "above": _above(root_id, rows, tree, key),
         },
         "scope": scope,
         **_counts(found),
@@ -230,6 +224,42 @@ def chain(
             and (link["kind"] == "blocks" or str(link["from_id"]) in ends)
         ],
     }
+
+
+def _above(
+    root_id: str, rows: Mapping[str, sqlite3.Row], tree: item_tree.Tree, key: str
+) -> list[dict]:
+    """The goal and stages the root stands under, the goal first, each with where it stands."""
+
+    def parent(identity: str) -> str | None:
+        found = rows[identity]["parent_id"]
+        return str(found) if found is not None and str(found) in rows else None
+
+    return [
+        {
+            "work_item_id": identity,
+            "reference": model.human_id(key, int(rows[identity]["number"])),
+            "title": rows[identity]["title"],
+            "kind": model.outward_kind(rows[identity]["kind"], rows[identity]["parent_id"]),
+            "state": _state(rows[identity]),
+            "open": not rows[identity]["state_terminal"],
+            "container_state": tree.container_state(identity),
+        }
+        for identity in reversed(list(lineage.ancestors(root_id, parent)))
+    ]
+
+
+def _state(row: sqlite3.Row) -> dict | None:
+    """The state one row of the space shows, as `states.public_state` answers it."""
+
+    return states.public_state(
+        {
+            "key": row["state_key"],
+            "name": row["state_name"],
+            "category": row["state_category"],
+            "is_terminal": bool(row["state_terminal"]),
+        }
+    )
 
 
 def _members(

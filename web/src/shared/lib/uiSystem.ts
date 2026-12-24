@@ -126,8 +126,8 @@ export const STATE_PRESENTATION = {
     urgent: { tone: 'danger', emphasis: 'strong' },
   },
   /**
-   * Where a member of a chain stands, as the card's branch map draws it, its
-   * groups head it and the graph marks it. A chain is read as progress, so
+   * Where a member of a chain stands, as its groups head it in a card and the
+   * graph marks it. A chain is read as progress, so
    * finished work is the green of something achieved and work under way is
    * blue; review is the amber of a decision waiting, and everything still
    * ahead — ready, untriaged or deferred — is the one grey of what remains, which

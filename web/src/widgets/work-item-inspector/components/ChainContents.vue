@@ -1,38 +1,36 @@
 <script setup lang="ts">
 /**
- * A goal's or a stage's contents: how much of its work stands in each state, then the work
- * itself as the tree of rows, its stages open down to their tasks.
+ * The work of a goal or a stage: how much of it stands in each state, then the work itself as a
+ * tree of rows (`ChainRows`) in the order it goes (`chainOrder`): what is finished by when it
+ * closed, what is under way, and what is ahead. In scope `tree` the tree is the plan, the stages
+ * open down to their tasks; in scope `chain` what was found on the way stands in it as well, each
+ * finding under the item it was found in (`chainPlaces`).
  *
- * The counts are the chain read's own, in scope `tree`: work in a state by its category, and
- * the goals and stages under it that derive a state of their own by what they derive, on a
- * line of their own, since «In progress» is said by both and one line would say it twice.
- * Then its tasks by project where there are several, a task of several projects in each, so that
- * line adds up to no total. Nothing is counted here.
+ * The counts are the chain read's own: work in a state by its category, and the goals and stages
+ * that derive a state of their own by what they derive, on a line of their own, since «In
+ * progress» is said by both and one line would say it twice. Then its tasks by project where
+ * there are several, a task of several projects in each, so that line adds up to no total.
+ * Nothing is counted here.
  *
- * The rows are the tree of rows' (`treeRows`, `TreeRowLead`, `useListKeys`), the list's own
- * parts: one Tab stop, ↑ ↓ through the rows, → opens a folded row, ← folds an open one or goes
- * to its parent, and Enter or a press anywhere on a row opens its card. A row says its
- * reference and title, where it stands, and which client is at work on it, as the list's rows do.
+ * Where work is left, a long run of finished work before it would bury it, so all but the last
+ * few of that run wait behind one action over the rows.
  *
- * Each row carries `data-id` and `data-reference`, and each count `data-count`: the state it
- * counts, or the project, `none` for no project.
+ * Each count carries `data-count`: the state it counts, or the project, `none` for no project.
  */
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { useContentsTree } from '@/widgets/work-item-inspector/utils/useContentsTree.ts'
+import ChainRows from '@/widgets/work-item-inspector/components/ChainRows.vue'
+import { chainOrder, chainPlaces } from '@/widgets/work-item-inspector/utils/chainOrder.ts'
+import type { MembersView } from '@/widgets/work-item-inspector/utils/inspectorReturn.ts'
 
-import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
-import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
+import { waitingOn } from '@/entities/work-item/utils/waiting.ts'
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { CONTAINER_STATES, STATE_CATEGORIES } from '@/shared/api/planningModel.ts'
-import { treeGridAttrs, treeRowAttrs } from '@/shared/lib/treeRows.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
-import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
-import TreeRowLead from '@/shared/ui/TreeRowLead.vue'
-import { useListKeys } from '@/shared/ui/useListKeys.ts'
+import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
   chain: WorkItemChain
@@ -43,15 +41,51 @@ const emit = defineEmits<{ open: [reference: string] }>()
 
 const { t } = useI18n()
 
-const tree = useContentsTree(
-  () => props.chain.members,
-  () => props.space,
+const places = computed(() => chainPlaces(props.chain))
+const ordered = computed(() => chainOrder(props.chain))
+const waiting = computed(() => waitingOn(props.chain.edges, props.chain.members))
+const parentOf = (id: string) => places.value.get(id)?.parent ?? null
+const isFound = (id: string) => places.value.get(id)?.found ?? false
+
+/** A run of finished work longer than this folds, down to the last few before what is next. */
+const FOLD_PAST = 8
+const KEPT = 3
+/** The finished work at the head of the order, but its last few; none where nothing is left. */
+const earlier = computed(() => {
+  const top = ordered.value.filter((member) => parentOf(member.work_item_id) === null)
+  const finished = top.findIndex((member) => member.open)
+  return finished > FOLD_PAST ? top.slice(0, finished - KEPT) : []
+})
+const earlierShown = ref(false)
+const shown = computed(() => {
+  if (earlierShown.value || earlier.value.length === 0) return ordered.value
+  const hidden = new Set(earlier.value.map((member) => member.work_item_id))
+  // Open work found in a finished item keeps that item in sight.
+  for (const member of ordered.value) {
+    if (!member.open) continue
+    for (let at: string | null = member.work_item_id; at !== null; at = parentOf(at))
+      hidden.delete(at)
+  }
+  function isHidden(id: string) {
+    for (let at: string | null = id; at !== null; at = parentOf(at)) if (hidden.has(at)) return true
+    return false
+  }
+  return ordered.value.filter((member) => !isHidden(member.work_item_id))
+})
+const hiddenCount = computed(() => props.chain.members.length - shown.value.length)
+/** The action over the rows: what it brings back, or what it folds away again. */
+const earlierLabel = computed(() =>
+  earlierShown.value
+    ? t('workItem.chain.contents.hideEarlier')
+    : t('workItem.chain.contents.showEarlier', { count: hiddenCount.value }),
 )
-const rows = computed(() => tree.rows.value)
-/** Whether any row opens onto others: a flat list keeps no room for the folds. */
-const nested = computed(() => rows.value.some((row) => row.expanded !== null))
-/** Where the work stands and the client at work on it, as a row of the list says both. */
-const STANDING = ['state', 'holder'] as const
+/** The table's name says which of the two readings it is. */
+const label = computed(() =>
+  t(`workItem.chain.contents.${props.chain.scope === 'tree' ? 'table' : 'tableFound'}`, {
+    reference: props.chain.root.reference,
+  }),
+)
+const foldsEarlier = computed(() => earlierShown.value || hiddenCount.value > 0)
 
 /** The categories the work stands in, in the model's order, each with how much stands there. */
 const byCategory = computed(() =>
@@ -85,37 +119,26 @@ const countLines = computed(() =>
   ].filter((line) => line.counts.length > 0),
 )
 
-const root = ref<HTMLElement | null>(null)
-const open = (reference: string) => emit('open', reference)
-const keys = useListKeys(
-  root,
-  () => ({
-    count: () => rows.value.length,
-    heightAt: (index) =>
-      root.value?.querySelector<HTMLElement>(`tbody tr:nth-child(${index + 1})`)?.offsetHeight ?? 0,
-    idAt: (index) => rows.value[index]?.id,
-    placeOf: tree.placeOf,
-    reveal: () => false,
-  }),
-  open,
-  { kind: 'row', tree },
-)
+const rows = ref<InstanceType<typeof ChainRows> | null>(null)
 
-const tabStop = (id: string) => keys.tabStop(id)
-const toggle = (id: string) => keys.toggle(id)
-
-const nameOf = (id: string, part: string) => `contents-${id}-${part}`
-
-/** The row of a member, where it is shown, focused by Back; null where a fold hides it. */
+/** The row of a member, the finished work opened where that held it. */
 async function reveal(reference: string): Promise<HTMLElement | null> {
+  const found = await rows.value?.reveal(reference)
+  if (found || earlierShown.value) return found ?? null
+  if (!props.chain.members.some((member) => member.reference === reference)) return null
+  earlierShown.value = true
   await nextTick()
-  return (
-    root.value?.querySelector<HTMLElement>(`tbody tr[data-reference="${CSS.escape(reference)}"]`) ??
-    null
-  )
+  return (await rows.value?.reveal(reference)) ?? null
 }
 
-defineExpose({ reveal })
+function view(): MembersView {
+  return { doneOpen: earlierShown.value, expanded: [] }
+}
+function restoreView(next: MembersView) {
+  earlierShown.value = next.doneOpen
+}
+
+defineExpose({ restoreView, reveal, view })
 </script>
 
 <template>
@@ -159,77 +182,32 @@ defineExpose({ reveal })
     </p>
 
     <DataEmptyState
-      v-if="rows.length === 0"
+      v-if="chain.members.length === 0"
       :title="t('workItem.lanes.empty')"
       inline
     />
-    <div
-      v-else
-      ref="root"
-      class="contents-rows"
-    >
-      <table
-        class="contents-table"
-        :aria-label="t('workItem.chain.contents.table', { reference: chain.root.reference })"
-        v-bind="treeGridAttrs({ rowCount: rows.length + 1, windowed: false })"
+    <template v-else>
+      <VButton
+        v-if="foldsEarlier"
+        class="contents-earlier"
+        variant="text"
+        size="inline"
+        :aria-expanded="earlierShown"
+        @click="earlierShown = !earlierShown"
       >
-        <thead class="visually-hidden">
-          <tr>
-            <th scope="col">{{ t('workItem.chain.contents.work') }}</th>
-            <th scope="col">{{ t('workItem.chain.contents.state') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="row in rows"
-            :key="row.id"
-            class="contents-row"
-            v-bind="treeRowAttrs(row)"
-            :aria-labelledby="`${nameOf(row.id, 'reference')} ${nameOf(row.id, 'title')}`"
-            :data-id="row.id"
-            :data-reference="row.item.reference"
-            :tabindex="tabStop(row.id)"
-          >
-            <td
-              class="contents-cell contents-work"
-              tabindex="-1"
-            >
-              <span class="contents-work-line">
-                <TreeRowLead
-                  v-if="nested"
-                  :depth="row.depth"
-                  :expanded="row.expanded"
-                  :name="row.item.reference"
-                  @toggle="toggle(row.id)"
-                />
-                <span
-                  :id="nameOf(row.id, 'reference')"
-                  class="contents-reference"
-                  >{{ row.item.reference }}</span
-                >
-                <span
-                  :id="nameOf(row.id, 'title')"
-                  v-tooltip.clipped="row.item.title"
-                  v-work-item-title="row.item.title"
-                  class="contents-title one-line"
-                />
-              </span>
-            </td>
-            <td
-              class="contents-cell contents-state"
-              tabindex="-1"
-            >
-              <FacetMarks
-                surface="list"
-                :item="row.item"
-                :facets="STANDING"
-                :tabbable="false"
-              />
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+        {{ earlierLabel }}
+      </VButton>
+      <ChainRows
+        ref="rows"
+        :items="shown"
+        :label="label"
+        :parent-of="parentOf"
+        :found="isFound"
+        :space="space"
+        :waiting="waiting"
+        @open="(reference) => emit('open', reference)"
+      />
+    </template>
   </div>
 </template>
 
@@ -272,65 +250,7 @@ defineExpose({ reveal })
   font-weight: 500;
 }
 
-/* A row's words stand on the section's edges and its fill's inset outside them. */
-.contents-table {
-  width: calc(100% + 2 * var(--space-fill-inset));
-  margin-inline: calc(-1 * var(--space-fill-inset));
-  border-collapse: collapse;
-}
-
-/* The state's column is as wide as its longest word, and the work takes the rest: a share of the
-   width cut the word on a phone and left the column half empty beside a tab. A cell of no width
-   of its own is what lets a title end in «…» instead of widening the table. */
-.contents-work {
-  width: 100%;
-  max-width: 0;
-}
-
-.contents-state {
-  white-space: nowrap;
-}
-
-.contents-row {
-  color: var(--color-text);
-  font: var(--font-line);
-  cursor: pointer;
-
-  &:hover {
-    background: var(--color-surface-hover);
-  }
-
-  &:focus-visible {
-    outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: -2px;
-  }
-}
-
-.contents-cell {
-  vertical-align: middle;
-  min-height: var(--size-control-inline);
-  padding: var(--space-1) var(--space-fill-inset);
-
-  &:focus-visible {
-    outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: -2px;
-  }
-}
-
-.contents-work-line {
-  display: flex;
-  gap: var(--space-2);
-  align-items: center;
-  min-width: 0;
-}
-
-.contents-reference {
-  flex: none;
-  color: var(--color-text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.contents-title {
-  min-width: 0;
+.contents-earlier {
+  justify-self: start;
 }
 </style>

@@ -5,7 +5,7 @@ export const graphFrameMessages = {
   en: {
     frame: {
       noGoal: 'No goal',
-      found: 'Found in the chain',
+      found: 'Discoveries',
       goal: 'Goal {reference} “{title}”',
       stage: 'Stage {reference} “{title}”',
       foldGoal: 'Collapse goal {reference} “{title}”',
@@ -14,8 +14,8 @@ export const graphFrameMessages = {
       unfoldStage: 'Expand stage {reference} “{title}”',
       foldNone: 'Collapse the work under no goal',
       unfoldNone: 'Expand the work under no goal',
-      foldFound: 'Collapse the work found in the chain',
-      unfoldFound: 'Expand the work found in the chain',
+      foldFound: 'Collapse discoveries',
+      unfoldFound: 'Expand discoveries',
       foldSpace: 'Collapse the work of space {key} · {name}',
       unfoldSpace: 'Expand the work of space {key} · {name}',
       doneOf: 'Tasks: {done} of {total} done',
@@ -36,7 +36,7 @@ export const graphFrameMessages = {
   ru: {
     frame: {
       noGoal: 'Без цели',
-      found: 'Найдено в цепочке',
+      found: 'Находки',
       goal: 'Цель {reference} «{title}»',
       stage: 'Этап {reference} «{title}»',
       foldGoal: 'Свернуть цель {reference} «{title}»',
@@ -45,8 +45,8 @@ export const graphFrameMessages = {
       unfoldStage: 'Развернуть этап {reference} «{title}»',
       foldNone: 'Свернуть работу без цели',
       unfoldNone: 'Развернуть работу без цели',
-      foldFound: 'Свернуть работу, найденную в цепочке',
-      unfoldFound: 'Развернуть работу, найденную в цепочке',
+      foldFound: 'Свернуть находки',
+      unfoldFound: 'Развернуть находки',
       foldSpace: 'Свернуть работу пространства {key} · {name}',
       unfoldSpace: 'Развернуть работу пространства {key} · {name}',
       doneOf: 'Задачи: {done} из {total} выполнено',

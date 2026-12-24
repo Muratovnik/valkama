@@ -256,14 +256,15 @@ describe('what a goal answers under its title', () => {
     const wrapper = await open()
     await showTab(wrapper, 'Relations')
     await chooseScope(wrapper, 'With discoveries')
-    expect(wrapper.find('section.chain .branch-map').exists()).toBe(true)
+    const scope = () => wrapper.get('section.chain .chain-scope [aria-checked="true"]').text()
+    expect(scope()).toBe('With discoveries')
     expect(said(wrapper)[0]).toBe('1 of 2 open')
 
     await showTab(wrapper, 'Overview')
     await line(wrapper).get('[data-part="left"] button').trigger('click')
     await flushPromises()
     expect(wrapper.get('.inspector-tabs [aria-selected="true"]').text()).toBe('Relations')
-    expect(wrapper.get('section.chain').find('.branch-map').exists()).toBe(false)
+    expect(scope()).toBe('Contents')
     expect(wrapper.get('section.chain [role="treegrid"]').text()).toContain('Step 1')
   })
 

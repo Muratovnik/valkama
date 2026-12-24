@@ -1,7 +1,6 @@
 /**
  * A chain read end to end in the built application: the card's section for an
- * goal shaped like MAIN-384, its branch map for a six-lane chain and a small one,
- * the graph scoped to a chain and back, and the chain held in the address, so a
+ * goal shaped like MAIN-384, the graph scoped to a chain and back, and the chain held in the address, so a
  * reload, a link and Back come back to the same field.
  *
  * Each test saves what it looked at under its own output folder, so a reader can
@@ -9,14 +8,9 @@
  */
 import { writeFile } from 'node:fs/promises'
 
-import AxeBuilder from '@axe-core/playwright'
 import { expect } from '@playwright/test'
 import type { Page, TestInfo } from '@playwright/test'
 
-import { planningWorkItemEntity } from '@/shared/api/platformPlanningRefs.ts'
-import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
-
-import { branchedChain, smallBranchedChain } from '../fixtures/chainMap.ts'
 import { installBackend } from './backend.ts'
 import {
   asGoal,
@@ -25,16 +19,13 @@ import {
   longChainHere,
   openChainCard,
   openGoalChain,
-  pointAtWorkUnderWay,
   rootFramed,
   routeState,
   serve,
   showOnGraph,
   smallChain,
 } from './chainFixtures.ts'
-import { drawnColours, tokenInk } from './contrast.ts'
 import { expectNoSilentClipping } from './overflow.ts'
-import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { selectView } from './workspacePage.ts'
 
@@ -48,13 +39,11 @@ for (const width of [1440, 390]) {
     await installBackend(page, { card: asGoal })
     await serve(page, largeChainHere())
     const section = await openGoalChain(page)
-    // The heading counts the work, the map leads it, and where it is heading follows the list.
+    // The heading counts the work, and where it is heading follows the work itself.
     await expect(section.getByRole('heading').first()).toHaveText(/^Chain\s*616$/u)
     const topOf = async (part: string) =>
       await section.locator(part).evaluate((node) => node.getBoundingClientRect().top)
-    expect(await topOf('.branch-map')).toBeLessThan(await topOf('.chain-members'))
-    expect(await topOf('.chain-members')).toBeLessThan(await topOf('.chain-forecast'))
-    await expect(section.locator('.branch-key-entry').first()).toHaveText(/Done\s*483/u)
+    expect(await topOf('.chain-tree')).toBeLessThan(await topOf('.chain-forecast'))
     await expect(section.locator('.chain-forecast')).toHaveText(
       'New work arrives faster than it closes: to converge, more than 7.6 a day must close',
     )
@@ -64,200 +53,23 @@ for (const width of [1440, 390]) {
     await expect(section.locator('.chain-pace')).toHaveText('Last 7 days: +53 added, −42 done')
     await expect(section.getByRole('img')).toHaveAttribute('aria-label', /616 now/u)
     await expect(section.locator('.chain-chart')).toBeVisible()
-    // Workable is the norm of its group, so no row prints it. A member that
-    // waits on an open blocker names what it waits on, in the danger tone.
-    const members = section.locator('.chain-members')
-    await expect(members.getByText('Workable')).toHaveCount(0)
-    const waiting = members.locator('.chain-row-waiting').first()
-    await expect(waiting).toContainText('Waiting on')
-    // The tone is the glyph's: the words stay in the quiet ink of the row's other details.
-    await expect(waiting).toHaveAttribute('data-tone', 'danger')
-    const glyph = waiting.locator('.chain-row-glyph')
-    expect(await glyph.evaluate((node) => getComputedStyle(node).color)).toBe(
-      await tokenInk(page, '--color-danger'),
-    )
-    // At a phone's width a row gives the holder's room to the title; the
-    // state word and the waiting mark stay.
-    const holder = section.locator('.chain-row-holder').first()
-    await expect(holder).toBeVisible({ visible: width >= 480 })
+    // Workable is the norm of open work, so no row prints it. A member that
+    // waits on an open blocker names what it waits on.
+    await expect(section.getByText('Workable')).toHaveCount(0)
+    await expect(section.locator('.chain-tree [data-facet="readiness"]')).toContainText([
+      'Waiting on',
+    ])
+    await expectNoSilentClipping(page, `chain tree at ${width}px`)
     await section.screenshot(shot(info, `chain-card-${width}.png`))
-    await section.getByRole('button', { name: 'Show all · 107' }).click()
-    await section.getByRole('button', { name: 'Done · 483' }).click()
-    await expect(section.locator('.chain-row.is-done')).toHaveCount(8)
-    const done = section.locator('.chain-row.is-done').first()
-    await done.scrollIntoViewIfNeeded()
     // Only the drawer's body scrolls to bring a row into view; the drawer
     // itself has nothing past its height, so no blank band opens under it.
+    await section.locator('tbody tr').last().scrollIntoViewIfNeeded()
     const drawerScroll = await page
       .locator('.drawer')
       .evaluate((drawer) => [drawer.scrollTop, drawer.scrollHeight - drawer.clientHeight])
     expect(drawerScroll).toEqual([0, 0])
-    await page.locator('.drawer').screenshot(shot(info, `chain-card-expanded-${width}.png`))
   })
 }
-
-const mapRoot = {
-  id: workItem.work_item_id,
-  reference: workItemRef.reference,
-  title: workItem.title,
-}
-
-/**
- * What a lane's slider and the drawing say in the browser, read at once: how many label lines
- * and targets were measured, a head and a lane for each lane, and how many of them stand
- * outside the map.
- */
-async function mapReading(page: Page) {
-  const section = page.locator('.drawer section.chain')
-  const boxes = await section.locator('.branch-map-canvas').evaluate((canvas) => {
-    const edge = canvas.getBoundingClientRect()
-    const drawn = [...canvas.querySelectorAll('.branch-map-head, .branch-map-lane')].map((node) =>
-      node.getBoundingClientRect(),
-    )
-    return {
-      measured: drawn.length,
-      outside: drawn.filter((box) => box.left < edge.left - 1 || box.right > edge.right + 1).length,
-    }
-  })
-  return {
-    labels: await section.locator('.branch-map-label').allTextContents(),
-    lanes: await section.getByRole('slider').count(),
-    // Every label line and target stays inside the map's own width.
-    ...boxes,
-  }
-}
-
-for (const width of [1440, 390]) {
-  test(`the branch map draws a chain of six lanes at ${width}px`, async ({ page }, info) => {
-    await page.setViewportSize({ width, height: 1400 })
-    await installBackend(page, { card: asGoal })
-    await serve(page, branchedChain(mapRoot, 'MAIN'))
-    const section = await openGoalChain(page)
-    expect(await mapReading(page)).toEqual({
-      labels: ['MAIN-264', 'MAIN-7001', 'MAIN-4000', 'MAIN-7002', 'MAIN-4001', 'no parent'],
-      lanes: 6,
-      measured: 12,
-      outside: 0,
-    })
-    await expect(section.locator('figcaption')).toHaveText(
-      'Branch map: 6 lanes, 617 items; Done 485, Code review 2, Development 11, Blocked 1, Ready 20, Triage 98.',
-    )
-    await expectNoSilentClipping(page, `chain map at ${width}px`)
-    await section.locator('.branch-map').screenshot(shot(info, `chain-map-large-${width}.png`))
-
-    // Work under way is raised out of the dense lane, and the pointer names it.
-    const raised = section.locator('.branch-map-run.raised').first()
-    const box = await raised.boundingBox()
-    expect(box).not.toBeNull()
-    const { x, y, width: across, height: tall } = box ?? { x: 0, y: 0, width: 0, height: 0 }
-    await page.mouse.move(x + across / 2, y + tall / 2)
-    await expect(section.locator('.branch-tip')).toContainText(/Code review|Development|Blocked/u)
-    await page.mouse.move(0, 0)
-    await expect(section.locator('.branch-tip')).toHaveCount(0)
-
-    // A lane label narrows the list below to its lane.
-    await section.getByRole('button', { name: 'Show only lane MAIN-4000' }).click()
-    await expect(section.locator('.chain-lane-chip')).toHaveText('Lane MAIN-4000')
-    // The narrowed list is in view, not a chart's height below the label, and
-    // the map marks its lane by stepping every other lane back.
-    await expect(section.locator('.chain-lane-chip')).toBeInViewport()
-    await expect(section.locator('.chain-row').first()).toBeInViewport()
-    await expect(section.locator('.branch-map-head.receded')).toHaveCount(5)
-    await expect(section.locator('.chain-group-title')).toHaveText([
-      'Development · 8',
-      'Code review · 1',
-      'Ready · 14',
-      'Triage · 56',
-      'Blocked · 1',
-    ])
-    // The lanes that stepped back still read: their labels are not faded, and
-    // their quiet tone keeps AA contrast on the drawer's ground.
-    const receded = section.locator('.branch-map-head.receded .branch-map-label').first()
-    const recededInk = await receded.evaluate(drawnColours)
-    expect(recededInk.contrast).toBeGreaterThanOrEqual(4.5)
-    await section.locator('.chain-lane-chip').click()
-    await expect(section.locator('.chain-lane-chip')).toHaveCount(0)
-
-    const results = await new AxeBuilder({ page })
-      .include('.drawer section.chain')
-      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
-      .analyze()
-    expect(results.violations.map((violation) => violation.id)).toEqual([])
-
-    // The keyboard walks the root's lane to its last task and opens it.
-    await section.getByRole('slider').first().focus()
-    await page.keyboard.press('End')
-    await expect(section.getByRole('slider').first()).toHaveAttribute(
-      'aria-valuetext',
-      '273 of 273',
-    )
-    await page.keyboard.press('Enter')
-    const opened = serializePlatformRoute({
-      module_id: 'planning',
-      scope: spaceScope,
-      entity: planningWorkItemEntity({ ...workItemRef, reference: 'MAIN-2272' }),
-    })
-    await expect.poll(() => new URL(page.url()).search).toBe(new URL(opened, page.url()).search)
-  })
-}
-
-test('the readout of the first lane stays inside a panel scrolled to the map', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await installBackend(page, { card: asGoal })
-  await serve(page, branchedChain(mapRoot, 'MAIN'))
-  const section = await openGoalChain(page)
-  const lane = section.getByRole('slider').first()
-  // Hovering waits for the card to finish sliding in; then the pointer leaves.
-  await lane.hover()
-  await page.mouse.move(0, 0)
-  // Scroll the card's panel until the map's first lane is the first thing shown.
-  const panelTop = await section.locator('.branch-map-canvas').evaluate((canvas) => {
-    let panel = canvas.parentElement
-    while (panel && !/auto|scroll/u.test(getComputedStyle(panel).overflowY))
-      panel = panel.parentElement
-    if (!panel) return 0
-    panel.scrollTop += canvas.getBoundingClientRect().top - panel.getBoundingClientRect().top
-    return panel.getBoundingClientRect().top
-  })
-  const box = (await lane.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 }
-  expect(box.y - panelTop).toBeLessThan(40)
-  // The point is resolved against the lane when the pointer moves, and only
-  // once the lane holds still: a box measured beforehand can be stale by then.
-  await lane.hover({ position: { x: 200, y: box.height / 2 } })
-  await expect(section.locator('.branch-tip')).toBeVisible()
-  const tip = await section.locator('.branch-tip').boundingBox()
-  expect(tip).not.toBeNull()
-  // Above the lane it would rise past the panel's top edge and be cut off.
-  expect(tip?.y ?? 0).toBeGreaterThanOrEqual(panelTop)
-})
-
-test('the tip the map shows names a state in ink that reads on its ground', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 1400 })
-  await installBackend(page, { card: asGoal })
-  await serve(page, branchedChain(mapRoot, 'MAIN'))
-  const section = await openGoalChain(page)
-  const word = section.locator('.branch-tip .semantic-state[data-state="active"] .state-label')
-  await pointAtWorkUnderWay(page, section, word)
-  await expect(word).toBeVisible()
-  const { contrast } = await word.evaluate(drawnColours, 'own' as const)
-  expect(contrast).toBeGreaterThanOrEqual(4.5)
-})
-
-test('the branch map gives a small chain a segment, a dot and a name per task', async ({
-  page,
-}, info) => {
-  await page.setViewportSize({ width: 1440, height: 1000 })
-  await installBackend(page, { card: asGoal })
-  await serve(page, smallBranchedChain(mapRoot, 'MAIN'))
-  const section = await openGoalChain(page)
-  const small = { labels: ['MAIN-264', 'no parent'], lanes: 2, measured: 4, outside: 0 }
-  expect(await mapReading(page)).toEqual(small)
-  await expect(section.locator('.branch-map-dot')).not.toHaveCount(0)
-  await expect(section.locator('.branch-map-reference').first()).toHaveText('MAIN-1013')
-  await expect(section.locator('.branch-map-count').first()).toHaveText('12 of 20 done')
-  await expectNoSilentClipping(page, 'small chain map')
-  await section.locator('.branch-map').screenshot(shot(info, 'chain-map-small-1440.png'))
-})
 
 async function expectGraphTab(page: Page) {
   const card = page.locator('[data-workspace-card]')

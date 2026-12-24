@@ -255,7 +255,7 @@ export function doneCount(source: GraphSource, scope: GraphScope = WHOLE_SPACE):
  *
  * The whole space is drawn as frames round its goals (`graphFrames`,
  * `graphLayoutTree`); a chain keeps its flat drawing, its root and goals as
- * nodes, because its progress is the card's map and not the field's.
+ * nodes, because the card's contents say how each part of it stands.
  */
 export async function layout(
   source: GraphSource,

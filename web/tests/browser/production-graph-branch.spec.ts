@@ -1,7 +1,7 @@
 /**
- * «Show on graph» from a card whose map has a branch chosen: the graph opens on
- * the chain, framed on that branch and lit, the address keeps the branch, and
- * focus lands on the graph while the card stays in its own tab.
+ * The graph on a chain: a kept link that names a branch of it opens framed on that branch, lit;
+ * «Show on graph» from the card opens on the chain's root, and focus lands on the graph while the
+ * card stays in its own tab.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -12,6 +12,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import {
   asGoal,
+  graphRoute,
   rootFramed,
   routeState,
   serve,
@@ -56,22 +57,6 @@ async function litCards(page: Page) {
   }, REFERENCE)
 }
 
-/** Whether the focused element lies wholly inside the flow. */
-async function focusedDrawn(page: Page) {
-  return page.evaluate(() => {
-    const box = document.activeElement?.getBoundingClientRect()
-    const flow = document.querySelector('.graph-flow')?.getBoundingClientRect()
-    return Boolean(
-      box &&
-      flow &&
-      box.left >= flow.left &&
-      box.right <= flow.right &&
-      box.top >= flow.top &&
-      box.bottom <= flow.bottom,
-    )
-  })
-}
-
 /** The focused element: a graph card's reference, or the tag of whatever else holds focus. */
 async function focused(page: Page) {
   return page.evaluate((reference) => {
@@ -89,25 +74,21 @@ for (const [width, height, whole] of [
   [1440, 1000, true],
   [390, 900, false],
 ] as const) {
-  test(`a branch chosen on the map is framed, lit and kept in the address at ${width}px`, async ({
+  test(`a branch the address names is framed, lit and kept there at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height })
     await installBackend(page, { card: asGoal })
     const { chain, items, edges } = smallChain()
     await serve(page, chain, items, edges)
-    const section = await chainSection(page)
-    await section.locator('.branch-map-label', { hasText: 'no parent' }).click()
-    await section.getByRole('button', { name: 'Show on graph' }).click()
+    await page.goto(graphRoute({ chain: 'MAIN-264', chain_scope: 'chain', branch: 'none' }))
     // The pointer rests off the field: a node under it would show its own lineage.
     await page.mouse.move(0, 0)
 
     await expect.poll(() => routeState(page)).toEqual({ ...CHAIN, branch: 'none' })
-    await expect(section).toBeAttached()
-    await expect(section).toBeHidden()
     await expect(page.locator('.graph-canvas')).toHaveClass(/settled/u)
     const branchChip = page.locator('.graph-branch-chip')
-    await expect(branchChip).toHaveText('Branch no parent')
+    await expect(branchChip).toHaveText('Branch Discoveries')
     // Ten drawn: the root, two open children of it, and the branch's seven open
     // members — the lit ones, all inside the frame where the field has room.
     await expect(page.locator('.flow-node-card')).toHaveCount(10)
@@ -115,14 +96,10 @@ for (const [width, height, whole] of [
     const lit = await litCards(page)
     expect(lit.references).toHaveLength(7)
     expect(lit.framed || !whole).toBe(true)
-    // The retained card hands focus to the branch's first work, in sight.
-    await expect.poll(() => focused(page)).toMatch(/^MAIN-11\d\d$/u)
-    expect(lit.references).toContain(await focused(page))
-    expect(await focusedDrawn(page)).toBe(true)
 
     await page.reload()
     await expect(page.locator('.graph-canvas')).toHaveClass(/settled/u)
-    await expect(branchChip).toHaveText('Branch no parent')
+    await expect(branchChip).toHaveText('Branch Discoveries')
     await expect(page.locator('.flow-node-card.recessed')).toHaveCount(3)
     const relit = await litCards(page)
     expect(relit.framed || !whole).toBe(true)

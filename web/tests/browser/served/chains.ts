@@ -69,6 +69,7 @@ export function smallChain() {
       kind: 'goal' as const,
       has_children: true,
       totals: { chain: items.length, tree: 6 },
+      above: [],
     },
     scope: 'chain' as const,
     total: items.length,

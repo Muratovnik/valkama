@@ -16,7 +16,7 @@ import { expectPriceNote, expectUsageAlignment } from './agentsUsageAlignment.ts
 import { openCardAnalytics, serve as serveAgents } from './agentsUsagePage.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
-import { asGoal, largeChainHere, serve, showChain, withDiscoveries } from './chainFixtures.ts'
+import { asGoal, largeChainHere, serve } from './chainFixtures.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import {
   attachedSpaceRef,
@@ -248,9 +248,7 @@ function workUnderWay(chain: ReturnType<typeof largeChainHere>) {
   return member
 }
 
-test('a goal reads its whole scope, and each member of its chain says its share', async ({
-  page,
-}) => {
+test('a goal reads what its whole scope took', async ({ page }) => {
   const chain = largeChainHere()
   const member = workUnderWay(chain)
   await installBackend(page, { card: asGoal })
@@ -283,14 +281,6 @@ test('a goal reads its whole scope, and each member of its chain says its share'
   expect(asked.map((url) => url.searchParams.get('scope'))).toEqual(
     expect.arrayContaining(['tree', 'item']),
   )
-  await showChain(page)
-  await withDiscoveries(page)
-  const row = page.locator(`.drawer .chain-row[data-reference="${member.reference}"]`)
-  await expect(row.locator('.chain-row-usage')).toHaveText(
-    /≈\u{A0}2\u{A0}h\u{A0}18\u{A0}min\s*≈\u{A0}\$34\.89/u,
-  )
-  // A member nobody worked on says nothing, not a zero.
-  await expect(page.locator('.drawer .chain-row-usage')).toHaveCount(1)
 })
 
 /**

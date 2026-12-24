@@ -24,7 +24,7 @@ import { useI18n } from 'vue-i18n'
 
 import { useOpenCardModel } from '@/pages/planning/composables/useOpenCardModel.ts'
 import { usePlanningCardTrail } from '@/pages/planning/composables/usePlanningCardTrail.ts'
-import { withBranch, withChain } from '@/pages/planning/composables/usePlanningChainScope.ts'
+import { chainOnGraph } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import {
   showPlanningCard,
   usePlanningReferenceLinks,
@@ -212,19 +212,18 @@ usePlanningReferenceLinks(space, model, writable, (reference) => {
 })
 
 /** The chain on the board's graph, in the card's space: the overlay has no graph of its own. */
-function showChain(chain: WorkItemChain, branch: string | null) {
+function showChain(chain: WorkItemChain) {
   if (props.board) {
-    props.board.inputs.onChain(chain, branch)
+    props.board.inputs.onChain(chain)
     props.board.show()
     return
   }
   const target = bound.value
   if (!target) return
-  const state = withChain(undefined, { reference: chain.root.reference, scope: chain.scope })
   emit('go', {
     module_id: 'planning',
     scope: { kind: 'space', space_ref: target.item.space_ref },
-    state: { ...withBranch(state, branch), view: 'graph' },
+    state: chainOnGraph(undefined, chain),
   })
 }
 

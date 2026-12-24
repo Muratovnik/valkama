@@ -363,31 +363,23 @@ test('a chain’s section reaches its list with no chart in the way', async ({ p
   )
   await showChain(page)
   const section = await withDiscoveries(page)
-  // Only the blockers stand between the map and the list, each part a gap from the next:
-  // the forecast and the chart follow the work itself.
-  const mapEnd = await section
-    .locator('.branch-map')
-    .evaluate((map) => map.getBoundingClientRect().bottom)
-  const firstRow = await topOf(section.locator('.chain-row').first())
-  const blockers = section.locator('.chain-blockers')
-  await expect(blockers).toBeVisible()
-  const bounds = await blockers.evaluate((node) => {
-    const { top, bottom, height } = node.getBoundingClientRect()
-    return { top, bottom, height }
-  })
-  expect(bounds.top).toBeGreaterThanOrEqual(mapEnd)
-  expect(bounds.bottom).toBeLessThanOrEqual(firstRow)
+  // Only the blockers and the counts stand between the scope and the list, each part a gap from
+  // the next: the forecast and the chart follow the work itself.
+  const firstRow = await topOf(section.locator('tbody tr').first())
+  const parts = section.locator('.chain-blockers, .contents-counts, .contents-earlier')
+  const heights = await parts.evaluateAll((all) =>
+    all.map((node) => node.getBoundingClientRect().height),
+  )
+  expect(heights.length).toBeGreaterThan(1)
+  const start = await topOf(section.locator('.chain-body'))
   const gap = await section
     .locator('.chain-body')
     .evaluate((body) => Number.parseFloat(getComputedStyle(body).rowGap))
-  const heading = await section
-    .locator('.chain-group-title')
-    .first()
-    .evaluate((title) => title.getBoundingClientRect().height)
-  expect(firstRow - mapEnd - bounds.height - 2 * gap - heading).toBeLessThanOrEqual(12)
+  const filled = heights.reduce((sum, height) => sum + height + gap, 0)
+  expect(firstRow - start).toBeLessThanOrEqual(filled + 12)
   expect(await topOf(section.locator('.chain-forecast'))).toBeGreaterThan(firstRow)
   await expect(section.locator('.chain-chart')).toHaveCount(0)
-  // The way to the graph rides the heading's row; the scope stands under it, over the map.
+  // The way to the graph rides the heading's row; the scope stands under it, over the list.
   const heads = section.getByRole('heading').first()
   const graph = await section.getByRole('button', { name: 'Show on graph' }).boundingBox()
   const title = await heads.boundingBox()
@@ -395,8 +387,7 @@ test('a chain’s section reaches its list with no chart in the way', async ({ p
   expect(Math.abs(middle(graph) - middle(title))).toBeLessThanOrEqual(2)
   const scope = await section.locator('.chain-scope').boundingBox()
   expect(scope?.y ?? 0).toBeGreaterThanOrEqual((title?.y ?? 0) + (title?.height ?? 0))
-  const mapTop = await topOf(section.locator('.branch-map'))
-  expect((scope?.y ?? 0) + (scope?.height ?? 0)).toBeLessThanOrEqual(mapTop)
+  expect((scope?.y ?? 0) + (scope?.height ?? 0)).toBeLessThanOrEqual(start)
   // One action away, and opened by the keyboard as by the pointer.
   const details = section.getByRole('button', { name: 'Chart and pace' })
   await details.focus()

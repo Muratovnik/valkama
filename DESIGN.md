@@ -3068,9 +3068,17 @@ never in heavier ink, and reads high or urgent after its reference; its glyphs a
 not pressed, since the card is one button. A search result leads with the
 same glyphs, then its state's dot and name and its project; results share
 their columns so every reference and title start at one edge.
-«Связи» names each other item once: the item's related work, then what its chain holds past
-those links, then its evidence. A goal or a stage is read for what it holds, so its contents come
-first. A relation map once stood over the same links, and the chain's groups over both, so one
+«Связи» answers first where the item stands in the plan, «Место в плане»: the goal and stages
+over it, each on a row, and under the last of them the work beside it in the order it goes
+(below), the item's own row marked (`aria-current`). Two neighbours show on each side of it, and
+«Показать все · 14» lists the rest. What was finished before it, and what goes on after it, read
+off that one list. An item under no goal has no such section. The work beside it is the parent's own
+contents, read once Relations is opened; where that read failed, the parents stay and the section
+offers another try.
+After its place «Связи» names each other item once: the item's related work, then what its chain
+holds past those links, then its evidence. A neighbour the item depends on stands in both, since the
+two say different things of it. A goal or a stage is read for what it holds, so its contents come
+before its links. A relation map once stood over the same links, and the chain's groups over both, so one
 finding was read three times on a tab. How it all hangs together is the board's graph to draw:
 «Показать на графе» stands in the heading's row, as text beside the «+» that adds a link, and what
 moves the item under another goal is in the card's «…» with what else changes its place. A group of related work longer than
@@ -3129,32 +3137,33 @@ changes, the most first and «без проекта» last. A task of two projec
 that line adds up to more than the tasks; a project the registry does not name shows its
 id. One project says nothing the card does not, so that line needs two. Under the counts the work is the list's tree of
 rows: the root's stages and tasks at the top, each stage opening down to its tasks, in the
-order the read gives. A row says its reference, its title on one line, its state and the client
-at work on it, as the list's row does; a contents no row of which opens onto others keeps no room
-for the folds. A stage with open work
+order the work goes: what is finished by the day it closed, then review and what is under way,
+then what is ahead in the queue's order, an item always after the open work it waits for. That
+order can be said of every goal, since few of the tasks in one block each other. A row says its
+reference, its title on one line, its state and the client at work on it, as the list's row does,
+and a closed one its day at the row's end; an item that waits says for what in the state's place.
+On a phone the state and the day stand on a line of their own under the title. A contents no row of
+which opens onto others keeps no room for the folds. A stage with open work
 opens and one with none starts folded, as in the list, and a fold the reader chose is kept
-with the list's, so a stage folded in one is folded in the other. One Tab stop, ↑ ↓, → and ←
+with the list's, so a stage folded in one is folded in the other. Where work is left, a run of more
+than eight finished rows at the head shows its last three, and «Показать выполненное раньше · 32»
+over the rows brings back the rest: what is next is what an open goal is opened for. A finished goal
+shows it all. One Tab stop, ↑ ↓, → and ←
 walk the rows as in the list, and Enter or a press opens a row's card. A root with nothing
-under it says «Внутри пока нет задач.» and draws no tree. «Состав» draws no branch map and
-no groups: its rows are the root's own work, and the map's lanes are origins of a chain.
-In «Цепочка» the section leads with a branch map: one lane per origin of work,
-one equal-width segment per member, finished work then current work then what
-is ahead, so a lane's length is its volume. Chain views colour with the
+under it says «Внутри пока нет задач.» and draws no tree.
+«С находками» is the same tree with what was found on the way in it: work the plan has a place for
+stands there, and work filed under none of the chain's goals stands under the item it was found in,
+marked «находка», at any depth. A task folds nothing, so what was found in it always shows. The
+graph calls the same work the same: its band is «Находки» and its dashed line «находка или связь».
+A branch map stood over this list, a lane per parent with a place to fork from. It drew findings,
+which are filed under no parent, as one lane «без родителя» forking off a single task, and lanes ran
+by order of closing while they looked like time, so a reader took the drawing for the order of work
+and it was not. A finding under its source says where it came from without a drawing.
+Chain views colour with the
 board's hues — finished green, in progress blue, review amber, ahead grey,
 blocked red — because a hue means one thing on every surface: Dev is the same
-blue on a column head, in a list row and on a lane. The lane is a 3px status edge; where a
-member is narrower than a few pixels, work under way rides it as a raised
-rounded mark, so it is still seen without spending a surface on it. No lane is
-drawn shorter than 16px: a lane of one or two tasks on a long chain is
-stretched to that, its tasks sharing the length, and a dot closes it, so it
-reads as a lane and still as the shortest; its counts say its volume. A lane's
-label stands beside its own lane — after its end where there is room, else at
-its start — and never a row above it with only a stem to say whose it is. Where
-a lane names some of its work under way and not all, a last label says how
-many it left out. A chain view's legend names only the states its drawing
-holds, on the map as on the graph, so no key — least of all the emphatic
-«Blocked» — stands for nothing; on the map each key has its figure, so it is where
-the section says what stands where and no sentence names the groups again. Chain
+blue on a column head, in a list row and on the graph. A chain view's legend names only the states its drawing
+holds, so no key — least of all the emphatic «Blocked» — stands for nothing. Chain
 views name a single state as the board's
 column does and a group of states by the group's own word, never by a
 workflow key. The graph's key opens from the «i» beside the count in the bar («Обозначения на
@@ -3233,13 +3242,14 @@ otherwise to the filter, unless the operator moved elsewhere during the
 read. The chain chip still widens the current view. A direct link, reload
 or different space has no local return.
 
-The keys to the chain list its
-groups as a lane runs, finished first, while the card's member list runs as work
-is taken, what is under way first. «Show on graph» from a card
-whose map has a branch chosen opens the
-chain framed on that branch — the whole of its work where that reads, else its
-beginning at reading size — with its members edged in the selection accent, a
-chip naming the branch that lets it go, and the branch in the address; focus
+The keys to the chain list its groups finished first, while a task's list of what lies further runs
+as work is taken, what is under way first. «Show on graph» opens the chain on its open part, and
+where everything filed under the root has closed, with the closed work drawn: its open part is then
+only what was found on the way, and the goal stood as one folded frame. An address that names a
+branch of the chain, as links kept from earlier releases do, opens
+framed on that branch — the whole of its work where that reads, else its
+beginning at reading size — with its members edged in the selection accent and a
+chip naming the branch that lets it go. Focus
 goes to the graph, never to the page, and to what was asked for: the branch's first
 card, or the header of the frame folded over it, else the card's own item or the
 header of its frame, not what the camera stood on before it moved there. Focus the
@@ -3326,7 +3336,7 @@ inside it are open at first however much they hold, since a chain folded into he
 shows nothing of what it grew into; the band below folds by the rule below. A member
 whose parent is not of the chain — work found on the way, filed under another goal or
 under none, and a goal found on the way with all it holds — stands in a band of its own
-after the root, «Найдено в цепочке» (`found`), and not under «Без цели», since some of
+after the root, «Находки» (`found`), and not under «Без цели», since some of
 it has a goal; its cards keep the chip that names that goal. The root's header carries the mark its card had,
 «корень», and its accessible name says «корень цепочки». The closed switch counts
 the members it adds, including closed stages with no open work. It excludes the
@@ -3434,7 +3444,7 @@ is wide enough for the longest standing a goal or stage derives, «Ждёт по
 stand whole beside a reference with a five-digit number: a state waiting for its owner is
 read at once, not when a pointer finds its hint. Only the title gives way when the row is short; the counts are
 never cut, and take a row under the name before they would be. Under the row a 3px
-edge draws the same counts as a chain's lane is drawn: finished, review, under way,
+edge draws the same counts in the order work goes: finished, review, under way,
 blocked, then what is ahead (ready, untriaged and deferred work, and a nested goal or
 stage still open, together), each part as long as its
 share, in the board's hues, and a part too short to see still a dot. The progress

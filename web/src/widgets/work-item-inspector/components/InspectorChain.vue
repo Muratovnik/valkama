@@ -14,8 +14,9 @@
  * further along is listed (`linked`), under a heading of its own and with nothing to count,
  * draw or forecast; until there is some, the section is not there.
  *
- * Contents is the work under the root, in a tree with counts by state (`ChainContents`).
- * With discoveries adds the work that grew from it, in the branch map and member groups.
+ * On a goal or a stage both scopes read as one tree in the order the work goes, with counts by
+ * state (`ChainContents`): Contents is the work under the root, and With discoveries adds what
+ * was found on the way, each finding under the item it was found in.
  * A goal or stage opens on Contents. The switch is offered
  * where the two scopes contain different work.
  */
@@ -23,7 +24,6 @@ import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import ChainBlockers from '@/widgets/work-item-inspector/components/ChainBlockers.vue'
-import ChainBranchMap from '@/widgets/work-item-inspector/components/ChainBranchMap.vue'
 import ChainContents from '@/widgets/work-item-inspector/components/ChainContents.vue'
 import ChainDetails from '@/widgets/work-item-inspector/components/ChainDetails.vue'
 import ChainMembers from '@/widgets/work-item-inspector/components/ChainMembers.vue'
@@ -38,7 +38,6 @@ import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 import type { ChainScope, WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
-import ScopeChip from '@/shared/ui/ScopeChip.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -59,8 +58,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  /** The branch chosen on the map rides along: a parent's reference, `''` for no parent, or null. */
-  graph: [chain: WorkItemChain, branch: string | null]
+  graph: [chain: WorkItemChain]
   open: [reference: string]
   retry: []
   scope: [scope: ChainScope]
@@ -122,57 +120,14 @@ const waiting = computed(() =>
   props.chain ? waitingOn(props.chain.edges, props.chain.members) : new Map<string, string>(),
 )
 
-/** One word per group for the whole section: the map's legend, the line under it and the list. */
+/** One word per group, read off the whole chain and not only the part listed. */
 const labels = computed(() =>
   groups.value
     ? groupLabels(groups.value, (group) => t(`workItem.chain.group.${group}`), stateName)
     : null,
 )
 
-/**
- * The lane the member list is narrowed to, chosen on the map. It is a reading
- * of the current answer, so a lane the answer no longer has — another scope,
- * another refresh — reads as no filter rather than as an empty list, and so does
- * the only lane an answer has, which narrows nothing.
- */
-const chosenLane = ref<string | null>(null)
-const laneOf = (member: { parent_reference: string | null }) => member.parent_reference ?? ''
-const lane = computed(() => {
-  const key = chosenLane.value
-  // A lane is chosen on the map, which Contents does not draw.
-  if (contents.value) return null
-  const lanes = new Set(props.chain?.members.map((member) => laneOf(member)))
-  return key !== null && lanes.size > 1 && lanes.has(key) ? key : null
-})
-const listed = computed(() => {
-  const chain = props.chain
-  if (props.linked) return groupMembers(further.value)
-  return !chain || lane.value === null
-    ? groups.value
-    : groupMembers(chain.members.filter((member) => laneOf(member) === lane.value))
-})
-const laneName = computed(() => lane.value || t('workItem.chain.noParent'))
-/**
- * The parent a narrowed lane came from, when it is another card to open: not the
- * root, which is this card, and not the lane of work filed under no parent.
- */
-const laneParent = computed(() =>
-  lane.value && lane.value !== props.chain?.root.reference ? lane.value : null,
-)
-
-/**
- * The chip that heads a narrowed list. Choosing a lane brings it into view when
- * it is not, so the list the choice narrowed is seen without looking for it.
- */
-const laneFilter = ref<HTMLElement | null>(null)
-
-/** A lane label narrows the list to its lane; the same label again widens it back. */
-async function chooseLane(key: string) {
-  chosenLane.value = lane.value === key ? null : key
-  if (chosenLane.value === null) return
-  await nextTick()
-  laneFilter.value?.scrollIntoView({ block: 'nearest' })
-}
+const listed = computed(() => (props.linked ? groupMembers(further.value) : null))
 
 const members = ref<InstanceType<typeof ChainMembers> | null>(null)
 const contentsRows = ref<InstanceType<typeof ChainContents> | null>(null)
@@ -184,17 +139,15 @@ const detailsOpen = ref(false)
 function view(): Omit<ChainView, 'scope'> {
   return {
     details: detailsOpen.value,
-    lane: lane.value,
-    ...(members.value?.view() ?? { doneOpen: false, expanded: [] }),
+    ...((contentsRows.value ?? members.value)?.view() ?? { doneOpen: false, expanded: [] }),
   }
 }
 
-/** Read the section the same way again: its details, the lane chosen on the map, the open groups. */
+/** Read the section the same way again: its details and its open groups. */
 async function restore(next: Omit<ChainView, 'scope'>) {
   detailsOpen.value = next.details
-  chosenLane.value = next.lane
   await nextTick()
-  members.value?.restoreView(next)
+  ;(contentsRows.value ?? members.value)?.restoreView(next)
 }
 
 /** The row of a member, shown, or null when the section does not list it. */
@@ -223,9 +176,7 @@ const counted = computed(() => {
   return props.linked ? further.value.length || '' : (props.chain?.total ?? '')
 })
 
-const showBlockers = computed(
-  () => lane.value === null && props.chain && WORK_ITEM_TREE.isContainer(props.chain.root),
-)
+const showBlockers = computed(() => props.chain && WORK_ITEM_TREE.isContainer(props.chain.root))
 // The section takes focus only from the head's answer, whose press leads here.
 defineExpose({ restore, reveal, view })
 </script>
@@ -250,7 +201,7 @@ defineExpose({ restore, reveal, view })
         <VButton
           variant="text"
           :size="size"
-          @click="emit('graph', chain, lane)"
+          @click="emit('graph', chain)"
         >
           {{ t('workItem.chain.showOnGraph') }}
         </VButton>
@@ -295,18 +246,9 @@ defineExpose({ restore, reveal, view })
     </div>
 
     <div
-      v-if="chain && groups && listed && labels && !firstHeld"
+      v-if="chain && !firstHeld"
       class="chain-body"
     >
-      <ChainBranchMap
-        v-if="!contents && !linked"
-        :chain="chain"
-        :filter="lane"
-        :labels="labels"
-        @lane="chooseLane"
-        @open="(reference) => emit('open', reference)"
-      />
-
       <ChainBlockers
         v-if="showBlockers"
         :chain="chain"
@@ -314,35 +256,14 @@ defineExpose({ restore, reveal, view })
       />
 
       <ChainContents
-        v-if="contents"
+        v-if="!linked"
         ref="contentsRows"
         :chain="chain"
         :space="space"
         @open="(reference) => emit('open', reference)"
       />
-      <div
-        v-else-if="lane !== null"
-        ref="laneFilter"
-        class="chain-lane-filter"
-      >
-        <ScopeChip
-          class="chain-lane-chip"
-          :exit-label="t('workItem.chain.map.clearFilter', { name: laneName })"
-          :label="t('workItem.chain.map.filter', { name: laneName })"
-          @exit="chosenLane = null"
-        />
-        <VButton
-          v-if="laneParent"
-          variant="ghost"
-          size="inline"
-          @click="emit('open', laneParent)"
-        >
-          {{ t('workItem.chain.map.openParent', { reference: laneParent }) }}
-        </VButton>
-      </div>
-
       <ChainMembers
-        v-if="!contents"
+        v-else-if="listed && labels"
         ref="members"
         :groups="listed"
         :labels="labels"
@@ -384,7 +305,7 @@ defineExpose({ restore, reveal, view })
   justify-self: start;
 }
 
-/* Three parts, the map, its figures and the list, stand further apart than the rows inside
+/* The parts, what is in the way, the figures and the list, stand further apart than the rows inside
    any one of them, or they read as one run of equal rows. */
 .chain-body {
   display: grid;
@@ -413,30 +334,5 @@ defineExpose({ restore, reveal, view })
   align-items: center;
   color: var(--color-text-muted);
   font: var(--font-detail);
-}
-
-/* The lane the list below is narrowed to: a filled chip that is the way back
-   to every lane, the whole of it one target, and the way into its parent. */
-.chain-lane-filter {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
-
-  /* Brought into view, it brings the first rows of its list with it. */
-  scroll-margin-block-end: calc(4 * var(--size-control-inline));
-}
-
-.chain-lane-chip {
-  justify-self: start;
-  min-height: var(--size-control-inline);
-  padding-inline-end: var(--space-2);
-  color: var(--color-text);
-  background: var(--color-control-surface);
-
-  &:hover {
-    color: var(--color-text);
-    background: var(--color-surface-active);
-  }
 }
 </style>

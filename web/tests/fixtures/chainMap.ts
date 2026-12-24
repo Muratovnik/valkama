@@ -1,14 +1,14 @@
 /**
- * Chains for the card's branch map, built rather than written out.
+ * Chains for the card's section, built rather than written out.
  *
- * `branchedChain` has the shape the map was designed against: 617 members, 132
+ * `branchedChain` has the shape the section is measured on: 617 members, 132
  * of them open, in six lanes — 273 children of the root, 243 under a goal that
  * was itself discovered, 88 under no goal, 11 under a second discovered goal and
  * one each under two goals outside the chain. Discovery edges are dense and
  * `blocks` links sparse, as they are in a space that has run for months.
  *
- * `smallBranchedChain` is 40 members in two lanes, 22 open: few enough that
- * every member gets a visible segment of its own.
+ * `smallBranchedChain` is 40 members in two lanes, 22 open: few enough to
+ * read whole.
  *
  * `chainOf` assembles an answer from members and edges and counts it, so a test
  * can state a small case directly and the contract's sums still hold.
@@ -42,7 +42,7 @@ interface MapMemberOptions {
   /** Hours after the fixture's start the member was created. */
   created?: number
   holder?: string
-  /** A goal or a stage, which the chain draws as the head of a lane; a task by default. */
+  /** A goal or a stage, which holds others; a task by default. */
   kind?: 'goal' | 'stage' | 'task'
   title?: string
   workable?: boolean
@@ -195,6 +195,7 @@ export function chainOf(root: MapRoot, members: MapMember[], extras: ChainExtras
         chain: members.length,
         tree: members.filter((member) => member.parent_reference === root.reference).length,
       },
+      above: [],
     },
     scope: extras.scope ?? 'chain',
     total: members.length,
@@ -244,7 +245,7 @@ export function historyOf(today: string, changes: DayChanges) {
   return { series, recent: { days: 7, created, closed, trend: trendOf(created, closed) } }
 }
 
-export function found(from: MapMember, to: { work_item_id: string }): MapEdge {
+function found(from: MapMember, to: { work_item_id: string }): MapEdge {
   return { from: from.work_item_id, to: to.work_item_id, kind: 'discovered-from' }
 }
 
