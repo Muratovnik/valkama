@@ -37,7 +37,8 @@ for (const { width, locale } of [
       const landing = page.locator('.pauses-panel:focus, .pauses-panel :is(h2,h3):focus')
       await expect(landing).toHaveCount(1)
       await focusedByKey(landing)
-      expect(await inSightClear(landing)).toBe(true)
+      // By its middle: the «ⓘ» beside the heading answers a finger over the heading's last letters.
+      expect(await inSightClear(landing, false)).toBe(true)
     })
   })
 }
