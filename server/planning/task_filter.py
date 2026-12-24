@@ -5,20 +5,19 @@ One rule for every read that narrows its work so: the Volumes read counts by it
 by it the questions that number counts (`interactions.request_list`). A filter keeps the
 tasks of any of its kinds, or of any kind when it names none, that carry every one of
 its labels. A goal or stage never matches: it has no kind of a task, and its labels are
-not labels of work.
+not labels of work. A label nothing carries keeps nothing and is no refusal: an address
+kept from before the last card lost it says so by an empty page, not by a failure.
 """
 
 from __future__ import annotations
 
 import json
-import sqlite3
 from collections.abc import Iterable
 from typing import NamedTuple
 
 from . import model
 
 KIND_FILTERS_TASKS = "kind filters tasks: task, bug or improvement"
-NO_LABEL = "no work item carries label {label}"
 
 
 class WorkFilter(NamedTuple):
@@ -54,29 +53,3 @@ def named(kinds: Iterable[str], labels: Iterable[str]) -> WorkFilter | None:
     if any(kind not in model.TASK_KINDS for kind in kept_kinds):
         raise model.PlanningError(KIND_FILTERS_TASKS)
     return WorkFilter(kept_kinds, kept_labels)
-
-
-def of_store(
-    conn: sqlite3.Connection,
-    kinds: Iterable[str],
-    labels: Iterable[str],
-    *,
-    beside: Iterable[sqlite3.Connection] = (),
-) -> WorkFilter | None:
-    """The filter a caller names of one store and the stores read `beside` it (`named`),
-    which refuses a label no item of them carries. A label they hold but a scope does not
-    gives an empty read, not a refusal."""
-
-    kept = named(kinds, labels)
-    stores = (conn, *beside)
-    for label in () if kept is None else kept.labels:
-        if not any(_carries(store, label) for store in stores):
-            raise model.PlanningError(NO_LABEL.format(label=label))
-    return kept
-
-
-def _carries(conn: sqlite3.Connection, label: str) -> bool:
-    found = conn.execute(
-        "SELECT 1 FROM work_items w, json_each(w.labels) l WHERE l.value = ? LIMIT 1", (label,)
-    ).fetchone()
-    return found is not None

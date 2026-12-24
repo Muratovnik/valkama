@@ -852,19 +852,22 @@ class FilterTests(VolumesCase):
             ],
         )
 
-        # A label the store holds outside the scope reads as nothing, and is no refusal.
-        empty = self.volumes("MAIN", label="docs")
-        self.assertEqual({"kinds": [], "labels": ["docs"]}, empty["filter"])
-        self.assertEqual(0, sum(row["tasks"] for row in empty["counts"]["categories"]))
-        self.assertEqual(
-            {"count": 0, "sessions": 0, "oldest": None}, empty["counts"]["waiting_owner"]
-        )
-        self.assertEqual(
-            (0, [], []),
-            tuple(empty["outside"][part] for part in ("tasks", "by_project", "by_label")),
-        )
+        # A label only another space's tasks carry, and one no card carries any more, both read
+        # as nothing and are no refusal: a kept address goes on opening the page.
+        for label in ("docs", "nowhere"):
+            with self.subTest(label=label):
+                empty = self.volumes("MAIN", label=label)
+                self.assertEqual({"kinds": [], "labels": [label]}, empty["filter"])
+                self.assertEqual(0, sum(row["tasks"] for row in empty["counts"]["categories"]))
+                self.assertEqual(
+                    {"count": 0, "sessions": 0, "oldest": None}, empty["counts"]["waiting_owner"]
+                )
+                self.assertEqual(
+                    (0, [], []),
+                    tuple(empty["outside"][part] for part in ("tasks", "by_project", "by_label")),
+                )
 
-    def test_a_filter_refuses_what_is_no_kind_of_task_and_no_label_of_the_store(self) -> None:
+    def test_a_filter_refuses_what_is_no_kind_of_task(self) -> None:
         main: dict[str, str | list[str]] = {
             "scope_kind": "space",
             "data_scope_id": self.scope_id,
@@ -877,9 +880,6 @@ class FilterTests(VolumesCase):
                     "kind filters tasks: task, bug or improvement",
                     self.refused({**main, "kind": ["bug", kind]}),
                 )
-        self.assertEqual(
-            "no work item carries label nowhere", self.refused({**main, "label": ["ui", "nowhere"]})
-        )
 
     def test_choices_include_nested_tasks_only_where_their_categories_count_them(self) -> None:
         self.place("MAIN", "S", kind="stage", parent="G")
