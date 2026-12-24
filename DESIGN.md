@@ -2972,8 +2972,7 @@ the Volumes page says; the cost stands there and on the card. «Spent» excludes
 «Including cancelled» appears only if the time, the token count
 or the measurement's coverage reads differently. Each shows agent time and the
 tokens processed anew, «—» with its hint where usage was not counted, never 0. In the Volumes
-table, whose columns stand whatever they hold, a difference the short form hides is said in the
-hint of the second figure.
+table the figure stands without the cancelled, and its hint says the total with them where it differs.
 On the card, show each total once. Keep elapsed time and cost for the whole tree
 together. If cancellation changes the totals or their coverage, group the two amounts
 under «Agent time and tokens», explicitly excluding and including cancelled work.
@@ -3917,6 +3916,8 @@ units, and so has a count of tokens: a difference too small for that form is in 
 seconds and digits beside a neighbour that has none. A column whose heading names a unit does not
 repeat it in its rows. How long ago something was is its largest unit alone, «13 дн. назад», with
 the moment in its hint.
+A moment is its day and its time, «24 дек., 05:17», with the year only where it is another
+one (`useMoment`).
 A goal or stage covers its tree. Its card
 adds a line under it with the same distinct figures and token units as the list. The card
 reads its row alone from the Volumes page data, so a
@@ -4821,10 +4822,10 @@ and a filter set has its dimension's read to name its chip; the page used to rea
 once to open its list. Several values of one dimension admit any of them, and the dimensions'
 filters all apply. «Add to filter» in a value's panel adds to the same filter, and an old link
 reads as it did. A goal or a stage admits the work on everything under it now, cancelled items
-too, by the one tree its card and the Volumes column «Including cancelled» add up, so the three give one sum over
+too, by the one tree its card and the hint of its spend in Volumes add up, so the three give one sum over
 one period; a stretch of work is on one item, so a session that worked on two of them counts to
 each what it spent there. The menu says «With subtasks, including cancelled» under such a value,
-in the Volumes column's own word, and its chip says it in place of the dimension, «Goal MAIN-1
+in the word Volumes and the card say, and its chip says it in place of the dimension, «Goal MAIN-1
 with subtasks, including cancelled: Launch» («Цель MAIN-1 с подзадачами, с отменёнными:
 Launch»), named by the page's answer where the goal spent nothing itself in the period; with no
 room whole it drops the word «Goal» and the end of its title first. A row of the breakdown and the side panel
@@ -5534,7 +5535,7 @@ Analytics stands on: today, this week, the past four weeks or days of the reader
 the bar with the same fields and the same refusal of a last day before the first. Under it stand
 the groups, each with how many decisions it holds in the scope and the period, whatever is chosen:
 
-- «Worth checking», which the page opens on: every decision an agent made itself, such as a goal
+- «To check», which the page opens on: every decision an agent made itself, such as a goal
   closed, other work cancelled, a condition changed or a goal put off;
 - «Assigned»: work the owner gave, taken up by assignment or as a task of an accepted goal. Among
   every decision of a week these are many times the others and hid them;
@@ -5551,9 +5552,10 @@ displayed first and last days, including the elapsed part of this week.
 
 The table uses the same layout as Analytics. It fills the space under the bar and scrolls
 inside its frame with a fixed heading. In a short pane the bar and table scroll together.
-Its columns are when, the point, the card — its reference over its
-title — the session that decided, and the decision and its reason, newest first; each heading
-sorts by its column, the moment newest first and words A to Z first. The point already says that
+Its columns are when, the card — its reference over its title — the decision and its reason
+under the name of its point, and the session that decided, newest first; each heading
+sorts by its column, the moment newest first and words A to Z first. The point has no column: the
+bar narrows by it, and a column of two words took the width the reason needs. It already says that
 work was cancelled or a goal closed, so those rows say why: the reason the agent gave with the
 move, or else what it wrote was done as the card closed, up to 300 characters. Where neither is on
 record the row says «No reason was recorded», as a condition removed or rewritten without one does,
@@ -5563,9 +5565,8 @@ in batches of 200. For a new view the first batch appears immediately. While
 the rest arrive only the progress count changes, so the columns keep their
 width. The table then shows all the fetched rows together. For more than 5000
 decisions it shows the newest 5000 and reports the total.
-Where its columns do not fit the frame, at any width, a decision is a block of its own: when and
-the point on its first line, the point breaking between its words beside the moment, the card
-under them, then the session and the decision with its reason. The sort buttons over the blocks have a
+Where its columns do not fit the frame, at any width, a decision is a block of its own: when,
+the card, the decision with its reason, then the session. The sort buttons over the blocks have a
 visible sorting label (Rows and tables). The table stands in the form that fits as it is first
 drawn: its heading never grows after the first paint.
 
@@ -5580,8 +5581,8 @@ keeps the previous table while reading. A failure after a successful batch
 keeps the partial result with a warning. A refresh that fails before its first
 batch keeps the last table for the same view.
 
-A row links to the card's overview from its number and to the exact System event from «Event»
-beside the date. Both open over the report. Back closes the card and returns to the same filters.
+A row links to the card's overview from its number and to the exact System event from its moment,
+which names where it leads to a reader who hears it. Both open over the report. Back closes the card and returns to the same filters.
 A modifier press or the middle button opens the linked address in a new tab.
 
 In a card's System events, an event an agent's own decision recorded carries a mark under its
@@ -5625,7 +5626,7 @@ counted tasks, even under a goal or stage, and labels from the estimates.
 It keeps labels already seen for this scope and period and the labels in the
 link, so narrowing the result leaves other choices available. Only matching tasks contribute to the numbers
 and goal rows. A goal's count at acceptance covers the whole goal, so under
-a filter it shows «—» and the reason. A choice updates the period, dates,
+a filter it is not said. A choice updates the period, dates,
 kinds, labels and section in the address. Older links with one kind or label still work.
 
 One line over the numbers answers whether the work is kept up with: «214 open tasks. In 7 days
@@ -5705,17 +5706,19 @@ Decisions and commits each use their own scale.
 The goals are a tree in the section table: each goal, its stages under it to any depth, on the
 tree's rows, folded as every tree folds them. One Tab stop holds the table: ↑ and ↓ move through
 the rows, → opens a folded row, ← folds an open one or goes to its parent, and Enter or a press
-opens the card. A row says where the goal stands, «closed N of M», how many tasks stood under it
-at acceptance (or at the start of work, which its hint says), what its work spent without the
-cancelled and with them — agent time, the tokens processed anew and their estimated cost at API
+opens the card. A row says where the goal stands, «closed N of M», under it how many tasks stood
+there at acceptance, or at the start of work, only where the count has moved since, what its work
+spent without the
+cancelled — agent time, the tokens processed anew and their estimated cost at API
 prices, the server's sums of
 everything under it — and what its open tasks have left by their estimates, rounded and marked
 «≈», with the done tasks the estimate is judged by under it. The time and token count each
 carry their unit, in the estimate as in the actual figures. A cost is marked as on the card: «≈»,
 «(partial)» where some of its tokens have no price, whose count its hint says, or some of the work
 began before usage was counted, and «no price» where nothing had one. «Spent» leaves cancelled
-tasks out, while the goal's card and Analytics count them, as «Including cancelled» does; the note
-over the table says so. A heading sorts the rows that share
+tasks out, while the goal's card and Analytics count them: the figure's hint says that total where
+it differs, and the «i» beside the heading says once what the figures count. A second column of the
+total repeated the first in most rows, and a column of counts at acceptance was a dash in most. A heading sorts the rows that share
 a parent by its column. A row past the fifth level stands at the fifth indent and names its
 parent. A row's name is its reference over its title, and what the row says of itself, the
 parent it names among it, stands under the title on the title's edge; the words keep a width of
@@ -5746,10 +5749,7 @@ The recent pace has its own rolling window through today, independent of the sel
 The estimates use historical completed tasks in scope across all dates. A project and kind row
 has its total, and the rows beneath it show overlapping label subsets.
 
-A figure the read has no data for is «—» with a hint saying why, never 0: a goal's count at
-acceptance the read does not give — under a filter, with part of its work outside the scope, not
-yet accepted, accepted empty and not started, or accepted before counts at acceptance were kept;
-spending of tasks begun before usage was first counted to a card; an estimate of open tasks none
+A figure the read has no data for is «—» with a hint saying why, never 0: spending of tasks begun before usage was first counted to a card; an estimate of open tasks none
 of which has one. Work counted that spent nothing says «nothing spent». Its states are the
 shared panel's: the first read waits in it and, failing, is its error with «Retry»; a scope with
 no work says «There is no work in this scope»; a scope without goals says so in the goals'

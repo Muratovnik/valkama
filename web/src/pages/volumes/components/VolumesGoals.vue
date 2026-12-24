@@ -5,11 +5,13 @@
  * Tab stop, ↑ ↓ through the rows, → opens a folded row, ← folds an open one or goes to its parent,
  * and Enter or a press anywhere on a row opens its card.
  *
- * A row says where the goal stands, «closed N of M», how many tasks stood under it at acceptance
- * (K, or «—» with why the read gives none), what it spent without the cancelled and with them,
- * each as time, tokens and cost at API prices, a cost that leaves work out marked so, and the
- * estimate of what is left with the done tasks it is judged by. Every figure is the read's
- * own: a goal's spending is its own work, its stages' rows and its tasks', added up by the server.
+ * A row says where the goal stands, «closed N of M» with how many tasks stood under it at
+ * acceptance where that differs, what it spent as time, tokens and cost at API prices, and the
+ * estimate of what is left with the done tasks it is judged by. The spend leaves cancelled work
+ * out; its hint gives the total with it where the two differ, which is what the goal's card and
+ * Analytics show. Every figure is the read's own: a goal's spending is its own work, its stages'
+ * rows and its tasks', added up by the server. What the figures cover is said behind the «i»
+ * beside the heading, once for the table.
  * Each heading sorts the rows that share a parent by its column; the read's order stands first.
  * A row's name is its reference over its title, and under the title what the row says of itself:
  * the goal over a row past the fifth indent, another space, a part. Each carries `data-part`:
@@ -17,7 +19,7 @@
  *
  * A space with no goal says so in the table's place, the work outside goals being counted below.
  * Each row carries `data-id` and `data-reference`, and each figure `data-figure`: `closed`,
- * `baseline`, `spent`, `spent-all` or `remaining`.
+ * `spent` or `remaining`.
  */
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -40,6 +42,7 @@ import { scrollBox } from '@/shared/lib/scrollBox.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
 import { treeRowAttrs } from '@/shared/lib/treeRows.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
+import InfoTip from '@/shared/ui/InfoTip.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import TreeRowLead from '@/shared/ui/TreeRowLead.vue'
@@ -60,15 +63,9 @@ const resolve = useReferenceLinks()
 /** The deepest level the indent reaches; a row deeper names the row over it. */
 const LEVELS = 5
 
-const COLUMNS = ['goal', 'state', 'closed', 'baseline', 'spent', 'spentAll', 'remaining'] as const
+const COLUMNS = ['goal', 'state', 'closed', 'spent', 'remaining'] as const
 type Column = (typeof COLUMNS)[number]
-const NUMERIC: ReadonlySet<Column> = new Set([
-  'closed',
-  'baseline',
-  'spent',
-  'spentAll',
-  'remaining',
-])
+const NUMERIC: ReadonlySet<Column> = new Set(['closed', 'spent', 'remaining'])
 
 const lines = computed(() => goalLines(props.goals))
 const readOrder = computed(() => new Map(lines.value.map((line, at) => [line, at])))
@@ -87,9 +84,7 @@ const {
     if (column === 'goal') return readOrder.value.get(line) ?? 0
     if (column === 'state') return standingName(goal)
     if (column === 'closed') return goal.tasks.total ? goal.tasks.closed / goal.tasks.total : 0
-    if (column === 'baseline') return goal.baseline?.tasks ?? null
     if (column === 'spent') return goal.spent.agent_seconds
-    if (column === 'spentAll') return goal.spent_with_cancelled.agent_seconds
     return goal.remaining?.estimated ? goal.remaining.agent_seconds : null
   },
 })
@@ -97,11 +92,11 @@ const {
 const tree = useGoalTree({ sorted: () => sorted.value, space: () => props.space })
 /** A figure's cell: its text, the hint that says why it is «—» or not whole, and its hook. */
 interface FigureCell extends Figure {
-  /** The estimate's done tasks, under its figure; empty elsewhere. */
+  /** What stands under the figure: the estimate's done tasks, the count at acceptance. */
   basis: string
   /** The hint as the cell's description; absent with no hint, so nothing empty is read out. */
   description: string | undefined
-  key: 'baseline' | 'closed' | 'remaining' | 'spent' | 'spent-all'
+  key: 'closed' | 'remaining' | 'spent'
   /**
    * Its time, its tokens and its cost, which stand on lines of their own where the table is short of room; a part
    * with no digit, such as «nothing spent», is words, which may break between them.
@@ -135,21 +130,14 @@ const rows = computed(() =>
   tree.rows.value.map((row) => {
     const { goal } = row.item
     const { basis, ...remaining } = words.remaining(goal)
-    const spent = words.spendOf(goal, props.measuredFrom)
     return {
       row,
       goal,
       detail: detailOf(goal, row.depth),
       labelledBy: `${nameOf(row.id, 'reference')} ${nameOf(row.id, 'title')}`,
       figures: [
-        cell('closed', { text: words.closed(goal), hint: '' }),
-        cell(
-          'baseline',
-          words.baseline(goal),
-          goal.baseline_absent ? t(`volumes.goals.baselineStatus.${goal.baseline_absent}`) : '',
-        ),
-        cell('spent', spent.base),
-        cell('spent-all', spent.all),
+        cell('closed', { text: words.closed(goal), hint: '' }, words.accepted(goal)),
+        cell('spent', words.spendOf(goal, props.measuredFrom)),
         cell('remaining', remaining, basis),
       ],
     }
@@ -160,16 +148,12 @@ const HEADINGS: Record<Column, string> = {
   goal: 'volumes.goals.goal',
   state: 'volumes.goals.state',
   closed: 'volumes.goals.closed',
-  baseline: 'volumes.goals.baseline',
   spent: 'volumes.goals.spent',
-  spentAll: 'volumes.goals.spentAll',
   remaining: 'volumes.goals.remaining',
 }
 const columns = computed(() =>
   COLUMNS.map((key) => ({ key, text: t(HEADINGS[key]), numeric: NUMERIC.has(key) })),
 )
-const figureHeading = (key: FigureCell['key']) =>
-  t(HEADINGS[key === 'spent-all' ? 'spentAll' : key])
 const sortWords = (column: string) => t('volumes.goals.sortBy', { column })
 const emptyWords = computed(() => ({
   empty: t('volumes.goals.noGoals'),
@@ -238,15 +222,18 @@ defineExpose({ show })
       :label="t('volumes.goals.label')"
       :marks="marks"
       :sort-words="sortWords"
-      :stack-sort-label="t('volumes.goals.sort')"
       stack
       tree
       @sort="sortBy"
     >
       <template #head>
-        <h2 class="volumes-heading">{{ t('volumes.goals.label') }}</h2>
+        <div class="volumes-goals-head">
+          <h2 class="volumes-heading">{{ t('volumes.goals.label') }}</h2>
+          <InfoTip :label="t('volumes.goals.about')">
+            <p class="volumes-goals-measures">{{ t('volumes.goals.measures') }}</p>
+          </InfoTip>
+        </div>
       </template>
-      <p class="volumes-goals-measures">{{ t('volumes.goals.measures') }}</p>
       <template #rows>
         <tr
           v-for="line in rows"
@@ -313,7 +300,7 @@ defineExpose({ show })
             data-numeric="true"
             tabindex="-1"
             :data-figure="figure.key"
-            :data-label="figureHeading(figure.key)"
+            :data-label="t(HEADINGS[figure.key])"
             :aria-description="figure.description"
           >
             <span
@@ -364,10 +351,14 @@ defineExpose({ show })
   --size-section-table-over: calc(100dvh - 100cqb + 3rem);
 }
 
+.volumes-goals-head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
 .volumes-goals-measures {
   margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
 }
 
 /* A row's cells stand on its middle, and an estimate's basis stands under its figure. */

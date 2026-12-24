@@ -44,21 +44,20 @@ export function useGoalSpendWords() {
   const { n, t } = useI18n()
 
   const compact = (value: number) => n(value, 'compact')
-  const { span, preciseSpan } = useUsageSpan()
+  const { span } = useUsageSpan()
 
   /** A quantity beside a duration needs its own unit, even below a shared heading. */
-  function tokenAmount(anew: number, exact = false): string {
-    const value = exact ? n(anew) : compact(anew)
-    const tokenForms = anew >= 1000 && !exact ? 5 : anew
+  function tokenAmount(anew: number): string {
+    const value = compact(anew)
+    const tokenForms = anew >= 1000 ? 5 : anew
     return t('volumes.goals.tokensUnit', { value }, tokenForms)
   }
 
   /** Time and tokens of a spend, joined; empty where nothing was counted. */
-  function amount({ agent_seconds: seconds, tokens }: GoalSpent, exact = false): string {
+  function amount({ agent_seconds: seconds, tokens }: GoalSpent): string {
     const anew = tokensAnew(tokens) ?? 0
-    const formatTime = exact ? preciseSpan : span
-    const time = seconds > 0 ? formatTime(seconds) : ''
-    return anew ? [time, tokenAmount(anew, exact)].filter(Boolean).join(PARTS) : time
+    const time = seconds > 0 ? span(seconds) : ''
+    return anew ? [time, tokenAmount(anew)].filter(Boolean).join(PARTS) : time
   }
 
   /**
@@ -76,31 +75,14 @@ export function useGoalSpendWords() {
     return { text: said, hint: '' }
   }
 
-  /**
-   * The two spends side by side, each in the one form every amount has. Where they read the same
-   * and are not, the difference is too small for that form, and the second says itself exactly in
-   * its hint instead of both changing how they are written.
-   */
+  /** The two spends, each in the one form every amount has, and whether they read differently. */
   function comparison(
     { spent: base, spent_with_cancelled: all }: GoalTotals,
     measured = true,
   ): { all: Figure; base: Figure; changed: boolean } {
     const own = spent(base, measured)
     const whole = spent(all, measured)
-    const changed = own.text !== whole.text
-    const hidden = !changed && measured && amount(base, true) !== amount(all, true)
-    return {
-      base: own,
-      all: hidden
-        ? {
-            text: whole.text,
-            hint: [whole.hint, t('volumes.goals.exactly', { amount: amount(all, true) })]
-              .filter(Boolean)
-              .join(' '),
-          }
-        : whole,
-      changed,
-    }
+    return { base: own, all: whole, changed: own.text !== whole.text }
   }
 
   /** A second figure adds information only if cancelled work changed what the first one says. */
