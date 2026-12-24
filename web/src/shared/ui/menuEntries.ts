@@ -10,22 +10,19 @@
  *   set apart from what stands before it by a rule.
  * - `note` is a line of words with nothing to choose: what the menu has to say before its
  *   entries, which the open menu gives as its description.
+ * - `submenu` opens a list of actions beside it: → or a press opens it, ← or Escape closes it.
+ *
+ * An entry that stands `apart` starts a group, set off from what is before it by a rule.
  */
 export type MenuEntry =
+  | MenuAction
   | {
+      entries: readonly MenuAction[]
       key: string
-      kind: 'action'
+      kind: 'submenu'
       label: string
-      disabled?: boolean
+      apart?: boolean
       icon?: string
-      /** Text a person wrote, as a task's title: one line, its whole words in a hint. */
-      oneLine?: boolean
-      /**
-       * Choosing it opens something that takes focus, a dialog: what it opens gives focus
-       * back to the menu's button when it closes, and the menu does not take it from there.
-       */
-      opens?: boolean
-      select: () => void
     }
   | {
       checked: boolean
@@ -40,6 +37,8 @@ export type MenuEntry =
       key: string
       kind: 'note'
       label: string
+      /** A second line, quieter and no longer than two lines. */
+      detail?: string
     }
   | {
       key: string
@@ -50,3 +49,31 @@ export type MenuEntry =
       value: string
       select: (value: string) => void
     }
+
+export interface MenuAction {
+  key: string
+  kind: 'action'
+  label: string
+  apart?: boolean
+  /** Why the entry is here, on a quieter second line. */
+  detail?: string
+  disabled?: boolean
+  icon?: string
+  /** Text a person wrote, as a task's title: one line, its whole words in a hint. */
+  oneLine?: boolean
+  /**
+   * Choosing it opens something that takes focus, a dialog: what it opens gives focus
+   * back to the menu's button when it closes, and the menu does not take it from there.
+   */
+  opens?: boolean
+  select: () => void
+}
+
+/**
+ * Where a menu with no button of its own stands (`VMenu`'s `at`): the box it lines up with, a
+ * pointer's being a point, and what takes the focus back.
+ */
+export interface MenuPlace {
+  getBoundingClientRect: () => DOMRect
+  returnTo: () => HTMLElement | null
+}

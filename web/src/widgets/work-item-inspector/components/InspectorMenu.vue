@@ -24,15 +24,15 @@
  * While the item is read (`waiting`) the button stands where it will be, disabled, so what is
  * beside it does not move when the item arrives.
  */
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { dividingActions } from '@/widgets/work-item-inspector/utils/dividingActions.ts'
 import { injectInspectorClosing } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
 
 import { useOpenNotice } from '@/features/session-open/openNotice.ts'
+import { useWorkPin } from '@/features/work-item-pin/useWorkPin.ts'
 
-import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -48,24 +48,7 @@ const props = defineProps<{
 const emit = defineEmits<{ brief: [] }>()
 
 const { t } = useI18n()
-const store = useLiveWorkStore()
-const say = useOpenNotice()
-const busy = ref(false)
-
-const pinned = computed(() => store.pinned(props.reference))
-
-async function pin(on: boolean) {
-  if (busy.value || pinned.value === null || on === pinned.value) return
-  busy.value = true
-  try {
-    await store.pin(props.reference, on)
-    say(t(on ? 'liveWork.pinned' : 'liveWork.unpinned', { reference: props.reference }), 'done')
-  } catch {
-    say(t('liveWork.pinFailed'), 'refused')
-  } finally {
-    busy.value = false
-  }
-}
+const { entry: pinEntry } = useWorkPin(() => props.reference, useOpenNotice())
 
 const closing = injectInspectorClosing()
 /** Each one opens what takes focus next, a window or a question, once the menu has gone. */
@@ -81,21 +64,7 @@ const dividing = computed<MenuEntry[]>(() => {
   }))
 })
 
-const pinEntries = computed<MenuEntry[]>(() =>
-  pinned.value === null
-    ? []
-    : [
-        {
-          kind: 'toggle',
-          key: 'pin',
-          label: t('liveWork.pin'),
-          icon: 'pin',
-          checked: pinned.value,
-          disabled: busy.value,
-          select: (on) => void pin(on),
-        },
-      ],
-)
+const pinEntries = computed(() => (pinEntry.value ? [pinEntry.value] : []))
 const entries = computed<MenuEntry[]>(() => {
   const actions: MenuEntry[] = props.readOnly
     ? []

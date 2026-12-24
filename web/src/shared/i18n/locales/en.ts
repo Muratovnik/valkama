@@ -23,6 +23,7 @@ import { doctorViewMessages } from '@/shared/i18n/doctorViewMessages.ts'
 import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { graphEdgeLabelMessages } from '@/shared/i18n/graphEdgeLabelMessages.ts'
 import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
+import { graphMenuMessages } from '@/shared/i18n/graphMenuMessages.ts'
 import { graphZoomMessages } from '@/shared/i18n/graphZoomMessages.ts'
 import { homeMessages } from '@/shared/i18n/homeMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
@@ -124,6 +125,7 @@ export const en = {
     close: 'Close shortcut guide',
     empty: 'No matching commands.',
     horizontal: 'Move focus left or right',
+    menu: 'Open the actions of the card in focus',
     page: 'Move focus by a page of rows',
     scope: {
       kanban: 'On a focused tile, ↑ and ↓ move within its column. ← and → cross columns.',
@@ -240,6 +242,7 @@ export const en = {
       quiet: 'silent for over a day',
     },
     ...graphZoomMessages.en,
+    ...graphMenuMessages.en,
     key: 'Marks on the graph',
     chainChip: '{scope} · {reference} · {count}',
     returnView: 'Back to {view}',

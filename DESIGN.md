@@ -2229,7 +2229,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   a few values under a caption, each a row of the control height, and floats over a card or a
   dialog as a choice list does. A stray press reaches neither the trigger nor an entry. A
   menu does things to what it stands beside; picking the value a field holds is
-  `ChoiceSelect`'s.
+  `ChoiceSelect`'s. A menu asked for at a place, by the right button, has no trigger: it
+  opens at the pointer, or under the card the keyboard stands on, holds still what it is
+  about and gives that the focus back. An entry may open a list of actions beside it, and
+  groups are set apart by a rule. A finger held still asks for this menu too, so under one each
+  of its rows is a finger's target tall.
 - **Facet filter:** `FacetFilter` owns a filter's field and its menu, and
   `FacetFilterChips` the values it holds as chips; the Work views and the Analytics bar
   filter through them, each saying what its filter is over: the values no facet holds, the
@@ -3271,12 +3275,30 @@ it was, since a field that dimmed under a passing pointer only got in the way.
 Zoomed out past reading, the graph draws each node as a block of its
 state's colour with its reference, and the sign of the live work on it, so the whole
 of a long chain reads as an overview. The heading counts the work under the root and the card's
-own line says how much of it is open and can be taken, so no line under the map says either again.
+own line says how much of it is open and can be taken, so no line under it says either again.
 Whether and when the open part closes, from the last seven days, stands after the work itself,
 as a range when those days disagree, and is absent where the pace can say nothing.
 What those days added and closed, and the chart of
 the chain's history stand one action away there, and the action's state comes back with
 the card's other reading on Back. The scope stands under the heading.
+
+A card has a menu on the graph, and so has a goal by its header and, far out, by the ground
+that opens it: the right button opens it at the pointer at any zoom, Shift+F10 and the menu
+key under the card, a finger held still at the finger, and near enough to read a «…» stands
+at the corner of the card a mouse is over or the keyboard stands on, and of a goal's
+header under a mouse. The empty field keeps
+the browser's own menu. It names the item, whose number a far card cuts, then opens it, shows a
+chain it is in — its own, those of the goals and stages over it, and those of the tasks it
+was found in — links it, pins it, folds a goal, and copies its number and link. All of it stands in the
+card too; what does nothing here is left out, and a change of state is among the left out, since
+it can ask for words the card has room for. While it is open the field holds still and the card's
+lines stay lit. A chain chosen there narrows the field, frames what stands beside the card in it
+and gives the card the focus.
+
+A link is made by pointing: the menu says how the task is linked, a bar over the field repeats
+it and asks for the other task, and the next card or goal pressed is that task. What cannot
+be it recedes and says why when pressed; Escape and the bar leave; the other task can be found by
+its title in the card's own window. The link is said where it was made, with Undo beside it.
 
 Over the whole space the graph stands in frames. A goal or a stage is drawn as a
 frame round its work, at any depth, a stage five levels down as a frame inside four, and the

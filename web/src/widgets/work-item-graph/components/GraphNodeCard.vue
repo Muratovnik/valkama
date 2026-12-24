@@ -315,7 +315,7 @@ const liveStyle = computed(() =>
   transition:
     background-color var(--duration-quick) var(--ease-out),
     opacity var(--duration-quick) var(--ease-out);
-  cursor: pointer;
+  cursor: var(--graph-press-cursor, pointer);
 
   &.framed {
     background: var(--color-surface-sheet);

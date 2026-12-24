@@ -1,0 +1,57 @@
+/* An entry is a row of a list of choices: its sign, its words and, for a setting, the check
+   at its end. The row the keys or the pointer are on takes the active fill; it never needs a
+   ring, because the menu holds one such row at a time. */
+.menu-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px;
+  gap: var(--space-2);
+  align-items: center;
+  min-height: max(var(--size-control-height), var(--reach-target, 0px)); /* A finger's row. */
+  padding: var(--space-2);
+  font: var(--font-name);
+  border-radius: var(--radius-status);
+  outline: none;
+  cursor: pointer;
+
+  &:has(.menu-item-icon) {
+    grid-template-columns: 16px minmax(0, 1fr) 16px;
+  }
+
+  &[data-highlighted] {
+    background: var(--color-surface-active);
+  }
+
+  &[data-disabled] {
+    color: var(--color-text-muted);
+    cursor: not-allowed;
+  }
+}
+
+.menu-item-icon {
+  color: var(--color-text-muted);
+}
+
+.menu-item-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.menu-item-check {
+  display: inline-flex;
+  grid-column: -2;
+}
+
+/* Why the entry is there, a line under its words. */
+.menu-item-detail {
+  display: block;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
+
+/* Forced colours draw no fills, so the row the keys are on keeps an outline there. */
+@media (forced-colors: active) {
+  .menu-item[data-highlighted] {
+    outline: 1px solid Highlight;
+    outline-offset: -1px;
+  }
+}

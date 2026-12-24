@@ -26,6 +26,11 @@
  * A host that must keep its trigger drawn while its menu is open reads `open`, which the menu
  * sets as it opens and closes.
  *
+ * A menu asked for at a place, as the right button asks, has no trigger: `at` says where it
+ * stands and what takes the focus back. It is modal, so what it is about neither moves nor
+ * answers a press while it is open, and it opens clear of the pointer, whose button may still
+ * be down over it.
+ *
  * A choice's options stand in one radio group, which carries the entry's `key` as
  * `data-choice`: the hook a test reads one choice's options by, whatever others the menu holds.
  */
@@ -34,7 +39,6 @@ import { computed, useId, useTemplateRef, watch } from 'vue'
 import {
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuItemIndicator,
   DropdownMenuLabel,
   DropdownMenuPortal,
@@ -42,13 +46,17 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuRoot,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from 'reka-ui'
 
 import { pressedLast } from '@/shared/lib/pressFocus.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { leaveByTab } from '@/shared/ui/leaveByTab.ts'
-import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
+import MenuActionItem from '@/shared/ui/MenuActionItem.vue'
+import type { MenuEntry, MenuPlace } from '@/shared/ui/menuEntries.ts'
 import { dismissOnSuspension } from '@/shared/ui/overlayScope.ts'
 import { stopStrayPresses } from '@/shared/ui/strayPress.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -62,6 +70,8 @@ const props = withDefaults(
     label: string
     /** Which edge of the trigger the menu lines up with. */
     align?: 'start' | 'end'
+    /** Where the menu stands when no trigger opens it; the host then opens and closes it. */
+    at?: MenuPlace | null
     icon?: string
     /** A pointer-only trigger outside a drawer keeps the drawer's focus as entries are clicked. */
     keepFocus?: boolean
@@ -71,7 +81,7 @@ const props = withDefaults(
     /** The trigger shows the label as words beside its sign. */
     words?: boolean
   }>(),
-  { align: 'end', icon: 'more', side: 'bottom', size: 'default', words: false },
+  { align: 'end', at: null, icon: 'more', side: 'bottom', size: 'default', words: false },
 )
 
 const emit = defineEmits<{
@@ -116,8 +126,27 @@ const act = (entry: Entry<'action'>) => {
 const toggle = (entry: Entry<'toggle'>, value: boolean | 'indeterminate') =>
   entry.select(value === true)
 const choose = (entry: Entry<'choice'>, value: unknown) => entry.select(String(value))
-/** A choice's caption is set apart by a rule from whatever stands before it. */
-const ruledOff = (index: number) => index > 0
+/** A choice's caption is set apart by a rule from whatever stands before it, and so is a group. */
+const ruledOff = (entry: MenuEntry, index: number) =>
+  index > 0 && (entry.kind === 'choice' || ('apart' in entry && entry.apart === true))
+
+/** Modal where it stands at a place. */
+const placed = computed(() => props.at !== null)
+
+/** How the menu stands: off its trigger, or at its place, named by its label as no trigger names it. */
+const standing = computed(() =>
+  props.at
+    ? ({
+        'align': 'start',
+        'aria-label': props.label,
+        'aria-labelledby': undefined,
+        'reference': props.at,
+        'side': 'bottom',
+        // Clear of the pointer, and lined up with it: a window short of room moves the menu along.
+        'sideOffset': 2,
+      } as const)
+    : ({ align: props.align, side: props.side, sideOffset: 4 } as const),
+)
 
 /** The trigger, and the entries while the menu is open: a stray press reaches neither. */
 const trigger = useTemplateRef<HTMLElement>('trigger')
@@ -131,7 +160,8 @@ watch(list, stopStrayPresses, { flush: 'post' })
  * elsewhere or the host keeps focus in a drawer.
  */
 let interactedOutside = false
-const triggerControl = () => trigger.value?.querySelector<HTMLElement>('[aria-haspopup]')
+const triggerControl = () =>
+  props.at ? props.at.returnTo() : trigger.value?.querySelector<HTMLElement>('[aria-haspopup]')
 function closed(event: Event) {
   event.preventDefault()
   const run = opening
@@ -180,9 +210,10 @@ function keepOnMove(event: PointerEvent) {
 <template>
   <DropdownMenuRoot
     v-model:open="open"
-    :modal="false"
+    :modal="placed"
   >
     <span
+      v-if="!at"
       ref="trigger"
       class="menu-trigger-box"
     >
@@ -209,9 +240,7 @@ function keepOnMove(event: PointerEvent) {
       <DropdownMenuContent
         class="menu-popup"
         :style="LAYER"
-        :align="align"
-        :side="side"
-        :side-offset="4"
+        v-bind="standing"
         :collision-padding="12"
         :aria-describedby="described"
         loop
@@ -225,36 +254,63 @@ function keepOnMove(event: PointerEvent) {
         <div
           ref="list"
           class="menu-list"
+          :class="{ 'reach-room': placed }"
         >
           <template
             v-for="(entry, index) in entries"
             :key="entry.key"
           >
-            <DropdownMenuItem
+            <DropdownMenuSeparator
+              v-if="ruledOff(entry, index)"
+              class="menu-rule"
+            />
+            <MenuActionItem
               v-if="entry.kind === 'action'"
-              class="menu-item"
-              :disabled="entry.disabled"
-              :text-value="entry.label"
+              :entry="entry"
               @select="act(entry)"
-            >
-              <VIcon
-                v-if="entry.icon"
-                class="menu-item-icon"
-                :name="entry.icon"
-                :size="16"
-              />
-              <span
-                v-if="entry.oneLine"
-                v-tooltip.clipped="entry.label"
-                class="menu-item-label one-line"
-                >{{ entry.label }}</span
+            />
+            <DropdownMenuSub v-else-if="entry.kind === 'submenu'">
+              <DropdownMenuSubTrigger
+                class="menu-item"
+                :text-value="entry.label"
               >
-              <span
-                v-else
-                class="menu-item-label"
-                >{{ entry.label }}</span
-              >
-            </DropdownMenuItem>
+                <VIcon
+                  v-if="entry.icon"
+                  class="menu-item-icon"
+                  :name="entry.icon"
+                  :size="16"
+                />
+                <span class="menu-item-label">{{ entry.label }}</span>
+                <VIcon
+                  class="menu-item-check"
+                  name="chevron-right"
+                  :size="16"
+                />
+              </DropdownMenuSubTrigger>
+              <DropdownMenuPortal>
+                <DropdownMenuSubContent
+                  class="menu-popup"
+                  :style="LAYER"
+                  :side-offset="2"
+                  :align-offset="-5"
+                  :collision-padding="12"
+                  loop
+                  @keydown.capture="leave"
+                >
+                  <div
+                    class="menu-list"
+                    :class="{ 'reach-room': placed }"
+                  >
+                    <MenuActionItem
+                      v-for="inner in entry.entries"
+                      :key="inner.key"
+                      :entry="inner"
+                      @select="act(inner)"
+                    />
+                  </div>
+                </DropdownMenuSubContent>
+              </DropdownMenuPortal>
+            </DropdownMenuSub>
             <DropdownMenuCheckboxItem
               v-else-if="entry.kind === 'toggle'"
               class="menu-item"
@@ -283,12 +339,13 @@ function keepOnMove(event: PointerEvent) {
               class="menu-note"
             >
               {{ entry.label }}
+              <span
+                v-if="entry.detail"
+                class="menu-note-detail"
+                >{{ entry.detail }}</span
+              >
             </DropdownMenuLabel>
             <template v-else>
-              <DropdownMenuSeparator
-                v-if="ruledOff(index)"
-                class="menu-rule"
-              />
               <DropdownMenuLabel class="menu-caption">{{ entry.label }}</DropdownMenuLabel>
               <DropdownMenuRadioGroup
                 :data-choice="entry.key"
@@ -350,6 +407,9 @@ function keepOnMove(event: PointerEvent) {
 }
 </style>
 
+<style scoped src="./menuItem.css"></style>
+<style scoped src="./reach.css"></style>
+
 <style scoped>
 .menu-trigger-box {
   display: inline-flex;
@@ -359,49 +419,6 @@ function keepOnMove(event: PointerEvent) {
 /* The entries' box adds nothing to the layout; it is where a stray press is stopped. */
 .menu-list {
   display: contents;
-}
-
-/* An entry is a row of a list of choices: its sign, its words and, for a setting, the check
-   at its end. The row the keys or the pointer are on takes the active fill; it never needs a
-   ring, because the menu holds one such row at a time. */
-.menu-item {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 16px;
-  gap: var(--space-2);
-  align-items: center;
-  min-height: var(--size-control-height);
-  padding: var(--space-2);
-  font: var(--font-name);
-  border-radius: var(--radius-status);
-  outline: none;
-  cursor: pointer;
-
-  &:has(.menu-item-icon) {
-    grid-template-columns: 16px minmax(0, 1fr) 16px;
-  }
-
-  &[data-highlighted] {
-    background: var(--color-surface-active);
-  }
-
-  &[data-disabled] {
-    color: var(--color-text-muted);
-    cursor: not-allowed;
-  }
-}
-
-.menu-item-icon {
-  color: var(--color-text-muted);
-}
-
-.menu-item-label {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.menu-item-check {
-  display: inline-flex;
-  grid-column: -2;
 }
 
 .menu-caption {
@@ -417,17 +434,18 @@ function keepOnMove(event: PointerEvent) {
   font: var(--font-detail);
 }
 
+/* What the menu is about, no longer than two lines: its whole words are the item's own. */
+.menu-note-detail {
+  display: -webkit-box;
+  color: var(--color-text-muted);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
 .menu-rule {
   height: 1px;
   margin: var(--space-1) calc(-1 * var(--space-1));
   background: var(--color-rule);
-}
-
-/* Forced colours draw no fills, so the row the keys are on keeps an outline there. */
-@media (forced-colors: active) {
-  .menu-item[data-highlighted] {
-    outline: 1px solid Highlight;
-    outline-offset: -1px;
-  }
 }
 </style>
