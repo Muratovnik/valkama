@@ -18,7 +18,7 @@ export function holdBack() {
 }
 
 /** The server's own sentence for a refusal the specs of a held wait answer with. */
-const REASON = 'The store is read-only for maintenance.'
+export const REASON = 'The store is read-only for maintenance.'
 
 /** A write refused with {@link REASON}. */
 export const refuse = (route: Route) =>
