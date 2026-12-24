@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import type { PlaywrightTestConfig } from '@playwright/test'
 
 import { lockedCommand, spawnInherited } from '../heavyLock.ts'
+import { listedNames } from '../namedFiles.ts'
 import { everyClipboardSpec, optionsNpmTook, parseArguments, Refusal } from './allowedOptions.ts'
 import type { Request } from './allowedOptions.ts'
 import { harnessPortFor, portVariable, settleHarnessPort } from './browserPorts.ts'
@@ -121,14 +122,6 @@ export interface RunnerIo {
  * batch of the suite more.
  */
 const targetedSpecs = 10
-
-/** The names a list file holds: one a line, blank lines and `#` comments left out. */
-function listedNames(text: string): string[] {
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith('#'))
-}
 
 /**
  * The spec of `specs` a name means, or undefined. A spec is named by its file name, by that name

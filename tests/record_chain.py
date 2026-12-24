@@ -98,7 +98,8 @@ alone or in `npm test`, or of a wider selection of its kind; `mypy`, ruff and
 vulture by `python -m` of the same `.venv` and version; ruff over some paths by the same
 command that names those and more; a release audit by the same
 one with `--owner`. A passed selection of Vitest counts beside newer ones that ran what changed
-since: each module by `vitest related` that names it, or a test file by `test:unit:files`. A
+since: each module by `vitest related` that names it, or a test file by `test:unit:files`.
+`test:unit:files -- --related` is `vitest related`, and `--files=FILE` is the names FILE held. A
 changed file outside the module graph, such as a fixture, leaves the selection due. A word that
 may narrow a run, a project or a test name, or an
 environment the record does not tell, leaves two commands two steps, and so does
@@ -730,30 +731,45 @@ def _is_unit_file(name: str) -> bool:
     )
 
 
-def _vitest_files(entry: Mapping[str, object]) -> frozenset[str]:
-    """A literal selection from web/ only. Keep flags, globs and ambiguous paths exact."""
+def _unit_words(entry: Mapping[str, object]) -> list[str]:
+    """The words a `test:unit:files` step was given, a list file's names in place of `--files`;
+    none for another step, or when the record does not say what the list held."""
 
     argv = _argv(entry)
     if argv[1:3] == ["--prefix", "web"]:
         argv = [argv[0], *argv[3:]]
     if _npm_script({**entry, "argv": argv}) != "test:unit:files" or argv[3:4] != ["--"]:
-        return frozenset()
-    paths = set()
-    for word in argv[4:]:
-        for line in word.split("\n"):
-            name = line.strip().removeprefix("./")
-            if not name:
-                continue
-            if not _is_unit_file(name):
-                return frozenset()
-            paths.add(name)
-    return frozenset(paths)
+        return []
+    words = argv[4:]
+    given = list(run_record.spec_arguments(words, "--files"))
+    lists = entry.get("lists")
+    listed: list[str] = []
+    if given:
+        found = lists.get(given[0][2]) if isinstance(lists, dict) else None
+        if len(given) > 1 or not isinstance(found, list):
+            return []
+        start, end, _ = given[0]
+        words = words[:start] + words[end:]
+        listed = [str(name) for name in found if not str(name).startswith("#")]
+    typed = [line.strip() for word in words for line in word.split("\n")]
+    return [word.removeprefix("./") for word in [*typed, *listed] if word]
 
 
-def _related_files(argv: Sequence[str]) -> frozenset[str]:
-    """The files `npx vitest related --run FILE ...` was given, none when it says anything else
-    that may narrow the run, such as a project or a test name."""
+def _vitest_files(entry: Mapping[str, object]) -> frozenset[str]:
+    """A literal selection from web/ only. Keep flags, globs and ambiguous paths exact."""
 
+    words = _unit_words(entry)
+    return frozenset(words) if all(map(_is_unit_file, words)) else frozenset()
+
+
+def _related_files(entry: Mapping[str, object]) -> frozenset[str]:
+    """The files `npx vitest related --run FILE ...`, or `test:unit:files -- --related`, was
+    given, none when it says anything else that may narrow the run, such as a project or a test
+    name."""
+
+    argv = _argv(entry)
+    if "--related" in (words := _unit_words(entry)):
+        argv = ["npx", "vitest", "related", "--run", *(w for w in words if w != "--related")]
     if program_stem(argv[0] if argv else "") != "npx" or list(argv[1:3]) != ["vitest", "related"]:
         return frozenset()
     words = [word for word in argv[3:] if not re.fullmatch(r"--maxWorkers=\d+", word)]
@@ -806,7 +822,7 @@ _WHOLE_VITEST = "node tests/unitRun.ts"
 def _vitest(entry: Mapping[str, object], top: str) -> _Vitest | None:
     if files := _vitest_files(entry):
         return _Vitest("files", files)
-    if files := _related_files(_argv(entry)):
+    if files := _related_files(entry):
         return _Vitest("related", files)
     # A word after the script may be a filter, so only the bare command is the whole run.
     script = _npm_script(entry)
@@ -945,8 +961,9 @@ def _tested_by_npm(
 def identity(entry: Mapping[str, object], worktree: str) -> tuple[object, ...]:
     """The same step in two records: its words after the program, where it ran, the lists it read.
 
-    The browser runner reads one list, the last `--specs=FILE` it is given, so a step
-    with one such word that `run` read is its specs, whatever the file's path was.
+    The browser runner reads one list, the last `--specs=FILE` it is given, and the runner of
+    chosen Vitest files one `--files=FILE`, so a step with one such word that `run` read is
+    what the list named, whatever the file's path was.
     """
 
     words = tuple(_argv(entry)[1:])
@@ -955,12 +972,13 @@ def identity(entry: Mapping[str, object], worktree: str) -> tuple[object, ...]:
     relative = where[len(root) :] if where.startswith(root) else where
     found = entry.get("lists")
     lists = {str(key): value for key, value in found.items()} if isinstance(found, dict) else {}
-    given = list(run_record.spec_arguments(words))
+    option = "--files" if "test:unit:files" in words else "--specs"
+    given = list(run_record.spec_arguments(words, option))
     specs = lists.get(given[0][2]) if len(given) == 1 else None
     if isinstance(specs, list):
         start, end, _ = given[0]
         unlisted = words[:start] + words[end:]
-        return (unlisted, relative.replace("\\", "/"), ("--specs", tuple(sorted(map(str, specs)))))
+        return (unlisted, relative.replace("\\", "/"), (option, tuple(sorted(map(str, specs)))))
     named = tuple(sorted((key, tuple(value or ())) for key, value in lists.items()))
     return (words, relative.replace("\\", "/"), named)
 
@@ -1622,6 +1640,7 @@ class _Handoff:
         program = base_name(argv[0]).lower().removesuffix(".exe").removesuffix(".cmd")
         args = argv[1:]
         if where == _package(root, "web"):
+            self.related.difference_update(_related_files(entry))
             if program == "npm":
                 if args in (["test"], ["run", "test"]):
                     self.web_test = True
@@ -1631,8 +1650,6 @@ class _Handoff:
                     self.scripts.discard("typecheck")
                 elif len(args) == 2 and args[0] == "run":
                     self.scripts.discard(args[1])
-            else:
-                self.related.difference_update(_related_files(argv))
             return
         if where != git_worktrees.canonical(root):
             return
