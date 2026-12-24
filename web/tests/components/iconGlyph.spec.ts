@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
@@ -83,29 +84,33 @@ describe('a glyph drawn as a plain element', () => {
       expect(shape(`session-${sign}`), sign).not.toBe(generic)
   })
 
-  // A client's mark is its vendor's filled shapes among outlines: they take the glyph's colour
-  // and nothing of the vendor's, and stand in the field a Lucide outline keeps clear.
-  // The field is the 20 units from 2 to 22: a 24-unit mark and a 100-unit one are moved to its
-  // corner and scaled to it, and a mark drawn about the field's middle is only scaled.
+  // The vendors allow neither a redrawn nor a recoloured mark, so what is drawn is the published
+  // file, byte for byte, whole and in its own proportions. The sums are of the vendors' archives.
+  // The field is the 20 units from 2 to 22 a Lucide outline keeps clear.
   it.each([
-    ['cursor', 1, { x: 2, y: 2, scale: 20 / 24 }],
-    ['vscode', 1, { x: 2, y: 2, scale: 20 / 100 }],
-    ['codex', 3, { x: 0, y: 0, scale: 1.2 }],
-  ])('draws the %s mark in the glyph colour, placed in the outlines field', (name, count, fit) => {
-    const svg = mount({ render: () => iconGlyph(name, { size: 24 }) }).get('svg')
-    const shapes = svg.findAll('*')
-    expect(shapes).toHaveLength(count)
+    ['cursor', 'cd0e3e5d8991a4cdd4577f8896cd063105207665165c73e25a1ff918dd367eb7'],
+    ['vscode', '4ef4077d35718ae78184902b3b763281c97b0ff46f2b5a36c10c5c5189ed027f'],
+  ])('draws the %s mark as its vendor publishes it, in the outlines field', (name, sum) => {
+    const shapes = mount({ render: () => iconGlyph(name, { size: 24 }) })
+      .get('svg')
+      .findAll('*')
+    expect(shapes.map((shape) => shape.element.tagName)).toEqual(['image'])
+    const { href = '', ...placed } = shapes[0]?.attributes() ?? {}
+    expect(placed).toEqual({ x: '2', y: '2', width: '20', height: '20' })
+    const file = decodeURIComponent(href.replace('data:image/svg+xml,', ''))
+    expect(createHash('sha256').update(file).digest('hex')).toBe(sum)
+  })
+
+  it('draws the codex mark in the glyph colour, on the whole square', () => {
+    const shapes = mount({ render: () => iconGlyph('codex', { size: 24 }) })
+      .get('svg')
+      .findAll('path')
+    expect(shapes).toHaveLength(3)
     for (const shape of shapes) {
-      expect(shape.element.tagName).toBe('path')
-      expect(shape.attributes('d')).toMatch(/^M-?[.\d]+.{40,}$/su)
       expect(shape.attributes('fill')).toBe('currentColor')
       expect(shape.attributes('stroke')).toBe('none')
-      const placed = placement(shape.attributes('transform'))
-      expect(placed.x, 'x').toBeCloseTo(fit.x, 3)
-      expect(placed.y, 'y').toBeCloseTo(fit.y, 3)
-      expect(placed.scale, 'scale').toBeCloseTo(fit.scale, 3)
+      expect(placement(shape.attributes('transform'))).toEqual({ x: 0, y: 0, scale: 1.2 })
     }
-    expect(svg.html()).not.toMatch(/#[\da-f]{3,6}\b|rgb\(|url\(|<mask|<filter|gradient/iu)
   })
 
   it('keeps the host class and the defaults of the component that wraps it', () => {
