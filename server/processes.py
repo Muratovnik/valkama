@@ -84,6 +84,59 @@ def run_text(
     )
 
 
+def pipe_text(
+    source: list[str],
+    sink: list[str],
+    *,
+    stdin: bytes = b"",
+    timeout: float | None = None,
+) -> tuple[TextResult, TextResult]:
+    """Run `source | sink` and return how each ended, the source's stdout left empty.
+
+    What passes between them never enters this process: a repository's patches run to a
+    gigabyte, and reading them here held them whole and kept every other thread waiting
+    while they were decoded. `timeout` bounds each of the two, and a source its sink
+    leaves unread is ended.
+    """
+    import tempfile
+
+    # Files rather than pipes for the ends nobody drains: a full pipe would stop the source.
+    with tempfile.TemporaryFile() as question, tempfile.TemporaryFile() as complaint:
+        question.write(stdin)
+        question.seek(0)
+        with subprocess.Popen(
+            source,
+            stdin=question,
+            stdout=subprocess.PIPE,
+            stderr=complaint,
+            creationflags=NO_WINDOW,
+        ) as first:
+            try:
+                second = subprocess.run(
+                    sink,
+                    stdin=first.stdout,
+                    capture_output=True,
+                    check=False,
+                    timeout=timeout,
+                    creationflags=NO_WINDOW,
+                )
+                if first.stdout is not None:
+                    first.stdout.close()
+                first.wait(timeout)
+            except BaseException:
+                first.kill()
+                raise
+        complaint.seek(0)
+        return (
+            TextResult(first.returncode, "", complaint.read().decode("utf-8", "replace")),
+            TextResult(
+                second.returncode,
+                second.stdout.decode("utf-8", "replace"),
+                second.stderr.decode("utf-8", "replace"),
+            ),
+        )
+
+
 def start_detached(
     argv: list[str],
     *,

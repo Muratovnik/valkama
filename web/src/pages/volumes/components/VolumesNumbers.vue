@@ -16,17 +16,25 @@
  * their list over the report (`commitsOpen`); where their list cannot be read for
  * the scope, or could not be read when it was opened (`commitsUnread`), its number is «—».
  *
- * Each number carries `data-number`: the category, `waiting` or `commits`; its name, figure and
+ * «Closed in 30 days, code not merged» counts the cards of the same scope closed in the last
+ * thirty days, over a day ago, whose code is not on the main branch, whatever the page's period,
+ * and shows or hides their list (`unlandedOpen`), which holds the older ones too. It is read apart
+ * from the rest (`unlanded`), so it stands as «…» until its answer lands, and as «—» where the
+ * read failed.
+ *
+ * Each number carries `data-number`: the category, `waiting`, `commits` or `unlanded`; its name, figure and
  * what stands under it carry `data-part`: `label`, `figure` and `under`.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import type { UnlandedCount } from '@/pages/volumes/composables/useVolumesUnlanded.ts'
 import { useVolumesWords } from '@/pages/volumes/composables/useVolumesWords.ts'
 import {
   categoryTarget,
   CLOSED,
   COMMITS_TARGET,
+  UNLANDED_TARGET,
   WAITING_TARGET,
 } from '@/pages/volumes/utils/volumesTargets.ts'
 import type { VolumesTarget } from '@/pages/volumes/utils/volumesTargets.ts'
@@ -48,6 +56,10 @@ const props = defineProps<{
   now: Date
   period: Volumes['period']
   scope: OperatingScope
+  /** The recent closed cards whose code is not merged: their number, or where its read is. */
+  unlanded: UnlandedCount
+  /** Whether the list of those cards is shown. */
+  unlandedOpen: boolean
   view: VolumesView
   previous?: boolean
 }>()
@@ -64,6 +76,8 @@ function opensWords(target: VolumesTarget): string {
   if (target.kind === 'none') return t(`volumes.numbers.none.${target.reason}`)
   if (target.kind === 'commits')
     return t(props.commitsOpen ? 'volumes.numbers.closeCommits' : 'volumes.numbers.openCommits')
+  if (target.kind === 'unlanded')
+    return t(props.unlandedOpen ? 'volumes.unlanded.hide' : 'volumes.unlanded.show')
   if (target.kind === 'list') return t('volumes.numbers.openList')
   return t(target.kind === 'board' ? 'volumes.numbers.openBoard' : 'volumes.numbers.openQuestions')
 }
@@ -79,6 +93,25 @@ interface VolumesNumber {
   /** A closed category counts entries in the selected dates and stands in their group. */
   inPeriod?: boolean
 }
+
+/** What the number of closed cards without their code says before it has a figure. */
+const UNLANDED_WORDS = {
+  reading: { figure: '…', hint: 'volumes.unlanded.reading' },
+  failed: { figure: UNKNOWN, hint: 'volumes.unlanded.unknown' },
+}
+const unlandedNumber = computed<VolumesNumber>(() => {
+  const words = typeof props.unlanded === 'number' ? null : UNLANDED_WORDS[props.unlanded]
+  return {
+    key: 'unlanded',
+    label: t('volumes.unlanded.number'),
+    figure: typeof props.unlanded === 'number' ? n(props.unlanded) : (words?.figure ?? UNKNOWN),
+    under: '',
+    hint: [words && t(words.hint), t('volumes.unlanded.window'), opensWords(UNLANDED_TARGET)]
+      .filter(Boolean)
+      .join(' · '),
+    target: UNLANDED_TARGET,
+  }
+})
 
 const counted = computed<VolumesNumber[]>(() => {
   const categories = props.counts.categories.map((row) => {
@@ -144,23 +177,28 @@ const counted = computed<VolumesNumber[]>(() => {
         .join(' · '),
       target: COMMITS_TARGET,
     },
+    unlandedNumber.value,
   ]
 })
 
 /**
  * Each number as it is drawn: a button where it opens a place, a figure where it opens nothing,
- * and its hint as its description, absent with none so nothing empty is read out. The commits'
- * button says whether their list is shown.
+ * and its hint as its description, absent with none so nothing empty is read out. A button that
+ * opens a list on the page says whether that list is shown.
  */
+const lists = computed<Partial<Record<VolumesTarget['kind'], boolean>>>(() => ({
+  commits: props.commitsOpen,
+  unlanded: props.unlandedOpen,
+}))
 const numbers = computed(() =>
   counted.value.map((number) => ({
     ...number,
     opens: number.target.kind !== 'none',
     tag: number.target.kind === 'none' ? 'div' : 'button',
     type: number.target.kind === 'none' ? undefined : 'button',
-    popup: number.key === 'commits' ? ('dialog' as const) : undefined,
+    popup: number.target.kind in lists.value ? ('dialog' as const) : undefined,
     description: number.hint || undefined,
-    expanded: number.target.kind === 'commits' ? props.commitsOpen : undefined,
+    expanded: lists.value[number.target.kind],
   })),
 )
 const snapshotLabel = computed(() =>
@@ -282,7 +320,7 @@ function press(number: VolumesNumber) {
 .volumes-number-list {
   display: grid;
   grid-template-rows: subgrid;
-  grid-template-columns: repeat(8, minmax(min-content, 1fr));
+  grid-template-columns: repeat(9, minmax(min-content, 1fr));
   grid-row: 2 / -1;
   gap: var(--space-2);
   padding: 0;
@@ -305,17 +343,31 @@ function press(number: VolumesNumber) {
   }
 
   .volumes-number-list {
-    grid-template-columns: repeat(4, minmax(min-content, 1fr));
+    grid-template-columns: repeat(5, minmax(min-content, 1fr));
+  }
+}
+
+@container volumes-panel (width < 44rem) {
+  .volumes-numbers {
+    grid-template-rows: auto repeat(3, 1fr) auto 1fr;
+  }
+
+  .volumes-number-group:first-child {
+    grid-row: span 4;
+  }
+
+  .volumes-number-list {
+    grid-template-columns: repeat(3, minmax(min-content, 1fr));
   }
 }
 
 @container volumes-panel (width < 32rem) {
   .volumes-numbers {
-    grid-template-rows: auto repeat(4, 1fr) auto 1fr;
+    grid-template-rows: auto repeat(5, 1fr) auto 1fr;
   }
 
   .volumes-number-group:first-child {
-    grid-row: span 5;
+    grid-row: span 6;
   }
 
   .volumes-number-list {

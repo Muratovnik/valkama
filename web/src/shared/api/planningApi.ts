@@ -107,8 +107,12 @@ const isErrorEnvelope = (payload: unknown) =>
   typeof payload === 'object' && payload !== null && 'error' in payload
 
 /** A call of the planning boundary, refused as `write` is; for a write that sends no author. */
-export async function request(input: string, init?: JsonRequestInit): Promise<unknown> {
-  const { response, payload } = await readJsonResponse(input, init)
+export async function request(
+  input: string,
+  init?: JsonRequestInit,
+  timeoutMs?: number,
+): Promise<unknown> {
+  const { response, payload } = await readJsonResponse(input, init, timeoutMs)
   if (response.ok) return payload
   const pending = readPending(payload)
   if (pending !== null) throw new CutoverPendingError(pending.state.reason)

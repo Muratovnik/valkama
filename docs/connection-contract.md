@@ -1652,6 +1652,72 @@ anything; attaching a commit the item holds already changes nothing.
  "changed": true}
 ```
 
+### Closed work not on the main branch
+
+An item closes on its steps and its summary, and a close does not ask where its commits
+are. This read names the items completed more than a day ago with at least one attached
+commit that has not reached the main branch of its repository. A cancelled item is never
+on it, and an item leaves it once its code is there.
+
+`GET /api/planning/commits/unlanded` reads it by one scope:
+
+- `space=<key>`: the items the space's board holds;
+- `space=<key>&project=<id>`: those of them that name the project;
+- neither: every item of the store.
+
+```json
+{"total": 1,
+ "recent": 1,
+ "unchecked": [{"reason": "gone", "items": 2}],
+ "items": [{"reference": "MAIN-12", "title": "Read the record once",
+            "closed_at": "2026-11-20T07:31:04.120Z",
+            "commits": [{"repository": "valkama", "display_name": "Valkama",
+                         "hash": "3f2a9c1…", "subject": "fix(hooks): read the record once",
+                         "main": "main", "branches": ["fix-hooks"],
+                         "branches_total": 1}]}]}
+```
+
+`items` is ordered by `closed_at`, the last closed first, and lists at most `limit` of
+them: 100 when it is left out, 0 to 500. `total` counts them all, and `recent` those closed in
+the last 30 days, which stand first in `items`. `commits` holds only
+the commits that did not arrive. `branches` names at most five of the branches that
+hold each, the one with the fewest commits of its own first, and is empty for a commit on
+no branch; `branches_total` counts them all.
+
+`main` is the branch the repository's `origin` names as its default. Where `origin`
+names none, it is `main`, `master` or `trunk` when the repository has exactly one of them. A
+commit has arrived when that branch, here or as it was last fetched, holds
+
+- the commit itself;
+- another commit with the same change (`git patch-id --stable`), as a cherry-pick or a
+  rebase leaves;
+- one commit with everything the side branch adds, as a squash leaves;
+- for a commit on no branch, another version of it: a commit with the same author and
+  author time that changes one of the same files. A rebase, a cherry-pick and an amend
+  keep the author and the time while a solved conflict or an edit changes the content.
+
+A commit that still lies on a branch and whose change was edited on the way stays on the
+list: the branch may hold what the main branch lacks. So does one that shares only its
+subject with a commit there.
+
+`unchecked` counts, by reason, the items not on the list that have a commit nothing
+could be said of. An item with two reasons counts under both:
+
+| `reason` | The commit |
+|---|---|
+| `gone` | is no longer in its repository, or, recorded with no repository, is in none that is registered |
+| `no_repository` | belongs to a project that has no repository on this machine |
+| `no_main_branch` | is in a repository that names no main branch |
+| `unreadable` | is in a repository Git could not read |
+| `no_change` | is a merge or an empty commit, and the item has no other to compare |
+
+The first read after the server starts goes through each repository's history and can take
+tens of seconds in a large one. Later reads take in only what is new. `GET
+/api/planning/volumes` does not wait for it and does not carry the number.
+
+A refusal is `invalid_request` (400): a `project` without its `space`, a space the store
+does not have, a registry that cannot be read, and a `limit` above 500 or below 0.
+
 ### The net at a close
 
 **Since 3.0.** A commit no hook reported -- one a person made, a client without a
