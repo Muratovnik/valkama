@@ -45,29 +45,29 @@ typography:
     reading: "15px"
     title: "18px"
   title:
-    fontFamily: "'Inter Variable', 'Onest Variable', sans-serif"
+    fontFamily: "'Inter Variable', 'Segoe UI', system-ui, sans-serif"
     fontSize: "18px"
     fontWeight: 600
     lineHeight: "24px"
   heading:
-    fontFamily: "'Inter Variable', 'Onest Variable', sans-serif"
+    fontFamily: "'Inter Variable', 'Segoe UI', system-ui, sans-serif"
     fontSize: "15px"
     fontWeight: 600
     lineHeight: "24px"
   reading:
-    fontFamily: "'Inter Variable', 'Onest Variable', sans-serif"
+    fontFamily: "'Inter Variable', 'Segoe UI', system-ui, sans-serif"
     fontSize: "15px"
     lineHeight: "24px"
   interface:
-    fontFamily: "'Inter Variable', 'Onest Variable', sans-serif"
+    fontFamily: "'Inter Variable', 'Segoe UI', system-ui, sans-serif"
     fontSize: "13px"
     lineHeight: "20px"
   line:
-    fontFamily: "'Inter Variable', 'Onest Variable', sans-serif"
+    fontFamily: "'Inter Variable', 'Segoe UI', system-ui, sans-serif"
     fontSize: "13px"
     lineHeight: "16px"
   count:
-    fontFamily: "'Inter Variable', 'Onest Variable', sans-serif"
+    fontFamily: "'Inter Variable', 'Segoe UI', system-ui, sans-serif"
     fontSize: "12px"
     fontWeight: 600
     lineHeight: "16px"
@@ -452,8 +452,7 @@ and only fades the end of a strip that scrolls on past it.
   a wide touch screen and a narrow window with a mouse.
   Whether a finger presses is asked once, in `reach.css`, and every control takes its
   target from there; `check:ui-system` refuses a window width anywhere else in a query
-  list. The rail's own buttons and a card head's 28px copy-link icon
-  do not reach yet. The floor everything clears is
+  list. The rail's own buttons do not reach yet. The floor everything clears is
   WCAG 2.5.8 at 24px; 44 is the 2.5.5 AAA figure and this product spends it
   wherever a control has no label of its own to widen the box, which is where
   the difference is felt. One token used to answer both,
@@ -746,7 +745,9 @@ and only fades the end of a strip that scrolls on past it.
   already laid out: a board's columns, a list's rows, a graph's groups, a card, a conversation,
   a report, a table, questions beside their list, cards, settings, a document. A screen's form
   goes out towards the window's foot and gives nothing to scroll to, and on a narrow screen its
-  rows keep what they say and drop what stands beside it. `PlatformStatePanel` and the
+  rows keep what they say and drop what stands beside it. Over an answer kept from before a
+  failed read `PlatformStatePanel` says so on one line, which holds «Try again» itself on every
+  page: a card had the button on a row of its own under the line. That panel and the
   downloaded views take a form by name, a section stands in `WaitPlace`, and one that has to know
   about its own wait draws `WaitBlock`. Everything that stands in for something breathes alike
   (`waitBreath.css`), slowly, and stands still under reduced motion.
@@ -1352,8 +1353,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   theirs. A table of records read as words rather than compared as figures, as
   Agent decisions' and the commits on no card, stands as one block a record as
   soon as its columns do not fit, at any width, its cells on lines one after
-  another and its headings a line of sort buttons over them (`SectionTable`'s
-  `stack`). The work outside goals in Volumes, a table of figures, stacks the
+  another and its order one compact choice over them, as a phone's list has
+  (`SectionTable`'s `stack`, `SortChoice`): the headings' sort buttons took two
+  lines there. The work outside goals in Volumes, a table of figures, stacks the
   same way where even its least does not fit, each figure beside its
   category's name; scrolling, its last categories stood out of sight until the
   table's end. Sideways scroll is the last resort: only a table of figures whose
@@ -1365,7 +1367,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   sorting controls and the space for a total only where a total stands.
   When a panel scrolls past the top of a section table, its column headings stay at the
   visible top of the frame. They leave with the last row, clear of it and of any total.
-  A stacked record already names its values, so its sort controls stay at the frame's own top.
+  A stacked record already names its values, so its order's choice stays at the frame's own top.
   In Analytics the headings over figures keep two lines. The
   Model section wraps words with counts before scrolling (`wrap`). The other sections also
   bring the figures closer and wrap the words a cell says in a figure's place (`close`). If the
@@ -1438,8 +1440,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   Back, «…» and Close its bar holds. A card an
   address opens does not wait for its space: it reads its own record beside the
   space's read, and what it takes from the space — the states it may move to,
-  its parent's reference — comes in later into places already held for it, the
-  state as its menu and the parent's row with its label. A task's card opened from
+  its parent's kind — comes in later into places already held for it, the
+  state as its menu. The parent stands at once under the reference the record itself names,
+  with the plain sign of a parent until the space says its kind. A task's card opened from
   any module opens in this inspector over that module, not by moving to the board:
   the module keeps its address and its view, and closing the card leaves them as
   they were. A task pressed in Analytics once opened its card on the Work board, so
@@ -1810,7 +1813,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   view to itself and a period narrows it to that period. The folded tail, unknown work and a
   period that only shows lead nowhere: their marks show a hint and do nothing when pressed.
   On a touch screen, **Chart summary** opens the figures for a selected period in a period
-  chart or a small-multiples chart, or for a selected moment on a quota line. A tap on a mark
+  chart or a small-multiples chart, or for a selected moment on a quota line. A quota line is
+  polled every few minutes, so its summary lists only the moments where the share changed by a
+  whole percent, each with its share beside the time (`tellingReadings`). A tap on a mark
   still performs its usual action.
   A frame dragged along a time axis, or stretched from the
   focused period with Shift and an arrow, becomes the page's own period, bounded by the moments
@@ -2308,7 +2313,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   `v-bind="treeRowAttrs(row)"` and `treeGridAttrs`. `TreeRowLead` draws a row's
   start: an indent of 24px a level, 16px on a narrow list, that stops at the
   fifth level, the second on a narrow list, and the arrow that folds or opens the
-  row. The arrow stays out of the Tab order, because ← and → do the same.
+  row. The arrow stays out of the Tab order, because ← and → do the same. Under a
+  finger it answers across 44px, up to the row's number beside it.
   `useFoldChoices` keeps a reader's fold or opening against a rule, per space,
   and forgets a choice once it agrees with the rule. The board's lanes, the
   graph's frames and the list's tree each keep their own choices under their
@@ -2414,7 +2420,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   recessed ground of a code span, no wider than the text or 32rem and no taller than
   six lines, so a comment `CollapsibleText` holds at eight still shows it whole. It
   is a button named «Open the picture full size», which opens the product's dialog
-  with the picture at its own pixels, scrolled when larger; Escape closes the picture
+  with the picture at its own pixels, the dialog no wider than the picture and its name, and
+  scrolled when larger; Escape closes the picture
   and leaves the card. Not a new tab: the server hands a picture only to this page,
   and the desktop app opens new windows in the system browser. A picture that no
   longer loads is the words written for it; inside a link or a press, and in a
@@ -2500,7 +2507,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   4 px apart, and under 560 px of head they take a row of their own under the way out, so
   the title and the path keep the row beside a card. A `#…` or `:42`
   brings that block to the top and marks it in the gutter, with room for its ring above and
-  at both sides; an anchor the file no longer has is said in the head's status line. A link
+  at both sides; an anchor the file no longer has is said in the head's status line. That line
+  also says what a press here did: what was done goes after five seconds, why something was not
+  done stays until the next press or another file. A link
   to another Markdown file opens in the same place, and a file read again when the window
   returns keeps the reader's place by the heading above it.
 - **A passage as an address:** a passage selected in a document, a description or a comment
@@ -4111,14 +4120,14 @@ thread takes the top. Four replies or more show their last two under a button th
 the rest in place. One reply field stands open at a time. What was written in
 another thread stays there as a draft the card asks about before leaving. The
 heading counts the entries at the top of the list as a bare number. Replies belong
-to their entries. A reply whose question could not be read stands on its own and
-says so. All threads remain available, including those with decisions in History.
+to their entries. A reply whose question could not be read stands on its own, says so and
+still takes a reply. All threads remain available, including those with decisions in History.
 Where another item's comment, reply, report, outcome or description named this one, its
 discussion shows the record as a quiet line among the threads, by its time and in the order
 the threads take; it is not a thread, so it has no sheet, no Reply, is not counted
 and stands only in the whole view. It says where and from which item, «Упомянута в
 комментарии MAIN-12», the number the item's link, as a number in any text is, which opens that
-item, since no address opens a card at a comment; under that, who wrote it and when, as a
+item on the very comment; under that, who wrote it and when, as a
 comment's head says it; and under that the words' first line in the tertiary ink after the rule a
 quote has, on one line with the whole of it in its hint. Where and who on one line, a dot between,
 made one run too wide for a phone and broke the number at its hyphen. A record whose item is deleted reads
@@ -4644,7 +4653,8 @@ retry, including under a list of marks in a comment.
 While a question waits, the card's
 facts carry a mark that brings it into view under the tabs from any section.
 A question notification opens the question it names, even when a newer one waits
-on the same card. The discussion offers the same decisions as the queue. If the work
+on the same card. It closes what stands over the card, a dialog or a menu, and where the read of
+the questions fails it asks again after one, three and six seconds before it gives up. The discussion offers the same decisions as the queue. If the work
 that would close has changed, show that list and ask for confirmation again.
 The form sends the current list token without asking the person to enter it.
 A card's agents have a tab of their own, right after «Overview», which names and counts
@@ -4827,7 +4837,9 @@ person has a dash there. It once put any answer before every message, and a row 
 for a message said its longest wait was 1 min. A span under a minute has two figures, «1.3 s»: a
 choice between that and whole seconds stood in the head and changed no answer. A wait already on
 when the period began says «began before the period» in the place of its moment, which was the period's own
-edge and read as one. The states are named by nouns, «A question
+edge and read as one. Under a second is no wait and reads as a dash. Beside the report's rail on a
+laptop the headings of two words take two lines and the count of waits gives its column up, which
+the other groupings say. The states are named by nouns, «A question
 to a person», since the report holds only waits that ended. The table opens on twenty rows and «Show all N» opens the rest. A
 notice that comes while the only open call is a question to the person is that question, not a
 permission. The other groupings, by state, tool, command, program and hook, keep holding time and
@@ -5194,7 +5206,9 @@ the profile. The email can name the account if there is no saved name. A weekly
 reset or organization by itself cannot identify the account for this purpose.
 With no name, the organization name or id prefix and the account UUID prefix
 or local weekly reset identify it. When both UUID and reset are known the
-reset follows the prefix, as in «1a2b3c4d · resets Thu 12:00».
+reset follows the prefix, as in «1a2b3c4d · resets Thu 12:00». An account has one tile though
+its weekly reset moved within the period: two readings of one known account are never two
+accounts.
 An organization's work no reading places
 on an account is «Lab · account not known», and an account two accounts' readings may run
 under says «may be two accounts» after its name. A tile is a summary of its own — the leading value, its share, how many values
@@ -5725,7 +5739,7 @@ the rest arrive only the progress count changes, so the columns keep their
 width. The table then shows all the fetched rows together. For more than 5000
 decisions it shows the newest 5000 and reports the total.
 Where its columns do not fit the frame, at any width, a decision is a block of its own: when,
-the card, the decision with its reason, then the session. The sort buttons over the blocks have a
+the card, the decision with its reason, then the session. The order's choice over the blocks has a
 visible sorting label (Rows and tables). The table stands in the form that fits as it is first
 drawn: its heading never grows after the first paint.
 
@@ -5883,7 +5897,8 @@ carry their unit, in the estimate as in the actual figures. A cost is marked as 
 began before usage was counted, and «no price» where nothing had one. «Spent» leaves cancelled
 tasks out, while the goal's card and Analytics count them: the figure's hint says that total where
 it differs, and the «i» beside the heading says once what the figures count. A second column of the
-total repeated the first in most rows, and a column of counts at acceptance was a dash in most. A heading sorts the rows that share
+total repeated the first in most rows, and a column of counts at acceptance was a dash in most.
+The bar of a goal's closed share is drawn in quiet ink: its length says the share. A heading sorts the rows that share
 a parent by its column. A row past the fifth level stands at the fifth indent and names its
 parent. A row's name is its reference over its title, and what the row says of itself, the
 parent it names among it, stands under the title on the title's edge; the words keep a width of
@@ -5896,8 +5911,8 @@ where even that
 leaves a column past the frame, the words come down to their longest word and the figures' words
 to theirs, so at 1280 every column stands in the frame (Rows and tables). If the columns
 still need more space, each goal shows its name over labelled values. It keeps its depth,
-the same keyboard controls and the sort buttons over the tree. A long tree scrolls in its
-frame under a fixed heading. In a short pane the sort buttons scroll with the tree to leave
+the same keyboard controls and the order's choice over the tree. A long tree scrolls in its
+frame under a fixed heading. In a short pane that choice scrolls with the tree to leave
 room for the goal name and figures.
 
 Under the goals, the work outside goals: the scope's tasks under no goal, by project and by
