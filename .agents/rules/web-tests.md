@@ -60,6 +60,9 @@ A check that can fail:
   the thread being measured. A guard over source files reads and scans them
   as its file loads, not in a test's body, where the test's timeout counts the
   wall.
+- A browser test that sweeps widths, ages or states sets its limit by the work,
+  `test.setTimeout(sweepLimit({ loads, states }))` (`web/tests/browser/sweepLimit.ts`):
+  the default 30 seconds end a long sweep on a busy machine at an arbitrary step.
 
 A browser spec is linted by eslint-plugin-playwright's recommended set (the
 `tests/browser/**` blocks of `web/eslint.config.ts`), and `npm run lint` fails on

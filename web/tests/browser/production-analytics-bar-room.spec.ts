@@ -28,6 +28,7 @@ import type { Page } from '@playwright/test'
 import { openReport, pageAt, record } from './analyticsPage.ts'
 import { NOW, serveLive } from './liveDouble.ts'
 import { DAYS } from './served/analyticsBarRoom.ts'
+import { sweepLimit } from './sweepLimit.ts'
 import { test } from './test.ts'
 
 // Each test opens a page of its own and serves it a live double, sharing nothing with another
@@ -263,6 +264,9 @@ const FIELDS: Record<keyof typeof OWN, number> = { days: 2, moments: 0 }
 /** The youngest and the oldest age of the same hour: the freshness keeps one width for both. */
 const SPREAD = [5000, 59 * 60_000] as const
 
+/** Windows the bar is measured in beside an own period. */
+const OWN_WIDTHS = [1024, 1200, 1280, 1440, 1920] as const
+
 for (const lang of ['en', 'ru'] as const)
   test.describe(`the bar beside an own period, ${lang}`, () => {
     test.use({ locale: lang === 'ru' ? 'ru-RU' : 'en-US' })
@@ -271,10 +275,11 @@ for (const lang of ['en', 'ru'] as const)
       test(`keeps the read again inside the bar and the controls in place, by ${own}`, async ({
         page,
       }, info) => {
+        test.setTimeout(sweepLimit({ loads: OWN_WIDTHS.length * SPREAD.length }))
         await page.clock.install({ time: NOW })
         const double = await serveLive(page, DAYS)
         const seen: Record<string, unknown> = {}
-        for (const width of [1024, 1200, 1280, 1440, 1920]) {
+        for (const width of OWN_WIDTHS) {
           await page.setViewportSize({ width, height: 900 })
           const at: BarParts[] = []
           for (const back of SPREAD) {
@@ -405,6 +410,8 @@ for (const lang of ['en', 'ru'] as const)
       test(`is the two rows of a preset's, the ends under the periods, by ${own}`, async ({
         page,
       }, info) => {
+        // At each width two presets, then the own period at each age.
+        test.setTimeout(sweepLimit({ loads: TWO_ROWS.length * (2 + SPREAD.length) }))
         await page.clock.install({ time: NOW })
         const double = await serveLive(page, DAYS)
         const seen: Record<string, unknown> = {}
