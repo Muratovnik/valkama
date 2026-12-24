@@ -1,6 +1,8 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import type { SessionUsage } from '@/shared/api/planningUsageApi.ts'
+
 import { usageAnswer } from '../fixtures/usage.ts'
 import { deferred } from '../fixtures/workItem.ts'
 import {
@@ -66,6 +68,20 @@ function layout(section: Locator) {
       return { header, agent, distance: agent - header }
     })
 }
+
+/** The same session with every line of its work on an item. */
+const boundWhole = (session: SessionUsage): SessionUsage => ({
+  ...session,
+  by_item: session.by_item.filter((line) => line.work_item_id !== null),
+})
+
+/** What the read answers of the session: each of its rows is there whether it holds any or none. */
+const SESSIONS = [
+  { name: 'with background', left: LEFT_OUT, loose: true, widths: null },
+  { name: 'without background', left: { ...LEFT_OUT, background: 0 }, loose: true, widths: null },
+  // The row says «none» in the place of its figures: one narrow form and one wide are enough.
+  { name: 'without work on no item', left: LEFT_OUT, loose: false, widths: new Set([390, 1280]) },
+]
 
 function animations(progress: Locator) {
   return progress.evaluate(
@@ -133,17 +149,17 @@ for (const locale of ['en', 'ru'] as const) {
   }
 
   for (const width of [320, 390, 559, 560, 620, 760, 1024, 1280]) {
-    for (const [name, left] of [
-      ['with background', LEFT_OUT],
-      ['without background', { ...LEFT_OUT, background: 0 }],
-    ] as const) {
+    for (const { name, left, loose } of SESSIONS.filter(
+      ({ widths }) => !widths || widths.has(width),
+    )) {
       test(`at ${width}px the agents do not move when the session’s read answers, ${name} (${locale})`, async ({
         page,
       }, info) => {
         await page.setViewportSize({ width, height: 900 })
         await page.addInitScript((lang) => localStorage.setItem('valkama-locale', lang), locale)
         await page.emulateMedia({ reducedMotion: 'no-preference' })
-        const { item, session } = usageWithExcluded(left)
+        const { item, session: whole } = usageWithExcluded(left)
+        const session = loose ? whole : boundWhole(whole)
         await serve(page, item, session)
         const held = deferred<void>()
         await page.route('**/api/planning/session/usage?*', async (route) => {
@@ -174,6 +190,7 @@ for (const locale of ['en', 'ru'] as const) {
           held.resolve()
         }
         await expect(usage.locator('.session-usage-row')).toHaveCount(3)
+        await expect(usage.locator('[data-fact="loose"]')).toHaveCount(loose ? 0 : 1)
         await expect(progress).toHaveCount(0)
         await expect(usage).not.toHaveAttribute('aria-busy', 'true')
         expect(await narrowUsageRows(section)).toEqual([])
