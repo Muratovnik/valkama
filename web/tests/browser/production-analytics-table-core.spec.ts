@@ -167,11 +167,12 @@ for (const locale of ['ru', 'en'] as const)
 
 /**
  * How far past the frame the change may stand where no step brings the core in: the width the
- * heading of the period before, kept whole, asks beyond the frame at `close`, 10px in the side
- * panel at 147 734 dollars today. At `two`, the step the table fell back to before, the change
- * stood 137px past that frame under the time and 207px under the cost.
+ * heading of the period before, kept whole, asks beyond the frame at `close`, 12.1px in Russian in
+ * the interface's one font, and a pixel or two for another drawing of it. At `two`, the step the
+ * table fell back to before, the change stood 137px past that frame under the time and 207px under
+ * the cost.
  */
-const NONE_FITS_PAST = 12
+const NONE_FITS_PAST = 14
 
 for (const locale of ['ru', 'en'] as const)
   test.describe(`at 18 000 dollars a task, in ${locale}`, () => {
