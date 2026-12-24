@@ -48,7 +48,12 @@ A test module is reached when:
 
 A change under `web/`, other than `web/dist`, is printed as the command that covers it,
 `npx vitest related`, which follows the web's own module graph; this script does
-not run node. Browser specs are not selected at all: they are chosen by what
+not run node. Vitest runs its whole suite for a changed `package.json` or a changed
+configuration of it or of Vite, so for one of those the command is
+`npm run test:unit`, which takes a lease for that suite. A change of
+`web/package.json` that leaves everything but its `scripts` as it was is no such
+change: only the web's modules that read that file see it, and the command names
+those instead. Browser specs are not selected at all: they are chosen by what
 they premise, a route, a fixture or a page helper, not by what they import. Nor
 does this replace the gates a stage or a release runs: it is the targeted run
 between commits.
@@ -144,12 +149,29 @@ UNREAD_DECLARATION = "NAMES_ONLY"
 
 WEB = "web/"
 WEB_BUILD = "web/dist/"
+WEB_PACKAGE = "web/package.json"
+#: The files a change of which makes `vitest related` run the whole suite: the default of
+#: Vitest's `forceRerunTriggers`, which `web/vitest.config.ts` leaves as it is.
+_RERUNS_VITEST = re.compile(r"(?:.*/)?(?:package\.json|(?:vitest|vite)\.config\.[^/]*)")
+_WEB_MODULES = (".ts", ".mts", ".js", ".mjs", ".vue")
+#: A string that is the web's own `package.json`, by a path or alone, and not a package's, as
+#: `eslint/package.json` is.
+_OWN_PACKAGE = re.compile(
+    r"""['"](?:(?:[^'"\n]*(?:[^\w'"\n-]|\bweb))?/)?package\.json['"]"""
+    r"""|`[^`\n]*(?:[^\w`\n-]|\bweb)/package\.json`"""
+)
 _JOINED = re.compile(r"[\"']\s*[/,]\s*[\"']")
 _STRING = re.compile(r"\"([^\"\\\n]*)\"|'([^'\\\n]*)'")
 
 
 def is_test_module(module: str) -> bool:
     return module.startswith("tests.") and module.rsplit(".", 1)[-1].startswith("test_")
+
+
+def compared(revisions: str | None, *, staged: bool) -> str:
+    """What `git diff` is given for the range, the index or the working tree."""
+
+    return "--cached" if staged else revisions or "HEAD"
 
 
 def changed_files(revisions: str | None, *, staged: bool) -> list[str]:
@@ -161,18 +183,15 @@ def changed_files(revisions: str | None, *, staged: bool) -> list[str]:
     top = Path(_git("rev-parse", "--show-toplevel").rstrip("\r\n"))
     if top.resolve() != ROOT.resolve():
         raise SystemExit(f"{ROOT} is not the checkout root ({top})")
-    diff = ["diff", "--name-only", "--no-renames", "-z"]
-    if staged:
-        found = [_git(*diff, "--cached")]
-    elif revisions:
-        found = [_git(*diff, revisions)]
-    else:
-        found = [_git(*diff, "HEAD"), _git("ls-files", "--others", "--exclude-standard", "-z")]
+    words = compared(revisions, staged=staged)
+    found = [_git("diff", "--name-only", "--no-renames", "-z", words)]
+    if not staged and not revisions:
+        found.append(_git("ls-files", "--others", "--exclude-standard", "-z"))
     return sorted({path for listing in found for path in listing.split("\0") if path})
 
 
-def _git(*arguments: str) -> str:
-    result = git_worktrees.git_text(str(ROOT), *arguments)
+def _git(*arguments: str, root: Path | None = None) -> str:
+    result = git_worktrees.git_text(str(root or ROOT), *arguments)
     if result.returncode != 0:
         raise SystemExit(f"git {' '.join(arguments)}: {result.stderr.strip()}")
     return result.stdout
@@ -387,18 +406,68 @@ def over_a_minute(chosen: Iterable[str], durations: Path) -> dict[str, float]:
     }
 
 
-def web_files(changed: Iterable[str], root: Path) -> list[str]:
+def only_scripts_changed(root: Path, *revisions: str) -> bool:
+    """Whether `git diff REVISIONS` changes `web/package.json` in its `scripts` and nowhere else.
+
+    False where that is not known: the file is new, gone or not the object npm reads.
+    """
+
+    listed = ("diff", "--raw", "--no-abbrev", "--no-renames", *revisions, "--", WEB_PACKAGE)
+    raw = _git(*listed, root=root).split()
+    if not raw:
+        return False
+    before, after = raw[2:4]
+    try:
+        old = json.loads(_git("cat-file", "blob", before, root=root))
+        # Git names no blob for a file it compares as it lies in the working tree.
+        new = json.loads(
+            _git("cat-file", "blob", after, root=root)
+            if after.strip("0")
+            else (root / WEB_PACKAGE).read_text(encoding="utf-8")
+        )
+        return old.pop("scripts") != new.pop("scripts") and old == new
+    except OSError, ValueError, KeyError, AttributeError, TypeError, SystemExit:
+        return False
+
+
+def package_readers(root: Path) -> list[str]:
+    """The modules of `web/` that name the web's own `package.json`, by repository path."""
+
+    listed = ("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", WEB)
+    return sorted(
+        path
+        for path in set(_git(*listed, root=root).split("\0"))
+        if path.endswith(_WEB_MODULES)
+        and not path.startswith(WEB_BUILD)
+        and (root / path).is_file()
+        and _OWN_PACKAGE.search((root / path).read_text(encoding="utf-8", errors="ignore"))
+    )
+
+
+def web_files(changed: Iterable[str], root: Path, *, only_scripts: bool = False) -> list[str]:
+    """The sources the web's tests are chosen by, as `web/` names them.
+
+    `only_scripts` says that `web/package.json` changed in its scripts alone
+    (`only_scripts_changed`): the modules that read it then stand for it.
+    """
+
+    paths = set(changed)
+    if only_scripts and WEB_PACKAGE in paths:
+        paths.remove(WEB_PACKAGE)
+        paths.update(package_readers(root))
     return sorted(
         path[len(WEB) :]
-        for path in changed
+        for path in paths
         if path.startswith(WEB) and not path.startswith(WEB_BUILD) and (root / path).is_file()
     )
 
 
-def web_command(changed: Iterable[str]) -> list[str]:
+def web_command(changed: Iterable[str], *, only_scripts: bool = False) -> list[str]:
     """The web's own command for the changed web sources, run from `web/`; empty when none."""
 
-    files = web_files(changed, ROOT)
+    files = web_files(changed, ROOT, only_scripts=only_scripts)
+    if any(_RERUNS_VITEST.fullmatch(path) for path in files):
+        return ["npm", "run", "test:unit"]
     return ["npx", "vitest", "related", "--run", "--maxWorkers=2", *files] if files else []
 
 
@@ -455,7 +524,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.exit(2, f"{parser.prog}: {error}\n")
     left = {} if options.with_slow else left_to_integration(chosen, changed)
     chosen = {module: reason for module, reason in chosen.items() if module not in left}
-    command = web_command(changed)
+    words = compared(options.range, staged=options.staged)
+    only_scripts = WEB_PACKAGE in changed and only_scripts_changed(ROOT, words)
+    command = web_command(changed, only_scripts=only_scripts)
     if isinstance(sys.stdout, io.TextIOWrapper):
         # The list goes on to another command, and a console stream on Windows ends a line
         # with `\r\n`, whose `\r` stays in every name a shell's `$(...)` hands on.

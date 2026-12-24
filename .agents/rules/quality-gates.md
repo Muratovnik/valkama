@@ -627,8 +627,9 @@ worker, or a step the record chain sent to `integration`, found the failure.
   in a tree it makes up lists the path in `NAMES_ONLY`; a test refuses the entry
   when the module builds that path from `__file__`. Do not trim the selection by
   hand: hand-picked runs left a module that imports the change red for the next
-  worker. For `web/` it prints the `npx vitest related` command; it selects no
-  browser spec.
+  worker. For `web/` it prints the `npx vitest related` command, or
+  `npm run test:unit` when a dependency or a Vitest or Vite configuration
+  changed, since Vitest then runs whole; it selects no browser spec.
 - A change that refuses a call it used to let through — a new guard, a new
   refusal, a narrower claim — breaks the tests whose setup makes that call,
   whatever they test. Find them with `git grep -l <tool or route> -- tests` and

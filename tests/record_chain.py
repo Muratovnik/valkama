@@ -257,7 +257,7 @@ TOOL_SETTINGS = re.compile(
     r"web/(?:(?:eslint|stylelint)[^/]*|knip\.json|\.(?:jscpd|oxlintrc|prettierrc)[^/]*"
     r"|\.prettierignore|vitest\.config\.[^/]*)"
 )
-WEB_PACKAGE = "web/package.json"
+WEB_PACKAGE = affected.WEB_PACKAGE
 #: The scripts a browser run starts: its own two, and the build the configuration runs for the
 #: `server` project. `tests/test_record_chain_checkout.py` holds every script a browser source
 #: names to one these reach.
@@ -1499,7 +1499,7 @@ def _handoff_paths(top: str, commit: str, current: Mapping[str, object]) -> list
 class _Handoff:
     """Worker obligations from the cumulative diff. Credit only steps the chain counts."""
 
-    def __init__(self, top: str, paths: list[str], reach: Reach | None):
+    def __init__(self, top: str, base: str, paths: list[str], reach: Reach | None):
         self.commands = {"typos", "python tests/commit_subjects.py"}
         self.modules: set[str] = set()
         self.scripts: set[str] = set()
@@ -1515,7 +1515,9 @@ class _Handoff:
                 self.commands.add("python tests/affected.py (empty selection)")
         if any(path.startswith(affected.WEB) for path in paths):
             self.scripts.update(("lint", "typecheck", "check:ui-system", "lint:dead"))
-            self.related.update(affected.web_files(paths, Path(top)))
+            root = Path(top)
+            only_scripts = affected.only_scripts_changed(root, base, "HEAD")
+            self.related.update(affected.web_files(paths, root, only_scripts=only_scripts))
 
     def credit(self, link: Link, entry: Mapping[str, object], ran: _Ran | None) -> None:
         argv = _argv(entry)
@@ -1645,7 +1647,7 @@ def _judge(
         paths = _handoff_paths(top, base, current)
         if any(path != "CLAUDE.md" and not path.startswith(".agents/rules/") for path in paths):
             reach = reach_for(top)
-        expected = _Handoff(top, paths, reach)
+        expected = _Handoff(top, base, paths, reach)
 
     found: dict[tuple[str, ...], dict[str, str]] = {}
 

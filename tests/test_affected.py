@@ -402,6 +402,48 @@ class WebTest(unittest.TestCase):
     def test_no_web_change_gives_no_command(self) -> None:
         self.assertEqual([], affected.web_command(["web/dist/index.html", "docs/guide.md"]))
 
+    def test_what_makes_vitest_run_whole_is_the_whole_suite_under_its_lease(self) -> None:
+        for path in (
+            "web/package.json",
+            "web/vitest.config.ts",
+            "web/tests/browser/vite.config.ts",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(
+                    ["npm", "run", "test:unit"], affected.web_command([path, "web/src/App.vue"])
+                )
+
+    def test_the_scripts_alone_are_handed_on_as_the_modules_that_read_them(self) -> None:
+        command = affected.web_command(
+            ["web/package.json", "web/src/shared/api/planningModel.ts"], only_scripts=True
+        )
+        self.assertEqual("related", command[2])
+        self.assertNotIn("package.json", command)
+        # The test that checks the scripts by importing the file.
+        self.assertIn("tests/eslintCache.test.ts", command)
+        self.assertIn("src/shared/api/planningModel.ts", command)
+
+    def test_the_web_package_is_told_from_the_package_of_a_dependency(self) -> None:
+        own = (
+            "import web from '../package.json'",
+            "join(web, 'package.json')",
+            'read("web/package.json")',
+            "read(`${web}/package.json`)",
+            "read(web + '/package.json')",
+        )
+        others = (
+            "import eslint from 'eslint/package.json'",
+            "import native from '@typescript/native/package.json'",
+            "'node_modules/.package-lock.json'",
+            " * `package.json` does not",
+        )
+        for text in own:
+            with self.subTest(text=text):
+                self.assertRegex(text, affected._OWN_PACKAGE)
+        for text in others:
+            with self.subTest(text=text):
+                self.assertNotRegex(text, affected._OWN_PACKAGE)
+
 
 class RunTest(unittest.TestCase):
     UNITTEST: ClassVar[list[str]] = [sys.executable, "-m", "unittest"]
