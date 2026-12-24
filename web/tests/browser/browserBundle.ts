@@ -8,12 +8,17 @@ import {
   readFileSync,
   realpathSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs'
 import { basename, dirname, join, relative } from 'node:path'
 
 export const bundleCache = 'test-results/browser-bundles'
 const bundleName = /^bundle-[a-zA-Z0-9]+$/
+/** How Windows refuses to read a file another process replaces at that moment. */
+const heldElsewhere = new Set(['EACCES', 'EBUSY', 'EPERM'])
+
+const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code ?? ''
 
 /** Hash filenames and bytes, including missing inputs. A link makes reuse unsafe. */
 export function treeDigest(paths: string[], context: unknown = null): string | null {
@@ -72,8 +77,24 @@ function reusableBundle(cache: string, pointer: string): string | null {
       ? directory
       : null
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null
+    if (codeOf(error) === 'ENOENT' || heldElsewhere.has(codeOf(error))) return null
     throw error
+  }
+}
+
+/** Name a finished bundle as the one the next run of the same inputs starts from. */
+function publish(directory: string, pointer: string): void {
+  const digest = treeDigest([directory])
+  if (!digest) return
+  const temporary = `${directory}.txt`
+  writeFileSync(temporary, `${basename(directory)}\n${digest}\n`, { flag: 'wx' })
+  try {
+    renameSync(temporary, pointer)
+  } catch (error) {
+    // Runs that start together build the same inputs, and Windows refuses to replace the
+    // pointer another one left while a third reads it. This build is whole all the same.
+    if (!existsSync(pointer)) throw error
+    rmSync(temporary, { force: true })
   }
 }
 
@@ -105,11 +126,6 @@ export async function browserBundle(
     throw new Error('Browser build inputs changed during the build')
   if (!existsSync(join(directory, 'index.html')))
     throw new Error('Browser build did not produce index.html')
-  const digest = pointer && treeDigest([directory])
-  if (pointer && digest) {
-    const temporary = `${directory}.txt`
-    writeFileSync(temporary, `${basename(directory)}\n${digest}\n`, { flag: 'wx' })
-    renameSync(temporary, pointer)
-  }
+  if (pointer) publish(directory, pointer)
   return { directory, reused: false }
 }
