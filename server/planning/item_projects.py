@@ -289,7 +289,7 @@ class LaunchRoot(TypedDict):
     project_id: str | None
     #: The project's registered root; None when the registry names none.
     root: str | None
-    #: A word of `LAUNCH_ROOT_STATUSES`.
+    #: A word of `ROOT_STATUSES`, as for a claim's root, or `UNBOUND` or `NO_ITEM`.
     status: str
     #: The item's space's `launch_place`.
     launch_place: str
@@ -303,9 +303,6 @@ ROOT_STATUSES = ("mapped", "missing", "unregistered", "unavailable")
 UNBOUND = "unbound"
 #: The launch root's own case where the read names no item, or one there is not.
 NO_ITEM = "no_item"
-#: How the launch root stands: each word of `ROOT_STATUSES` meaning what it means
-#: for a claim's root, and the two cases only a launch root has.
-LAUNCH_ROOT_STATUSES = (*ROOT_STATUSES, UNBOUND, NO_ITEM)
 
 
 def _item_place(conn: sqlite3.Connection, work_item_id: str) -> sqlite3.Row:
