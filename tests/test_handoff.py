@@ -323,6 +323,10 @@ class HandoffTests(chain.ChainCase):
         self.assertEqual(3, code, said)
         self.assertEqual("production-two.spec.ts\n", listed.read_text(encoding="utf-8"))
         self.specs(["production-two.spec.ts"])
+        fell = "2 spec files\nSpecs not passed (1): production-two.spec.ts\n"
+        failed = self.record("failed", [(*chain.BROWSER[:3], 1, fell)])
+        code, said = self.handoff(base, none, one, failed)
+        self.assertNotEqual(0, code, "a part that failed stands for no pass of its specs")
         two = self.record("two", [chain.BROWSER])
         code, said = self.handoff(base, none, one, two)
         self.assertEqual(0, code, said)

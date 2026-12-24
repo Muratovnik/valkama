@@ -636,6 +636,22 @@ cannot read a total, so a total well above the floor fails nothing. The gates
 and CI run it; the release check does not, since a release needs the floor to
 hold.
 
+A run of `tests/parallel.py` that a restart, a reboot or a killed process cut off is
+finished by the same command with `--resume`: it takes over the modules that passed whole
+and runs the rest, among them each that failed, skipped a test or was going. Its closing
+line counts both, and says how many it took over. It takes nothing over, and says why, once
+the content of the tree, the interpreter and its packages, the environment, `--coverage`,
+the limit of a test, the tools or the modules asked for differ, or after 24 hours. Without
+the flag every module runs, which is the integrator's run. `tests/suite_parts.py` keeps the
+rules, and the parts in `.cache/suite-parts/` until a verdict, or for those 24 hours.
+`tests/run_record.py run` records a resumed run like any other: the step ran on this tree.
+
+The browser suite run in parts, `--specs=FILE` a part, counts as a whole when a chain has
+to have the whole: beside a record of the whole suite a change has touched, or at
+`check --handoff` of a change that reaches every spec. A spec in no part, a part that failed
+or a change after a part refuses it. A `check` of the parts alone judges only what they ran
+and names no spec left out.
+
 CI runs the suite in shards, one job each: `tests/parallel.py --shard I/N`, N the
 length of the matrix in `.github/workflows/ci.yml`, divided by the hosted seconds in
 `tests/shard_seconds.json`. The coverage job runs `--join`, which refuses shards that

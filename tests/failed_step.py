@@ -29,7 +29,8 @@ from pathlib import Path
 from tests.step_command import after_interpreter_options, base_name, program_stem, unwrapped
 
 _FAILURE_SUMMARY = re.compile(
-    r"^Ran [1-9]\d* tests? in \d+(?:\.\d+)?s(?: \(([1-9]\d*) modules, \d+ at a time\))?\n\n"
+    r"^Ran [1-9]\d* tests? in \d+(?:\.\d+)?s"
+    r"(?: \(([1-9]\d*) modules, \d+ at a time(?:, \d+ of them passed in an interrupted run)?\))?\n\n"
     r"FAILED \(([^()\n]+)\)\s*\Z",
     re.MULTILINE,
 )

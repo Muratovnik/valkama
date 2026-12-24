@@ -417,7 +417,8 @@ def _parallel(arguments: Sequence[str]) -> frozenset[str] | bool | None:
             skip = False
         elif word in ("--jobs", "--run"):
             skip = True
-        elif word.startswith(("--jobs=", "--run=")) or word == "--coverage":
+        elif word.startswith(("--jobs=", "--run=")) or word in ("--coverage", "--resume"):
+            # What `--resume` takes over passed on the content this run ends on.
             continue
         elif word.startswith("-"):
             return False
