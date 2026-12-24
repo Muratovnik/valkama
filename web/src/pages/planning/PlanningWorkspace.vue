@@ -23,6 +23,7 @@ import { useI18n } from 'vue-i18n'
 import { useEventListener } from '@vueuse/core'
 
 import { useListVisit } from '@/pages/planning/composables/useListVisit.ts'
+import { useLiveNow } from '@/pages/planning/composables/useLiveNow.ts'
 import { usePlanningCensus } from '@/pages/planning/composables/usePlanningCensus.ts'
 import { VIEW_GROUPINGS } from '@/pages/planning/composables/usePlanningChainScope.ts'
 import type { ViewGrouping } from '@/pages/planning/composables/usePlanningChainScope.ts'
@@ -119,6 +120,8 @@ const emit = defineEmits<{
 /** The graph pulls in Vue Flow, which no other view needs on first paint. */
 const WorkItemGraph = graphView.component
 const cameraMemory: Record<'all' | 'chain', GraphCameraMemory> = { all: {}, chain: {} }
+
+const { liveLost, liveNow } = useLiveNow(() => props.model.live_work)
 
 const workspace = ref<HTMLElement | null>(null)
 const keyHelp = ref(false)
@@ -599,7 +602,8 @@ defineExpose({
           :space="model.planning_space?.planning_space_id ?? ''"
           :items="visibleItems"
           :space-items="model.work_items"
-          :live="model.live_work"
+          :live="liveNow"
+          :live-lost="liveLost"
           :selected-id="selectedId"
           :edges="graphEdges"
           :ends="graphEnds"
@@ -634,7 +638,7 @@ defineExpose({
         :grouping="field.grouping"
         :projects="model.planning_space?.projects ?? null"
         :sort="field.sort"
-        :live="model.live_work"
+        :live="liveNow"
         :writable="writable"
         @chain="(reference) => emit('show-chain', reference)"
         @filter="toggleFilter"
@@ -655,7 +659,7 @@ defineExpose({
         :projects="field.projects"
         :space-items="model.work_items"
         :sort="field.sort"
-        :live="model.live_work"
+        :live="liveNow"
         :goal-volumes="writable && showList"
         @filter="toggleFilter"
         @open="openFromView"

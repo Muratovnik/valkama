@@ -3624,11 +3624,11 @@ Elsewhere the working sign turns, as on a tile and in the rail, where it stands 
 frame of the stream changes a line's look or a sign at once, with nothing easing in or out:
 a background refresh is never animated. The layout and the camera do not move for live
 work: it is laid on the placed field by id and takes no part in what decides the layout,
-and a refresh never moves the camera. Work going on is a claim about this minute, so a field
-whose stream has been lost for 5s takes every live mark off and says «Нет свежих данных» in
-its status line, as the rail's list does; states, titles and links stay, and the marks come
-back with the stream. A browser opens a dropped stream again after 3s, so an ordinary break
-takes nothing off. Under a preference for reduced motion no dot moves:
+and a refresh never moves the camera. Work going on is a claim about this minute, so with
+the stream lost for 5s the board, the list and the graph take every live mark off together
+(`useLiveNow`), and the field says «Нет свежих данных» in its status line, as the rail's list
+does; states, titles and links stay, and the marks come back with the stream. A browser opens a
+dropped stream again after 3s, so an ordinary break takes nothing off. Under a preference for reduced motion no dot moves:
 each stands in the middle of its cell, so the line still says that work goes on along it. That preference is the one way to still the dots: the field offers no switch
 of its own for them.
 

@@ -105,6 +105,23 @@ test('a stream lost past an ordinary break takes the live marks off and says why
   await expect(said).toHaveCount(0)
 })
 
+test('the board takes the live marks off its tiles with the stream too', async ({ page }) => {
+  const { model } = broadSpace()
+  await page.clock.install()
+  await page.setViewportSize({ width: 1500, height: 900 })
+  await serveSpace(page, () => liveWorkFor(model))
+  const streams = await installLiveStreams(page)
+  await page.goto(graphRoute({ view: 'kanban' }))
+  const working = page.locator('[data-facet="holder"]').filter({ hasText: 'work detected' })
+  await expect(working.first()).toBeAttached()
+
+  await streams.drop()
+  await page.clock.runFor(5500)
+  await expect(working).toHaveCount(0)
+  await streams.live(liveFrame([]))
+  await expect(working.first()).toBeAttached()
+})
+
 /** The field narrowed by a search to the lone item, with one item working. */
 async function searchWith(page: Page, working: string, reference: string) {
   await page.setViewportSize({ width: 1500, height: 900 })

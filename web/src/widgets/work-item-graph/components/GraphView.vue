@@ -66,8 +66,6 @@ import { waitingOn } from '@/entities/work-item/utils/waiting.ts'
 
 import type { ChainScope } from '@/shared/api/planningChainApi.ts'
 import type { PlanningEdge, WorkItemBrief } from '@/shared/api/planningModel.ts'
-import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
-import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 
 const props = defineProps<{
   cameraMemory: GraphCameraMemory
@@ -93,6 +91,8 @@ const props = defineProps<{
   focusRequest?: number
   /** What an agent's session is doing now on each item that has live work, by id. */
   live?: Readonly<Record<string, LiveWork>>
+  /** The news of that work stopped, so none is marked, and the status line says why. */
+  liveLost?: boolean
   selectedId?: string | null
   /** The whole space, when `items` is what a filter let through: frames count their goal's work. */
   spaceItems?: WorkItemBrief[]
@@ -104,16 +104,6 @@ const showClosed = defineModel<boolean>('showClosed', { default: false })
 const spaceShowDone = defineModel<boolean>('spaceShowDone', { default: false })
 
 const { t } = useI18n()
-
-/**
- * How long the stream stays lost before the field takes its live marks off. A browser opens a
- * dropped stream again after three seconds, so an ordinary break ends before the marks go.
- */
-const LIVE_LOST_MS = 5000
-const liveWork = useLiveWorkStore()
-const { shown: liveLost } = useLoadingPresence(() => liveWork.stale, { delay: () => LIVE_LOST_MS })
-/** Work going on is said of this minute: with the stream lost the field knows of none. */
-const liveNow = computed(() => (liveLost.value ? undefined : props.live))
 
 const {
   applyFocus,
@@ -141,7 +131,7 @@ const {
     edges: props.edges,
     filtered: Boolean(props.filter),
     scopeRootId: props.scopeRootId,
-    live: liveNow.value,
+    live: props.live,
     members: props.chain?.members,
     nodes: props.items,
     open: props.open,
