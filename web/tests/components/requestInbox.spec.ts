@@ -206,7 +206,7 @@ describe('what waits, by tab', () => {
     vi.mocked(fetchSpaceChanges).mockRejectedValue(new Error('offline'))
     await inboxTab(wrapper, 'New').trigger('click')
     await press(wrapper, 'Refresh')
-    expect(tabs(wrapper).at(-1)).toBe('New ?')
+    expect(inboxTab(wrapper, 'New').text()).toBe('New ?')
   })
 })
 
