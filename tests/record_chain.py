@@ -23,7 +23,10 @@ otherwise, naming the step and the path. What a step reads, conservatively:
 - a unittest run (`-m unittest`, `tests/parallel.py`, `tests/affected.py`,
   `coverage run`) reads, test module by test module, what `tests/affected.py`
   reaches; a module a change reaches counts again from a run of it that the
-  change does not reach, so a whole suite is carried by targeted reruns. After
+  change does not reach, so a whole suite is carried by targeted reruns. A run of
+  `tests/affected.py` that failed before it chose a module, as one on a Python without grimp
+  does, tested nothing: a later pass of the same selection, or of the whole suite, answers
+  for it, on any interpreter, and the verdict names it. After
   changes confined to test Python files, a complete failure report can be
   cleared by newer passes of every failed module and every module reached by
   the changes, including importers of a test helper. A test
@@ -321,6 +324,8 @@ _SCOPE_VALUED = {"ruff": frozenset(), "vulture": frozenset({"--min-confidence"})
 _QUIET_FLAGS = frozenset({"-v", "-q", "-f", "-b", "--verbose", "--quiet", "--failfast", "--buffer"})
 _MODULE_LINE = re.compile(r"^(tests(?:\.\w+)+)(?:\s+#.*)?$")
 _SELECTED = re.compile(r"^(\d+) test modules for \d+ changed files$", re.MULTILINE)
+#: The ways argparse takes `--list` of `tests/affected.py`, which runs no test.
+_LISTING = frozenset({"--l", "--li", "--lis", "--list"})
 
 
 def placed(path: str) -> bool:
@@ -421,6 +426,31 @@ def _selected(log: Path) -> frozenset[str] | bool:
     return frozenset(found) if said and int(said[-1]) == len(found) else False
 
 
+def _selection_words(entry: Mapping[str, object]) -> list[str] | None:
+    """What a run of `tests/affected.py` was given, None for any other step and a listing."""
+
+    argv = _argv(entry)
+    if argv and _program_name(argv[0]).startswith("python"):
+        argv = after_interpreter_options(argv[1:])
+    if not argv or base_name(argv[0]) != "affected.py" or _LISTING.intersection(argv[1:]):
+        return None
+    return argv[1:]
+
+
+def _chose_nothing(entry: Mapping[str, object], log: str) -> bool:
+    """Whether a run of `tests/affected.py` failed before it chose a module, so that no test ran.
+
+    It names the modules and then their number before it starts any test, so a log with
+    neither shows that; an empty log, as a lost one reads, shows nothing.
+    """
+
+    if _selection_words(entry) is None or entry.get("exit") in (0, None) or not log.strip():
+        return False
+    return not _SELECTED.search(log) and not any(
+        _MODULE_LINE.match(line.strip()) for line in log.splitlines()
+    )
+
+
 def _program_name(command: str) -> str:
     """Windows records can name the same tool as typos or C:/tools/typos.EXE."""
     name = base_name(command)
@@ -502,8 +532,7 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path | None) -> Plac
     elif tool == "parallel.py":
         units = _parallel(arguments)
     elif tool == "affected.py":
-        # argparse accepts unambiguous prefixes. Listing modules runs no tests.
-        if not {"--l", "--li", "--lis", "--list"}.intersection(arguments):
+        if not _LISTING.intersection(arguments):
             units = _selected(logs / str(entry.get("log", ""))) if logs else frozenset()
     elif (tool, *arguments[:1]) in (("coverage", "report"), ("release.py", "coverage-margin")):
         return Placement(COVERAGE)
@@ -1669,12 +1698,17 @@ def _judge(
     runtime = None
     # Mistyped commands their worker withdrew, which checked nothing either way.
     aside: list[str] = []
+    # Runs of `tests/affected.py` that failed before they chose a module.
+    unselected: list[tuple[Link, Mapping[str, object]]] = []
     for link in links:
         worktree = str(link.tree.get("worktree", ""))
         unplaced = next((path for path in link.changed if not placed(path)), link.unknown_inputs)
         for position, entry in enumerate(link.record["steps"]):
             if (why := failed_step.withdrawn(entry, link.logs())) is not None:
                 aside.append(f"{entry['name']} exit={entry['exit']} ({why})")
+                continue
+            if _chose_nothing(entry, _log_text(link, entry)):
+                unselected.append((link, entry))
                 continue
             placement = place(entry, worktree, link.logs())
             unknown = unplaced
@@ -1815,6 +1849,22 @@ def _judge(
             continue
         counting.append((link, entry))
 
+    # A run that chose no module tested nothing, on whatever interpreter, so what answers for it
+    # is a later pass of the same selection, or of the whole suite; what a change reached of that
+    # pass is judged below as of any other.
+    answered: list[str] = []
+    for link, entry in unselected:
+        if any(
+            step["exit"] == 0
+            and ran.program is not None
+            and (ran.units is None or _selection_words(step) == _selection_words(entry))
+            and _later(source, step, link, entry)
+            for source, step, ran, _ in runs
+        ):
+            answered.append(f"{entry['name']} exit={entry['exit']}")
+        else:
+            counting.append((link, entry))
+
     valid_runs = [ran for _, _, ran, _ in runs if ran.units is None or ran.units]
     for link, entry, this, touched_units in runs:
         same = [ran for ran in valid_runs if this.same_program(ran)]
@@ -1885,7 +1935,11 @@ def _judge(
         repaired,
         {**repeats, **inherited},
         replaced,
-        [*cases, *(f"withdrawn, checked nothing: {step}" for step in aside)],
+        [
+            *cases,
+            *(f"withdrawn, checked nothing: {step}" for step in aside),
+            *(f"chose no module, then passed in a later run: {step}" for step in answered),
+        ],
     )
     if expected is not None and code == run_record.PASSED:
         for owner, entry in counting:

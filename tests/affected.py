@@ -74,7 +74,16 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-import grimp
+try:
+    import grimp
+except ModuleNotFoundError as missing:
+    if __name__ != "__main__":
+        raise
+    # Before any module is chosen, so a record of this run holds no test of it.
+    sys.exit(
+        f"tests/affected.py: {missing} in {sys.executable}: run it on the Python of the"
+        " checkout's .venv, which requirements-dev.txt describes"
+    )
 
 from server import git_worktrees
 

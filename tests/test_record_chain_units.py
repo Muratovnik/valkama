@@ -17,7 +17,7 @@ import grimp
 
 from server import git_worktrees
 from tests import affected, isolated, record_chain, run_record, unit_environment, worktree
-from tests.chain_fixtures import REACHES, SUBJECTS, TYPOS, UNIT, ChainCase, Step
+from tests.chain_fixtures import LINT, REACHES, SUBJECTS, TYPOS, UNIT, ChainCase, Step
 from windows import release
 
 
@@ -261,6 +261,49 @@ class FailedModuleTests(ChainCase):
             self.commit("test: update data")
             result = self.judged(self.retry("tests.test_app"), old)
             self.assertNotEqual(run_record.PASSED, result[0], result[1])
+
+    def test_a_run_that_chose_no_module_is_answered_by_a_later_pass_of_its_selection(self) -> None:
+        missing = "tests/affected.py: No module named 'grimp' in C:/Python315/python.exe"
+        chosen = "tests.test_app\n1 test modules for 1 changed files\n"
+        unittest_failed = "Ran 1 test in 0.1s\n\nFAILED (failures=1)\n"
+
+        def run(name: str, log: str, code: int, *words: str, python: str = sys.executable) -> Step:
+            return (name, [python, "tests/affected.py", *words], "", code, log)
+
+        def failed(log: str = missing) -> Step:
+            return run("first", log, 1, "HEAD~1..HEAD", python="C:/Python315/python.exe")
+
+        passed = run("again", chosen, 0, "HEAD~1..HEAD")
+        whole: Step = ("whole", [sys.executable, "tests/parallel.py"], "", 0, "")
+        app: Step = ("app", [sys.executable, "-m", "unittest", "tests.test_app"], "", 0, "")
+        accepted = {
+            "the same selection": [failed(), LINT, passed],
+            "the whole suite": [failed(), LINT, whole],
+        }
+        refused = {
+            "no later run": [passed, failed()],
+            "another range": [failed(), run("again", chosen, 0, "HEAD~2..HEAD")],
+            "one module": [failed(), app],
+            "a repeat that failed": [
+                failed(),
+                run("again", chosen + unittest_failed, 1, "HEAD~1..HEAD"),
+            ],
+            "a listing": [failed(), run("again", chosen, 0, "HEAD~1..HEAD", "--list")],
+            "a module had been named": [failed("tests.test_app\n" + missing), passed],
+            "a test had failed": [failed(chosen + self.failure + unittest_failed), passed],
+            "a lost log": [failed(""), passed],
+        }
+        for cases, good in ((accepted, True), (refused, False)):
+            for name, steps in cases.items():
+                with self.subTest(case=name):
+                    code, said = self.judged(self.record("one", steps))
+                    self.assertEqual(run_record.PASSED if good else run_record.FAILED, code, said)
+                    self.assertIn("first", said)
+        earlier = self.record("earlier", [failed(), LINT])
+        self.change("docs/rules.md")
+        code, said = self.judged(self.record("now", [TYPOS, passed]), earlier)
+        self.assertEqual(run_record.PASSED, code, said)
+        self.assertIn("chose no module, then passed in a later run: first exit=1", said)
 
     def test_a_list_only_run_cannot_pass_for_a_retry(self) -> None:
         old = self.earlier(self.failure + "Ran 2 tests in 0.1s\n\nFAILED (failures=1)\n")
