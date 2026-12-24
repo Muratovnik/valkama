@@ -196,6 +196,16 @@ class AppShellTests(unittest.TestCase):
             state,
         )
 
+    def test_context_before_the_first_project_lists_the_spaces_without_projects(self) -> None:
+        self.registry_path.unlink()
+        for parameters in ({"scope_kind": "global"}, self.space_parameters(self.space_ref)):
+            state = self.context(**parameters)["state"]
+            self.assertEqual("ready", state["status"])
+            self.assertEqual(
+                [("BARE", []), ("EXA", []), ("OTH", [])],
+                [(space["space_key"], space["projects"]) for space in state["payload"]["spaces"]],
+            )
+
     def test_context_reports_absent_ui_prefs_as_null(self) -> None:
         self.assertIsNone(self.context(scope_kind="global")["state"]["payload"]["ui_prefs"])
 

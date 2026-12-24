@@ -275,8 +275,8 @@ class RefusalTests(ItemProjectsCase):
     ) -> None:
         reference = self.task("Before", projects=["valkama"])
         unreadable = {
-            "absent": lambda: self.registry.unlink(),
             "malformed": lambda: self.registry.write_bytes(b"{"),
+            "older": lambda: self.registry.write_bytes(b'{"schema_version": 3, "projects": []}'),
         }
         for name, spoil in unreadable.items():
             with self.subTest(registry=name):
@@ -300,6 +300,14 @@ class RefusalTests(ItemProjectsCase):
                 self.assertEqual({("valkama", "named")}, self.stored(reference))
                 self.task("Without projects")
                 self.assertEqual(count + 1, self.item_count())
+
+    def test_before_the_first_registration_a_project_is_refused_as_not_registered(self) -> None:
+        self.registry.unlink()
+        self.assertEqual(
+            "[project] project valkama is not registered: registered projects are none",
+            self.refused("create_work_item", space=SPACE, title="No", projects=["valkama"]),
+        )
+        self.task("Without projects")
 
     def test_a_goal_or_stage_names_no_projects(self) -> None:
         said = "[project] a goal or stage names no projects: the tasks under it do"

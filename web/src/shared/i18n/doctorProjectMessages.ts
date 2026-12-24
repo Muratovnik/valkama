@@ -9,10 +9,15 @@ export const doctorProjectMessages = {
       title: 'Project registry — Readable',
       detail: '{count} projects are registered.',
     },
+    'registry-absent': {
+      title: 'Project registry — No projects yet',
+      detail: 'No project is registered. The first one you add creates the list.',
+      fix: 'Create a space on the board and add a project folder to it.',
+    },
     'registry-unavailable': {
       title: 'Project registry — Unavailable',
       detail: 'Valkama cannot read the project list.',
-      fix: 'Check that the registry file exists and contains valid JSON.',
+      fix: 'Use the command below: it reads the list and the inventory it is made from, and says what is wrong.',
     },
     'project-roots-available': {
       title: 'Project folders — In place',
@@ -54,10 +59,15 @@ export const doctorProjectMessages = {
       title: 'Реестр проектов — Читается',
       detail: 'Зарегистрировано проектов: {count}.',
     },
+    'registry-absent': {
+      title: 'Реестр проектов — Проектов пока нет',
+      detail: 'Ни один проект не зарегистрирован. Список появится вместе с первым проектом.',
+      fix: 'Создайте пространство на доске и добавьте в него папку проекта.',
+    },
     'registry-unavailable': {
       title: 'Реестр проектов — Недоступен',
       detail: 'Valkama не может прочитать список проектов.',
-      fix: 'Проверьте, что файл реестра существует и содержит корректный JSON.',
+      fix: 'Воспользуйтесь командой ниже: она прочитает список и файл, из которого он собран, и назовёт неисправность.',
     },
     'project-roots-available': {
       title: 'Каталоги проектов — На месте',
