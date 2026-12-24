@@ -444,6 +444,22 @@ each one reworded, is recorded as a `checklist_removed` event, and entering
 review or completing then answers `conditions_changed`: `removed`, those texts,
 and `moved`, each item that took steps along (`{to, count}`).
 
+### Dated steps
+
+A step has no field for a date, so write the day into its text in one of these forms:
+
+- at the start, before a colon: `2026-12-05: compare the runs`, `05.12: …`,
+  `05.12.2026: …` or `05.12 or later: …`;
+- after `not before`, `no earlier than`, `no later than`, `не раньше` or `не позже`,
+  anywhere in the text;
+- after `by` or `due`, as `YYYY-MM-DD` only.
+
+`DD.MM` is the first such day on or after the item was created. Any other date in a
+step is not read as its day. A session start names the step overdue longest in the
+space and counts the rest: the open steps nobody holds, on items nobody holds that are
+not put off. When the whole item waits for a day, `defer` it instead: it comes back by
+itself.
+
 ## One call, several writes
 
 `apply_work_item_changes` takes `id`, `author`, `expected_revision`, `verbose`
