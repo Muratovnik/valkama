@@ -336,13 +336,17 @@ function pressAside(by: ChangedBy, line: SaidLine, event: MouseEvent) {
 
 .overview-changes-head {
   display: flex;
-  gap: var(--space-2);
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
   align-items: baseline;
   margin: 0;
 }
 
+/* Under the words where a phone has no room beside them, and never broken: beside them its sign
+   stood over its figure. */
 .overview-changes-whole {
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .overview-changes-unread {
