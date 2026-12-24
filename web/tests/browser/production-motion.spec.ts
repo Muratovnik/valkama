@@ -121,6 +121,32 @@ test('a menu takes the press that comes while it is still coming in', async ({ p
   expect(reached).toBe(true)
 })
 
+/** Opens the menu and closes it before a frame is drawn, and says how many frames it stays. */
+const framesAfterEarlyClose = (page: Page) =>
+  menuTrigger(page).evaluate(async (trigger) => {
+    const press = { bubbles: true, button: 0, pointerType: 'mouse' }
+    trigger.dispatchEvent(new PointerEvent('pointerdown', press))
+    trigger.dispatchEvent(new MouseEvent('click', press))
+    // Drawn and placed by the tasks of this frame, its motion set and not yet begun.
+    let menu = document.querySelector('[role="menu"][data-arrive]')
+    while (!menu || getComputedStyle(menu).animationName === 'none') {
+      await new Promise((done) => setTimeout(done))
+      menu = document.querySelector('[role="menu"][data-arrive]')
+    }
+    menu.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }))
+    let stayed = 0
+    while (menu.isConnected) {
+      stayed += 1
+      await new Promise(requestAnimationFrame)
+    }
+    return stayed
+  })
+
+test('a menu closed before its motion begins goes at once', async ({ page }) => {
+  await board(page)
+  expect(await framesAfterEarlyClose(page)).toBeLessThanOrEqual(3)
+})
+
 /** A space whose board puts a tile moved to `todo` second of its column once it is read again. */
 async function orderedBoard(page: Page) {
   await page.setViewportSize({ width: 1440, height: 900 })
