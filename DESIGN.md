@@ -3244,9 +3244,15 @@ card gives back to the field, to the header that opened it, goes there too, and 
 branch that reaches the field only after focus has takes focus with it, unless the
 operator has moved focus since. The field is one Tab stop: the arrows
 walk to the nearest node their way, Home and End to the first and last as the
-field is read, and the camera follows. The node the keyboard stands on lights its
-lineage and the rest of the field recedes, and labels at the field's edge show where its
-lines run out of sight (below); a pointer over a node lights nothing and
+field is read, and the camera follows. The card in hand — the one the keyboard stands on,
+else the one open in the side panel — lights what it is linked to, and through the blocks that
+hold now all that holds it up and all it holds up, however far, so it answers what the task
+waits for and what waits for it. The rest of the field recedes. Blocks are followed up from
+the card and down from it, never back: the other work a blocker holds is not the card's. A
+finished blocker holds nothing, so it lights only beside the card itself. A discovery or a
+relation says where work came from and lights its own end alone: followed on, those links join
+nearly all of a space, and a card in hand once lit 480 of 487 lines. Labels at the field's edge
+show where the card's lines run out of sight (below); a pointer over a node lights nothing and
 dims nothing — the node takes its hover ground and every other node and line stays as
 it was, since a field that dimmed under a passing pointer only got in the way.
 Zoomed out past reading, the graph draws each node as a block of its
@@ -3676,8 +3682,8 @@ its way. Which stand is worked out as if no card were in hand, over the whole fi
 lines' order, so a pan never changes it. A line drawn to or from the chosen card, the one in
 hand, keeps every chevron, and another line's chevron gives way to them whatever the order,
 and no other changes: a card taken in hand gives no chevron back to the lines beyond those
-beside its own. The rest of the chain it lights keeps to both rules, since a lineage can light
-nearly the whole field and fill every bundle with chevrons again. The key names
+beside its own. The rest of what it lights keeps to both rules, since a long chain of blocks can run
+through many bundles and would fill each with chevrons again. The key names
 both marks, each with a sample. The dots identify a link to an active item.
 The chevron gives the direction of the relationship and follows the
 lines while lines are drawn. Out past the eighth both keep their place unseen, as the muted

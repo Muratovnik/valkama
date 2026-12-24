@@ -32,6 +32,9 @@ export interface GraphSource {
   nodes: WorkItemBrief[]
 }
 
+/** A link behind a drawn line, as it is stored. */
+export type DrawnLink = Pick<PlanningEdge, 'from' | 'kind' | 'to'>
+
 /**
  * One drawn line. Its ends are what is drawn — a card, or the frame a link's
  * end stands for — so several links between one pair of drawn ends are one line,
@@ -42,7 +45,7 @@ export interface RoutedEdge {
   /** `blocks` when any link behind it blocks. */
   kind: PlanningEdge['kind']
   /** The links it stands for, as they are stored. */
-  links: readonly { from: string; to: string }[]
+  links: readonly DrawnLink[]
   points: ElkPoint[]
   /**
    * The drawn ends: a card's id or a frame's id, the way `drawnEnds` runs — a
@@ -338,7 +341,7 @@ export async function layout(
       id,
       ...ends,
       kind: link.kind,
-      links: [{ from: link.from, to: link.to }],
+      links: [{ from: link.from, to: link.to, kind: link.kind }],
       points: sections.flatMap((section) => [
         section.startPoint,
         ...(section.bendPoints ?? []),
@@ -366,37 +369,53 @@ function edgeKey(edge: PlanningEdge): string {
 }
 
 /**
- * What one hovered item keeps bright: the complete visible dependency lineage.
- * Dependencies are directed, but a lineage includes both transitive ancestors
- * and descendants, so focus walks each edge in both directions. A visited set
- * makes branches and cycles deterministic and bounded.
+ * What the card in hand keeps bright: what it is linked to by any drawn link, and, through
+ * the blocks that hold now, all that holds it up and all that it holds up. Blocks are
+ * followed one way at a time, up from the card and down from it, never back: the other work
+ * a blocker holds is not the card's. A discovery or a relation says where work came from
+ * rather than what waits, so it lights its own end and is followed no further: followed on,
+ * those links join nearly all of a space, and the whole field was lit.
+ *
+ * The walk goes from item to item over the links behind the lines, so two tasks folded into
+ * one frame are not taken for one; `ids` holds the items reached and the drawn ends they
+ * stand in.
  */
 export function neighborhood(
-  edges: readonly Pick<RoutedEdge, 'id' | 'source' | 'target'>[],
+  edges: readonly Pick<RoutedEdge, 'id' | 'links' | 'source' | 'target'>[],
   id: string,
+  holds: (link: DrawnLink) => boolean,
 ): { edges: Set<string>; ids: Set<string> } {
-  const adjacency = new Map<string, string[]>()
-  for (const edge of edges) {
-    adjacency.set(edge.source, [...(adjacency.get(edge.source) ?? []), edge.target])
-    adjacency.set(edge.target, [...(adjacency.get(edge.target) ?? []), edge.source])
+  const blockers = new Map<string, string[]>()
+  const blocked = new Map<string, string[]>()
+  const held = (link: DrawnLink) => link.kind === 'blocks' && holds(link)
+  for (const { from, to } of edges.flatMap((edge) => edge.links.filter((link) => held(link)))) {
+    blockers.set(to, [...(blockers.get(to) ?? []), from])
+    blocked.set(from, [...(blocked.get(from) ?? []), to])
   }
+  const up = reached(blockers, id)
+  const down = reached(blocked, id)
+  const lit = (link: DrawnLink) =>
+    link.from === id ||
+    link.to === id ||
+    (held(link) &&
+      ((up.has(link.from) && up.has(link.to)) || (down.has(link.from) && down.has(link.to))))
 
   const ids = new Set<string>([id])
-  // Breadth-first over a queue that grows while it is read: an array iterator
-  // re-reads the length each step, so ids pushed inside the loop are visited.
-  // `shift()` would need a `!` to say the same thing, and is O(n) per node.
-  const queue = [id]
-  for (const current of queue) {
-    for (const next of adjacency.get(current) ?? []) {
-      if (ids.has(next)) continue
-      ids.add(next)
-      queue.push(next)
-    }
-  }
-
   const keys = new Set<string>()
   for (const edge of edges) {
-    if (ids.has(edge.source) && ids.has(edge.target)) keys.add(edge.id)
+    const links = edge.links.filter((link) => lit(link))
+    if (links.length === 0) continue
+    keys.add(edge.id)
+    for (const end of [edge.source, edge.target]) ids.add(end)
+    for (const link of links) ids.add(link.from).add(link.to)
   }
   return { ids, edges: keys }
+}
+
+/** `id` and all that `next` leads to from it; a visited set bounds a cycle. */
+function reached(next: ReadonlyMap<string, readonly string[]>, id: string): Set<string> {
+  const found = new Set<string>([id])
+  // A set's iterator visits what is added while it runs.
+  for (const current of found) for (const other of next.get(current) ?? []) found.add(other)
+  return found
 }
