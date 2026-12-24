@@ -53,7 +53,7 @@ export function planningReadFor(
 }
 
 /** A space's reads of its own: whole, without its items, and its open goals and stages alone. */
-export const SPACE_READS = /\/api\/planning(?:\/space(?:\/containers)?)?\?/u
+export const SPACE_READS = /\/api\/planning(?:\/space(?:\/parents)?)?\?/u
 
 /** What the read at `url` takes of the space `whole` holds. */
 export function spaceReadOf<Space extends Parameters<typeof spaceFrameOf>[0]>(

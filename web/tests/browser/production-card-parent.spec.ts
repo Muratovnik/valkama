@@ -6,7 +6,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { planningReadModel, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
-import { spaceReadOf } from './planningReadFixture.ts'
+import { SPACE_READS, spaceReadOf } from './planningReadFixture.ts'
 import { identity, ITEMS, spaceFramesRead } from './served/graphSpaceFrames.ts'
 import { spaceModelWith } from './servedAnswers.ts'
 import { test } from './test.ts'
@@ -52,7 +52,7 @@ async function openMove(page: Page, width: number, newer = false) {
     card: (card) => ({ ...card, acceptance, parent, parent_id: parentId, revision }),
   })
   let whole = 0
-  await page.route(/\/api\/planning(?:\/space(?:\/parents)?)?\?/u, (route) => {
+  await page.route(SPACE_READS, (route) => {
     const url = route.request().url()
     whole += Number(new URL(url).pathname === '/api/planning')
     const row = { ...planningReadModel.work_items[0], parent_id: parentId, revision }
