@@ -88,10 +88,41 @@ The marker describes what happened at that time, even if a later hook succeeds.
 Hook inputs do not identify the client release, so a rejection cannot identify
 a failing version on its own.
 
-The synthetic examples in `tests/test_client_signals.py` exercise the two hook
-inputs, a Claude assistant journal row, a Codex cumulative usage row and a Claude
-status-line quota sample. They check a renamed field and a truncated final row
-alongside the accepted input. No client login, session or live transcript is needed.
+An accepted input can still have changed. A client that renames a field sends an
+event Valkama records without what the field held, and one that renames its usage
+counters writes a journal Valkama reads without the usage. Neither is an error
+anywhere, so three readers compare the names they meet with the ones this build
+knows:
+
+- an accepted hook input, against `server/hooks/shape.py`;
+- the windows in `rate_limits` of the status line and the mod, in the same module;
+- each parsed journal record, against `KNOWN` in `server/telemetry/record_shapes.py`:
+  the kinds of record, the event and item kinds of Codex, and the fields of the
+  usage objects.
+
+`doctor` shows what differed in the last 14 days under Installation → Store:
+
+- **a field Valkama reads is missing**, a warning: what it held is not recorded or
+  counted;
+- **a field or a kind of record is new**, with the status `unknown`: it may mean
+  nothing, and the build cannot tell.
+
+A journal finding names the client version its records carry. A hook input names no
+version, so its finding gives the newest version in that client's journals. Only
+names of fields and kinds are kept, never a value: for hooks in a file beside the
+store (`<store>.<client>-hook-shape`), for journals in the state of the usage run. A
+name that is no plain word is kept as `unrecognized`. Journals are compared as they
+are read, so what was read before this check existed is compared only when it is read
+again.
+
+To take a harmless new name off the list, add it to the module above. The comparison
+sees names, not meaning: a field that keeps its name and changes its unit passes.
+A window that stops coming leaves its quota source `silent`.
+
+The synthetic examples in `tests/test_client_signals.py` exercise the hook inputs,
+the journal rows of both clients and a status line quota sample, each accepted, with
+a field renamed and with a kind added. No client login, session or live transcript is
+needed.
 
 ## What is kept
 
@@ -2375,6 +2406,9 @@ Under Installation → Store:
   to confirm.
 - **Last hook event** gives each client's latest accepted event. A client with no
   accepted signal has unknown activity. A recorded input rejection names its cause.
+- **Hook input** and **journal format** of a client: fields that went missing or
+  appeared since this build was made, with the client version. Shown only when there
+  are any; see [Checking a client after an update](#checking-a-client-after-an-update).
 - **Transcript archive**: copies kept, their total size and what they take on the
   disk, copies owed with the oldest owed end, files no row names, and recorded
   copies missing from disk.

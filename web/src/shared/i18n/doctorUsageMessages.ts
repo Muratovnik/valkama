@@ -1,6 +1,34 @@
 /** Diagnostic messages for the recorded usage, as distinct from subscription quotas. */
 export const doctorUsageMessages = {
   en: {
+    'record-shape-missing': {
+      title: '{client} transcripts — Data missing',
+      detail:
+        'Records written by {client} {version} lack fields Valkama reads: {names}. Usage from them may be incomplete.',
+      fix: 'Update Valkama. If it is already current, report the field names and the client version.',
+    },
+    'record-shape-new': {
+      title: '{client} transcripts — New format',
+      detail:
+        'Records written by {client} {version} contain something this Valkama does not know: {names}.',
+      fix: 'Check that recent sessions show their usage in Analytics. If they do not, update Valkama.',
+    },
+    'hook-shape-missing': {
+      title: '{client} hooks — Data missing',
+      detail:
+        'Hook events arrive without fields Valkama reads: {names}. Latest {client} version in its transcripts: {version}.',
+      fix: 'Update Valkama. If it is already current, report the field names and the client version.',
+    },
+    'hook-shape-new': {
+      title: '{client} hooks — New format',
+      detail:
+        'Hook events contain fields this Valkama does not know: {names}. Latest {client} version in its transcripts: {version}.',
+      fix: 'Nothing is lost while sessions and quota appear as usual. If they do not, update Valkama.',
+    },
+    'client-shapes-unreadable': {
+      title: 'Client formats — Not checked',
+      detail: 'Valkama could not read what it recorded about client formats.',
+    },
     'usage-prices': {
       title: 'Model prices — Available',
       detail: 'Every model that used tokens has a price.',
@@ -76,6 +104,33 @@ export const doctorUsageMessages = {
     },
   },
   ru: {
+    'record-shape-missing': {
+      title: 'Транскрипты {client} — Не хватает данных',
+      detail:
+        'В записях {client} {version} нет полей, которые читает Valkama: {names}. Расход по ним может быть неполным.',
+      fix: 'Обновите Valkama. Если версия последняя, сообщите названия полей и версию клиента.',
+    },
+    'record-shape-new': {
+      title: 'Транскрипты {client} — Новый формат',
+      detail: 'В записях {client} {version} есть то, чего эта версия Valkama не знает: {names}.',
+      fix: 'Проверьте, что в «Аналитике» виден расход недавних сессий. Если его нет, обновите Valkama.',
+    },
+    'hook-shape-missing': {
+      title: 'Хуки {client} — Не хватает данных',
+      detail:
+        'События хуков приходят без полей, которые читает Valkama: {names}. Последняя версия {client} в его транскриптах: {version}.',
+      fix: 'Обновите Valkama. Если версия последняя, сообщите названия полей и версию клиента.',
+    },
+    'hook-shape-new': {
+      title: 'Хуки {client} — Новый формат',
+      detail:
+        'В событиях хуков есть поля, которых эта версия Valkama не знает: {names}. Последняя версия {client} в его транскриптах: {version}.',
+      fix: 'Пока сессии и квота видны как обычно, ничего не потеряно. Если их нет, обновите Valkama.',
+    },
+    'client-shapes-unreadable': {
+      title: 'Форматы клиентов — Не проверены',
+      detail: 'Не удалось прочитать, что Valkama записала о форматах клиентов.',
+    },
     'usage-prices': {
       title: 'Тарифы моделей — Известны',
       detail: 'Для каждой модели в отчёте найден тариф.',

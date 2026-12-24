@@ -269,6 +269,24 @@ def _window(kind: str, value: object) -> Window | None:
     return samples.Window(kind, percent, resets_at, amount=amount, currency=currency)
 
 
+def _shape(payload: object, source: str) -> None:
+    """Leave word of a window this build does not know, or cannot read, for the doctor."""
+
+    from ..quota import samples
+    from . import shape
+
+    limits = payload.get("rate_limits") if isinstance(payload, dict) else None
+    if not isinstance(limits, dict):
+        return
+    # The mod leaves out a window it has no use for, and the status line reads it.
+    known = samples.SOURCE_WINDOWS["statusline"].keys() | samples.SOURCE_WINDOWS[source].keys()
+    differing = shape.of_quota(limits, known)
+    if differing:
+        from . import input_diagnostics
+
+        input_diagnostics.remember_shape("claude", input_diagnostics.STATUS_LINE, differing)
+
+
 def _record(raw: bytes, source: str) -> str:
     """Write the reading `raw` carries as one of `source`, or spool it; where it went."""
 
@@ -281,6 +299,7 @@ def _record(raw: bytes, source: str) -> str:
     now_ns = time.time_ns()
     now = dt.datetime.fromtimestamp(now_ns / 1_000_000_000, dt.UTC)
     found = reading(payload, now, source)
+    _shape(payload, source)
     if found is None:
         return "nothing"
     path = notify.settings()[0]

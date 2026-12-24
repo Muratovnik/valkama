@@ -57,6 +57,7 @@ from ..hooks.turns import ASKS
 from ..planning import agents, calls, ladder
 from . import liveness, rollouts, usage_claims, usage_prices, usage_timeline
 from .cache import file_identity
+from .record_shapes import STATE_KEY, Shapes
 from .usage_claims import Claimant
 from .usage_clock import BACKGROUND, EXTERNAL, GAP, HUMAN, PARENT, SUBAGENT, Clock
 from .usage_context import Context
@@ -415,7 +416,11 @@ def chunks(path: str) -> Iterator[list[bytes]]:
 
 
 def steps_of(
-    lines: list[bytes], target: Target, memo: dict, sources: SourceMemo | None = None
+    lines: list[bytes],
+    target: Target,
+    memo: dict,
+    sources: SourceMemo | None = None,
+    shapes: Shapes | None = None,
 ) -> list[Step]:
     """The steps of a transcript's whole lines, in their order, read as `target`'s client.
 
@@ -423,6 +428,7 @@ def steps_of(
     one chunk to the next by whoever reads the rollout; a Claude transcript needs none.
     `sources` is what naming a record's sources needs of earlier ones (`usage_sources`),
     for a caller that carries it on; without it, it lasts as long as these lines.
+    `shapes` notes each record whose form this build does not know.
     """
 
     steps: list[Step] = []
@@ -449,6 +455,8 @@ def steps_of(
             continue
         if not isinstance(row, dict):
             continue
+        if shapes is not None:
+            shapes.look(row)
         step = claude_step(row, target.session, joins) if claude else codex_step(row, memo, joins)
         if step is not None:
             if ENVIRONMENT in step.settings:
@@ -761,7 +769,12 @@ class Collector:
             del state[TIMELINE]
             timeline, refused = None, True
         launches: dict[str, str | None] = {}
-        steps = self._steps(lines, target, state, joins)
+        shapes = Shapes(
+            target.client, target.session, state.get(STATE_KEY), state.get(CLIENT_VERSION)
+        )
+        steps = self._steps(lines, target, state, joins, shapes)
+        if (differing := shapes.saved()) is not None:
+            state[STATE_KEY] = differing
         context.inherited = context.inherited or joins.inherited
         events = self._events(target, start.events_after)
         cursor, after = 0, start.events_after
@@ -871,10 +884,15 @@ class Collector:
         return moved
 
     def _steps(
-        self, lines: list[bytes], target: Target, state: dict, sources: SourceMemo
+        self,
+        lines: list[bytes],
+        target: Target,
+        state: dict,
+        sources: SourceMemo,
+        shapes: Shapes,
     ) -> list[Step]:
         memo = state.setdefault("codex", {}) if target.client == CODEX else {}
-        return steps_of(lines, target, memo, sources)
+        return steps_of(lines, target, memo, sources, shapes)
 
     def _events(
         self, target: Target, after: int
