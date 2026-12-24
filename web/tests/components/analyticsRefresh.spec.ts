@@ -35,6 +35,13 @@ const MORE: TimedStretch[] = [
   { at: new Date(2026, 10, 10, 10), group: { work_item: ITEM }, spend: { seconds: HOUR } },
 ]
 
+/** The same work, all of one project. */
+const byProject = (stretches: readonly TimedStretch[]) =>
+  stretches.map((stretch) => ({
+    ...stretch,
+    group: { ...stretch.group, project: value('sample-project') },
+  }))
+
 const time = (page: VueWrapper) =>
   page.get('.tile-figure[data-measure="time"]').text().replaceAll(/\s/gu, ' ')
 const mark = (page: VueWrapper) => page.find('.refresh-failed')
@@ -68,14 +75,7 @@ describe('a read again that fails', () => {
       // The current week by project; the days before it, which a refresh waits for, are read.
       const current = !query.get('from')?.includes('T')
       if (updated && current && query.get('group_by') === 'project') return { status: 500 }
-      const stretches = updated ? MORE : WORLD
-      return serveUsage(
-        stretches.map((stretch) => ({
-          ...stretch,
-          group: { ...stretch.group, project: value('sample-project') },
-        })),
-        query,
-      )
+      return serveUsage(byProject(updated ? MORE : WORLD), query)
     })
     const page = await mountAnalytics()
     const projectChart = () => page.find('[data-region="field"]')
@@ -199,11 +199,6 @@ describe('a read again that fails', () => {
 describe('a read again of the overview', () => {
   it('keeps the chart it drew, however late the period by project lands', async () => {
     let updated = false
-    const byProject = (stretches: readonly TimedStretch[]) =>
-      stretches.map((stretch) => ({
-        ...stretch,
-        group: { ...stretch.group, project: value('sample-project') },
-      }))
     const reads = stubAnalyticsReads((query) => {
       const current = !query.get('from')?.includes('T')
       if (updated && current && query.get('group_by') === 'project') return 'hold'
