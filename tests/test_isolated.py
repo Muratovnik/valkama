@@ -37,6 +37,7 @@ import tests
 from server import processes, store
 from server.store_identity.refs import planning_space_entity
 from tests import (
+    commit_subjects,
     heavy_gate,
     heavy_gate_double,
     isolated,
@@ -909,6 +910,7 @@ class GateTests(Workspace):
         defects: Sequence[str] = (),
         later: dict[str, object] | None = None,
         names: Sequence[str] = ("mark",),
+        history: bool = False,
     ) -> tuple[int, str, mock.MagicMock, Path]:
         """The command run on a tree in the state `tree` stands for, with steps that leave a mark.
 
@@ -919,7 +921,7 @@ class GateTests(Workspace):
 
         started = self.root / "started"
         mark = f"python -c \"open('{started.as_posix()}', 'a').write('ran ')\""
-        steps = tuple(isolated.Step(name, "python", mark) for name in names)
+        steps = tuple(isolated.Step(name, "python", mark, needs_history=history) for name in names)
         with (
             mock.patch.object(isolated.release, "STAGES", steps),
             mock.patch.object(isolated.release, "require_toolchain", return_value={}) as toolchain,
@@ -979,6 +981,24 @@ class GateTests(Workspace):
         self.assertTrue(started.exists(), said)
         record = json.loads((self.out / run_record.NAME).read_text(encoding="utf-8"))
         self.assertEqual(dirty, record["tree"])
+
+    def test_gates_refuse_a_head_main_cannot_move_onto_before_the_toolchain(self) -> None:
+        for off, expected in (("main is beside the line", 1), (None, 0)):
+            with (
+                self.subTest(off=off),
+                mock.patch.object(commit_subjects, "off_main_line", return_value=off),
+                mock.patch.object(
+                    commit_subjects, "hidden_from_changelog", return_value=["1234567 fix: x"]
+                ),
+            ):
+                code, said, toolchain, started = self.gates_on_tree(
+                    self.tree(), names=("mark",), history=True
+                )
+                self.assertEqual(expected, code, said)
+                self.assertEqual(bool(off), f"refused before the first step: {off}" in said)
+                self.assertEqual(not off, started.exists(), said)
+                self.assertEqual(not off, toolchain.called)
+                self.assertEqual(not off, "note: " in said and "1234567 fix: x" in said)
 
     def test_gates_refuse_a_worktree_defect_before_the_toolchain_dirty_allowed_or_not(
         self,

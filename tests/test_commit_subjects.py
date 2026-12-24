@@ -163,6 +163,56 @@ class HistoryTests(unittest.TestCase):
         self.assertIn(f"  {first} WIP\n", said)
         self.assertIn(f"  {last} Update README.md\n", said)
 
+    def product(self, subject: str) -> str:
+        path = self.repo / "server" / "app.py"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(f"{subject}\n", encoding="utf-8")
+        self.git("add", "server")
+        self.git("commit", "-m", subject)
+        return self.git("rev-parse", "--short", "HEAD").strip()
+
+    def test_main_cannot_move_onto_a_branch_that_merged_it_from_the_side(self) -> None:
+        self.git("switch", "-c", "integration")
+        self.commit("fix: a small change of the branch")
+        self.git("switch", "main")
+        self.commit("feat: a line main has")
+        self.git("switch", "integration")
+        self.assertIsNone(commit_subjects.off_main_line(self.repo), "main is not in it yet")
+        self.git("merge", "--no-ff", "main", "-m", "chore: merge main")
+        merge = self.git("rev-parse", "--short", "HEAD").strip()
+        self.commit("test: a later commit")
+
+        off = commit_subjects.off_main_line(self.repo)
+        assert off is not None
+        self.assertIn(f"{merge} chore: merge main took it in from the side", off)
+
+        # The same work merged onto main is on its line, and so is a merge of a worker's
+        # branch that took main in for itself.
+        self.git("switch", "-c", "rebuilt", "main")
+        self.git("merge", "--no-ff", "integration", "-m", "feat: what the branch is for")
+        self.assertIsNone(commit_subjects.off_main_line(self.repo))
+        self.git("switch", "main")
+        self.assertIsNone(commit_subjects.off_main_line(self.repo))
+        self.git("branch", "-m", "main", "trunk")
+        self.git("switch", "integration")
+        self.assertIsNone(commit_subjects.off_main_line(self.repo), "a clone with no main")
+
+    def test_a_change_of_the_product_under_a_chore_merge_is_named(self) -> None:
+        self.git("switch", "-c", "side")
+        seen = self.product("fix(server): answer sooner")
+        self.product("refactor(server): name it better")
+        self.commit("fix(tests): wait longer")
+        self.git("switch", "-c", "integration", "main")
+        self.git("merge", "--no-ff", "side", "-m", "chore: merge side")
+        [hidden] = commit_subjects.hidden_from_changelog(self.repo)
+        self.assertRegex(
+            hidden, rf"^{seen} fix\(server\): answer sooner under \w+ chore: merge side$"
+        )
+
+        self.git("switch", "-c", "named", "main")
+        self.git("merge", "--no-ff", "side", "-m", "fix: answer sooner")
+        self.assertEqual([], commit_subjects.hidden_from_changelog(self.repo))
+
     def test_a_directory_without_a_repository_is_skipped_and_never_passes(self) -> None:
         snapshot = self.root / "snapshot"
         snapshot.mkdir()

@@ -265,7 +265,13 @@ semgrep installs in `.venv` without downgrading other tools, its pin can move in
 Integrate the branches that are ready together as one batch, so that the long
 steps run once for all of them.
 
-1. Merge the branches one after another. After each merge run
+1. Merge the branches one after another into a branch made from `main`
+   (`git switch -c <integration> main`), each with `--no-ff` and, where a user sees the
+   change, its changelog line as the subject. `gates` refuses a head that took `main` in
+   by a merge, since `main` moved onto it would lose its own changelog lines, and names
+   each change of the product a `chore: merge …` hides. When `main` moves meanwhile,
+   make the branch anew from it: the records of the first head count where the two
+   trees agree. After each merge run
    `python tests/isolated.py gates --out DIR --only quick`.
 2. Prepare the bundle and run the remaining steps once, on the final head.
 3. When a test fails, find the merge that broke it in a worktree of its own:

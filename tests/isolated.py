@@ -803,6 +803,18 @@ def gates(
         _say(f"refused before the first step: {'; '.join(found)}")
         _say("no gate step ran")
         return 1
+    if any(step.needs_history for step in steps):
+        from tests import commit_subjects
+
+        # Before the hours a run takes: a head `main` cannot be moved onto is built anew.
+        if (off := commit_subjects.off_main_line(ROOT)) is not None:
+            _say(f"refused before the first step: {off}")
+            _say("no gate step ran")
+            return 1
+        for hidden in commit_subjects.hidden_from_changelog(ROOT):
+            _say(
+                f"note: no line in the changelog, if a user sees it name the merge for it: {hidden}"
+            )
     interpreter = release.running_interpreter()
     requirements = (ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
     try:
