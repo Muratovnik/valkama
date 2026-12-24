@@ -125,12 +125,16 @@ function scrollIntoSight(link: Element) {
 }
 /** What became of the passage a link was made to, said while it is not as it was. */
 const placeNote = ref('')
+/** Whether a followed link has brought focus to the text. Only then does it hold focus: a text a
+ *  press could focus held the next Tab, and a press on it opened the whole of it. */
+const arrived = ref(false)
 let marked: Range | null = null
 async function goToPlace() {
   const sent = props.place ? placeFor(props.place) : null
   if (!sent) return
   takePlace(sent)
   expanded.value = true
+  arrived.value = true
   await nextTick()
   const element = body.value
   if (!element) return
@@ -155,7 +159,11 @@ watch(
   },
 )
 onBeforeUnmount(() => unmarkPlace(marked))
-const placeStop = computed(() => (props.place ? -1 : undefined))
+/** A window that loses focus gives it back to the text, which has to be able to take it. */
+function leave() {
+  arrived.value = !document.hasFocus()
+}
+const placeStop = computed(() => (arrived.value ? -1 : undefined))
 
 const toggleLabel = computed(() =>
   t(expanded.value ? 'platform.actions.collapse' : 'platform.actions.expand'),
@@ -181,6 +189,7 @@ const toggleLabel = computed(() =>
       :style="cutStyle"
       :tabindex="placeStop"
       :data-text-place="place"
+      @blur="leave"
       @focusin="reveal"
     >
       <slot>
