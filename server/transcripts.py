@@ -31,6 +31,14 @@ What a person asked to delete stays deleted: a transcript only grows, so any lat
 copy of that session would hold the same content again. No copy of it is made or
 recorded after the request (`refused`), whatever was under way or arrives later.
 
+A Codex rollout may have been compressed since its path was reported; it is read through
+`telemetry.rollouts`, and its copy holds the decompressed bytes, like every other.
+
+A transcript that was gone is said so once (`SOURCE_MISSING`). Its later ends add no row
+while there is still no file, and it is owed a copy again as soon as there is one. A
+subagent that no event gave a type or a start is a client's internal run, which writes
+no transcript: its stop owes a copy only when the file is there.
+
 A copy keeps its name, size and content for good. On Windows a long-lived process has
 the file system compress it afterwards (`Compressor`), which no reader sees.
 
@@ -53,6 +61,7 @@ from dataclasses import dataclass
 from . import atomic_files, store, utc
 from .hooks.normalize import HookEvent, normalize_path, timestamp
 from .sqlite_snapshot import immediate_write
+from .telemetry import rollouts
 from .transcript_roots import read_roots, readable
 
 ROOT_NAME = "transcripts"
@@ -203,7 +212,9 @@ def copy(
     so a name under the root always holds the whole of what it names. If that
     name exists already, the content is identical and the partial is dropped.
 
-    `\\?\` and `\\?\UNC\` prefixes are dropped before the source is read.
+    `\\?\` and `\\?\UNC\` prefixes are dropped before the source is read. A rollout
+    compressed since its path was reported is read from its `.zst`; sizes, `head_bytes`
+    and the copy are of the decompressed bytes.
     Raises `OutsideRootsError`, before anything is read, when the source lies
     outside `roots` (`read_roots()` unless given), `SourceMissingError` when
     there is no such regular file,
@@ -215,14 +226,22 @@ def copy(
     path = normalize_path(source)
     if not readable(path, roots):
         raise OutsideRootsError(path)
-    try:
-        info = os.stat(path)
-    except (FileNotFoundError, NotADirectoryError) as missing:
-        raise SourceMissingError(path) from missing
-    if not stat.S_ISREG(info.st_mode):
+    found = rollouts.located(path)
+    if found is None:
+        # A file the system will not describe is unreadable, not missing.
+        try:
+            os.stat(path)
+        except (FileNotFoundError, NotADirectoryError) as missing:
+            raise SourceMissingError(path) from missing
         raise SourceMissingError(path)
-    if max_bytes is not None and info.st_size > max_bytes:
-        raise DeferredError(f"{info.st_size} bytes")
+    if found != path and not readable(found, roots):
+        raise OutsideRootsError(found)
+    try:
+        size = rollouts.size(found)
+    except rollouts.DAMAGED as damaged:
+        raise OSError(f"damaged compressed transcript: {damaged}") from damaged
+    if max_bytes is not None and size > max_bytes:
+        raise DeferredError(f"{size} bytes")
     if deadline is not None and time.monotonic() >= deadline:
         raise DeferredError("no time left")
     folder = os.path.join(root, safe(session_id))
@@ -233,7 +252,10 @@ def copy(
     head, head_sha256 = head_bytes, None
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
     try:
-        with open(path, "rb") as reader, os.fdopen(os.open(partial, flags, 0o600), "wb") as out:
+        with (
+            rollouts.open_bytes(found) as reader,
+            os.fdopen(os.open(partial, flags, 0o600), "wb") as out,
+        ):
             while chunk := reader.read(min(head, CHUNK_BYTES) or CHUNK_BYTES):
                 if deadline is not None and time.monotonic() >= deadline:
                     raise DeferredError("the copy ran out of time")
@@ -252,6 +274,9 @@ def copy(
             os.remove(partial)
         else:
             atomic_files.replace_when_free(partial, final)
+    except rollouts.DAMAGED as damaged:
+        _discard(partial)
+        raise OSError(f"damaged compressed transcript: {damaged}") from damaged
     except BaseException:
         _discard(partial)
         raise
@@ -523,17 +548,26 @@ ends AS (
     WHERE received_at < :quiet_before AND kind <> 'session_end'
 ),
 copies AS (
-    SELECT MAX(id) AS id, session_id, agent_id, transcript_path FROM execution_events
+    SELECT MAX(id) AS id, session_id, agent_id, transcript_path, reason FROM execution_events
     WHERE kind = 'transcript_archived' AND session_id IS NOT NULL AND transcript_path IS NOT NULL
     GROUP BY session_id, agent_id, transcript_path
+),
+known_agents AS (
+    SELECT session_id, agent_id FROM execution_events
+    WHERE session_id IS NOT NULL AND agent_id IS NOT NULL
+      AND (kind = 'subagent_start' OR COALESCE(agent_type, '') <> '')
+    GROUP BY session_id, agent_id
 )
-SELECT MAX(e.id), e.client, e.session_id, e.archive_agent, e.transcript_path, p.shared, e.quiet
+SELECT MAX(e.id), e.client, e.session_id, e.archive_agent, e.transcript_path, p.shared, e.quiet,
+       c.reason = 'source-missing' AS lost,
+       e.archive_agent IS NOT NULL AND k.agent_id IS NULL AS internal
 FROM ends e
 LEFT JOIN paths p ON p.session_id = e.session_id AND p.transcript_path = e.transcript_path
 LEFT JOIN copies c
   ON c.session_id = e.session_id AND c.agent_id IS e.archive_agent
  AND c.transcript_path = e.transcript_path
-WHERE (c.id IS NULL OR c.id < e.id)
+LEFT JOIN known_agents k ON k.session_id = e.session_id AND k.agent_id = e.archive_agent
+WHERE (c.id IS NULL OR c.id < e.id OR c.reason = 'source-missing')
   AND (e.archive_agent IS NULL OR p.root IS NOT 1)
 GROUP BY e.session_id, e.archive_agent, e.transcript_path
 ORDER BY 1
@@ -545,17 +579,20 @@ def pending(conn: sqlite3.Connection, *, quiet_before: str | None = None) -> lis
 
     A session without an end is owed one when its last event is earlier than
     `quiet_before` (a UTC timestamp), `QUIET_DAYS` ago unless given. A session
-    whose copies a person asked to delete owes none.
+    whose copies a person asked to delete owes none. A transcript already said to be
+    missing, and a client's internal run, are owed only while their file is there.
     """
 
     if quiet_before is None:
         quiet_before = timestamp(time.time_ns() - QUIET_DAYS * 86_400 * 10**9)
     owed = []
     closed = _refused_sessions(conn)
-    for event_id, client, session, agent, path, shared, quiet in conn.execute(
+    for event_id, client, session, agent, path, shared, quiet, lost, internal in conn.execute(
         _PENDING_SQL, {"quiet_before": quiet_before}
     ):
-        if session in closed:
+        if session in closed or (internal and lost):
+            continue
+        if (internal or lost) and rollouts.located(normalize_path(path)) is None:
             continue
         if agent is not None and not _agent_path(client, session, agent, path, shared=bool(shared)):
             continue
@@ -566,6 +603,9 @@ def pending(conn: sqlite3.Connection, *, quiet_before: str | None = None) -> lis
 def _answers(conn: sqlite3.Connection, owed: Pending) -> set[str | None]:
     """The archive paths recorded for `owed` since its end, None for a row without a file.
 
+    A row that only said the source was missing answers nothing: `pending` lists such
+    a transcript again when its file is there.
+
     `pending` is read once for a whole sweep, and a hook, or a process of an earlier
     release, may have made the copy since.
     """
@@ -574,10 +614,22 @@ def _answers(conn: sqlite3.Connection, owed: Pending) -> set[str | None]:
         row[0]
         for row in conn.execute(
             "SELECT archive_path FROM execution_events WHERE session_id = ? AND id > ?"
-            " AND agent_id IS ? AND transcript_path = ? AND kind = 'transcript_archived'",
-            (owed.session_id, owed.event_id, owed.agent_id, owed.transcript_path),
+            " AND agent_id IS ? AND transcript_path = ? AND kind = 'transcript_archived'"
+            " AND reason IS NOT ?",
+            (owed.session_id, owed.event_id, owed.agent_id, owed.transcript_path, SOURCE_MISSING),
         )
     }
+
+
+def _said_missing(conn: sqlite3.Connection, owed: Pending) -> bool:
+    """Whether the newest copy row of this transcript already says its source is gone."""
+
+    row = conn.execute(
+        "SELECT reason FROM execution_events WHERE session_id = ? AND agent_id IS ?"
+        " AND transcript_path = ? AND kind = 'transcript_archived' ORDER BY id DESC LIMIT 1",
+        (owed.session_id, owed.agent_id, owed.transcript_path),
+    ).fetchone()
+    return row is not None and row[0] == SOURCE_MISSING
 
 
 #: Every event `_PENDING_SQL` can take as an end, without the searches that decide
@@ -831,11 +883,15 @@ def _outgrown(conn: sqlite3.Connection, root: str, roots: tuple[str, ...]) -> li
             continue
         if not readable(source, roots):
             continue
-        try:
-            info = os.stat(source)
-        except OSError:
+        held = rollouts.located(normalize_path(source))
+        if held is None:
             continue
-        if info.st_size > sizes[path] and info.st_mtime_ns <= settled_ns:
+        try:
+            info = os.stat(held)
+            size = rollouts.size(held)
+        except (OSError, *rollouts.DAMAGED):
+            continue
+        if size > sizes[path] and info.st_mtime_ns <= settled_ns:
             archive = Archive(path, sha256, client, session, agent, source)
             found.append(_Outgrown(event_id, archive, source, sizes[path]))
     return found
@@ -970,9 +1026,9 @@ def _copy_pending(
             )
             return
         # Gone for good: the client deleted it before anything could copy it.
-        # One row says so, and the end stops being owed.
+        # One row says so for this end and every later one that finds no file.
         with immediate_write(conn):
-            if _answers(conn, owed):
+            if _answers(conn, owed) or _said_missing(conn, owed):
                 return
             _append(
                 conn,

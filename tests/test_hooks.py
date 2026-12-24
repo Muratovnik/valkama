@@ -930,6 +930,7 @@ class IngestTests(StoreCase):
                     "subagent-stop",
                     session_id=root,
                     agent_id=child,
+                    agent_type="worker",
                     uid=numbered_uid(6, index),
                     transcript_path=common,
                 )
@@ -948,6 +949,7 @@ class IngestTests(StoreCase):
                 "subagent-stop",
                 session_id="S",
                 agent_id="a1",
+                agent_type="worker",
                 uid=UID_A,
                 transcript_path="C:/t/S.jsonl",
                 agent_transcript_path="C:/t/special.jsonl",
