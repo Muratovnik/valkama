@@ -523,7 +523,12 @@ def place(entry: Mapping[str, object], worktree: str, logs: Path | None) -> Plac
             return Placement(WEB)
         return Placement(NEWEST)
     elif tool in ("npm", "npx", "node") and _directory(entry) == _package(worktree, "web"):
-        browser = any("test:browser" in word or "playwright" in word for word in arguments)
+        # What the command starts, and not a file it is given: `vitest related playwright.config.ts`
+        # runs no browser, and reads what one does not.
+        started = next(
+            (word for word in arguments if word[:1] != "-" and word not in ("run", "exec")), ""
+        )
+        browser = "test:browser" in started or "playwright" in started
         if tool == "npm" and arguments == ["run", "check:tokens"]:
             return Placement(WEB, scope=TOKEN_READS)
         return Placement(BROWSER if browser else WEB)

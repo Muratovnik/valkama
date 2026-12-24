@@ -683,6 +683,12 @@ class PlaceTests(unittest.TestCase):
         )
         browser = ["C:/node/npm.CMD", "run", "test:browser:allowed", "--", SPECS]
         self.assertEqual(record_chain.BROWSER, self.placed(browser, "C:/tree/web").kind)
+        for argv in (
+            ["npx", "vitest", "related", "--run", "playwright.config.ts"],
+            ["npx", "eslint", "playwright.config.ts", "tests/browser/test.ts"],
+        ):
+            with self.subTest(argv=argv):
+                self.assertEqual(record_chain.WEB, self.placed(argv, "C:/tree/web").kind)
         for argv in (["C:/node/npm.CMD", "test"], ["C:/node/node.exe", "--test", "x.test.js"]):
             with self.subTest(argv=argv):
                 self.assertEqual(record_chain.DESKTOP, self.placed(argv, "C:/tree/desktop").kind)
