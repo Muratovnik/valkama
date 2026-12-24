@@ -450,7 +450,7 @@ def _close_summary(
     """The summary a cancel by a group's `drop` needs: what the item said was done, or
     else `done`, that nothing comes next, and why, when there is a why."""
 
-    said = model.summary(read_model.item_row(conn, reference)["summary"], required=False)
+    said = model.stored_summary(read_model.item_row(conn, reference)["summary"])
     kept = "" if said is None else str(said.get("done") or "").strip()
     summary = {"done": kept or done, "next": DROPPED_NEXT}
     if why:

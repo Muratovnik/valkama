@@ -202,7 +202,6 @@ describe('the reason a cancel asks in place', () => {
       reason: 'Duplicate of QA-12',
       summary: {
         done: 'Half the tray',
-        next: 'Nothing: it was cancelled.',
         why: 'Duplicate of QA-12',
       },
     })

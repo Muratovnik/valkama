@@ -162,20 +162,19 @@ describe('task description and discussion', () => {
   it('publishes the outcome a closing move asks for, keeps a failed draft and carries the move on', async () => {
     const item = record('Task', 4)
     const wrapper = discussion(item)
-    expect(wrapper.find('textarea[aria-label="What was done"]').exists()).toBe(false)
+    expect(wrapper.find('textarea[aria-label="Task outcome"]').exists()).toBe(false)
     await wrapper.vm.askOutcome({ key: 'done', name: 'Done' })
     expect(wrapper.text()).toContain('Moving this task to “Done” needs its outcome')
-    // Only what the server will not close an item without.
+    // One text is all a person is asked for.
     expect(wrapper.findAll('form textarea').map((field) => field.attributes('aria-label'))).toEqual(
-      ['What was done', 'What comes next'],
+      ['Task outcome'],
     )
     expect(wrapper.find('form input[type="checkbox"]').exists()).toBe(false)
-    await wrapper.get('textarea[aria-label="What was done"]').setValue('Completed')
-    await wrapper.get('textarea[aria-label="What comes next"]').setValue('Validate')
+    await wrapper.get('textarea[aria-label="Task outcome"]').setValue('Completed')
     vi.mocked(publishWorkItemReport).mockRejectedValueOnce(new Error('offline'))
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(value(wrapper, 'What was done')).toBe('Completed')
+    expect(value(wrapper, 'Task outcome')).toBe('Completed')
     expect(wrapper.get('[role="alert"]').text()).toContain('Changes could not be saved.')
     expect(wrapper.emitted('resume')).toBeUndefined()
     vi.mocked(publishWorkItemReport).mockResolvedValueOnce(item)
@@ -183,7 +182,7 @@ describe('task description and discussion', () => {
     await flushPromises()
     expect(publishWorkItemReport).toHaveBeenLastCalledWith({
       id: item.work_item_id,
-      report: { done: 'Completed', next: 'Validate' },
+      report: { done: 'Completed' },
       make_current: true,
       expected_revision: 4,
     })
@@ -192,18 +191,18 @@ describe('task description and discussion', () => {
       [{ key: 'done', name: 'Done', expected_revision: item.revision }],
     ])
     // The form has answered its question, and the comment is back.
-    expect(wrapper.find('textarea[aria-label="What was done"]').exists()).toBe(false)
+    expect(wrapper.find('textarea[aria-label="Task outcome"]').exists()).toBe(false)
     expect(wrapper.find('textarea[aria-label="Comment"]').exists()).toBe(true)
   })
 
-  it('does not save an outcome with half of it missing, from the button or Ctrl+Enter', async () => {
+  it('does not save an empty outcome, from the button or Ctrl+Enter', async () => {
     const wrapper = mount(InspectorDiscussion, {
       props: { reread, item: record('Task', 4), writable: true },
       global: editingPlugins(),
     })
     await wrapper.vm.askOutcome({ key: 'done', name: 'Done' })
-    const done = wrapper.get('textarea[aria-label="What was done"]')
-    await done.setValue('Only this')
+    const done = wrapper.get('textarea[aria-label="Task outcome"]')
+    await done.setValue('  ')
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
     await done.trigger('keydown', { key: 'Enter', ctrlKey: true })
     await wrapper.get('form').trigger('submit')
@@ -216,13 +215,13 @@ describe('task description and discussion', () => {
     const wrapper = discussion(item)
     await wrapper.get('textarea[aria-label="Comment"]').setValue('A comment draft')
     await wrapper.vm.askOutcome({ key: 'done', name: 'Done' })
-    await wrapper.get('textarea[aria-label="What was done"]').setValue('An outcome draft')
+    await wrapper.get('textarea[aria-label="Task outcome"]').setValue('An outcome draft')
     await getButton(wrapper, 'Back to comment').trigger('click')
     await flushPromises()
     expect(value(wrapper, 'Comment')).toBe('A comment draft')
     expect(wrapper.emitted('resume')).toBeUndefined()
     await wrapper.vm.askOutcome({ key: 'done', name: 'Done' })
-    expect(value(wrapper, 'What was done')).toBe('An outcome draft')
+    expect(value(wrapper, 'Task outcome')).toBe('An outcome draft')
   })
 
   it('takes a report made the outcome from the thread as the answer to the same question', async () => {
@@ -248,7 +247,7 @@ describe('task description and discussion', () => {
     expect(wrapper.emitted('resume')).toEqual([
       [{ key: 'done', name: 'Done', expected_revision: item.revision }],
     ])
-    expect(wrapper.find('textarea[aria-label="What was done"]').exists()).toBe(false)
+    expect(wrapper.find('textarea[aria-label="Task outcome"]').exists()).toBe(false)
   })
 
   it('selects a prior report and shows unknown historical time without unsafe HTML', async () => {

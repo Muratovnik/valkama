@@ -4576,7 +4576,9 @@ Each path in the last column is under `POST /api/planning/work-item`.
 A summary or a report is `done` and `next`, with `why` only when the choice is not
 obvious and `friction`, what hindered the work itself: `none` or a line per
 hindrance. Each is text of at most 4000 characters, kept apart in every read, so a
-closing summary's friction stands on its own line instead of ending its `done`. The
+closing summary's friction stands on its own line instead of ending its `done`. A
+person closes work with one text: a write of the interface may leave `next` out, and
+every read then answers it empty. An agent's summary without it is refused. The
 same four keys go to `POST /api/planning/work-item/summary` and
 `POST /api/planning/work-item/report`.
 

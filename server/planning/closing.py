@@ -418,7 +418,7 @@ def _cancel_reason(detail: object, summary: object) -> str | None:
     _key, reason = event_detail.event_parts(str(detail or ""))
     if reason.strip():
         return reason.strip()
-    said = model.summary(summary, required=False)
+    said = model.stored_summary(summary)
     if said is None:
         return None
     return str(said.get("why") or said.get("done") or "") or None

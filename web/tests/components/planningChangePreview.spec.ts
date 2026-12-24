@@ -44,13 +44,9 @@ it('shows the same localized confirmation and previous mark it submits', async (
     ...options(),
   })
   try {
-    const summary = {
-      done: 'Владелец подтвердил закрытие всех вложенных работ.',
-      next: 'Дальнейших действий нет. Все вложенные работы закрыты.',
-    }
+    const summary = { done: 'Владелец подтвердил закрытие всех вложенных работ.' }
     expect(wrapper.get('[data-step="previous"]').text()).toContain('Вы подтвердите повторно.')
     expect(wrapper.text()).toContain(summary.done)
-    expect(wrapper.text()).toContain(summary.next)
     await wrapper.get('button[type=submit]').trigger('click')
     await flushPromises()
     expect(confirmWorkItemClose).toHaveBeenCalledWith(
@@ -61,7 +57,7 @@ it('shows the same localized confirmation and previous mark it submits', async (
   }
 })
 
-it('shows the retained work, replacement next step and trimmed reason before cancellation', async () => {
+it('shows the retained work and trimmed reason before cancellation', async () => {
   vi.mocked(fetchCancelPreview).mockResolvedValue({
     list_token: 'token',
     cancels: [],
@@ -80,14 +76,12 @@ it('shows the retained work, replacement next step and trimmed reason before can
     await wrapper.get('textarea').setValue(' Дубль ')
     const summary = {
       done: 'Запуск',
-      next: 'Дальнейших действий нет. Работа отменена.',
       why: 'Дубль',
     }
     const report = wrapper.get('.closing-fields')
     const words = report.findAll('dd').map((part) => part.text())
     expect(report.findAll('dt').map((label, index) => [label.text(), words[index]])).toEqual([
       ['Сделано (сохранится)', summary.done],
-      ['Что дальше', summary.next],
       ['Причина', summary.why],
     ])
     await wrapper.get('button[type=submit]').trigger('click')

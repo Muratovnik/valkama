@@ -3562,7 +3562,7 @@ def _ask_about_close(
     (`closing.asked`). The same close sent again while it waits answers the same wait."""
 
     identity = str(row["work_item_id"])
-    summary = model.summary(row["summary"], required=False) or {}
+    summary = model.stored_summary(row["summary"]) or {}
     proposal = pending.Proposal(
         "transition",
         {"state": str(target["key"]), "reason": reason},
@@ -3658,7 +3658,7 @@ def _cancel_under(
 def _cancelled_summary(row: sqlite3.Row, served: str, why: str) -> dict:
     """The summary an item cancelled with the goal or stage `served` closes with."""
 
-    said = model.summary(row["summary"], required=False)
+    said = model.stored_summary(row["summary"])
     if said is None or not str(said.get("done") or "").strip():
         summary = {
             "done": f"Cancelled with {served}.",
@@ -6283,7 +6283,7 @@ def report_work_item(
     row = _row_for_write(conn, reference, expected_revision)
     if make_current and require_revision and expected_revision is None:
         raise model.PlanningError("expected_revision is required when making a report current")
-    record = model.summary(payload)
+    record = model.summary(payload, one_text=calls.by_person())
     identity = str(row["work_item_id"])
     # Keep the report and the guarded current-outcome write indivisible even
     # when a caller catches a refusal and commits its surrounding transaction.
