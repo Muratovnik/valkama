@@ -874,6 +874,22 @@ def _draw(drawing: _Drawing, conn: sqlite3.Connection, piece: Piece) -> list[_Dr
     return drawn
 
 
+def _name_agents(conn: sqlite3.Connection, tracks: Sequence[dict]) -> None:
+    """Each subagent's track with the name its launch gave it, None where none was recorded."""
+
+    sessions = sorted({track["session_id"] for track in tracks if track["agent_id"]})
+    named = {
+        (session, agent): label
+        for session, agent, label in conn.execute(
+            "SELECT parent_session_id, agent_id, label FROM sessions"
+            " WHERE parent_session_id IN (SELECT value FROM json_each(?)) AND agent_id != ''",
+            (json.dumps(sessions),),
+        )
+    }
+    for track in tracks:
+        track["agent_label"] = named.get((track["session_id"], track["agent_id"])) or None
+
+
 def _read(conn: sqlite3.Connection, request: TimelineQuery, pool: str | None) -> dict:
     scope, selected, cardless = selection(conn, request)
     agent_seconds, unread_seconds = _ledger_work(conn, request.window, selected, scope, cardless)
@@ -919,6 +935,7 @@ def _read(conn: sqlite3.Connection, request: TimelineQuery, pool: str | None) ->
             add_totals(rolled_up, drawn.seconds)
         else:
             tracks.append(drawn.track)
+    _name_agents(conn, tracks)
     unavailable: dict[str, int] = defaultdict(int)
     for row in selected:
         if row["reading"] < READING:

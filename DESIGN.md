@@ -4529,6 +4529,9 @@ and the way to open it in its own client. An id told nobody which conversation i
 places printed its start beside signs of their own, so it stands on the card alone, in the head of
 the conversation itself and in the panel a session is looked up in; `check:ui-system` refuses
 another place that is not registered with its reason (`session-ids.mjs`).
+A chart, a filter and a timeline of the reports draw the same name as words. There two sessions
+of one name take the tail of the id before it, and a session the server has no record of goes by
+its client and the start of its id, since nothing else tells it from its neighbour.
 Explain any setting overriding the opening destination. A place with no glyph stays a word.
 After the words of a turn that runs, the session's card says when it last wrote to its
 journal and with which tool, «последний сигнал 2 мин назад · Bash», in the same quiet ink.

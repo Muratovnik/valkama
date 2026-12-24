@@ -33,7 +33,14 @@ const { locale, n, t, te } = useI18n()
 const moment = useMoment()
 reportAnalyticsUse('timeline_open')
 const resolveReference = useReferenceLinks()
-const { nameOf } = useSessionNames()
+const { awaited, nameOf } = useSessionNames()
+
+/** A session by its conversation's name; one of no record by its client and its id's start. */
+const sessionName = ({ client, session_id: id }: { client: string; session_id: string }) =>
+  nameOf(id) ||
+  (awaited(id)
+    ? t('session.plain')
+    : t('analytics.timeline.sessionTrack', { client, id: id.slice(0, 8) }))
 const heading = computed(() => t('analytics.timeline.section'))
 const frame = ref<HTMLElement | null>(null)
 const { width } = useElementSize(frame)
@@ -116,13 +123,7 @@ const tracks = computed<TimelineTrack[]>(() => {
   return timeline.tracks.map((track) => ({
     id: track.id,
     session: track.agent_id ? undefined : track.session_id,
-    name: track.agent_id
-      ? t('analytics.timeline.agentTrack', { id: track.agent_id.slice(0, 8) })
-      : nameOf(track.session_id) ||
-        t('analytics.timeline.sessionTrack', {
-          client: track.client,
-          id: track.session_id.slice(0, 8),
-        }),
+    name: track.agent_id ? track.agent_label || t('transcript.subagent') : sessionName(track),
     parentId: track.parent_id,
     selected: Boolean(
       focus.value &&

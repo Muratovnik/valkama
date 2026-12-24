@@ -7,8 +7,9 @@ import { valueKind } from '@/pages/analytics/utils/usageValues.ts'
 
 import type { UsageDimension, UsageGroupValue, UsageRow } from '@/shared/api/analyticsApi.ts'
 import { conversationLabels } from '@/shared/lib/actor.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 
-/** The ordinary start shown beside the client of an unnamed session. */
+/** The start of the id that tells a session of another record, beside its client. */
 const SESSION_PREFIX = 8
 
 export type ExecutionRows = () => readonly Pick<UsageRow, 'group'>[]
@@ -16,6 +17,7 @@ export type ExecutionRows = () => readonly Pick<UsageRow, 'group'>[]
 export function useExecutionWords(rows?: ExecutionRows) {
   const i18n = useI18n()
   const { t } = i18n
+  const { awaited, nameOf } = useSessionNames()
 
   /**
    * A recorded host identifies a product. A surface alone does not identify a client or
@@ -43,16 +45,21 @@ export function useExecutionWords(rows?: ExecutionRows) {
     return distro ? `${label} · WSL · ${distro}` : label
   }
 
-  /** Where it ran, if the session records it, beside the start of its id. */
-  const sessionPlace = (
-    value: UsageGroupValue & { id: string },
-    id = value.id.slice(0, SESSION_PREFIX),
-  ) => {
-    const client =
-      value.opened_host || value.opened_in
-        ? environmentName(value.opened_in ?? '', value)
-        : value.family
-    return [client, id].filter(Boolean).join(' · ')
+  /** Where a session ran, if its record says so, else its client. */
+  const sessionPlace = (value: UsageGroupValue) =>
+    value.opened_host || value.opened_in
+      ? environmentName(value.opened_in ?? '', value)
+      : value.family
+
+  /**
+   * A session by its conversation's name, as everywhere (`useSessionNames`). One this store has no
+   * record of goes by its client and the start of its id; while its name is read, by the client.
+   */
+  const sessionName = (value: UsageGroupValue & { id: string }, id?: string) => {
+    const name = value.title || nameOf(value.id)
+    const told = id ?? (name || awaited(value.id) ? undefined : value.id.slice(0, SESSION_PREFIX))
+    const words = name ? [told, name] : [sessionPlace(value), told]
+    return words.filter(Boolean).join(' · ') || t('session.plain')
   }
 
   // Compare distinct sessions before folding the list. A split can repeat one session.
@@ -60,9 +67,10 @@ export function useExecutionWords(rows?: ExecutionRows) {
     const groups = new Map<string, Set<string>>()
     for (const { group } of rows?.() ?? []) {
       const session = group.executor
-      if (!session?.id) continue
-      const name = session.title || sessionPlace({ ...session, id: session.id })
-      const key = name.trim().toLowerCase()
+      if (!session?.id || (!session.title && awaited(session.id))) continue
+      const key = sessionName({ ...session, id: session.id })
+        .trim()
+        .toLowerCase()
       const ids = groups.get(key) ?? new Set<string>()
       ids.add(session.id)
       groups.set(key, ids)
@@ -77,16 +85,15 @@ export function useExecutionWords(rows?: ExecutionRows) {
   })
 
   /**
-   * What a value's name leaves out, for its hint and its table: the client and the start of the id
-   * of a session named by its title, or the meaning of an unassigned total. An account's whole id is no
-   * hint: it is the owner's to copy where the account's menu offers it, never a line to read.
+   * What a value's name leaves out, for its hint and its table: where a named session ran, or the
+   * meaning of an unassigned total. An account's whole id is no hint: it is the owner's to copy
+   * where the account's menu offers it, never a line to read.
    */
   function valueDetail(name: UsageDimension, value: UsageGroupValue | null): string | undefined {
     if (name === 'work_item' && value && valueKind(value) === 'none')
       return t('analytics.values.noTaskDetail')
-    const id = value?.id
-    if (!value || !id) return
-    if (name === 'executor') return value.title ? sessionPlace({ ...value, id }) : undefined
+    if (name === 'executor' && value?.id && (value.title || nameOf(value.id)))
+      return sessionPlace(value) || undefined
   }
 
   function executionName(
@@ -95,12 +102,7 @@ export function useExecutionWords(rows?: ExecutionRows) {
   ) {
     if (name === 'launch_class' && value.id === 'build')
       return t('analytics.values.buildLaunch', { code: value.id })
-    if (name === 'executor') {
-      const identity = identities.value.get(value.id)
-      return value.title
-        ? [identity, value.title].filter(Boolean).join(' · ')
-        : sessionPlace(value, identity)
-    }
+    if (name === 'executor') return sessionName(value, identities.value.get(value.id))
     if (name === 'environment')
       return value.id.startsWith('client:') || (!value.family && !value.opened_host)
         ? environmentLabel(value.id, t)

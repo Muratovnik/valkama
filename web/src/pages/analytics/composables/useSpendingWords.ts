@@ -1,11 +1,11 @@
 /**
  * How the Analytics page names what it shows: a dimension, and a value of one as a card or the
  * rail already names it — a task by its number and title, a project by its name, a session by
- * the title its client gave it as the live work names it, else by its client and the start of
- * its id, and an account by the name the owner gave it in Settings, as Valkama keeps it, else by
- * the start of its id as an item's card does. What a name leaves out is its `valueDetail`, which
- * the page says in the hint or beside the name: a titled session's client and the start of its
- * id, so two of one title can be told apart; an account's whole id is never a hint. Work with no
+ * its conversation's name as everywhere, with the tail of its id before it where two of a list
+ * share one name, and an account by the name the owner gave it in Settings, as Valkama keeps it,
+ * else by the start of its id as an item's card does. What a name leaves out is its
+ * `valueDetail`, which the page says in the hint or beside the name: where a session ran; an
+ * account's whole id is never a hint. Work with no
  * value — no task, a session's own run — and a value nobody can place say so in words of their
  * own, per dimension: «unknown» is said only of what nobody can place.
  *

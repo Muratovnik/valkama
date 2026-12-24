@@ -53,7 +53,7 @@ describe('commits on no card on the Volumes page', () => {
     expect(first.findAll('td').map((cell) => cell.text())).toEqual([
       'Fix the parser Attach to a card',
       'Alpha',
-      'c0ffee00',
+      'Repair the parser',
       expect.stringMatching(/^[A-Z][a-z]{2} \d{2}, .*\d{2}:\d{2}/u),
     ])
     expect(first.get('td .volumes-commit-attach').text()).toBe('Attach to a card')

@@ -59,6 +59,7 @@ const track = strictObject({
   id: text,
   session_id: text,
   agent_id: optionalText,
+  agent_label: optionalText,
   client: text,
   parent_id: optionalText,
   segments: z.array(segment),

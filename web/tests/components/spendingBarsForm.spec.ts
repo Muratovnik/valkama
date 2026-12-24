@@ -4,8 +4,8 @@
  * with no ring and no switch but the table's, where either side of a pair is one of them; a
  * breakdown named by identifiers keeps its ring and opens on it.
  */
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import SpendingBars from '@/pages/analytics/components/SpendingBars.vue'
 
@@ -16,6 +16,7 @@ import RankedBars from '@/shared/ui/RankedBars.vue'
 import { task, usageAnswer, value } from '../fixtures/analytics.ts'
 import { analyticsI18n } from '../support/analyticsReads.ts'
 import { viewsOf } from '../support/chartViews.ts'
+import { sessionNamesAnswer } from '../support/sessionNames.ts'
 
 /** A value of each dimension the cases read, the sessions by a title as the page names them. */
 const group = (index: number) => ({
@@ -42,8 +43,16 @@ function mountSection(by: UsageDimension, across: UsageDimension | null, locale:
   })
 }
 
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
 describe('the form of a breakdown', () => {
-  it('distinguishes unnamed sessions sharing a client and start even on the second axis', async () => {
+  it('distinguishes sessions of no record sharing a client and start even on the second axis', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(() => Promise.resolve(sessionNamesAnswer([]))),
+    )
     const section = mountSection('model', 'executor', 'en')
     const rows = section.props('rows').map((row, index) => ({
       ...row,
@@ -53,6 +62,7 @@ describe('the form of a breakdown', () => {
       },
     }))
     await section.setProps({ rows })
+    await flushPromises()
     const labels = () =>
       section
         .findAll('.ranked-label')

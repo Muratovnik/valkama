@@ -30,6 +30,8 @@ export const SESSION_SCOPE: InjectionKey<() => boolean> = Symbol('session-scope'
 /** By id: what the server answered, or null for a session it has no record of. */
 const known = shallowReactive(new Map<string, NamedSession | null>())
 const askedAt = new Map<string, number>()
+/** Those whose last read failed: nothing is known of them, and nothing is on its way. */
+const unread = shallowReactive(new Set<string>())
 let waiting = new Set<string>()
 
 async function read(ids: string[]) {
@@ -39,10 +41,14 @@ async function read(ids: string[]) {
     found = new Map(sessions.map((one) => [one.session_id, one]))
   } catch {
     // Not knowing is no answer: the words of the record stand, and the next drawing asks again.
-    for (const id of ids) askedAt.delete(id)
+    for (const id of ids) {
+      askedAt.delete(id)
+      unread.add(id)
+    }
     return
   }
   for (const id of ids) {
+    unread.delete(id)
     const next = found.get(id) ?? null
     if (!known.has(id) || JSON.stringify(known.get(id)) !== JSON.stringify(next))
       known.set(id, next)
@@ -93,7 +99,8 @@ export function useSessionNames() {
   }
 
   /** Whether the name is asked for and not answered yet. */
-  const awaited = (id: string) => Boolean(id) && local() && knownSession(id) === undefined
+  const awaited = (id: string) =>
+    Boolean(id) && local() && knownSession(id) === undefined && !unread.has(id)
 
   /** A subagent nobody named, by the conversation it works for. */
   const subagentOf = (conversation: string) =>

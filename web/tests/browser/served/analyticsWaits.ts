@@ -20,6 +20,7 @@ const track = (agent: string, tool: string) => ({
   session_id: SESSION,
   client: 'codex',
   agent_id: agent,
+  agent_label: null,
   parent_id: null,
   segments: [
     {

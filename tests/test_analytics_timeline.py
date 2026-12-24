@@ -249,6 +249,19 @@ class ScopeReadsTests(UsageStore):
         by_agent = {track["agent_id"]: track for track in focused["tracks"]}
         self.assertEqual(set(by_agent), {None, "worker"})
         self.assertEqual(by_agent["worker"]["calls_outside_resolution"], 1)
+        # The name the launch gave the agent, and none where the store holds no record of it.
+        self.assertEqual(
+            [track["agent_label"] for track in whole["tracks"]], [None, None], whole["tracks"]
+        )
+        self.conn.execute(
+            "INSERT INTO sessions(id, client, label, parent_session_id, agent_id)"
+            " VALUES ('worker-row', 'claude', 'find: parser callers', 'session', 'worker')"
+        )
+        named = api._timeline(self.conn, base)["timeline"]["tracks"]
+        self.assertEqual(
+            {track["agent_id"]: track["agent_label"] for track in named},
+            {None: None, "worker": "find: parser callers"},
+        )
         [selected] = by_agent["worker"]["calls"]
         self.assertEqual(
             (selected["id"], selected["tool"], selected["held_background"]),

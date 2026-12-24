@@ -213,7 +213,7 @@ const filterValues = computed(() => {
   return {
     ...values,
     executor: choices.executors.map((id) => ({
-      group: { executor: { id, title: id, unknown: false } },
+      group: { executor: { id, unknown: false } },
     })),
     work_item: choices.items.map(({ id, reference }) => ({
       group: { work_item: { id, reference, unknown: false } },
