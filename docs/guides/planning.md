@@ -228,7 +228,11 @@ waits for: your answer, another task, a merge, its close, its holder, or nothing
 last three cases it goes back to the queue after a day without work, counted while the
 computer runs, and the session hears of it and can take it back with one claim. A task
 whose commits are not on the main branch stays with its holder, and once a claim on it ends
-the card names those commits, their branches and who held it. The rules are in
+the card names those commits, their branches and who held it. **In progress** on the board
+counts and shows the tasks somebody works on. The rest stand under them as **Waiting**:
+press it to see each with what it waits for. The board remembers the choice per space, and a
+search opens the group. The list and the graph say **Waiting** for the same tasks. The rules
+are in
 [Who works on a task](../connection-contract.md#who-works-on-a-task).
 
 ## Discussion and outcomes

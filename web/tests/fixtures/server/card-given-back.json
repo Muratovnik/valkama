@@ -1,0 +1,197 @@
+{
+  "interface_version": "valkama-planning-work-item",
+  "scope": {
+    "kind": "space",
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    }
+  },
+  "work_item_ref": {
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    },
+    "reference": "MAIN-47"
+  },
+  "state": {
+    "interface_version": "valkama-ui-state",
+    "status": "ready",
+    "payload": {
+      "work_item": {
+        "work_item_id": "00000000-0000-4000-8000-000000000109",
+        "planning_space_id": "00000000-0000-4000-8000-000000000002",
+        "reference": "MAIN-47",
+        "number": 47,
+        "title": "Given back unmerged",
+        "kind": "task",
+        "priority": "medium",
+        "state": {
+          "state_id": "00000000-0000-4000-8000-000000000029",
+          "key": "ready",
+          "name": "Ready",
+          "category": "ready",
+          "is_terminal": false
+        },
+        "open": true,
+        "container_state": null,
+        "acceptance": {
+          "basis": "assignment",
+          "at": "2026-01-02T03:04:05Z"
+        },
+        "started_at": "2026-01-02T03:04:05Z",
+        "waits_for": [],
+        "claim_ref": "",
+        "claim_state": null,
+        "parent_id": null,
+        "labels": [],
+        "projects": [],
+        "source": "",
+        "checklist": [],
+        "revision": 3,
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-01-02T03:04:05Z",
+        "closed_at": null,
+        "last_claim_ref": null,
+        "withheld": [],
+        "workable": true,
+        "lapsed_claim": null,
+        "claim": null,
+        "verification": {
+          "runs": [],
+          "conditions": {},
+          "unmentioned_paths": [],
+          "incomplete": true
+        },
+        "description": "",
+        "summary": null,
+        "summary_comment_id": null,
+        "links": [],
+        "refs": [],
+        "commits": [
+          {
+            "repository": "example-project",
+            "display_name": "example-project",
+            "hash": "0000000000000000000000000000000000000002",
+            "subject": "feat: draft",
+            "committed_at": null,
+            "session": null,
+            "agent": null,
+            "attached_by": "server",
+            "label": ""
+          }
+        ],
+        "comments": [],
+        "events": [
+          {
+            "action": "created",
+            "detail": "triage",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": null,
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "claimed",
+            "detail": "",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000021",
+              "agent_id": null
+            }
+          },
+          {
+            "action": "accepted",
+            "detail": "assignment",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000021",
+              "agent_id": null
+            },
+            "point": "assignment"
+          },
+          {
+            "action": "transitioned",
+            "detail": "dev: claimed",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000021",
+              "agent_id": null
+            }
+          },
+          {
+            "action": "released",
+            "detail": "claude (session 00000000-0000-4000-8000-000000000021)",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000021",
+              "agent_id": null
+            }
+          },
+          {
+            "action": "transitioned",
+            "detail": "ready: released",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000021",
+              "agent_id": null
+            }
+          }
+        ],
+        "mentions": [],
+        "mentions_total": 0,
+        "subscribers": [],
+        "agents": [],
+        "last_claim_executor": {
+          "session": null,
+          "agent": null,
+          "opened_in": "",
+          "opened_host": "",
+          "family": "",
+          "state": "none"
+        },
+        "timing": {
+          "state_since": "2026-01-02T03:04:05Z",
+          "last_activity_at": "2026-01-02T03:04:05Z"
+        },
+        "unmerged_work": {
+          "holder": "claude (session 00000000-0000-4000-8000-000000000021)",
+          "commits": [
+            {
+              "repository": "example-project",
+              "hash": "0000000000000000000000000000000000000002",
+              "subject": "feat: draft",
+              "main": "main",
+              "branches": [
+                "draft"
+              ],
+              "branches_total": 1
+            }
+          ],
+          "commits_total": 1
+        },
+        "parent": null,
+        "parent_kind": null
+      }
+    }
+  }
+}

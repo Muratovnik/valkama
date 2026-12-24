@@ -178,7 +178,7 @@ export type PlanningSpaceTarget = { project?: string } & PlanningSpaceRef
 
 /** One space's whole read model. */
 export async function fetchPlanning(target: PlanningSpaceTarget): Promise<PlanningReadModel> {
-  return validateReadModel(await request(`/api/planning${query({ ...target })}`))
+  return validateReadModel(await request(`/api/planning${query({ ...target, work: 'true' })}`))
 }
 
 export async function fetchWorkItem(reference: string, space: PlanningSpaceRef): Promise<WorkItem> {

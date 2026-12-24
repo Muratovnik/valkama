@@ -5,18 +5,21 @@
  * is a cell of the row of state names, as narrow, so it keeps the chevron and the count and
  * says its name on hover; the lanes' cells under it hold nothing until it opens.
  *
- * Its name says what the press does and to which column; the count is read after it.
+ * Its name says what the press does and to which column; the count is read after it. As over
+ * the open column, it counts what is worked on, and says beside that how many wait.
  */
 import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { WorkflowState } from '@/shared/api/planningModel.ts'
+import { splitWork } from '@/entities/work-item/utils/taskWork.ts'
+
+import type { WorkflowState, WorkItemBrief } from '@/shared/api/planningModel.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
-  count: number
+  items: readonly WorkItemBrief[]
   state: WorkflowState
   /** Over the lanes: one row high, without the name running down it. */
   compact?: boolean
@@ -28,6 +31,8 @@ const { t } = useI18n()
 const stateName = useStateName()
 const name = computed(() => stateName(props.state))
 const label = computed(() => t('workItem.columnFold.unfold', { state: name.value }))
+const parts = computed(() => splitWork(props.items))
+const waits = computed(() => parts.value.waiting.length)
 const countId = `${useId()}-count`
 </script>
 
@@ -60,7 +65,12 @@ const countId = `${useId()}-count`
     <span
       :id="countId"
       class="fold-count"
-      >{{ props.count }}</span
+      >{{ parts.working.length
+      }}<span
+        v-if="waits"
+        class="visually-hidden"
+        >{{ `, ${t('workItem.work.waitingBeside', { count: waits })}` }}</span
+      ></span
     >
   </button>
 </template>

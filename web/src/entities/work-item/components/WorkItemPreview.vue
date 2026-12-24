@@ -65,7 +65,7 @@ const presence = useLoadingPresence(() => !props.item && !props.failure, {
 /** The item as the card draws it: none while the wait is held. */
 const drawn = computed(() => (presence.held.value ? null : props.item))
 const head = computed(() => (drawn.value ? preview.headMarks(props, drawn.value) : []))
-const facts = computed(() => (drawn.value ? preview.factMarks(props, drawn.value) : []))
+const facts = computed(() => (drawn.value ? preview.factMarks(drawn.value) : []))
 const stale = computed(() => (drawn.value ? preview.staleClaim(drawn.value) : false))
 const when = computed(() => (drawn.value ? preview.when(drawn.value) : null))
 /** What the card holds: the item, or why there is none yet. */

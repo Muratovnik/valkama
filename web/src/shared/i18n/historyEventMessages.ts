@@ -58,6 +58,8 @@ export const historyEventMessages = {
         'session-ended': 'the session of {who} ended',
         'session-missing': 'the session of {who} is not found',
         'lease-expired': 'the claim of {who} ran out',
+        'claim-idle':
+          'nobody worked on it for a day, it went back to the queue; it was held by {who}',
       },
       conditionCount: '{n} condition | {n} conditions',
       clarified: 'reworded: {places}',
@@ -140,6 +142,7 @@ export const historyEventMessages = {
         'session-ended': 'сессия {who} завершилась',
         'session-missing': 'сессия {who} не найдена',
         'lease-expired': 'срок захвата вышел, держал {who}',
+        'claim-idle': 'сутки никто не работал, задача вернулась в очередь; держал {who}',
       },
       conditionCount: '{n} условие | {n} условия | {n} условий',
       clarified: 'уточнены: {places}',

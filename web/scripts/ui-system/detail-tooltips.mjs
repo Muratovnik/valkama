@@ -19,6 +19,10 @@
 /** `file <tag> v-tooltip.detail="…"` or `file script [vTooltip, …]` → what it says that the screen does not. */
 export const DETAIL_TOOLTIPS = new Map([
   [
+    `widgets/work-item-views/components/ColumnTotal.vue <span> v-tooltip.detail="t('workItem.work.unplacedWhole', { count: props.unplaced }, props.unplaced)"`,
+    'that the count beside the tasks is of agents, whose task nothing names',
+  ],
+  [
     'shared/ui/FilterGroup.vue <ToggleChip> v-tooltip.detail="pressHint?.(row)"',
     'what the next press on a chosen value does: it goes from chosen to shut out to neither',
   ],

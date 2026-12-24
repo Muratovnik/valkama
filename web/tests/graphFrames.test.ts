@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { frameProjection } from '@/widgets/work-item-graph/utils/graphFrames.ts'
+import { countedGroups, frameProjection } from '@/widgets/work-item-graph/utils/graphFrames.ts'
 import type { FrameProjectionInput } from '@/widgets/work-item-graph/utils/graphFrames.ts'
 import { NO_PARENT_FRAME } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 
@@ -167,9 +167,18 @@ describe('frames and what they count', () => {
       done: 0,
       review: 0,
       total: 3,
+      waiting: 0,
     })
     expect(progress(filtered, ids.E1)).toEqual(progress(whole, ids.E1))
     expect(progress(whole, ids.E2)).toMatchObject({ done: 1, ahead: 2, total: 3 })
+  })
+
+  it('counts a task taken with nobody on it as ahead, and apart from the work under way', () => {
+    const work = { working: false, waits: 'idle' as const }
+    const items = space().map((entry) => (entry.number === 12 ? { ...entry, work } : entry))
+    const [frame] = project([], { items }).frames
+    expect(frame.progress).toMatchObject({ active: 0, ahead: 3, waiting: 1, total: 3 })
+    expect(countedGroups(frame.progress)).toEqual([{ group: 'waiting', count: 1 }])
   })
 
   it('draws a finished goal that still holds open work, and a nested goal inside its own', () => {

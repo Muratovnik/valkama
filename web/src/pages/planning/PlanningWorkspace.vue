@@ -665,6 +665,7 @@ defineExpose({
         :projects="model.planning_space?.projects ?? null"
         :sort="field.sort"
         :live="liveNow"
+        :unplaced-agents="model.unplaced_agents"
         :writable="writable"
         @chain="(reference) => emit('show-chain', reference)"
         @filter="toggleFilter"

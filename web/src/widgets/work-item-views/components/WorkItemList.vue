@@ -32,7 +32,7 @@
  * the priority column says the priority, the default quietly, and where that
  * column has folded away the priority's glyph follows the reference instead; the state is
  * followed by the client whose session is on the work, as a tile draws it, and by nothing
- * where nobody is; an open blocker is the one readiness a row says. The glyphs filter by
+ * where nobody is, a task at work with nobody on it saying «Waiting» there and why under its title; an open blocker is the one readiness a row says. The glyphs filter by
  * pointer. Tab reaches the labels once focus enters the row.
  *
  * Grouped by goal, the list is a tree (`useListTree.ts`) and a `treegrid`: the
@@ -211,7 +211,7 @@ const runs = useListRuns({
   onFilter: (token) => emit('filter', token),
   width,
 })
-const { fact, lead, priorityWord, readWidth, waiting, word } = runs
+const { fact, lead, priorityWord, readWidth, waiting, waitWords, word } = runs
 
 const { STATE, STEPS } = ROW_FACETS
 
@@ -242,6 +242,7 @@ function memo(entry: ListEntry<WorkItemBrief>): unknown[] {
     runs.expanded.value === item.work_item_id,
     spend.memoOf(item),
     waiting.value.get(item.work_item_id),
+    waitWords(item),
     props.live?.[item.work_item_id],
     fit.value,
     readWidth.value,

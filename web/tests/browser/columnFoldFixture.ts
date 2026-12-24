@@ -138,7 +138,17 @@ export async function serve(
   page: Page,
   locale: 'en' | 'ru',
   width: number,
-  { done = 0, work = space }: { done?: number; work?: typeof space } = {},
+  {
+    done = 0,
+    said = () => ({}),
+    work = () => space,
+  }: {
+    done?: number
+    /** What the read says beside its items, over the one agent at work it says by default. */
+    said?: () => object
+    /** The items of the read, asked for at each one, so a spec moves them between reads. */
+    work?: () => readonly object[]
+  } = {},
 ): Promise<Move[]> {
   const moves: Move[] = []
   const archive = Array.from({ length: done }, (_, index) =>
@@ -158,10 +168,13 @@ export async function serve(
     const response = planningReadFor(new URL(route.request().url()).searchParams)
     if (response.status === 200 && 'work_items' in response.body) {
       response.body.workflow = workflow as never
-      response.body.work_items = [...work, ...archive] as never[]
+      response.body.work_items = [...work(), ...archive] as never[]
       response.body.links = links as never[]
       response.body.stale_claims = []
-      Object.assign(response.body, { live_work: { [identity(610)]: { state: 'working' } } })
+      Object.assign(response.body, {
+        live_work: { [identity(610)]: { state: 'working' } },
+        ...said(),
+      })
     }
     await route.fulfill({
       status: response.status,

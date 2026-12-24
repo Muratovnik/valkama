@@ -16,7 +16,10 @@
  * after that it is a lane. A column of work put off starts folded to a strip of its name
  * and count (`useColumnFolds`), flat and over the lanes alike, and a press on the strip or
  * on the open column's head brings that column in and moves focus to the control that undoes
- * it. What a state's column stands in across — the open column, the strip, the head over the
+ * it. A column of work under way counts what is worked on and holds what waits with nobody on
+ * it in a group of its own under that (`splitWork`, `useWaitingGroups`), which every order and
+ * walk of the board takes as the column's lower part. The first such column names the agents at
+ * work on a task nothing names. What a state's column stands in across — the open column, the strip, the head over the
  * lanes — carries `data-column-track` with the state's id. The root that owns
  * the track animation carries `data-board-columns`.
  */
@@ -33,6 +36,7 @@ import { useColumnFit } from '@/widgets/work-item-views/composables/useColumnFit
 import { useColumnFolds } from '@/widgets/work-item-views/composables/useColumnFolds.ts'
 import { clearOfHeading } from '@/widgets/work-item-views/composables/useLaneClearance.ts'
 import { useTileLanding } from '@/widgets/work-item-views/composables/useTileLanding.ts'
+import { useWaitingGroups } from '@/widgets/work-item-views/composables/useWaitingGroups.ts'
 import {
   byState,
   FOLDED_COLUMN,
@@ -48,6 +52,7 @@ import type { ListVisit } from '@/widgets/work-item-views/utils/listVisit.ts'
 import { orderedWork, QUEUE_ORDER } from '@/widgets/work-item-views/utils/workOrder.ts'
 import type { ViewSort } from '@/widgets/work-item-views/utils/workOrder.ts'
 
+import { splitWork } from '@/entities/work-item/utils/taskWork.ts'
 import { waitingOn } from '@/entities/work-item/utils/waiting.ts'
 import { EMPTY_WORK_FILTER } from '@/entities/work-item/utils/workFilter.ts'
 import type { WorkFilter, WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
@@ -86,6 +91,8 @@ const props = withDefaults(
     /** The planning space, which names goals outside the scope and owns the folded lanes. */
     spaceId?: string
     spaceItems?: WorkItemBrief[]
+    /** The agents at work on a task nothing names (`unplaced_agents`). */
+    unplacedAgents?: number
     visible?: boolean
     writable?: boolean
   }>(),
@@ -99,6 +106,7 @@ const props = withDefaults(
     spaceId: '',
     spaceItems: undefined,
     selectedId: null,
+    unplacedAgents: 0,
     visible: true,
     writable: true,
   },
@@ -127,7 +135,11 @@ const ordered = computed(() => {
     locale: locale.value,
     scope: props.scopeItems,
   })
-  return props.sort.key === 'queue' && !props.sort.descending ? newestClosedFirst(sorted) : sorted
+  const drawn =
+    props.sort.key === 'queue' && !props.sort.descending ? newestClosedFirst(sorted) : sorted
+  // What waits is the lower part of its column, whatever the order.
+  const { working, waiting: idle } = splitWork(drawn)
+  return [...working, ...idle]
 })
 const columns = computed(() => terminalLast(byState(props.workflow, ordered.value)))
 const states = computed(() => columns.value.map((column) => column.state))
@@ -171,6 +183,27 @@ const lanes = computed(() =>
       }),
 )
 const grouped = computed(() => props.grouping !== 'none')
+/** The lower part of each column of work under way, or of its cell in each lane. */
+const groups = useWaitingGroups({
+  filter: () => (props.filtered ? JSON.stringify(props.filter) : ''),
+  idle: () =>
+    columns.value.flatMap(({ items, state }) => {
+      const { waiting: idle, working } = splitWork(items)
+      return idle.length && !working.length ? [state.state_id] : []
+    }),
+  space: () => props.spaceId,
+})
+/** The column that names the agents at work on no known task: a filter would not count them. */
+const unplacedIn = computed(() =>
+  props.unplacedAgents && !props.filtered
+    ? states.value.find((state) => state.category === 'active')?.state_id
+    : undefined,
+)
+const waitingShown = (state: WorkflowState) => groups.isOpen(state.state_id)
+const flipWaiting = (state: WorkflowState) => groups.toggle(state.state_id)
+const unplaced = (state: WorkflowState) =>
+  state.state_id === unplacedIn.value ? props.unplacedAgents : 0
+
 /** Flat, the columns are one row the arrows cross; grouped, each lane is its own. */
 const boardRow = computed(() => (grouped.value ? undefined : ''))
 
@@ -409,11 +442,13 @@ function moveWords(move: ConfirmedBoardMove): string {
   const inLane = lanes.value.find((lane) =>
     lane.items.some((item) => item.work_item_id === move.itemId),
   )
-  const items = grouped.value
-    ? inLane?.items.filter((item) => item.state?.key === move.state)
-    : column?.items
-  const index = items?.findIndex((item) => item.work_item_id === move.itemId) ?? -1
-  return items && index >= 0
+  const { working: items } = splitWork(
+    (grouped.value
+      ? inLane?.items.filter((item) => item.state?.key === move.state)
+      : column?.items) ?? [],
+  )
+  const index = items.findIndex((item) => item.work_item_id === move.itemId)
+  return index >= 0
     ? t('workItem.order.moved', { ...named, position: index + 1, total: items.length })
     : t('workItem.order.movedToState', named)
 }
@@ -433,7 +468,9 @@ const visitReferences = computed(() =>
     ? (laneView.value?.readingOrder ?? [])
     : columns.value
         .filter((column) => !isFolded(column.state))
-        .flatMap((column) => column.items.map((item) => item.reference)),
+        .flatMap(({ items, state }) =>
+          (waitingShown(state) ? items : splitWork(items).working).map((item) => item.reference),
+        ),
 )
 const captureVisit = (reference: string): ListVisit => ({
   reference,
@@ -486,6 +523,8 @@ defineExpose({ captureVisit, restoreVisit, revealFirst, revealTarget, visitRefer
       :filtered="props.filtered"
       :hint-id="hintId"
       :space-id="props.spaceId"
+      :unplaced="unplaced"
+      :waiting-open="groups.isOpen"
       :writable="props.writable"
       @chain="emit('chain', $event)"
       @dragging="dragging = $event"
@@ -493,6 +532,7 @@ defineExpose({ captureVisit, restoreVisit, revealFirst, revealTarget, visitRefer
       @fold="fold"
       @open="emit('open', $event)"
       @place="requestMove"
+      @waiting="groups.toggle"
     />
     <template v-else>
       <template
@@ -502,7 +542,7 @@ defineExpose({ captureVisit, restoreVisit, revealFirst, revealTarget, visitRefer
         <WorkItemColumnFold
           v-if="isFolded(column.state)"
           :state="column.state"
-          :count="column.items.length"
+          :items="column.items"
           @unfold="fold(column.state)"
         />
         <WorkItemColumn
@@ -518,11 +558,14 @@ defineExpose({ captureVisit, restoreVisit, revealFirst, revealTarget, visitRefer
           :writable="props.writable"
           :empty-label="t('workItem.columnEmpty')"
           :moving="columnIsMoving(column.state)"
+          :unplaced="unplaced(column.state)"
+          :waiting-open="waitingShown(column.state)"
           @fold="fold(column.state)"
           @dragging="dragging = $event"
           @filter="emit('filter', $event)"
           @open="emit('open', $event)"
           @place="requestMove"
+          @waiting="flipWaiting(column.state)"
         />
       </template>
     </template>

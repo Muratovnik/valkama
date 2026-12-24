@@ -1,0 +1,2796 @@
+{
+  "revision": "0000000000000000000000000000000000000000000000000000000000000000",
+  "interface_version": "valkama-planning-read-model",
+  "planning_spaces": [
+    {
+      "planning_space_id": "00000000-0000-4000-8000-000000000062",
+      "name": "Alpha",
+      "key": "ALPHA",
+      "provider_kind": "local",
+      "launch_place": "space",
+      "work_items": 8,
+      "open": 1,
+      "active": 0,
+      "completed": 5,
+      "updated_at": "2026-01-02T03:04:05Z",
+      "projects": [],
+      "default_project": null
+    },
+    {
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "name": "Contract",
+      "key": "MAIN",
+      "provider_kind": "local",
+      "launch_place": "item_project",
+      "work_items": 46,
+      "open": 42,
+      "active": 6,
+      "completed": 2,
+      "updated_at": "2026-01-02T03:04:05Z",
+      "projects": [
+        {
+          "project_id": "example-project",
+          "display_name": "example-project",
+          "root": "/workspace",
+          "default": true
+        }
+      ],
+      "default_project": "example-project"
+    },
+    {
+      "planning_space_id": "00000000-0000-4000-8000-000000000102",
+      "name": "Second",
+      "key": "SECOND",
+      "provider_kind": "local",
+      "launch_place": "space",
+      "work_items": 1,
+      "open": 1,
+      "active": 0,
+      "completed": 0,
+      "updated_at": "2026-01-02T03:04:05Z",
+      "projects": [],
+      "default_project": null
+    }
+  ],
+  "planning_space": {
+    "planning_space_id": "00000000-0000-4000-8000-000000000002",
+    "name": "Contract",
+    "key": "MAIN",
+    "provider_kind": "local",
+    "launch_place": "item_project",
+    "projects": [
+      {
+        "project_id": "example-project",
+        "display_name": "example-project",
+        "root": "/workspace",
+        "default": true
+      }
+    ],
+    "default_project": "example-project"
+  },
+  "workflow": {
+    "workflow_id": "00000000-0000-4000-8000-000000000027",
+    "name": "Delivery",
+    "initial_state_id": "00000000-0000-4000-8000-000000000003",
+    "states": [
+      {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "position": 0,
+        "is_terminal": false
+      },
+      {
+        "state_id": "00000000-0000-4000-8000-000000000028",
+        "key": "deferred",
+        "name": "Deferred",
+        "category": "deferred",
+        "position": 1,
+        "is_terminal": false
+      },
+      {
+        "state_id": "00000000-0000-4000-8000-000000000029",
+        "key": "ready",
+        "name": "Ready",
+        "category": "ready",
+        "position": 2,
+        "is_terminal": false
+      },
+      {
+        "state_id": "00000000-0000-4000-8000-000000000011",
+        "key": "dev",
+        "name": "Dev",
+        "category": "active",
+        "position": 3,
+        "is_terminal": false
+      },
+      {
+        "state_id": "00000000-0000-4000-8000-000000000030",
+        "key": "review",
+        "name": "Review",
+        "category": "review",
+        "position": 4,
+        "is_terminal": false
+      },
+      {
+        "state_id": "00000000-0000-4000-8000-000000000031",
+        "key": "done",
+        "name": "Done",
+        "category": "completed",
+        "position": 5,
+        "is_terminal": true
+      },
+      {
+        "state_id": "00000000-0000-4000-8000-000000000032",
+        "key": "blocked",
+        "name": "Blocked",
+        "category": "blocked",
+        "position": 6,
+        "is_terminal": false
+      },
+      {
+        "state_id": "00000000-0000-4000-8000-000000000033",
+        "key": "cancelled",
+        "name": "Cancelled",
+        "category": "cancelled",
+        "position": 7,
+        "is_terminal": true
+      }
+    ],
+    "transitions": [
+      {
+        "from": "00000000-0000-4000-8000-000000000003",
+        "to": "00000000-0000-4000-8000-000000000028"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000003",
+        "to": "00000000-0000-4000-8000-000000000029"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000003",
+        "to": "00000000-0000-4000-8000-000000000011"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000003",
+        "to": "00000000-0000-4000-8000-000000000030"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000003",
+        "to": "00000000-0000-4000-8000-000000000031"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000003",
+        "to": "00000000-0000-4000-8000-000000000032"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000003",
+        "to": "00000000-0000-4000-8000-000000000033"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000028",
+        "to": "00000000-0000-4000-8000-000000000003"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000028",
+        "to": "00000000-0000-4000-8000-000000000029"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000028",
+        "to": "00000000-0000-4000-8000-000000000011"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000028",
+        "to": "00000000-0000-4000-8000-000000000030"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000028",
+        "to": "00000000-0000-4000-8000-000000000031"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000028",
+        "to": "00000000-0000-4000-8000-000000000032"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000028",
+        "to": "00000000-0000-4000-8000-000000000033"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000029",
+        "to": "00000000-0000-4000-8000-000000000003"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000029",
+        "to": "00000000-0000-4000-8000-000000000028"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000029",
+        "to": "00000000-0000-4000-8000-000000000011"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000029",
+        "to": "00000000-0000-4000-8000-000000000030"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000029",
+        "to": "00000000-0000-4000-8000-000000000031"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000029",
+        "to": "00000000-0000-4000-8000-000000000032"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000029",
+        "to": "00000000-0000-4000-8000-000000000033"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000011",
+        "to": "00000000-0000-4000-8000-000000000003"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000011",
+        "to": "00000000-0000-4000-8000-000000000028"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000011",
+        "to": "00000000-0000-4000-8000-000000000029"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000011",
+        "to": "00000000-0000-4000-8000-000000000030"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000011",
+        "to": "00000000-0000-4000-8000-000000000031"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000011",
+        "to": "00000000-0000-4000-8000-000000000032"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000011",
+        "to": "00000000-0000-4000-8000-000000000033"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000030",
+        "to": "00000000-0000-4000-8000-000000000003"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000030",
+        "to": "00000000-0000-4000-8000-000000000028"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000030",
+        "to": "00000000-0000-4000-8000-000000000029"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000030",
+        "to": "00000000-0000-4000-8000-000000000011"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000030",
+        "to": "00000000-0000-4000-8000-000000000031"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000030",
+        "to": "00000000-0000-4000-8000-000000000032"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000030",
+        "to": "00000000-0000-4000-8000-000000000033"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000031",
+        "to": "00000000-0000-4000-8000-000000000003"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000031",
+        "to": "00000000-0000-4000-8000-000000000028"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000031",
+        "to": "00000000-0000-4000-8000-000000000029"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000031",
+        "to": "00000000-0000-4000-8000-000000000011"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000031",
+        "to": "00000000-0000-4000-8000-000000000030"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000031",
+        "to": "00000000-0000-4000-8000-000000000032"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000031",
+        "to": "00000000-0000-4000-8000-000000000033"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000032",
+        "to": "00000000-0000-4000-8000-000000000003"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000032",
+        "to": "00000000-0000-4000-8000-000000000028"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000032",
+        "to": "00000000-0000-4000-8000-000000000029"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000032",
+        "to": "00000000-0000-4000-8000-000000000011"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000032",
+        "to": "00000000-0000-4000-8000-000000000030"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000032",
+        "to": "00000000-0000-4000-8000-000000000031"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000032",
+        "to": "00000000-0000-4000-8000-000000000033"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000033",
+        "to": "00000000-0000-4000-8000-000000000003"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000033",
+        "to": "00000000-0000-4000-8000-000000000028"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000033",
+        "to": "00000000-0000-4000-8000-000000000029"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000033",
+        "to": "00000000-0000-4000-8000-000000000011"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000033",
+        "to": "00000000-0000-4000-8000-000000000030"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000033",
+        "to": "00000000-0000-4000-8000-000000000031"
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000033",
+        "to": "00000000-0000-4000-8000-000000000032"
+      }
+    ]
+  },
+  "work_items": [
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000034",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-7",
+      "number": 7,
+      "title": "Live goal",
+      "kind": "goal",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "triage_stack": {
+        "seen_at": null,
+        "seen_by": null
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "goal_or_stage"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-8"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000005",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-1",
+      "number": 1,
+      "title": "Contract card",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [
+        {
+          "project_id": "example-project",
+          "display_name": "example-project",
+          "source": "commits"
+        }
+      ],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready",
+        "question"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 7,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000001",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-2",
+      "number": 2,
+      "title": "Told card",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "triage_stack": {
+        "seen_at": null,
+        "seen_by": null
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 1,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000035",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-15",
+      "number": 15,
+      "title": "Tree goal not accepted yet",
+      "kind": "goal",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "triage_stack": {
+        "seen_at": "2026-01-02T03:04:05Z",
+        "seen_by": "worker-a"
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "goal_or_stage"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-17"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000036",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-16",
+      "number": 16,
+      "title": "Tree stage not accepted yet",
+      "kind": "stage",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": "00000000-0000-4000-8000-000000000035",
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "goal_or_stage"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-17"
+      },
+      "parent": "MAIN-15"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000037",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-17",
+      "number": 17,
+      "title": "Tree work under the stage not accepted",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": "00000000-0000-4000-8000-000000000036",
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready",
+        "ancestor_triage"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": "MAIN-16"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000103",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-20",
+      "number": 20,
+      "title": "Awaited card",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "triage_stack": {
+        "seen_at": null,
+        "seen_by": null
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000051",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-21",
+      "number": 21,
+      "title": "Came back card",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "triage_stack": {
+        "seen_at": null,
+        "seen_by": null
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 2,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000056",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-25",
+      "number": 25,
+      "title": "Goal an agent proposes",
+      "kind": "goal",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "goal_or_stage",
+        "question"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": null
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000058",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-27",
+      "number": 27,
+      "title": "Work of the project outside goals",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "triage_stack": {
+        "seen_at": null,
+        "seen_by": null
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [
+        "ui"
+      ],
+      "projects": [
+        {
+          "project_id": "example-project",
+          "display_name": "example-project",
+          "source": "named"
+        }
+      ],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000081",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-28",
+      "number": 28,
+      "title": "Finding in the export",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": "00000000-0000-4000-8000-000000000060",
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 1,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready",
+        "ancestor_triage"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": "MAIN-30"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000080",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-29",
+      "number": 29,
+      "title": "Another finding in the export",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": "00000000-0000-4000-8000-000000000060",
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 1,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready",
+        "ancestor_triage"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": "MAIN-30"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000060",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-30",
+      "number": 30,
+      "title": "Group of export findings",
+      "kind": "goal",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [
+        {
+          "id": "00000000-0000-4000-8000-000000000104",
+          "text": "The export writes every field",
+          "done": false,
+          "claimed_by": "",
+          "done_by": "",
+          "by_previous_holder": false
+        }
+      ],
+      "revision": 1,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "goal_or_stage",
+        "question"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": null
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000105",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-33",
+      "number": 33,
+      "title": "Work outside that waits on it",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "triage_stack": {
+        "seen_at": null,
+        "seen_by": null
+      },
+      "started_at": null,
+      "waits_for": [
+        "MAIN-32"
+      ],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready",
+        "waits"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000106",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-34",
+      "number": 34,
+      "title": "Work closed without a summary",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "triage_stack": {
+        "seen_at": null,
+        "seen_by": null
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000107",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-35",
+      "number": 35,
+      "title": "Card a commit is attached to",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "triage_stack": {
+        "seen_at": null,
+        "seen_by": null
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [
+        {
+          "project_id": "example-project",
+          "display_name": "example-project",
+          "source": "commits"
+        }
+      ],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000108",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-37",
+      "number": 37,
+      "title": "Work put off until the closed one",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "triage_stack": {
+        "seen_at": null,
+        "seen_by": null
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 2,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000086",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-39",
+      "number": 39,
+      "title": "Answered card",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "triage_stack": {
+        "seen_at": null,
+        "seen_by": null
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 2,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 1,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000087",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-40",
+      "number": 40,
+      "title": "Watched card",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "triage_stack": {
+        "seen_at": null,
+        "seen_by": null
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000093",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-41",
+      "number": 41,
+      "title": "Export of the old route",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000003",
+        "key": "triage",
+        "name": "Triage",
+        "category": "triage",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "triage_stack": {
+        "seen_at": null,
+        "seen_by": null
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [
+        {
+          "id": "00000000-0000-4000-8000-000000000094",
+          "text": "The route answers 410",
+          "done": true,
+          "claimed_by": "",
+          "done_by": "user",
+          "by_previous_holder": false
+        }
+      ],
+      "revision": 2,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000050",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-19",
+      "number": 19,
+      "title": "Put off card",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000028",
+        "key": "deferred",
+        "name": "Deferred",
+        "category": "deferred",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 1,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000085",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-38",
+      "number": 38,
+      "title": "Counting card",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000028",
+        "key": "deferred",
+        "name": "Deferred",
+        "category": "deferred",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": null,
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 1,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 1,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000109",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-47",
+      "number": 47,
+      "title": "Given back unmerged",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000029",
+        "key": "ready",
+        "name": "Ready",
+        "category": "ready",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": {
+        "basis": "assignment",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 3,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [],
+      "workable": true,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": 1,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000038",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-13",
+      "number": 13,
+      "title": "Tree work under the stage",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000029",
+        "key": "ready",
+        "name": "Ready",
+        "category": "ready",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": {
+        "basis": "inherited",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": "00000000-0000-4000-8000-000000000039",
+      "labels": [
+        "ui",
+        "nested"
+      ],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 1,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [],
+      "workable": true,
+      "left_with_summary": true,
+      "lapsed_claim": null,
+      "comment_count": 2,
+      "queue_order": 2,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": "MAIN-10"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000110",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-32",
+      "number": 32,
+      "title": "Work under the goal to cancel",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000029",
+        "key": "ready",
+        "name": "Ready",
+        "category": "ready",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": {
+        "basis": "inherited",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": "00000000-0000-4000-8000-000000000111",
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [],
+      "workable": true,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": 3,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": "MAIN-31"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000100",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-45",
+      "number": 45,
+      "title": "Found in the card's text",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000029",
+        "key": "ready",
+        "name": "Ready",
+        "category": "ready",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": {
+        "basis": "owner",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [
+        {
+          "id": "00000000-0000-4000-8000-000000000101",
+          "text": "The passage is dealt with",
+          "done": false,
+          "claimed_by": "",
+          "done_by": "",
+          "by_previous_holder": false
+        }
+      ],
+      "revision": 1,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [],
+      "workable": true,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": 4,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000040",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-6",
+      "number": 6,
+      "title": "Its task",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000011",
+        "key": "dev",
+        "name": "Dev",
+        "category": "active",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": {
+        "basis": "inherited",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "claude (session 00000000-0000-4000-8000-000000000019)",
+      "claim_state": "live",
+      "parent_id": "00000000-0000-4000-8000-000000000041",
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 1,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready",
+        "held"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": "MAIN-5",
+      "work": {
+        "working": false,
+        "last_work_at": null,
+        "taken_at": "2026-01-02T03:04:05Z",
+        "waits": "not_started"
+      }
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000083",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-24",
+      "number": 24,
+      "title": "Converted card",
+      "kind": "bug",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000011",
+        "key": "dev",
+        "name": "Dev",
+        "category": "active",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": {
+        "basis": "inherited",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "agent",
+      "claim_state": "unconfirmed",
+      "parent_id": "00000000-0000-4000-8000-000000000052",
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready",
+        "held"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": "MAIN-23",
+      "work": {
+        "working": true,
+        "last_work_at": null,
+        "taken_at": null,
+        "waits": null
+      }
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000010",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-3",
+      "number": 3,
+      "title": "Card with executors",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000011",
+        "key": "dev",
+        "name": "Dev",
+        "category": "active",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": {
+        "basis": "assignment",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "claude (session 00000000-0000-4000-8000-000000000012)",
+      "claim_state": "live",
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [
+        {
+          "id": "00000000-0000-4000-8000-000000000013",
+          "text": "An agent's",
+          "done": false,
+          "claimed_by": "claude agent a4d2c8f1e0b3a297 (session 00000000-0000-4000-8000-000000000012)",
+          "done_by": "",
+          "by_previous_holder": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000014",
+          "text": "A person's",
+          "done": false,
+          "claimed_by": "the owner",
+          "done_by": "",
+          "by_previous_holder": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000015",
+          "text": "A digest's",
+          "done": false,
+          "claimed_by": "claude (session 388ed4aac64b107a)",
+          "done_by": "",
+          "by_previous_holder": false
+        }
+      ],
+      "revision": 5,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready",
+        "held"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 2,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null,
+      "work": {
+        "working": true,
+        "last_work_at": null,
+        "taken_at": null,
+        "waits": null
+      }
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000042",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-8",
+      "number": 8,
+      "title": "Quiet task",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000011",
+        "key": "dev",
+        "name": "Dev",
+        "category": "active",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": {
+        "basis": "assignment",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "claude (session 00000000-0000-4000-8000-000000000021)",
+      "claim_state": "live",
+      "parent_id": "00000000-0000-4000-8000-000000000034",
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 1,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready",
+        "held",
+        "ancestor_triage"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": "MAIN-7",
+      "work": {
+        "working": false,
+        "last_work_at": null,
+        "taken_at": "2026-01-02T03:04:05Z",
+        "waits": "not_started"
+      }
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000048",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-18",
+      "number": 18,
+      "title": "Asked of a session",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000011",
+        "key": "dev",
+        "name": "Dev",
+        "category": "active",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": {
+        "basis": "assignment",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "claude (session 00000000-0000-4000-8000-000000000049)",
+      "claim_state": "stale",
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 1,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready",
+        "held"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null,
+      "work": {
+        "working": false,
+        "last_work_at": null,
+        "taken_at": "2026-01-02T03:04:05Z",
+        "waits": "not_started"
+      }
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000112",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-46",
+      "number": 46,
+      "title": "Held until its merge",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000011",
+        "key": "dev",
+        "name": "Dev",
+        "category": "active",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": {
+        "basis": "assignment",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "claude (session 00000000-0000-4000-8000-000000000021)",
+      "claim_state": "live",
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 1,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready",
+        "held"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null,
+      "work": {
+        "working": false,
+        "last_work_at": null,
+        "taken_at": "2026-01-02T03:04:05Z",
+        "waits": "unmerged",
+        "commits": 1
+      }
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000098",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-44",
+      "number": 44,
+      "title": "Task under it",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000030",
+        "key": "review",
+        "name": "Review",
+        "category": "review",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": {
+        "basis": "inherited",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": "00000000-0000-4000-8000-000000000096",
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 2,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready",
+        "question",
+        "ancestor_start_on_word"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 1,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": "MAIN-43"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000043",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-14",
+      "number": 14,
+      "title": "Tree work finished under the goal",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000031",
+        "key": "done",
+        "name": "Done",
+        "category": "completed",
+        "is_terminal": true
+      },
+      "open": false,
+      "container_state": null,
+      "acceptance": {
+        "basis": "inherited",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": "00000000-0000-4000-8000-000000000044",
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 2,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": "2026-01-02T03:04:05Z",
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 1,
+      "queue_order": null,
+      "other_space": null,
+      "parent": "MAIN-9"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000084",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-36",
+      "number": 36,
+      "title": "Work closed on the board",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000031",
+        "key": "done",
+        "name": "Done",
+        "category": "completed",
+        "is_terminal": true
+      },
+      "open": false,
+      "container_state": null,
+      "acceptance": {
+        "basis": "owner",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 2,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": "2026-01-02T03:04:05Z",
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 1,
+      "queue_order": null,
+      "other_space": null,
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000045",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-12",
+      "number": 12,
+      "title": "Tree work in the nested stage",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000032",
+        "key": "blocked",
+        "name": "Blocked",
+        "category": "blocked",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": {
+        "basis": "inherited",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": "00000000-0000-4000-8000-000000000046",
+      "labels": [],
+      "projects": [
+        {
+          "project_id": "example-project",
+          "display_name": "example-project",
+          "source": "named"
+        }
+      ],
+      "source": "",
+      "checklist": [],
+      "revision": 1,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "blocked_reason": "The `licence` is unsigned.",
+      "parent": "MAIN-11"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000082",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-26",
+      "number": 26,
+      "title": "Tree work cancelled under the goal",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000033",
+        "key": "cancelled",
+        "name": "Cancelled",
+        "category": "cancelled",
+        "is_terminal": true
+      },
+      "open": false,
+      "container_state": null,
+      "acceptance": {
+        "basis": "inherited",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": "00000000-0000-4000-8000-000000000044",
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 2,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": "2026-01-02T03:04:05Z",
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 1,
+      "queue_order": null,
+      "other_space": null,
+      "parent": "MAIN-9"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000095",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-42",
+      "number": 42,
+      "title": "Docs of the old route",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000033",
+        "key": "cancelled",
+        "name": "Cancelled",
+        "category": "cancelled",
+        "is_terminal": true
+      },
+      "open": false,
+      "container_state": null,
+      "acceptance": null,
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 2,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": "2026-01-02T03:04:05Z",
+      "last_claim_ref": null,
+      "withheld": [
+        "not_ready"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 1,
+      "queue_order": null,
+      "other_space": null,
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000041",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-5",
+      "number": 5,
+      "title": "Its stage",
+      "kind": "stage",
+      "priority": "medium",
+      "state": null,
+      "open": true,
+      "container_state": "in_progress",
+      "acceptance": {
+        "basis": "inherited",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": "00000000-0000-4000-8000-000000000017",
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "goal_or_stage"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": null,
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-6"
+      },
+      "parent": "MAIN-4"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000017",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-4",
+      "number": 4,
+      "title": "Goal with participants",
+      "kind": "goal",
+      "priority": "medium",
+      "state": null,
+      "open": true,
+      "container_state": "in_progress",
+      "acceptance": {
+        "basis": "assignment",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "goal_or_stage"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": null,
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-6"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000044",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-9",
+      "number": 9,
+      "title": "Tree goal",
+      "kind": "goal",
+      "priority": "medium",
+      "state": null,
+      "open": true,
+      "container_state": "in_progress",
+      "acceptance": {
+        "basis": "assignment",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [
+        {
+          "project_id": "example-project",
+          "display_name": "example-project",
+          "source": "named"
+        }
+      ],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "goal_or_stage"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": null,
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-13"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000052",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-23",
+      "number": 23,
+      "title": "Converted card",
+      "kind": "goal",
+      "priority": "medium",
+      "state": null,
+      "open": true,
+      "container_state": "in_progress",
+      "acceptance": {
+        "basis": "assignment",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [
+        "bug"
+      ],
+      "projects": [],
+      "source": "",
+      "checklist": [
+        {
+          "id": "00000000-0000-4000-8000-000000000053",
+          "text": "Found",
+          "done": true,
+          "claimed_by": "",
+          "done_by": "agent",
+          "by_previous_holder": false
+        },
+        {
+          "id": "00000000-0000-4000-8000-000000000054",
+          "text": "Fix",
+          "done": false,
+          "claimed_by": "",
+          "done_by": "",
+          "by_previous_holder": false
+        }
+      ],
+      "revision": 3,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "goal_or_stage"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": null,
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-24"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000096",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-43",
+      "number": 43,
+      "title": "Goal to start on the word",
+      "kind": "goal",
+      "priority": "medium",
+      "state": null,
+      "open": true,
+      "container_state": "in_progress",
+      "acceptance": {
+        "basis": "assignment",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": "2026-01-02T03:04:05Z",
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "goal_or_stage",
+        "start_on_word"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": null,
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-44"
+      },
+      "parent": null
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000039",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-10",
+      "number": 10,
+      "title": "Tree stage",
+      "kind": "stage",
+      "priority": "medium",
+      "state": null,
+      "open": true,
+      "container_state": "not_started",
+      "acceptance": {
+        "basis": "inherited",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": "00000000-0000-4000-8000-000000000044",
+      "labels": [
+        "nested"
+      ],
+      "projects": [
+        {
+          "project_id": "example-project",
+          "display_name": "example-project",
+          "source": "named"
+        }
+      ],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "goal_or_stage"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": null,
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-13"
+      },
+      "parent": "MAIN-9"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000046",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-11",
+      "number": 11,
+      "title": "Tree nested stage",
+      "kind": "stage",
+      "priority": "medium",
+      "state": null,
+      "open": true,
+      "container_state": "not_started",
+      "acceptance": {
+        "basis": "inherited",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": "00000000-0000-4000-8000-000000000039",
+      "labels": [],
+      "projects": [
+        {
+          "project_id": "example-project",
+          "display_name": "example-project",
+          "source": "named"
+        }
+      ],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "goal_or_stage"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": null,
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-12"
+      },
+      "parent": "MAIN-10"
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000111",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-31",
+      "number": 31,
+      "title": "Goal to cancel",
+      "kind": "goal",
+      "priority": "medium",
+      "state": null,
+      "open": true,
+      "container_state": "not_started",
+      "acceptance": {
+        "basis": "assignment",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 0,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [
+        "goal_or_stage"
+      ],
+      "workable": false,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": null,
+      "other_space": null,
+      "timing": {
+        "state_since": null,
+        "last_activity_at": "2026-01-02T03:04:05Z",
+        "last_activity_of": "MAIN-32"
+      },
+      "parent": null
+    }
+  ],
+  "links": [
+    {
+      "from": "00000000-0000-4000-8000-000000000110",
+      "to": "00000000-0000-4000-8000-000000000105",
+      "kind": "blocks",
+      "reference": "MAIN-32",
+      "state_name": "Ready",
+      "state_category": "ready",
+      "is_terminal": false,
+      "state_unavailable": null,
+      "container_state": null
+    },
+    {
+      "from": "00000000-0000-4000-8000-000000000093",
+      "to": "00000000-0000-4000-8000-000000000095",
+      "kind": "relates-to",
+      "reference": "MAIN-41",
+      "state_name": "Triage",
+      "state_category": "triage",
+      "is_terminal": false,
+      "state_unavailable": null,
+      "container_state": null
+    },
+    {
+      "from": "00000000-0000-4000-8000-000000000100",
+      "to": "00000000-0000-4000-8000-000000000005",
+      "kind": "discovered-from",
+      "reference": "MAIN-45",
+      "state_name": "Ready",
+      "state_category": "ready",
+      "is_terminal": false,
+      "state_unavailable": null,
+      "container_state": null
+    }
+  ],
+  "other_space_ends": [],
+  "stale_claims": [
+    {
+      "reference": "MAIN-18",
+      "title": "Asked of a session",
+      "claim_ref": "claude (session 00000000-0000-4000-8000-000000000049)",
+      "claim_state": "stale",
+      "state": "dev",
+      "last_event": "2026-01-02T03:04:05Z",
+      "quiet_days": 0
+    }
+  ],
+  "live_work": {
+    "00000000-0000-4000-8000-000000000040": {
+      "state": "waiting",
+      "long": false,
+      "asks": false
+    },
+    "00000000-0000-4000-8000-000000000010": {
+      "state": "waiting",
+      "long": false,
+      "asks": false
+    },
+    "00000000-0000-4000-8000-000000000042": {
+      "state": "waiting",
+      "long": false,
+      "asks": false
+    },
+    "00000000-0000-4000-8000-000000000112": {
+      "state": "waiting",
+      "long": false,
+      "asks": false
+    }
+  },
+  "unplaced_agents": 0
+}
