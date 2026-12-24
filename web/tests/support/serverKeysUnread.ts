@@ -193,6 +193,7 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
       'freed',
       'overridden',
       'released',
+      'repeats',
       'requeued',
       'started',
       'verification',
@@ -265,6 +266,7 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
     commitSchema: ['*'],
     itemSchema: ['*'],
     listSchema: ['*'],
+    stillOpenSchema: ['*'],
   },
   'volumesApi.ts': {
     goalRowShape: ['*'],
