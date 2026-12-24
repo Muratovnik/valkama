@@ -105,6 +105,25 @@ describe('waiting in a state', () => {
     }
   })
 
+  it.each([
+    ['en', 'Last activity in MAIN-7 ', 'Last activity in MAIN-7 at Apr 04, '],
+    ['ru', 'Последнее событие в MAIN-7 ', 'Последнее событие в MAIN-7 — 04 апр., '],
+  ] as const)('names the task a goal was last moved by (%s)', async (locale, short, exact) => {
+    const timing = { ...derived.timing, last_activity_of: 'MAIN-7' }
+    const line = mount(WorkItemTiming, {
+      props: { timing },
+      global: { plugins: [createAppI18n(locale)] },
+    })
+    expect(line.get('button').attributes('aria-label')).toBe(short + line.get('time').text())
+    await line.setProps({ standalone: true })
+    await line.get('button').trigger('click')
+    expect(panel()?.textContent).toContain(exact)
+    // Moved by itself, it names nobody.
+    await line.setProps({ timing: { ...timing, last_activity_of: null } })
+    expect(panel()?.textContent).not.toContain('MAIN-7')
+    line.unmount()
+  })
+
   it('pins the same panel on press, without repeating the state on the trigger', async () => {
     const line = mount(WorkItemTiming, {
       props: { timing: oldest.timing, standalone: true },

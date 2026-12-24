@@ -72,6 +72,8 @@ export function mountPage(
     locale?: 'en' | 'ru'
     other?: Route
     state?: Record<string, string>
+    /** Whether what the page teleports, a menu for one, stands in the document as it does for a reader. */
+    teleported?: boolean
   } = {},
 ) {
   serve(double, options.fail, options.other)
@@ -95,7 +97,7 @@ export function mountPage(
     },
   })
   return mount(Shell, {
-    global: { plugins: [i18n], stubs: { Teleport: true } },
+    global: { plugins: [i18n], stubs: { Teleport: !options.teleported } },
     attachTo: document.body,
   })
 }

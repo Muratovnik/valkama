@@ -27,6 +27,10 @@
  * what chooses. A segment can say more about itself to a reader (`describedBy`), as Accept does
  * when choosing it opens a field below.
  *
+ * A segment may also open something of its own (`opens`), as a period of the reader's own opens its
+ * days: a chevron after its words says so, and `press` tells the host of every press, the chosen
+ * segment's among them. The arrows choose as they walk and are no press, so they open nothing.
+ *
  * A host that gives the row a line of its own makes it its line's width with a class on the
  * tag, and shares that width among the segments by `--segmented-option-grow`.
  *
@@ -75,6 +79,8 @@ const props = withDefaults(
       disabled?: boolean
       /** Draw this icon in place of the label. The label remains its name and hint. */
       icon?: string
+      /** A press on the segment opens something of the host's, which a chevron says. */
+      opens?: boolean
       /** A document tab that stays at the row's start while the others scroll under it. */
       pinned?: boolean
       /** Something new behind the segment, in words: a dot marks it and its hint says them. */
@@ -98,7 +104,11 @@ const props = withDefaults(
   { size: 'default', tabs: null, activation: 'automatic', wrap: false },
 )
 
-const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
+const emit = defineEmits<{
+  /** A segment pressed by the pointer, Enter or Space, whether or not it was chosen already. */
+  'press': [value: T, segment: HTMLElement]
+  'update:modelValue': [value: T]
+}>()
 const slots = defineSlots<{
   /** What a segment holds; its label by default. */
   option?: (scope: {
@@ -129,6 +139,11 @@ function iconStroke(option: { value: T }) {
 function select(option: { value: T; disabled?: boolean }) {
   if (option.disabled || isCurrent(option)) return
   emit('update:modelValue', option.value)
+}
+
+function press(option: { value: T; disabled?: boolean }, event: MouseEvent) {
+  select(option)
+  if (!option.disabled) emit('press', option.value, event.currentTarget as HTMLElement)
 }
 
 const track = ref<HTMLElement | null>(null)
@@ -216,7 +231,12 @@ function segmentAttrs(option: (typeof props.options)[number], index: number) {
     ...segmentRole(option),
     'class': [
       'segmented-option',
-      { active: isCurrent(option), pinned: option.pinned, signalled: option.signal },
+      {
+        active: isCurrent(option),
+        opens: option.opens,
+        pinned: option.pinned,
+        signalled: option.signal,
+      },
     ],
     // A tab can only stick within its own cell, so a pinned one is given the rest of the row.
     'style':
@@ -226,7 +246,7 @@ function segmentAttrs(option: (typeof props.options)[number], index: number) {
     'tabindex': tabStop(option),
     'disabled': option.disabled,
     'aria-describedby': option.describedBy,
-    'onClick': () => select(option),
+    'onClick': (event: MouseEvent) => press(option, event),
     'onKeydown': move,
   }
 }
@@ -275,6 +295,12 @@ function segmentAttrs(option: (typeof props.options)[number], index: number) {
         >
           <span class="segmented-words one-line">{{ option.label }}</span>
         </slot>
+        <VIcon
+          v-if="option.opens"
+          class="segmented-opens"
+          name="chevron-down"
+          :size="14"
+        />
         <SemanticState
           v-if="option.signal"
           class="segmented-signal"
@@ -361,6 +387,24 @@ function segmentAttrs(option: (typeof props.options)[number], index: number) {
      track can change radius without leaving this behind at six pixels. */
   border-radius: calc(var(--radius-control) - var(--space-half));
   cursor: pointer;
+}
+
+/* The chevron stands in the segment's own end padding, close to the words it is about. Words that
+   name a period to the minute at both its ends are cut past this width, or the one a host short
+   of room gives (`--segmented-opens-words`), whole in their hint. */
+.segmented-option.opens {
+  display: inline-flex;
+  gap: var(--space-1);
+  justify-content: center;
+  align-items: center;
+
+  .segmented-words {
+    max-inline-size: var(--segmented-opens-words, 14rem);
+  }
+}
+
+.segmented-opens {
+  flex: none;
 }
 
 /* The words a segment draws by default, as wide as the segment's room: a column narrower than

@@ -14,7 +14,7 @@ import {
   planningReadModel,
   planningSpace,
 } from './planningFixtures.ts'
-import { emptyBoardFor } from './planningReadFixture.ts'
+import { emptyBoardFor, SPACE_READS, spaceReadOf } from './planningReadFixture.ts'
 
 interface DoubleSpace {
   id: string
@@ -346,7 +346,7 @@ export async function installSpaceWindowBackend(page: Page, state: World) {
       ? route.fulfill(ok(directory(state)))
       : route.fallback(),
   )
-  await page.route('**/api/planning?*', (route) => {
+  await page.route(SPACE_READS, (route) => {
     const params = new URL(route.request().url()).searchParams
     const space = state.spaces.find(({ key }) => key === params.get('space_key'))
     if (!space || params.get('data_scope_id') !== dataScopeId || params.has('project'))
@@ -359,7 +359,8 @@ export async function installSpaceWindowBackend(page: Page, state: World) {
         default: primary,
       }),
     )
-    return route.fulfill(ok(emptyBoardFor(space.key, space.name, projects)))
+    const read = emptyBoardFor(space.key, space.name, projects)
+    return route.fulfill(ok(spaceReadOf(route.request().url(), read)))
   })
   await page.route('**/api/planning/projects', (route) => route.fulfill(ok(registered(state))))
   await page.route('**/api/planning/space/key?*', (route) =>

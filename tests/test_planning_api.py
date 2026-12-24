@@ -54,6 +54,7 @@ class PlanningApiTests(unittest.TestCase):
                 "/api/planning/goal-volumes",
                 "/api/planning/graph",
                 "/api/planning/held",
+                "/api/planning/outcomes",
                 "/api/planning/participation",
                 "/api/planning/projects",
                 "/api/planning/request",
@@ -61,6 +62,7 @@ class PlanningApiTests(unittest.TestCase):
                 "/api/planning/search",
                 "/api/planning/session/usage",
                 "/api/planning/sessions",
+                "/api/planning/space",
                 "/api/planning/space-changes",
                 "/api/planning/space/form",
                 "/api/planning/space/key",
@@ -213,7 +215,17 @@ class PlanningApiTests(unittest.TestCase):
             ["created"],
             [entry["action"] for entry in self.get("/api/planning/activity")["activity"]],
         )
-        self.assertEqual([], self.get("/api/planning/activity", list="outcomes")["activity"])
+        self.assertEqual(
+            {"days": [], "more": False},
+            {
+                key: value
+                for key, value in self.get("/api/planning/outcomes", utc_offset="0").items()
+                if key != "interface_version"
+            },
+        )
+        for asked in ({}, {"utc_offset": "east"}, {"utc_offset": "0", "limit": "5"}):
+            with self.subTest(asked=asked), self.assertRaises(planning_api.PlanningHttpError):
+                self.get("/api/planning/outcomes", **asked)
         for told, filed in (({"space": "QA"}, 1), ({"space": "QA", "list": "course"}, 1)):
             self.assertEqual(filed, len(self.get("/api/planning/activity", **told)["activity"]))
         with self.assertRaises(planning_api.PlanningHttpError):

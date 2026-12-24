@@ -10,6 +10,8 @@
  * a read is asked for at an offset is written here too (`momentAtOffset`), one way for every read.
  */
 
+import { heldRange } from '@/shared/lib/unbroken.ts'
+
 export const PERIODS = ['today', 'week', 'weeks4', 'custom'] as const
 export type Period = (typeof PERIODS)[number]
 
@@ -49,6 +51,25 @@ export function customDays(now: Date, current?: PeriodView) {
     from: localDay(current ? presetStart(current.period, now) : shiftDays(now, -6)),
     to: localDay(now),
   }
+}
+
+/**
+ * Days as one range in words, «9–11 Nov», or a single day, their year only where it is not this
+ * one, as a moment's, and a line never broken at their dash. Its own formatter rather than a
+ * named format of `d()`, which writes no range.
+ * Nothing for days that name no period.
+ */
+export function daysWords(from: string, to: string, locale: string): string {
+  if (!dayOf(from) || !dayOf(to) || to < from) return ''
+  const [first, last] = [dayFrom(from), dayFrom(to)]
+  const now = new Date().getFullYear()
+  const thisYear = first.getFullYear() === now && last.getFullYear() === now
+  const range = new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: thisYear ? undefined : 'numeric',
+  }).formatRange(first, last)
+  return heldRange(range)
 }
 
 /** A day a text names, or none where it names something else. */

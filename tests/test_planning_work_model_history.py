@@ -178,21 +178,6 @@ class FeedCategoryTests(HistoryCase):
         }
         self.assertEqual(entries, {event: feed[event] for event in entries})
 
-    def test_the_outcomes_leave_the_ends_of_work_and_the_goals_filed(self) -> None:
-        self.tree.add("G", kind="goal", state="container")
-        self.tree.add("a", state="review")
-        self.event("a", "created", "triage")
-        filed = self.event("G", "created", "container")
-        self.event("a", "transitioned", "ready")
-        looked = self.event("a", "transitioned", "review: ready to look at")
-        # A step whose text is a state's key moves nothing.
-        self.event("a", "checklist_completed", "done")
-        ended = self.event("a", "transitioned", "done")
-        self.assertGreater(ended, looked)
-        # An item is told once, by its newest end.
-        self.assertEqual([ended, filed], self.told("outcomes"))
-        self.assertEqual([ended], self.told("outcomes", 1))
-
     def test_the_course_tells_one_write_to_an_item_once(self) -> None:
         self.tree.add("a", state="done")
         self.tree.add("b", state="dev")
@@ -206,13 +191,13 @@ class FeedCategoryTests(HistoryCase):
         self.event("a", "linked", "blocks TASK-9", close)
         ended = self.event("a", "transitioned", "done", close)
         # The report and the link of the close stand behind it; the filing tells its own start.
-        self.assertEqual([ended, answered, asked, other, filed], self.told("course"))
-        self.assertEqual([ended, answered], self.told("course", 2))
+        self.assertEqual([ended, answered, asked, other, filed], self.told())
+        self.assertEqual([ended, answered], self.told(2))
         # The write the last row belongs to is read whole, so its filing is what tells it.
-        self.assertEqual([ended, answered, asked, other, filed], self.told("course", 5))
+        self.assertEqual([ended, answered, asked, other, filed], self.told(5))
 
-    def told(self, chosen: str, limit: int = 100) -> list[int]:
-        return [e["event_id"] for e in views.activity_feed(self.conn, limit, chosen=chosen)]
+    def told(self, limit: int = 100) -> list[int]:
+        return [e["event_id"] for e in views.activity_feed(self.conn, limit, chosen="course")]
 
 
 if __name__ == "__main__":

@@ -130,7 +130,7 @@ for (const [width, height] of [
     const answer = page.locator('[data-goal-answer="answered"]')
     // A task blocked by an item outside the goal, and a stage whose finished work waits to be confirmed.
     await expect(answer.locator('[data-part]')).toHaveText([
-      '4 of 6 open',
+      '2 of 4 tasks open',
       'nothing to start',
       '2 tasks are waiting',
       'MAIN-265 is in the way, holding 1 task',
@@ -152,7 +152,7 @@ for (const [width, height] of [
       'href',
       /MAIN-265/u,
     )
-    await answer.getByRole('button', { name: '4 of 6 open' }).press('Enter')
+    await answer.getByRole('button', { name: '2 of 4 tasks open' }).press('Enter')
     await expect(page.getByRole('tab', { name: 'Relations' })).toHaveAttribute(
       'aria-selected',
       'true',

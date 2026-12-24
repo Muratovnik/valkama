@@ -4,9 +4,9 @@
  * The space is every item it holds and reads in a fraction of a second on a big store, the
  * card in a tenth of that, and the drawer used to wait for the space before it even asked for
  * the card. Here the space answers only once the test lets it, after the card's title and its
- * description are on screen, and what the card takes from the space — the parent's reference and
- * the states it may move to — comes in afterwards into places already held for it, so nothing
- * on the card moves or blinks when the space answers.
+ * description are on screen, its parent is named and its state offers where it may go: the card
+ * takes the first from its own record and the second from the space read without its items. So
+ * nothing on the card moves or blinks when the whole space answers.
  */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
@@ -25,7 +25,7 @@ const CARD = serializePlatformRoute({
   entity: planningWorkItemEntity(workItemRef),
 })
 
-/** The card's item in a goal: its record names the parent by id, the space by reference. */
+/** The card's item in a goal, which its record names by reference and the space by id. */
 const inGoal = (model: Record<string, unknown>) => ({
   ...model,
   work_items: (model.work_items as { work_item_id: string }[]).map((item) =>
@@ -39,7 +39,7 @@ const inGoal = (model: Record<string, unknown>) => ({
  * The space's read, held until `release`; `answered` is set as it goes on to its answer.
  *
  * Held for a fixed two seconds, it answered before the watch began whenever the card's own
- * code took that long to arrive, and the parent's row was there in the first frame watched.
+ * code took that long to arrive.
  */
 async function lateSpace(page: Page) {
   const late = { answered: false, release: () => {} }
@@ -66,7 +66,6 @@ interface Sample {
   descriptionTop: number
   factsBottom: number
   parentLink: boolean
-  parentRow: boolean
   stateMenu: boolean
   title: boolean
 }
@@ -93,7 +92,6 @@ async function watchCard(page: Page) {
             ),
             description: copy?.textContent?.includes(description) ?? false,
             stateMenu: Boolean(drawer?.querySelector('.card-facts .choice-select.card-state')),
-            parentRow: parent !== undefined,
             parentLink: Boolean(parent?.querySelector('.card-parent')),
             factsBottom: facts?.getBoundingClientRect().bottom ?? Number.NaN,
             descriptionTop: copy?.getBoundingClientRect().top ?? Number.NaN,
@@ -119,7 +117,12 @@ for (const width of [1280, 390])
   }) => {
     await page.setViewportSize({ width, height: 900 })
     await installBackend(page, {
-      card: (read) => ({ ...read, parent_id: blockedWorkItem.work_item_id }),
+      card: (read) => ({
+        ...read,
+        parent: blockedWorkItem.reference,
+        parent_id: blockedWorkItem.work_item_id,
+        parent_kind: blockedWorkItem.kind,
+      }),
       space: inGoal,
     })
     const late = await lateSpace(page)
@@ -129,12 +132,17 @@ for (const width of [1280, 390])
     await expect(drawer.locator('.description-copy')).toHaveText(workItem.description)
     expect(late.answered, 'the card stood only once the space had answered').toBe(false)
 
-    // What the space brings has its place already: the parent's row, and the state as a menu.
+    // The parent is named and the state's menu offers the workflow's moves, the space unread.
     await expect(drawer).toHaveCSS('transform', 'none')
+    await expect(drawer.locator('.card-parent')).toContainText(blockedWorkItem.reference)
+    await drawer.locator('.card-facts .card-state').first().click()
+    await expect(page.locator('[role="option"]:not([aria-disabled="true"])')).not.toHaveCount(0)
+    await page.keyboard.press('Escape')
+    await expect(page.locator('[role="option"]')).toHaveCount(0)
+    expect(late.answered, 'the states were offered only once the space had answered').toBe(false)
     const stop = await watchCard(page)
     late.release()
-    await expect(drawer.locator('.card-parent')).toContainText(blockedWorkItem.reference)
-    expect(late.answered).toBe(true)
+    await expect.poll(() => late.answered).toBe(true)
     // Keep watching for a late shift after the hidden board receives its items.
     await expectBoardReady(page)
     await page.evaluate(
@@ -144,16 +152,9 @@ for (const width of [1280, 390])
 
     expect(samples.length).toBeGreaterThan(1)
     expect(samples.filter((frame) => !frame.title || !frame.description)).toEqual([])
-    expect(samples.filter((frame) => !frame.stateMenu || !frame.parentRow)).toEqual([])
-    // The parent's reference came in while the watch ran, and stayed.
-    expect(samples[0]?.parentLink).toBe(false)
-    expect(samples.at(-1)?.parentLink).toBe(true)
+    expect(samples.filter((frame) => !frame.stateMenu || !frame.parentLink)).toEqual([])
     expect(new Set(samples.map((frame) => frame.factsBottom)).size).toBe(1)
     expect(new Set(samples.map((frame) => frame.descriptionTop)).size).toBe(1)
-
-    // The state's menu offers the workflow's moves once the space has named them.
-    await drawer.locator('.card-facts .card-state').first().click()
-    await expect(page.locator('[role="option"]:not([aria-disabled="true"])')).not.toHaveCount(0)
   })
 
 test('a card opened by its address reads its record once, the space beside it', async ({

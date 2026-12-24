@@ -40,6 +40,7 @@ from . import (
     live_sessions,
     mention_records,
     model,
+    outcomes,
     owner_results,
     participants,
     participation,
@@ -242,6 +243,10 @@ def _read_model(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -
     return views.planning_payload(conn, space=space, project=project)
 
 
+def _space_alone(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    return views.space_payload(conn, space=_required(parameters, "space"))
+
+
 def _graph(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
     space, project = _chosen_space(parameters)
     return views.graph_payload(conn, space=space, project=project)
@@ -259,6 +264,35 @@ def _activity(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> 
             conn,
             PlanningHttpError.limit(parameters, 100),
             chosen=chosen,
+            space=_first(parameters, "space"),
+        ),
+    }
+
+
+def _minutes_east(parameters: Mapping[str, list[str]]) -> int:
+    try:
+        return int(_required(parameters, "utc_offset"), 10)
+    except ValueError as error:
+        raise PlanningHttpError(
+            400, "invalid_request", "utc_offset must be a whole number of minutes"
+        ) from error
+
+
+def _outcomes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    """What the work came to in the latest days that saw an end, in the caller's days."""
+
+    unknown = sorted(set(parameters) - {"utc_offset", "days", "rows", "whole", "space"})
+    if unknown:
+        raise PlanningHttpError(400, "invalid_request", f"{unknown[0]} is not a parameter")
+    days, rows = _count(parameters, "days"), _count(parameters, "rows")
+    return {
+        "interface_version": PLANNING_API_INTERFACE,
+        **outcomes.read(
+            conn,
+            utc_offset=_minutes_east(parameters),
+            days=2 if days is None else days,
+            rows=5 if rows is None else rows,
+            whole=parameters.get("whole", []),
             space=_first(parameters, "space"),
         ),
     }
@@ -683,13 +717,7 @@ def _volumes(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> d
         space_key=named["space_key"],
         project_id=named["project_id"],
     )
-    offset = _required(parameters, "utc_offset")
-    try:
-        minutes = int(offset, 10)
-    except ValueError as error:
-        raise PlanningHttpError(
-            400, "invalid_request", "utc_offset must be a whole number of minutes"
-        ) from error
+    minutes = _minutes_east(parameters)
     period = volumes.period(
         _required(parameters, "from"),
         _required(parameters, "to"),
@@ -768,6 +796,9 @@ TURN_RESULTS = "/api/planning/turn-results"
 _OWNER_READS = frozenset({TURN_RESULTS, "/api/planning/space-changes"})
 SCOPED_READS = _OWNER_READS | {"/api/planning/volumes"}
 
+#: A space without its items, which names one space of any store as the read model does.
+SPACE = "/api/planning/space"
+
 #: The item's usage read, the one read that takes a reader of the quota.
 _ITEM_USAGE = "/api/planning/work-item/usage"
 #: The session's usage read, which with the item's takes a reader of the context.
@@ -775,9 +806,11 @@ _SESSION_USAGE = "/api/planning/session/usage"
 
 _READS: dict[str, Callable[[sqlite3.Connection, Mapping[str, list[str]]], dict]] = {
     "/api/planning": _read_model,
+    SPACE: _space_alone,
     "/api/planning/spaces": _spaces,
     "/api/planning/graph": _graph,
     "/api/planning/activity": _activity,
+    "/api/planning/outcomes": _outcomes,
     "/api/planning/work-items": _work_items,
     # The id travels as a parameter rather than a path segment, which is what
     # every other exact read on this surface already does; the HTTP dispatch

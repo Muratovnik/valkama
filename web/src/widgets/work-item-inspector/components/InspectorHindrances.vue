@@ -6,7 +6,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { blockReason, openBlockers } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
+import { openBlockers } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { semanticStatePresentation } from '@/shared/lib/uiSystem.ts'
@@ -33,7 +33,6 @@ const inherited = computed(() => {
   ]
 })
 const manual = computed(() => props.item.open && props.item.state?.category === 'blocked')
-const reason = computed(() => blockReason(props.item) || t('workItem.head.noBlockReason'))
 /** A blocker as the facet registry words a wait: «Ждёт MAIN-12», then what it is. */
 const blockerTone = semanticStatePresentation({
   dimension: 'work-item-readiness',
@@ -59,11 +58,18 @@ const blockerTone = semanticStatePresentation({
         :stroke-width="2"
       />
       <div class="blocker-text">
-        <span class="blocker-label">{{ `${t('workItem.head.blockReason')} ` }}</span>
-        <RichText
-          :source="reason"
-          inline
-        />
+        <template v-if="item.blocked_reason">
+          <span class="blocker-label">{{ `${t('workItem.head.blockReason')} ` }}</span>
+          <RichText
+            :source="item.blocked_reason"
+            inline
+          />
+        </template>
+        <span
+          v-else
+          class="blocker-label"
+          >{{ t('workItem.head.noBlockReason') }}</span
+        >
       </div>
     </li>
     <li

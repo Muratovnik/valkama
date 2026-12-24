@@ -18,7 +18,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { volumesAnswer } from '../support/volumesDouble.ts'
 import { pageAt, serve } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
-import { periodList } from './periodList.ts'
+import { chooseOwnPeriod, dayFields, periodList } from './periodList.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { missesOf, segmentLines } from './segmentLines.ts'
 import { test } from './test.ts'
@@ -165,8 +165,14 @@ for (const [name, { periods, open }] of Object.entries(PAGES))
         expect(row.sideways, `${width}px: the page scrolls sideways`).toBe(false)
       }
 
-      // Each period but the reader's own, whose days take a row of their own.
+      // Each period, the reader's own named by its days once chosen.
       await page.setViewportSize({ width: NARROW[0], height: 844 })
+      // The navigation beside the bar leaves a frame after the window has narrowed.
+      const rowEnd = async () => {
+        const { end } = await phoneRow(list)
+        return end
+      }
+      await expect.poll(rowEnd).toBeCloseTo(0, 0)
       const before = await phoneRow(list)
       for (const chosen of names.slice(0, -1)) {
         await list.click()
@@ -179,5 +185,11 @@ for (const [name, { periods, open }] of Object.entries(PAGES))
         expect(after.end, `${chosen}: the list's end`).toBeCloseTo(before.end, 0)
         expect(after.sideways, `${chosen}: the page scrolls sideways`).toBe(false)
       }
+      await chooseOwnPeriod(page)
+      await expect(dayFields(page).first()).toBeFocused()
+      const own = await phoneRow(list)
+      expect(own.bar, "the reader's own: the bar's height").toBe(before.bar)
+      expect(own.end, "the reader's own: the list's end").toBeCloseTo(before.end, 0)
+      expect(own.sideways, "the reader's own: the page scrolls sideways").toBe(false)
     })
   }

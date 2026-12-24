@@ -26,6 +26,10 @@ items alone; a row whose bounds hold others is `partial`, and shows no count at
 acceptance. A row names the space of a goal from another space than the one read, as
 `other_space`.
 
+A row names the item of its bounds that moved last, the goal itself among them, and when
+(`last_activity`): the latest entry of history or comment, as a board's card says it
+(`standing.work_times`). An open goal whose newest is weeks old is one nobody works on.
+
 A row says what its open tasks have left, triage and deferred ones too, as `remaining`:
 the sum of their estimates (`estimates`), judged by done work of the whole store, with
 how many of them have an estimate and how many have none. A row with no open task has
@@ -39,7 +43,7 @@ taken of every task. What each task has left is what it has left without the fil
 
 Each part a read takes from the store is one statement, however many goals it reads:
 the usage rows of every item it adds up, grouped by item, by whether a row is priced
-and by its quality; their sessions; their commits; the counts at acceptance of
+and by its quality; their sessions; their commits; their last activity; the counts at acceptance of
 the rows it shows; and, when it keeps an open task, the projects of the open tasks and
 the basis of the estimates, unless the read hands that in.
 """
@@ -51,7 +55,18 @@ import sqlite3
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 
-from . import baselines, estimates, item_projects, item_tree, model, read_model, states, usage
+from . import (
+    baselines,
+    estimates,
+    item_projects,
+    item_tree,
+    model,
+    read_model,
+    standing,
+    states,
+    timing,
+    usage,
+)
 
 #: How many goals and stages one `goal-volumes` read takes.
 MOST_READ = 100
@@ -118,6 +133,12 @@ class _Row:
     commits: set[int] = field(default_factory=set)
     commits_unknown: set[int] = field(default_factory=set)
     remaining: estimates.Remaining = field(default_factory=estimates.Remaining)
+    #: The latest activity in its bounds (`timing.moment`).
+    last: tuple[int, int, str, str] | None = None
+
+    def moved(self, moment: tuple[int, int, str, str]) -> None:
+        if self.last is None or moment > self.last:
+            self.last = moment
 
     def add(self, sessions: set[str], commits: set[tuple[int, bool]]) -> None:
         """An item's sessions and commits, each counted once however many items hold it."""
@@ -137,6 +158,10 @@ class _Row:
             "cancelled": cancelled,
             "by_category": dict(self.tasks),
         }
+
+
+def _reference(item: sqlite3.Row) -> str:
+    return model.human_id(str(item["space_key"]), int(item["number"]))
 
 
 def rows(
@@ -196,6 +221,7 @@ def rows(
     sessions = read_model.session_ids(conn, added)
     commits = read_model.attached_commits(conn, added)
     counts = {} if filtered else baselines.taken(conn, sorted(shown))
+    activity = standing.work_times(conn, added)
 
     def over(identity: str) -> Iterable[_Row]:
         """The rows the item adds to: its own, when it has one, and every one above it."""
@@ -225,8 +251,10 @@ def rows(
             continue
         if not item["matched"]:
             continue
+        latest = timing.moment(activity[identity][1], _reference(item))
         for summed in over(identity):
             summed.add(sessions.get(identity, set()), commits.get(identity, set()))
+            summed.moved(latest)
         if item["kind"] == model.CONTAINER_KIND:
             continue
         for summed in over(identity):
@@ -275,7 +303,7 @@ def rows(
         )
         found = {
             "work_item_id": identity,
-            "reference": model.human_id(str(item["space_key"]), int(item["number"])),
+            "reference": _reference(item),
             "title": item["title"],
             "kind": model.outward_kind(item["kind"], item["parent_id"]),
             "state": states.public_state(item),
@@ -297,6 +325,9 @@ def rows(
             "commits": len(summed.commits),
             "commits_unknown_repository": len(summed.commits_unknown),
             "remaining": summed.remaining.answer(),
+            "last_activity": None
+            if summed.last is None
+            else {"at": summed.last[2], "reference": summed.last[3]},
         }
         if children:
             found["children"] = [answer(child) for child in under.get(identity, [])]

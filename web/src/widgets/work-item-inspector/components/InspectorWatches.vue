@@ -21,9 +21,8 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
-
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { agentIdStart } from '@/shared/lib/agentName.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'

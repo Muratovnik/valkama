@@ -13,6 +13,7 @@ import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
+import { ranIn } from '@/shared/lib/sessionNames.ts'
 import { spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import SessionLink from '@/shared/ui/SessionLink.vue'
@@ -30,6 +31,7 @@ const rows = computed(() =>
     return {
       ...row,
       age: spanWords(Math.max(0, now.value - Date.parse(row.since)), spanWordsOf(t)),
+      place: ranIn(row),
       target,
       href: target ? serializePlatformRoute(planningTargetRoute(target)) : undefined,
     }
@@ -69,7 +71,7 @@ function openTask(event: MouseEvent, target: PlanningTarget) {
           @auxclick="openTask($event, row.target)"
           >{{ row.reference }} {{ row.task }}</a
         >
-        <span v-else>{{ t('requests.hub.sessionOnly') }}</span>
+        <span v-else-if="row.place">{{ row.place }}</span>
       </p>
     </li>
   </ul>

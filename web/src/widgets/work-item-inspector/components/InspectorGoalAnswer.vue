@@ -3,7 +3,8 @@
  * What a goal's or a stage's card answers first, right under its title: how much of the work
  * inside is left, how much can be started and what is in the way.
  *
- * Its figures are those the contents in Relations show, off the same read (`contents`), and what
+ * Its figures are its tasks', as the contents in Relations count them off the same read
+ * (`contents`) and its row in Volumes does; the goals and stages under it are no work left. What
  * waits is what the first obstacle there is read from (`chainHindrances`). An item that waits
  * and an item that holds others back are told apart by their words: only the second is in the
  * way, and it says how many it holds. Where several hold work back, the one that holds the most
@@ -16,6 +17,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { chainCounts } from '@/widgets/work-item-inspector/utils/chainSummary.ts'
 import { chainHindrances } from '@/widgets/work-item-inspector/utils/chainWaits.ts'
 import { provideFactLinks } from '@/widgets/work-item-inspector/utils/provideFactLinks.ts'
 import { useChainWait } from '@/widgets/work-item-inspector/utils/useChainWait.ts'
@@ -29,7 +31,7 @@ import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
 
 const props = defineProps<{
   contents: ChainReading
-  item: Pick<WorkItem, 'container_state' | 'reference'>
+  item: Pick<WorkItem, 'confirmation' | 'container_state' | 'reference'>
 }>()
 const emit = defineEmits<{
   /** The work itself was asked for: the contents in Relations. */
@@ -70,13 +72,14 @@ const failureText = computed(() =>
 )
 const retry = () => void props.contents.load()
 
-/** How much is left, which leads to the work itself; an empty goal has none to lead to. */
+const tasks = computed(() => chain.value && chainCounts(chain.value.members))
+/** How much is left, which leads to the work itself; a goal with no task has none to lead to. */
 const left = computed(() => {
-  if (!chain.value?.total) return null
-  const { open, closed, total } = chain.value
+  if (!tasks.value?.total) return null
+  const { open, closed, total } = tasks.value
   return open
-    ? t('workItem.chain.answer.open', { open, total })
-    : t('workItem.chain.answer.closed', { closed, total })
+    ? t('workItem.chain.answer.open', { open, total }, total)
+    : t('workItem.chain.answer.closed', { closed, total }, total)
 })
 
 /** What can be started, then what waits and what holds it, or that nothing does. */
@@ -99,18 +102,24 @@ function openParts(answer: WorkItemChain) {
   }
 }
 
+/** Whose word the close waits for: the owner is asked only once the sessions working there kept silent. */
+const confirmer = computed(() => {
+  if (props.item.confirmation?.left_for_next_session) return 'next'
+  return props.item.confirmation?.asked ? 'owner' : 'agents'
+})
+
 /** The parts after the first that this answer has, by name, in the order they are read. */
 const parts = computed(() => {
-  if (!chain.value) return []
-  const said: Record<string, string | false> = chain.value.open
-    ? openParts(chain.value)
-    : {
-        empty: chain.value.total === 0 && t('workItem.lanes.empty'),
-        confirmation:
-          chain.value.total > 0 &&
-          props.item.container_state === 'awaiting_confirmation' &&
-          t('workItem.chain.answer.confirmation'),
-      }
+  if (!chain.value || !tasks.value) return []
+  const said: Record<string, string | false> = {
+    empty: tasks.value.total === 0 && t('workItem.lanes.empty'),
+    ...(chain.value.open > 0 && tasks.value.total > 0 && openParts(chain.value)),
+    confirmation:
+      chain.value.open === 0 &&
+      chain.value.total > 0 &&
+      props.item.container_state === 'awaiting_confirmation' &&
+      t(`workItem.chain.answer.confirmation.${confirmer.value}`),
+  }
   return Object.entries(said).flatMap(([key, text]) => (text ? { key, text } : []))
 })
 </script>

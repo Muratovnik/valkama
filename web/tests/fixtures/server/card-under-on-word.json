@@ -105,7 +105,12 @@
           "family": "",
           "state": "none"
         },
-        "parent": "MAIN-43"
+        "timing": {
+          "state_since": "2026-01-02T03:04:05Z",
+          "last_activity_at": "2026-01-02T03:04:05Z"
+        },
+        "parent": "MAIN-43",
+        "parent_kind": "goal"
       }
     }
   }

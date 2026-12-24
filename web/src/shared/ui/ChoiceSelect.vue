@@ -180,8 +180,7 @@ function searchKey(event: KeyboardEvent) {
 /** Reka holds Tab in its list; a list with a search field lets it go on from the trigger. */
 function leaveSearch(event: KeyboardEvent) {
   if (!props.searchable) return
-  const control = trigger.value?.$el as HTMLElement | undefined
-  if (leaveByTab(event, control, () => updateOpen(false))) event.stopPropagation()
+  if (leaveByTab(event, control(), () => updateOpen(false))) event.stopPropagation()
 }
 
 function updateOpen(value: boolean) {
@@ -201,8 +200,11 @@ dismissOnSuspension(
   () => updateOpen(false),
 )
 
+const control = () => trigger.value?.$el as HTMLElement | undefined
+
 defineExpose({
-  focusTrigger: () => placeFocus(trigger.value?.$el as HTMLElement | undefined),
+  control,
+  focusTrigger: () => placeFocus(control()),
   show: () => updateOpen(true),
 })
 </script>
@@ -494,6 +496,7 @@ defineExpose({
 </style>
 
 <style src="@/shared/ui/choiceList.css"></style>
+<style scoped src="@/shared/ui/highlightedRow.css"></style>
 
 <style scoped>
 /* What a host draws in an option's place — a state with its dot, a priority with its glyph — is

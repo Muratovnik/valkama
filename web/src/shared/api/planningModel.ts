@@ -74,14 +74,7 @@ export const WORK_ITEM_KINDS = ['bug', 'goal', 'improvement', 'stage', 'task'] a
  */
 export const CONTAINER_STATES = ['not_started', 'in_progress', 'awaiting_confirmation'] as const
 /** Why accepted work was accepted. */
-const ACCEPTANCE_BASES = [
-  'owner',
-  'assignment',
-  'inherited',
-  'label_rule',
-  'agent',
-  'migrated',
-] as const
+const BASES = ['owner', 'assignment', 'inherited', 'label_rule', 'agent', 'migrated'] as const
 export const MAX_LABELS = 32
 export const PRIORITIES = ['low', 'medium', 'high', 'urgent'] as const
 export const LINK_KINDS = ['blocks', 'discovered-from', 'duplicates', 'relates-to'] as const
@@ -134,13 +127,10 @@ const workItemBriefShape = {
   container_state: enumField(CONTAINER_STATES).nullable(),
   /** Why and when the work was accepted; null while it is not. */
   acceptance: strictObject({
-    basis: enumField(ACCEPTANCE_BASES),
+    basis: enumField(BASES),
     at: boundedText(ISO, 96),
   }).nullable(),
-  /**
-   * Only on an item waiting for a triage review: when a review marked it seen and who,
-   * both null while none did.
-   */
+  /** Only on an item waiting for a triage review: when one marked it seen and who, or nulls. */
   triage_stack: strictObject({
     seen_at: boundedText(ISO, 96).nullable(),
     seen_by: holderField().nullable(),
@@ -151,6 +141,8 @@ const workItemBriefShape = {
   waits_for: boundedList(boundedText(WORK_ITEM_REFERENCE, 20), 500),
   /** The cancelled items still linked to block it; only on open work, and only when there are any. */
   cancelled_blockers: boundedList(boundedText(WORK_ITEM_REFERENCE, 20), 500).optional(),
+  /** What was said as it came to the blocked state it stands in, in a space's rows and the full record. */
+  blocked_reason: boundedText(/^[^\u{0}]{1,512}$/u, 1024).optional(),
   claim_ref: actor(),
   claim_state: claimStateField(),
   parent_id: boundedText(UUID, 36).nullable(),
@@ -167,10 +159,12 @@ const workItemBriefShape = {
   revision: positiveInt(true),
   created_at: boundedText(ISO, 96),
   updated_at: boundedText(ISO, 96),
-  /** Recorded work in the space's view. Derived container states have no entry of their own. */
+  /** In a space's rows and on the card. Derived container states have no entry of their own. */
   timing: strictObject({
     state_since: boundedText(ISO, 96).nullable(),
     last_activity_at: boundedText(ISO, 96),
+    /** On a goal or a stage, the item under it that moved last; null when it was itself. */
+    last_activity_of: boundedText(WORK_ITEM_REFERENCE, 20).nullable().optional(),
   }).optional(),
   /** Workable now: its space's take-next queue may give it, and `withheld` is empty. */
   workable: z.boolean(),
@@ -401,6 +395,7 @@ const verificationSchema = strictObject({
 const workItemShape = {
   ...workItemBriefShape,
   parent: parentField(),
+  parent_kind: enumField(WORK_ITEM_KINDS).nullable().optional(),
   agents: z.array(workItemAgentSchema).optional(),
   claim: claimSchema.nullable(),
   /** Who `last_claim_ref` names and what opening them would reach: only the card reads it. */
@@ -455,7 +450,7 @@ const movedItemSchema = recordObject({
   brought_back: z.array(boundedText(WORK_ITEM_REFERENCE, 20)).optional(),
 })
 
-const workflowSchema = strictObject({
+export const workflowSchema = strictObject({
   workflow_id: boundedText(UUID, 36),
   name: boundedText(TITLE, 200),
   initial_state_id: boundedText(UUID, 36),

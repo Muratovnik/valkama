@@ -20,8 +20,9 @@ import { provideReferenceLinks, referenceSpaceKey } from '@/shared/lib/reference
  * A reference to this space links only to an item the space holds; one it does
  * not hold is text, whatever its shape, because the read model is the whole
  * space and a number missing from it is missing. Another space's reference,
- * and everything that is not a work item, is the shell's to answer. While the
- * space is still loading, the shell answers for it too.
+ * and everything that is not a work item, is the shell's to answer. Where the
+ * space is not held whole, still loading or beside no board, the shell says what
+ * the reference is, in this space, and it opens here all the same.
  *
  * What a reference shows on hover is what the model holds, read afresh each time
  * it is drawn, so it needs no request and follows the stream while it is open.
@@ -46,17 +47,22 @@ export function usePlanningReferenceLinks(
     const owned =
       reference.kind === 'work-item' &&
       bound !== undefined &&
-      toValue(model) !== null &&
       referenceSpaceKey(reference.value) === bound.space_key
     if (!owned) return parent(reference)
+    const target = { space_ref: bound, reference: reference.value, writable: toValue(writable) }
+    const href = workItemAddress('', reference.value, target)
+    if (toValue(model) === null && !reference.written) {
+      const { value } = reference
+      const link = parent({ kind: 'scoped-item', href, space: bound, value, written: value })
+      return link && { title: link.title, href, preview: link.preview, open: () => open(value) }
+    }
     // Explicit /open addresses look in the primary store first, even on an attached board.
     if (reference.written && (!toValue(writable) || !held.value.has(reference.value)))
       return parent(reference)
     if (!held.value.has(reference.value)) return null
-    const target = { space_ref: bound, reference: reference.value, writable: toValue(writable) }
     return {
       title: t('textLinks.openItem', { reference: reference.value }),
-      href: workItemAddress('', reference.value, target),
+      href,
       open: () => open(reference.value),
       preview: previewOf(() => {
         const item = held.value.get(reference.value) ?? null

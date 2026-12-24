@@ -9,6 +9,7 @@ import type { Page } from '@playwright/test'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { requestList } from '../support/inputRequests.ts'
+import { turnResult } from '../support/turnResult.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
 import {
@@ -174,11 +175,8 @@ test('retry saves the opened turn without reopening it or answering a question',
   const requests = await installQuestions(page, [asked({ fields: [routeField] })])
   const turn = {
     session: IN_DESKTOP,
-    client: 'claude',
-    at: '2026-03-05T05:42:00Z',
     reference: 'MAIN-264',
     task: 'Sample task',
-    folder: 'sample',
     title: 'Sample session',
   }
   const receipts: unknown[] = []
@@ -191,9 +189,9 @@ test('retry saves the opened turn without reopening it or answering a question',
     }
     const row =
       receipts.length < 2
-        ? { event_id: 31, message: 'First turn' }
-        : { event_id: 32, message: 'Following turn' }
-    return route.fulfill({ json: { items: [{ ...turn, ...row }], has_more: false } })
+        ? turnResult(31, { ...turn, message: 'First turn' })
+        : turnResult(32, { ...turn, message: 'Following turn' })
+    return route.fulfill({ json: { items: [row], has_more: false } })
   })
   await page.goto(home)
   await requestsRow(page).click()
@@ -258,7 +256,7 @@ for (const size of [
     await showList(hub)
     await expect(hub.getByText('On the board of Main')).toBeVisible()
     await inboxTab(hub, 'news').click()
-    await expect(hub.getByText('No unopened turn results.')).toBeVisible()
+    await expect(hub.getByText('Every reply is read.')).toBeVisible()
     await inboxTab(hub, 'answer').click()
     await hub
       .getByRole('button', { name: 'Show every space’s questions, not only those of Main' })
@@ -279,7 +277,7 @@ for (const size of [
     await expect(selected).toHaveText('Answer 0')
     await inboxTab(hub, 'news').click()
     await expect(selected).toHaveText('New 0')
-    await expect(hub.getByText('No unopened turn results.')).toBeVisible()
+    await expect(hub.getByText('Every reply is read.')).toBeVisible()
     // The tab is left as it stood: what is new is still on show.
     await start.click()
     await inbox.click()

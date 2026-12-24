@@ -1,11 +1,11 @@
 import { expect, test } from 'vitest'
 
-import { agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 import { agentRowGroups } from '@/widgets/work-item-inspector/utils/agentUsage.ts'
 
 import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
 import type { UsageAgent } from '@/shared/api/planningUsageApi.ts'
 import { conversationLabels } from '@/shared/lib/actor.ts'
+import { agentIdStart } from '@/shared/lib/agentName.ts'
 
 const SESSION = '019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b'
 

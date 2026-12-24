@@ -194,12 +194,15 @@ describe('the pauses section', () => {
     const words = block(page, 'claude')?.findAll('.level-heading .whole-word') ?? []
     expect(words.map((one) => one.text())).toContain('claude-sonnet-4-5')
     const chart = block(page, 'claude')?.get('figure')
-    expect(chart?.attributes('aria-label')).toContain('Requests by pause length')
-    expect(chart?.findAll('.ranked-value').map((cell) => cell.text())).toEqual(['10', '4'])
+    expect(chart?.attributes('aria-label')).toContain('Requests that lost the cache')
+    expect(chart?.findAll('.ranked-value').map((cell) => cell.text())).toEqual([
+      '0 of 10 · 0%',
+      '4 of 4 · 100%',
+    ])
     expect(
       chart?.findAll('.ranked-bar').map((bar) => (bar.element as HTMLElement).style.inlineSize),
-    ).toEqual(['100%', '40%'])
-    expect(block(page, 'codex')?.get('.ranked-bar').element.getAttribute('style')).toContain('30%')
+    ).toEqual(['0%', '100%'])
+    expect(block(page, 'claude')?.get('[data-part="lost"]').text()).toBe('4 of 14 · 29%')
     await chooseWait(page, 'Table')
     const claude = block(page, 'claude')
     expect(claude?.findAll('tbody tr').map((one) => one.attributes('data-bucket'))).toEqual([
@@ -218,17 +221,17 @@ describe('the pauses section', () => {
     const [requests, read, written, cold, background, cost] = line(page, 'claude', 'total')
     expect([requests, read, written, cold, background]).toEqual(['14', '50%', '50%', '4', '1'])
     expect(cost).toContain('1.75')
-    expect(cost).toContain('14 of 14 priced')
+    expect(cost).not.toContain('without a price')
     expect(line(page, 'codex', 'total').slice(0, 5)).toEqual(['3', '75%', '0%', '0', '—'])
   })
 
-  it('keeps one count scale and duration order across the kinds of wait', async () => {
+  it('draws the share that lost the cache on one scale and in duration order, whatever the wait', async () => {
     const sample = pausesOf([
-      row({ bucket: '6-30m', requests: 4, context: 100, read: 10 }),
-      row({ bucket: '5-6m', requests: 1, context: 100, read: 10 }),
-      row({ bucket: '60-70m', wait: 'person', requests: 600, context: 100, read: 10 }),
-      row({ bucket: '60-70m', wait: 'person', requests: 400, context: 100, read: 10 }),
-      row({ bucket: '6-30m', wait: 'wake', requests: 4, context: 100, read: 10 }),
+      row({ bucket: '6-30m', requests: 4, cold: 3, context: 100, read: 10 }),
+      row({ bucket: '5-6m', requests: 1000, cold: 100, context: 100, read: 10 }),
+      row({ bucket: '60-70m', wait: 'person', requests: 600, cold: 600, context: 100, read: 10 }),
+      row({ bucket: '60-70m', wait: 'person', requests: 400, cold: 200, context: 100, read: 10 }),
+      row({ bucket: '6-30m', wait: 'wake', requests: 4, cold: 0, context: 100, read: 10 }),
     ])
     sample.buckets.reverse()
     stubAnalyticsReads(usage, undefined, () => pausesAnswer(sample))
@@ -243,17 +246,17 @@ describe('the pauses section', () => {
           count: item.get('.ranked-value').text(),
         }))
     const caption = () => page.get('.pauses-chart-caption').text()
-    const named = 'Requests by pause length'
+    const named = 'Requests that lost the cache, by pause length'
     expect(bars()).toEqual([
-      { bucket: '5-6m', width: '0.1%', count: '1' },
-      { bucket: '6-30m', width: '0.4%', count: '4' },
+      { bucket: '5-6m', width: '10%', count: '100 of 1,000 · 10%' },
+      { bucket: '6-30m', width: '75%', count: '3 of 4 · 75%' },
     ])
     expect(caption()).toBe(named)
     await chooseWait(page, 'Waited for a person')
-    expect(bars()).toEqual([{ bucket: '60-70m', width: '100%', count: '1,000' }])
+    expect(bars()).toEqual([{ bucket: '60-70m', width: '80%', count: '800 of 1,000 · 80%' }])
     expect(caption()).toBe(named)
     await chooseWait(page, 'Cache warming')
-    expect(bars()).toEqual([{ bucket: '6-30m', width: '0.4%', count: '4' }])
+    expect(bars()).toEqual([{ bucket: '6-30m', width: '0%', count: '0 of 4 · 0%' }])
     expect(caption()).toBe(named)
   })
 
@@ -268,7 +271,7 @@ describe('the pauses section', () => {
     await chooseWait(page, 'Table')
     expect(line(page, 'claude', first.bucket).at(-1)).toMatch(/0/)
     expect(line(page, 'claude', second.bucket).at(-1)).toBe('No price')
-    expect(line(page, 'claude', 'total').at(-1)).toContain('10 of 14 priced')
+    expect(line(page, 'claude', 'total').at(-1)).toContain('4 without a price')
   })
 
   it('switches to a person’s waits, and says so when no warming ran', async () => {

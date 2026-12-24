@@ -29,6 +29,8 @@ export function useRemarkTasks(section: () => { path: string; plan: readonly str
   const chosen = shallowRef<NamingWorkItem | null>(null)
   const reading = ref(false)
   const failed = ref(false)
+  /** The last search ended without an answer, so nothing found says nothing of the tasks. */
+  const searchFailed = ref(false)
 
   watch(
     section,
@@ -65,7 +67,9 @@ export function useRemarkTasks(section: () => { path: string; plan: readonly str
         const items = await searchOpenPlanningWorkItems(words, controller.signal)
         if (!controller.signal.aborted) found.value = items
       } catch {
-        if (!controller.signal.aborted) found.value = []
+        if (controller.signal.aborted) return
+        found.value = []
+        searchFailed.value = true
       }
       if (searching === controller) searching = null
     },
@@ -75,6 +79,7 @@ export function useRemarkTasks(section: () => { path: string; plan: readonly str
   function search(query: string) {
     searching?.abort()
     words = query.trim()
+    searchFailed.value = false
     if (words) start()
     else found.value = []
   }
@@ -126,5 +131,8 @@ export function useRemarkTasks(section: () => { path: string; plan: readonly str
     if (!tasks.value.leading.length) return t('textPlace.form.nobody')
     return others.value.length ? t('textPlace.form.others', { tasks: others.value.join(', ') }) : ''
   })
-  return { chosen, note, options, others, reading, search, task }
+  const emptyLabel = computed(() =>
+    t(searchFailed.value ? 'finder.failures.request_failed' : 'textPlace.form.taskEmpty'),
+  )
+  return { chosen, emptyLabel, note, options, others, reading, search, task }
 }

@@ -112,6 +112,16 @@
       "used_percent": 98,
       "state": "silent",
       "forecast": null
+    },
+    {
+      "kind": "week",
+      "used_percent": 97,
+      "state": "silent",
+      "idle": true,
+      "forecast": {
+        "low_percent": 120,
+        "high_percent": 160
+      }
     }
   ]
 }

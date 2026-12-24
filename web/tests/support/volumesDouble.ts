@@ -71,6 +71,9 @@ export interface GoalRowInput {
   /** The work item id of a card the test already has; a made-up one otherwise. */
   id?: string
   kind?: 'goal' | 'stage'
+  /** When something under it last moved, and what; the row itself at the usual moment otherwise. */
+  moved?: { at: string; reference: string }
+  open?: boolean
   parent?: string | null
   remaining?: {
     anew: number
@@ -92,14 +95,15 @@ export function goalRow(input: GoalRowInput): GoalRow {
   const closed = input.closed ?? 0
   const absent = input.baselineAbsent ?? (input.baseline === null ? 'not_accepted' : null)
   const left = input.remaining
+  const open = input.open ?? true
   return {
     work_item_id: input.id ?? uuid(1000 + rowNumber),
     reference: input.reference,
     title: input.title ?? `Work of ${input.reference}`,
     kind: input.kind ?? ('goal' as const),
-    state: null,
-    container_state: 'in_progress' as const,
-    open: true,
+    state: open ? null : { key: 'done', name: 'Done', category: 'completed', is_terminal: true },
+    container_state: open ? ('in_progress' as const) : null,
+    open,
     parent_reference: input.parent ?? null,
     other_space: null,
     partial: false,
@@ -130,12 +134,17 @@ export function goalRow(input: GoalRowInput): GoalRow {
             estimated: left.estimated,
             unestimated: left.unestimated,
           },
+    last_activity: input.moved ?? { at: SINCE, reference: input.reference },
     children: input.children ?? [],
   }
 }
 
 /** A category's line of the numbers: its tasks, goals and stages, and its oldest card. */
-function categoryLine(category: Category, tasks: number, filtered: boolean, fresh = 0) {
+function categoryLine(
+  category: Category,
+  tasks: number,
+  { filtered, fresh = 0, spaces }: { filtered: boolean; spaces: InSpace[] | null; fresh?: number },
+) {
   const open = category !== 'completed' && category !== 'cancelled'
   return {
     category,
@@ -151,7 +160,21 @@ function categoryLine(category: Category, tasks: number, filtered: boolean, fres
           }
         : null,
     unreviewed: category === 'triage' ? fresh : null,
+    spaces:
+      spaces?.flatMap(({ categories, key, name }) => {
+        const count = categories[category] ?? 0
+        return count
+          ? [{ space_ref: { data_scope_id: VOLUMES_STORE, space_key: key }, name, count }]
+          : []
+      }) ?? null,
   }
+}
+
+/** A space of a read of every space, with its tasks in each category. */
+interface InSpace {
+  categories: Partial<Record<Category, number>>
+  key: string
+  name: string
 }
 
 export interface VolumesInput {
@@ -177,6 +200,8 @@ export interface VolumesInput {
   skipped?: { reason: string; space_ref: { data_scope_id: string; space_key: string } }[]
   /** The space read; null for every space. */
   space?: string | null
+  /** In a read of every space, where its cards lie; all in one space otherwise. */
+  spaces?: InSpace[]
   /** Labels of the counted tasks, including any under goals. */
   taskLabels?: string[]
   /** Commits on no card; null where their list cannot be read. */
@@ -199,6 +224,7 @@ export function volumesAnswer(input: VolumesInput = {}) {
   const filtered = Boolean(input.filter)
   const space = input.space === undefined ? 'MAIN' : input.space
   const byProject = input.outside?.byProject ?? []
+  const oneSpace = [{ key: 'MAIN', name: 'Main', categories: input.categories ?? {} }]
   const answer = {
     interface_version: 'valkama-planning-api',
     volumes: {
@@ -228,7 +254,11 @@ export function volumesAnswer(input: VolumesInput = {}) {
       attached_work: input.attachedWork ?? false,
       counts: {
         categories: CATEGORIES.map((category) =>
-          categoryLine(category, input.categories?.[category] ?? 0, filtered, input.unreviewed),
+          categoryLine(category, input.categories?.[category] ?? 0, {
+            filtered,
+            fresh: input.unreviewed,
+            spaces: space === null ? (input.spaces ?? oneSpace) : null,
+          }),
         ),
         task_labels:
           input.taskLabels ?? (input.outside?.byLabel ?? []).flatMap((row) => row.label ?? []),

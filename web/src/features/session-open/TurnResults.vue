@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * What finished turns said, the newest first. Reading and launching leave a turn here until the
- * reader explicitly marks it, one at a time or all that are shown at once.
+ * What the agents answered that the reader has not read, the newest first. A turn leaves the list
+ * when its conversation is opened, from here or anywhere, or by a mark, one at a time or all that
+ * are shown at once.
  */
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -14,6 +15,8 @@ import type { TurnResult } from '@/shared/api/turnResultApi.ts'
 import { failureMessageKey, typedFailure } from '@/shared/api/typedFailure.ts'
 import type { TypedFailure } from '@/shared/api/typedFailure.ts'
 import { plainText } from '@/shared/lib/richText.ts'
+import { useSeenTurns } from '@/shared/lib/seenTurns.ts'
+import { ranIn } from '@/shared/lib/sessionNames.ts'
 import { useBackgroundRefresh } from '@/shared/lib/useBackgroundRefresh.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import EntryAction from '@/shared/ui/EntryAction.vue'
@@ -32,6 +35,7 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 const moment = useMoment()
+const { keep } = useSeenTurns()
 const items = ref<TurnResult[]>([])
 const more = ref(false)
 const paging = ref(false)
@@ -60,7 +64,9 @@ const rows = computed(() =>
     said: row.message && plainText(row.message),
     date: moment(row.at),
     key: turnKey(row),
-    task: row.reference ? (row.task ?? '') : t('requests.hub.sessionOnly'),
+    // A turn of no task is placed by where it ran.
+    place: row.reference ? (row.task ?? '') : ranIn(row),
+    others: row.more_tasks ? t('requests.hub.moreTasks', { count: row.more_tasks }) : '',
     pending: saving.value.has(turnKey(row)),
     retry: unsaved.value.has(turnKey(row)),
   })),
@@ -145,6 +151,7 @@ async function markOne(row: TurnResult, key: string) {
   saving.value.add(turn)
   try {
     await recordOpenedResult(row)
+    keep(row.session, row.at)
     if (!mounted || key !== scopeKey.value) return
     items.value = items.value.filter((entry) => turnKey(entry) !== turn)
     unsaved.value.delete(turn)
@@ -230,7 +237,7 @@ defineExpose({ refresh: () => void refresh(true) })
       class="turn-list"
     >
       <li
-        v-for="{ row, said, date, retry, key, task, pending } in rows"
+        v-for="{ row, said, date, retry, key, place, others, pending } in rows"
         :key="key"
         class="turn-row"
       >
@@ -240,6 +247,7 @@ defineExpose({ refresh: () => void refresh(true) })
             :session="row.session"
             :client="row.client"
             :fallback="row.title || row.folder"
+            @click="markRead([row])"
           />
           <time
             class="turn-note"
@@ -267,7 +275,7 @@ defineExpose({ refresh: () => void refresh(true) })
             :source="row.reference"
             inline
           />
-          {{ task }}
+          {{ place }} {{ others }}
         </p>
         <ResultNotice
           v-if="retry"

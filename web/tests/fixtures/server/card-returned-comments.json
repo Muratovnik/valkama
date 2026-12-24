@@ -68,7 +68,7 @@
         "commits": [],
         "comments": [
           {
-            "id": 21,
+            "id": 22,
             "kind": "comment",
             "report": null,
             "checklist_item_id": null,
@@ -149,7 +149,12 @@
           "family": "",
           "state": "none"
         },
-        "parent": null
+        "timing": {
+          "state_since": "2026-01-02T03:04:05Z",
+          "last_activity_at": "2026-01-02T03:04:05Z"
+        },
+        "parent": null,
+        "parent_kind": null
       }
     }
   }

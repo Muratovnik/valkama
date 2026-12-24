@@ -11,6 +11,7 @@ import TranscriptBranchActivity from '@/features/session-open/TranscriptBranchAc
 import type { TranscriptBranch } from '@/features/session-open/transcriptBranches.ts'
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { unnamedAgent } from '@/shared/lib/agentName.ts'
 import { agoWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
@@ -61,7 +62,7 @@ const shelves = computed(() => {
         ...row,
         depth,
         key: `${row.target.session_id}/${row.target.agent_id}`,
-        name: row.label || t('transcript.subagent'),
+        name: row.label || unnamedAgent(row.target.agent_id ?? '', t),
         age: at ? agoWords(at, now.value, spanWordsOf(t)) : '',
         when: at ? moment(at) : t('transcript.unknown'),
       }

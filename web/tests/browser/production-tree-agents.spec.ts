@@ -35,7 +35,7 @@ for (const kind of ['goal', 'stage'] as const) {
     await expect(card.getByText('Agents in this work tree', { exact: true })).toBeVisible()
     // The one run that is a subagent's opens; the main one is its parent's own.
     const child = card.locator('.tree-agent').getByRole('button')
-    await expect(child).toHaveText('Subagent')
+    await expect(child).toHaveText(/^Subagent \w{8}$/u)
     await expect(card.getByRole('button', { name: 'Export session', exact: true })).toBeVisible()
     await child.focus()
     await page.screenshot(shot(info, `${kind}-tree-agents.png`))

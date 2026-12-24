@@ -48,6 +48,7 @@ from . import (
     states,
     store,
     subscriptions,
+    timing,
     transitions,
     triage,
     volumes,
@@ -175,8 +176,8 @@ def get_work_item(
     `comments_after` keeps only the comments after that id. `threads` keeps the
     threads with the newest activity and `thread` one thread whole.
     `sessions` adds the agent sessions whose confirmed calls wrote to it, and
-    `agents` the agents standing on it and an `executor` at the claim, each step
-    and each agent, which only the card asks for. `participants` adds, to a goal
+    `agents` the agents standing on it, an `executor` at the claim, each step
+    and each agent, and its `timing`, which only the card asks for. `participants` adds, to a goal
     or a stage, the sessions working on it (`planning.participants`), which costs a
     walk of the tree under it and so no write's answer carries. Without any of these
     the answer is the complete record a screen draws from. Every form carries
@@ -199,6 +200,7 @@ def get_work_item(
         record["sessions"] = read_model.sessions(conn, str(record["work_item_id"]))
     if agents:
         planning_agents.on_card(conn, record)
+        timing.put(conn, [record])
     if participants and row["kind"] == model.CONTAINER_KIND:
         record["participants"] = working.of_container(conn, row)
     return record

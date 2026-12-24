@@ -3,10 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 
-import readModel from '../fixtures/server/planning-read-model.json'
 import { deferred } from '../fixtures/workItem.ts'
 import { answerIn } from '../support/failureAnswer.ts'
-import { mountTab, REFUSED, SPACE } from '../support/participationTab.ts'
+import { mountTab, REFUSED, SPACE, spaceRead } from '../support/participationTab.ts'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -315,10 +314,10 @@ async function openWhileRead() {
   return { ...tab, field, answer: resolve }
 }
 
-/** The space as read, every card of it carrying `labels`. */
+/** The space as read, `labels` on its cards. */
 const spaceWith = (labels: string[]) => ({
   status: 200,
-  body: { ...readModel, work_items: readModel.work_items.map((item) => ({ ...item, labels })) },
+  body: { ...spaceRead, labels: Object.fromEntries(labels.map((label) => [label, 1])) },
 })
 
 describe('the space’s labels a rule is added from', () => {

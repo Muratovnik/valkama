@@ -219,7 +219,6 @@ const { workflow: externalWorkflow, retry: retryComposerContext } = useComposerW
     return {
       data_scope_id: source.data_scope_id,
       space_key: project.space_key,
-      project: project.project_id,
     }
   },
   (error) => {

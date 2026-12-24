@@ -14,6 +14,7 @@ import type { AnalyticsView, TimelineSelection } from '@/shared/api/analyticsAdd
 import { fetchTimeline, TimelineSelectionRejected } from '@/shared/api/analyticsTimelineApi.ts'
 import type { TimelineRead } from '@/shared/api/analyticsTimelineApi.ts'
 import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
+import { unnamedAgent } from '@/shared/lib/agentName.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
@@ -133,7 +134,9 @@ const tracks = computed<TimelineTrack[]>(() => {
   return timeline.tracks.map((track) => ({
     id: track.id,
     session: track.agent_id ? undefined : track.session_id,
-    name: track.agent_id ? track.agent_label || t('transcript.subagent') : sessionName(track),
+    name: track.agent_id
+      ? track.agent_label || unnamedAgent(track.agent_id, t)
+      : sessionName(track),
     parentId: track.parent_id,
     selected: Boolean(
       focus.value &&

@@ -18,6 +18,8 @@ from server.analytics import quota_glance
 #: The order both this read and the page keep, in one file for the two of them.
 TIGHTNESS = Path(__file__).resolve().parents[1] / "web/tests/fixtures/quotaTightness.json"
 NOW = "2030-03-06T10:00:00+00:00"
+#: The latest reading of a window nobody has worked under for two days.
+IDLE = "2030-03-04T10:00:00+00:00"
 
 
 def window(
@@ -80,7 +82,17 @@ class TightestTests(unittest.TestCase):
     def test_what_runs_out_first_comes_first_and_the_share_spent_only_last(self) -> None:
         rule = json.loads(TIGHTNESS.read_text(encoding="utf-8"))
         windows = [
-            window(one["kind"], one["used_percent"], one["forecast"], state=one["state"])
+            window(
+                one["kind"],
+                one["used_percent"],
+                one["forecast"],
+                state=one["state"],
+                latest={
+                    "at": IDLE if one.get("idle") else NOW,
+                    "source": "statusline",
+                    "used_percent": one["used_percent"],
+                },
+            )
             for one in rule["windows"]
         ]
         self.assertGreaterEqual(len(windows), 10)

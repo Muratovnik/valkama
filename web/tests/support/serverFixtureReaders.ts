@@ -31,6 +31,7 @@ import {
 } from '@/shared/api/inputRequestModel.ts'
 import { validateLiveFrame } from '@/shared/api/liveFrameModel.ts'
 import { validateOpenPlaces, validateOpenPlan } from '@/shared/api/openPlanModel.ts'
+import { validateOutcomes } from '@/shared/api/outcomesApi.ts'
 import { validateParticipation, validateSpaceRecord } from '@/shared/api/participationApi.ts'
 import { validateWorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { validateGlobalPlanningSearch } from '@/shared/api/planningGlobalSearchApi.ts'
@@ -54,6 +55,7 @@ import {
 import { modelPricesSchema } from '@/shared/api/pricesApi.ts'
 import { namesSchema, settingsSchema as quotaSettingsSchema } from '@/shared/api/quotaApi.ts'
 import { validateSessionNames } from '@/shared/api/sessionNamesApi.ts'
+import { validateSpaceFrame } from '@/shared/api/spaceFrameApi.ts'
 import { validateAttachedCommit } from '@/shared/api/unattachedCommitsApi.ts'
 import { validateGoalVolumesAnswer, validateVolumesAnswer } from '@/shared/api/volumesApi.ts'
 
@@ -65,7 +67,6 @@ const unread = (value: unknown): never => {
 /** Each fixture the web reads, with the validator of the call that reads it. */
 export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'activity-course.json': validateActivity,
-  'activity-outcomes.json': validateActivity,
   'alerts-settings.json': (value) => alertSettingsSchema.parse(value),
   'analytics-mcp-activity.json': validateMcpActivity,
   'analytics-pauses.json': validatePausesAnswer,
@@ -129,6 +130,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'open-plan-silent-desktop.json': validateOpenPlan,
   'open-plan-silent.json': validateOpenPlan,
   'open-plan-session.json': validateOpenPlan,
+  'outcomes.json': validateOutcomes,
   'participation-shared.json': validateParticipation,
   'participation-space.json': validateParticipation,
   'participation-written.json': validateParticipation,
@@ -136,6 +138,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'planning-chain-tree.json': (value) => validateWorkItemChain(value),
   'planning-portfolio.json': (value) => validatePlatformPlanningPayload(value),
   'planning-read-model.json': (value) => validateReadModel(value),
+  'planning-space.json': validateSpaceFrame,
   'planning-search.json': validateGlobalPlanningSearch,
   'platform-context.json': (value) => validatePlatformContextPayload(value),
   'prices.json': (value) => modelPricesSchema.parse(value),
@@ -163,6 +166,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'transition-brought-back.json': (value) => validateMovedItem(value),
   'usage-item.json': validateItemUsageAnswer,
   'usage-session.json': validateSessionUsageAnswer,
+  'volumes-everywhere.json': validateVolumesAnswer,
   'volumes-filtered.json': validateVolumesAnswer,
   'volumes-project.json': validateVolumesAnswer,
   'volumes-space.json': validateVolumesAnswer,

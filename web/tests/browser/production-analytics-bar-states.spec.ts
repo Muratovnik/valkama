@@ -1,7 +1,6 @@
 /**
  * The bar's states, measured at the widths the bar takes each of its forms in: a phone (360, 390 and
- * 399px), the two rows of a narrow bar (760 and 1024px), the band where a span of days takes the bar to two
- * rows (1280px), and one line (1440 and 1920px), in Russian, whose words are the longest.
+ * 399px), the two rows of a narrow bar (760 and 1024px), and one line (1280, 1440 and 1920px), in Russian, whose words are the longest.
  *
  * A refresh that failed is said in its words at every width, beside the reader's own span of days
  * too, inside the bar's line and the window, and its retry is reached there at every width: where
@@ -10,13 +9,9 @@
  * when the page has nothing to show nor beside the figures a failed refresh kept, and the mark is
  * back once a read answers. A failure said moves nothing: the bar keeps its height, the panel its
  * top, and every control of the bar its place, the filter's field its start, as it takes the room
- * the line leaves. A span of days chosen keeps the bar's height and the panel's top wherever the
- * bar is of one height for every period: in the two rows of a narrow bar, and on a line wide
- * enough for the span; between 50rem and about 1360px the line beside a span is two rows where a
- * preset's is one, which `DESIGN.md` chose over one height, and on a phone the reader's own days
- * take a row of their own only once chosen, rather than a row held empty under every other
- * period. The span's two days stand in one row inside the line, each with a date's whole room,
- * from a phone of 360px up.
+ * the line leaves. Days of the reader's own, chosen, move nothing at any width: the bar keeps its
+ * height and the panel its top, the two days standing in a panel over the page, inside the window,
+ * side by side with a date's whole room each, or one under the other on the narrowest phone.
  *
  * What a phone's bar is made of, the space and the periods as two lists and the freshness under
  * them, is held by production-period-bar-columns and production-analytics-bar-fresh.
@@ -37,7 +32,7 @@ import {
 } from './analyticsBarFailure.ts'
 import type { BarState } from './analyticsBarFailure.ts'
 import { pageAt, record } from './analyticsPage.ts'
-import { choosePeriodListed } from './periodList.ts'
+import { chooseOwnPeriod, dayFields } from './periodList.ts'
 import { test } from './test.ts'
 /** A preset, a live period, and the reader's own span of days. */
 const PERIODS = {
@@ -83,9 +78,6 @@ for (const width of WIDTHS)
     await record(info, `bar-states failed ${width}`, seen)
   })
 
-/** Widths the bar is of one height for every period at: two rows, one line. */
-const ONE_HEIGHT = [760, 1024, 1440, 1920] as const
-
 /**
  * The room a date has inside its field as the bar first gave it: 8.25rem at the root's 16px, less
  * the field's air of 12px at each end and its edge of 1px (`PeriodOwnDays`).
@@ -93,72 +85,45 @@ const ONE_HEIGHT = [760, 1024, 1440, 1920] as const
 const DATE_ROOM = 8.25 * 16 - 2 * 12 - 2
 
 /** Each day's field: where it stands, and the room inside its air and edge. */
-const dayFields = (page: Page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll<HTMLInputElement>('.analytics-bar input[type="date"]')].map(
-      (field) => {
-        const { left, right, top } = field.getBoundingClientRect()
-        const style = getComputedStyle(field)
-        const room =
-          field.clientWidth -
-          Number.parseFloat(style.paddingLeft) -
-          Number.parseFloat(style.paddingRight)
-        return { left, right, top, room }
-      },
-    ),
+const fieldsOf = (page: Page) =>
+  dayFields(page).evaluateAll((fields) =>
+    fields.map((field) => {
+      const { left, right, top } = field.getBoundingClientRect()
+      const style = getComputedStyle(field)
+      const air = Number.parseFloat(style.paddingLeft) + Number.parseFloat(style.paddingRight)
+      return { left, right, top, room: field.clientWidth - air }
+    }),
   )
 
-/**
- * The two days stand in one row inside the bar's line, each with a date's whole room: at 360px
- * they once needed 288px of a line of 264 and stood under each other.
- */
-function expectDaysInOneRow(
-  fields: Awaited<ReturnType<typeof dayFields>>,
-  line: { left: number; right: number } | null,
-) {
-  const ends = line ?? { left: Number.NaN, right: Number.NaN }
+/** The two days stand in the window, each with a date's whole room, the last after the first. */
+function expectDaysWhole(fields: Awaited<ReturnType<typeof fieldsOf>>, width: number) {
   expect(fields, "the days' fields").toHaveLength(2)
   const [from, to] = fields
-  expect(to?.top, 'the last day beside the first').toBe(from?.top)
-  expect(to?.left, 'the last day after the first').toBeGreaterThan(from?.right ?? Number.NaN)
+  const after = (to?.left ?? 0) > (from?.right ?? 0) || (to?.top ?? 0) > (from?.top ?? 0)
+  expect(after, 'the last day after the first').toBe(true)
   for (const field of fields) {
-    expect(field.left, 'a day before the line').toBeGreaterThanOrEqual(ends.left - 0.5)
-    expect(field.right, 'a day past the line').toBeLessThanOrEqual(ends.right + 0.5)
+    expect(field.left, 'a day before the window').toBeGreaterThanOrEqual(0)
+    expect(field.right, 'a day past the window').toBeLessThanOrEqual(width)
     expect(field.room, "a day's room for its date").toBeGreaterThanOrEqual(DATE_ROOM - 0.5)
   }
 }
 
-for (const width of ONE_HEIGHT)
-  test(`a span of days moves neither the bar nor the panel at ${width}px`, async ({
+for (const width of WIDTHS)
+  test(`days of one's own move neither the bar nor the panel at ${width}px`, async ({
     page,
   }, info) => {
     await serveFailing(page, width)
     await open(page, PERIODS.week)
     const week = await barState(page)
-    await page.getByRole('radio', { name: 'Свой' }).click()
-    await expect(page.locator('.analytics-bar input[type="date"]')).toHaveCount(2)
+    await chooseOwnPeriod(page)
+    await expect(dayFields(page).first()).toBeFocused()
     await frames(page)
     const days = await barState(page)
-    const fields = await dayFields(page)
+    const fields = await fieldsOf(page)
     await record(info, `bar-states days ${width}`, { week, days, fields })
     expect(days.bar, "the bar's height").toBe(week.bar)
     expect(days.body, 'the top under the bar').toBe(week.body)
-    expectDaysInOneRow(fields, days.line)
-  })
-
-// On a phone the days take a row of their own once chosen, so the bar grows by that row; the
-// two days still stand in it side by side, each with a date's whole room.
-for (const width of [360, 390] as const)
-  test(`a span's two days stand in one row of the bar at ${width}px`, async ({ page }, info) => {
-    await serveFailing(page, width)
-    await open(page, PERIODS.week)
-    await choosePeriodListed(page, 'Свой')
-    await expect(page.locator('.analytics-bar input[type="date"]')).toHaveCount(2)
-    await frames(page)
-    const days = await barState(page)
-    const fields = await dayFields(page)
-    await record(info, `bar-states days ${width}`, { days, fields })
-    expectDaysInOneRow(fields, days.line)
+    expectDaysWhole(fields, width)
   })
 
 for (const width of [390, 760, 1440] as const)

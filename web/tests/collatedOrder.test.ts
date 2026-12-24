@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest'
 
 import { sortedRows } from '@/widgets/work-item-views/utils/listColumns.ts'
 
-import { byUse } from '@/shared/lib/byUse.ts'
+import { byCount, byUse } from '@/shared/lib/byUse.ts'
 
 import { boardItem } from './fixtures/board.ts'
 
@@ -60,7 +60,9 @@ describe('the values offered by use', () => {
     expect(byUse(['apple', 'яблоко'], 'en')).toEqual(['apple', 'яблоко'])
   })
 
-  it('still puts the most used first', () => {
-    expect(byUse(['ель', 'яблоко', 'яблоко', 'ёлка'], 'ru')).toEqual(['яблоко', 'ёлка', 'ель'])
+  it('still puts the most used first, counted here or by the server', () => {
+    const order = ['яблоко', 'ёлка', 'ель']
+    expect(byUse(['ель', 'яблоко', 'яблоко', 'ёлка'], 'ru')).toEqual(order)
+    expect(byCount(Object.entries({ ель: 1, яблоко: 2, ёлка: 1 }), 'ru')).toEqual(order)
   })
 })

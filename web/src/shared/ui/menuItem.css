@@ -1,6 +1,6 @@
 /* An entry is a row of a list of choices: its sign, its words and, for a setting, the check
-   at its end. The row the keys or the pointer are on takes the active fill; it never needs a
-   ring, because the menu holds one such row at a time. */
+   at its end. The row the keys or the pointer are on takes the active fill, and a ring after a
+   key (`highlightedRow.css`). */
 .menu-item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 16px;
@@ -46,12 +46,4 @@
   display: block;
   color: var(--color-text-muted);
   font: var(--font-detail);
-}
-
-/* Forced colours draw no fills, so the row the keys are on keeps an outline there. */
-@media (forced-colors: active) {
-  .menu-item[data-highlighted] {
-    outline: 1px solid Highlight;
-    outline-offset: -1px;
-  }
 }

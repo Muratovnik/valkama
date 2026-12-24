@@ -9,6 +9,7 @@ import type { Locator, Page } from '@playwright/test'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 
+import { turnResult } from '../support/turnResult.ts'
 import { heldWrites } from './heldWrite.ts'
 import { firstOnShow, inboxTab, openRequests, rowOf, showQuestion } from './inboxPage.ts'
 import { asked, question, routeField, send, wordsField } from './questionBackend.ts'
@@ -54,14 +55,14 @@ for (const locale of ['en', 'ru'] as const) {
           refresh: 'Обновить',
           lists: 'Обновить вопросы и находки',
           news: 'Обновить новое',
-          empty: 'Нет непросмотренных итогов ходов.',
+          empty: 'Все ответы прочитаны.',
         }
       : {
           retry: 'Retry',
           refresh: 'Refresh',
           lists: 'Refresh questions and findings',
           news: 'Refresh what is new',
-          empty: 'No unopened turn results.',
+          empty: 'Every reply is read.',
         }
 
   test(`an empty inbox keeps a failed read visible and retries in its own tab, ${locale}`, async ({
@@ -117,17 +118,12 @@ for (const width of [1440, 390])
   }) => {
     await page.setViewportSize({ width, height: 844 })
     const title = 'Keep every column of the imported table in step with its heading '.repeat(3)
-    const turn = {
-      event_id: 71,
-      session: 'made-up-session',
-      client: 'claude',
-      at: '2026-10-24T10:30:00Z',
+    const turn = turnResult(71, {
       reference: 'MAIN-71',
       task: 'Import table',
       title: title.trim(),
-      folder: 'sample',
       message: `See https://example.test/${'x'.repeat(180)}\n\n${'The columns follow. '.repeat(16)}`,
-    }
+    })
     const opened = await openQuestion(page, [], async () => {
       await page.route('**/api/planning/turn-results*', (route) =>
         route.fulfill({ json: { items: [turn], has_more: false } }),

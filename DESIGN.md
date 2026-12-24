@@ -749,7 +749,10 @@ and only fades the end of a strip that scrolls on past it.
   goes out towards the window's foot and gives nothing to scroll to, and on a narrow screen its
   rows keep what they say and drop what stands beside it. Over an answer kept from before a
   failed read `PlatformStatePanel` says so on one line, which holds «Try again» itself on every
-  page: a card had the button on a row of its own under the line. That panel and the
+  page: a card had the button on a row of its own under the line. A part of a page that failed to
+  read says so with the same press beside its words (`ResultNotice`). It never sends the reader to
+  close and open the part, nor to a control elsewhere, and never tells a failed search as one that
+  found nothing. That panel and the
   downloaded views take a form by name, a section stands in `WaitPlace`, and one that has to know
   about its own wait draws `WaitBlock`. Everything that stands in for something breathes alike
   (`waitBreath.css`), slowly, and stands still under reduced motion.
@@ -1008,17 +1011,27 @@ which the panel beside it already shows.
   on the card under the pointer and the keyboard, only on a space of the main store. «New space»
   stands once, in the block's heading. The grid cards used to hold eight state counts, a list of
   projects and a digest each, and nine spaces filled two screens with numbers nobody compared.
-- «Latest events» tells the history of the main store as one of two lists. «Outcomes» are the ends
-  of work: a task done, cancelled, blocked or handed over for a check, and a goal filed, each task
-  once, by its newest event. «Course of work» is how the work goes: filed, moved, asked, answered,
-  reported, one row for one write to a task. Links, steps and claims are the card's to tell. With
-  more than one space, a choice narrows the list to one. Both choices are kept on this device; a
-  space that is gone reads as all of them. The block shows seven rows, and «Show more» adds twenty
-  in place, up to 87: further back is the card's history. A new choice starts at seven again.
+- «Latest events» answers a reader who comes back, from the main store, as one of three lists.
+  - «Outcomes» are the ends of work by the day: a task done, cancelled, blocked or handed over for
+    a check, and a goal filed. A day's heading carries its totals, and under it stand the five
+    goals that moved most. What ended under a goal is told in the goal's row, «Under it: 6 done,
+    1 to review»; a task of no goal has a row of its own. Each task counts once, on the day of its
+    newest end. The block opens on the last two days with an end in them, «4 more» opens a day
+    whole in place, and «Show the day before» adds one, up to seven. The list used to hold the
+    newest seven ends, which on a night of a hundred was the last quarter of an hour of it.
+  - «Replies» are the agents' answers not read yet, seven of them: how each begins, on two lines
+    under the conversation's name. A press opens the conversation and takes the row away, and «Show
+    all replies» leads to «New» of «Needs my answer».
+  - «Course of work» is how the work goes: filed, moved, asked, answered, reported, one row for
+    one write to a task. Links, steps and claims are the card's to tell. It shows seven rows, and
+    «Show more» adds twenty in place, up to 87: further back is the card's history.
+
+  With more than one space, a choice narrows every list to one. Both choices are kept on this
+  device; a space that is gone reads as all of them. A new choice starts from the top again.
 
 Every row of the page is one template (`HomeRow`): a name of up to two lines to open, one quiet
-line of what it is and where, and how long ago at the end. Each block reads, waits, is empty and
-fails on its own (`HomeBlock`): a wait shows the outline of the rows or the cards the block
+line of what it is and where, two for an answer's words, and how long ago at the end. Each block reads, waits, is empty and
+fails on its own (`HomeState`): a wait shows the outline of the rows or the cards the block
 holds, a failure says what was not read beside the way to read it again, and an
 absence is one quiet line. An address that names a space this workstation lacks stands on this
 page, saying which space is missing over the spaces there are.
@@ -1174,13 +1187,16 @@ one that asks and the one on show, the rest behind «N more». The search looks 
 by name, task, reference, space and folder.
 
 A row is a sign, a name and one line. The name is the client's own title for the conversation, the
-same words as on its tab, a card or a question; the list is drawn once the names are known or after
-half a second, so no row appears under one name and changes to another. The sign (`SessionSign`)
+same words as on its tab, a card or a question. The list is drawn once the names are known or after
+half a second, and a name still being read then stands as an outline (`AwaitedName`), so no row
+appears under one name and changes to another. A list the server never sent says that the
+conversations could not be read, and the way to connect again stands at the rail's foot. The sign (`SessionSign`)
 turns for work and for agents at work, asks in the warning tone, and is a check for an answer the
 reader has not opened. Opening the conversation, or having it in sight as it answers, takes the
-check away: from then on the answer is no news. The line says, in this order, the state in words,
+check away: from then on the answer is no news here, on the home page and in «Needs my answer»
+alike (`useSeenTurns`). The line says, in this order, the state in words,
 how long, the first task's number with how many more it holds, a mark with the number of agents, and
-for a conversation without a task where it runs. Work under way has no word, since the turning sign
+for a conversation without a task where it runs, unless the folder is its name already. Work under way has no word, since the turning sign
 says it. A fact that does not fit is dropped whole, last first, and only the place is cut. How long
 is the largest whole unit and moves once a minute.
 
@@ -1441,11 +1457,13 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   something nobody pressed and the keys that scroll work at once. That Tab goes on to
   the first control that can be pressed, on a card the first of the arrows to its neighbours,
   Back, «…» and Close its bar holds. A card an
-  address opens does not wait for its space: it reads its own record beside the
-  space's read, and what it takes from the space — the states it may move to,
-  its parent's kind — comes in later into places already held for it, the
-  state as its menu. The parent stands at once under the reference the record itself names,
-  with the plain sign of a parent until the space says its kind. A task's card opened from
+  address opens does not wait for its space: its record names its parent with its kind and says
+  its times, and the states it may move to and the labels it is offered come from a read of the
+  space without its items, into places already held for them, the state as its menu. Where the
+  page holds the card's board, the card takes them from it once the board has read the space.
+  Read whole for the card alone, a space of thousands of tasks gave it its next state and the
+  labels seconds late. A number of the card's own space is a link before the space is
+  known, and its preview says when there is no such task. A task's card opened from
   any module opens in this inspector over that module, not by moving to the board:
   the module keeps its address and its view, and closing the card leaves them as
   they were. A task pressed in Analytics once opened its card on the Work board, so
@@ -1458,7 +1476,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   in, a cut text's whole words as well; at once it is already there, with no animation, as
   the reference's card is, and under a preference for reduced motion nothing fades. Enter,
   Space and Escape bring none: the focus the page moves in answer, into what they opened or back from what they
-  closed, is the page's, and its hint would hold up the next Escape. It goes with a press,
+  closed, is the page's, and its hint would hold up the next Escape. It goes with a press, and
+  what the page then puts under the pointer brings none until the pointer moves or the wheel
+  turns: a question opened from a list had its cut title laid over it at once. It goes with
   a scroll, whose end asks again for what the pointer rests on, and the pointer leaving: a
   hint the pointer raised can be entered and stays while the pointer is on it, going a
   moment after the pointer leaves both. A chart's step keeps its hint, with the new figures,
@@ -2128,7 +2148,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   a stop shows only by its focus ring.
   In a work item's inspector the clock and the short age of the last event are visible
   together. Pointer hover, keyboard focus and a tap each give the exact local date and
-  time. On the board, arrow keys move between tiles. Only the current tile in a
+  time. A goal's last event is the newest of everything under it, as its row in Volumes counts
+  it, and the reading names the task it was in: by its own history alone a goal shows a label taken
+  off long ago on the day its tasks closed. On the board, arrow keys move between tiles.
+  Only the current tile in a
   column and the current list row offer a Tab stop for their time control.
   Pressing the age opens a selectable reading without opening the task.
 - **Empty and error states:** one shared state component (`DataEmptyState`)
@@ -2219,7 +2242,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   arrows show a panel as they reach its tab where it shows at once, and only
   move focus where showing it starts slow work, as Settings' diagnostics do. An
   option whose panel holds something new carries a dot in its own padding, so no
-  tab moves as it comes and goes, and says it in its hint and description. A
+  tab moves as it comes and goes, and says it in its hint and description. An option
+  that opens something of its own (`opens`), as the reader's own period opens its days, ends in a
+  chevron, and every press on it, not an arrow's walk, is told to the host. A
   row of `aria-pressed` buttons, `radio` or `tab` roles styled locally is the
   same control built again, and `check:ui-system` rejects one. A row that
   scrolls sideways where its room is narrower than it — a card's sections, the
@@ -2885,9 +2910,13 @@ when there is room for the word. Name low priority beside its downward
 arrow when space permits. The shaft distinguishes it from a menu chevron.
 The title follows, at most three lines,
 its whole words laid over them while they cut it (Hints), while the pointer rests
-on its lines rather than anywhere on the sheet, and on the focus a key brings it,
-then the labels on one line — as many whole ones as it holds, up to three, then
-a button naming the remaining labels («2 more labels»). It reveals the complete
+on its lines rather than anywhere on the sheet, and on the focus a key brings it.
+Under the title of a blocked task stands why (`BlockedReason`): the words written as it was
+blocked, after the sign of a wait, at most two lines in the quiet ink. A column of blocked tasks
+said only that they are, and each had to be opened to learn whom it waits for. A list row says it
+on one line under its title, after the goal and the project, and a graph card in the holder's
+place, for what the work waits for is acted on before who had it. Then the labels on one
+line — as many whole ones as it holds, up to three, then a button naming the remaining labels («2 more labels»). It reveals the complete
 set in place, even for one label too long for the line. The last line holds three facts at
 once: the time of the last activity at its start, and at its end the holder and the steps, each
 when present, so the steps of a lane's tiles stand under each other. None of them is left out
@@ -3250,10 +3279,12 @@ action are hidden. A failed refresh of the current scope keeps its last successf
 An item of an attached store
 has the tab only where it has children, and there it says that its chain is read in the
 primary store.
-«Состав» says first how much of the work under the root stands in each state, the chain
-read's counts in scope `tree` and none counted by the interface: tasks by their state's
-category, then, on a line of their own, the goals and stages under it by the state they
-derive, since «В работе» is said by both; then «По проектам», its tasks by the project each
+«Состав» says first how much of the work under the root stands in each state: «Задачи» by their
+state's category, then, on a line of their own, the goals and stages under it by the state they
+derive, or by their own once finished, since «В работе» is said by both. A goal's progress is its
+tasks' wherever it is counted: this line, the answer under the title, its row in Volumes, a lane
+and a frame of the graph. A closed stage counted among them makes the card say one more than
+Volumes. Then «По проектам», its tasks by the project each
 changes, the most first and «без проекта» last. A task of two projects counts in both, so
 that line adds up to more than the tasks; a project the registry does not name shows its
 id. One project says nothing the card does not, so that line needs two. Under the counts the work is the list's tree of
@@ -3878,8 +3909,9 @@ many it holds. One item that waits is named and several are a number; of several
 obstacles the one that holds the most is named and the rest are «ещё 2 препятствия». Work put off,
 stopped by an outside cause or waiting for the owner's word waits too, and so does a stage whose
 finished work is to be confirmed. With nothing waiting the line ends in «ничего не мешает»; with
-all of it closed it says «Закрыто 19 из 19 · ждёт подтверждения», the second part only while the goal
-awaits that; an empty goal says «Внутри пока нет задач.». The first part opens the contents in
+all of it closed it says «Закрыто 19 из 19» and whose word the close waits for: «подтверждают агенты, не
+позже чем через сутки спросят вас», «ждёт вашего подтверждения» once the question stands in the inbox,
+«подтвердит следующая сессия» after it was left to one; an empty goal says «Внутри пока нет задач.». The first part opens the contents in
 «Связи», and a named item opens as a number in text does. The line keeps its height before its
 answer comes and shows no figure until then: a slow read stands as an outline, a failed one says that
 the contents could not be read, with «Повторить», and a failed refresh keeps the last answer and says so.
@@ -3896,7 +3928,8 @@ changed.
 The facts stand row to row: a row is as tall as a control and its chip shorter, which is air
 enough, and under a finger the rows stand apart by what its target needs. A fine rule with 8px on
 each side stands between the properties and the people working on the item. On a blocked item,
-keep the state, reason and person responsible together before the other properties.
+keep the state, reason and person responsible together before the other properties. One with no
+reason on record says so in one phrase, «Заблокировано, причина не записана».
 Each fact starts with its name in the quiet ink, in the column on one edge,
 «Приоритет», «Состояние», «Метки», «Исполнитель» or «Ранее отвечал», «Подписаны»
 and «Родитель», with the value on the name's baseline; a run of chips with no names read as
@@ -4222,7 +4255,7 @@ Let long titles wrap. Leave 12px between the head, prompt, fields and actions. T
 control beside a field label reaches into the gap without pushing the label away from the prompt.
 
 Refresh stands at the end of the row of tabs, before the menu. Its hint names the data it reads,
-that of the tab on show: Answer, Accept and Triage share a read, and New reads the turn results and
+that of the tab on show: Answer, Accept and Triage share a read, and New reads the unread replies and
 the changes of the primary store. In an attached store New explains the restriction and offers no
 refresh. A retry in one of the lists of New reads that list alone.
 
@@ -4476,7 +4509,9 @@ another reading.
 under one row of tabs, each with its number: Answer, the questions and decisions and the sessions
 stopped in their client; Accept, the results in review; Start, the goals that wait for the owner's
 word, a tab only while there are any; Triage, the findings due for it; New, the
-turn results not opened yet and the changes in the spaces. It opens on Answer, or on Accept when
+agents' replies not read yet and the changes in the spaces. A reply is read once its conversation
+is opened, from here or anywhere, or once it is marked; one of a conversation whose next turn is
+under way is no answer yet, and one older than seven days is no news. It opens on Answer, or on Accept when
 nothing waits for an answer and a result does; from then on the tab is the reader's. It is a
 section like the others, one tab of the workspace, and nothing on the screen is darkened or held
 back while it is open. The rail's row with its count, a notification, the desktop app, a space's
@@ -4546,7 +4581,9 @@ Under it stand two lines of the agent's last message, as words alone: it is quot
 it can be pressed or loaded. The task the turn worked on comes last.
 If any source failed, name it and offer another read alongside available
 questions and findings. Qualify counts as lower bounds. When none could be
-read, report a failed read and an unknown count.
+read, report a failed read and an unknown count: before any answer in the panel every page fails
+with, which a poll that fails again leaves standing, and over the questions already read in a line
+with its retry.
 The arrow keys switch tabs. Drafts, the question on show and the selected
 kind of question survive a switch. Only Answer and Accept offer answer navigation.
 Where Answer holds questions of more than one kind, the menu offers All and each kind it holds
@@ -4759,8 +4796,9 @@ people, steps and agents, over a comment and a question, in the reports and in t
 its name, which opens the conversation in Valkama, and before it, where somebody is at work, the
 sign of what it does. The name is the title its client gave it; with none, its folder and when it
 began, «orchard · 23 дек., 18:40»; a subagent goes by what it was started for. The names of all a
-screen shows come in one read of the server, and until it answers the words the record was signed
-with stand. Everything else is on the card a resting pointer or the keyboard's focus brings up:
+screen shows come in one read of the server. Until it answers, the words the record was signed with
+hold the name's place and are kept from sight, and after half a second the wait's outline is drawn
+over them (`AwaitedName`); a failed read leaves those words. Everything else is on the card a resting pointer or the keyboard's focus brings up:
 the state and the last signal, the client, the folder and the start, the id with its copy button,
 and the way to open it in its own client. An id told nobody which conversation it was, and eleven
 places printed its start beside signs of their own, so it stands on the card alone, in the head of
@@ -4954,7 +4992,7 @@ The bar is the only one over the page, in Analytics, Agent decisions and Volumes
 holds the space and optional project, the period, filters, data freshness and the
 refresh icon. The space stood in a bar of its own over this one, under the section's name said a
 third time, and the figures started 60px lower. Its button says the scope, «MAIN · Alpha», cut
-at 18rem with the whole in its hint; a bar up to 82.5rem wide says one name alone, what the page is
+at 18rem with the whole in its hint; a bar up to 70rem wide says one name alone, what the page is
 narrowed to: the project, «Alpha», or the space's key, «MAIN», or «All» at the top. The key alone
 over the figures of one project left only the tab to say so. Only the bar's width decides that, not the fitting of the line, so the periods stand
 where they stood when one of them is chosen. In a bar up to 44rem wide the button has the row
@@ -4964,7 +5002,18 @@ retains its scope for screen readers. Section help explains provisional figures 
 running sessions. Quotas belong to the account regardless of the project filter.
 
 A period is «Now», «Today», this week, the past four weeks or a span of the reader's
-own: days chosen in the bar, or the moments a frame on a time axis bounds (Charts). «Now» is
+own: days chosen in the bar, or the moments a frame on a time axis bounds (Charts). The
+reader's own is said on its segment in place of «Custom», «9–11 Nov» or «Nov 11, 10:00 – 13:00»,
+cut past 14rem with the whole in its hint. A press on it, chosen or not, opens its first and last
+day in a panel under the segment, over the page, so choosing one's own days moves nothing: the
+segment's chevron says so, and a reader hears it in its description. The arrows, which choose as
+they walk, open nothing; Enter or Space then does. The days begin as those of the period shown
+before. What is typed reaches the page once it is two whole days in their order: until then the
+page keeps its period and the panel says what is wrong, where a half-typed day used to empty the
+figures. The panel stands in the page after the periods, so Tab goes through its fields and on to
+the filters; Escape and Enter close it and give focus back, a press elsewhere only closes it. On a
+phone the period's list opens the same panel as «Custom» is chosen, and its last row, «Change the
+days…», opens it again. «Now» is
 the last hour by the minute and «Today» the day so far by the hour, against the same hours of
 yesterday; both read again every 30 seconds while the tab is visible, a hidden tab asks
 nothing, and a refresh shows its answer whole or not at all, so the scroll, the section, the
@@ -4979,38 +5028,28 @@ the first part still changed as the record aged. A line short of room gives up f
 period that is not live, the live mark's room, kept wherever the line fits with it; then the
 filter's long placeholder, then the air between its parts, then the word around the age, «● 15 s», in the room of
 the widest span, then a failed refresh's retry's own word, the failure's words then being the
-retry, and never a failure's words or a day of the reader's own period, whose fields are as wide as a date of
-the widest figures needs: beside a span of days in Russian the line ran «Refresh» 92px past the
-bar's end at 1200px. The last thing a line gives up is itself: one that still runs past its end
+retry, and then the end of the name of the reader's own period, whole in its hint, and never a
+failure's words. The last thing a line gives up is itself: one that still runs past its end
 becomes the two rows below, with its words back, and a bar with room for one line keeps one line.
 The line is fitted as if a refresh had failed, so a failure said takes only room the filter's
 field has past its words: the field's end comes back, and the failure moves neither the bar's
 height nor the place of any other control. Fitted for the bar as it stood, a failure moved
-«Add filter» 260px and the age as far, gave up the failure's own words beside a span of days
-at 1440px, and
-turned a line of 1280px into two rows that moved the panel. Beside a span of days, in Russian,
-the line needs a 1420px window, or 1440px on a page narrowed to a project with a long name; the
-periods of a bar up to 88rem stand closer to their words for it, whichever is chosen;
-at 1108px «Refresh» ran 188px past the bar's end, and pressing it
-scrolled the bar sideways. There, choosing such a span moves the panel down by the second row:
-one line wherever it fits was chosen over a bar of one height for every period.
-Below a bar 50rem wide, a window under about 1107px beside the expanded navigation, the bar is
-two rows of one height whatever period is chosen: the periods and the filters, then the ends of
-the reader's own period at the start of the second row and the
-freshness with the refresh at its end. One row cannot hold them there: at 1024px the line is
-about 712px, and the periods and two date fields alone take 693px of it in Russian. Standing
-beside the periods, the ends pushed the filters and then the freshness onto a third row, and the
-panel moved down 44px when a span of days was chosen. On a phone the space and the period are two
+«Add filter» 260px and the age as far, gave up the failure's own words at 1440px, and
+turned a line of 1280px into two rows that moved the panel. The two days stood on the line
+themselves: in Russian it then needed a 1420px window, a narrower one took two rows as such a span
+was chosen, and a phone a row more, so the page moved down under the press.
+Below a bar 58rem wide, a window under about 1230px beside the expanded navigation, the bar is
+two rows of one height whatever period is chosen: the periods and the filters, then the
+freshness with the refresh at the second row's end. At 44rem and under the space has no room
+beside the periods, and the two rows are the space with the line's end and, under them, the periods
+with the filters: with a row for each, a window 340px high gave half of itself to the bar. On a phone the space and the period are two
 lists side by side on the first row, one trigger drawn as the other: the same height, inset, chevron
 and gap. The second row holds the filter, a failure, the freshness and the refresh; with a filter
-set, the chips' row stands right under it, before the reader's own days. Five periods as segments
+set, the chips' row stands right under it. Five periods as segments
 took two or three lines of a phone, the space a line of its own over them, and the bar held 170 to
 208px of a window's height before the first figure; as lists it holds 112px and says as much, since
 one period is chosen at a time and the others are read once.
-The reader's own days take a row more once chosen, which moves the panel down by it. The periods
-scrolled sideways beside the freshness, opening with «Now» cut and «Custom» past the edge, and a row
-held for the reader's own days under every other period stood as an empty band of 72px over the
-panel; the period bar of Agent decisions and Volumes is the same bar. On the narrowest phone, a
+The period bar of Agent decisions and Volumes is the same bar. On the narrowest phone, a
 bar under 19rem, a failed refresh stands in the freshness's place, since the row has no room for
 both beside the filter: what failed matters more than how old the figures are, and its retry
 brings the age back. A refresh
@@ -5096,7 +5135,7 @@ comes with the first filter set and goes with the last, and it is the one thing 
 change in the bar's height: a row of 28px and the bar's 8px gap, 36px at 1440 and at 1024px,
 and on a phone, where a chip grows to a finger's reach, 52px for one row and 180px for five
 chips over three rows with «Clear filters» under them. On phones the chips
-follow the field. The date row follows the chips only for a custom period.
+follow the field.
 At 1440px the field is 487px wide beside a week and the Work field 673px beside its views. It
 used to be as wide as its words, 176px, with the chips beside it on the line in the room left
 and those without room counted in «Filters: N», whose list held every chip and «Clear filters»:
@@ -5121,7 +5160,8 @@ visible. Context bars share one scale, with percentages and costs available as t
 
 On the Analytics page a bar beside a percentage draws that share of the whole, including
 work outside the visible ranking. This holds for the overview, token kinds, context classes,
-quota spend and dimension reports. Ordered pause bins keep the same count scale across groups.
+quota spend and dimension reports. An ordered pause bin's bar is the share of its own requests
+that lost the cache, on one scale across groups.
 Pointing to or focusing a period legend entry outlines that series across the plot, so a
 reader can follow the same value even when neighbouring colours are close.
 
@@ -5213,8 +5253,11 @@ or restore the default order. The order persists on the device. A section hidden
 its slot when the reader moves other sections there. Names may wrap. The heading only keeps
 room for a count on sections that use one. In the narrowest list, the count has a separate line.
 
-«Pauses and lost cache» starts with request counts by pause length. The table view shows how much of the
-prompt cache a request read after each length of pause. Each client, role, model and sign-in
+«Pauses and lost cache» starts with what its name asks: of the requests after a pause of each
+length, how many lost the cache, as a bar of their share with «3 of 4 · 75 %» beside it and the
+sum by each environment's heading. By their counts alone the requests drew one long bar, of the
+shortest pause. The table view adds how much of the prompt cache those requests read and what they
+cost, with the requests left without a price on a line of their own under the cost. Each client, role, model and sign-in
 has its own table with a row for each bucket its requests fell in. The tables are stacked, and every one has the same seven columns at the same
 widths (`ChartTable`'s `layout`), so a column stands at the same edges down the section and fits
 the panel beside the rail; under that width a table scrolls in its own frame. A column's share is
@@ -5497,14 +5540,18 @@ not reach it, that the period reaches only the lines, that it is the whole accou
 space and project are chosen, and that its shares do not add up, the section's «ⓘ» says once. With the
 period set to «4 weeks» the owner asked why the charts still showed one week: the lines stood on
 no period, each its current window alone.
-The accounts with a window in the section stand first, those with none after them, each in the
-answer's order: an account that only said it had none stood over the figures.
+The accounts read within the last day stand first, then those with a window nobody has worked
+under since, then those with none in the section, each in the answer's order: an account that only
+said it had none stood over the figures, and one last used two days before over the account at work.
 Each tile names the tightest window of its kind across accounts — of those whose reset is still
-ahead, the one nearest its limit by its forecast: first one that runs out before its reset, the
+ahead, one read within the last day before one that was not, and of these the one nearest its limit
+by its forecast: first one that runs out before its reset, the
 earliest run-out first; then the one whose forecast ends highest at the reset; then the one most
 spent, and a window with no forecast by its share after those with one; at the same share a fresh
 one before a silent one. The share alone once chose, and named an account at 72% whose week
-would end at 81% over one at 6% that ran out before its reset. The tile names it by its account's
+would end at 81% over one at 6% that ran out before its reset. The forecast alone chose next, and
+named a week spent to 98% two days before over the account work ran on that morning. The icon by the
+clock keeps the same order. The tile names it by its account's
 name, with its share, beside the section's name when it runs out where it does — a week by its
 day alone, «runs out ~Nov 24», since the rail is as wide as its entries need and the part of the
 day widened it by a fifth, which the bar's words add — and its state in words where it does not,
@@ -5868,7 +5915,8 @@ period strip offers today, this week, the past four weeks or the reader's own
 dates. The facet filter and its chips work as on Work. Its field finds a goal or a stage too, by
 its number or a word of its title among those the table holds: the menu names them under «Goal»,
 after the kinds and labels. A goal is no value of the filter, so a pick narrows nothing and sets
-no chip. It clears the text, shows the goals section, opens the folded rows over the goal and puts
+no chip. It clears the text, shows the goals section, lists all goals where the list on show leaves
+it out, opens the folded rows over the goal and puts
 the focus on its row, in sight; Enter there opens the card. The filter panel offers kinds and
 labels alone. A task matches any
 selected kind and must have every selected label. The filter offers labels of
@@ -5904,35 +5952,33 @@ position of the figures.
 the close, whose code is not on the main branch, and its list folds the ones closed earlier
 under a count of their own.
 
-A number opens the place that shows exactly what it counts. An open category's opens the board
-of the same scope narrowed to the category, with the selected kinds and labels. Labels alone select
-the three kinds of a task there, so no goal carrying it comes in. Done and Cancelled count what
-came to a close in the period, so they open the Work list of the same scope, ungrouped, with
-the category, the selected kinds and labels, and the filter's condition «Closed in a period» for the
-page's period, which keeps exactly the cards they count and names the period on its chip. At the
-top they stay figures, as every category does there. «Needs my answer» counts
-questions, two questions on one card being two, and the sessions waiting in their client, so it
-opens «Needs my answer», in a space
-and at the top alike, rather than the board, where two questions on one card would be one row.
-The section lists exactly what the number counts, read narrowed so by the server. The age beside
-the number is the oldest question's.
-Opened from a space, those on the cards the space's board holds, its own and other spaces'
-cards that name one of its projects; opened from a project, those of them on the cards that
-name the project. The section also takes the selected kinds and labels and keeps the
-questions on the matching tasks alone, and the sessions at work on them, by the one rule the
-number counts by, so a question on a goal or a stage is never among them; at the top, where it otherwise lists every space's,
-the selected kinds and labels narrow every space's questions the same way, an attached store's as the
-number counts them. A line under its tabs says the scope
-and the filter («…, only on tasks of kind Bug with the label ui»), and a chip before it
-names the space, the project after it by the name the scope choice gives it, and then the kinds
-and labels («Main · Alpha app · Bug · ui», at the top «Bug · ui»). A project that choice does
-not offer in the space is named by its id, as it names it. Removing the chip lists every
-space's questions again, with no filter. At the top with no kind or label it lists every
-space's, with no chip. The rail's count stays every space's while the list is narrowed, and the
-rail opens it on every space's.
-A number that opens nothing is a figure, not a control, and its hint says why: every space has
-no board of its own, the home standing there, so at the top no category opens. «Commits
-on no card» is «—» where their list cannot be read for the scope.
+A number opens the place that shows exactly what it counts. An open category's opens the board of
+the same scope narrowed to the category, with the selected kinds and labels. Labels alone select the
+three kinds of a task there, so no goal carrying it comes in. Done and Cancelled count what came to
+a close in the period, so they open the Work list of the same scope, ungrouped, with the category,
+the selected kinds and labels, and the filter's condition «Closed in a period» for the page's
+period, which keeps exactly the cards they count and names the period on its chip. «Needs my answer»
+counts questions, two questions on one card being two, and the sessions waiting in their client, so
+it opens «Needs my answer», in a space and at the top alike, rather than the board, where two
+questions on one card would be one row. The section lists exactly what the number counts, read
+narrowed so by the server. The age beside the number is the oldest question's. Opened from a space,
+those on the cards the space's board holds, its own and other spaces' cards that name one of its
+projects; opened from a project, those of them on the cards that name the project. The section also
+takes the selected kinds and labels and keeps the questions on the matching tasks alone, and the
+sessions at work on them, by the one rule the number counts by, so a question on a goal or a stage
+is never among them; at the top, where it otherwise lists every space's, the selected kinds and
+labels narrow every space's questions the same way, an attached store's as the number counts them. A
+line under its tabs says the scope and the filter («…, only on tasks of kind Bug with the label
+ui»), and a chip before it names the space, the project after it by the name the scope choice gives
+it, and then the kinds and labels («Main · Alpha app · Bug · ui», at the top «Bug · ui»). A project
+that choice does not offer in the space is named by its id, as it names it. Removing the chip lists
+every space's questions again, with no filter. At the top with no kind or label it lists every
+space's, with no chip. The rail's count stays every space's while the list is narrowed, and the rail
+opens it on every space's. At the top a category has no board of its own to open, the home standing
+there: a press opens the spaces its cards lie in, each with how many, and one of them opens that
+space's place; where they all lie in one space the press opens it at once. A number that opens
+nothing is a figure, not a control. «Commits on no card» is «—» where their list cannot be read for
+the scope.
 
 «Commits on no card» opens a scrollable dialog over the report. Closing it returns to the same
 report section and scroll position. A row is a commit, the newest first: its short hash at the start, its
@@ -5960,37 +6006,39 @@ closed. Daily bars compare new and closed tasks on one scale.
 Decisions and commits each use their own scale.
 
 The goals are a tree in the section table: each goal, its stages under it to any depth, on the
-tree's rows, folded as every tree folds them. One Tab stop holds the table: ↑ and ↓ move through
-the rows, → opens a folded row, ← folds an open one or goes to its parent, and Enter or a press
-opens the card. A row says where the goal stands, «closed N of M», under it how many tasks stood
-there at acceptance, or at the start of work, only where the count has moved since, what its work
-spent without the
-cancelled — agent time, the tokens processed anew and their estimated cost at API
-prices, the server's sums of
-everything under it — and what its open tasks have left by their estimates, rounded and marked
-«≈», with the done tasks the estimate is judged by under it. The time and token count each
-carry their unit, in the estimate as in the actual figures. A cost is marked as on the card: «≈»,
-«(partial)» where some of its tokens have no price, whose count its hint says, or some of the work
-began before usage was counted, and «no price» where nothing had one. «Spent» leaves cancelled
-tasks out, while the goal's card and Analytics count them: the figure's hint says that total where
-it differs, and the «i» beside the heading says once what the figures count. A second column of the
-total repeated the first in most rows, and a column of counts at acceptance was a dash in most.
-The bar of a goal's closed share is drawn in quiet ink: its length says the share. A heading sorts the rows that share
-a parent by its column. A row past the fifth level stands at the fifth indent and names its
-parent. A row's name is its reference over its title, and what the row says of itself, the
-parent it names among it, stands under the title on the title's edge; the words keep a width of
-their own whatever the indent takes while the table has room for them, so a deep goal's title
-reads on lines as long as a shallow one's. Beside the reference, a goal six levels down kept some
-54px of a 276px column and broke into six lines, and its parent stood at the cell's start, 182px
-left of its title. Where the table is too narrow for its headings on one line, a spend stands on
-lines of its own, time over tokens over cost, and the column of names takes the room that gives;
-where even that
-leaves a column past the frame, the words come down to their longest word and the figures' words
-to theirs, so at 1280 every column stands in the frame (Rows and tables). If the columns
-still need more space, each goal shows its name over labelled values. It keeps its depth,
-the same keyboard controls and the order's choice over the tree. A long tree scrolls in its
-frame under a fixed heading. In a short pane that choice scrolls with the tree to leave
-room for the goal name and figures.
+tree's rows, folded as every tree folds them. One Tab stop holds the table: ↑ and ↓ move through the
+rows, → opens a folded row, ← folds an open one or goes to its parent, and Enter or a press opens
+the card. The heading chooses which goals the tree lists, each choice with its count: the open ones,
+which it opens on, those that came to a close in the period, or all. The rows that share a parent
+stand by when work under them last moved, the newest first, so what is under way is in sight and,
+sorted the other way, the first row is the goal nobody has touched for longest. By number, a long
+list began with goals long done and said nothing of either. A row says where the goal stands, how
+long ago anything under it moved, the card that did in the hint, «closed N of M», under it how many
+tasks stood there at acceptance, or at the start of work, only where the count has moved since, what
+its work spent without the cancelled — agent time, the tokens processed anew and their estimated
+cost at API prices, the server's sums of everything under it — and what its open tasks have left by
+their estimates, rounded and marked «≈», with the done tasks the estimate is judged by under it. The
+time and token count each carry their unit, in the estimate as in the actual figures. A cost is
+marked as on the card: «≈», «(partial)» where some of its tokens have no price, whose count its hint
+says, or some of the work began before usage was counted, and «no price» where nothing had one.
+«Spent» leaves cancelled tasks out, while the goal's card and Analytics count them: the figure's
+hint says that total where it differs, and the «i» beside the heading says once what the figures
+count. A second column of the total repeated the first in most rows, and a column of counts at
+acceptance was a dash in most. The bar of a goal's closed share is drawn in quiet ink: its length
+says the share. A heading sorts the rows that share a parent by its column. A row past the fifth
+level stands at the fifth indent and names its parent. A row's name is its reference over its title,
+and what the row says of itself, the parent it names among it, stands under the title on the title's
+edge; the words keep a width of their own whatever the indent takes while the table has room for
+them, so a deep goal's title reads on lines as long as a shallow one's. Beside the reference, a goal
+six levels down kept some 54px of a 276px column and broke into six lines, and its parent stood at
+the cell's start, 182px left of its title. Where the table is too narrow for its headings on one
+line, a spend stands on lines of its own, time over tokens over cost, and the column of names takes
+the room that gives; where even that leaves a column past the frame, the words come down to their
+longest word and the figures' words to theirs, so at 1280 every column stands in the frame (Rows and
+tables). If the columns still need more space, each goal shows its name over labelled values. It
+keeps its depth, the same keyboard controls and the order's choice over the tree. A long tree
+scrolls in its frame under a fixed heading. In a short pane that choice scrolls with the tree to
+leave room for the goal name and figures.
 
 Under the goals, the work outside goals: the scope's tasks under no goal, by project and by
 label, each row saying how many stand in each category, the count of them beside the heading.
@@ -6046,7 +6094,9 @@ client is unknown or unavailable. A fixed client or a custom command explains wh
 it changes beside that family. The list omits unsupported and uninstalled clients.
 A chosen client that becomes unavailable stays visible with the consequence beside it.
 The Windows notifications switch covers every selected event, including launch
-failures and quota warnings. Turning it off keeps the selected events. The tab also
+failures and quota warnings. Turning it off keeps the selected events. Its row says that a
+notification comes with the window closed too and what a click on it does: a hint of the switch
+lay over the row's own name. The tab also
 shows how much text a notification reveals, readiness and a trial that sends a real
 notification. The quota switch names Anthropic as the recipient, the Claude Code
 sign-in it uses and the usual request intervals before the reader turns it on.
@@ -6168,7 +6218,13 @@ press of a mouse, pen or finger the interface moves focus just the same, for a s
 reader and the next Tab, and draws no ring: the last press or key decides, and a pointer
 passing over the page does not. Its distance from the control is a token, as its width is
 (`check:ui-system` refuses a literal), and a page that scrolls keeps the ring's room at its edges
-(`--size-focus-margin`), so the control Tab brings into sight shows its ring whole. A landing at the end of a round trip yields to the person: if
+(`--size-focus-margin`), so the control Tab brings into sight shows its ring whole. The row a
+list is on — a menu's entry, a choice's option, a filter's value, a result of the finder, a
+suggestion of the editor — wears the same ring inside its edge after a key, whether it holds
+focus or the field over it does and names it (`highlightedRow.css`), and only its ground under
+the pointer: that ground is far under 3:1 from the list, and three of these lists had nothing
+else. A forced palette, which draws no grounds, keeps the ring for both. A landing at the end of
+a round trip yields to the person: if
 they moved focus themselves after the action began, into a field to type or to another control,
 focus stays where they put it. A control that any wait disables, for a write or for a read, in a
 dialog as in a card, a page's form or the rail, takes the focus back once the wait ends, brought

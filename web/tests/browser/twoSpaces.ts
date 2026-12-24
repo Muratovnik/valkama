@@ -18,7 +18,7 @@ import {
   spaceRef,
   spaceScope,
 } from './planningFixtures.ts'
-import { emptyBoardFor, planningReadFor } from './planningReadFixture.ts'
+import { emptyBoardFor, planningReadFor, SPACE_READS, spaceReadOf } from './planningReadFixture.ts'
 import { expectBoardOf, openScope } from './workspacePage.ts'
 
 export const SECOND_KEY = 'NEXT'
@@ -66,22 +66,16 @@ export async function serveTwoSpaces(page: Page, hold?: () => Promise<unknown>, 
         body: ready('valkama-planning', directory(more)),
       }),
   )
-  await page.route('**/api/planning?*', async (route) => {
-    const query = new URL(route.request().url()).searchParams
+  await page.route(SPACE_READS, async (route) => {
+    const url = route.request().url()
+    const query = new URL(url).searchParams
     if (query.get('space_key') === SECOND_KEY) {
       await hold?.()
-      await route.fulfill({
-        contentType: 'application/json',
-        body: JSON.stringify(emptyBoardFor(SECOND_KEY, SECOND_TITLE)),
-      })
+      await route.fulfill({ json: spaceReadOf(url, emptyBoardFor(SECOND_KEY, SECOND_TITLE)) })
       return
     }
-    const response = planningReadFor(query)
-    await route.fulfill({
-      status: response.status,
-      contentType: 'application/json',
-      body: JSON.stringify(response.body),
-    })
+    const { status, body } = planningReadFor(query)
+    await route.fulfill({ status, json: 'work_items' in body ? spaceReadOf(url, body) : body })
   })
 }
 

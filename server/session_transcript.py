@@ -374,10 +374,19 @@ def command_exits(
 _messages: dict[str, tuple[FileIdentity, str | None]] = {}
 
 
+#: The rows of a table a message opens with. Run together in a line they say nothing.
+_OPENING_TABLE = re.compile(r"(?:[ \t]*\|[^\n]*(?:\n|$))+\s*")
+
+
 def _beginning(text: str) -> str | None:
-    """The start of a message, printable, with its line breaks; cut at a word, «…» after it."""
+    """The start of a message, printable, with its line breaks; cut at a word, «…» after it.
+
+    A message that opens with a table begins with the words after it, if it has any.
+    """
 
     clean = "".join(sign if sign.isprintable() or sign == "\n" else " " for sign in text).strip()
+    if clean.startswith("|"):
+        clean = _OPENING_TABLE.sub("", clean, count=1) or clean
     if len(clean) <= _BEGINNING:
         return clean or None
     kept = clean[:_BEGINNING]

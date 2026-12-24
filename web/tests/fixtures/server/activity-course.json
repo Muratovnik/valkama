@@ -2,7 +2,7 @@
   "interface_version": "valkama-planning-api",
   "activity": [
     {
-      "event_id": 118,
+      "event_id": 119,
       "work_item_id": "00000000-0000-4000-8000-000000000072",
       "reference": "ALPHA-8",
       "title": "Open since inside the period",
@@ -14,7 +14,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 117,
+      "event_id": 118,
       "work_item_id": "00000000-0000-4000-8000-000000000076",
       "reference": "ALPHA-7",
       "title": "Filed finished inside the period",
@@ -26,7 +26,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 116,
+      "event_id": 117,
       "work_item_id": "00000000-0000-4000-8000-000000000077",
       "reference": "ALPHA-6",
       "title": "Goal finished inside the period",
@@ -38,7 +38,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 115,
+      "event_id": 116,
       "work_item_id": "00000000-0000-4000-8000-000000000077",
       "reference": "ALPHA-6",
       "title": "Goal finished inside the period",
@@ -50,7 +50,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 112,
+      "event_id": 113,
       "work_item_id": "00000000-0000-4000-8000-000000000077",
       "reference": "ALPHA-6",
       "title": "Goal finished inside the period",
@@ -58,6 +58,18 @@
       "action": "created",
       "detail": "",
       "state_category": null,
+      "author": "agent",
+      "at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "event_id": 112,
+      "work_item_id": "00000000-0000-4000-8000-000000000078",
+      "reference": "ALPHA-5",
+      "title": "Cancelled inside the period",
+      "goal_or_stage": false,
+      "action": "transitioned",
+      "detail": "cancelled",
+      "state_category": "cancelled",
       "author": "agent",
       "at": "2026-01-02T03:04:05Z"
     },
@@ -67,9 +79,9 @@
       "reference": "ALPHA-5",
       "title": "Cancelled inside the period",
       "goal_or_stage": false,
-      "action": "transitioned",
-      "detail": "cancelled",
-      "state_category": "cancelled",
+      "action": "summarized",
+      "detail": "",
+      "state_category": null,
       "author": "agent",
       "at": "2026-01-02T03:04:05Z"
     },
@@ -79,18 +91,6 @@
       "reference": "ALPHA-5",
       "title": "Cancelled inside the period",
       "goal_or_stage": false,
-      "action": "summarized",
-      "detail": "",
-      "state_category": null,
-      "author": "agent",
-      "at": "2026-01-02T03:04:05Z"
-    },
-    {
-      "event_id": 109,
-      "work_item_id": "00000000-0000-4000-8000-000000000078",
-      "reference": "ALPHA-5",
-      "title": "Cancelled inside the period",
-      "goal_or_stage": false,
       "action": "created",
       "detail": "triage",
       "state_category": "triage",
@@ -98,7 +98,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 108,
+      "event_id": 109,
       "work_item_id": "00000000-0000-4000-8000-000000000079",
       "reference": "ALPHA-4",
       "title": "Cancelled at the first moment after it",
@@ -110,7 +110,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 107,
+      "event_id": 108,
       "work_item_id": "00000000-0000-4000-8000-000000000079",
       "reference": "ALPHA-4",
       "title": "Cancelled at the first moment after it",
@@ -122,7 +122,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 106,
+      "event_id": 107,
       "work_item_id": "00000000-0000-4000-8000-000000000079",
       "reference": "ALPHA-4",
       "title": "Cancelled at the first moment after it",
@@ -134,7 +134,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 105,
+      "event_id": 106,
       "work_item_id": "00000000-0000-4000-8000-000000000075",
       "reference": "ALPHA-3",
       "title": "Finished at the period's last second",
@@ -142,6 +142,18 @@
       "action": "transitioned",
       "detail": "done",
       "state_category": "completed",
+      "author": "agent",
+      "at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "event_id": 104,
+      "work_item_id": "00000000-0000-4000-8000-000000000075",
+      "reference": "ALPHA-3",
+      "title": "Finished at the period's last second",
+      "goal_or_stage": false,
+      "action": "summarized",
+      "detail": "",
+      "state_category": null,
       "author": "agent",
       "at": "2026-01-02T03:04:05Z"
     },
@@ -151,18 +163,6 @@
       "reference": "ALPHA-3",
       "title": "Finished at the period's last second",
       "goal_or_stage": false,
-      "action": "summarized",
-      "detail": "",
-      "state_category": null,
-      "author": "agent",
-      "at": "2026-01-02T03:04:05Z"
-    },
-    {
-      "event_id": 102,
-      "work_item_id": "00000000-0000-4000-8000-000000000075",
-      "reference": "ALPHA-3",
-      "title": "Finished at the period's last second",
-      "goal_or_stage": false,
       "action": "created",
       "detail": "triage",
       "state_category": "triage",
@@ -170,7 +170,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 101,
+      "event_id": 102,
       "work_item_id": "00000000-0000-4000-8000-000000000073",
       "reference": "ALPHA-2",
       "title": "Finished a second before the period",
@@ -178,6 +178,18 @@
       "action": "transitioned",
       "detail": "done",
       "state_category": "completed",
+      "author": "agent",
+      "at": "2026-01-02T03:04:05Z"
+    },
+    {
+      "event_id": 100,
+      "work_item_id": "00000000-0000-4000-8000-000000000073",
+      "reference": "ALPHA-2",
+      "title": "Finished a second before the period",
+      "goal_or_stage": false,
+      "action": "summarized",
+      "detail": "",
+      "state_category": null,
       "author": "agent",
       "at": "2026-01-02T03:04:05Z"
     },
@@ -187,18 +199,6 @@
       "reference": "ALPHA-2",
       "title": "Finished a second before the period",
       "goal_or_stage": false,
-      "action": "summarized",
-      "detail": "",
-      "state_category": null,
-      "author": "agent",
-      "at": "2026-01-02T03:04:05Z"
-    },
-    {
-      "event_id": 98,
-      "work_item_id": "00000000-0000-4000-8000-000000000073",
-      "reference": "ALPHA-2",
-      "title": "Finished a second before the period",
-      "goal_or_stage": false,
       "action": "created",
       "detail": "triage",
       "state_category": "triage",
@@ -206,7 +206,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 97,
+      "event_id": 98,
       "work_item_id": "00000000-0000-4000-8000-000000000074",
       "reference": "ALPHA-1",
       "title": "Finished at the period's first moment",
@@ -218,7 +218,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 95,
+      "event_id": 96,
       "work_item_id": "00000000-0000-4000-8000-000000000074",
       "reference": "ALPHA-1",
       "title": "Finished at the period's first moment",
@@ -230,7 +230,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 94,
+      "event_id": 95,
       "work_item_id": "00000000-0000-4000-8000-000000000074",
       "reference": "ALPHA-1",
       "title": "Finished at the period's first moment",
@@ -242,7 +242,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 91,
+      "event_id": 92,
       "work_item_id": "00000000-0000-4000-8000-000000000060",
       "reference": "MAIN-30",
       "title": "Group of export findings",
@@ -254,8 +254,8 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 90,
-      "work_item_id": "00000000-0000-4000-8000-000000000081",
+      "event_id": 91,
+      "work_item_id": "00000000-0000-4000-8000-000000000080",
       "reference": "MAIN-29",
       "title": "Another finding in the export",
       "goal_or_stage": false,
@@ -266,8 +266,8 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 89,
-      "work_item_id": "00000000-0000-4000-8000-000000000082",
+      "event_id": 90,
+      "work_item_id": "00000000-0000-4000-8000-000000000081",
       "reference": "MAIN-28",
       "title": "Finding in the export",
       "goal_or_stage": false,
@@ -278,7 +278,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 88,
+      "event_id": 89,
       "work_item_id": "00000000-0000-4000-8000-000000000058",
       "reference": "MAIN-27",
       "title": "Work of the project outside goals",
@@ -290,8 +290,8 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 87,
-      "work_item_id": "00000000-0000-4000-8000-000000000080",
+      "event_id": 88,
+      "work_item_id": "00000000-0000-4000-8000-000000000082",
       "reference": "MAIN-26",
       "title": "Tree work cancelled under the goal",
       "goal_or_stage": false,
@@ -302,8 +302,8 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 86,
-      "work_item_id": "00000000-0000-4000-8000-000000000080",
+      "event_id": 87,
+      "work_item_id": "00000000-0000-4000-8000-000000000082",
       "reference": "MAIN-26",
       "title": "Tree work cancelled under the goal",
       "goal_or_stage": false,
@@ -314,8 +314,8 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 84,
-      "work_item_id": "00000000-0000-4000-8000-000000000080",
+      "event_id": 85,
+      "work_item_id": "00000000-0000-4000-8000-000000000082",
       "reference": "MAIN-26",
       "title": "Tree work cancelled under the goal",
       "goal_or_stage": false,
@@ -326,7 +326,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 82,
+      "event_id": 83,
       "work_item_id": "00000000-0000-4000-8000-000000000056",
       "reference": "MAIN-25",
       "title": "Goal an agent proposes",
@@ -338,7 +338,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 78,
+      "event_id": 79,
       "work_item_id": "00000000-0000-4000-8000-000000000083",
       "reference": "MAIN-24",
       "title": "Converted card",
@@ -350,7 +350,7 @@
       "at": "2026-01-02T03:04:05Z"
     },
     {
-      "event_id": 69,
+      "event_id": 70,
       "work_item_id": "00000000-0000-4000-8000-000000000052",
       "reference": "MAIN-23",
       "title": "Converted card",

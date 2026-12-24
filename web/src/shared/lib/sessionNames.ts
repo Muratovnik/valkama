@@ -82,6 +82,14 @@ export function holderTitle(raw: string): string {
   return knownSession(session)?.title || name.replace(SUBAGENT, '')
 }
 
+/**
+ * Where a conversation ran, for the line under its name. One without a title goes by its folder
+ * already, so the line does not say it again.
+ */
+export function ranIn({ folder, title }: { folder: string; title: string | null }): string {
+  return title ? folder : ''
+}
+
 /** The words a conversation and a holder go by. */
 export function useSessionNames() {
   const { t } = useI18n()

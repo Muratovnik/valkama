@@ -15,10 +15,10 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import type { ItemUsage } from '@/shared/api/planningUsageApi.ts'
+import { agentIdStart } from '@/shared/lib/agentName.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import WhyWords from '@/shared/ui/WhyWords.vue'
 

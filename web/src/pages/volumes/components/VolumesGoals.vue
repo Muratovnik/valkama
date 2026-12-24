@@ -5,7 +5,12 @@
  * Tab stop, ↑ ↓ through the rows, → opens a folded row, ← folds an open one or goes to its parent,
  * and Enter or a press anywhere on a row opens its card.
  *
- * A row says where the goal stands, «closed N of M» with how many tasks stood under it at
+ * The tree lists the goals still open, those closed in the period or both, chosen in the heading
+ * (`useGoalsShown`), and stands by when work under each last moved, the newest first: sorted the
+ * other way it opens on the goal nobody has touched for longest.
+ *
+ * A row says where the goal stands, when anything under it last moved, with the item that did in
+ * the hint, «closed N of M» with how many tasks stood under it at
  * acceptance where that differs, what it spent as time, tokens and cost at API prices, and the
  * estimate of what is left with the done tasks it is judged by. The spend leaves cancelled work
  * out; its hint gives the total with it where the two differ, which is what the goal's card and
@@ -18,12 +23,13 @@
  * `reference`, `title` and `detail`.
  *
  * A space with no goal says so in the table's place, the work outside goals being counted below.
- * Each row carries `data-id` and `data-reference`, and each figure `data-figure`: `closed`,
- * `spent` or `remaining`.
+ * Each row carries `data-id` and `data-reference`, and each figure `data-figure`: `moved`,
+ * `closed`, `spent` or `remaining`.
  */
 import { computed, nextTick, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useGoalsShown } from '@/pages/volumes/composables/useGoalsShown.ts'
 import { goalLines, useGoalTree } from '@/pages/volumes/composables/useGoalTree.ts'
 import type { GoalLine } from '@/pages/volumes/composables/useGoalTree.ts'
 import { useVolumesWords } from '@/pages/volumes/composables/useVolumesWords.ts'
@@ -32,7 +38,7 @@ import SectionTable from '@/widgets/section-table/components/SectionTable.vue'
 import { useColumnSort } from '@/widgets/section-table/composables/useColumnSort.ts'
 
 import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
-import { PARTS } from '@/entities/work-item/composables/useGoalSpendWords.ts'
+import { PARTS, UNKNOWN } from '@/entities/work-item/composables/useGoalSpendWords.ts'
 import type { Figure } from '@/entities/work-item/composables/useGoalSpendWords.ts'
 
 import type { Volumes, VolumesGoal } from '@/shared/api/volumesReadApi.ts'
@@ -41,8 +47,10 @@ import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { scrollBox } from '@/shared/lib/scrollBox.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
 import { treeRowAttrs } from '@/shared/lib/treeRows.ts'
+import { useMoment } from '@/shared/lib/useMoment.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
 import InfoTip from '@/shared/ui/InfoTip.vue'
+import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import TreeRowLead from '@/shared/ui/TreeRowLead.vue'
@@ -51,11 +59,14 @@ import { useListKeys } from '@/shared/ui/useListKeys.ts'
 const props = defineProps<{
   goals: Volumes['goals']
   measuredFrom: string | null
+  /** The moment the ages are counted to. */
+  now: Date
   /** The space the reader's folds are kept by; every space has a key of its own. */
   space: string
 }>()
 
 const { locale, t } = useI18n()
+const moment = useMoment()
 const words = useVolumesWords()
 const standingName = useStandingName()
 const resolve = useReferenceLinks()
@@ -63,11 +74,12 @@ const resolve = useReferenceLinks()
 /** The deepest level the indent reaches; a row deeper names the row over it. */
 const LEVELS = 5
 
-const COLUMNS = ['goal', 'state', 'closed', 'spent', 'remaining'] as const
+const COLUMNS = ['goal', 'state', 'moved', 'closed', 'spent', 'remaining'] as const
 type Column = (typeof COLUMNS)[number]
-const NUMERIC: ReadonlySet<Column> = new Set(['closed', 'spent', 'remaining'])
+const NUMERIC: ReadonlySet<Column> = new Set(['moved', 'closed', 'spent', 'remaining'])
 
-const lines = computed(() => goalLines(props.goals))
+const { include, list, options: lists, shown } = useGoalsShown(() => props.goals)
+const lines = computed(() => goalLines(shown.value))
 const readOrder = computed(() => new Map(lines.value.map((line, at) => [line, at])))
 
 const {
@@ -76,13 +88,14 @@ const {
   marks,
 } = useColumnSort({
   columns: () => COLUMNS.map((key) => ({ key, ascendingFirst: key === 'goal' || key === 'state' })),
-  first: () => 'goal',
+  first: () => 'moved',
   lines: () => lines.value,
   locale: () => locale.value,
   value: (line: GoalLine, column) => {
     const { goal } = line
     if (column === 'goal') return readOrder.value.get(line) ?? 0
     if (column === 'state') return standingName(goal)
+    if (column === 'moved') return goal.last_activity && Date.parse(goal.last_activity.at)
     if (column === 'closed') return goal.tasks.total ? goal.tasks.closed / goal.tasks.total : 0
     if (column === 'spent') return goal.spent.agent_seconds
     return goal.remaining?.estimated ? goal.remaining.agent_seconds : null
@@ -96,7 +109,7 @@ interface FigureCell extends Figure {
   basis: string
   /** The hint as the cell's description; absent with no hint, so nothing empty is read out. */
   description: string | undefined
-  key: 'closed' | 'remaining' | 'spent'
+  key: 'closed' | 'moved' | 'remaining' | 'spent'
   /**
    * Its time, its tokens and its cost, which stand on lines of their own where the table is short of room; a part
    * with no digit, such as «nothing spent», is words, which may break between them.
@@ -126,6 +139,13 @@ function detailOf(goal: VolumesGoal, depth: number): string {
   return [under, space, goal.partial ? t('volumes.goals.partial') : ''].filter(Boolean).join(' · ')
 }
 
+/** How long ago anything under the goal moved, with the item that did and when in its hint. */
+function movedOf({ last_activity: last }: VolumesGoal): Figure {
+  return last
+    ? { text: words.age(last.at, props.now), hint: `${last.reference} · ${moment(last.at)}` }
+    : { text: UNKNOWN, hint: '' }
+}
+
 const rows = computed(() =>
   tree.rows.value.map((row) => {
     const { goal } = row.item
@@ -136,6 +156,7 @@ const rows = computed(() =>
       detail: detailOf(goal, row.depth),
       labelledBy: `${nameOf(row.id, 'reference')} ${nameOf(row.id, 'title')}`,
       figures: [
+        cell('moved', movedOf(goal)),
         cell('closed', { text: words.closed(goal), hint: '' }, words.accepted(goal)),
         cell('spent', words.spendOf(goal, props.measuredFrom)),
         cell('remaining', remaining, basis),
@@ -147,6 +168,7 @@ const rows = computed(() =>
 const HEADINGS: Record<Column, string> = {
   goal: 'volumes.goals.goal',
   state: 'volumes.goals.state',
+  moved: 'volumes.goals.moved',
   closed: 'volumes.goals.closed',
   spent: 'volumes.goals.spent',
   remaining: 'volumes.goals.remaining',
@@ -159,7 +181,7 @@ const emptyWords = computed(() => ({
   empty: t('volumes.goals.noGoals'),
   emptyDescription: t('volumes.goals.noGoalsDescription'),
 }))
-const holds = computed(() => [props.goals])
+const holds = computed(() => [shown.value])
 
 const nameOf = (id: string, part: string) => `goal-${id}-${part}`
 
@@ -195,6 +217,7 @@ const { tabStop, toggle } = keys
 
 /** Brings a goal's row into view with the focus on it, opening the folded rows it stands under. */
 async function show(id: string) {
+  include(id)
   const over: string[] = []
   for (let at = tree.parentOf(id); at !== null; at = tree.parentOf(at)) over.unshift(at)
   for (const parent of over) if (tree.expanded(parent) === false) tree.toggle(parent)
@@ -232,6 +255,13 @@ defineExpose({ show })
           <InfoTip :label="t('volumes.goals.about')">
             <p class="volumes-goals-measures">{{ t('volumes.goals.measures') }}</p>
           </InfoTip>
+          <SegmentedControl
+            v-model="list"
+            class="volumes-goals-lists"
+            size="compact"
+            :label="t('volumes.goals.lists.label')"
+            :options="lists"
+          />
         </div>
       </template>
       <template #rows>
@@ -353,8 +383,13 @@ defineExpose({ show })
 
 .volumes-goals-head {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
   align-items: center;
+}
+
+.volumes-goals-lists {
+  margin-inline-start: auto;
 }
 
 .volumes-goals-measures {

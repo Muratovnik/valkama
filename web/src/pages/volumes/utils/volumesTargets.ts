@@ -13,8 +13,9 @@
  * condition's `period` is always written, since where the page reads none as a week, the filter
  * reads none as no condition.
  *
- * Some numbers open nothing, and say why (`reason`): every space has no board of its own, the
- * home standing there instead (`global`). «Waiting for me» counts questions rather than
+ * Every space has no board of its own, so a category there opens the place of a space: of the one
+ * its cards lie in, or of the one chosen from those they lie in (`spaces`), and nothing where
+ * there is no card (`none`). «Waiting for me» counts questions rather than
  * cards, two questions on one card being two, so it opens the questions section in either scope.
  * «Commits on no card» and «Closed in 30 days, code not merged» show their lists on the page itself
  * (`commits`, `unlanded`).
@@ -25,16 +26,22 @@ import type { WorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 import type { STATE_CATEGORIES } from '@/shared/api/planningModel.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { TASK_KINDS } from '@/shared/api/volumesReadApi.ts'
-import type { TaskKind } from '@/shared/api/volumesReadApi.ts'
+import type { TaskKind, Volumes } from '@/shared/api/volumesReadApi.ts'
 import type { PeriodView } from '@/shared/lib/periodDays.ts'
 
 type Category = (typeof STATE_CATEGORIES)[number]
 
-/** What a number opens: the board, the list, the questions section, or nothing, and why. */
+/** The board or the list of one space, narrowed to what a number counts. */
+interface SpacePlace {
+  kind: 'board' | 'list'
+  route: PlatformRoute
+}
+
+/** What a number opens: a space's board or list, one of several spaces', a list, or nothing. */
 export type VolumesTarget =
-  | { kind: 'board'; route: PlatformRoute }
-  | { kind: 'list'; route: PlatformRoute }
-  | { kind: 'none'; reason: 'global' }
+  | SpacePlace
+  | { kind: 'spaces'; places: { count: number; name: string; open: SpacePlace }[] }
+  | { kind: 'none' }
   | { kind: 'commits' }
   | { kind: 'questions' }
   | { kind: 'unlanded' }
@@ -66,13 +73,29 @@ function workState(filter: PageFilter, category: Category) {
   return writeWorkFilter(undefined, work, Number.MAX_SAFE_INTEGER).state
 }
 
-/** What a category's number opens in a scope, under the page's filter and period. */
+type Counted = Volumes['counts']['categories'][number]
+
+/**
+ * What a category's number opens in a scope, under the page's filter and period; every space's
+ * number by the `spaces` its cards lie in.
+ */
 export function categoryTarget(
   scope: OperatingScope,
   category: Category,
   filter: PageFilter,
+  spaces: Counted['spaces'] = null,
 ): VolumesTarget {
-  if (scope.kind !== 'space') return { kind: 'none', reason: 'global' }
+  const places = (spaces ?? []).map(({ count, name, space_ref }) => ({
+    count,
+    name,
+    open: spacePlace({ kind: 'space', space_ref }, category, filter),
+  }))
+  if (scope.kind === 'space') return spacePlace(scope, category, filter)
+  if (places.length > 1) return { kind: 'spaces', places }
+  return places[0]?.open ?? { kind: 'none' }
+}
+
+function spacePlace(scope: OperatingScope, category: Category, filter: PageFilter): SpacePlace {
   const state = workState(filter, category)
   return CLOSED.includes(category)
     ? { kind: 'list', route: { module_id: 'planning', scope, state: { ...state, view: 'list' } } }

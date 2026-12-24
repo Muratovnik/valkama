@@ -4,6 +4,7 @@
  * keep what is read in place or because there is no longer so far to scroll. The reader has not
  * stirred, so the hint they are reading stays (`hintManager.ts`).
  */
+import { notePress } from '@/shared/ui/hintPress.ts'
 
 /** How far each box round the shown hint's anchor could scroll as the hint opened. */
 let ranges = new Map<Node, number>()
@@ -37,6 +38,14 @@ const steer = () => {
 /** Hears the reader's own ways to scroll, until `signal`. */
 export function hearSteering(signal: AbortSignal) {
   const heard = { capture: true, passive: true, signal }
-  document.addEventListener('wheel', steer, heard)
+  document.addEventListener(
+    'wheel',
+    () => {
+      steer()
+      // What the wheel brings under a pointer that was pressed, the reader asked for.
+      notePress(null)
+    },
+    heard,
+  )
   document.addEventListener('keydown', steer, heard)
 }

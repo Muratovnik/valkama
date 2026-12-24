@@ -7,14 +7,15 @@ import { volumesAnswer } from '../support/volumesDouble.ts'
 import { pageAt } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { serveLive } from './liveDouble.ts'
+import { dayFields, ownPeriod } from './periodList.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { DAYS } from './served/analyticsBarBand.ts'
 import { test } from './test.ts'
 
+/** The bar's own controls stand whole and apart, and the panel of the days inside the window. */
 async function verifyDays(page: Page) {
   const bar = page.locator('.period-bar')
-  const dates = bar.locator('input[type=date]')
-  await expect(dates).toHaveCount(2)
+  await expect(dayFields(page)).toHaveCount(2)
   await page.evaluate(() => document.fonts.ready)
   for (const width of [740, 900, 940, 961, 1024, 1440, 560]) {
     await page.setViewportSize({ width, height: 768 })
@@ -23,8 +24,12 @@ async function verifyDays(page: Page) {
         () =>
           bar.evaluate((element) => {
             const bounds = element.getBoundingClientRect()
+            const inside = (box: DOMRect) =>
+              box.left >= bounds.left - 1 && box.right <= bounds.right + 1 && box.width > 20
             const controls = Array.from(
-              element.querySelectorAll('input[type=date], [role=combobox], .period-bar-end button'),
+              element.querySelectorAll(
+                '[role=combobox], .period-bar-periods, .period-bar-end button',
+              ),
             )
             const seen = controls.map((el) => el.getBoundingClientRect())
             const overlap = seen.some((a, i) =>
@@ -35,16 +40,12 @@ async function verifyDays(page: Page) {
                     a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top,
                 ),
             )
+            const dates = [...element.querySelectorAll('input[type=date]')].map((field) =>
+              field.getBoundingClientRect(),
+            )
             return {
-              dates: seen.filter(
-                (box, i) => controls[i].matches('input[type=date]') && box.width > 80,
-              ).length,
-              inside:
-                seen.length >= 4 &&
-                seen.every(
-                  (box) =>
-                    box.left >= bounds.left - 1 && box.right <= bounds.right + 1 && box.width > 20,
-                ),
+              dates: dates.filter((box) => inside(box) && box.width > 80).length,
+              inside: seen.length >= 3 && seen.every((box) => inside(box)),
               readable: controls.some(
                 (control, i) =>
                   control.matches('[role=combobox]') &&
@@ -90,6 +91,7 @@ test('volume filter and custom dates remain visible together', async ({ page }) 
 test('analytics filter and custom dates remain visible together', async ({ page }) => {
   await serveLive(page, DAYS)
   await page.goto(pageAt({ period: 'custom', from: '2026-11-09', to: '2026-11-11' }))
+  await ownPeriod(page).click()
   await expect(page.locator('.period-bar').getByRole('combobox')).toBeVisible()
   await verifyDays(page)
 })

@@ -314,7 +314,7 @@ describe('the server fixtures', () => {
       'Tree goal': 'goal derives in_progress',
       'Tree stage': 'stage derives not_started',
       'Tree nested stage': 'stage derives not_started',
-      'Tree work in the nested stage': 'task stands in ready',
+      'Tree work in the nested stage': 'task stands in blocked',
       'Tree work under the stage': 'task stands in ready',
       'Tree work finished under the goal': 'task stands in completed',
       'Tree goal not accepted yet': 'goal stands in triage',

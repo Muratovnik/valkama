@@ -27,6 +27,7 @@ import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
+import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import SourceCoverageNotes from '@/shared/ui/SourceCoverageNotes.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
@@ -58,10 +59,9 @@ const none = computed(() => {
 })
 /** Absent once the list is read: a false one is still a state a reader hears. */
 const busy = computed(() => props.answers.loading || undefined)
-const status = computed(() => {
-  if (props.answers.failed) return t('requests.hub.decided.failed')
-  return rows.value.length ? t('requests.hub.decided.shown', { count: props.answers.total }) : ''
-})
+const status = computed(() =>
+  rows.value.length ? t('requests.hub.decided.shown', { count: props.answers.total }) : '',
+)
 async function more() {
   const before = rows.value.length
   const focus = grantFocus()
@@ -83,7 +83,14 @@ async function more() {
       :maxlength="TEXT_LIMITS.decision"
       :spellcheck="false"
     />
+    <ResultNotice
+      v-if="answers.failed"
+      class="decided-status"
+      @retry="answers.refresh"
+      >{{ t('requests.hub.decided.failed') }}</ResultNotice
+    >
     <p
+      v-else
       class="decided-status"
       role="status"
     >

@@ -12,6 +12,7 @@ import {
   REFUSED,
   row,
   SPACE,
+  spaceRead,
 } from '../support/participationTab.ts'
 
 afterEach(() => {
@@ -24,7 +25,7 @@ describe('the launch place', () => {
       launch: () => {
         fetchMock.mockResolvedValueOnce(
           Response.json({
-            ...readModel,
+            ...spaceRead,
             planning_space: { ...readModel.planning_space, launch_place: 'item_project' },
           }),
         )
@@ -45,7 +46,7 @@ describe('the launch place', () => {
     const serve = fetchMock.getMockImplementation()
     if (!serve) throw new Error('Missing test server')
     fetchMock.mockImplementation((input, init) =>
-      typeof input === 'string' && input.startsWith('/api/planning?')
+      typeof input === 'string' && input.startsWith('/api/planning/space?')
         ? Promise.reject(new Error('offline'))
         : serve(input, init),
     )

@@ -25,7 +25,7 @@ export const workItemHeadMessages = {
       undoRefused: 'The change could not be undone.',
       undoConflict: 'The task changed again. The later edit was kept.',
       blockReason: 'Blocking reason',
-      noBlockReason: 'Reason unavailable',
+      noBlockReason: 'Blocked with no reason recorded',
       ancestorBlocker: 'A parent goal or stage is waiting on other work.',
       ancestorOnWord: 'A parent goal or stage waits for your word, so agents do not take this.',
       taskOwner: 'Task owner',
@@ -52,7 +52,7 @@ export const workItemHeadMessages = {
       undoRefused: 'Не удалось отменить изменение.',
       undoConflict: 'Задачу уже изменили. Более поздняя правка сохранена.',
       blockReason: 'Причина блокировки',
-      noBlockReason: 'Причина недоступна',
+      noBlockReason: 'Заблокировано, причина не записана',
       ancestorBlocker: 'Родительская цель или этап ждёт завершения другой работы.',
       ancestorOnWord:
         'Родительская цель или этап ждёт вашего слова, и агенты не возьмут эту работу.',

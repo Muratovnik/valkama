@@ -127,8 +127,3 @@ export function stepsSpan(usage: Usage, first: number, last: number): OwnPeriod 
   const until = Math.ceil(Date.parse(end.end) / MINUTE) * MINUTE
   return momentSpan(new Date(start.start), new Date(until))
 }
-
-/** A custom period's start and end, as they first stand when it is chosen: this week's days. */
-export function customDays(now: Date): { from: string; to: string } {
-  return { from: localDay(presetStart('week', now)), to: localDay(now) }
-}

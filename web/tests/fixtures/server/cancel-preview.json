@@ -21,9 +21,9 @@
       "title": "Tree work in the nested stage",
       "kind": "task",
       "state": {
-        "key": "ready",
-        "name": "Ready",
-        "category": "ready"
+        "key": "blocked",
+        "name": "Blocked",
+        "category": "blocked"
       },
       "container_state": null,
       "holder": []
@@ -42,5 +42,5 @@
     }
   ],
   "dependents": [],
-  "list_token": "9fc694d19f253ea9"
+  "list_token": "31190eb91364ae32"
 }

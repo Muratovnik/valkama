@@ -41,7 +41,7 @@ export function useBarRoom(options: {
   /**
    * The order the parts give way in, by the names their host gives them: a period bar gives up
    * the words a short bar drops from its buttons (`words`), the room between its parts down to a
-   * narrow gap (`gaps`) and the whole of a span's name (`span`), and its page names its own.
+   * narrow gap (`gaps`) and the end of a period's name (`span`), and its page names its own.
    */
   order: () => readonly string[]
   /**

@@ -65,7 +65,7 @@ async function positions(frame: Locator) {
   const ends = await row
     .locator('[data-figure]')
     .evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().right))
-  expect(ends).toHaveLength(3)
+  expect(ends).toHaveLength(4)
   return ends
 }
 
