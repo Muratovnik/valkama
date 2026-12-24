@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import unittest
 from collections.abc import Collection
+from typing import Any
 
 from server.planning import model, outcomes
 from tests.test_planning_work_model_history import HistoryCase
@@ -120,7 +121,14 @@ class OutcomesTests(HistoryCase):
         self.assertEqual(1, len(self.read(space=key)["days"]))
         with self.assertRaisesRegex(model.PlanningError, "no planning space named NONE"):
             self.read(space="NONE")
-        for asked in ({"days": 0}, {"days": 15}, {"rows": 0}, {"rows": 51}, {"utc_offset": 900}):
+        outside: list[dict[str, Any]] = [
+            {"days": 0},
+            {"days": 15},
+            {"rows": 0},
+            {"rows": 51},
+            {"utc_offset": 900},
+        ]
+        for asked in outside:
             with self.subTest(asked=asked), self.assertRaises(model.PlanningError):
                 self.read(**asked)
 
