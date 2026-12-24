@@ -151,6 +151,9 @@ says what it is:
 - `left_with_summary: true`, on a card and a list row, marks an open task nobody
   holds that already has a closing summary: its work may be done. Read `summary`
   before taking it; the queue still gives it in its usual place.
+- `repeats`, on a card, a row and a write's answer, counts the sessions that wrote
+  on a ready task since it became ready while nobody took it, from 5 on. The queue
+  gives such a task right after urgent work.
 - `returned_from_review`, on a card, is what the owner said to fix when they last
   returned the work: `reason` (`cut: true` past 1500 characters), `line_remarks`
   (how many remarks on lines came with it), `at` and `request_id`. The ticks and
@@ -814,7 +817,7 @@ match is weak, and an item with no attached commit cannot show.
 ## The order of work
 
 The order of work is computed, and nothing sets it by hand: urgent first, then
-work already started, then tasks of a goal or stage already under way, then
+a task with `repeats`, then work already started, then tasks of a goal or stage already under way, then
 priority, then age. A list row the queue gives says its `queue_order`, 1 being
 what `claim_ready_work_item` gives next; any other row says `withheld`, why the
 queue does not give it.

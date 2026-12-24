@@ -1221,6 +1221,9 @@ def _record(
     # Only when it holds: what a reader choosing work should open before starting it.
     if queue.left_with_summary(row, str(state["category"]), held="held" in record["withheld"]):
         record["left_with_summary"] = True
+    # Only from the count that raises the task in the queue (`repeats`).
+    if (repeated := facts.repeats(identity)) is not None:
+        record["repeats"] = repeated
     if page is not None:
         record["lapsed_claim"] = page.lapsed.get(identity)
     else:
@@ -1278,6 +1281,7 @@ CARD_FIELDS = (
     "workable",
     "withheld",
     "left_with_summary",
+    "repeats",
     "returned_from_review",
     "projects",
     "claim_ref",

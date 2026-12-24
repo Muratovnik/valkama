@@ -273,7 +273,7 @@ filters and each `next_offset` until it is `null` returns every matching item
 exactly once, as long as nothing writes to the store in between: a list orders
 every item its filters keep before it cuts the page. A write between two pages
 that changes an item's place -- a transition, a priority, a start, a goal or
-stage coming under way -- can move it across the boundary; time passing, a lease
+stage coming under way, a comment that gives a task its `repeats` -- can move it across the boundary; time passing, a lease
 lapsing or a question's deadline passing moves no row, only its `queue_order`. An `offset` that is negative or
 not an integer is refused with `invalid_request`.
 
@@ -387,6 +387,7 @@ model; the card's `state` has no `is_terminal`:
 | `workable` | whether its space's take-next queue may give it now: `withheld` is empty. It is the rule `claim_ready_work_item` takes work by |
 | `withheld` | why the queue does not give it, as codes in this order: `goal_or_stage` (a goal or stage, whose only other codes are `question`, beside it while a question to the owner on it is open, `start_on_word` and `ancestor_start_on_word`; a claim of it is refused with `goal_or_stage` alone), `not_ready` (not in a `ready` state), `held` (a claim, or a claimed step), `waits` (an unfinished blocker), `question` (an open question to the owner), `start_on_word` (a goal or stage that waits for the owner's word to start), `no_start` (in a `ready` state its workflow leads nowhere into work from), `ancestor_triage` and `ancestor_deferred` (a goal or stage over it stands there), `ancestor_start_on_word` (a goal or stage over it waits for the owner's word to start), `ancestor_cancelling` (a cancel of a goal or stage over it waits for the owner or for the sessions it asked), `ancestor_waits` (a goal or stage over it has an unfinished blocker), `ancestor_closed` (a goal or stage over it is closed while it is open), `queue_off` (the owner hands out work in its space by hand: the switch `queue` of the participation setting is off there, and `claim_ready_work_item` refuses that space's queue with `queue_off`), `outside_space` (a read of another space holds it, for a project of that space it names: that space's queue never gives it). Empty exactly when `workable` |
 | `left_with_summary` | `true`, only on an open task that already has a closing summary while nobody holds it or a step of it, in a `triage`, `deferred` or `ready` state: its work may be done already, so read the summary before taking it. A reopened task keeps its summary and carries the field too; work under way, blocked, in review or closed never does, and neither does a goal or stage. It says nothing to the queue, which gives such a task in its usual place |
+| `repeats` | how many agent sessions wrote a comment on it since it last came to stand in a `ready` state, only on a `ready` task nobody holds and only from 5 on: several sessions met what it describes and nobody took it. A session counts once however much it wrote, a subagent as its session, and a call that proved no session does not count. It puts the task right after urgent work in [the order of work](#the-order-of-work) and asks nobody; a claim or any change of state ends it. A list row, a search row and the acknowledgement of a write carry it too |
 | `projects` | the projects it changes, by `project_id`: each with the registry's `display_name` (`null` while the registry does not record it) and its `source`, `named`, `commits` or `migrated` (see [The projects an item changes](#the-projects-an-item-changes)). A goal's or stage's are those of every task under it |
 
 Four other answers carry only some of these fields:
@@ -1151,7 +1152,8 @@ retired name is refused as [Retired words](#retired-words) says.
 ### The order of work
 
 The order work is taken in is computed, never set. The key of work puts first
-the item that is `urgent`; then one already started (`started_at` set), which
+the item that is `urgent`; then one that carries `repeats` (see
+[The work model](#the-work-model)); then one already started (`started_at` set), which
 includes work the lease sweep handed back; then one whose goal or stage, its
 parent, is `in_progress`; then by priority, `high`, `medium`, `low`; then the
 older by `created_at`. `claim_ready_work_item` gives the `workable` tasks in

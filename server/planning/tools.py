@@ -36,6 +36,7 @@ from . import (
     plan_sections,
     planned_files,
     read_model,
+    repeats,
     request_model,
     requests,
     service,
@@ -793,7 +794,8 @@ TOOLS = [
         " container_state, acceptance, started_at, waits_for, cancelled_blockers (the"
         " cancelled items still linked to block it, only when there are any), workable,"
         " withheld, left_with_summary (only on an open task nobody holds that already has a"
-        " closing summary), returned_from_review (what the owner said to fix, until it enters"
+        " closing summary), repeats (how many sessions wrote on a ready task nobody took),"
+        " returned_from_review (what the owner said to fix, until it enters"
         " review again), projects, claim_ref, claim_state, last_claim_ref, lapsed_claim, labels, revision, parent,"
         " url, description, checklist (each condition with its id) and summary, and parts:"
         " every other part it has, with count and size. parts names what to read: "
@@ -912,6 +914,8 @@ TOOLS = [
         " the queue gives adds queue_order, its place in its space's queue; any other row"
         " adds withheld, why the queue does not give it. left_with_summary marks an open task"
         " nobody holds that already has a closing summary: read it before taking the task."
+        " repeats: how many sessions wrote on a ready task nobody took, from"
+        f" {repeats.RAISED_AT} on."
         " With space, the list holds that"
         " space's items and other spaces' items that name one of its projects, marked"
         " other_space. project keeps the items that name that project, in every space"
@@ -1099,7 +1103,7 @@ TOOLS = [
         " state, unheld, with nothing unfinished blocking it and no open question to the"
         " owner, under no goal or stage that is in triage, deferred, closed, blocked or"
         " waiting for the owner's word to start."
-        " Order: urgent first, then work already started, then tasks of a goal or stage"
+        " Order: urgent first, then a task with repeats, then work already started, then tasks of a goal or stage"
         " already under way, then by priority, oldest first. The queue is one space's:"
         " space, else the space of within, else the space whose project root holds your"
         " session's folder (session_space in list_planning_spaces). within (a goal or"
@@ -2334,6 +2338,9 @@ def _compact_row(conn: sqlite3.Connection, item: dict) -> dict:
     # Its work may be done already: the summary is read before the task is taken.
     if item.get("left_with_summary"):
         row["left_with_summary"] = True
+    # Several sessions met what it describes while nobody took it.
+    if item.get("repeats"):
+        row["repeats"] = item["repeats"]
     # The space an item of another space lies in, where a space's list holds it.
     if item.get("other_space") is not None:
         row["other_space"] = item["other_space"]

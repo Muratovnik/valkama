@@ -161,9 +161,10 @@ has children.
 A finding is work met on the way that nobody asked for. Unless it is a step of
 your item, file it as a task without a parent, with a topic label and
 `discovered-from` your item: it waits in triage. A goal takes only work its
-conditions need. More evidence for an open finding is a comment on it; a closed
-one gets a new item linked `relates-to`. The owner starts a triage review: run it
-by [the triage procedure](references/triage.md).
+conditions need. More evidence for an open finding is a comment on it; `repeats: N`
+in the answer says N sessions wrote there and nobody took it: name it in your final
+reply. A closed one gets a new item linked `relates-to`. The owner starts a triage
+review: run it by [the triage procedure](references/triage.md).
 
 ## Work the item
 
@@ -334,22 +335,21 @@ change it: see [the tool reference](references/tools.md#creating-an-item). When
 **Reading.** `get_work_item` answers with the card: the fields, `projects` (the
 projects the item changes) among them, the description, the checklist with each
 condition's id, the summary, and `parts`, which lists every other part the item
-has with its count and size. Read a part by name in
-`parts` when the work needs it: `comments` for the discussion, `events` for who
-did what, `claim` for the lease and when it lapses, `links`, `refs`,
-`questions` (its `addressed_open` counts the open requests asked of agent
-sessions), `mentions`, `sessions`, `images`, `subscribers`, and on a goal or
-stage `participants`, the sessions working on it. `thread` and
-`comments_after` read the comments alone, and `events: <n>` the
-newest n events. To refresh part of a long description, read `parts: sections`
-for its keys and sizes, then `section` with the keys you need. After a resume or
-a compaction the session start may bring a Valkama note: what you hold, each
-item's state, its next condition and the root of its project. A step a lapsed
-holder ticked stands there `(to confirm)`, not as ticked, and the line
-`No longer held by you` names the items whose claim or step the sweep released
-since your last call: claim one again before working it. To your conversation,
-not a subagent, the line `Waiting for your answer` names the items with a
-request asked of your session still open: `list_work_item_requests` with
+has with its count and size. Read a part by name in `parts` when the work needs
+it: `comments` for the discussion, `events` for who did what, `claim` for the
+lease and when it lapses, `links`, `refs`, `questions` (its `addressed_open`
+counts the open requests asked of agent sessions), `mentions`, `sessions`,
+`images`, `subscribers`, and on a goal or stage `participants`, the sessions
+working on it. `thread` and `comments_after` read the comments alone, and
+`events: <n>` the newest n events. To refresh part of a long description, read
+`parts: sections` for its keys and sizes, then `section` with the keys you need.
+After a resume or a compaction the session start may bring a Valkama note: what
+you hold, each item's state, its next condition and the root of its project. A
+step a lapsed holder ticked stands there `(to confirm)`, not as ticked, and the
+line `No longer held by you` names the items whose claim or step the sweep
+released since your last call: claim one again before working it. To your
+conversation, not a subagent, the line `Waiting for your answer` names the items
+with a request asked of your session still open: `list_work_item_requests` with
 `addressed: true` reads them.
 
 How the comments part pages and what each comment carries is in

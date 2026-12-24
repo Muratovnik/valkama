@@ -358,7 +358,8 @@ the agent's work.
 ## The order of work
 
 **The board's order is the order work is taken in.** Valkama computes it and
-nobody sets it: urgent work first, then work already started, then work whose
+nobody sets it: urgent work first, then a ready task nobody took although five or
+more agent sessions wrote on it, then work already started, then work whose
 goal or stage is under way, then by priority, then the older. Dropping a card in
 another column moves it to that state, and the move is announced to a screen
 reader; a drop within its own column changes nothing. Agents see the same order:
