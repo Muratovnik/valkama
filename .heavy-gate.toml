@@ -160,6 +160,16 @@ commands = ["python windows/release.py check", "./.github/relkit.ps1 release pre
 self_gated = true
 level = "release"
 
+# The history audit, a step of `tests/isolated.py gates`, which leases it whole. It
+# declares no command, so the hook lets the same audit through when it is started by hand.
+# Seed: the most it used in 3 s, measured on the development machine; the whole run took
+# 1110 s of processor time in 232 s.
+[[kind]]
+name = "history-audit"
+commands = []
+self_gated = true
+seed = { cores = 12.0 }
+
 # Playwright started by hand: one spec, a few, or a probe spec outside the suite.
 # The hook refuses it outside the gate and gives the command through it, with
 # `--workers={k}`. Seed: 3.8 cores, a short list's p95; 3.1 GB, one spec on 4 workers.

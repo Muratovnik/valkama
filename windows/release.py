@@ -196,6 +196,14 @@ class Stage:
 #: Spelled here: importing the `tests` package moves the environment it runs in.
 UNITTEST_PARALLEL = "unittest-parallel"
 
+#: The kind of the one other stage `gates` holds: the history audit used 1110 s of
+#: processor time in 232 s, up to 12 cores at once. The scan, 161 s in 66 s and up to 5
+#: cores, takes none on purpose: the gate runs what it leases below normal priority, and
+#: on a busy machine the scan then took 292 s and failed on its 30 s limit for a rule and
+#: a file. No other stage without a lease of its own keeps more than 2 cores busy for
+#: longer than 10 s.
+HISTORY_AUDIT = "history-audit"
+
 #: Every stage, in the order both runners run them. The `gates` stages are the list
 #: in `AGENTS.md`, which `tests/test_isolated.py` compares. `check` asks first
 #: whether an open bug is bound to the version, since a bound bug makes every later
@@ -249,6 +257,7 @@ STAGES = (
         "relkit",
         "python",
         "./.github/relkit.ps1 audit --history",
+        resource=HISTORY_AUDIT,
         runners=frozenset({GATES}),
         long=True,
     ),
@@ -488,14 +497,24 @@ def _console_script(directory: Path, name: str) -> Path | None:
     return None
 
 
+#: What an agent's client sets for its own shells and a stage must not inherit: colour
+#: switches, which one client sets in PowerShell and not in Bash, and the variable that
+#: makes Electron start as Node. A stage writes to a log, so with none of them every
+#: tool prints plain text, as it does on the hosted runner.
+CLIENT_VARIABLES = frozenset(
+    {"NO_COLOR", "FORCE_COLOR", "CLICOLOR", "CLICOLOR_FORCE", "ELECTRON_RUN_AS_NODE"}
+)
+
+
 def tool_environment(interpreter: Interpreter, base: Mapping[str, str]) -> dict[str, str]:
-    """`base` with the interpreter's scripts directory first on PATH.
+    """`base` for the stages: the interpreter's scripts first on PATH, no `CLIENT_VARIABLES`.
 
     semgrep's launcher starts `pysemgrep` through PATH and only appends its own
     directory, so a shared install earlier on PATH would otherwise run instead.
     """
 
-    return _scripts_first(interpreter.scripts, base)
+    kept = {name: value for name, value in base.items() if name.upper() not in CLIENT_VARIABLES}
+    return _scripts_first(interpreter.scripts, kept)
 
 
 def program_environment(command: Sequence[str], base: Mapping[str, str]) -> dict[str, str]:

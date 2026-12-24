@@ -345,6 +345,26 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual([], list(self.releases.iterdir()))
         self.assertEqual("missing", launcher.status(self.directory)["state"])
 
+    def test_a_launcher_this_process_may_not_see_is_not_called_missing(self) -> None:
+        self.install()
+        denied = PermissionError(13, "Access is denied")
+        with mock.patch.object(Path, "stat", side_effect=denied):
+            with mock.patch.object(Path, "resolve", lambda path: path):
+                found = launcher.status(self.directory)
+        self.assertEqual("unreadable", found["state"])
+        self.assertIn("Access is denied", str(found["detail"]))
+
+        # The control: a directory with no launcher, and where the reader was sent to look.
+        elsewhere = self.root / "another-profile"
+        with mock.patch.dict(
+            os.environ,
+            {"LOCALAPPDATA": str(elsewhere), "XDG_BIN_HOME": str(elsewhere)},
+        ):
+            found = launcher.status()
+            self.assertEqual("missing", found["state"])
+            self.assertIn(str(launcher.default_directory()), str(found["detail"]))
+            self.assertIn("--directory", str(found["detail"]))
+
     def test_an_empty_commit_is_refused_with_a_reason(self) -> None:
         git(self.checkout, "rm", "-q", "valkama.py")
         git(self.checkout, "commit", "-qm", "empty the tree")

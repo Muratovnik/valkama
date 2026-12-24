@@ -296,6 +296,9 @@ passed. `--keep-going` runs the long steps all the same; it is worth its time wh
 you expect a second, unrelated failure in the suite. `--only quick` is the quick
 steps alone, for a merged head before the web bundle is prepared.
 Do not start the browser suite on a head whose gates failed.
+Run the whole list in a worktree nobody else writes in, not in a checkout whose
+branch another session may move. `gates` compares the tree after each step and stops
+the run when it changed, by a merge or by an edit.
 Its steps and the stages of `windows/release.py check` are one list, `STAGES` in
 `windows/release.py`, each stage marked with the runners that run it: change a
 gate there, and the `AGENTS.md` list with it, never in one runner alone.
@@ -486,8 +489,8 @@ the gate there and the command in the copy.
 Targeted runs take no lease — a unittest module, subpackage, `-p` or `-k`,
 Vitest given files or `-t` — nor do the light gate steps, and `npm test` with no
 Python says so and runs without one. What a holder starts runs under its lease:
-`gates` runs `unittest` under one, whose wait opens its log, and Vitest's is
-in `logs/web-test.log`. The gate says on stderr what it admitted:
+`gates` runs `unittest` and the history audit each under one, whose wait opens its
+log, and Vitest's is in `logs/web-test.log`. The gate says on stderr what it admitted:
 
 ```text
 heavy-gate: admitted valkama:browser-suite-workers after 41 s: K=6, profile 11.2 cores 6.7 GB, machine 4 of 32 busy, alone
@@ -608,6 +611,14 @@ transaction and leaves the connection open; close it with `contextlib.closing`,
 `try`/`finally`, or open a store file for reading through `store.read_only`. A
 `Popen` warns whenever nothing read its exit status, even after its child has
 ended: `wait()` for it, in a `finally` or a cleanup when the test may fail first.
+
+No run leaves its directory in the temporary one: `tests/temporary_roots.py` says how.
+While tests run, `TEMP` is a directory of that process's own. It is cleared after the
+last test, and what cannot be removed even then fails the run as `the end of the run`,
+naming it: a process a test started still has a file open there, so end that process
+in the test. `ignore_cleanup_errors=True` only puts that moment off. A killed run's
+`vk-suite-*` or `valkama-parallel-*` directory goes at the next run. One without an
+`owner.lock` is from before this rule or not ours: no run removes it.
 
 Two test files state properties rather than examples, and `property_settings.py`
 owns how Hypothesis is configured for both. `test_contract_properties.py` says

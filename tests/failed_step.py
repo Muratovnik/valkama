@@ -201,6 +201,7 @@ def _plain(text: str, tree: str) -> str:
     root = re.sub(r"[\\/]+", "/", tree).rstrip("/")
     text = re.sub(re.escape(root) + r"(?=[/'\":\s]|$)", "<tree>", text, flags=re.IGNORECASE)
     text = re.sub(r"valkama-parallel-\w{8}/module-temp/", "", text)
+    text = re.sub(r"vk-suite-\w{8}/t/", "", text)
     text = re.sub(r"(/(?:Temp|tmp)/(?:[\w.]+-)*(?:tmp)?)[a-z0-9_]{8}(?=[/'\"\s]|$)", r"\1*", text)
     text = re.sub(r"\b0x[0-9A-Fa-f]{6,}\b", "0x*", text)
     text = re.sub(r"(File \"[^\"\n]+\"), line \d+", r"\1", text)
