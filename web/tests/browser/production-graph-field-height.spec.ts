@@ -205,7 +205,8 @@ for (const [width, height] of [
   // The space stands on its tab, not on the toolbar, so only a window this short reaches the floor.
   [1600, 432],
   [390, 520],
-  [1024, 420],
+  [390, 464],
+  [1024, 422],
   [844, 340],
   [844, 300],
   [667, 300],
