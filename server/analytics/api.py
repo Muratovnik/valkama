@@ -25,6 +25,7 @@ from . import (
     mcp_activity,
     pauses,
     quota,
+    quota_glance,
     skill_profile,
     timeline,
     usage,
@@ -40,6 +41,8 @@ MCP_ACTIVITY_PATH = "/api/analytics/mcp-activity"
 QUOTA_PATH = "/api/analytics/quota"
 #: One past window of one account: the latest of a kind that reset at or before a moment.
 QUOTA_WINDOW_PATH = "/api/analytics/quota/window"
+#: The tightest window and a few words for each account: what the app's tray icon says.
+QUOTA_GLANCE_PATH = "/api/analytics/quota/glance"
 #: How often each analytics surface was opened: read by `GET`, counted by `POST`.
 USES_PATH = "/api/analytics/uses"
 #: How much of the prompt cache requests read after pauses of each length (`pauses`).
@@ -218,6 +221,16 @@ def _quota(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
     return {
         "interface_version": ANALYTICS_API_INTERFACE,
         "quota": quota.read(conn, _offset(parameters), period_from=period_from),
+    }
+
+
+def _quota_glance(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict:
+    """The quota at a glance, its times at `utc_offset`."""
+
+    _refuse_unknown(parameters, frozenset({"utc_offset"}))
+    return {
+        "interface_version": ANALYTICS_API_INTERFACE,
+        "quota_glance": quota_glance.read(conn, _offset(parameters)),
     }
 
 
@@ -437,6 +450,7 @@ _READS: dict[
     PAUSES_PATH: _pauses,
     QUOTA_PATH: _quota,
     QUOTA_WINDOW_PATH: _quota_window,
+    QUOTA_GLANCE_PATH: _quota_glance,
     TIMELINE_PATH: _timeline,
     USES_PATH: _uses,
     WAITS_PATH: _waits,
@@ -503,6 +517,7 @@ __all__ = [
     "CONTEXT_PATH",
     "MCP_ACTIVITY_PATH",
     "PAUSES_PATH",
+    "QUOTA_GLANCE_PATH",
     "QUOTA_PATH",
     "QUOTA_WINDOW_PATH",
     "READ_PATHS",

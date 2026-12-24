@@ -34,6 +34,8 @@ _SCHEME = "valkama"
 #: `/open/<number>`: the app's own navigation carries the same fetch metadata as an
 #: address opened from outside, so loading the short address would start the app again.
 _OPEN_PATH_SWITCH = "--open-path="
+#: Starts the app with its tray icon alone, no window (`desktop/main.js`).
+_ICON_SWITCH = "--tray"
 
 #: The word after `/open/` that names the panel of open questions rather than an item.
 #: Every reference ends in `-<number>`, so none can be spelled this way.
@@ -119,6 +121,17 @@ def open_card(location: str, *, port: int) -> bool:
     release this process runs from. A child that starts and then fails is not seen here.
     """
 
+    return _start(f"{_OPEN_PATH_SWITCH}{location}", port)
+
+
+def show_icon(*, port: int) -> bool:
+    """Start the app hidden, for its tray icon; whether it was started. A running app
+    is handed the same word and changes nothing."""
+
+    return _start(_ICON_SWITCH, port)
+
+
+def _start(argument: str, port: int) -> bool:
     if port != configuration.listener_port():
         return False
     app = installed_path()
@@ -128,7 +141,7 @@ def open_card(location: str, *, port: int) -> bool:
     environment["VALKAMA_PORT"] = str(port)
     try:
         processes.start_detached(
-            [app, f"{_OPEN_PATH_SWITCH}{location}"],
+            [app, argument],
             cwd=os.path.dirname(app),
             env=environment,
         )
@@ -293,4 +306,5 @@ __all__ = [
     "open_card",
     "packed_sources",
     "question_order",
+    "show_icon",
 ]
