@@ -377,6 +377,12 @@ suite the chain needs run again, as `check --help` says; the `server-` specs
 of a list run apart, with `--project=server` and `VALKAMA_BROWSER_STORE`
 naming an empty directory.
 
+Run a long list from `--specs-out` in two steps, so a defect stops the short one:
+`python -m tests.browser_handoff BASE..HEAD --split FILE --out DIR` writes the
+specs nearest the change to `DIR/first.txt` and every other to `DIR/rest.txt`. Run
+the first under the record, and the rest, in batches or whole, once it passed.
+Playwright takes files in the order of their names, whatever the order of a list.
+
 After a change, keep the original record and give `check` both records.
 
 - After a change confined to Python files in `tests/`, rerun every failed
