@@ -19,7 +19,7 @@ import uuid
 from pathlib import Path
 from unittest import mock
 
-from server.planning import api, executors, live_frame, live_sessions
+from server.planning import api, executors, live_frame, live_sessions, model
 from server.projects import project_registry
 from tests.registry_fixtures import registry_bytes
 from tests.test_planning_live_work import LiveWorkCase, ago, second
@@ -104,6 +104,48 @@ class NamedTests(SessionsCase):
             with self.subTest(asked=len(sessions)), self.assertRaises(api.PlanningHttpError) as no:
                 self.read(*sessions)
             self.assertEqual(400, no.exception.status)
+
+    def find(self, query: str) -> list[str]:
+        answer = api.handle_get(self.conn, "/api/planning/sessions", {"q": [query]})
+        assert answer is not None
+        return [row["session_id"] for row in answer[1]["sessions"]]
+
+    def titled(self, title: str, **opened: object) -> str:
+        record = {"type": "ai-title", "aiTitle": title}
+        return self.opened(transcript=self.transcript(record), **opened)  # type: ignore[arg-type]
+
+    def test_a_conversation_is_found_by_its_name_then_its_folder_then_the_start_of_its_id(
+        self,
+    ) -> None:
+        orchard = os.path.join(self.directory, "orchard")
+        bare = self.opened(folder=orchard, minutes=1)
+        placed = self.titled("Prune the hedge", folder=orchard, minutes=2)
+        older = self.titled("Plan the orchard paths", minutes=20)
+        newer = self.titled("Orchards by the river", minutes=10)
+        self.titled("Something else", minutes=1)
+        self.assertEqual([newer, older, placed, bare], self.find("orchard"))
+        # Every word typed has to be there, a word by its start, whichever of the two holds it.
+        self.assertEqual([placed], self.find("orch hedges"))
+        self.assertEqual([], self.find("orchard bicycle"))
+        self.assertEqual([older], self.find(older[:13]))
+        self.assertEqual([], self.find("?!"))
+
+    def test_a_search_leaves_subagents_out_and_answers_with_no_more_than_a_list_shows(
+        self,
+    ) -> None:
+        folder = os.path.join(self.directory, "orchard")
+        opened = [self.opened(folder=folder, minutes=age) for age in range(1, 11)]
+        self.conn.execute(
+            "UPDATE sessions SET parent_session_id = ? WHERE id = ?", (opened[1], opened[0])
+        )
+        self.assertEqual(opened[1:9], self.find("orchard"))
+        self.assertEqual([], self.find(opened[0]))
+
+    def test_a_search_with_ids_or_with_nothing_typed_is_refused(self) -> None:
+        refusals = (api.PlanningHttpError, model.PlanningError)
+        for asked in ({"q": ["one"], "session_id": ["two"]}, {"q": [""]}, {"q": ["x" * 201]}):
+            with self.subTest(asked=asked), self.assertRaises(refusals):
+                api.handle_get(self.conn, "/api/planning/sessions", asked)
 
 
 class ListedTests(SessionsCase):

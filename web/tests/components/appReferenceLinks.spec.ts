@@ -300,14 +300,16 @@ describe('the shell layer of reference links', () => {
     expect(say).toHaveBeenCalledExactlyOnceWith('Task MAIN-12 was not found.', 'refused')
   })
 
-  it('keeps a session id as text until the server knows it, then opens it', async () => {
-    vi.mocked(fetchSessionNames).mockResolvedValueOnce([namedSession(session)])
-    const { wrapper, openSession } = mountShell(`ran in ${session}`)
+  it('keeps a session id as text until the server knows it, then names it and opens it', async () => {
+    vi.mocked(fetchSessionNames).mockResolvedValueOnce([namedSession(session, { title: 'Demo' })])
+    const { wrapper, openSession } = mountShell(`ran in ${session}, or \`${session}\``)
     expect(wrapper.find('.rich-reference').exists()).toBe(false)
     await flushPromises()
-    const link = wrapper.get('.rich-reference')
-    expect(link.text()).toBe(session)
-    expect(link.classes()).toContain('identifier')
+    // Written as code, the id is what the text means.
+    const [link, code] = wrapper.findAll('.rich-reference')
+    expect([link.text(), code.text()]).toEqual(['Demo', session])
+    expect(link.classes()).not.toContain('identifier')
+    expect(code.classes()).toContain('identifier')
     // Opening a session is an action with no address of its own.
     expect(link.attributes('role')).toBe('button')
     await link.trigger('click')

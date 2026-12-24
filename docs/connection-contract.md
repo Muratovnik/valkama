@@ -4257,7 +4257,16 @@ sessions at once, and it is where a page learns what to call a conversation it d
 of `sessions` has `session_id`, `title` (`null` where the client gave it none), `folder`, the last
 part of the folder it works in and never a path, `client` (`claude`, `codex` or `other`) and
 `started_at`. The entries follow the order asked. A session the store has no record of is left
-out. A read with no `session_id`, or with more than 200, is refused with `invalid_request`.
+out. A read with neither `session_id` nor `q`, with both, or with more than 200 sessions is
+refused with `invalid_request`.
+
+`GET /api/planning/sessions?q=<text>` finds up to 8 of them for a person who knows the name and
+not the id, in entries of the same shape. Every word typed has to be found, by its start, in the
+title or the folder of one of the 300 sessions heard from last; four or more characters that
+start an id find that session however old it is. The ones whose title holds every word come
+first, then those known by their folder, and those with no title last, the freshest first among
+equals. Subagents are not found. A search reads the same names from the same files and keeps
+nothing.
 
 **Order.** Spaces by key. In a space, a row that is another row's parent is a
 group: the groups come first, by the place of their state in its workflow and

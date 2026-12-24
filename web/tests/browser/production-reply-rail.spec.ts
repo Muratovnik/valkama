@@ -65,7 +65,8 @@ async function open(page: Page, width: number) {
     })
   })
   const panel = await openFirstConversation(page)
-  await expect(panel.getByText('Answer 8, line 40.')).toBeInViewport()
+  // A finished answer longer than the view opens at its first line.
+  await expect(panel.getByText('Answer 8, line 1.', { exact: true })).toBeInViewport()
   const rail = panel.getByRole('navigation', { name: 'Your messages', includeHidden: true })
   await expect(rail.getByRole('button', { includeHidden: true })).toHaveCount(TURNS)
   const row = (turn: number) => panel.locator(`[data-transcript-entry="${asked(turn)}"]`)

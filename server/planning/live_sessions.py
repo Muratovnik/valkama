@@ -51,7 +51,7 @@ from pathlib import Path
 
 from .. import sessions, transcript_roots
 from ..telemetry.cache import FileIdentity, file_identity
-from . import live_work
+from . import live_work, words
 
 _TAIL_BYTES = 1024 * 1024
 _REREAD_SECONDS = 30.0
@@ -67,6 +67,24 @@ _TITLE_FIELDS = {"custom-title": "customTitle", "ai-title": "aiTitle"}
 _SESSIONS = (
     "SELECT id, client, label, opened_folder, cwd, transcript_path, started_at FROM sessions"
     " WHERE id IN (SELECT value FROM json_each(?))"
+)
+
+
+#: How many conversations a search reads the names of, the freshest first. Names are kept in
+#: no store, so each is read from its client's file once and then only when the file changed.
+_SEARCHED = 300
+#: How much of an id has to be typed before it is looked for among the ids: fewer letters
+#: are as likely a word.
+_ID_START = 4
+
+_RECENT = (
+    "SELECT id, client, label, opened_folder, cwd, transcript_path, started_at FROM sessions"
+    " WHERE parent_session_id = '' ORDER BY last_seen DESC, id LIMIT ?"
+)
+_BY_ID = (
+    "SELECT id, client, label, opened_folder, cwd, transcript_path, started_at FROM sessions"
+    " WHERE parent_session_id = '' AND substr(id, 1, length(?1)) = ?1"
+    " ORDER BY last_seen DESC, id LIMIT ?2"
 )
 
 
@@ -234,15 +252,48 @@ def names(conn: sqlite3.Connection, session_ids: Iterable[str]) -> dict[str, Nam
     named = sorted(set(session_ids))
     if not named:
         return {}
-    return {
-        str(row["id"]): Name(
-            _session_title(row),
-            _folder_name(sessions.session_folder(row)),
-            sessions.client_family(row["client"]),
-            str(row["started_at"]),
-        )
-        for row in conn.execute(_SESSIONS, (json.dumps(named),))
-    }
+    return {str(row["id"]): _name(row) for row in conn.execute(_SESSIONS, (json.dumps(named),))}
+
+
+def _name(row: sqlite3.Row) -> Name:
+    return Name(
+        _session_title(row),
+        _folder_name(sessions.session_folder(row)),
+        sessions.client_family(row["client"]),
+        str(row["started_at"]),
+    )
+
+
+def found(conn: sqlite3.Connection, query: str, limit: int) -> dict[str, Name]:
+    """The conversations a person looks for by a word of the name, the folder or the id's start.
+
+    Every word typed has to be found, as the items' search reads a word. One whose name holds
+    them all comes before one known by its folder, and one with no name of its own last; the
+    freshest leads among equals. Subagents are not conversations, and none is found.
+    """
+
+    text = query.strip()
+    rows = {}
+    if len(text) >= _ID_START:
+        rows = {str(row["id"]): _name(row) for row in conn.execute(_BY_ID, (text.lower(), limit))}
+    typed = words.stems(text)
+    if not typed or len(rows) >= limit:
+        return rows
+    ranked: list[tuple[int, str, Name]] = []
+    for row in conn.execute(_RECENT, (_SEARCHED,)):
+        name = _name(row)
+        titled = words.terms(name.title or "")
+        placed = [*titled, *words.terms(name.folder)]
+        if str(row["id"]) in rows or not _holds(placed, typed):
+            continue
+        rank = 0 if _holds(titled, typed) else 1 if name.title else 2
+        ranked.append((rank, str(row["id"]), name))
+    ranked.sort(key=lambda one: one[0])
+    return rows | {session: name for _, session, name in ranked[: limit - len(rows)]}
+
+
+def _holds(texts: list[str], typed: list[str]) -> bool:
+    return all(any(word.startswith(stem) for word in texts) for stem in typed)
 
 
 def folders(conn: sqlite3.Connection, session_ids: Iterable[str]) -> dict[str, str]:
