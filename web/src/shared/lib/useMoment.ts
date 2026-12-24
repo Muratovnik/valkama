@@ -17,11 +17,12 @@ export function useMoment() {
 
 /** A stretch between two moments, their day once where both fall on it: «24 Dec, 05:17–06:02». */
 export function useMomentSpan() {
-  const { getDateTimeFormat, locale } = useI18n()
+  const i18n = useI18n()
   return (from: Date, to: Date): string => {
     const thisYear = from.getFullYear() === new Date().getFullYear()
-    const formats: Record<string, Intl.DateTimeFormatOptions> = getDateTimeFormat(locale.value)
+    const locale = i18n.locale.value
+    const formats: Record<string, Intl.DateTimeFormatOptions> = i18n.getDateTimeFormat(locale)
     const format = formats[thisYear ? 'day' : 'activity']
-    return new Intl.DateTimeFormat(locale.value, format).formatRange(from, to)
+    return new Intl.DateTimeFormat(locale, format).formatRange(from, to)
   }
 }

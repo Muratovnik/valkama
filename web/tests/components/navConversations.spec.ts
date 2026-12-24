@@ -307,18 +307,22 @@ describe('what is not known yet', () => {
       frame: frameOf([one('0001', 'Quarterly report'), untitled]),
     })
     const awaited = () =>
-      section(wrapper)
-        .findAll('[data-part="awaited-name"]')
-        .map((name) => [name.text(), name.attributes('data-waiting')])
+      new Map(
+        section(wrapper)
+          .findAll('[data-part="awaited-name"]')
+          .map((name) => [name.text(), name.attributes('data-waiting')]),
+      )
     await flushPromises()
     expect(drawn()).toEqual([])
     await vi.advanceTimersByTimeAsync(500)
-    expect(awaited().toSorted()).toEqual([
-      ['Quarterly report', undefined],
-      ['example-folder', 'true'],
-    ])
+    expect(awaited()).toEqual(
+      new Map([
+        ['Quarterly report', undefined],
+        ['example-folder', 'true'],
+      ]),
+    )
     names.reject(new Error('offline'))
-    await vi.waitFor(() => expect(awaited().filter(([, waiting]) => waiting)).toEqual([]))
+    await vi.waitFor(() => expect([...awaited().values()].filter(Boolean)).toEqual([]))
     expect(drawn()).toContain('example-folder')
   })
 
