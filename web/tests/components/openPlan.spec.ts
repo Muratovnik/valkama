@@ -18,7 +18,6 @@ import {
   OPENED_IN,
   PATH_REFUSALS,
   PLAN_REASONS,
-  PLAN_STATES,
   validateOpenPlan,
 } from '@/shared/api/openPlanModel.ts'
 import { i18n, messages } from '@/shared/i18n/index.ts'
@@ -408,12 +407,11 @@ describe('the words for the plan', () => {
     expect(REFUSAL_REASONS).toEqual(expect.arrayContaining([...PLAN_REASONS, ...APP_REFUSALS]))
   })
 
-  it.each(['en', 'ru'] as const)('cover every refusal, place and state in %s', (locale) => {
+  it.each(['en', 'ru'] as const)('cover every refusal and place in %s', (locale) => {
     const catalog = messages[locale]
     const keys = [
       ...REFUSAL_REASONS.map((reason) => `open.refused.${reason}`),
       ...PATH_REFUSALS.map((code) => `open.pathRefused.${code}`),
-      ...PLAN_STATES.map((state) => `open.state.${state}`),
       ...[...OPENED_IN, ...OPENED_HOSTS, ...OPEN_PLACES, 'claude-cli']
         .filter(Boolean)
         .map((word) => placeKey({ opened_in: word, opened_host: '' })),

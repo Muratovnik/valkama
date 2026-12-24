@@ -415,7 +415,7 @@ describe('the bar', () => {
     })
     const page = await mountAnalytics()
     const fresh = page.get('.analytics-bar-fresh time')
-    expect(fresh.text()).toBe('Newest record 12:05 · 2\u{A0}h\u{A0}25\u{A0}min\u{A0}ago')
+    expect(fresh.text()).toBe('Newest record 12:05 · 2\u{A0}h\u{A0}ago')
     expect(fresh.attributes('datetime')).toBe(momentAt(new Date(2026, 10, 11, 12, 5)))
     const asked = reads.asked.length
     await page.get('.analytics-refresh').trigger('click')
@@ -449,6 +449,6 @@ describe('the bar', () => {
     const page = await mountAnalytics()
     expect(page.text()).toContain('Nothing was spent in this period')
     const fresh = page.get('.analytics-bar-fresh time')
-    expect(fresh.text()).toBe('Newest record 12:05 · 2\u{A0}h\u{A0}25\u{A0}min\u{A0}ago')
+    expect(fresh.text()).toBe('Newest record 12:05 · 2\u{A0}h\u{A0}ago')
   })
 })

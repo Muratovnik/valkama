@@ -61,7 +61,7 @@ const reason = computed(() =>
       v-if="proof"
       :data-evidence="evidence"
     >
-      <template #summary>{{ t(`workItem.evidence.mark.${evidence}`) }}</template>
+      <template #summary>{{ t(`workItem.evidence.mark.${proof.state}`) }}</template>
       <CheckRun :run="proof" />
     </VDisclosure>
   </div>

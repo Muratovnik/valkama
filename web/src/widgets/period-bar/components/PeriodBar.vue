@@ -6,8 +6,8 @@
  * its two days or the name of a span between two moments (`PeriodOwnDays`); the page's filters
  * (the default slot); and what the page says at the line's end (`end`), such as how fresh its
  * figures are and a read of them again. It stays where it is while what is under it scrolls,
- * since it says what everything under it is of. It holds no words of its own: the periods' names,
- * the fields' names and the filters are the page's.
+ * since it says what everything under it is of. Its words, the periods' names and the days' fields',
+ * are one set for every page (`periodMessages`); the filters are the page's.
  *
  * The bar is one line wherever it has room for the periods, their days and the line's end, so what
  * stands under it never moves with what the bar holds: the filters take the room the rest leaves,
@@ -65,13 +65,11 @@ const props = withDefaults(
     order: readonly string[]
     /** The period chosen; `custom` is the reader's own, whose ends stand beside the periods. */
     period: P
-    /** The periods, in the bar's order, by their names. */
-    periods: readonly { label: string; value: P }[]
+    /** The periods, in the bar's order. */
+    periods: readonly P[]
     to: string
     /** The day the read was asked on, the last a custom period can name. */
     today: string
-    /** The periods' name, the own days' fields' names and what a reversed period says. */
-    words: { from: string; label: string; reversed: string; to: string }
     /**
      * Whether the page stands a part of the line's end beside the periods on the narrowest phone,
      * where the row under them has no room for all of it.
@@ -120,7 +118,10 @@ defineSlots<{
   under?: (state: BarState) => unknown
 }>()
 
-const { locale } = useI18n()
+const { locale, t } = useI18n()
+const options = computed(() =>
+  props.periods.map((value) => ({ value, label: t(`period.${value}`) })),
+)
 
 const line = useTemplateRef<HTMLElement>('line')
 /** Where the shell draws the choice of the space. */
@@ -217,9 +218,9 @@ defineExpose({ gave: room.gave, scopeTarget })
         ref="periods"
         class="period-bar-periods"
         size="compact"
-        :label="words.label"
+        :label="t('period.label')"
         :model-value="period"
-        :options="periods"
+        :options="options"
         wrap
         @update:model-value="(chosen) => emit('period', chosen)"
       />
@@ -231,7 +232,6 @@ defineExpose({ gave: room.gave, scopeTarget })
         :span-name="spanName"
         :to="to"
         :today="today"
-        :words="words"
         @days="(next) => emit('days', next)"
       />
       <slot v-bind="state" />

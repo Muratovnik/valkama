@@ -34,6 +34,7 @@ import { mentionMessages } from '@/shared/i18n/mentionMessages.ts'
 import { noticeDeliveryMessages } from '@/shared/i18n/noticeDeliveryMessages.ts'
 import { openMessages } from '@/shared/i18n/openMessages.ts'
 import { pastedImageMessages } from '@/shared/i18n/pastedImageMessages.ts'
+import { periodMessages } from '@/shared/i18n/periodMessages.ts'
 /* English copy; tests/i18n.test.ts enforces parity with Russian keys. */
 import { platformMessages } from '@/shared/i18n/platformMessages.ts'
 import { refusalGuardMessages } from '@/shared/i18n/refusalGuardMessages.ts'
@@ -158,6 +159,7 @@ export const en = {
   mcpActivity: mcpActivityMessages.en,
   analytics: analyticsMessages.en.analytics,
   decisions: decisionsMessages.en,
+  period: periodMessages.en,
   decisionPoints: decisionPointMessages.en,
   composed: composedTextMessages.en,
   volumes: volumesMessages.en,

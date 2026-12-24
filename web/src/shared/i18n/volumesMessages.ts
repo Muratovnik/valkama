@@ -8,16 +8,6 @@ export const volumesMessages = {
   en: {
     title: 'Volumes',
     sections: { label: 'Show sections', all: 'All sections' },
-    period: {
-      label: 'Period',
-      today: 'Today',
-      week: 'This week',
-      weeks4: 'Past 4 weeks',
-      custom: 'Custom',
-      from: 'From',
-      to: 'To',
-      reversed: 'The last day comes before the first.',
-    },
     filter: {
       kind: 'Kind',
       goal: 'Goal',
@@ -195,16 +185,6 @@ export const volumesMessages = {
   ru: {
     title: 'Объёмы',
     sections: { label: 'Показать разделы', all: 'Все разделы' },
-    period: {
-      label: 'Период',
-      today: 'Сегодня',
-      week: 'Эта неделя',
-      weeks4: '4 недели',
-      custom: 'Свой',
-      from: 'С',
-      to: 'По',
-      reversed: 'Последний день стоит раньше первого.',
-    },
     filter: {
       kind: 'Тип',
       goal: 'Цель',

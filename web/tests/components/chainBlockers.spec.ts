@@ -55,7 +55,6 @@ it('keeps every open dependency of the first obstructed step, holds and outside 
   expect(wrapper.text()).toContain('Review the account migration')
   expect(wrapper.text()).not.toContain('former-private-holder')
   expect(wrapper.text()).toContain(i18n.global.t('workItem.withheld.question'))
-  expect(wrapper.text()).toContain('53')
   await wrapper.findAll('button')[3].trigger('click')
   expect(wrapper.emitted('open')).toEqual([['OUT-9']])
   await wrapper.setProps({

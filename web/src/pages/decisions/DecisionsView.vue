@@ -40,6 +40,7 @@ import { useReportPeriod } from '@/widgets/period-bar/composables/useReportPerio
 
 import type { Decision } from '@/shared/api/decisionsApi.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
+import { PERIODS } from '@/shared/lib/periodDays.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import ReportRoom from '@/shared/ui/ReportRoom.vue'
@@ -70,11 +71,7 @@ function change(next: Partial<DecisionsView>) {
   emit('state', writeView({ ...view.value, ...next }))
 }
 
-const { barWords, choosePeriod, order, periods, readDate, today } = useReportPeriod(
-  'decisions',
-  () => view.value,
-  change,
-)
+const { choosePeriod, order, readDate, today } = useReportPeriod(() => view.value, change)
 
 const ALL = 'all'
 const points = computed(() => [
@@ -140,10 +137,9 @@ defineExpose({
       :holds="[view.point]"
       :order="order"
       :period="view.period"
-      :periods="periods"
+      :periods="PERIODS"
       :to="view.to"
       :today="today"
-      :words="barWords"
       under
       @days="(next) => change(next)"
       @period="choosePeriod"

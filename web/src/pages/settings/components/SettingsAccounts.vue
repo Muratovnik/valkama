@@ -18,7 +18,7 @@
  * in focus, as a colour's reset does.
  */
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, reactive, ref, useId } from 'vue'
+import { computed, onMounted, reactive, shallowRef, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SettingsGroup from '@/pages/settings/components/SettingsGroup.vue'
@@ -48,10 +48,13 @@ const { names, labels, known, state: namesState } = storeToRefs(namesStore)
 const { organizations, read, state, failures: readFailures } = useSeenAccounts()
 const id = useId()
 
+/** What the status line says of the name of a row's account or organization. */
+type Said = (kind: 'cleared' | 'saved' | 'saveFailed' | 'saving', reason?: string) => string
+
 /** Only unsent changes live in this tab. The store keeps writes and retries by account. */
 const drafts = reactive(new Map<string, string>())
 /** Capture the label too: a successful clear can remove the account from this list. */
-const outcome = ref<{ kind: 'saved' | 'cleared'; short: string; status: string } | null>(null)
+const outcome = shallowRef<{ kind: 'saved' | 'cleared'; said: Said } | null>(null)
 let latest = 0
 
 const fieldId = (key: string) => `${id}-${key}`
@@ -72,7 +75,8 @@ const labelOf = (row: Extract<AccountRow, { kind: 'account' }>, given: AccountAl
 
 /** A row's words: what it is, its fields' names, and what the status line calls it. */
 function wordsOf(row: AccountRow) {
-  if (row.kind === 'organization')
+  if (row.kind === 'organization') {
+    const short = idStart(row.id)
     return {
       label: row.id,
       isId: true,
@@ -80,10 +84,12 @@ function wordsOf(row: AccountRow) {
       hint: shareWords(row.share),
       fieldLabel: t('settings.accountAliases.organization.field', { id: row.id }),
       clearLabel: t('settings.accountAliases.organization.clearName', { id: row.id }),
-      shown: aliasOf(labels.value, row.id) ?? idStart(row.id),
-      short: idStart(row.id),
-      status: 'settings.accountAliases.organization.',
+      shown: aliasOf(labels.value, row.id) ?? short,
+      short,
+      said: ((kind, reason = '') =>
+        t(`settings.accountAliases.organization.${kind}`, { short, reason })) satisfies Said,
     }
+  }
   // The only names an account can inherit are its organization's and its weekly reset's.
   const organization = aliasOf(names.value, row.organization)
   const others: Record<string, string> = organization ? { [row.organization]: organization } : {}
@@ -93,6 +99,7 @@ function wordsOf(row: AccountRow) {
     if (inherited) others[weekly] = inherited
   }
   const hint = shareWords(row.share)
+  const short = labelOf(row, {})
   return {
     label:
       row.uuid ??
@@ -106,8 +113,9 @@ function wordsOf(row: AccountRow) {
     clearLabel: t('settings.accountAliases.clearName', { id: row.id }),
     // What Analytics says while the field is empty: the rule without the account's own name.
     shown: labelOf(row, others),
-    short: labelOf(row, {}),
-    status: 'settings.accountAliases.',
+    short,
+    said: ((kind, reason = '') =>
+      t(`settings.accountAliases.${kind}`, { short, reason })) satisfies Said,
   }
 }
 
@@ -141,10 +149,7 @@ const rows = computed(() =>
     const text = draft ?? alias ?? ''
     const failure =
       attempt?.kind === 'failed' && attempt.text === text
-        ? t(`${row.status}saveFailed`, {
-            short: row.short,
-            reason: accountNamesFailure(attempt.error, t),
-          })
+        ? row.said('saveFailed', accountNamesFailure(attempt.error, t))
         : ''
     return {
       ...row,
@@ -178,7 +183,7 @@ async function commit(key: string, retry = false) {
   try {
     await namesStore.save(key, said, typed)
     if (write === latest && row)
-      outcome.value = { status: row.status, short: row.short, kind: said ? 'saved' : 'cleared' }
+      outcome.value = { said: row.said, kind: said ? 'saved' : 'cleared' }
   } catch {
     // The failed edit and its reason belong to this account in the store.
   }
@@ -217,9 +222,8 @@ const status = computed(() => {
   if (namesState.value === 'failed') return t('settings.accountAliases.namesFailed')
   if (reading.value) return ''
   const saving = rows.value.find((row) => row.attempt?.kind === 'saving')
-  if (saving) return t(`${saving.status}saving`, { short: saving.short })
-  const said = outcome.value
-  if (said) return t(`${said.status}${said.kind}`, { short: said.short })
+  if (saving) return saving.said('saving')
+  if (outcome.value) return outcome.value.said(outcome.value.kind)
   return rows.value.length ? '' : t('settings.accountAliases.none')
 })
 

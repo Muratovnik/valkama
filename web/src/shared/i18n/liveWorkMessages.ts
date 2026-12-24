@@ -66,7 +66,6 @@ export const liveWorkMessages = {
         asks: 'needs input',
         waiting: 'no activity seen',
         turnComplete: 'answered',
-        held: 'held',
       },
       waitReason: {
         permission: 'awaiting permission',
@@ -155,7 +154,6 @@ export const liveWorkMessages = {
         asks: 'нужно участие',
         waiting: 'нет признаков работы',
         turnComplete: 'ответила',
-        held: 'у сессии',
       },
       waitReason: {
         permission: 'ждёт разрешения',

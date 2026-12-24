@@ -34,6 +34,7 @@ import { mentionMessages } from '@/shared/i18n/mentionMessages.ts'
 import { noticeDeliveryMessages } from '@/shared/i18n/noticeDeliveryMessages.ts'
 import { openMessages } from '@/shared/i18n/openMessages.ts'
 import { pastedImageMessages } from '@/shared/i18n/pastedImageMessages.ts'
+import { periodMessages } from '@/shared/i18n/periodMessages.ts'
 /* Русский каталог; tests/i18n.test.ts проверяет совпадение ключей. */
 import { platformMessages } from '@/shared/i18n/platformMessages.ts'
 import { refusalGuardMessages } from '@/shared/i18n/refusalGuardMessages.ts'
@@ -158,6 +159,7 @@ export const ru = {
   mcpActivity: mcpActivityMessages.ru,
   analytics: analyticsMessages.ru.analytics,
   decisions: decisionsMessages.ru,
+  period: periodMessages.ru,
   decisionPoints: decisionPointMessages.ru,
   composed: composedTextMessages.ru,
   volumes: volumesMessages.ru,

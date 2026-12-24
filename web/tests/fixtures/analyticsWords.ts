@@ -23,8 +23,6 @@ export const ANALYTICS_WORDS: Record<string, WordKind> = {
   'analytics.empty.title': 'value',
   'analytics.empty.description': 'instruction',
   'analytics.empty.unfiltered': 'instruction',
-  'analytics.period': 'label',
-  'analytics.period.reversed': 'value',
   'analytics.period.incomplete': 'instruction',
   'analytics.period.choose': 'instruction',
   'analytics.scope': 'label',

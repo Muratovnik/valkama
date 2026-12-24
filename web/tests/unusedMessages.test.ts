@@ -28,12 +28,13 @@ const HEAD = /`([A-Za-z][\w-]*\.(?:[\w-]+\.)*[\w-]*)\$\{/gu
 const TAIL = /\}((?:\.[\w-]+)+)[`$]/gu
 
 /** A constant that holds the beginning of keys, whose name a template then says for it. */
-const HOLDS = /const ([A-Z]\w*) = '([A-Za-z][\w-]*(?:\.[\w-]+)+)'/gu
+const HOLDS = /const ([A-Za-z]\w*) = '([A-Za-z][\w-]*(?:\.[\w-]+)+)'/gu
 
 /** One file with each such constant put into its templates. */
 function filledIn(source: string) {
   let filled = source
-  for (const [, name, held] of source.matchAll(HOLDS)) filled = filled.replaceAll('$' + `{${name}}`, held)
+  for (const [, name, held] of source.matchAll(HOLDS))
+    filled = filled.replaceAll('$' + `{${name}}`, held)
   return filled
 }
 
@@ -96,6 +97,16 @@ test('a key built at run time is built in a group that stands', () => {
   assert.ok(groups.length > 100, `the scan found ${groups.length} built keys`)
   const gone = groups.filter((group) => typeof catalogValue(messages.en, group) !== 'object')
   assert.deepEqual(gone, [])
+})
+
+/** A translation call whose key begins with a value, which no reading of the source can follow. */
+const HEADLESS = /(?<![\w$])(?:\$t|te|tm|t)\(\s*`\$\{[^)]*/gu
+
+test('a key built at run time begins with words, never with a value', () => {
+  assert.deepEqual(
+    [...SOURCE.matchAll(HEADLESS)].map(([call]) => call),
+    [],
+  )
 })
 
 test('a message is said by its key, by a built one and by the other name of its holder', () => {

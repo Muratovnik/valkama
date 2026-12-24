@@ -31,7 +31,11 @@ export default defineConfig({
           name: 'components',
           environment: 'happy-dom',
           include: ['tests/components/**/*.{test,spec}.ts'],
-          setupFiles: ['tests/support/networkRefusal.ts', 'tests/components/setup.ts'],
+          setupFiles: [
+            'tests/support/networkRefusal.ts',
+            'tests/support/absentMessages.ts',
+            'tests/components/setup.ts',
+          ],
         },
       },
     ],

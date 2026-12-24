@@ -4,7 +4,7 @@ export const workItemEvidenceMessages = {
     checked: '{n} of {total} checked by a run',
     skipped: 'no check: {reason}',
     mark: {
-      run: 'Checked by a run',
+      current: 'Checked by a run',
       failed: 'The check failed',
       stale: 'The check is out of date',
       unknown: 'The check result is unknown',
@@ -15,7 +15,7 @@ export const workItemEvidenceMessages = {
     checked: 'Проверено запуском {n} из {total}',
     skipped: 'без проверки: {reason}',
     mark: {
-      run: 'Проверено запуском',
+      current: 'Проверено запуском',
       failed: 'Проверка не прошла',
       stale: 'Проверка устарела',
       unknown: 'Итог проверки неизвестен',

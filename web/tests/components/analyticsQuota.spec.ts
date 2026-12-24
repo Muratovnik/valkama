@@ -458,7 +458,7 @@ describe('the quota panel', () => {
     // The bar's words say the reset and the share before it; its reading, read two minutes before
     // an answer five hours ago, is old by the page's clock.
     expect(plain(window.get('.window-track').attributes('aria-label') ?? '')).toMatch(
-      /^Five-hour quota: reset at \d{2}:\d{2}, no new readings; 62% by the reset\. No change since .+, 5 h 2 min ago, /u,
+      /^Five-hour quota: reset at \d{2}:\d{2}, no new readings; 62% by the reset\. No change since .+, 5 h ago, /u,
     )
     expect(window.get('.step-line').attributes('aria-label')).toEqual(reset)
     // Its line shows the whole window, its right end the reset that has passed, drawn in the
