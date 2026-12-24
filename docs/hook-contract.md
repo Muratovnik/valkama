@@ -2541,7 +2541,10 @@ A `post-rewrite` record carries `amend` or `rebase` in `rewrite` and its pairs
 in `rewritten`, each `{"from": "<40 hex>", "to": "<40 hex>"}`; for the other
 events they are `null` and empty. `root` is the main checkout and `worktree` the
 work tree committed in; `branch` is `null` on a detached HEAD. A record of an
-earlier release has neither `worktree` nor `branch`. `agent`, absent until then, is
+earlier release has neither `worktree` nor `branch`. A commit made now that holds
+nothing written for it carries `"derived": true`, and any other no such field: a
+merge that changes nothing itself (`git show --remerge-diff`, Git 2.35 or later),
+and a commit of files the repository marks `linguist-generated` alone. `agent`, absent until then, is
 the subagent that left the record to its session's conversation (below).
 
 It is named `<session key>--<nanoseconds>-<16 hex>.json`, the key being the one
@@ -2659,6 +2662,9 @@ and the maker never took any of them, nor a step of one: a conversation finishes
 agent's work there. The commit then goes to none of the maker's own tasks, and the
 answer names both sides. A maker that goes on from one task of its own to the next
 on the same branch is asked nothing.
+
+Nobody is asked about a `derived` commit. It goes to the task the rules find, and
+otherwise stays among the commits on no card without a line.
 
 A subagent whose commit would go nowhere because it holds no task is told nothing.
 The record stays, with the agent's id in `agent`, and the next hook of the

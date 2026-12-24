@@ -380,6 +380,7 @@ def valid(record: object) -> bool:
             and all(_hash(parent) for parent in commit["parents"])
             and isinstance(commit.get("subject"), str)
             and (commit.get("committed_at") is None or _text(commit.get("committed_at"), 64))
+            and commit.get("derived") in (None, True)
         ):
             return False
     return all(

@@ -61,14 +61,16 @@ _LINES = (
 #: bracket or an `else:` stands everywhere.
 _LEAST_LINE = 8
 #: The attribute that marks a file a program writes, by the name GitHub reads it under.
-_GENERATED = "linguist-generated"
+GENERATED = "linguist-generated"
 
 
 class GitReadError(ValueError):
     """Git, or this repository, cannot be read as asked."""
 
 
-def git(repository: str, *args: str, stdin: bytes | None = None) -> str:
+def git(
+    repository: str, *args: str, stdin: bytes | None = None, timeout: float = _GIT_TIMEOUT
+) -> str:
     """One git command's output, with every byte it wrote recoverable.
 
     `surrogateescape` because a subject in a legacy encoding must not fail the read:
@@ -80,7 +82,7 @@ def git(repository: str, *args: str, stdin: bytes | None = None) -> str:
             repository,
             *args,
             errors="surrogateescape",
-            timeout=_GIT_TIMEOUT,
+            timeout=timeout,
             stdin=stdin,
         )
     except (OSError, subprocess.SubprocessError) as error:
@@ -192,13 +194,14 @@ def lines_since(
     return found
 
 
-def generated(repository: str, names: Iterable[str]) -> set[str]:
+def generated(repository: str, names: Iterable[str], *, timeout: float = _GIT_TIMEOUT) -> set[str]:
     """Those of these files the repository marks as written by a program."""
 
     asked = "".join(f"{name}\0" for name in names).encode("utf-8", "surrogateescape")
     if not asked:
         return set()
-    fields = git(repository, "check-attr", "-z", "--stdin", _GENERATED, stdin=asked).split("\0")
+    answer = git(repository, "check-attr", "-z", "--stdin", GENERATED, stdin=asked, timeout=timeout)
+    fields = answer.split("\0")
     return {
         name
         for name, value in zip(fields[::3], fields[2::3], strict=False)

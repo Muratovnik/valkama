@@ -54,7 +54,8 @@ holder's (`_foreign`): a conversation that finishes its agent's work there holds
 task and not that one, so the commit goes nowhere and the answer names both sides.
 
 A question names `MOST_NAMED` tasks, the likeliest first (`_likeliest`), and counts the
-rest.
+rest. None is asked about a commit that holds nothing written for it (`derived`, from
+`hooks.git_hook`): it goes to the task the rules above find, or silently nowhere.
 
 A commit of an unknown maker is chosen a task by its branch alone, among everything
 the session's holders hold. A subagent whose commit goes nowhere for want of a held
@@ -244,6 +245,7 @@ class _Commit:
     project_id: str
     hash: str
     subject: str
+    derived: bool = False
 
     def named(self) -> str:
         subject = self.subject
@@ -557,12 +559,15 @@ def _record(
         made = _insert(conn, project_id, commit, who, hook.now)
         if made is None:
             continue
+        made = replace(made, derived=commit.get("derived") is True)
         changed = True
         for parent in commit["parents"]:
             _returned(conn, project_id, parent, _written(entry.path))
         if _replaces_known(conn, project_id, made.hash, replacing):
             continue  # the rewrite that replaces a known commit with it brings its links
-        lines.append(_place(conn, decision, made, entry, len(commit["parents"]) > 1))
+        line = _place(conn, decision, made, entry, len(commit["parents"]) > 1)
+        if line is not None:
+            lines.append(line)
     return changed
 
 
@@ -760,8 +765,9 @@ def _older(row: sqlite3.Row, recorded: int, stamped: set[int]) -> bool:
 
 def _place(
     conn: sqlite3.Connection, decision: _Decision, commit: _Commit, entry: _Entry, merge: bool
-) -> str:
-    """Attach one new commit where its maker's work is, and the line that says so."""
+) -> str | None:
+    """Attach one new commit where its maker's work is, and the line that says so; None for
+    a commit left on no card that nobody is asked about."""
 
     maker = entry.maker
     whose = f"commit {commit.named()}"
@@ -800,6 +806,8 @@ def _place(
             f"Valkama attached {whose} to {task.reference}, which"
             f" {'you' if whose.startswith('your') else 'it'} closed {minutes} min ago.{elsewhere}"
         )
+    if commit.derived:
+        return None
     subject = whose[0].upper() + whose[1:]
     by_hand = (
         f' apply_work_item_changes {{"id": "<REF>", "commits": [{{"repository":'
