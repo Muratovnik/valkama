@@ -19,7 +19,6 @@ export const workItemDividingMessages = {
       empty: 'No matching goal or stage',
       move: 'Move',
       readFailed: 'Goals and stages could not be loaded.',
-      retry: 'Try again',
       stale: 'This card changed. Reopen the move dialog to use the current version.',
     },
     dividing: {
@@ -87,7 +86,6 @@ export const workItemDividingMessages = {
       empty: 'Нет подходящих целей и этапов',
       move: 'Перенести',
       readFailed: 'Не удалось загрузить цели и этапы.',
-      retry: 'Повторить',
       stale: 'Карточка изменилась. Откройте перенос заново, чтобы работать с текущей версией.',
     },
     dividing: {

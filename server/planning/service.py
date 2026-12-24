@@ -363,6 +363,39 @@ def list_work_items(
     return found
 
 
+#: What choosing an item's parent shows of a goal or a stage and checks about it.
+_PARENT_FACTS = (
+    "work_item_id",
+    "reference",
+    "number",
+    "title",
+    "kind",
+    "parent_id",
+    "open",
+    "state",
+    "container_state",
+)
+
+
+@read_model.whole_store_read()
+def open_containers(conn: sqlite3.Connection, space_id: str) -> list[dict]:
+    """The space's open goals and stages, each by the facts a choice of a parent needs.
+
+    A choice that read them out of the space's whole list waited for every item it ever had.
+    """
+
+    rows = conn.execute(
+        "SELECT i.*, p.key AS space_key FROM work_items i"
+        " JOIN workflow_states s ON s.state_id = i.state_id"
+        " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
+        " WHERE i.planning_space_id = ? AND i.kind = ? AND s.is_terminal = 0"
+        " ORDER BY i.number",
+        (space_id, model.CONTAINER_KIND),
+    ).fetchall()
+    found = read_model.briefs(conn, rows, tree=item_tree.of_spaces(conn, [space_id]))
+    return [{fact: record[fact] for fact in _PARENT_FACTS} for record in found]
+
+
 #: An item that carries a label itself, as `work_items i`.
 _CARRIES_LABEL = "EXISTS (SELECT 1 FROM json_each(i.labels) WHERE value = ?)"
 

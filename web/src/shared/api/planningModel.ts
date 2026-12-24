@@ -205,6 +205,18 @@ const workItemBriefSchema = recordObject({
   comment_count: positiveInt(true),
   parent: parentField(),
 })
+/** An open goal or stage by the facts a choice of a parent shows and checks. */
+export const openContainerSchema = strictObject({
+  work_item_id: workItemBriefShape.work_item_id,
+  reference: workItemBriefShape.reference,
+  number: workItemBriefShape.number,
+  title: workItemBriefShape.title,
+  kind: workItemBriefShape.kind,
+  parent_id: workItemBriefShape.parent_id,
+  open: workItemBriefShape.open,
+  state: workItemBriefShape.state,
+  container_state: workItemBriefShape.container_state,
+})
 /**
  * A row of a list read, the board's among them: the brief record and its place in its
  * space's queue, 1 given next, or null when the queue does not give it. The place is
@@ -542,6 +554,7 @@ const readModelSchema = strictObject({
 export type WorkflowState = z.infer<typeof workflowStateSchema>
 export type ContainerState = (typeof CONTAINER_STATES)[number]
 export type WorkItemBrief = z.infer<typeof workItemBriefSchema>
+export type OpenContainer = z.infer<typeof openContainerSchema>
 export type WorkItemRow = z.infer<typeof workItemRowSchema>
 export type WorkItem = z.infer<typeof workItemSchema>
 export type WorkItemAgent = z.infer<typeof workItemAgentSchema>

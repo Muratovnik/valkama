@@ -18,8 +18,10 @@ import { mountInspector, serveWrites, useInspectorHarness } from '../support/ins
 
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
-  fetchPlanning: vi.fn(async () => ({ work_items: [] })),
   fetchWorkItem: vi.fn(),
+}))
+vi.mock('@/shared/api/spaceFrameApi.ts', () => ({
+  fetchOpenContainers: vi.fn(async () => []),
 }))
 
 const PLACED: WorkItem = {

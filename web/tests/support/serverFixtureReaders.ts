@@ -55,7 +55,7 @@ import {
 import { modelPricesSchema } from '@/shared/api/pricesApi.ts'
 import { namesSchema, settingsSchema as quotaSettingsSchema } from '@/shared/api/quotaApi.ts'
 import { validateSessionNames } from '@/shared/api/sessionNamesApi.ts'
-import { validateSpaceFrame } from '@/shared/api/spaceFrameApi.ts'
+import { validateOpenContainers, validateSpaceFrame } from '@/shared/api/spaceFrameApi.ts'
 import { validateAttachedCommit } from '@/shared/api/unattachedCommitsApi.ts'
 import { validateGoalVolumesAnswer, validateVolumesAnswer } from '@/shared/api/volumesApi.ts'
 
@@ -138,6 +138,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'planning-portfolio.json': (value) => validatePlatformPlanningPayload(value),
   'planning-read-model.json': (value) => validateReadModel(value),
   'planning-space.json': validateSpaceFrame,
+  'planning-space-containers.json': validateOpenContainers,
   'planning-search.json': validateGlobalPlanningSearch,
   'platform-context.json': (value) => validatePlatformContextPayload(value),
   'prices.json': (value) => modelPricesSchema.parse(value),

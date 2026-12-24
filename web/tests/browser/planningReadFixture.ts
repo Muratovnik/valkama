@@ -1,7 +1,7 @@
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
 
-import { spaceFrameOf } from '../support/spaceFrame.ts'
+import { openContainersOf, spaceFrameOf } from '../support/spaceFrame.ts'
 import { BACKLOG, DONE } from './boardFixtures.ts'
 import {
   attachedDataScopeId,
@@ -52,14 +52,18 @@ export function planningReadFor(
   return { status: 200, body: model }
 }
 
-/** A space's two reads of its own: whole, and without its items. */
-export const SPACE_READS = /\/api\/planning(?:\/space)?\?/u
+/** A space's reads of its own: whole, without its items, and its open goals and stages alone. */
+export const SPACE_READS = /\/api\/planning(?:\/space(?:\/containers)?)?\?/u
 
 /** What the read at `url` takes of the space `whole` holds. */
-export const spaceReadOf = <Space extends Parameters<typeof spaceFrameOf>[0]>(
+export function spaceReadOf<Space extends Parameters<typeof spaceFrameOf>[0]>(
   url: string,
   whole: Space,
-) => (new URL(url).pathname === '/api/planning/space' ? spaceFrameOf(whole) : whole)
+) {
+  const { pathname } = new URL(url)
+  if (pathname === '/api/planning/space') return spaceFrameOf(whole)
+  return pathname === '/api/planning/space/containers' ? openContainersOf(whole) : whole
+}
 
 /** The scope a request names in its query, as the server reads it. */
 export function scopeOf(query: URLSearchParams): OperatingScope {

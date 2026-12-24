@@ -22,7 +22,7 @@ import { requestList } from '../support/inputRequests.ts'
 import { moduleRegistrations } from '../support/moduleRegistrations.ts'
 import { outcomesAnswer } from '../support/outcomes.ts'
 import type { OutcomeRow } from '../support/outcomes.ts'
-import { spaceFrameOf } from '../support/spaceFrame.ts'
+import { openContainersOf, spaceFrameOf } from '../support/spaceFrame.ts'
 import { ALERT_SETTINGS, ALERT_STATUS_READY, TRIAL_SHOWN } from './alertsFixtures.ts'
 import { installBrowserDoubles, markBackendInstalled } from './browserDoubles.ts'
 import type { BackendFixture } from './browserDoubles.ts'
@@ -171,6 +171,14 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
         return fulfill({})
       }
 
+      /** What one of a space's lesser reads takes of the space on show. */
+      const spacePart = (part: typeof openContainersOf | typeof spaceFrameOf) => {
+        const { body, status } = planningReadFor(url.searchParams, options.includeAttachedDuplicate)
+        return 'work_items' in body
+          ? fulfill(part({ ...body, ...options.space?.(body) }))
+          : fulfill(body, status)
+      }
+
       const routes: Record<string, () => Promise<void> | void> = {
         '/api/modules/planning/request/to-executor': () =>
           fulfill({ items: [], next_offset: null }, request.method() === 'GET' ? 200 : 405),
@@ -195,15 +203,9 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
           return fulfill(options.space?.(response.body) ?? response.body, response.status)
         },
         // The space without its items: a card beside no board, a new task, the settings.
-        '/api/planning/space': () => {
-          const { body, status } = planningReadFor(
-            url.searchParams,
-            options.includeAttachedDuplicate,
-          )
-          return 'work_items' in body
-            ? fulfill(spaceFrameOf({ ...body, ...options.space?.(body) }))
-            : fulfill(body, status)
-        },
+        '/api/planning/space': () => spacePart(spaceFrameOf),
+        // Its open goals and stages: what a choice of a parent offers.
+        '/api/planning/space/containers': () => spacePart(openContainersOf),
         // Every card asks for its chain; these items head none.
         '/api/planning/work-item/chain': () =>
           fulfill(

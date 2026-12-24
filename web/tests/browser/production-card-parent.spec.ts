@@ -6,8 +6,9 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { planningReadModel, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
+import { SPACE_READS, spaceReadOf } from './planningReadFixture.ts'
 import { identity, ITEMS, spaceFramesRead } from './served/graphSpaceFrames.ts'
-import { spaceAnswer } from './servedAnswers.ts'
+import { spaceModelWith } from './servedAnswers.ts'
 import { test } from './test.ts'
 
 const DESTINATION = 'MAIN-1005'
@@ -50,17 +51,14 @@ async function openMove(page: Page, width: number, newer = false) {
   await installBackend(page, {
     card: (card) => ({ ...card, acceptance, parent, parent_id: parentId, revision }),
   })
-  await page.route('**/api/planning?*', (route) =>
-    route.fulfill(
-      spaceAnswer(
-        new URL(route.request().url()).searchParams,
-        spaceFramesRead([
-          ...items,
-          { ...planningReadModel.work_items[0], parent_id: parentId, revision },
-        ]),
-      ),
-    ),
-  )
+  let whole = 0
+  await page.route(SPACE_READS, (route) => {
+    const url = route.request().url()
+    whole += Number(new URL(url).pathname === '/api/planning')
+    const row = { ...planningReadModel.work_items[0], parent_id: parentId, revision }
+    const space = spaceModelWith(spaceFramesRead([...items, row]))
+    return route.fulfill({ json: spaceReadOf(url, space) })
+  })
   await page.route('**/api/planning/work-item/update', async (route) => {
     sent.push(route.request().postDataJSON())
     revision += 1
@@ -89,6 +87,8 @@ async function openMove(page: Page, width: number, newer = false) {
   const dialog = page.getByRole('dialog', { name: 'Move to goal or stage' })
   return {
     dialog,
+    /** How many times the space was read with all its items. */
+    whole: () => whole,
     trigger,
     sent,
     destination: dialog.getByRole('combobox', { name: 'New goal or stage' }),
@@ -102,6 +102,8 @@ for (const width of [320, 390]) {
     await expect(ui.move).toBeDisabled()
     await ui.destination.fill(PARENT)
     await expect(page.getByRole('option', { name: /^MAIN-1002 /u })).toBeVisible()
+    // The board under the card read the space once; the choice of a parent needs its goals alone.
+    expect(ui.whole()).toBe(1)
     await expect(page.getByRole('option', { name: /^MAIN-1001 /u })).toHaveCount(0)
     for (const excluded of ['MAIN-1006', 'MAIN-2000', 'MAIN-2001', 'ALPHA-42']) {
       await ui.destination.fill(excluded)
