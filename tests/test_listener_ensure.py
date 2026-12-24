@@ -81,7 +81,10 @@ class Machine:
         start: list[Started | None] | None = None,
         after_stop: list[object] | None = None,
         after_start: list[object] | None = None,
+        answers_after: tuple[float, Probe] | None = None,
     ) -> None:
+        #: The moment the listener serves, and what a probe that gives up before it sees.
+        self.answers_after = answers_after
         self.owners = list(owners)
         self.probes = list(probes or [CURRENT])
         self.stop_answer = stop or {"state": "stopped", "port": PORT, "pid": 77}
@@ -89,8 +92,8 @@ class Machine:
         self.after_stop = after_stop
         self.after_start = after_start
         self.effects: list[str] = []
-        self.stopped_with: list[dict[str, object]] = []
         self.probe_timeouts: list[float] = []
+        self.stopped_with: list[dict[str, object]] = []
         self.now = 0.0
 
     @staticmethod
@@ -105,6 +108,11 @@ class Machine:
 
     def probe(self, timeout: float) -> Probe:
         self.probe_timeouts.append(timeout)
+        if self.answers_after is not None:
+            serves, silence = self.answers_after
+            waited = min(timeout, max(0.0, serves - self.now))
+            self.now += waited
+            return silence if self.now < serves else CURRENT
         return self._next(self.probes)
 
     def stop(self, owner: dict[str, object]) -> dict[str, object]:
@@ -178,25 +186,41 @@ class DecisionTests(unittest.TestCase):
                 self.assertEqual(managed(), outcome["owner"])
                 self.assertEqual([], machine.effects, "a restart is offered, never taken unasked")
 
-    def test_a_managed_listener_that_has_not_answered_is_read_again_before_it_is_stale(
-        self,
-    ) -> None:
-        for first in (SILENT, LOADING):
-            with self.subTest(first=first):
-                machine = Machine([managed()], [first, CURRENT])
+    def test_a_managed_listener_still_loading_is_waited_for_and_reused(self) -> None:
+        # The listener held from login takes seconds to load; ten is a busy machine.
+        for silence in (SILENT, LOADING):
+            with self.subTest(silence=silence):
+                machine = Machine([managed()], answers_after=(10.0, silence))
                 outcome, events = decide(machine)
                 self.assertEqual("reused", outcome["outcome"])
-                self.assertEqual(
-                    [listener_ensure.HTTP_PROBE_SECONDS, 2 * listener_ensure.HTTP_PROBE_SECONDS],
-                    machine.probe_timeouts,
-                )
-                self.assertIn("in-transition", [event["event"] for event in events])
+                self.assertEqual(10.0, machine.now, "the answer was not waited past")
+                self.assertEqual([], machine.effects)
+                self.assertEqual(1, [event["event"] for event in events].count("in-transition"))
 
-    def test_a_managed_listener_that_never_answers_is_stale_and_unreadable(self) -> None:
-        machine = Machine([managed()], [SILENT])
+    def test_a_listener_that_ends_while_it_loads_leaves_a_port_to_start_on(self) -> None:
+        machine = Machine([managed(), FREE], [LOADING, CURRENT], after_start=[managed(500)])
         outcome, _events = decide(machine)
-        self.assertEqual(["unreadable"], outcome["reasons"])
-        self.assertEqual(2, len(machine.probe_timeouts))
+        self.assertEqual("started", outcome["outcome"])
+
+    def test_a_managed_listener_that_never_answers_is_silent_not_out_of_date(self) -> None:
+        for silence in (SILENT, LOADING):
+            with self.subTest(silence=silence):
+                machine = Machine([managed()], answers_after=(1000.0, silence))
+                outcome, _events = decide(machine)
+                self.assertEqual("stale", outcome["outcome"])
+                self.assertEqual(["silent"], outcome["reasons"])
+                self.assertAlmostEqual(listener_ensure.LOADING_SECONDS, machine.now, delta=1)
+
+    def test_a_listener_of_another_runtime_is_named_at_once(self) -> None:
+        machine = Machine([managed()], [drifted(backend="b2")])
+        self.assertEqual("stale", decide(machine)[0]["outcome"])
+        self.assertEqual(0.0, machine.now)
+
+    def test_a_restart_a_person_asked_for_does_not_wait_for_the_whole_load(self) -> None:
+        machine = Machine([managed()], answers_after=(1000.0, LOADING), after_stop=[FREE])
+        decide(machine, restart="stale", ready_timeout=0)
+        self.assertEqual(["stop", "start"], machine.effects)
+        self.assertLess(machine.now, 4)
 
     def test_a_foreign_listener_is_refused_untouched_as_the_launcher_named_it(self) -> None:
         for restart in (None, "stale", "always"):

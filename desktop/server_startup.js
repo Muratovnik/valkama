@@ -22,9 +22,10 @@ const { parseJsonObject, runtimeMatches } = require('./runtime_contract')
 const READY_POLL_MS = 1000
 const READY_PROBE_MS = 500
 const READY_TIMEOUT_MS = 60000
-// The decision itself: reading the port, at most one stop and the wait for the
-// port to be let go. Serving afterwards has a wait of its own.
-const DECISION_TIMEOUT_MS = 30000
+// The decision itself: reading the port, waiting for a managed listener that is
+// still loading (LOADING_SECONDS in server/listener_ensure.py), at most one stop and
+// the wait for the port to be let go. Serving afterwards has a wait of its own.
+const DECISION_TIMEOUT_MS = 60000
 // One outcome line is a few hundred bytes; a stream that says more is not one.
 const OUTCOME_LIMIT = 1024 * 1024
 const TAIL_CHARS = 4000
@@ -222,8 +223,8 @@ async function readOutcome(deps, child) {
  * Find or start the server the window will load.
  *
  * Answers `{ ok: true, mode: 'reused' | 'started' }`, `{ phase: 'stale' }` for
- * a managed listener of another runtime (the restart is offered, never taken
- * unasked), or `{ phase: 'failed', kind }`.
+ * a managed listener of another runtime or one that did not say which it has
+ * (the restart is offered, never taken unasked), or `{ phase: 'failed', kind }`.
  */
 async function establishServer(
   deps,

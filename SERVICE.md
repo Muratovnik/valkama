@@ -266,9 +266,13 @@ the tray and `listener status` or `stop` it is an ordinary managed listener;
   an error and reports any hooks already removed. It does not reconnect Git to
   the changed script.
 
-The log records how long each load took, as `serving after N s`. The desktop app
-gives a managed listener about 2.5 seconds to answer. If the first load takes longer
-it reports the server as out of date and offers a restart. That restart looks again
+The log records how long each load took, as `serving after N s`. `launcher install`
+writes the release's bytecode, so the first load does not compile the server. A
+managed listener that accepts connections and has not answered yet is taken to be
+loading, and the desktop app and the tray wait up to 20 seconds for it. A server is
+reported as out of date only when it answers with another runtime identity. If
+nothing answers in that time, the app says so and offers to try again or to restart
+the server. That restart looks again
 first and keeps the listener if the load has finished by then. If it has to stop the
 listener, the app runs a server of its own, and links stop working once the app
 closes, until the next login or `autostart enable`.

@@ -189,7 +189,7 @@ test('a launcher that does not decide in time is stopped', async () => {
   }
   const result = await establishServer(run.deps)
   assert.equal(result.kind, 'unverified')
-  assert.match(result.detail, /did not decide within 30 s/)
+  assert.match(result.detail, /did not decide within 60 s/)
   assert.equal(run.spawned[0].killed, true)
 })
 

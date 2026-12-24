@@ -57,6 +57,24 @@ test('a stale server says which half drifted and offers exactly the restart', ()
   )
 })
 
+test('a server whose version is unknown is not called out of date and is tried again first', () => {
+  for (const [reason, title] of [
+    ['silent', 'Сервер Valkama не отвечает'],
+    ['unreadable', 'Сервер Valkama не сообщил свою версию'],
+  ]) {
+    const view = startupView({ phase: 'stale', locale: 'ru', port: 8672, reasons: [reason] })
+    assert.equal(view.title, title)
+    assert.match(view.lines[0], /8672/)
+    assert.doesNotMatch(view.lines.join(' '), /устарел|текущую версию/)
+    assert.deepEqual(
+      view.actions.map((item) => [item.action, item.primary]),
+      [['retry', true], ['restart', false]],
+    )
+  }
+  const stale = startupView({ phase: 'stale', locale: 'ru', reasons: ['identity'] })
+  assert.equal(stale.title, 'Запущенный сервер Valkama устарел')
+})
+
 test('a failure names the remedy for its kind, offers to try again and never a restart', () => {
   const foreign = startupView({
     phase: 'failed',

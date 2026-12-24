@@ -76,6 +76,15 @@ BREAKER = (
     "print(child.pid, flush=True)\n"
     "time.sleep(30)\n"
 )
+#: Starts a sleeper as the tray and the detached starts do, says its number and stays.
+OUTSIDE = (
+    "import sys, time\n"
+    f"sys.path.insert(0, {str(ROOT)!r})\n"
+    "from server import processes\n"
+    f"child = processes.start_detached_process([sys.executable, '-c', {SLEEPER!r}], cwd='.')\n"
+    "print(child.pid, flush=True)\n"
+    "time.sleep(30)\n"
+)
 #: Inside a job, stops a tree of its own with a sleeper in it, and says the stop's
 #: answer and whether the sleeper, held by a handle from before the stop, has ended.
 NESTED_STOP = (
@@ -266,6 +275,25 @@ class ContainedTests(unittest.TestCase):
 
         # It left the job at its own request, so the job's end does not reach it.
         self.assertFalse(away.gone_within(0.5), "a child that broke away was ended with the job")
+
+    @unittest.skipUnless(sys.platform == "win32", "a Job Object is a Windows object")
+    def test_a_detached_start_outlives_the_job_unless_the_job_forbids_it(self) -> None:
+        for allowed in (True, False):
+            with self.subTest(allow_breakaway=allowed):
+                with processes.contained(
+                    [sys.executable, "-c", OUTSIDE],
+                    allow_breakaway=allowed,
+                    stdout=subprocess.PIPE,
+                ) as caller:
+                    assert caller.stdout is not None
+                    away = Held(int(caller.stdout.readline()))
+                    self.addCleanup(away.end)
+                    caller.stdout.close()
+
+                if allowed:
+                    self.assertFalse(away.gone_within(0.5), "it ended with its caller's job")
+                else:
+                    self.assertTrue(away.gone_within(GONE_SECONDS), "it started, inside the job")
 
     @unittest.skipUnless(sys.platform == "win32", "a Job Object is a Windows object")
     def test_a_child_the_job_cannot_take_never_runs_and_is_not_left(self) -> None:
