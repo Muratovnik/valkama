@@ -146,6 +146,8 @@ const shownModule = computed(() =>
 const railId = `nav-rail-${useId()}`
 const menuId = `${railId}-menu`
 const menuOpen = ref(false)
+/** The folded rail's spaces are open: their menu stands on the page, outside the rail. */
+const stripOpen = ref(false)
 const helpOpen = ref(false)
 function closeHelp() {
   helpOpen.value = false
@@ -240,8 +242,9 @@ const homeLabel = computed(() => (across.value || folded.value ? t('navigation.h
 // went comes to the page's own entry in the one that took its place.
 watch(across, async (top) => {
   const active = document.activeElement
-  const within = menuOpen.value || rail.value?.contains(active)
+  const within = menuOpen.value || stripOpen.value || rail.value?.contains(active)
   if (!top) menuOpen.value = false
+  stripOpen.value = false
   if (!within) return
   await nextTick()
   if (focusOnNothing()) settle()
@@ -442,6 +445,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
           >
             <VMenu
               v-if="spaceEntries.length"
+              v-model:open="stripOpen"
               align="start"
               side="right"
               :entries="spaceEntries"
