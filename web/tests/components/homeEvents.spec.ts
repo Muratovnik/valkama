@@ -21,7 +21,7 @@ const outcome = (event_id: number, reference: string, more = {}) => ({
   event_id,
   reference,
   title: `Work ${reference}`,
-  container: false,
+  goal_or_stage: false,
   action: 'transitioned',
   state_category: 'completed',
   author: 'agent',
@@ -93,14 +93,14 @@ afterEach(() => vi.unstubAllGlobals())
 it('tells how the work goes on the word, and keeps that choice for the next time', async () => {
   const home = mountEvents()
   await flushPromises()
-  expect(askedEvents).toEqual(['kind=outcomes&limit=8'])
+  expect(askedEvents).toEqual(['list=outcomes&limit=8'])
   answerOutcomes([
     outcome(4, 'TASK-9', { action: 'request_created', state_category: null }),
     outcome(3, 'TASK-9', { state_category: 'active' }),
     outcome(2, 'TASK-9', { action: 'created', state_category: 'triage' }),
   ])
   await pick(home, 'Course of work')
-  expect(askedEvents.at(-1)).toBe('kind=course&limit=8')
+  expect(askedEvents.at(-1)).toBe('list=course&limit=8')
   expect(facts(home)).toEqual([
     'Question asked · TASK-9 · Example',
     'In progress TASK-9 · Example',
@@ -108,7 +108,7 @@ it('tells how the work goes on the word, and keeps that choice for the next time
   ])
   mountEvents()
   await flushPromises()
-  expect(askedEvents.at(-1)).toBe('kind=course&limit=8')
+  expect(askedEvents.at(-1)).toBe('list=course&limit=8')
 })
 
 it('narrows to a space kept from before, and to none that is gone', async () => {
@@ -116,14 +116,14 @@ it('narrows to a space kept from before, and to none that is gone', async () => 
   answerOutcomes([outcome(1, 'NEW-1')])
   const home = mountEvents()
   await flushPromises()
-  expect(askedEvents).toEqual(['kind=outcomes&limit=8&space=NEW'])
+  expect(askedEvents).toEqual(['list=outcomes&limit=8&space=NEW'])
   expect(home.get('[role="combobox"]').text()).toBe('New space')
   // Every row is of that space, so none names it.
   expect(facts(home)).toEqual(['Done NEW-1'])
   localStorage.setItem('valkama-home-events', JSON.stringify({ kind: 'all', space: 'GONE' }))
   mountEvents()
   await flushPromises()
-  expect(askedEvents.at(-1)).toBe('kind=outcomes&limit=8')
+  expect(askedEvents.at(-1)).toBe('list=outcomes&limit=8')
 })
 
 it('opens the rest in place, says when it could not, and keeps it open on a refresh', async () => {
@@ -140,7 +140,7 @@ it('opens the rest in place, says when it could not, and keeps it open on a refr
   answerOutcomes(many)
   await home.get('.result-notice button').trigger('click')
   await flushPromises()
-  expect(askedEvents.at(-1)).toBe('kind=outcomes&limit=28')
+  expect(askedEvents.at(-1)).toBe('list=outcomes&limit=28')
   expect(rows(home)).toHaveLength(12)
   expect(home.find('[data-part="more-events"]').exists()).toBe(false)
   // The button is gone, so focus stands on the first row it brought.

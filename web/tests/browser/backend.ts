@@ -108,7 +108,7 @@ const SESSION_TOKEN = 'playwright-session-token'.padEnd(64, 'x')
 /** The list of events asked for, narrowed to its space and cut at its limit as the server does. */
 function activityAnswer({ course = [], outcomes = [] }: BackendOptions, query: URLSearchParams) {
   const space = query.get('space')
-  return (query.get('kind') === 'course' ? course : outcomes)
+  return (query.get('list') === 'course' ? course : outcomes)
     .filter(({ reference }) => space === null || reference.startsWith(`${space}-`))
     .slice(0, Number(query.get('limit')))
 }

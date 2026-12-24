@@ -89,11 +89,11 @@ const rows = computed(() =>
   props.store === null
     ? []
     : (read.value?.events ?? []).slice(0, read.value?.count).map((event) => {
-        const { action, at, container, event_id, reference, state_category, title } = event
+        const { action, at, event_id, goal_or_stage, reference, state_category, title } = event
         const space_key = reference.slice(0, reference.lastIndexOf('-'))
         const space_ref = { data_scope_id: props.store ?? '', space_key }
         const category = action === 'transitioned' ? state_category : null
-        const what = action === 'created' && container ? 'goal' : action
+        const what = action === 'created' && goal_or_stage ? 'goal' : action
         return {
           key: event_id,
           at,

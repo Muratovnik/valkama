@@ -164,7 +164,7 @@ def stale_claims(
 #: told: work that came to an end or stopped short of one, and the goals and stages filed
 #: meanwhile. `course` is how the work goes: filed, moved, asked, answered, reported. The
 #: links, steps and claims beside them are the card's to tell.
-ACTIVITY_KINDS = {
+ACTIVITY_LISTS = {
     "outcomes": (
         "((e.action = 'transitioned'"
         " AND s.category IN ('review', 'completed', 'cancelled', 'blocked'))"
@@ -177,7 +177,7 @@ ACTIVITY_KINDS = {
 }
 
 
-def _told_once(rows: Iterable[sqlite3.Row], kind: str, limit: int) -> list[sqlite3.Row]:
+def _told_once(rows: Iterable[sqlite3.Row], chosen: str, limit: int) -> list[sqlite3.Row]:
     """The first `limit` rows a list tells, the newest first, read no further than it needs.
 
     The outcomes tell an item once, by its newest end. The course tells one write to an item
@@ -188,7 +188,7 @@ def _told_once(rows: Iterable[sqlite3.Row], kind: str, limit: int) -> list[sqlit
     told: dict[tuple, sqlite3.Row] = {}
     call = None
     for row in rows:
-        if kind == "outcomes":
+        if chosen == "outcomes":
             told.setdefault((row["work_item_id"],), row)
             if len(told) == limit:
                 break
@@ -207,7 +207,7 @@ def activity_feed(
     conn: sqlite3.Connection,
     limit: int = 100,
     *,
-    kind: str | None = None,
+    chosen: str | None = None,
     space: str | None = None,
 ) -> list[dict]:
     """The newest events of every space or of one, as recorded or told as one of the lists."""
@@ -215,12 +215,12 @@ def activity_feed(
     bounded = max(1, min(int(limit), 500))
     clauses: list[str] = []
     parameters: list[object] = []
-    if kind is not None:
-        clauses.append(ACTIVITY_KINDS[kind])
+    if chosen is not None:
+        clauses.append(ACTIVITY_LISTS[chosen])
     if space is not None:
         clauses.append("i.planning_space_id = ?")
         parameters.append(read_model.space_identity(conn, space))
-    if kind is None:
+    if chosen is None:
         parameters.append(bounded)
     found = conn.execute(
         # The category comes from the state the detail names, so a reader can
@@ -235,10 +235,10 @@ def activity_feed(
         "  AND s.workflow_id = i.workflow_id"
         f"  AND s.key = {event_detail.STATE_KEY_SQL}"
         f"{' WHERE ' + ' AND '.join(clauses) if clauses else ''}"
-        f" ORDER BY e.id DESC{' LIMIT ?' if kind is None else ''}",
+        f" ORDER BY e.id DESC{' LIMIT ?' if chosen is None else ''}",
         parameters,
     )
-    rows = found.fetchall() if kind is None else _told_once(found, kind, bounded)
+    rows = found.fetchall() if chosen is None else _told_once(found, chosen, bounded)
     return [
         {
             # The event's own row id, which is what lets a reader say "newer
@@ -248,7 +248,7 @@ def activity_feed(
             "work_item_id": row["work_item_id"],
             "reference": model.human_id(str(row["key"]), int(row["number"])),
             "title": row["title"],
-            "container": row["kind"] == model.CONTAINER_KIND,
+            "goal_or_stage": row["kind"] == model.CONTAINER_KIND,
             "action": row["action"],
             "detail": row["detail"],
             "state_category": row["category"],

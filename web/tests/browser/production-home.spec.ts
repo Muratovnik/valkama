@@ -45,7 +45,7 @@ const DONE: ActivityEvent = {
   event_id: 41,
   reference: workItem.reference,
   title: workItem.title,
-  container: false,
+  goal_or_stage: false,
   action: 'transitioned',
   state_category: 'completed',
   author: 'operator',
