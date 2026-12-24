@@ -72,7 +72,8 @@ const props = withDefaults(
     searchLabel?: string
     /**
      * `compact` rides a toolbar of compact controls, as `SegmentedControl` does;
-     * `heading` rides a table's heading row, in the heading's font.
+     * `heading` rides a table's heading row, in the heading's font, and answers a finger
+     * past what it draws, as the row keeps its height.
      */
     size?: 'default' | 'compact' | 'heading' | 'fact'
   }>(),
@@ -93,7 +94,8 @@ const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 /** Absent rather than false, because `aria-invalid="false"` is a claim and not a default. */
 const invalidMark = computed(() => (props.invalid ? 'true' : undefined))
 /** A heading's trigger keeps to its neighbours' size, chevron included. */
-const chevronSize = computed(() => (props.size === 'heading' || props.size === 'fact' ? 14 : 18))
+const inHeading = computed(() => props.size === 'heading')
+const chevronSize = computed(() => (inHeading.value || props.size === 'fact' ? 14 : 18))
 const open = ref(false)
 const query = ref('')
 const searchInput = useTemplateRef<InstanceType<typeof VTextInput>>('searchInput')
@@ -218,7 +220,7 @@ defineExpose({
         ref="trigger"
         v-tooltip.name="bareName"
         class="choice-trigger"
-        :class="{ 'has-icon': selected?.icon }"
+        :class="{ 'has-icon': selected?.icon, 'reach reach-box': inHeading }"
         :aria-label="label"
         :aria-invalid="invalidMark"
         :aria-describedby="describedby"
@@ -499,3 +501,5 @@ defineExpose({
   max-width: 100%;
 }
 </style>
+
+<style scoped src="@/shared/ui/reach.css"></style>

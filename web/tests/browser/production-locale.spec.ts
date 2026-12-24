@@ -175,7 +175,7 @@ test('every order of the Russian phone list has its whole name', async ({ page }
   // How much of the name a shown choice cuts. A choice with no room for a name beside the
   // title's sort is bare: the name is its hint and the value read out, never cut on screen.
   const cut = () =>
-    choice.locator('.list-order').evaluate((title) => {
+    choice.locator('.sort-order').evaluate((title) => {
       const frame = title.closest('.choice-value')
       if (!frame) throw new Error('The order has no value frame')
       return frame.classList.contains('visually-hidden') ? 0 : title.scrollWidth - frame.clientWidth
