@@ -11,7 +11,11 @@ import { dataScopeId, planningReadModel, spaceRef } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
 
 /** The query the page reads the fixture's space with. */
-const SPACE_QUERY = new URLSearchParams({ data_scope_id: dataScopeId, space_key: 'MAIN' })
+const SPACE_QUERY = new URLSearchParams({
+  data_scope_id: dataScopeId,
+  space_key: 'MAIN',
+  work: 'true',
+})
 
 /** That read, as a path the page asks. */
 export const SPACE_READ = `/api/planning?${SPACE_QUERY}`
@@ -72,6 +76,7 @@ export const cardRead = (reference: string, brief = false) =>
     scope_kind: 'space',
     ...spaceRef,
     reference,
+    work: 'true',
     ...(brief ? { brief: 'true' } : {}),
   })}`
 
