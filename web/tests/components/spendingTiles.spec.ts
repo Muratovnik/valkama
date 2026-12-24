@@ -97,7 +97,7 @@ describe('the tiles', () => {
     expect(partial.text).toContain('$100 an agent hour')
     expect(partial.text).not.toMatch(/%|was /u)
     const ru = tile(mountTiles(current, { ...earlier, unpriced: 1 }, 'cost', 'ru'), 'cost')
-    expect(ru.text).toContain('Неполная стоимость за период 2–8 нояб.')
+    expect(ru.text).toContain('Неполная стоимость за период 2–\u{2060}8 нояб.')
     expect(ru.text).not.toMatch(/%|было/u)
     for (const cost of [150, 0]) {
       const tiles = mountTiles({ ...current, cost, unpriced: 1 }, earlier)
@@ -137,7 +137,7 @@ describe('the tiles', () => {
     expect(tile(noneNow, 'time').text).toContain('The same as Nov 2 – 8')
     const ru = mountTiles(UNPRICED, SPENT, 'time', 'ru')
     expect(tile(ru, 'cost').text).toContain(
-      'Для этого периода нет цены, сравнить с периодом 2–8 нояб. нельзя',
+      'Для этого периода нет цены, сравнить с периодом 2–\u{2060}8 нояб. нельзя',
     )
   })
 
@@ -149,9 +149,9 @@ describe('the tiles', () => {
       'time',
       'ru',
     )
-    expect(tile(moved, 'time').text).toContain('↑ 50 % к периоду 2–8 нояб.')
-    expect(tile(moved, 'tokens').text).toContain('↓ 50 % к периоду 2–8 нояб.')
-    expect(tile(moved, 'cost').text).toContain('Столько же, сколько за период 2–8 нояб.')
+    expect(tile(moved, 'time').text).toContain('↑ 50 % к периоду 2–\u{2060}8 нояб.')
+    expect(tile(moved, 'tokens').text).toContain('↓ 50 % к периоду 2–\u{2060}8 нояб.')
+    expect(tile(moved, 'cost').text).toContain('Столько же, сколько за период 2–\u{2060}8 нояб.')
     const nothing = mountTiles(
       NOW,
       { seconds: 0, tokens: null, cost: null, unpriced: 0 },
@@ -159,7 +159,7 @@ describe('the tiles', () => {
       'ru',
     )
     expect(tile(nothing, 'time').text).toContain(
-      'За период 2–8 нояб. ничего не потрачено, сравнивать не с чем',
+      'За период 2–\u{2060}8 нояб. ничего не потрачено, сравнивать не с чем',
     )
     const notRead = mountTiles(NOW, null, 'time', 'ru')
     expect(tile(notRead, 'time').text).toContain(
@@ -192,7 +192,7 @@ describe('the tiles', () => {
         expect(text.matches('.one-line, [data-tooltip-kind]')).toBe(false)
       }
       const change = segment.querySelector('.tile-change')?.textContent ?? ''
-      expect(change.replaceAll(/\s/gu, ' ')).toContain('2–8 нояб.')
+      expect(change.replaceAll(/\s/gu, ' ')).toContain('2–\u{2060}8 нояб.')
       expect(change).not.toContain('..')
     }
   })

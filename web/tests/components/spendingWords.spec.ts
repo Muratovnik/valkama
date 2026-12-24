@@ -127,7 +127,7 @@ describe('a period shorter than a day', () => {
 
   for (const [locale, today, yesterday] of [
     ['en', `00:00${NBSP}– 15:59`, `Nov${NBSP}10,${NBSP}00:00${NBSP}– 15:59`],
-    ['ru', '00:00–15:59', `10${NBSP}нояб.,${NBSP}00:00–15:59`],
+    ['ru', '00:00–\u{2060}15:59', `10${NBSP}нояб.,${NBSP}00:00–\u{2060}15:59`],
   ] as const)
     it(`is named by its clock times today, and by its day too on another (${locale})`, () => {
       at('2026-11-11T15:59:30+03:00')

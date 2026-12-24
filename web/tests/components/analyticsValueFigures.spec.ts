@@ -104,7 +104,7 @@ describe('the period a value’s figures are of', () => {
   it('names the period in Russian as the page does', async () => {
     serveWith('refused')
     const host = await mountPage({ by: 'work_item', detail: TASK }, 'ru')
-    expect(heading(host)).toBe('Показатели · 9–11 нояб.')
+    expect(heading(host)).toBe('Показатели · 9–\u{2060}11 нояб.')
   })
 })
 

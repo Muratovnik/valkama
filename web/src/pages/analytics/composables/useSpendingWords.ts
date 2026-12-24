@@ -37,6 +37,7 @@ import { accountLabel } from '@/shared/lib/accountLabel.ts'
 import type { AnsweredNames } from '@/shared/lib/accountLabel.ts'
 import { spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { referencedTitleRuns } from '@/shared/lib/titleRuns.ts'
+import { heldRange } from '@/shared/lib/unbroken.ts'
 import { useAccountNamesStore } from '@/shared/stores/accountNamesStore.ts'
 import { REMARK_JOINT } from '@/shared/ui/chartGeometry.ts'
 import { durationAxis } from '@/shared/ui/durationAxis.ts'
@@ -204,16 +205,18 @@ export function useSpendingWords(rows?: ExecutionRows) {
    * day, by its clock times, «20:26 – 21:25», the end being the last minute it holds. Clock times
    * alone read as today's, so a short period not wholly within today names its day before them:
    * the same hours of yesterday «Today» is compared with are «Nov 10, 00:00 – 15:59». A line
-   * breaks only after the dash: never inside a date, and never with the dash starting a line.
+   * breaks only after a dash set apart: never inside a date or a range written close
+   * (`heldRange`), and never with the dash starting a line.
    */
   function period(from: string, to: string) {
     let options = DATE
     if (Date.parse(to) - Date.parse(from) < DAY)
       options = withinToday(from, to) ? CLOCK : DATED_CLOCK
-    return dayFormat(options)
+    const range = dayFormat(options)
       .formatRange(named(from), named(to, -1))
       .replaceAll(/\s/gu, NO_BREAK)
       .replace(`–${NO_BREAK}`, '– ')
+    return heldRange(range)
   }
 
   /**
