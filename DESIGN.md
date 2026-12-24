@@ -3306,7 +3306,9 @@ order can be said of every goal, since few of the tasks in one block each other.
 reference, its title on one line, its state and the client at work on it, as the list's row does,
 and a closed one its day at the row's end; an item that waits says for what in the state's place.
 On a phone the state and the day stand on a line of their own under the title. A contents no row of
-which opens onto others keeps no room for the folds. A stage with open work
+which opens onto others keeps no room for the folds, a finding under its task included, and where
+rows open, a row's arrow stands under the first letter of its parent's reference. The pace, the
+forecast and the chart under the rows count the tasks too, as Volumes counts them. A stage with open work
 opens and one with none starts folded, as in the list, and a fold the reader chose is kept
 with the list's, so a stage folded in one is folded in the other. Where work is left, a run of more
 than eight finished rows at the head shows its last three, and «Показать выполненное раньше · 32»
@@ -3914,7 +3916,7 @@ hover card, and what it did is said at the end of that line. The scroller holds 
 tabs, the content. On a goal or a stage one line stands between the title and the facts and
 answers how much is left and what is in the way: «Открыто 8 из 19 · начать можно 7 · ждёт
 MAIN-12 · мешает MAIN-9: держит 1 задачу». Its figures are the contents' own in «Связи», off the
-same read, and what waits is what «Первый шаг с препятствием» there is read from. An item that only waits
+same read, and what waits is what «Первая задача с препятствием» there is read from. An item that only waits
 is never called an obstacle: that word goes to an open item others are blocked by, with how
 many it holds. One item that waits is named and several are a number; of several
 obstacles the one that holds the most is named and the rest are «ещё 2 препятствия». Work put off,

@@ -171,6 +171,19 @@ describe('a goal’s contents', () => {
     expect(client('MAIN-3').exists()).toBe(false)
   })
 
+  it('sets a finding in under its task, and keeps no room for an arrow while no row has one', () => {
+    const found = mountContents(contents([member(3, 1), member(4, 3), member(7, 1)]))
+    const indents = found
+      .findAll('tbody tr')
+      .map((line) => (line.element as HTMLElement).style.getPropertyValue('--tree-row-indent'))
+    expect(shownRows(found)).toEqual(['1 MAIN-3', '2 MAIN-4', '1 MAIN-7'])
+    expect(indents).toEqual(['0', '1', '0'])
+    expect(found.findAll('.tree-arrow')).toHaveLength(1)
+    found.unmount()
+    const folding = mountContents(contents([stage(2, 'in_progress'), member(4, 2), member(7, 1)]))
+    expect(folding.findAll('.tree-arrow')).toHaveLength(3)
+  })
+
   it('opens a folded stage by its arrow, and keeps the choice for the space', async () => {
     const found = mountContents()
     await row(found, 'MAIN-5').get('button[aria-label="Unfold MAIN-5"]').trigger('click')

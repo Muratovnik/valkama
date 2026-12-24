@@ -66,8 +66,10 @@ const controls = computed(() => (open.value ? bodyId : undefined))
   min-width: 0;
 }
 
+/* Its arrow stands on the section's edge, and its fill's inset outside it. */
 .chain-details-toggle {
   justify-self: start;
+  margin-inline-start: calc(-1 * var(--space-fill-inset));
 }
 
 .chain-details-body {

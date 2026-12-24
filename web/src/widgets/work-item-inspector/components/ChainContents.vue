@@ -256,7 +256,9 @@ defineExpose({ restoreView, reveal, view })
   font-weight: 500;
 }
 
+/* Its words stand on the rows' edge, and its fill's inset outside it. */
 .contents-earlier {
   justify-self: start;
+  margin-inline-start: calc(-1 * var(--space-fill-inset));
 }
 </style>
