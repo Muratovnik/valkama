@@ -343,6 +343,23 @@ describe('WorkItemComposer goal and labels', () => {
   })
 })
 
+describe('WorkItemComposer title', () => {
+  beforeEach(() => {
+    vi.mocked(createWorkItem).mockReset().mockResolvedValue(validateWorkItemRecord(workItem))
+  })
+
+  it('creates on Ctrl+Enter, as the description does', async () => {
+    const wrapper = mountComposer()
+    const title = wrapper.get('input')
+    await title.setValue('Ship it')
+    await title.trigger('keydown', { key: 'Enter', ctrlKey: true })
+    await flushPromises()
+    expect(createWorkItem).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ title: 'Ship it' }),
+    )
+  })
+})
+
 describe('WorkItemComposer conditions', () => {
   beforeEach(() => {
     vi.mocked(createWorkItem).mockReset().mockResolvedValue(validateWorkItemRecord(workItem))

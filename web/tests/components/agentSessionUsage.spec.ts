@@ -124,6 +124,18 @@ describe('the first read of a session and its replacements', () => {
     row.unmount()
   })
 
+  it('answers in as many rows as it reserved when every run is on a task', async () => {
+    const row = reading()
+    const whole = sessionUsage()
+    const by_item = whole.by_item.filter((line) => line.work_item_id !== null)
+    expect(by_item.length).toBeLessThan(whole.by_item.length)
+    await row.setProps({ waiting: false, session: { ...whole, by_item } })
+    const rows = row.findAll('.session-usage-row').map((line) => line.text())
+    expect(rows).toHaveLength(3)
+    expect(rows[2]).toBe('No tasknone')
+    row.unmount()
+  })
+
   it('keeps the wait readable and replaces it with the entire answer at once', async () => {
     const row = reading()
     await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)

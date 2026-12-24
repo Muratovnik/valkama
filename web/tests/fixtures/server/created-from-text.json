@@ -1,0 +1,132 @@
+{
+  "work_item_id": "00000000-0000-4000-8000-000000000099",
+  "planning_space_id": "00000000-0000-4000-8000-000000000002",
+  "reference": "MAIN-45",
+  "number": 45,
+  "title": "Found in the card's text",
+  "kind": "task",
+  "priority": "medium",
+  "state": {
+    "state_id": "00000000-0000-4000-8000-000000000029",
+    "key": "ready",
+    "name": "Ready",
+    "category": "ready",
+    "is_terminal": false
+  },
+  "open": true,
+  "container_state": null,
+  "acceptance": {
+    "basis": "owner",
+    "at": "2026-01-02T03:04:05Z"
+  },
+  "started_at": null,
+  "waits_for": [],
+  "claim_ref": "",
+  "claim_state": null,
+  "parent_id": null,
+  "labels": [],
+  "projects": [],
+  "source": "",
+  "checklist": [
+    {
+      "id": "00000000-0000-4000-8000-000000000100",
+      "text": "The passage is dealt with",
+      "done": false,
+      "claimed_by": "",
+      "done_by": "",
+      "by_previous_holder": false
+    }
+  ],
+  "revision": 1,
+  "created_at": "2026-01-02T03:04:05Z",
+  "updated_at": "2026-01-02T03:04:05Z",
+  "closed_at": null,
+  "last_claim_ref": null,
+  "withheld": [],
+  "workable": true,
+  "lapsed_claim": null,
+  "claim": null,
+  "description": "",
+  "summary": null,
+  "summary_comment_id": null,
+  "links": [
+    {
+      "kind": "discovered-from",
+      "direction": "outgoing",
+      "work_item_id": "00000000-0000-4000-8000-000000000005",
+      "reference": "MAIN-1",
+      "title": "Contract card",
+      "state_name": "Triage",
+      "state_category": "triage",
+      "is_terminal": false,
+      "state_unavailable": null,
+      "container_state": null
+    }
+  ],
+  "refs": [],
+  "commits": [],
+  "comments": [],
+  "events": [
+    {
+      "action": "created",
+      "detail": "ready",
+      "author": "user",
+      "at": "2026-01-02T03:04:05Z",
+      "identity": {
+        "state": "confirmed",
+        "source": "browser",
+        "session_id": null,
+        "agent_id": null
+      }
+    },
+    {
+      "action": "accepted",
+      "detail": "owner",
+      "author": "user",
+      "at": "2026-01-02T03:04:05Z",
+      "identity": {
+        "state": "confirmed",
+        "source": "browser",
+        "session_id": null,
+        "agent_id": null
+      }
+    },
+    {
+      "action": "checklist_replaced",
+      "detail": "1",
+      "author": "user",
+      "at": "2026-01-02T03:04:05Z",
+      "identity": {
+        "state": "confirmed",
+        "source": "browser",
+        "session_id": null,
+        "agent_id": null
+      }
+    },
+    {
+      "action": "linked",
+      "detail": "discovered-from MAIN-1",
+      "author": "user",
+      "at": "2026-01-02T03:04:05Z",
+      "identity": {
+        "state": "confirmed",
+        "source": "browser",
+        "session_id": null,
+        "agent_id": null
+      }
+    }
+  ],
+  "mentions": [],
+  "mentions_total": 0,
+  "subscribers": [],
+  "applied": {
+    "checklist": [
+      {
+        "item_id": "00000000-0000-4000-8000-000000000100",
+        "text": "The passage is dealt with",
+        "done": false
+      }
+    ],
+    "links": 1
+  }
+}

@@ -2,15 +2,20 @@
  * The menu of a card and of a goal on the graph. The oracle is what a person asks for there: the
  * right button, the keyboard and a held finger open one menu at the card, near and far out, while
  * the empty field keeps the browser's own; a chain chosen in it narrows the field with the card in
- * focus; a link is made by pointing at the other task, says so and can be undone.
+ * focus; a link is made by pointing at the other task, says so and can be undone; the number, the
+ * address and the pin go where the card's own controls put them.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import { busyFrame, liveRow } from '../support/liveFrame.ts'
 import { installBackend } from './backend.ts'
 import { graphRoute, routeState, serve, smallChain } from './chainFixtures.ts'
 import { camera, fitWhole, openBroadField, zoomOutUnder } from './graphFieldCamera.ts'
 import { expectFolded, framesThat } from './graphFrames.ts'
+import { holdBack } from './heldWrite.ts'
+import { installLiveStreams, servePins } from './liveWorkPage.ts'
+import { copiedTexts } from './pageClipboard.ts'
 import { test } from './test.ts'
 
 /** Found on the way and filed under nothing, both open. */
@@ -133,6 +138,30 @@ test('the sign at a card under the mouse opens the same menu', async ({ page }) 
   await expect(card(page, FOUND)).toBeFocused()
 })
 
+test('the menu copies the number and the address, and pins the task, saying each', async ({
+  page,
+}) => {
+  const streams = await installLiveStreams(page)
+  const frame = busyFrame()
+  frame.spaces[0].rows.push(liveRow(FOUND, { state: 'working', title: 'Found on the way' }))
+  await openGraph(page)
+  const pins = await servePins(page, () => frame)
+  await streams.live(frame)
+  const choose = async (role: 'menuitem' | 'menuitemcheckbox', name: string) => {
+    await card(page, FOUND).click({ button: 'right' })
+    await menuOf(page, FOUND).getByRole(role, { name, exact: true }).click()
+  }
+  await choose('menuitem', `Copy ${FOUND}`)
+  const notice = page.locator('.notice-message')
+  await expect(notice).toHaveText(`${FOUND} copied`)
+  await choose('menuitem', 'Copy the link')
+  await expect(notice).toHaveText('Link copied')
+  expect(await copiedTexts(page)).toEqual([FOUND, `${new URL(page.url()).origin}/open/${FOUND}`])
+  await choose('menuitemcheckbox', 'Pin to the top')
+  await expect.poll(() => pins).toEqual([{ id: FOUND, pinned: true, turns: true }])
+  await expect(notice).toContainText(FOUND)
+})
+
 test('a goal has a menu by its header, and far out by its ground, which folds it', async ({
   page,
 }) => {
@@ -171,6 +200,24 @@ test('a chain chosen in the menu narrows the field with the card in focus, and B
   await expect(card(page, CHILD)).toBeFocused()
   await page.goBack()
   await expect(page.locator('.graph-chip')).toHaveCount(0)
+})
+
+test('a chain that takes its time still gives the card the focus the menu left', async ({
+  page,
+}) => {
+  await openGraph(page)
+  const chain = holdBack()
+  await page.route('**/api/planning/work-item/chain?*', async (route) => {
+    await chain.held
+    await route.fallback()
+  })
+  await card(page, CHILD).click({ button: 'right' })
+  await menuOf(page, CHILD).getByRole('menuitem', { name: 'Show a chain' }).press('ArrowRight')
+  await page.getByRole('menuitem', { name: new RegExp(`^${ROOT}`, 'u') }).press('Enter')
+  // The card is redrawn, and the page has given its focus a place to wait on.
+  await expect(page.locator('.focus-landing')).toBeFocused()
+  chain.release()
+  await expect(card(page, CHILD)).toBeFocused()
 })
 
 test('a link is made by pointing at the other task, says so and is undone', async ({ page }) => {

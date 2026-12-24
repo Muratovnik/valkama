@@ -34,7 +34,7 @@
  * A choice's options stand in one radio group, which carries the entry's `key` as
  * `data-choice`: the hook a test reads one choice's options by, whatever others the menu holds.
  */
-import { computed, useId, useTemplateRef, watch } from 'vue'
+import { computed, shallowRef, useId, useTemplateRef, watch } from 'vue'
 
 import {
   DropdownMenuCheckboxItem,
@@ -54,6 +54,7 @@ import {
 
 import { pressedLast } from '@/shared/lib/pressFocus.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { useArrival } from '@/shared/ui/arrival.ts'
 import { leaveByTab } from '@/shared/ui/leaveByTab.ts'
 import MenuActionItem from '@/shared/ui/MenuActionItem.vue'
 import type { MenuEntry, MenuPlace } from '@/shared/ui/menuEntries.ts'
@@ -95,6 +96,10 @@ const open = defineModel<boolean>('open', { default: false })
 watch(open, (now) => {
   if (!now) emit('close')
 })
+/** A menu asked for at a place is drawn open, by the press that asked. */
+const arrival = useArrival(() => open.value, 'side', { mounted: true })
+const listOpen = shallowRef(false)
+const listArrival = useArrival(() => listOpen.value, 'side')
 
 /** A note says what the menu has to say before its entries, so the open menu is described by it. */
 const noteId = useId()
@@ -242,6 +247,7 @@ function keepOnMove(event: PointerEvent) {
     <DropdownMenuPortal>
       <DropdownMenuContent
         class="menu-popup"
+        :data-arrive="arrival"
         :style="LAYER"
         v-bind="standing"
         :collision-padding="12"
@@ -272,7 +278,10 @@ function keepOnMove(event: PointerEvent) {
               :entry="entry"
               @select="act(entry)"
             />
-            <DropdownMenuSub v-else-if="entry.kind === 'submenu'">
+            <DropdownMenuSub
+              v-else-if="entry.kind === 'submenu'"
+              @update:open="listOpen = $event"
+            >
               <DropdownMenuSubTrigger
                 class="menu-item"
                 :text-value="entry.label"
@@ -293,6 +302,7 @@ function keepOnMove(event: PointerEvent) {
               <DropdownMenuPortal>
                 <DropdownMenuSubContent
                   class="menu-popup"
+                  :data-arrive="listArrival"
                   :style="LAYER"
                   :side-offset="2"
                   :align-offset="-5"

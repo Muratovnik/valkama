@@ -23,6 +23,9 @@ const props = defineProps<{ label: string; module: ModuleFrameModule }>()
 
 <style scoped>
 .module-frame {
+  /* What the keyboard reaches at an edge of the scroll keeps room for its ring there. */
+  --size-focus-margin: var(--size-ring-room);
+
   position: relative;
   flex: 1 1 auto;
   min-width: 0;

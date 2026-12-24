@@ -1,5 +1,6 @@
 import { onMounted, watch } from 'vue'
 
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 
 /**
@@ -17,8 +18,7 @@ export function useFieldArrival(
   const enteredFrom = typeof document === 'undefined' ? null : document.activeElement
   function arrive() {
     if (!focused() || !standing()) return
-    const active = document.activeElement
-    if (active && active !== document.body && active !== enteredFrom) return
+    if (!focusOnNothing() && document.activeElement !== enteredFrom) return
     const next = find()
     if (next instanceof HTMLElement) placeFocus(next)
   }

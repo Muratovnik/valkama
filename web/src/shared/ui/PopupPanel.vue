@@ -15,6 +15,7 @@ import { autoUpdate, offset, shift, useFloating } from '@floating-ui/vue'
 import { useEventListener } from '@vueuse/core'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { useArrival } from '@/shared/ui/arrival.ts'
 import { dismissOnSuspension } from '@/shared/ui/overlayScope.ts'
 
 const props = defineProps<{
@@ -55,6 +56,8 @@ const place = computed(() => ({
   left: `${Math.round(x.value)}px`,
   top: `${Math.round(y.value)}px`,
 }))
+/** The host draws the panel by the press that asked for it. */
+const arrival = useArrival(() => true, 'under', { mounted: true })
 </script>
 
 <template>
@@ -66,6 +69,7 @@ const place = computed(() => ({
     role="dialog"
     :aria-label="label"
     :style="place"
+    :data-arrive="arrival"
     data-popup-surface
     @focusout="leave"
     @keydown.enter.prevent="emit('close', true)"

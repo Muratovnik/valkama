@@ -25,7 +25,8 @@ import { test } from '@playwright/test'
  * shots of the same screen never share a name, however they are copied on. As the run ends, the
  * trace, the shot and the error context Playwright left of each failed test go there too
  * (`keepFailures`). The ten newest runs of a port keep theirs; a run removes older ones as it
- * starts.
+ * starts, and with them the whole directory of a port no run took for `idlePortDays`: a run
+ * that finds its usual port busy takes another one, which may never be taken again.
  */
 
 /** The variable naming this run's directory of kept files, set once by the global setup. */
@@ -33,6 +34,9 @@ export const shotRunVariable = 'VALKAMA_SHOT_RUN'
 
 /** How many runs of one port keep their files. */
 export const keptRuns = 10
+
+/** How many days the directory of a port stays after the last run on it. */
+export const idlePortDays = 14
 
 /**
  * The most bytes of failed tests' traces and shots one run keeps: a trace takes up to several
@@ -189,6 +193,29 @@ export function removeStaleRuns(root: string, keep: number): void {
     const entry = lstatSync(path)
     if (entry.isDirectory() && !entry.isSymbolicLink()) rmSync(path, { recursive: true })
   }
+}
+
+/**
+ * Removes the directories under `root`, `test-results/`, of the ports other than `port` that no run
+ * took since `before`: each run writes `app.txt` as it starts, and one that ended sooner leaves the
+ * directory itself. Never a link, nor a directory not named by a port. Returns those it could not
+ * remove whole, since a program may hold a file there; a later run tries again.
+ */
+export function removeIdlePorts(root: string, port: number, before: Date): string[] {
+  if (!existsSync(root)) return []
+  const held: string[] = []
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !/^\d+$/u.test(entry.name) || entry.name === String(port)) continue
+    const path = join(root, entry.name)
+    const receipt = lstatSync(join(path, 'app.txt'), { throwIfNoEntry: false })
+    if ((receipt ?? lstatSync(path)).mtime >= before) continue
+    try {
+      rmSync(path, { recursive: true, force: true })
+    } catch {
+      held.push(entry.name)
+    }
+  }
+  return held
 }
 
 /** How many files a run kept. */

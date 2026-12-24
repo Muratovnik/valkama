@@ -31,8 +31,8 @@ each test wrote into its output directory and every body attachment into
 trace, the shot and the `error-context.md` of each failed test go there too, up to
 100 MB a run, named by the test's directory in `results`: open one with
 `npx playwright show-trace <file>`. The ten newest
-runs of a port keep theirs, the next run removes older ones, and a run's end says
-where its files are. A killed run leaves its failures in `results` alone. A shot taken
+runs of a port keep theirs, the next run removes older ones, and with them the whole
+directory of a port no run took for 14 days; a run's end says where its files are. A killed run leaves its failures in `results` alone. A shot taken
 only when `VALKAMA_SHOT_DIR` names a folder goes there by `requestedShot`, under
 the same `<spec>__` prefix. The `server-` specs, run with `VALKAMA_BROWSER_STORE`,
 take the same kept bundle: `tests/bundle_server.py` starts the Python server over it.

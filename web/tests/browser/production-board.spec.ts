@@ -20,6 +20,7 @@ import {
   drag,
   expectColumnTotal,
   lane,
+  MOVE_CONFLICT,
   openBoard,
   placementNotice,
   routeState,
@@ -242,7 +243,7 @@ test('a refused drop leaves the tile where it was and says why', async ({ page }
     where: 'bottom',
   })
   await expect.poll(() => writes.length).toBe(1)
-  await expect(page.locator('.notice')).toContainText('The service refused this action')
+  await expect(page.locator('.notice')).toContainText(MOVE_CONFLICT)
   await expect.poll(() => tiles(cell(goal, 'dev'))).toEqual(['MAIN-405'])
   await expect
     .poll(() => tiles(cell(goal, 'backlog')))

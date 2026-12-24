@@ -267,6 +267,8 @@ class BrowserWriteTests(unittest.TestCase):
                         "labels": ["import"],
                         "projects": [],
                         "checklist": ["It imports", "It says what it skipped"],
+                        "source": "docs/plan.md#kb:a7f3",
+                        "links": [{"other": self.reference, "kind": "discovered-from"}],
                     },
                     "work_item_id",
                 ),
@@ -292,6 +294,15 @@ class BrowserWriteTests(unittest.TestCase):
                 ["It imports", "It says what it skipped"],
                 [step["text"] for step in model.checklist(row["checklist"])],
             )
+        # The links are written with the task and are not written again by a retry.
+        self.assertEqual(
+            2,
+            self.conn.execute(
+                "SELECT count(*) FROM work_item_links JOIN work_items ON from_id = work_item_id"
+                " WHERE title = 'From the form' AND work_item_links.kind = 'discovered-from'"
+                " AND source = 'docs/plan.md#kb:a7f3'"
+            ).fetchone()[0],
+        )
         # Another press with the same words, after success, is a new intent.
         item = service.get_work_item(self.conn, self.reference)
         self.assertEqual(["Hello", "Hello"], [entry["body"] for entry in item["comments"]])

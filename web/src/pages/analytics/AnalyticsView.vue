@@ -785,6 +785,9 @@ defineExpose({ refresh, scopeTarget: computed(() => bar.value?.scopeTarget ?? nu
    only while it scrolled, a section ended 10px short of the bar while it scrolled and on the
    bar's edge when it did not. */
 .analytics-panel {
+  /* What the keyboard reaches at an edge of the scroll keeps room for its ring there. */
+  --size-focus-margin: var(--size-ring-room);
+
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -806,7 +809,7 @@ defineExpose({ refresh, scopeTarget: computed(() => bar.value?.scopeTarget ?? nu
   /* Focus taken to the section after a key rings the panel inside its edge, which the window
      and the rail would cut outside it. */
   &:focus-visible {
-    outline-offset: calc(-1 * (var(--size-focus-ring) + 2px));
+    outline-offset: calc(-1 * (var(--size-focus-ring) + var(--space-half)));
   }
 }
 

@@ -30,6 +30,7 @@ function type(kind: RateKind, typed: string) {
     <VTextInput
       v-for="kind in RATE_KINDS"
       :key="kind"
+      inputmode="decimal"
       autocomplete="off"
       :data-rate="kind"
       :label="t(`settings.prices.own.kinds.${kind}`)"

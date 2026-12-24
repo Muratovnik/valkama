@@ -92,6 +92,8 @@ const description = computed(() => drawn.value?.preview.describe())
 const open = computed(() => mine.value !== null && drawn.value !== null)
 /** How the card opened: after the pointer's rest, when it settles in, or at once. */
 const opened = computed(() => (mine.value?.rested ? 'after-rest' : 'at-once'))
+/** Only the first of them comes in by the motion of what opens (`motion.css`). */
+const arrival = computed(() => (mine.value?.rested ? 'side' : undefined))
 /** The card's words in one line, which describe its reference while it shows. */
 const copyId = useId()
 
@@ -309,6 +311,7 @@ watch([drawn, open], ([shown, isOpen], [before]) => {
         side="bottom"
         align="start"
         :data-opened="opened"
+        :data-arrive="arrival"
         :reference="drawn.element"
         :side-offset="OFFSET"
         :collision-padding="EDGE"
@@ -340,28 +343,5 @@ watch([drawn, open], ([shown, isOpen], [before]) => {
   background: var(--color-tooltip-surface);
   border-radius: var(--radius-control);
   box-shadow: 0 8px 24px var(--color-shadow);
-
-  /* It settles towards the reference it hangs from after the rest; passing on from a neighbour,
-     or brought by a key, it is already there and does not appear again. */
-  &[data-opened='after-rest'] {
-    animation: reference-preview-appear var(--duration-quick) var(--ease-out);
-  }
-
-  &[data-side='top'] {
-    --reference-preview-from: 2px;
-  }
-}
-
-@keyframes reference-preview-appear {
-  from {
-    opacity: 0;
-    translate: 0 var(--reference-preview-from, -2px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .reference-preview[data-opened='after-rest'] {
-    animation: none;
-  }
 }
 </style>

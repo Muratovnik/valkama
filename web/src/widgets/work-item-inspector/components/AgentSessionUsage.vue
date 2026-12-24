@@ -7,11 +7,10 @@
  * here. What the background is, its figure says when pointed at, focused or pressed, as the
  * tab's figures above it do (`WhyWords`).
  *
- * Its three rows and the line of its links hold their room while the read runs, so that the agents under them do not move
- * when it answers: a session that worked says its background even where there was none, «no
- * background», so the background's row is there whatever the answer. A session with no read has
- * no rows, and no zeros. Only a session with no work on no item answers with fewer rows than
- * that room, and its agents move up by the row it does not have.
+ * Its three rows and the line of its links hold their room while the read runs, so that the
+ * agents under them do not move when it answers: a session that worked says its background and
+ * its work on no item even where there was none of it, «no background» and «none», so each row is
+ * there whatever the answer. A session with no read has no rows, and no zeros.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -66,9 +65,11 @@ const rows = computed(() => {
   if (!session) return []
   const estimated = isEstimated(session)
   const total = { ...session, seconds: session.elapsed_seconds }
+  const worked = saysAnything(total)
   const loose = session.by_item.find((line) => line.work_item_id === null)
+  const looseWorked = loose && saysAnything({ ...loose, seconds: loose.elapsed_seconds })
   return [
-    ...(saysAnything(total)
+    ...(worked
       ? [
           {
             key: 'session',
@@ -77,7 +78,7 @@ const rows = computed(() => {
           },
         ]
       : []),
-    ...(saysAnything(total) || background(session)
+    ...(worked || background(session)
       ? [
           {
             key: 'background',
@@ -92,8 +93,16 @@ const rows = computed(() => {
           },
         ]
       : []),
-    ...(loose && saysAnything({ ...loose, seconds: loose.elapsed_seconds })
-      ? [{ key: 'loose', label: t('workItem.usage.noItem'), facts: figuresOf(loose, estimated) }]
+    ...(worked || looseWorked
+      ? [
+          {
+            key: 'loose',
+            label: t('workItem.usage.noItem'),
+            facts: looseWorked
+              ? figuresOf(loose, estimated)
+              : [{ key: 'loose', text: t('workItem.usage.noLooseWork') }],
+          },
+        ]
       : []),
   ]
 })

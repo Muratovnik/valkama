@@ -78,7 +78,7 @@ test('custom dates at 390px leave the report reachable by keyboard', async ({ pa
   // Escape puts the dates away; the list says them.
   await page.keyboard.press('Escape')
   await expect(dates).toHaveCount(0)
-  await expect(periodList(page)).toHaveText(/9–11\sнояб\./u)
+  await expect(periodList(page)).toHaveText(/9–\u{2060}11\sнояб\./u)
   const before = await panel.boundingBox()
   await page.screenshot({ path: info.outputPath('custom-range-390.png') })
   const results = analytics.getByRole('button', { name: 'К результатам' })
@@ -97,7 +97,7 @@ test('custom dates at 390px leave the report reachable by keyboard', async ({ pa
   const controls = analytics.getByRole('button', { name: 'К настройкам отчёта' })
   await expect(controls).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(periodList(page)).toHaveText(/9–11\sнояб\./u)
+  await expect(periodList(page)).toHaveText(/9–\u{2060}11\sнояб\./u)
   await choosePeriodListed(page, 'Изменить дни')
   await expect(dates.first()).toHaveValue('2026-11-09')
   await expect(dates.last()).toHaveValue('2026-11-11')

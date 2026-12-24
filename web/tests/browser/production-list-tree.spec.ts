@@ -10,9 +10,10 @@
  * goes to its parent and → opens it or goes to its first cell, at every one of
  * five levels, and folding the row focus is under takes focus to that row.
  * Folding the largest goal and twenty steps down run no task of 50 ms, and End
- * and Page Down run no more long tasks than in the flat list of the same space and
- * take no more frames to get there, by the processor time of the page's main thread
- * (`keyCost.ts`); these run after the rest of the run, alone (`timedChecks.ts`).
+ * and Page Down run no long task over a frame longer than the flat list of the same
+ * space does and take no more frames to get there, by the processor time of the
+ * page's main thread (`keyCost.ts`); these run after the rest of the run, alone
+ * (`timedChecks.ts`).
  * A reader hears a tree grid whose rows say their level and whether they are
  * open; where a row stands among its siblings is read from its attributes, which
  * Chromium's accessibility tree does not report.
@@ -22,7 +23,7 @@
 import { expect } from '@playwright/test'
 
 import { boardRoute } from './boardPage.ts'
-import { keyCost, leastCost } from './keyCost.ts'
+import { costsMore, keyCost, pairedCosts } from './keyCost.ts'
 import {
   CHAIN,
   columnsOf,
@@ -202,28 +203,32 @@ for (const [keys, costOf] of [
   ['Page Down', pagesCost],
 ] as const)
   test(
-    `${keys} runs no more long tasks in the tree than in the flat list, and gets there as soon`,
+    `${keys} takes the tree's reader no longer than the flat list's`,
     { tag: '@timed' },
     async ({ browser, page }) => {
       // Up to three openings of each view.
-      test.setTimeout(60_000)
+      test.setTimeout(90_000)
       await openTree(page, treeSpace())
+      const read = async (state: Record<string, unknown>, role: 'table' | 'treegrid') => {
+        await page.goto(boardRoute({ view: 'list', ...state }))
+        await expect(drawnOf(page).first()).toBeVisible()
+        await expect(tableOf(page)).toHaveRole(role)
+        await stillFrames(page)
+        return costOf({ browser, page })
+      }
       // One space, grouped by goal and then flat, in the same run and the same page.
-      const read = (state: Record<string, unknown>) =>
-        leastCost(async () => {
-          await page.goto(boardRoute({ view: 'list', ...state }))
-          await expect(drawnOf(page).first()).toBeVisible()
-          await stillFrames(page)
-          return costOf({ browser, page })
-        })
-      const tree = await read({ group: 'goal', sort: 'updated', desc: true })
-      await expect(tableOf(page)).toHaveAttribute('role', 'treegrid')
-      const flat = await read({})
-      await expect(tableOf(page)).not.toHaveAttribute('role', 'treegrid')
-      await test.info().attach('key-costs', { body: JSON.stringify({ flat, tree }) })
-      const said = `tree [${tree.long.join(', ')}] ms, flat [${flat.long.join(', ')}] ms`
-      expect(tree.long.length, said).toBeLessThanOrEqual(flat.long.length)
-      expect(tree.frames, 'frames until the row has focus').toEqual(flat.frames)
+      const pairs = await pairedCosts(async () => ({
+        tree: await read({ group: 'goal', sort: 'updated', desc: true }, 'treegrid'),
+        flat: await read({}, 'table'),
+      }))
+      await test.info().attach('key-costs', { body: JSON.stringify(pairs) })
+      const said = pairs.map(
+        ({ flat, tree }) =>
+          `longest task: tree ${tree.longest.toFixed(0)} ms, flat ${flat.longest.toFixed(0)} ms`,
+      )
+      expect(pairs.every(costsMore), said.join('; ')).toBe(false)
+      const last = pairs.at(-1)
+      expect(last?.tree.frames, 'frames until the row has focus').toEqual(last?.flat.frames)
     },
   )
 

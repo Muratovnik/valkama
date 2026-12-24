@@ -1609,6 +1609,17 @@ class _Scenario:
             **self.on_word(),
             # Reads alone, so they change none of the above and read the store all of it left.
             **plain_reads(self.http, ref, self.tree_refs["goal"]),
+            # The item it creates takes a number no answer above holds.
+            "created-from-text": self.http(
+                "/api/planning/work-items",
+                {
+                    "author": "user",
+                    "space": SPACE,
+                    "title": "Found in the card's text",
+                    "checklist": ["The passage is dealt with"],
+                    "links": [{"other": ref, "kind": "discovered-from"}],
+                },
+            ),
             # After all of them: it makes the project's folder a repository.
             **reference_reads(self.http, self.root, PROJECT, ref, QUIET_SESSION),
         }

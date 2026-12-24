@@ -51,6 +51,7 @@ import PlanningKeyHelp from '@/pages/planning/PlanningKeyHelp.vue'
 
 import AppNav from '@/widgets/app-nav/components/AppNav.vue'
 import DocumentDrawer from '@/widgets/document-viewer/components/DocumentDrawer.vue'
+import TaskFromText from '@/widgets/task-from-text/TaskFromText.vue'
 
 import GlobalWorkFinder from '@/features/global-find/GlobalWorkFinder.vue'
 import { REQUESTS_MODULE } from '@/features/input-requests/utils/requestsAddress.ts'
@@ -60,6 +61,7 @@ import { provideSessionOpening } from '@/features/session-open/sessionOpening.ts
 import SpaceWindow from '@/features/space-window/SpaceWindow.vue'
 import WorkItemLinkPanel from '@/features/work-item-link/WorkItemLinkPanel.vue'
 
+import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { EntityRef } from '@/shared/api/platformEntityRef.ts'
 import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import { inPrimaryStore } from '@/shared/api/platformPlanningRefs.ts'
@@ -72,6 +74,7 @@ import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { provideSpaceNames } from '@/shared/lib/spaceNames.ts'
+import { provideTaskFromText } from '@/shared/lib/taskFromText.ts'
 import { overlayTop } from '@/shared/ui/overlayStack.ts'
 import ReferencePreview from '@/shared/ui/ReferencePreview.vue'
 import TooltipHost from '@/shared/ui/TooltipHost.vue'
@@ -399,6 +402,29 @@ const { primaryWriteScopeId } = useShellSpaceWindow({
   },
   switchScope,
 })
+
+/** The tab a task was asked for from a text in: its dialog waits there, as a board's own does. */
+const taskFormAt = ref('')
+const taskForm = useTemplateRef<InstanceType<typeof TaskFromText>>('taskForm')
+provideTaskFromText({
+  offered: () => primaryWriteScopeId.value !== null,
+  open: async (passage) => {
+    taskFormAt.value = active.value
+    await taskForm.value?.open(passage)
+  },
+})
+const taskFormPlace = computed(() => ({
+  current: operatingScope.value.kind === 'space' ? operatingScope.value.space_ref : null,
+  primary: primaryWriteScopeId.value,
+  spaces: contextReady.value?.spaces ?? [],
+  suspended: documentPage.value === null && active.value !== taskFormAt.value,
+}))
+/** The reader stays by the text, and a document's own window has no card to open. */
+function taskCreated(target: PlanningTarget) {
+  const show = { label: t('textPlace.task.show'), run: () => openTarget(target) }
+  const made = t('compose.created', { reference: target.reference })
+  say(made, 'done', documentPage.value ? undefined : show)
+}
 
 const withEntity = (source: PlatformRoute, entity?: EntityRef): PlatformRoute => ({
   module_id: source.module_id,
@@ -752,6 +778,12 @@ const { resumeScope } = usePlatformEntryRestore({
     @dismiss="dismissNotice"
   />
   <SpaceWindow v-if="documentPage === null" />
+  <TaskFromText
+    ref="taskForm"
+    v-bind="taskFormPlace"
+    @created="taskCreated"
+    @refused="(message) => say(message, 'refused')"
+  />
   <OpenPanelHost />
   <ReferencePreview />
   <TooltipHost />

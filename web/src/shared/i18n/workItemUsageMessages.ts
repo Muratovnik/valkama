@@ -58,6 +58,7 @@ export const workItemUsageMessages = {
       backgroundNote:
         'How long the session’s agents waited for their own background work after a turn ended, added up over its agents. It is not work and is in none of its figures.',
       noItem: 'No task',
+      noLooseWork: 'none',
       failed: 'Could not read how much work this took.',
       rootOwn: 'Its own work',
       accounts: 'By organization',
@@ -155,6 +156,7 @@ export const workItemUsageMessages = {
       backgroundNote:
         'Сколько агенты сессии ждали собственную фоновую работу после конца хода, в сумме по агентам. Это не работа, и ни в одну её цифру фон не входит.',
       noItem: 'Без задачи',
+      noLooseWork: 'нет',
       failed: 'Не удалось прочитать, сколько заняла работа.',
       rootOwn: 'Своя работа',
       accounts: 'По организациям',

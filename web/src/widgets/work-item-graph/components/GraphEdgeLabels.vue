@@ -387,7 +387,7 @@ defineExpose({
 
     &:focus-visible {
       outline: var(--size-focus-ring) solid Highlight;
-      outline-offset: 2px;
+      outline-offset: var(--space-half);
     }
   }
 }

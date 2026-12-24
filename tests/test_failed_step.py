@@ -44,9 +44,12 @@ class NothingCheckedTests(unittest.TestCase):
         usage = (
             "usage: mypy [-h]\n            [files ...]\nmypy: error: unrecognized arguments: --x\n"
         )
+        gate_usage = "usage: heavy-gate run [-h]\nheavy-gate run: error: no such option: --kin\n"
         failure = ("FAIL: test_a (tests.test_app.Case.test_a)", "AssertionError: 1 != 2")
         cases: list[tuple[Sequence[str], int, str, bool]] = [
             (["nosuch"], 127, "could not start nosuch: [WinError 2]\n", True),
+            (["heavy-gate", "quiet", "--"], 64, "heavy-gate: expected a COMMAND after --\n", True),
+            (["heavy-gate", "run", "--kin"], 64, gate_usage, True),
             ([PYTHON, "x.py"], 2, f"{PYTHON}: can't open file 'x.py': [Errno 2] No such\n", True),
             ([PYTHON, "-m", "mypi"], 1, f"{PYTHON}: No module named mypi\n", True),
             (["npm", "run", "lnt"], 1, 'npm error Missing script: "lnt"\nnpm error\n', True),
@@ -72,6 +75,7 @@ class NothingCheckedTests(unittest.TestCase):
             ([PYTHON, "run.py"], 1, f"checked a\n{PYTHON}: No module named b\n", False),
             ([PYTHON, "-m", "mypy"], 1, "a.py:1: error: Name 'b' is not defined\n", False),
             (["typos"], 2, "error: `x` should be `y`\n", False),
+            (["heavy-gate", "quiet", "--", "x"], 64, "checked a\nx: error: bad data\n", False),
             (["npm", "test"], 1, '> lint\n\nnpm error Missing script: "x"\n', False),
             ([PYTHON, "-m", "mypy"], 1, "", False),
         ]

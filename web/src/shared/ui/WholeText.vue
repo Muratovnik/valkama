@@ -180,9 +180,10 @@ const vCopyOf: Directive<HTMLElement, readonly (Element | string)[]> = {
   },
 }
 /** How the whole text opened: after the pointer's rest, when it fades in, or at once. */
-const opened = computed(() =>
-  shownHint.value?.kind === 'whole' && shownHint.value.rested ? 'after-rest' : 'at-once',
-)
+const rested = computed(() => shownHint.value?.kind === 'whole' && shownHint.value.rested)
+const opened = computed(() => (rested.value ? 'after-rest' : 'at-once'))
+/** The fade is the motion of what opens (`motion.css`), its letters standing on the cut ones. */
+const arrival = computed(() => (rested.value ? 'still' : undefined))
 
 /** The type, the ground and the scale the whole text is drawn in, read as it is laid. */
 const look = shallowRef<{
@@ -532,6 +533,7 @@ useEventListener(window, 'resize', relay, { passive: true })
       :class="{ 'whole-text-joined': detailsPlace }"
       :style="boxStyle"
       :data-opened="opened"
+      :data-arrive="arrival"
       :data-row-preview="place?.rowPreview"
       data-hint-surface
     >
@@ -547,6 +549,7 @@ useEventListener(window, 'resize', relay, { passive: true })
       aria-hidden="true"
       :style="detailsStyle"
       :data-opened="opened"
+      :data-arrive="arrival"
       data-hint-details
     >
       <span
@@ -587,12 +590,6 @@ useEventListener(window, 'resize', relay, { passive: true })
     0 4px 12px var(--color-shadow);
   transform-origin: 0 0;
   pointer-events: none;
-
-  /* It fades in where it lies after the rest, never moving: its letters stand on the cut ones.
-     Passing on from a neighbour, or brought by a key, it is already there. */
-  &[data-opened='after-rest'] {
-    animation: whole-text-appear var(--duration-quick) var(--ease-out);
-  }
 }
 
 /* Point at the row whose full name is shown. The pointer can still reach the row. */
@@ -656,27 +653,10 @@ useEventListener(window, 'resize', relay, { passive: true })
   &:not([style]) {
     visibility: hidden;
   }
-
-  &[data-opened='after-rest'] {
-    animation: whole-text-appear var(--duration-quick) var(--ease-out);
-  }
 }
 
 .whole-text-detail,
 .whole-text-note {
   display: block;
-}
-
-@keyframes whole-text-appear {
-  from {
-    opacity: 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .whole-text[data-opened='after-rest'],
-  .whole-text-details[data-opened='after-rest'] {
-    animation: none;
-  }
 }
 </style>

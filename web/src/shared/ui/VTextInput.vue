@@ -79,7 +79,8 @@ const props = withDefaults(
     /** The label reaches assistive technology only; see `VField`. */
     hideLabel?: boolean
     hint?: string
-    inputmode?: 'numeric'
+    /** The keyboard a phone opens: digits alone, or digits with the separator of a fraction. */
+    inputmode?: 'decimal' | 'numeric'
     /** Refused, with the reason drawn by the host rather than under the control. */
     invalid?: boolean
     list?: string

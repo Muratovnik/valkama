@@ -63,14 +63,20 @@ export async function expectNote(
         .locator('.identity-updated, .identity-kind, .identity-source'),
     ).toHaveCount(0)
   }
-  // Nothing on the line is cut to an ellipsis or past its edge: the browser's own measure.
+  // Nothing on the line is cut to an ellipsis or past its edge: the browser's own measure, taken
+  // without the room a finger presses in, which reaches past what a sign draws (`reach.css`).
   const cut = await drawer
     .locator('.card-identity, .card-identity :not(.visually-hidden)')
-    .evaluateAll((nodes) =>
-      nodes
+    .evaluateAll((nodes) => {
+      const drawnAlone = document.createElement('style')
+      drawnAlone.textContent = '.reach::before { content: none !important }'
+      document.head.append(drawnAlone)
+      const found = nodes
         .filter((node) => node.scrollWidth > node.clientWidth + 1 && node.clientWidth > 0)
-        .map((node) => node.className),
-    )
+        .map((node) => node.className)
+      drawnAlone.remove()
+      return found
+    })
   expect(cut).toEqual([])
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - document.documentElement.clientWidth,

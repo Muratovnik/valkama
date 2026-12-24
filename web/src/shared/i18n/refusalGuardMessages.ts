@@ -7,7 +7,7 @@
  */
 export const refusalGuardMessages = {
   en: {
-    summary: 'There is no closing summary: say what was done and what comes next.',
+    summary: 'There is no closing summary: write what was done.',
     checklist: 'Some conditions are still open.',
     checks: 'The recorded checks of the conditions must be run again or skipped with a reason.',
     previous_holder: 'A former holder ticked some conditions: tick them again to confirm them.',
@@ -29,7 +29,7 @@ export const refusalGuardMessages = {
     holds_work: 'There is work inside: move it out first.',
   },
   ru: {
-    summary: 'Нет итога работы: напишите, что сделано и что дальше.',
+    summary: 'Нет итога работы: напишите, что сделано.',
     checklist: 'Есть невыполненные условия.',
     checks: 'Проверки условий нужно запустить заново или указать, почему они пропущены.',
     previous_holder:

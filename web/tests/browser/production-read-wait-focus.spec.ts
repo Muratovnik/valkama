@@ -34,8 +34,18 @@ import { installStreamDouble } from './streamDouble.ts'
 import { test } from './test.ts'
 
 const WORDS = {
-  en: { beside: /^Show .+ on the right$/u, chain: 'Relations', diagnostics: 'Diagnostics' },
-  ru: { beside: /^Показать .+ справа$/u, chain: 'Связи', diagnostics: 'Диагностика' },
+  en: {
+    beside: /^Show .+ on the right$/u,
+    chain: 'Relations',
+    diagnostics: 'Diagnostics',
+    retry: 'Retry',
+  },
+  ru: {
+    beside: /^Показать .+ справа$/u,
+    chain: 'Связи',
+    diagnostics: 'Диагностика',
+    retry: 'Повторить',
+  },
 } as const
 
 /** A read the double answers as it does any. */
@@ -138,6 +148,8 @@ for (const width of [1440, 1024] as const)
         await expect(again).toBeEnabled()
         await frames(page.locator('.installation-health'))
         await focusedByKey(again)
+        // The refusal stands between the check and what it found, with a Retry of its own.
+        await tabGoesOn(page, words.retry)
         await tabGoesOn(page, onward)
         expect(sent).toHaveLength(1)
       })

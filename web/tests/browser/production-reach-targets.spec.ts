@@ -7,11 +7,16 @@
  * 28×28 under a finger, beside a comment press of 44, because an inline icon does not reach and
  * nothing grew it. A point's chevron is no icon of its own any more: it opens the point with the
  * label, one press as wide as the label.
+ *
+ * So does the sign of each view a chart is switched to, 36×32 in its track. A name in a spending
+ * table answers over and under its letters as a table's press says (`chartTable.css`); the line
+ * that cuts it short once cut that to 16px.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
 import { REVIEW_PROMPT, reviewFields } from '../support/reviewQuestion.ts'
+import { pageAt, serve as serveAnalytics, WORLD } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { openBoard, serve } from './boardPage.ts'
 import { answersTap } from './commentListBackend.ts'
@@ -93,6 +98,29 @@ test.describe('where a finger presses', () => {
     const add = page.locator('.workspace-head').getByRole('button', { name: 'New task' })
     await expect(add).toBeVisible()
     await expectReach(add, 44, 18)
+  })
+
+  test('at 390 each view a chart is switched to answers across 44px, and none covers the next', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await serveAnalytics(page, WORLD)
+    await page.goto(pageAt({ by: 'project', open: 'section' }))
+    const views = page.locator('.analytics-panel .segmented-icon')
+    await expect(views.first()).toBeVisible()
+    const all = await views.all()
+    expect(all.length).toBeGreaterThan(3)
+    for (const view of all) await expectReach(view, 44)
+  })
+
+  test('at 390 a task’s name in a table answers over and under its letters', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await serveAnalytics(page, WORLD)
+    await page.goto(pageAt({ by: 'work_item', open: 'section' }))
+    const name = page.locator('.spending-table tbody th a.chart-press').first()
+    await expect(name).toBeVisible()
+    // The press stands 8px past its letters on each side; the row's own height holds it.
+    await expectReach(name, 30)
   })
 })
 
