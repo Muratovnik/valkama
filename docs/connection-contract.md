@@ -3006,9 +3006,9 @@ of another space that the space's items name keeps only the space's own.
        {"category": "triage", "tasks": 40, "goals": 1, "stages": 1,
         "oldest": {"work_item_id": "6f1c2a8e-0000-4000-8000-000000000012",
                    "reference": "MAIN-12", "since": "2030-01-03T10:00:00Z"},
-        "unreviewed": 9},
+        "unreviewed": 9, "spaces": null},
        {"category": "completed", "tasks": 31, "goals": 1, "stages": 0, "oldest": null,
-        "unreviewed": null},
+        "unreviewed": null, "spaces": null},
        {"…": "the other six categories"}],
      "task_labels": ["docs", "ui"],
      "waiting_owner": {"count": 12,
@@ -3054,7 +3054,7 @@ of another space that the space's items name keeps only the space's own.
 | `measured_from` | the start of the first stretch of agent work counted to an item in this store, as the usage rows hold it, or `null` when none is: an item started before it may have spent more than its usage says (see [How much work an item took](#how-much-work-an-item-took)) |
 | `coverage` | each source the read covers, as the mapped search and request reads name theirs ([Reading a question](#reading-a-question)): `space_ref`, `status` `searched` or `unavailable`, and `reason`, the stable code of why, or `null`. A `space` read names the space alone; a `global` read names every source the read of every source's questions names, from the same list and with the same codes, so a store the questions section says it skipped is skipped here too and counted in no number |
 | `attached_work` | `true` when a `global` read counts a store attached beside the one this service writes that holds at least one work item: its work is in `counts.categories` and `counts.waiting_owner`, and not in the sections below them. `false` otherwise, and always for a `space` read |
-| `counts.categories` | the eight categories, every one, in the order of [The work model](#the-work-model): `category`, `tasks`, `goals`, `stages`, `oldest` and `unreviewed`: how many of the cards in `triage` wait in the triage stack with no review's mark, `null` for every other category; under a filter `goals` and `stages` are `null` |
+| `counts.categories` | the eight categories, every one, in the order of [The work model](#the-work-model): `category`, `tasks`, `goals`, `stages`, `oldest`, `unreviewed` and `spaces`. `unreviewed` says how many of the cards in `triage` wait in the triage stack with no review's mark, `null` for every other category. `spaces` says in a `global` read how many of the category's cards lie in each space, the one with the most first, each with its `space_ref`, `name` and `count`; a `space` read gives `null`. Under a filter `goals` and `stages` are `null` |
 | `counts.task_labels` | sorted, distinct labels of the tasks counted in `categories`, including tasks under goals and stages. The same scope, period and filters apply. A goal or stage contributes no labels of its own. |
 | `counts.waiting_owner` | what waits for the owner in the scope, as `waiting` of [the read of the questions](#reading-a-question) adds it up: `count`, the questions still open on the scope's items and the sessions waiting in their client; `sessions`, how many of them are sessions; and `oldest`, the question asked first, with `request_id`, the `reference` of its item and its `created_at` as `since`, or `null` when no question waits |
 | `counts.unattached_commits` | how many commits stand on no card: the `total` of [Commits on no card](#commits-on-no-card) read by the project, by the space, or, for `global`, of the whole store; `null` when that list refuses the scope, a project only items name or a space or project read while the projects registry cannot be read, and the rest of the answer stands |
@@ -3151,6 +3151,7 @@ the goals and stages it names, without `children`, in the order named.
                           "cache_write_1h": 0, "output": 120000, "reasoning": 0},
                "estimated_api_cost_usd": 150.2, "basis": 31, "estimated": 40, "unestimated": 2},
  "children": [{"…": "the row of each stage directly under it"}]}
+ "last_activity": {"at": "2030-03-06T09:40:00Z", "reference": "MAIN-31"},
 ```
 
 | Field | What it holds |
@@ -3162,6 +3163,7 @@ the goals and stages it names, without `children`, in the order named.
 | `other_space` | `{key, name}` of the goal's space when that is not the space read; `null` for the space's own goals, in a `global` read and in `goal-volumes` |
 | `partial` | some of the items under it are outside the scope, which adds up only the rest |
 | `tasks` | its tasks (`task`, `bug`, `improvement`) under it now, at any depth and in any state, that the scope holds: `total`, `closed` of them, `completed` and `cancelled`, and `by_category`, the eight categories, every one |
+| `last_activity` | the latest entry of history or comment on it or on anything under it that the read counts: `at` and the `reference` of the item it stands on; or `null` with none |
 | `baseline` | how many tasks stood under it when it was accepted: `tasks`, `basis` and `taken_at`; or `null` |
 | `baseline_absent` | why `baseline` is `null`, or `null` when it is given |
 | `spent` | what its items spent, leaving out every item that stands cancelled now |

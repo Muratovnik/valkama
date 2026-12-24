@@ -81,6 +81,10 @@
         "basis": 0,
         "estimated": 0,
         "unestimated": 2
+      },
+      "last_activity": {
+        "at": "2026-01-02T03:04:05Z",
+        "reference": "MAIN-9"
       }
     },
     {
@@ -159,6 +163,10 @@
         "basis": 0,
         "estimated": 0,
         "unestimated": 2
+      },
+      "last_activity": {
+        "at": "2026-01-02T03:04:05Z",
+        "reference": "MAIN-13"
       }
     }
   ]

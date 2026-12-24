@@ -4,14 +4,16 @@
  * first question's with their age; an open category's number opens the board of the scope
  * narrowed to it with the page's kind and label, Done and Cancelled the Work list with the page's
  * kind, label and «Closed in a period» for its period, «Needs my answer» the questions section in
- * either scope with the page's kind and label, so it lists what the number counts, and a number
- * that opens nothing — every category in every space — is a figure whose hint says why.
+ * either scope with the page's kind and label, so it lists what the number counts. In every space,
+ * which has no board, a category opens the one space its cards lie in or a menu of those spaces,
+ * and one with no card is a figure.
  */
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { readWorkFilter } from '@/entities/work-item/utils/workFilter.ts'
 
+import { menuEntries, menuWords } from '../support/navRail.ts'
 import { VOLUMES_STORE, volumesAnswer, volumesDouble } from '../support/volumesDouble.ts'
 import {
   forgetShell,
@@ -349,18 +351,50 @@ describe('the Volumes page’s numbers', () => {
     })
   })
 
-  it('draws every category as a figure in every space, which has no board of its own', async () => {
+  it('opens in every space the board of the one its cards lie in, or of the one chosen', async () => {
     const page = mountPage(
-      volumesDouble(() => volumesAnswer({ categories: { active: 1, ready: 2 }, space: null })),
+      volumesDouble(() =>
+        volumesAnswer({
+          categories: { active: 1, ready: 5 },
+          space: null,
+          spaces: [
+            { key: 'MAIN', name: 'Main', categories: { active: 1, ready: 3 } },
+            { key: 'SIDE', name: 'Side', categories: { ready: 2 } },
+          ],
+        }),
+      ),
       GLOBAL,
+      { teleported: true },
     )
     await flushPromises()
 
-    for (const key of CATEGORY_NUMBERS) {
-      expect(number(page, key).element.tagName).toBe('DIV')
-      expect(number(page, key).attributes('aria-description')).toContain('choose a space')
-    }
-    expect(number(page, 'waiting').element.tagName).toBe('BUTTON')
+    const inSpace = (space_key: string) => ({
+      kind: 'space',
+      space_ref: { data_scope_id: VOLUMES_STORE, space_key },
+    })
+    await number(page, 'active').trigger('click')
+    expect(went).toEqual([
+      { module_id: 'planning', scope: inSpace('MAIN'), state: { cat: 'active' } },
+    ])
+
+    const several = page.get<HTMLElement>('[data-number="ready"]')
+    expect(several.attributes('aria-haspopup')).toBe('menu')
+    expect(several.attributes('aria-description')).toContain('Choose a space')
+    several.element.focus()
+    await several.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(menuWords()).toEqual(['Main · 3', 'Side · 2'])
+    menuEntries()[1]?.click()
+    await flushPromises()
+    expect(went.at(-1)).toEqual({
+      module_id: 'planning',
+      scope: inSpace('SIDE'),
+      state: { cat: 'ready' },
+    })
+
+    const shut = CATEGORY_NUMBERS.filter((key) => key !== 'active' && key !== 'ready')
+    expect(shut).toHaveLength(6)
+    for (const key of shut) expect(number(page, key).element.tagName).toBe('DIV')
   })
 
   it('says «—» for the commits on no card where their list cannot be read for the scope', async () => {

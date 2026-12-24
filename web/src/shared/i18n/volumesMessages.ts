@@ -58,15 +58,20 @@ export const volumesMessages = {
       openQuestions: 'Open the questions',
       openCommits: 'Show the commits on no card',
       closeCommits: 'Hide the commits on no card',
-      none: {
-        global: 'All spaces have no board of their own: choose a space to open its cards.',
-      },
+      openSpaces: 'Choose a space to open its cards',
       commitsUnknown: 'The commits on no card cannot be read for this scope.',
     },
     goals: {
       label: 'Goals',
       goal: 'Goal',
       state: 'State',
+      moved: 'Last moved',
+      lists: {
+        label: 'Which goals',
+        open: 'Open {count}',
+        closed: 'Closed {count}',
+        all: 'All {count}',
+      },
       closed: 'Closed',
       spent: 'Spent',
       spentAll: 'Including cancelled',
@@ -223,16 +228,20 @@ export const volumesMessages = {
       openQuestions: 'Открыть вопросы',
       openCommits: 'Показать коммиты без карточки',
       closeCommits: 'Скрыть коммиты без карточки',
-      none: {
-        global:
-          'У «Всех пространств» нет своей доски: выберите пространство, чтобы открыть карточки.',
-      },
+      openSpaces: 'Выбрать пространство и открыть его карточки',
       commitsUnknown: 'Коммиты без карточки здесь не читаются.',
     },
     goals: {
       label: 'Цели',
       goal: 'Цель',
       state: 'Состояние',
+      moved: 'Движение',
+      lists: {
+        label: 'Какие цели',
+        open: 'Открытые {count}',
+        closed: 'Закрытые {count}',
+        all: 'Все {count}',
+      },
       closed: 'Закрыто',
       spent: 'Потрачено',
       spentAll: 'С отменёнными',

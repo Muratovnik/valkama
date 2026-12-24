@@ -111,7 +111,7 @@ export const DETAIL_TOOLTIPS = new Map([
     "how a goal's figure is counted, or why it is «—», which the figure does not say",
   ],
   [
-    'pages/volumes/components/VolumesNumbers.vue <component> v-tooltip.detail="number.hint"',
+    'pages/volumes/components/VolumesNumber.vue <component> v-tooltip.detail="hint"',
     'what the number counts, what its age means, and where a press goes or why it opens nothing',
   ],
   [

@@ -27,6 +27,7 @@ COUNTED = (
     "commits",
     "commits_unknown_repository",
     "remaining",
+    "last_activity",
 )
 
 
@@ -253,6 +254,33 @@ class DepthTests(GoalCase):
             },
         )
         self.assertIsNone(self.goal_volumes(self.ref("MAIN:G"))[0]["parent_reference"])
+
+
+    def test_a_row_names_what_moved_last_under_it_at_any_depth(self) -> None:
+        names = ("MAIN:G", "MAIN:S1", "MAIN:S2")
+        rows = self.goal_volumes(*(self.ref(name) for name in names))
+        self.assertEqual(3, len(rows))
+        for name in names:
+            with self.subTest(row=name):
+                self.moved("2026-11-20T10:00:00Z", self.items["c"])
+                before = self.goal_volumes(self.ref(name))[0]["last_activity"]
+                self.assertEqual(
+                    {"at": "2026-11-20T10:00:00Z", "reference": self.ref("MAIN:c")}, before
+                )
+        # What is said on the goal itself is its own movement, and none of its stages'.
+        self.moved("2026-11-21T10:00:00Z", self.items["G"])
+        goal, stage, _ = self.goal_volumes(*(self.ref(name) for name in names))
+        self.assertEqual(self.ref("MAIN:G"), goal["last_activity"]["reference"])
+        self.assertEqual(self.ref("MAIN:c"), stage["last_activity"]["reference"])
+
+    def moved(self, at: str, identity: str) -> None:
+        """A comment on the item at a moment, which is its latest activity."""
+
+        self.conn.execute(
+            "INSERT INTO work_item_comments(work_item_id, author, body, created_at)"
+            " VALUES (?, 'Agent', 'Moved on.', ?)",
+            (identity, at),
+        )
 
 
 class CancelledTests(GoalCase):

@@ -5798,7 +5798,8 @@ period strip offers today, this week, the past four weeks or the reader's own
 dates. The facet filter and its chips work as on Work. Its field finds a goal or a stage too, by
 its number or a word of its title among those the table holds: the menu names them under «Goal»,
 after the kinds and labels. A goal is no value of the filter, so a pick narrows nothing and sets
-no chip. It clears the text, shows the goals section, opens the folded rows over the goal and puts
+no chip. It clears the text, shows the goals section, lists all goals where the list on show leaves
+it out, opens the folded rows over the goal and puts
 the focus on its row, in sight; Enter there opens the card. The filter panel offers kinds and
 labels alone. A task matches any
 selected kind and must have every selected label. The filter offers labels of
@@ -5834,35 +5835,33 @@ position of the figures.
 the close, whose code is not on the main branch, and its list folds the ones closed earlier
 under a count of their own.
 
-A number opens the place that shows exactly what it counts. An open category's opens the board
-of the same scope narrowed to the category, with the selected kinds and labels. Labels alone select
-the three kinds of a task there, so no goal carrying it comes in. Done and Cancelled count what
-came to a close in the period, so they open the Work list of the same scope, ungrouped, with
-the category, the selected kinds and labels, and the filter's condition «Closed in a period» for the
-page's period, which keeps exactly the cards they count and names the period on its chip. At the
-top they stay figures, as every category does there. «Needs my answer» counts
-questions, two questions on one card being two, and the sessions waiting in their client, so it
-opens «Needs my answer», in a space
-and at the top alike, rather than the board, where two questions on one card would be one row.
-The section lists exactly what the number counts, read narrowed so by the server. The age beside
-the number is the oldest question's.
-Opened from a space, those on the cards the space's board holds, its own and other spaces'
-cards that name one of its projects; opened from a project, those of them on the cards that
-name the project. The section also takes the selected kinds and labels and keeps the
-questions on the matching tasks alone, and the sessions at work on them, by the one rule the
-number counts by, so a question on a goal or a stage is never among them; at the top, where it otherwise lists every space's,
-the selected kinds and labels narrow every space's questions the same way, an attached store's as the
-number counts them. A line under its tabs says the scope
-and the filter («…, only on tasks of kind Bug with the label ui»), and a chip before it
-names the space, the project after it by the name the scope choice gives it, and then the kinds
-and labels («Main · Alpha app · Bug · ui», at the top «Bug · ui»). A project that choice does
-not offer in the space is named by its id, as it names it. Removing the chip lists every
-space's questions again, with no filter. At the top with no kind or label it lists every
-space's, with no chip. The rail's count stays every space's while the list is narrowed, and the
-rail opens it on every space's.
-A number that opens nothing is a figure, not a control, and its hint says why: every space has
-no board of its own, the home standing there, so at the top no category opens. «Commits
-on no card» is «—» where their list cannot be read for the scope.
+A number opens the place that shows exactly what it counts. An open category's opens the board of
+the same scope narrowed to the category, with the selected kinds and labels. Labels alone select the
+three kinds of a task there, so no goal carrying it comes in. Done and Cancelled count what came to
+a close in the period, so they open the Work list of the same scope, ungrouped, with the category,
+the selected kinds and labels, and the filter's condition «Closed in a period» for the page's
+period, which keeps exactly the cards they count and names the period on its chip. «Needs my answer»
+counts questions, two questions on one card being two, and the sessions waiting in their client, so
+it opens «Needs my answer», in a space and at the top alike, rather than the board, where two
+questions on one card would be one row. The section lists exactly what the number counts, read
+narrowed so by the server. The age beside the number is the oldest question's. Opened from a space,
+those on the cards the space's board holds, its own and other spaces' cards that name one of its
+projects; opened from a project, those of them on the cards that name the project. The section also
+takes the selected kinds and labels and keeps the questions on the matching tasks alone, and the
+sessions at work on them, by the one rule the number counts by, so a question on a goal or a stage
+is never among them; at the top, where it otherwise lists every space's, the selected kinds and
+labels narrow every space's questions the same way, an attached store's as the number counts them. A
+line under its tabs says the scope and the filter («…, only on tasks of kind Bug with the label
+ui»), and a chip before it names the space, the project after it by the name the scope choice gives
+it, and then the kinds and labels («Main · Alpha app · Bug · ui», at the top «Bug · ui»). A project
+that choice does not offer in the space is named by its id, as it names it. Removing the chip lists
+every space's questions again, with no filter. At the top with no kind or label it lists every
+space's, with no chip. The rail's count stays every space's while the list is narrowed, and the rail
+opens it on every space's. At the top a category has no board of its own to open, the home standing
+there: a press opens the spaces its cards lie in, each with how many, and one of them opens that
+space's place; where they all lie in one space the press opens it at once. A number that opens
+nothing is a figure, not a control. «Commits on no card» is «—» where their list cannot be read for
+the scope.
 
 «Commits on no card» opens a scrollable dialog over the report. Closing it returns to the same
 report section and scroll position. A row is a commit, the newest first: its short hash at the start, its
@@ -5890,37 +5889,39 @@ closed. Daily bars compare new and closed tasks on one scale.
 Decisions and commits each use their own scale.
 
 The goals are a tree in the section table: each goal, its stages under it to any depth, on the
-tree's rows, folded as every tree folds them. One Tab stop holds the table: ↑ and ↓ move through
-the rows, → opens a folded row, ← folds an open one or goes to its parent, and Enter or a press
-opens the card. A row says where the goal stands, «closed N of M», under it how many tasks stood
-there at acceptance, or at the start of work, only where the count has moved since, what its work
-spent without the
-cancelled — agent time, the tokens processed anew and their estimated cost at API
-prices, the server's sums of
-everything under it — and what its open tasks have left by their estimates, rounded and marked
-«≈», with the done tasks the estimate is judged by under it. The time and token count each
-carry their unit, in the estimate as in the actual figures. A cost is marked as on the card: «≈»,
-«(partial)» where some of its tokens have no price, whose count its hint says, or some of the work
-began before usage was counted, and «no price» where nothing had one. «Spent» leaves cancelled
-tasks out, while the goal's card and Analytics count them: the figure's hint says that total where
-it differs, and the «i» beside the heading says once what the figures count. A second column of the
-total repeated the first in most rows, and a column of counts at acceptance was a dash in most.
-The bar of a goal's closed share is drawn in quiet ink: its length says the share. A heading sorts the rows that share
-a parent by its column. A row past the fifth level stands at the fifth indent and names its
-parent. A row's name is its reference over its title, and what the row says of itself, the
-parent it names among it, stands under the title on the title's edge; the words keep a width of
-their own whatever the indent takes while the table has room for them, so a deep goal's title
-reads on lines as long as a shallow one's. Beside the reference, a goal six levels down kept some
-54px of a 276px column and broke into six lines, and its parent stood at the cell's start, 182px
-left of its title. Where the table is too narrow for its headings on one line, a spend stands on
-lines of its own, time over tokens over cost, and the column of names takes the room that gives;
-where even that
-leaves a column past the frame, the words come down to their longest word and the figures' words
-to theirs, so at 1280 every column stands in the frame (Rows and tables). If the columns
-still need more space, each goal shows its name over labelled values. It keeps its depth,
-the same keyboard controls and the order's choice over the tree. A long tree scrolls in its
-frame under a fixed heading. In a short pane that choice scrolls with the tree to leave
-room for the goal name and figures.
+tree's rows, folded as every tree folds them. One Tab stop holds the table: ↑ and ↓ move through the
+rows, → opens a folded row, ← folds an open one or goes to its parent, and Enter or a press opens
+the card. The heading chooses which goals the tree lists, each choice with its count: the open ones,
+which it opens on, those that came to a close in the period, or all. The rows that share a parent
+stand by when work under them last moved, the newest first, so what is under way is in sight and,
+sorted the other way, the first row is the goal nobody has touched for longest. By number, a long
+list began with goals long done and said nothing of either. A row says where the goal stands, how
+long ago anything under it moved, the card that did in the hint, «closed N of M», under it how many
+tasks stood there at acceptance, or at the start of work, only where the count has moved since, what
+its work spent without the cancelled — agent time, the tokens processed anew and their estimated
+cost at API prices, the server's sums of everything under it — and what its open tasks have left by
+their estimates, rounded and marked «≈», with the done tasks the estimate is judged by under it. The
+time and token count each carry their unit, in the estimate as in the actual figures. A cost is
+marked as on the card: «≈», «(partial)» where some of its tokens have no price, whose count its hint
+says, or some of the work began before usage was counted, and «no price» where nothing had one.
+«Spent» leaves cancelled tasks out, while the goal's card and Analytics count them: the figure's
+hint says that total where it differs, and the «i» beside the heading says once what the figures
+count. A second column of the total repeated the first in most rows, and a column of counts at
+acceptance was a dash in most. The bar of a goal's closed share is drawn in quiet ink: its length
+says the share. A heading sorts the rows that share a parent by its column. A row past the fifth
+level stands at the fifth indent and names its parent. A row's name is its reference over its title,
+and what the row says of itself, the parent it names among it, stands under the title on the title's
+edge; the words keep a width of their own whatever the indent takes while the table has room for
+them, so a deep goal's title reads on lines as long as a shallow one's. Beside the reference, a goal
+six levels down kept some 54px of a 276px column and broke into six lines, and its parent stood at
+the cell's start, 182px left of its title. Where the table is too narrow for its headings on one
+line, a spend stands on lines of its own, time over tokens over cost, and the column of names takes
+the room that gives; where even that leaves a column past the frame, the words come down to their
+longest word and the figures' words to theirs, so at 1280 every column stands in the frame (Rows and
+tables). If the columns still need more space, each goal shows its name over labelled values. It
+keeps its depth, the same keyboard controls and the order's choice over the tree. A long tree
+scrolls in its frame under a fixed heading. In a short pane that choice scrolls with the tree to
+leave room for the goal name and figures.
 
 Under the goals, the work outside goals: the scope's tasks under no goal, by project and by
 label, each row saying how many stand in each category, the count of them beside the heading.

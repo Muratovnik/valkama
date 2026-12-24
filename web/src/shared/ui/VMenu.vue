@@ -72,6 +72,8 @@ const props = withDefaults(
     align?: 'start' | 'end'
     /** Where the menu stands when no trigger opens it; the host then opens and closes it. */
     at?: MenuPlace | null
+    /** A host's trigger takes the whole of the place the menu stands in, as a tile does. */
+    fill?: boolean
     icon?: string
     /** A pointer-only trigger outside a drawer keeps the drawer's focus as entries are clicked. */
     keepFocus?: boolean
@@ -216,6 +218,7 @@ function keepOnMove(event: PointerEvent) {
       v-if="!at"
       ref="trigger"
       class="menu-trigger-box"
+      :data-fill="fill"
     >
       <DropdownMenuTrigger as-child>
         <slot name="trigger">
@@ -414,6 +417,11 @@ function keepOnMove(event: PointerEvent) {
 .menu-trigger-box {
   display: inline-flex;
   flex: none;
+
+  &[data-fill='true'] {
+    flex: 1;
+    min-inline-size: 0;
+  }
 }
 
 /* The entries' box adds nothing to the layout; it is where a stray press is stopped. */

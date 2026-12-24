@@ -102,11 +102,14 @@ const framesFit = (section: Locator) =>
       const box = frame.getBoundingClientRect()
       const left = box.left + frame.clientLeft
       const right = left + frame.clientWidth
-      // A stacked table's heading row is cut away, read only aloud: its cells are not drawn.
+      // A stacked table's headings are not drawn: its heading row is cut away and read only aloud,
+      // or gives its place to the one choice of the order.
       const heads = [...frame.querySelectorAll('thead')]
       const hidden = new Set(heads.filter((head) => getComputedStyle(head).clipPath !== 'none'))
       const drawn = [...frame.querySelectorAll('th, td')].filter(
-        (one) => !hidden.has(one.closest('thead') as HTMLTableSectionElement),
+        (one) =>
+          one.getClientRects().length > 0 &&
+          !hidden.has(one.closest('thead') as HTMLTableSectionElement),
       )
       const cells = drawn.map((one) => {
         const own = one.getBoundingClientRect()
@@ -321,9 +324,9 @@ test('sort headings stay with the visible figures until the last goal leaves', a
   const frame = page.locator('[data-region="table-frame"]').filter({ has: last })
   const panel = page.locator('.volumes-panel')
   const headings = frame.getByRole('columnheader')
-  const sort = headings.nth(3)
+  const sort = headings.nth(4)
   const button = sort.getByRole('button')
-  await expect(headings).toHaveCount(5)
+  await expect(headings).toHaveCount(6)
   await button.press('Enter')
   await expect(sort).toHaveAttribute('aria-sort', 'descending')
 
@@ -336,7 +339,7 @@ test('sort headings stay with the visible figures until the last goal leaves', a
         const positions = await top()
         return positions.map((y) => Math.abs(y - edge) <= 1)
       })
-      .toEqual(Array.from({ length: 5 }, () => true))
+      .toEqual(Array.from({ length: 6 }, () => true))
   await frame.evaluate((box) => box.scrollIntoView({ block: 'start' }))
   await pinned()
   await panel.evaluate((box) => box.scrollBy(0, 160))

@@ -11,8 +11,9 @@
  * shows together; under a filter only tasks match, and the number counts them alone. A number
  * opens the place that shows exactly what it counts (`volumesTargets`): an open category the board
  * with the page's filter, Done and Cancelled the Work list with the page's filter and the
- * condition «Closed in a period» for its period, «Needs my answer» the questions section. A number
- * that opens nothing is a figure whose hint says why: every space has no board.
+ * condition «Closed in a period» for its period, «Needs my answer» the questions section. Every
+ * space has no board, so there a category opens a menu of the spaces its cards lie in, each with
+ * how many, or the one space's place at once. A category with no card there opens nothing.
  * «Commits on no card» counts the commits on no card of the scope's projects and shows or hides
  * their list over the report (`commitsOpen`); where their list cannot be read for
  * the scope, or could not be read when it was opened (`commitsUnread`), its number is «—».
@@ -24,12 +25,12 @@
  * read failed. Under it stands how many cards are the other way round, open with their code merged,
  * when there are any.
  *
- * Each number carries `data-number`: the category, `waiting`, `commits` or `unlanded`; its name, figure and
- * what stands under it carry `data-part`: `label`, `figure` and `under`.
+ * Each number is a `VolumesNumber`, which says the hooks it carries.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import VolumesNumber from '@/pages/volumes/components/VolumesNumber.vue'
 import type { UnlandedCount } from '@/pages/volumes/composables/useVolumesUnlanded.ts'
 import { useVolumesWords } from '@/pages/volumes/composables/useVolumesWords.ts'
 import {
@@ -44,9 +45,11 @@ import type { VolumesView } from '@/pages/volumes/utils/volumesView.ts'
 
 import { UNKNOWN } from '@/entities/work-item/composables/useGoalSpendWords.ts'
 
+import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
 import type { Volumes } from '@/shared/api/volumesReadApi.ts'
-import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import type { MenuAction } from '@/shared/ui/menuEntries.ts'
+import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = defineProps<{
   /** Whether the list of the commits on no card is shown. */
@@ -75,9 +78,10 @@ const emit = defineEmits<{
 const { n, t } = useI18n()
 const words = useVolumesWords()
 
-/** What a number's press does, in words, or why it does nothing. */
+/** What a number's press does, in words; nothing of one that opens nothing. */
 function opensWords(target: VolumesTarget): string {
-  if (target.kind === 'none') return t(`volumes.numbers.none.${target.reason}`)
+  if (target.kind === 'none') return ''
+  if (target.kind === 'spaces') return t('volumes.numbers.openSpaces')
   if (target.kind === 'commits')
     return t(props.commitsOpen ? 'volumes.numbers.closeCommits' : 'volumes.numbers.openCommits')
   if (target.kind === 'unlanded')
@@ -86,7 +90,7 @@ function opensWords(target: VolumesTarget): string {
   return t(target.kind === 'board' ? 'volumes.numbers.openBoard' : 'volumes.numbers.openQuestions')
 }
 
-interface VolumesNumber {
+interface CountedNumber {
   figure: string
   /**
    * Where it stands: a state as it is now, a closed one in the selected dates, or what asks for an
@@ -106,7 +110,7 @@ const UNLANDED_WORDS = {
   reading: { figure: '…', hint: 'volumes.unlanded.reading' },
   failed: { figure: UNKNOWN, hint: 'volumes.unlanded.unknown' },
 }
-const unlandedNumber = computed<VolumesNumber>(() => {
+const unlandedNumber = computed<CountedNumber>(() => {
   const words = typeof props.unlanded === 'number' ? null : UNLANDED_WORDS[props.unlanded]
   return {
     key: 'unlanded',
@@ -128,9 +132,9 @@ const unlandedNumber = computed<VolumesNumber>(() => {
   }
 })
 
-const counted = computed<VolumesNumber[]>(() => {
+const counted = computed<CountedNumber[]>(() => {
   const categories = props.counts.categories.map((row) => {
-    const target = categoryTarget(props.scope, row.category, props.view)
+    const target = categoryTarget(props.scope, row.category, props.view, row.spaces)
     const parts =
       row.goals === null || row.stages === null
         ? ''
@@ -198,11 +202,18 @@ const counted = computed<VolumesNumber[]>(() => {
   ]
 })
 
-/**
- * Each number as it is drawn: a button where it opens a place, a figure where it opens nothing,
- * and its hint as its description, absent with none so nothing empty is read out. A button that
- * opens a list on the page says whether that list is shown.
- */
+/** The spaces a category's cards lie in, each opening its own place. */
+const menuOf = (target: VolumesTarget): MenuAction[] =>
+  target.kind === 'spaces'
+    ? target.places.map(({ count, name, open }) => ({
+        key: open.route.module_id + serializePlatformRoute(open.route),
+        kind: 'action',
+        label: `${name} · ${n(count)}`,
+        select: () => emit('open', open),
+      }))
+    : []
+
+/** Each number as it is drawn; one that opens a list on the page says whether that list is shown. */
 const lists = computed<Partial<Record<VolumesTarget['kind'], boolean>>>(() => ({
   commits: props.commitsOpen,
   unlanded: props.unlandedOpen,
@@ -211,10 +222,9 @@ const numbers = computed(() =>
   counted.value.map((number) => ({
     ...number,
     opens: number.target.kind !== 'none',
-    tag: number.target.kind === 'none' ? 'div' : 'button',
-    type: number.target.kind === 'none' ? undefined : 'button',
+    line: number.group === 'attention',
+    entries: menuOf(number.target),
     popup: number.target.kind in lists.value ? ('dialog' as const) : undefined,
-    description: number.hint || undefined,
     expanded: lists.value[number.target.kind],
   })),
 )
@@ -236,7 +246,7 @@ const groups = computed(() => [
   },
 ])
 
-function press(number: VolumesNumber) {
+function press(number: CountedNumber) {
   if (number.target.kind !== 'none') emit('open', number.target)
 }
 </script>
@@ -260,34 +270,37 @@ function press(number: VolumesNumber) {
           :key="number.key"
           class="volumes-number-place"
         >
-          <component
-            :is="number.tag"
-            v-tooltip.detail="number.hint"
-            class="volumes-number"
-            :type="number.type"
-            :class="{ 'volumes-number-press': number.opens }"
-            :data-number="number.key"
-            :aria-description="number.description"
+          <VMenu
+            v-if="number.entries.length"
+            align="start"
+            :entries="number.entries"
+            :label="number.label"
+            fill
+          >
+            <template #trigger>
+              <VolumesNumber
+                :name="number.key"
+                :figure="number.figure"
+                :hint="number.hint"
+                :label="number.label"
+                :under="number.under"
+                opens
+              />
+            </template>
+          </VMenu>
+          <VolumesNumber
+            v-else
+            :name="number.key"
+            :figure="number.figure"
+            :hint="number.hint"
+            :label="number.label"
+            :line="number.line"
+            :opens="number.opens"
+            :under="number.under"
             :aria-haspopup="number.popup"
             :aria-expanded="number.expanded"
             @click="press(number)"
-          >
-            <span
-              class="volumes-number-label"
-              data-part="label"
-              >{{ number.label }}</span
-            >
-            <span
-              class="volumes-number-figure"
-              data-part="figure"
-              >{{ number.figure }}</span
-            >
-            <span
-              class="volumes-number-under"
-              data-part="under"
-              >{{ number.under }}</span
-            >
-          </component>
+          />
         </li>
       </ul>
     </section>
@@ -381,81 +394,5 @@ function press(number: VolumesNumber) {
   display: flex;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-
-/* A number: its figure over its name over its age, the figure in the ink of the figures. The
-   figure stands first, at the number's top, so every figure of a row stands at one height
-   whatever lines the names take; under its name, it stood a line lower under a name of two lines
-   than under one, and «Коммиты без карточки», three lines, put it 34px under the row's highest.
-   The name still comes first to assistive technology, which reads the elements in their order. */
-.volumes-number {
-  display: grid;
-  flex: 1;
-  grid-template-rows: auto auto auto;
-  align-content: start;
-  min-width: 0;
-  padding: var(--space-2);
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-  text-align: start;
-  background: var(--color-surface);
-  border-radius: var(--radius-control);
-}
-
-.volumes-number-press {
-  cursor: pointer;
-
-  .volumes-number-label {
-    text-decoration: underline;
-    text-underline-offset: var(--space-half);
-  }
-
-  &:hover {
-    background: var(--color-surface-hover);
-  }
-
-  &[aria-expanded='true'] {
-    background: var(--color-surface-active);
-  }
-
-  &:focus-visible {
-    outline: var(--size-focus-ring) solid var(--color-focus-ring);
-    outline-offset: 1px;
-  }
-}
-
-.volumes-number-label {
-  grid-row: 2;
-  overflow-wrap: normal;
-}
-
-.volumes-number-figure {
-  grid-row: 1;
-  color: var(--color-text);
-  font: var(--font-heading);
-  font-variant-numeric: tabular-nums;
-}
-
-.volumes-number-under {
-  grid-row: 3;
-  color: var(--color-text-tertiary);
-  overflow-wrap: normal;
-
-  &:empty {
-    display: none;
-  }
-}
-
-/* What asks for an action is a line: the figure, the name and what stands under it elsewhere. */
-.volumes-number-group[data-count-window='attention'] .volumes-number {
-  display: flex;
-  flex-wrap: wrap;
-  column-gap: var(--space-2);
-  align-items: baseline;
-  padding-inline: var(--space-3);
-
-  & .volumes-number-figure {
-    order: -1;
-  }
 }
 </style>

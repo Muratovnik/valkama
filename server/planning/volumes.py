@@ -55,6 +55,7 @@ from __future__ import annotations
 import contextlib
 import json
 import sqlite3
+from collections import Counter
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from typing import NamedTuple
 
@@ -374,7 +375,7 @@ def _known_project(conn: sqlite3.Connection, project: str) -> bool:
 _STANDING = (
     "SELECT i.work_item_id, i.number, i.kind, i.parent_id, i.created_at, i.labels,"
     " s.category,"
-    " p.key AS space_key,"
+    " p.key AS space_key, p.name AS space_name,"
     " {entered} AS since"
     " FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id"
     " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
@@ -408,23 +409,27 @@ def category_counts(
     there. With a period, a completed or cancelled card counts only when it came to
     stand there inside it; without one, every card counts as it stands now. The stores
     `beside` count too, but for one an earlier build wrote (`holds_the_work_model`).
+    `spaces` counts the cards of each space, by its store's data scope, its key and its
+    name, so a read of every space can lead to the board of one.
     When requested, collect filter choices from these same tasks, even under a
     stage whose row only exposes totals. Portfolio counts need no label decoding.
     """
 
-    rows = _standing(conn, scope)
-    for store in beside:
-        if holds_the_work_model(store):
-            rows.extend(_standing(store, scope))
+    stores = [conn, *(store for store in beside if holds_the_work_model(store))]
     found: dict[str, dict] = {
-        category: {"tasks": 0, "goals": 0, "stages": 0, "oldest": None}
+        category: {"tasks": 0, "goals": 0, "stages": 0, "oldest": None, "spaces": Counter()}
         for category in model.STORED_CATEGORIES
     }
     first: dict[str, tuple] = {}
-    for row in rows:
+    for source, row in (
+        (str(read_store_metadata(store)["data_scope_id"]), row)
+        for store in stores
+        for row in _standing(store, scope)
+    ):
         if not _counted(row, period):
             continue
         category = str(row["category"])
+        found[category]["spaces"][(source, str(row["space_key"]), str(row["space_name"]))] += 1
         since = usage.stored_micro(str(row["since"]))
         counted = found[category]
         shape = model.outward_kind(row["kind"], row["parent_id"])
@@ -455,7 +460,8 @@ def _categories(conn: sqlite3.Connection, request: Request, task_labels: set[str
     """The eight categories in the model's order, the longest-standing card of each open one.
 
     Triage says how many of its cards no review has marked yet (`_unreviewed`), the others null.
-    Under a filter only tasks match, and `goals` and `stages` are null rather than none.
+    Under a filter only tasks match, and `goals` and `stages` are null rather than none. A read
+    of every space says how many of a category stand in each (`_by_space`), one space's null.
     """
 
     scope = request.matching()
@@ -469,8 +475,24 @@ def _categories(conn: sqlite3.Connection, request: Request, task_labels: set[str
             "stages": None if filtered else counted[category]["stages"],
             "oldest": counted[category]["oldest"] if category in OPEN_CATEGORIES else None,
             "unreviewed": _unreviewed(conn, scope, request.beside) if category == _TRIAGE else None,
+            "spaces": _by_space(counted[category]["spaces"]) if scope.space is None else None,
         }
         for category in model.PUBLIC_CATEGORIES
+    ]
+
+
+def _by_space(counted: Counter[tuple[str, str, str]]) -> list[dict]:
+    """The spaces a category's cards stand in, the one with the most first."""
+
+    return [
+        {
+            "space_ref": {"data_scope_id": source, "space_key": key},
+            "name": name,
+            "count": count,
+        }
+        for (source, key, name), count in sorted(
+            counted.items(), key=lambda one: (-one[1], one[0][1], one[0][0])
+        )
     ]
 
 
