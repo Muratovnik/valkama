@@ -286,8 +286,8 @@ describe('the quota panel', () => {
     ])
     const work = accountNamed(page, 'Work')
     expect(work.findAll('.quota-window').map((one) => one.get('h4').text())).toEqual([
-      'Weekly quota',
-      'Weekly quota, model-a',
+      'All models',
+      'model-a',
     ])
     expect(work.text()).toContain('Plan: Max')
     // No hint says the whole id: the account's menu, named for it, copies it.
