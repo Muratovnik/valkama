@@ -376,7 +376,8 @@ test('the key names «Done» only once the switch draws the closed members', asy
     return groups
   }
   const open = await groupsOf()
-  expect(open.toSorted()).toEqual(['active', 'triage'])
+  expect(open).toHaveLength(2)
+  expect(new Set(open)).toEqual(new Set(['active', 'triage']))
 
   // The switch draws the closed members, and the key names their group before the others.
   await page.getByRole('switch', { name: 'Draw the closed members of the chain' }).click()
