@@ -211,7 +211,7 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
             <td class="chart-cell volumes-commit-words volumes-commit-repository">
               {{ row.repository }}
             </td>
-            <td class="chart-cell volumes-commit-words">
+            <td class="chart-cell volumes-commit-session">
               <SessionLink
                 v-if="row.commit.session"
                 :session="row.commit.session"
@@ -326,6 +326,10 @@ const fit = useTableFit(root, [() => rows.value], () => ({ steps: ['one'], other
    frame's width; the moment keeps to one line. */
 .volumes-commit-words {
   min-inline-size: 8em;
+}
+
+.volumes-commit-session {
+  min-inline-size: 11rem;
 }
 
 .volumes-commit-plain {

@@ -433,14 +433,15 @@ defineExpose({ show })
   display: none;
 }
 
-/* Where even two lines leave a column past the frame (`least`), the names give way down to their
-   longest word, the indent kept, and a figure said in words — «расхода нет», the done tasks an
+/* Where even two lines leave a column past the frame (`least`), the names give way down to 8rem,
+   the indent kept: at their longest word a deep title stood in a column of one word a line, and
+   past 8rem a goal reads better as a block of its own (`stack`). A figure said in words — «расхода нет», the done tasks an
    estimate is judged by — breaks between its words; a figure with digits keeps its line. At 1280
    in Russian, a goal six levels deep held the names at 320px and «Осталось ≈» stood 135px past
    the frame. */
 .volumes-goals-table[data-fit='least'] {
   & .volumes-goal-words {
-    min-inline-size: 0;
+    min-inline-size: 8rem;
   }
 
   & :is(.volumes-figure-words, .volumes-figure-basis) {

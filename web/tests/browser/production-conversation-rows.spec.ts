@@ -19,6 +19,7 @@ import {
   conversationsButton,
   conversationSheet,
   installLiveStreams,
+  nothingRinged,
   sessionRow,
   taskRow,
 } from './liveWorkPage.ts'
@@ -235,6 +236,15 @@ async function ringsAlongTheList(page: Page) {
   }
   return { covered, seen }
 }
+
+test('nothing in the panel is ringed before the keyboard reaches it', async ({ page }) => {
+  await open(page, 1280)
+  await expect(page.locator(ROWS)).toHaveCount(ROW_COUNT)
+  expect(await nothingRinged(page, '.app-nav')).toEqual([])
+  await page.getByRole('button', { name: 'Find a conversation or its task', exact: true }).focus()
+  await page.keyboard.press('Tab')
+  expect(await nothingRinged(page, '.app-nav')).toHaveLength(1)
+})
 
 for (const forcedColors of ['none', 'active'] as const)
   test(`a keyboard’s ring is whole on every row it reaches, forced colours ${forcedColors}`, async ({

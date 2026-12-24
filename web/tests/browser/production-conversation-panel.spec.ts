@@ -301,5 +301,7 @@ test('at 1440×900 the first spaces and the first conversations are in sight tog
   await expect(spaces).toHaveCount(5)
   await expect(page.getByRole('button', { name: '3 more', exact: true })).toBeVisible()
   await expect(spaces.last()).toBeInViewport({ ratio: 1 })
-  await expect(page.locator(ROWS).nth(4)).toBeInViewport({ ratio: 1 })
+  // Four whole, and the start of a fifth, which says that the list goes on.
+  await expect(page.locator(ROWS).nth(3)).toBeInViewport({ ratio: 1 })
+  await expect(page.locator(ROWS).nth(4)).toBeInViewport({ ratio: 0.5 })
 })

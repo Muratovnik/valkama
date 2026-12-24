@@ -347,8 +347,10 @@ onBeforeUnmount(() => {
     border-radius: var(--radius-control);
   }
 
+  /* The ring is the row's, so the row and not the name alone comes into sight with it. */
   &:focus-visible {
     outline: none;
+    scroll-margin-block: var(--space-1) var(--space-6);
 
     &::before {
       outline: var(--size-focus-ring) solid var(--color-focus-ring);

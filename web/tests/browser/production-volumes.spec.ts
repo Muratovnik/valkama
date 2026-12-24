@@ -222,10 +222,10 @@ async function shoot(page: Page, info: TestInfo, name: string) {
   await page.screenshot({ path: info.outputPath(`${name}.png`), animations: 'disabled' })
 }
 
-/** The tops of the numbers, each rounded to a pixel, in the order they stand. */
-const numberTops = (page: Page) =>
+/** The tops of the states' numbers, each rounded to a pixel, in the order they stand. */
+const stateTops = (page: Page) =>
   page
-    .locator('[data-number]')
+    .locator(':is([data-count-window="current"], [data-count-window="period"]) [data-number]')
     .evaluateAll((numbers) => numbers.map((one) => Math.round(one.getBoundingClientRect().top)))
 
 /** Where each number stands, to the pixel: its left, its top and its width. */
@@ -257,7 +257,8 @@ for (const size of SIZES) {
       await openPage(page, size, () => volumesAnswer({ ...READY, goals: goals() }))
       const numbers = page.locator('[data-number]')
       await expect(numbers).toHaveCount(11)
-      const tops = await numberTops(page)
+      const tops = await stateTops(page)
+      expect(tops).toHaveLength(8)
       // The current and period groups share a line where every name has room.
       expect(new Set(tops).size > 1, JSON.stringify(tops)).toBe(phone)
 

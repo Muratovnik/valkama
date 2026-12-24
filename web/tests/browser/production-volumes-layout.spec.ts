@@ -266,11 +266,20 @@ for (const lang of ['en', 'ru'] as const)
         // The figures of each row of numbers at one height.
         const rows = await figureRows(page)
         expect(rows.flat()).toHaveLength(11)
-        const heights = await page
-          .locator('[data-number]')
-          .evaluateAll((numbers) => numbers.map((number) => number.getBoundingClientRect().height))
-        expect(heights).toHaveLength(11)
-        expect(Math.max(...heights) - Math.min(...heights)).toBeLessThanOrEqual(1)
+        // The states' tiles are of one height in each of their rows, and what needs attention is
+        // a line of its own.
+        const heights = await page.locator('[data-count-window]').evaluateAll((groups) =>
+          groups.map((group) => {
+            const byRow = new Map<number, number[]>()
+            for (const number of group.querySelectorAll('[data-number]')) {
+              const { height, top } = number.getBoundingClientRect()
+              byRow.set(Math.round(top), [...(byRow.get(Math.round(top)) ?? []), height])
+            }
+            return [...byRow.values()].map((row) => Math.max(...row) - Math.min(...row))
+          }),
+        )
+        expect(heights).toHaveLength(3)
+        expect(Math.max(...heights.flat())).toBeLessThanOrEqual(1)
         const parts = await shortfalls(page, '[data-number] [data-part]')
         // Eleven labels and figures, six open category ages and one waiting age.
         expect(parts).toHaveLength(29)

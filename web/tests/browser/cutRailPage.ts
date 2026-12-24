@@ -16,7 +16,7 @@ import { globalScope, identity } from './planningFixtures.ts'
 
 const SETTINGS = serializePlatformRoute({ module_id: 'settings', scope: globalScope })
 /** Cut by the panel at its narrowest, and whole at its widest. */
-export const LONG_TITLE = 'Inspect the exported list and check its last column'
+const LONG_TITLE = 'Inspect the exported list and check its last column'
 const CONVERSATION = 'Compare the two exports and list what differs'
 
 /** The panel at its narrowest over both rows. */
