@@ -107,6 +107,18 @@ test('a toast names an item or the panel, and either reaches the window as a rou
   assert.equal(refusesLaunch(['Valkama.exe', 'valkama://open/questions']), false)
 })
 
+test('a toast about a quota window opens Analytics at the section of that window', () => {
+  for (const section of ['quota_five_hour', 'quota_week']) {
+    const route = `/modules/analytics/global?by=${section}`
+    assert.equal(openPathFromArgv(['Valkama.exe', `valkama://open/${section}`]), route)
+    // The listener hands over cards and questions only.
+    assert.equal(openPathFromArgv(['Valkama.exe', `--open-path=${route}`]), null)
+  }
+  for (const address of ['quota', 'quota_day', 'QUOTA_WEEK', 'quota_week?by=model', 'quota_week?reveal=question']) {
+    assert.equal(refusesLaunch(['Valkama.exe', `valkama://open/${address}`]), true, address)
+  }
+})
+
 test('a toast about a question asks for the question, in one spelling', () => {
   const address = 'valkama://open/MAIN-12?reveal=question'
   const id = '00112233-4455-4677-8899-aabbccddeeff'

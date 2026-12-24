@@ -32,6 +32,7 @@ from server.planning import (
     display_links,
     display_writes,
     references_present,
+    requests,
     service,
 )
 from tests.test_work_item_link import LinkedStoreCase
@@ -587,6 +588,75 @@ class WrittenListTests(Writes, unittest.TestCase):
             self.reply(),
         )
 
+    def said_of(self, reference: str, title: str) -> str:
+        """What the list says was done to the one item it names."""
+
+        shown = self.reply()
+        assert shown is not None
+        opening = "Done.\n\n---\n*Written to Valkama*\n\n" + line(reference, title, " — ")
+        self.assertTrue(shown.startswith(opening), shown)
+        return shown.removeprefix(opening)
+
+    def test_each_act_on_an_item_is_named_rather_than_called_a_change(self) -> None:
+        steps = {"checklist": ["First", "Second", "Third"]}
+        change = "apply_work_item_changes"
+        cases: tuple[tuple[str, dict, dict], ...] = (
+            ("turned into another kind", {}, {"convert": {"to": "goal"}}),
+            ("steps changed, steps removed or reworded: 2", steps, {"checklist": ["First"]}),
+            (
+                "hold released",
+                {"claim": True, "transition": {"state": "blocked", "reason": "No access"}},
+                {},
+            ),
+            ("watch set", {}, {"watch": {"on": "signal", "signal": "built"}}),
+            ("seen in triage", {}, {"triage_seen": True}),
+        )
+        for number, (phrase, before, act) in enumerate(cases):
+            with self.subTest(phrase=phrase):
+                title = f"Item {number}"
+                reference = self.create(title)
+                if before:
+                    self.tool(change, id=reference, **before)
+                self.prompt()
+                self.reply()
+                if act:
+                    self.tool(change, id=reference, **act)
+                else:
+                    self.tool("claim_work_item", id=reference, release=True)
+                self.assertEqual(phrase, self.said_of(reference, title))
+
+    def test_a_part_says_it_was_split_off_another_item(self) -> None:
+        whole = self.create("Whole")
+        self.tool("apply_work_item_changes", id=whole, checklist=["Kept", "Leaves"])
+        steps = self.tool("get_work_item", id=whole)["checklist"]
+        self.prompt()
+        self.reply()
+        part = self.tool("create_work_item", title="Part", split_from=whole, steps=[steps[1]["id"]])
+        self.assertEqual(
+            "created, split off another item", self.said_of(str(part["reference"]), "Part")
+        )
+
+    def test_an_answer_to_another_sessions_question_is_named(self) -> None:
+        reference = self.create("Asked", AS_OTHER)
+        self.prompt()
+        asked = self.tool(
+            "create_work_item_request",
+            AS_OTHER,
+            id=reference,
+            kind="question",
+            prompt="Which way?",
+            fields=[{"id": "way", "label": "Way", "type": "text", "required": True, "options": []}],
+            addressees=[ME],
+        )
+        request = requests.get(self.conn, asked["requests"][0]["request_id"])
+        self.tool(
+            "answer_work_item_request",
+            id=request["request_id"],
+            answers={"way": "The short one"},
+            expected_revision=request["revision"],
+        )
+        self.assertEqual("question answered", self.said_of(reference, "Asked"))
+
     def test_a_moved_item_is_named_by_the_state_it_is_in_now(self) -> None:
         reference = self.create("Moved twice")
         self.prompt()
@@ -675,8 +745,8 @@ class WrittenListTests(Writes, unittest.TestCase):
             + line(
                 whole,
                 "Всё сразу",
-                " — взята в работу, переведена в Ready, изменён список шагов, отмечено шагов: 1,"
-                " возвращено шагов: 1, добавлен комментарий, задан вопрос владельцу,"
+                " — взята в работу, переведена в Ready, изменён список шагов, убрано или"
+                " переписано шагов: 1, отмечено шагов: 1, возвращено шагов: 1, добавлен комментарий, задан вопрос владельцу,"
                 " записан итог, изменены метки",
             ),
             self.reply(message_id="whole"),
