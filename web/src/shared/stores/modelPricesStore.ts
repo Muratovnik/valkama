@@ -5,6 +5,7 @@ import {
   fetchModelPrices,
   refreshModelPrices,
   saveAutomaticPrices,
+  saveOwnPrice,
 } from '@/shared/api/pricesApi.ts'
 import type { ModelPrice, ModelPrices } from '@/shared/api/pricesApi.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
@@ -110,6 +111,16 @@ export const useModelPricesStore = defineStore('modelPrices', () => {
     })
   }
 
+  /** Rejects as the write did; a write whose answer was lost may have held, so all is read anew. */
+  async function changeOwn(...change: Parameters<typeof saveOwnPrice>) {
+    try {
+      await take(() => saveOwnPrice(...change))
+    } catch (error) {
+      await load()
+      throw error
+    }
+  }
+
   /** Once what was pressed has held or failed, the update a switch started included. */
   async function settled() {
     await writes
@@ -126,6 +137,7 @@ export const useModelPricesStore = defineStore('modelPrices', () => {
     load,
     refresh,
     setAuto,
+    changeOwn,
     settled,
   }
 })

@@ -37,6 +37,7 @@ from . import (
     static_assets,
     store_lock,
     ui_state,
+    utc_time,
     watchers,
 )
 from .alerts import emit as alert_emit
@@ -81,7 +82,7 @@ from .static_assets import DIST_DIR, SOURCE_ROOT
 from .store import STORE_SCHEMA_VERSION, connect, connect_for_read, db_path, open_read_only
 from .store_identity import metadata as store_metadata
 from .store_identity.primitives import ContractError
-from .telemetry import price_updates
+from .telemetry import own_prices, price_updates
 
 CLIENT_DISCONNECT_ERRORS = (
     BrokenPipeError,
@@ -836,6 +837,7 @@ def _quota_settings_error(error: Exception) -> _Answer:
 _PRICES = "/api/prices"
 _PRICE_SETTINGS = "/api/prices/settings"
 _PRICE_REFRESH = "/api/prices/refresh"
+_OWN_PRICES = "/api/prices/own"
 
 
 def _prices_read(call: _Call) -> _Answer | None:
@@ -852,7 +854,16 @@ def _price_refresh(call: _Call) -> _Answer | None:
     return _prices_read(call)
 
 
+def _own_price_write(call: _Call) -> _Answer | None:
+    own_prices.change(db_path(), call.payload)
+    return _prices_read(call)
+
+
 def _prices_error(error: Exception) -> _Answer:
+    if isinstance(error, own_prices.RefusedError):
+        about = None if error.about is None else utc_time.prefix(error.about) + "Z"
+        refusal = {"field": error.field, "problem": error.problem, "about": about}
+        return 400, {"error": {"code": "own_price_refused", "message": str(error), **refusal}}
     if isinstance(error, price_updates.SettingsError):
         return 400, {"error": {"code": "invalid_request", "message": str(error)}}
     return _generic_failure(500)
@@ -1150,6 +1161,12 @@ _PUT_BOUNDARIES: tuple[_Boundary, ...] = (
     _Boundary(
         exact=frozenset({_PRICE_SETTINGS}),
         handler=_price_settings_write,
+        errors=_prices_error,
+        commit=_Commit.READ_ONLY,
+    ),
+    _Boundary(
+        exact=frozenset({_OWN_PRICES}),
+        handler=_own_price_write,
         errors=_prices_error,
         commit=_Commit.READ_ONLY,
     ),

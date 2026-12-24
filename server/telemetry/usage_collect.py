@@ -55,7 +55,7 @@ from .. import sessions, transcript_roots, transcripts
 from ..executions.drivers.claude_transcript import agent_transcript
 from ..hooks.turns import ASKS
 from ..planning import agents, calls, ladder
-from . import liveness, rollouts, usage_claims, usage_prices, usage_timeline
+from . import liveness, rollouts, usage_claims, usage_limits, usage_prices, usage_timeline
 from .cache import file_identity
 from .record_shapes import STATE_KEY, Shapes
 from .usage_claims import Claimant
@@ -209,6 +209,9 @@ class Parsed:
     timeline: Timeline | None = None
     #: The runs this chunk's calls launched, by agent or thread (`LAUNCHES`).
     launches: dict[str, str | None] = field(default_factory=dict)
+    #: What this chunk read of the account's quota (`usage_limits.note`), and whose it is.
+    limits: list[usage_limits.LimitReading] = field(default_factory=list)
+    account: str | None = None
     #: Whether the run's state kept its timeline in a layout this build does not read: the
     #: chunk was read without one, and the run is to be read again whole.
     refused_timeline: bool = False
@@ -230,6 +233,8 @@ class Reading:
     versions: list[tuple[int, dict[str, int]]] = field(default_factory=list)
     #: Both tracks of the run's timeline, settled and open.
     tracks: Tracks = field(default_factory=Tracks)
+    #: Every reading of the account's quota it held.
+    limits: list[usage_limits.LimitReading] = field(default_factory=list)
 
 
 class SourceMovedError(Exception):
@@ -257,6 +262,7 @@ class Rereading:
     yielded: set[int] = field(default_factory=set)
     versions: list[tuple[int, dict[str, int]]] = field(default_factory=list)
     tracks: Tracks = field(default_factory=Tracks)
+    limits: list[usage_limits.LimitReading] = field(default_factory=list)
     last: Parsed | None = None
 
     @classmethod
@@ -299,6 +305,7 @@ class Rereading:
             self.yielded,
             self.versions,
             tracks,
+            self.limits,
         )
 
 
@@ -466,13 +473,20 @@ def steps_of(
 
 
 class Collector:
-    """The reader of one store, and what it remembers between its passes."""
+    """The reader of one store, and what it remembers between its passes.
 
-    def __init__(self, conn: sqlite3.Connection, store_path: str) -> None:
+    `keep` stores the account limits the rollouts name (`usage_limits`); without it they
+    are passed over.
+    """
+
+    def __init__(
+        self, conn: sqlite3.Connection, store_path: str, keep: usage_limits.Keep | None = None
+    ) -> None:
         conn.row_factory = sqlite3.Row
         self.conn = conn
         self.store_path = store_path
         self.finder = Finder(conn, transcripts.directory(store_path))
+        self._keep = keep
         self._visited: set[tuple[str, str]] = set()
         self._backlog = False
 
@@ -508,6 +522,12 @@ class Collector:
         self._visited.clear()
         self._backlog = False
         return work.backlog
+
+    def keep_limits(self, parsed: Parsed, readings: list[usage_limits.LimitReading]) -> None:
+        """Keep what a run read of its account's quota, in the open transaction."""
+
+        if self._keep is not None and parsed.account is not None and readings:
+            self._keep(self.conn, parsed.account, readings)
 
     # -- reading one ----------------------------------------------------------
 
@@ -639,6 +659,7 @@ class Collector:
                     (run_id,),
                 )
             write_launches(conn, run_id, target.session, parsed.launches)
+            self.keep_limits(parsed, parsed.limits)
             mark_inheritors(conn, target.session, parsed.ledger.launched)
             conn.execute("COMMIT")
         except BaseException:
@@ -681,6 +702,7 @@ class Collector:
                 again.rows.extend(last.ledger.closed)
                 again.counted |= last.ledger.new_requests
                 again.yielded |= last.yielded
+                again.limits.extend(last.limits)
                 if last.context is not None:
                     again.versions.extend(last.context.versions)
                 if last.timeline is not None:
@@ -775,6 +797,12 @@ class Collector:
         steps = self._steps(lines, target, state, joins, shapes)
         if (differing := shapes.saved()) is not None:
             state[STATE_KEY] = differing
+        codex = state.get("codex", {})
+        # Handed on with this chunk, never carried into the run's state.
+        limits = codex.pop(usage_limits.READINGS, [])
+        if self._keep is None:
+            # Nobody keeps them, so the run stays one whose limits are unread.
+            codex.pop(usage_limits.LIMITS, None)
         context.inherited = context.inherited or joins.inherited
         events = self._events(target, start.events_after)
         cursor, after = 0, start.events_after
@@ -823,6 +851,8 @@ class Collector:
             context=context,
             timeline=timeline,
             launches=launches,
+            limits=limits,
+            account=codex.get(usage_limits.ACCOUNT),
             refused_timeline=refused,
         )
 

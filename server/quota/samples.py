@@ -324,6 +324,12 @@ def _window(window: Window) -> Window:
     return Window(window.kind, percent, resets_at, window.model, amount, window.currency)
 
 
+def plan_or_none(value: object) -> str | None:
+    """A plan's name as a reading may carry it, or `None` for what is none."""
+
+    return value if isinstance(value, str) and _plain(value, _PLAN, 32) else None
+
+
 def validated(reading: Reading, now: dt.datetime) -> Reading:
     """The reading as the store keeps it, or `SampleError` before anything is written."""
 
@@ -450,6 +456,7 @@ __all__ = [
     "Window",
     "instant",
     "is_id",
+    "plan_or_none",
     "prune",
     "record",
     "retained_from",

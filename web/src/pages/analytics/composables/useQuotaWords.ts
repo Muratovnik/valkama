@@ -71,6 +71,13 @@ export function useQuotaWords() {
       weekEnd(account),
     )
 
+  /**
+   * A window among its account's others, where the section's name stands over them already: the
+   * model of a model's week, else that it covers every model.
+   */
+  const windowLabel = (window: QuotaWindow) =>
+    window.kind === 'week_model' ? (window.model ?? '') : t('analytics.quota.windows.all')
+
   const windowName = (window: QuotaWindow) =>
     window.kind === 'week_model'
       ? t('analytics.quota.windows.week_model', { model: window.model ?? '' })
@@ -560,6 +567,7 @@ export function useQuotaWords() {
     state,
     stateWords,
     uncollectedWords,
+    windowLabel,
     windowName,
   }
 }

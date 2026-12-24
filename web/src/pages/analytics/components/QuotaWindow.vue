@@ -76,10 +76,11 @@
  * `uncollected` for one nothing reads, whose way to the switch is `data-settings`.
  */
 import { computed, ref } from 'vue'
-import { Translation, useI18n } from 'vue-i18n'
+import { useI18n } from 'vue-i18n'
 
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import QuotaPastWindow from '@/pages/analytics/components/QuotaPastWindow.vue'
+import QuotaWindowLead from '@/pages/analytics/components/QuotaWindowLead.vue'
 import { useWindowDetail } from '@/pages/analytics/composables/useDetail.ts'
 import { useQuotaStepWords } from '@/pages/analytics/composables/useQuotaStepWords.ts'
 import { useQuotaWords } from '@/pages/analytics/composables/useQuotaWords.ts'
@@ -122,6 +123,11 @@ const props = defineProps<{
   today: string
   window: QuotaShareWindow
   /**
+   * Whether it is its account's only window of the section. Its heading is then its lead: the
+   * section is named over the accounts, and what tells this account apart is where it stands.
+   */
+  alone?: boolean
+  /**
    * What its step line draws, decided for the whole section (`sectionLines`): the windows it holds
    * and the span it runs over; unset, its own window alone.
    */
@@ -133,6 +139,7 @@ const summaryLabels = useChartSummaryLabels('moment')
 const words = useQuotaWords()
 
 const name = computed(() => words.windowName(props.window))
+const label = computed(() => words.windowLabel(props.window))
 /** Whether the window has reset by the panel's moment, though its answer was read before that. */
 const ended = computed(() => !stands(props.window, props.now))
 /**
@@ -283,6 +290,13 @@ const stepWords = computed(() =>
 )
 /** Whether a past window stands in this one's place (`QuotaPastWindow`). */
 const past = ref(false)
+/** What leads the window in place of its share: that nothing reads it now, or that it reset. */
+const plainLead = computed(() => {
+  if (unread.value) return { kind: 'uncollected' as const, text: unreadWords.value.lead }
+  return bar.value.ended ? { kind: 'ended' as const, text: bar.value.ended.lead } : null
+})
+/** Whether the lead stands in the heading; a past window in the card's place has a lead of its own. */
+const headedByLead = computed(() => props.alone && props.shown === 'chart' && !past.value)
 const legend = computed(() => ({
   line: t('analytics.quota.readings.line'),
   ahead: t('analytics.quota.forecastKey'),
@@ -333,12 +347,23 @@ const readingsCaption = computed(() =>
   <PanelLevel
     class="quota-window"
     level="block"
-    :title="name"
+    :title="label"
     :data-window="window.kind"
     :data-state="state"
     :rows="WINDOW_ROWS"
     one-line
   >
+    <template
+      v-if="headedByLead"
+      #heading
+    >
+      <span class="visually-hidden">{{ name }}: </span>
+      <QuotaWindowLead
+        as="span"
+        :plain="plainLead"
+        :share="bar"
+      />
+    </template>
     <template
       v-if="spends && openSpend && !past"
       #actions="{ size }"
@@ -357,12 +382,12 @@ const readingsCaption = computed(() =>
     >
       <div class="quota-window-summary">
         <template v-if="unread">
-          <p
-            class="quota-window-lead quota-window-ended"
-            data-lead="uncollected"
-          >
-            {{ unreadWords.lead }}
-          </p>
+          <QuotaWindowLead
+            v-if="!headedByLead"
+            as="p"
+            :plain="plainLead"
+            :share="bar"
+          />
           <ScreenLink
             class="quota-window-settings"
             :href="settingsHref"
@@ -371,33 +396,19 @@ const readingsCaption = computed(() =>
           >
         </template>
         <template v-else-if="shown === 'chart'">
-          <template v-if="bar.ended">
-            <p
-              class="quota-window-lead quota-window-ended"
-              data-lead="ended"
-            >
-              {{ bar.ended.lead }}
-            </p>
-            <p
-              class="quota-window-lead"
-              data-lead="before"
-            >
-              {{ bar.ended.before }}
-            </p>
-          </template>
-          <Translation
-            v-else
-            class="quota-window-lead"
-            keypath="analytics.quota.lead"
-            scope="global"
-            tag="p"
-            data-lead="share"
+          <QuotaWindowLead
+            v-if="!headedByLead"
+            as="p"
+            :plain="plainLead"
+            :share="bar"
+          />
+          <p
+            v-if="bar.ended"
+            class="quota-window-before"
+            data-lead="before"
           >
-            <template #share>
-              <span class="quota-window-share">{{ bar.share }}</span>
-            </template>
-            <template #state>{{ bar.state }}</template>
-          </Translation>
+            {{ bar.ended.before }}
+          </p>
           <WindowBar
             v-tooltip.detail="bar.hint"
             class="quota-window-bar"
@@ -499,26 +510,16 @@ const readingsCaption = computed(() =>
   min-width: 0;
 }
 
-/* The share as the window's figure, the state after it in the quiet ink, on one baseline. */
-.quota-window-lead {
+/* What the window stood at before its reset, under the lead that says it reset. */
+.quota-window-before {
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
 }
 
-/* Past its reset the window leads with that, in the text's ink, and no figure leads it. */
-.quota-window-ended {
-  color: var(--color-text);
-}
-
 /* The way to the poll's switch starts on the column's edge, as wide as its words. */
 .quota-window-settings {
   justify-self: start;
-}
-
-.quota-window-share {
-  color: var(--color-text);
-  font: var(--font-heading);
 }
 
 .quota-window-facts {

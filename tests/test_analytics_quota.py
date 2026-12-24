@@ -26,7 +26,7 @@ from collections.abc import Iterator
 
 from server import http_surface
 from server.analytics import api, quota, usage
-from server.quota import names, samples
+from server.quota import names, rollout, samples
 from server.quota import settings as quota_settings
 from tests.analytics_fixtures import START, UsageStore
 
@@ -192,6 +192,37 @@ class StateTests(_Quota):
         self.segment("s-b", base, base, organization=ORG_B)
         unread = self.account(self.quota(), ORG_B)
         self.assertEqual((True, None), (unread["no_source"], unread["unread_time_share"]))
+
+    def test_a_codex_account_is_read_from_its_rollouts_and_says_so(self) -> None:
+        self.working("codex-run", "acct-codex", ago(hours=1))
+        self.poll(ago(minutes=5), week(20.0))
+        before = self.account(self.quota(), "acct-codex")
+        self.assertTrue(before["no_source"])
+        with self.conn:
+            rollout.keep(
+                self.conn,
+                "acct-codex",
+                [
+                    {
+                        "at": ago(minutes=2).timestamp(),
+                        "windows": {"week": (90, int(at(WEEK_RESET).timestamp()))},
+                        "plan": "pro",
+                    }
+                ],
+                now=NOW,
+            )
+        answer = self.quota()
+        read = self.account(answer, "acct-codex")
+        self.assertFalse(read["no_source"])
+        self.assertIsNone(read["unread_time_share"])
+        self.assertEqual("pro", read["plan"])
+        window = self.window(read, "week")
+        self.assertEqual(
+            ("rollout", 90.0), (window["latest"]["source"], window["latest"]["used_percent"])
+        )
+        self.assertEqual(["rollout"], [one["source"] for one in window["readings"]])
+        polled = self.window(self.account(answer, ORG_A), "week")
+        self.assertEqual("poll", polled["latest"]["source"])
 
     def test_freshness_ends_where_the_alerts_stop_reading(self) -> None:
         # The alerts raise nothing on a reading older than fifteen minutes, so it is fresh

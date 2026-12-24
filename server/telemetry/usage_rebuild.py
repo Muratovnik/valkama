@@ -63,6 +63,7 @@ from . import (
     rollouts,
     usage_claims,
     usage_collect,
+    usage_limits,
     usage_prices,
     usage_timeline,
 )
@@ -194,11 +195,13 @@ def rebuild(
     session: str | None = None,
     agent: str = "",
     dry_run: bool = False,
+    keep: usage_limits.Keep | None = None,
 ) -> Report:
     """Rebuild one run (`session` and `agent`) or, with no `session`, every run.
 
     `conn` must be in autocommit mode, as the reader's is: each run is a transaction
     of its own. With `dry_run` nothing is written and no snapshot is taken.
+    `keep` is the `Collector`'s.
     """
 
     report = Report(dry_run)
@@ -206,7 +209,7 @@ def rebuild(
         report.refused = "no-liveness"
         return report
     price_updates.load(store_path)
-    collector = Collector(conn, store_path)
+    collector = Collector(conn, store_path, keep)
     if session is None:
         runs = conn.execute("SELECT * FROM usage_runs ORDER BY id").fetchall()
     else:
@@ -344,6 +347,16 @@ def _readable(run: sqlite3.Row, target: Target | None) -> tuple[Target, str, int
     return target, path, end
 
 
+def readable(run: sqlite3.Row, target: Target | None) -> bool:
+    """Whether a run can be read again now, from its own transcript or the archive's copy."""
+
+    try:
+        _readable(run, target)
+    except _RefusedError, OSError:
+        return False
+    return True
+
+
 def _strands(collector: Collector, yielders: Sequence[sqlite3.Row]) -> bool:
     """Whether a run that left the holder a request it gives up could not be read again now.
 
@@ -369,9 +382,7 @@ def _strands(collector: Collector, yielders: Sequence[sqlite3.Row]) -> bool:
     for run in yielders:
         if run["reread_refused"] == "changed" and (run["refused_reading"] or 0) >= READING:
             return True
-        try:
-            _readable(run, targets.get((str(run["session_id"]), str(run["agent_id"]))))
-        except _RefusedError, OSError:
+        if not readable(run, targets.get((str(run["session_id"]), str(run["agent_id"])))):
             return True
     return False
 
@@ -432,6 +443,7 @@ def _replace(collector: Collector, run: sqlite3.Row, target: Target, reading: Re
                 target.session,
                 reading.last.progress.state.get(usage_collect.LAUNCHES, {}),
             )
+            collector.keep_limits(reading.last, reading.limits)
             mark_inheritors(conn, target.session, reading.last.ledger.launched)
             if not usage_claims.write(
                 conn, reading.last.claimant, reading.requests, reading.yielded, whole=True

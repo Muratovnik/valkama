@@ -65,7 +65,7 @@ from dataclasses import dataclass
 
 from .. import utc
 from ..planning import usage
-from ..quota import accounts, forecast, names, poll, samples, seats
+from ..quota import accounts, forecast, names, poll, rollout, samples, seats
 from ..quota import settings as quota_settings
 from ..quota import store as quota_store
 
@@ -187,6 +187,10 @@ def _forecast(
     }
 
 
+def _source(sample: seats.AccountSample) -> str:
+    return rollout.source_of(sample.source, sample.organization, sample.account_uuid)
+
+
 def _window(kind: str, model: str | None, series: list[seats.AccountSample], clock: _Clock) -> dict:
     latest = _latest(series)
     found: dict = {
@@ -194,7 +198,7 @@ def _window(kind: str, model: str | None, series: list[seats.AccountSample], clo
         "model": model,
         "state": "fresh" if forecast.fresh(_millis(latest.at), clock.now) else "silent",
         "resets_at": None if latest.resets_at is None else clock.stored(latest.resets_at),
-        "latest": {"at": clock.stored(latest.at), "source": latest.source},
+        "latest": {"at": clock.stored(latest.at), "source": _source(latest)},
     }
     length = _LENGTHS.get(kind)
     if length is None or latest.percent is None:
@@ -226,7 +230,7 @@ def _window(kind: str, model: str | None, series: list[seats.AccountSample], clo
             "started_at": None if started is None else clock.time(started),
             "even_percent": None if left is None else round(100 - left, 2),
             "readings": [
-                {"at": clock.stored(one.at), "used_percent": one.percent, "source": one.source}
+                {"at": clock.stored(one.at), "used_percent": one.percent, "source": _source(one)}
                 for one in since
             ],
             "restarts": [clock.time(at) for at in restarts],

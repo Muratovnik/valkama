@@ -149,3 +149,35 @@ for (const width of [1280, 1440])
       expect(one.marks, `${one.key}: what it draws besides its words`).toBe(0)
     }
   })
+
+for (const width of [1440, 1920])
+  test(`at ${width}px an account's windows fill its width, with no column left empty`, async ({
+    page,
+  }, info) => {
+    await serveWithQuota(page, quotaOfEdges(NOW))
+    await page.setViewportSize({ width, height: 1000 })
+    await openPanel(page, pageAt({ by: 'quota_week' }))
+    await expect(page.locator('[data-account]')).toHaveCount(5)
+    const rows = await page.locator('[data-account]').evaluateAll((accounts) =>
+      accounts.flatMap((account) => {
+        const windows = [...account.querySelectorAll('[data-window]')]
+        const body = windows[0]?.parentElement
+        if (!body) return []
+        const whole = body.getBoundingClientRect()
+        const boxes = windows.map((window) => window.getBoundingClientRect())
+        return [
+          {
+            account: (account as HTMLElement).dataset.account ?? '',
+            windows: windows.length,
+            lines: account.querySelectorAll('.quota-account-others').length,
+            short: whole.right - Math.max(...boxes.map((box) => box.right)),
+          },
+        ]
+      }),
+    )
+    await record(info, `quota columns ${width}`, rows)
+    // A line across the whole width beside two windows is what once kept a third column open.
+    expect(rows.filter((row) => row.windows === 2 && row.lines)).not.toEqual([])
+    for (const row of rows)
+      expect(row.short, `${row.account}: the empty room after its windows`).toBeLessThan(1)
+  })

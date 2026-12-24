@@ -191,8 +191,8 @@ READING = 11
 
 # Segments can omit counts. A missing count contributes zero to the cost estimate.
 _PRICED = " + ".join(f"COALESCE({TOKEN_COLUMNS[kind]}, 0)" for kind in PRICED_KINDS)
-_UNPRICED = f"SELECT run_id, model, {_PRICED} AS spent FROM usage_segments WHERE estimated_api_cost_usd IS NULL"  # noqa: S608 - fixed token columns
-UNPRICED_BY_MODEL = f"SELECT model, COUNT(*), SUM(spent) FROM ({_UNPRICED}) WHERE spent > 0 GROUP BY model ORDER BY 3 DESC, model"  # noqa: S608 - fixed query
+_UNPRICED = f"SELECT run_id, model, {_PRICED} AS spent, started_at FROM usage_segments WHERE estimated_api_cost_usd IS NULL"  # noqa: S608 - fixed token columns
+UNPRICED_BY_MODEL = f"SELECT model, COUNT(*), SUM(spent), MIN(started_at) FROM ({_UNPRICED}) WHERE spent > 0 GROUP BY model ORDER BY 3 DESC, model"  # noqa: S608 - fixed query
 UNPRICED_RUNS = f"SELECT DISTINCT run_id, model FROM ({_UNPRICED}) WHERE spent > 0"  # noqa: S608 - fixed query
 
 

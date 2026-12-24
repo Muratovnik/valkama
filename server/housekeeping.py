@@ -81,6 +81,7 @@ from .alerts import quota as quota_alerts
 from .hooks import ingest, spool
 from .planning import sweep as planning_sweep
 from .planning import unlanded
+from .quota import rollout as quota_rollout
 from .quota import samples as quota_samples
 from .sqlite_snapshot import immediate_write
 from .telemetry import liveness, price_updates, usage_reread
@@ -367,7 +368,7 @@ def start_prices(report: Callable[[str], None]) -> Background:
             conn = ingest.open_light(path, store.STORE_SCHEMA_VERSION)
             with contextlib.closing(conn):
                 price_updates.load(path)
-                if price_updates.due(state, price_updates.unpriced(conn), time.time()):
+                if price_updates.due(state, price_updates.wanted(conn, path), time.time()):
                     state = price_updates.refresh(conn, path)
         except Exception as error:  # noqa: BLE001 -- retry on the next pass
             _say_once(said, "", f"price update did not run: {_describe(error)}", report)
@@ -525,7 +526,7 @@ def start_usage(report: Callable[[str], None], *, alerts: bool = False) -> threa
                 # Nobody waits for this thread, so it may wait for a writer.
                 conn.execute("PRAGMA busy_timeout = 5000")
             if collector is None:
-                collector = usage_reread.Reader(conn, path)
+                collector = usage_reread.Reader(conn, path, quota_rollout.keep)
             backlog = collector.run_pass(report)
             said.clear()
         except Exception as error:  # noqa: BLE001 -- retry on the next pass

@@ -81,8 +81,8 @@ describe('SettingsPrices', () => {
     expect(Object.keys(table())).toEqual(['missing', 'release'])
     expect(table()).toEqual({
       missing: [
-        ['claude-example-6 Update the prices to look for it'],
-        ['example-reviewer No public price'],
+        ['claude-example-6 Update the prices to look for it', 'Set a price'],
+        ['example-reviewer No public price', 'Set a price'],
       ],
       release: [
         ['claude-example-5', '4.00', '0.20', '20.00'],
@@ -102,7 +102,7 @@ describe('SettingsPrices', () => {
     expect(asked.slice(1)).toEqual(['POST /api/prices/refresh'])
     expect(outcome()).toBe('Added: claude-example-6. Changed: gpt-example-5.')
     const { litellm, missing } = table()
-    expect(missing).toEqual([['example-reviewer No public price']])
+    expect(missing).toEqual([['example-reviewer No public price', 'Set a price']])
     expect(litellm[0]).toEqual(['claude-example-6', '3.00', '0.0125', '15.00'])
     expect(litellm[1][0]).toMatch(
       /^gpt-example-5 Since .*2030, before that 1\.75 \/ 0\.175 \/ 14\.00$/,
@@ -115,7 +115,10 @@ describe('SettingsPrices', () => {
     await mountPrices('ru')
     await update()
     expect(outcome()).toBe('Цены не изменились.')
-    expect(table().missing[0]).toEqual(['claude-example-6 В списке LiteLLM пока нет'])
+    expect(table().missing[0]).toEqual([
+      'claude-example-6 В списке LiteLLM пока нет',
+      'Указать цену',
+    ])
   })
 
   it('takes a second press for none while the list is read', async () => {

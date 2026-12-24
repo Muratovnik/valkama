@@ -10,6 +10,9 @@ stand beside it as periods (`use`): they price a model the table does not carry,
 model whose price changed from the moment that was noticed, so a request pays what was in
 force when it was made. A newer table is authoritative from its own date on.
 
+A price a person set (`own_prices`) stands over both for the requests of its time, and what
+the others say then is still there to be named beside it (`listed_at`).
+
 Anthropic, read 2026-11-05 at https://platform.claude.com/docs/en/about-claude/pricing
 and https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool, and the
 pricing page read again 2026-11-10 for Claude Fable 5.2 and Claude Mythos 5.2, which it
@@ -49,6 +52,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import time
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, fields
 from datetime import UTC, datetime
@@ -110,6 +114,19 @@ class Period:
     listing: Listing
     since: float | None = None
     before: Listing | None = None
+
+
+@dataclass(frozen=True)
+class Own:
+    """A price a person set for a model, for requests from `since` up to `until`.
+
+    With no `until` it goes on, and a later one of the model's stands over it while it lasts.
+    """
+
+    model: str
+    listing: Listing
+    since: float
+    until: float | None = None
 
 
 _FABLE_52 = Rates(8, 0.20, 10, 16, 40)
@@ -235,20 +252,28 @@ def _table_listing(name: str) -> Listing | None:
 #: What a model's requests pay from each moment on, the latest first, for the models with
 #: fetched periods. Replaced whole and never changed in place: every thread reads it.
 _STEPS: dict[str, tuple[tuple[float, Listing], ...]] = {}
+#: The prices a person set, by model, the latest start first. Replaced whole as `_STEPS` is.
+_OWN: dict[str, tuple[Own, ...]] = {}
 _BOOK = PRICE_BOOK
 
 
-def use(periods: Iterable[Period]) -> None:
-    """Price with these fetched periods beside the table, in place of any before them."""
+def use(periods: Iterable[Period], own: Iterable[Own] = ()) -> None:
+    """Price with these fetched periods beside the table and the person's own prices over both,
+    in place of any before them."""
 
-    global _STEPS, _BOOK
+    global _STEPS, _OWN, _BOOK
     by_model: dict[str, list[Period]] = {}
     held = tuple(periods)
     for period in held:
         by_model.setdefault(period.model, []).append(period)
     _STEPS = {name: steps for name, found in by_model.items() if (steps := _steps(name, found))}
-    digest = hashlib.sha256(repr(held).encode()).hexdigest()[:12]
-    _BOOK = f"{PRICE_BOOK}+{digest}" if held else PRICE_BOOK
+    mine: dict[str, tuple[Own, ...]] = {}
+    for one in sorted(own, key=lambda one: one.since, reverse=True):
+        mine[one.model] = (*mine.get(one.model, ()), one)
+    _OWN = mine
+    beside = repr((held, tuple(sorted(mine.items())))) if mine else repr(held)
+    digest = hashlib.sha256(beside.encode()).hexdigest()[:12]
+    _BOOK = f"{PRICE_BOOK}+{digest}" if held or mine else PRICE_BOOK
 
 
 def _steps(name: str, periods: list[Period]) -> tuple[tuple[float, Listing], ...]:
@@ -276,8 +301,28 @@ def book() -> str:
     return _BOOK
 
 
+def own_at(model: str, at: float | None = None) -> Own | None:
+    """The price a person set that is in force for a model at a Unix time, or now."""
+
+    found = _OWN.get(listed_name(model))
+    if found is None:
+        return None
+    when = time.time() if at is None else at
+    return next(
+        (one for one in found if one.since <= when and (one.until is None or when < one.until)),
+        None,
+    )
+
+
 def listing_at(model: str, at: float | None = None) -> Listing | None:
     """What a model's requests pay at a Unix time, or by the latest prices without one."""
+
+    own = own_at(model, at) if _OWN else None
+    return own.listing if own is not None else listed_at(model, at)
+
+
+def listed_at(model: str, at: float | None = None) -> Listing | None:
+    """The same as the table and the fetched prices have it, whatever a person set."""
 
     name = listed_name(model)
     if name == "gpt-5.6-sol" and at is not None and _SOL_PROMOTION_START <= at < _SOL_PROMOTION_END:
@@ -289,10 +334,10 @@ def listing_at(model: str, at: float | None = None) -> Listing | None:
     return next((listing for start, listing in steps if when >= start), None)
 
 
-def priced(model: str) -> bool:
-    """Whether a model has a price, under any id a client gives it."""
+def priced(model: str, at: float | None = None) -> bool:
+    """Whether a model has a price at a Unix time or now, under any id a client gives it."""
 
-    return listing_at(model) is not None
+    return listing_at(model, at) is not None
 
 
 def _rates(model: str, prompt: int, at: float | None = None) -> tuple[Rates, bool] | None:

@@ -281,7 +281,14 @@ class RefreshTests(UpdateCase):
         self.assertEqual(
             {
                 "model": NEW,
-                "prices": {"input": 3.0, "cached_read": 0.3, "output": 7.0},
+                "prices": {
+                    "input": 3.0,
+                    "cached_read": 0.3,
+                    "cache_write_5m": 3.75,
+                    "cache_write_1h": 6.0,
+                    "output": 7.0,
+                },
+                "long": None,
                 "source": "litellm",
                 "since": None,
                 "before": None,
@@ -433,7 +440,7 @@ class BackgroundTests(UpdateCase):
 
 
 class RouteTests(UpdateCase):
-    """The three routes, through the listener."""
+    """The routes, through the listener."""
 
     def setUp(self) -> None:
         super().setUp()
@@ -488,6 +495,25 @@ class RouteTests(UpdateCase):
                 self.assertEqual(400, self.call("PUT", "/api/prices/settings", payload)[0])
         self.assertTrue(self.call("GET", "/api/prices")[1]["auto"])
 
+    def test_an_own_price_is_kept_and_a_refusal_names_its_field(self) -> None:
+        rates = {"input": 2, "cached_read": 0, "cache_write_5m": None, "cache_write_1h": None}
+        price = {
+            "model": NEW,
+            "since": "2030-03-01T00:00:00+03:00",
+            "until": None,
+            "prices": {**rates, "output": 10},
+            "long": None,
+        }
+        status, answer = self.call("PUT", "/api/prices/own", {"price": price, "replaces": None})
+        self.assertEqual((200, 1), (status, len(answer["own"])))
+        self.assertEqual("2030-02-28T21:00:00Z", answer["own"][0]["since"])
+        status, answer = self.call("PUT", "/api/prices/own", {"price": price, "replaces": None})
+        self.assertEqual(400, status)
+        self.assertEqual(
+            ("own_price_refused", "since", "overlap", "2030-02-28T21:00:00Z"),
+            tuple(answer["error"][name] for name in ("code", "field", "problem", "about")),
+        )
+
     def test_a_press_fetches_and_answers_with_what_is_known_then(self) -> None:
         with mock.patch.object(
             price_updates.refresh,
@@ -504,7 +530,7 @@ class RouteTests(UpdateCase):
         with mock.patch.object(
             price_updates.refresh, "__kwdefaults__", {"now": None, "fetch": fetch}
         ):
-            for method, path in (("POST", "refresh"), ("PUT", "settings")):
+            for method, path in (("POST", "refresh"), ("PUT", "settings"), ("PUT", "own")):
                 status, _ = self.call(method, f"/api/prices/{path}", {"auto": True}, browser=False)
                 self.assertGreaterEqual(status, 400)
         fetch.assert_not_called()
