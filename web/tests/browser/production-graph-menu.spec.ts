@@ -59,7 +59,7 @@ async function linkWrites(page: Page, refuse = false) {
     return refuse && sent.length === 1
       ? route.fulfill({
           status: 409,
-          json: { error: { code: 'link_cycle', message: 'That would make a loop.' } },
+          json: { error: { code: 'invalid_request', message: 'A link the store does not hold.' } },
         })
       : route.fulfill({
           json: { from: FOUND, to: OTHER, kind: body.kind, removed: body.remove === true },
@@ -183,7 +183,7 @@ test('a link is made by pointing at the other task, says so and is undone', asyn
   expect(sent).toEqual([])
   // A refusal keeps the question, so the next press tries again.
   await card(page, OTHER).click()
-  await expect(page.locator('.notice')).toContainText('That would make a loop.')
+  await expect(page.locator('.notice')).toContainText('The service refused this action')
   await expect(page.locator('.graph-link-words')).toContainText(FOUND)
   await card(page, OTHER).click()
   await expect(page.locator('.notice')).toContainText(`${FOUND} blocks ${OTHER}`)

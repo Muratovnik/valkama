@@ -1,8 +1,10 @@
 import { defineComponent, h, nextTick, ref } from 'vue'
+import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
+import { messages } from '@/shared/i18n/index.ts'
 import { caretLine } from '@/shared/lib/caretLine.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 
@@ -65,6 +67,7 @@ afterEach(() => {
 async function focusedDialog() {
   const wrapper = mount(DialogFrame, {
     attachTo: document.body,
+    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
     props: { open: true, title: 'New work', closeLabel: 'Close' },
     slots: {
       default:

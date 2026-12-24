@@ -17,14 +17,18 @@ import RelationTarget from '@/widgets/work-item-inspector/components/RelationTar
 
 import { isSymmetricLink } from '@/entities/work-item/utils/linkDirection.ts'
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
+import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
-import { linkWorkItems, planningRefusal } from '@/shared/api/planningApi.ts'
+import { linkWorkItems } from '@/shared/api/planningApi.ts'
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { LINK_KINDS } from '@/shared/api/planningModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { failureSentence } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -89,7 +93,7 @@ useFocusThroughWait(
   () => root.value,
   () => busy.value,
 )
-const error = ref('')
+const error = ref<FailureWords>('')
 const waiting = computed(() => new Set(props.item.open ? props.item.waits_for : []))
 function status(link: Link) {
   const state = linkState(link)
@@ -166,9 +170,7 @@ async function remove(link: Link) {
     })
     await props.reread()
   } catch (error_) {
-    error.value =
-      planningRefusal(error_)?.message ??
-      (error_ instanceof Error ? error_.message : String(error_))
+    error.value = writeFailure(error_, t)
   } finally {
     busy.value = false
   }
@@ -218,8 +220,12 @@ async function remove(link: Link) {
         class="relation-error"
         role="alert"
       >
-        {{ error }}
+        {{ failureSentence(error) }}
       </p>
+      <FailureAnswer
+        v-if="error"
+        :failure="error"
+      />
       <div
         v-if="groups.length"
         class="link-groups"

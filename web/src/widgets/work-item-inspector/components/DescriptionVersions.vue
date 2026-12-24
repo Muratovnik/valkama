@@ -9,7 +9,9 @@ import { fetchDescriptionVersions } from '@/shared/api/descriptionVersions.ts'
 import type { DescriptionHistory } from '@/shared/api/descriptionVersions.ts'
 import { updateWorkItemDescription } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { failureSentence } from '@/shared/lib/failureWords.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -114,8 +116,12 @@ const cannotRestore = (description: string) =>
       role="alert"
       class="version-note"
     >
-      {{ error }}
+      {{ failureSentence(error) }}
     </p>
+    <FailureAnswer
+      v-if="error"
+      :failure="error"
+    />
     <template v-if="!held && history && history.revision === item.revision">
       <div
         v-for="version in history.description_versions"

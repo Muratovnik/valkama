@@ -18,11 +18,15 @@ export function holdBack() {
 }
 
 /** The server's own sentence for a refusal the specs of a held wait answer with. */
-export const REASON = 'The store is read-only for maintenance.'
+const REASON = 'The store is read-only for maintenance.'
 
 /** A write refused with {@link REASON}. */
 export const refuse = (route: Route) =>
   route.fulfill({ status: 400, json: { error: { code: 'invalid_request', message: REASON } } })
+
+/** A refusal said in `part`: the server's own words stand closed under it, in either language. */
+export const refusalSaid = (part: Locator) =>
+  part.getByRole('button', { name: /^(?:The service’s answer|Ответ сервиса)$/u })
 
 /** A read that failed, the server saying {@link REASON}. */
 export const failRead = (route: Route) => route.fulfill({ status: 500, body: REASON })

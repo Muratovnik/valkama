@@ -31,6 +31,7 @@
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { markdownEdit } from '@/shared/lib/markdownEdits.ts'
 import type { MarkdownTool, TextEdit } from '@/shared/lib/markdownEdits.ts'
 import { revealFrame } from '@/shared/lib/revealFrame.ts'
@@ -72,7 +73,7 @@ const props = withDefaults(
     modelValue: string
     disabled?: boolean
     /** Why the text was refused; shown in the foot and named by the field. */
-    error?: string
+    error?: FailureWords
     /** The section around the editor already names it; the name stays for a reader. */
     hideLabel?: boolean
     /**

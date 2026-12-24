@@ -31,7 +31,7 @@ const CARD = serializePlatformRoute({
   scope: spaceScope,
   entity: planningWorkItemEntity(workItemRef),
 })
-/** What the server says as it refuses a write, in the words a refusal of the card's has. */
+/** What the server says as it refuses a write, which the dialog keeps closed under its own words. */
 const REFUSAL = 'The card changed while this window was open: read it again and try once more.'
 /** The gap between the fields of «Put off», which nothing between two of them may exceed. */
 const FIELD_GAP = 12
@@ -46,6 +46,7 @@ const WORDS = {
     splitTitle: 'Split off a part',
     name: 'Title',
     create: 'Create',
+    refused: 'The service refused this action',
   },
   ru: {
     ...UNTIL_WORDS.ru,
@@ -56,6 +57,7 @@ const WORDS = {
     splitTitle: 'Отделить часть',
     name: 'Название',
     create: 'Создать',
+    refused: 'Сервис отклонил действие',
   },
 } as const
 type Locale = keyof typeof WORDS
@@ -159,7 +161,7 @@ for (const locale of ['ru', 'en'] as const)
       const fields = [title, day, count, card, why]
       const asked = await tops(fields)
       await dialog.getByRole('button', { name: words.putOff, exact: true }).click()
-      const refusal = dialog.getByRole('alert').filter({ hasText: REFUSAL })
+      const refusal = dialog.getByRole('alert').filter({ hasText: words.refused })
       await expect(refusal).toBeVisible()
       expect(sent).toHaveLength(1)
       stood(await tops(fields), asked, ['title', 'day', 'count', 'card', 'why'])
@@ -242,7 +244,7 @@ for (const locale of ['ru', 'en'] as const)
 
       const asked = await tops(parts)
       await create.click()
-      await expect(dialog.getByRole('alert').filter({ hasText: REFUSAL })).toBeVisible()
+      await expect(dialog.getByRole('alert').filter({ hasText: words.refused })).toBeVisible()
       stood(await tops(parts), asked, names)
     })
   }

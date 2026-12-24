@@ -102,7 +102,7 @@ describe('a chain the address names that cannot be read', () => {
     fetchChain.mockRejectedValue(error)
     const run = surface({ view: 'graph', chain: 'MAIN-9999', chain_scope: 'chain' })
     await flushPromises()
-    expect(run.view().failure.value).toEqual({ message: sentence, retryable })
+    expect(run.view().failure.value).toEqual({ said: sentence, retryable })
     // No server text in the sentence, nothing written over the address, no toast.
     expect(sentence.replace('MAIN-9999', '')).not.toMatch(/[A-Za-z]/u)
     expect(run.written).toEqual([])
@@ -150,7 +150,7 @@ describe('a chain the address names that cannot be read', () => {
     run.version.value += 1
     await flushPromises()
     expect(run.view().chain.value).toBe(chain)
-    expect(run.view().failure.value).toEqual({ message, retryable: true })
+    expect(run.view().failure.value).toEqual({ said: message, retryable: true })
     expect(run.written).toEqual([])
     run.wrapper.unmount()
   })

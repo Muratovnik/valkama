@@ -99,7 +99,9 @@ describe('related task picker', () => {
     vi.mocked(linkWorkItems).mockRejectedValueOnce(new Error('Link refused'))
     await wrapper.get('form').trigger('submit')
     await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toBe('Link refused')
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'The local service did not complete the request.',
+    )
     expect(wrapper.get('input[type="radio"]').element).toHaveProperty('checked', true)
     expect(wrapper.get('input[type="text"]').element).toHaveProperty('value', 'Candidate')
     expect(wrapper.emitted('close')).toBeUndefined()
@@ -267,7 +269,7 @@ describe('related task picker', () => {
     vi.mocked(searchPlanningWorkItems).mockRejectedValue(new Error('Request timed out'))
     const wrapper = picker()
     await search(wrapper, 'retained')
-    expect(wrapper.text()).toContain('Request timed out')
+    expect(wrapper.text()).toContain('The local service did not complete the request.')
     expect(wrapper.get('input[type="text"]').element).toHaveProperty('value', 'retained')
     await modeNew(wrapper)
     await wrapper.get('input[type="text"]').setValue('Draft')
@@ -331,7 +333,9 @@ describe('grouped related tasks', () => {
     vi.mocked(linkWorkItems).mockRejectedValueOnce(new Error('Removal refused'))
     await wrapper.findAll('.link-remove')[1].trigger('click')
     await flushPromises()
-    expect(wrapper.get('[role="alert"]').text()).toBe('Removal refused')
+    expect(wrapper.get('[role="alert"]').text()).toBe(
+      'The local service did not complete the request.',
+    )
     expect(reread).not.toHaveBeenCalled()
     await wrapper.findAll('.link-remove')[1].trigger('click')
     await flushPromises()

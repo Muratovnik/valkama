@@ -48,6 +48,8 @@ import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { createWorkItem, planningRefusal } from '@/shared/api/planningApi.ts'
 import type { PlanningWorkflow, WorkItemBrief } from '@/shared/api/planningModel.ts'
+import { saidWithin } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { mentionSuggest } from '@/shared/lib/mentionSuggest.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
@@ -108,7 +110,7 @@ const { acknowledge, busy, run, unconfirmed } = useDialogWrite(() => props.space
 let intent = ''
 let attempted: Parameters<typeof createWorkItem>[0] | undefined
 const checkWarning = ref('')
-const error = ref('')
+const error = ref<FailureWords>('')
 const previewing = ref(false)
 const editor = useTemplateRef<InstanceType<typeof MarkdownEditor>>('editor')
 const canInsertExample = computed(
@@ -384,7 +386,10 @@ async function submit() {
       const refusal = planningRefusal(failure)
       if (refusal?.code === 'intent_changed') error.value = t('workItem.intent.changed')
       else if (refusal?.guards.includes('intent_saved')) error.value = t('compose.savedEarlier')
-      else error.value = t('compose.refused', { reason: writeFailure(failure, t) })
+      else
+        error.value = saidWithin(writeFailure(failure, t), (reason) =>
+          t('compose.refused', { reason }),
+        )
     },
   )
 }

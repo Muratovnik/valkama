@@ -17,6 +17,7 @@ import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { splitWorkItem } from '@/shared/api/planningDividingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
@@ -39,7 +40,7 @@ const chosen = computed({
   },
 })
 const { acknowledge, busy, run, unconfirmed } = useDialogWrite(() => props.item.work_item_id)
-const error = ref('')
+const error = ref<FailureWords>('')
 const hintId = useId()
 
 /** The conditions a part can take: those still open, in the task's order. */

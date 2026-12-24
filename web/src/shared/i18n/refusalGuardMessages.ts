@@ -2,7 +2,8 @@
  * Why a write on an item was refused, a sentence for each guard the server names in its
  * refusal (`refusalWords.ts`). `checks`, `settled`, `closed` and `awaited_closed` say something
  * else under another guard's name: recorded checks to run again, an override nothing needs now,
- * an item closed meanwhile, and work put off until an item that has closed.
+ * an item closed meanwhile, and work put off until an item that has closed. The last four word
+ * refusals told by their phrase (`REFUSED_PHRASES`).
  */
 export const refusalGuardMessages = {
   en: {
@@ -22,6 +23,10 @@ export const refusalGuardMessages = {
     awaited_closed: 'The task it would wait for is closed already: choose an open one or a day.',
     acceptance: 'The work is not accepted yet.',
     review_question: 'Review requires what the owner should check.',
+    cycle: 'The chosen goal or stage stands under this work: choose another one.',
+    closed_first: 'The work is closed: reopen it first.',
+    in_review: 'The work is in review: answer the review first.',
+    holds_work: 'There is work inside: move it out first.',
   },
   ru: {
     summary: 'Нет итога работы: напишите, что сделано и что дальше.',
@@ -41,5 +46,9 @@ export const refusalGuardMessages = {
     awaited_closed: 'Задача, которую нужно ждать, уже закрыта: выберите открытую или день.',
     acceptance: 'Работа ещё не принята.',
     review_question: 'Для проверки нужно указать, что должен проверить владелец.',
+    cycle: 'Выбранная цель или этап стоит внутри этой работы: выберите другую.',
+    closed_first: 'Работа закрыта: сначала откройте её снова.',
+    in_review: 'Работа на проверке: сначала ответьте на проверку.',
+    holds_work: 'Внутри есть работа: сначала вынесите её.',
   },
 } as const

@@ -13,7 +13,7 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
-defineProps<{ failure: { message: string; retryable: boolean } }>()
+defineProps<{ failure: { retryable: boolean; said: string } }>()
 const emit = defineEmits<{ dismiss: []; retry: [] }>()
 const { t } = useI18n()
 </script>
@@ -23,7 +23,7 @@ const { t } = useI18n()
     class="chain-failure"
     role="status"
   >
-    <span class="chain-failure-message">{{ failure.message }}</span>
+    <span class="chain-failure-message">{{ failure.said }}</span>
     <VButton
       v-if="failure.retryable"
       @click="emit('retry')"

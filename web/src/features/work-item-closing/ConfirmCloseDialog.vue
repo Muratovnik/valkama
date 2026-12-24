@@ -30,6 +30,7 @@ import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 import { planningRefusal } from '@/shared/api/planningApi.ts'
 import { confirmWorkItemClose } from '@/shared/api/planningClosingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import RichText from '@/shared/ui/RichText.vue'
@@ -69,7 +70,7 @@ const tickNote = (id: string) => ticks.value.get(id)
 const { acknowledge, busy, run, unconfirmed } = useDialogWrite(
   () => props.open && props.item.work_item_id,
 )
-const error = ref('')
+const error = ref<FailureWords>('')
 const changed = ref(false)
 let expectedRevision = props.item.revision
 /** The work that opened under it, once the server refused the close for it; null before. */

@@ -86,7 +86,7 @@ const props = defineProps<{
   /** The graph draws the chain's closed members too; the route keeps it. */
   chainClosed?: boolean
   /** The chain the route names could not be read; the views show the whole space. */
-  chainFailure?: { message: string; retryable: boolean } | null
+  chainFailure?: { retryable: boolean; said: string } | null
   /** The route names a chain whose first read is still in flight. */
   chainPending?: boolean
   /** Board moves confirmed by the write and the following read. */

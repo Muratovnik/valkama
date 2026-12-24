@@ -280,7 +280,7 @@ describe('splitting a part off', () => {
     await flushPromises()
     expect(wrapper.emitted('done')).toBeUndefined()
     expect(wrapper.get('[role="alert"]').text()).toBe(
-      '[split] QA-320 is in review, where the owner checks its steps',
+      'The work is in review: answer the review first.',
     )
     expect(wrapper.findAll('[role="checkbox"]')[0].attributes('aria-checked')).toBe('true')
     expect((wrapper.get('input').element as HTMLInputElement).value).toBe('Switches: saving')
@@ -347,7 +347,7 @@ describe('converting asked in place', () => {
     await flushPromises()
     expect(sent[0].body).toMatchObject({ id: 'QA-320', to: 'task' })
     expect(wrapper.emitted('done')).toBeUndefined()
-    expect(wrapper.get('[role="alert"]').text()).toContain('has 1 item(s) under it')
+    expect(wrapper.get('[role="alert"]').text()).toBe('Внутри есть работа: сначала вынесите её.')
     wrapper.unmount()
   })
 })

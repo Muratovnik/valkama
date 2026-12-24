@@ -216,13 +216,16 @@ function kept(wrapper: Awaited<ReturnType<typeof failWith>>) {
 }
 
 describe('WorkItemComposer failed write', () => {
-  it('keeps what was typed and gives the server’s reason in the dialog’s words', async () => {
-    const reason = 'parent MAIN-5 is closed; choose an open goal or stage'
+  it('keeps what was typed and says why in the dialog’s words, the server’s beside them', async () => {
+    const reason = 'projects name one this space does not hold'
     const wrapper = await failWith(async () =>
       json({ error: { code: 'invalid_request', message: reason } }, 422),
     )
     kept(wrapper)
-    expect(wrapper.get('.dialog-frame-error').text()).toBe(`The work was not created: ${reason}`)
+    expect(wrapper.get('.dialog-frame-error').text()).toBe(
+      'The work was not created: The service refused this action',
+    )
+    expect(wrapper.get('[data-part="failure-answer"] [lang="en"]').text()).toBe(reason)
   })
 
   it('keeps the form and asks to check an uncertain write before retrying', async () => {

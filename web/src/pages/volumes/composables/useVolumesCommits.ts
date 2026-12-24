@@ -7,6 +7,7 @@ import { computed, onScopeDispose, reactive, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useCardSearch } from '@/entities/work-item/composables/useCardSearch.ts'
+import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { planningRefusal } from '@/shared/api/planningApi.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
@@ -15,10 +16,12 @@ import { uiEmpty, uiError, uiLoading, uiReady } from '@/shared/api/platformUiSta
 import { typedFailure } from '@/shared/api/typedFailure.ts'
 import { attachCommit, readUnattachedCommits } from '@/shared/api/unattachedCommitsApi.ts'
 import type { UnattachedCommit, UnattachedCommits } from '@/shared/api/unattachedCommitsApi.ts'
+import { failureSentence, saidWithin } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 
 type Attachment = { target: ChoiceOption } & (
-  { status: 'pending' } | { reason: string; status: 'refused' } | { status: 'unknown' }
+  { status: 'pending' } | { reason: FailureWords; status: 'refused' } | { status: 'unknown' }
 )
 
 export const SHORT = 8
@@ -55,22 +58,23 @@ export function useVolumesCommits(
     if (last.value) replies.add(last.value)
     if (!open.value) {
       for (const commit of list.value?.items ?? []) {
-        const refusal = failure(commit, false)
-        if (refusal) replies.add(refusal)
+        replies.add(failureSentence(failure(commit, false)))
       }
     }
-    return [...replies].join(' ')
+    return [...replies].filter(Boolean).join(' ')
   })
   let reconcile = false
 
-  function failure(commit: UnattachedCommit, expanded: boolean) {
+  function failure(commit: UnattachedCommit, expanded: boolean): FailureWords {
     const attachment = attachments.get(keyOf(commit))
     if (attachment?.status !== 'refused') return ''
-    return t(expanded ? 'volumes.commits.attachFailed' : 'volumes.commits.attachFailedAt', {
-      hash: commit.hash.slice(0, SHORT),
-      reference: attachment.target.value,
-      reason: attachment.reason,
-    })
+    return saidWithin(attachment.reason, (reason) =>
+      t(expanded ? 'volumes.commits.attachFailed' : 'volumes.commits.attachFailedAt', {
+        hash: commit.hash.slice(0, SHORT),
+        reference: attachment.target.value,
+        reason,
+      }),
+    )
   }
 
   let lifetime = new AbortController()
@@ -188,9 +192,11 @@ export function useVolumesCommits(
       if (signal.aborted) return
       const { status } = typedFailure(error)
       if (status !== null && status >= 400 && status < 500) {
-        const reason = planningRefusal(error)?.message ?? t('volumes.commits.attachUnknown')
+        const reason = planningRefusal(error)
+          ? writeFailure(error, t)
+          : t('volumes.commits.attachUnknown')
         attachments.set(key, { target, status: 'refused', reason })
-        last.value = failure(commit, false)
+        last.value = failureSentence(failure(commit, false))
         return
       }
       // A read can show that a commit left the list, but cannot prove which

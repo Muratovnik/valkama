@@ -96,7 +96,7 @@ export function usePlanningChainView(options: ChainViewOptions) {
     if (held === null) return null
     const cause = failureCause(held.failure)
     return {
-      message: t(held.stale ? 'graph.chainStale' : `graph.chainFailed.${cause}`, {
+      said: t(held.stale ? 'graph.chainStale' : `graph.chainFailed.${cause}`, {
         reference: held.reference,
       }),
       retryable: held.stale || cause !== 'missing',

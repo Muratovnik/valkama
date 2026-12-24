@@ -26,7 +26,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { bodyOverflows, walkFocus } from './dialogFocus.ts'
-import { heldWrites, REASON, refuse } from './heldWrite.ts'
+import { heldWrites, refusalSaid, refuse } from './heldWrite.ts'
 import { spaceScope, workItem } from './planningFixtures.ts'
 import { ITEMS, spaceFramesRead } from './served/graphSpaceFrames.ts'
 import { spaceAnswer } from './servedAnswers.ts'
@@ -392,7 +392,10 @@ test('a dropped answer keeps the draft and asks for a check before another write
   const retry = await heldWrites(page, '/api/planning/work-items', refuse)
   retry.release()
   await create.click()
-  await expect(dialog.getByRole('alert')).toHaveText(`The work was not created: ${REASON}`)
+  await expect(dialog.getByRole('alert')).toHaveText(
+    'The work was not created: The service refused this action',
+  )
+  await expect(refusalSaid(dialog)).toBeVisible()
   expect(retry.sent).toHaveLength(1)
   expect(write.sent[0]).toMatchObject({ intent_id: expect.any(String) })
   expect(retry.sent).toEqual(write.sent)

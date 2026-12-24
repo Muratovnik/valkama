@@ -552,12 +552,12 @@ and only fades the end of a strip that scrolls on past it.
   Only goals at the top level were offered, so a stage could not be chosen at all.
 - **A failed write keeps the dialog as it was typed.** The title, the kind, the
   priority, the labels, the parent and the description all stay, and the reason
-  stands below them in the dialog's own words: «Работа не создана:» and the server's
-  reason where it refused, «сервер не ответил» with a request to try again where it
-  did not answer or failed itself, and «Работа не создана» alone for an answer the
-  client could not read. The dialog showed the error as the client caught it, the
-  server's sentence bare or `HTTP 503`, which named no work and said nothing of what
-  to do next.
+  stands below them in the dialog's own words: «Работа не создана:» and why the server
+  refused, in the reader's language (**A refusal in the reader's language**), «сервер не
+  ответил» with a request to try again where it did not answer or failed itself, and «Работа
+  не создана» alone for an answer the client could not read. The dialog showed the error as
+  the client caught it, the server's sentence bare or `HTTP 503`, which named no work and
+  said nothing of what to do next.
 - Corners stay at 8px for controls, 10px for panels and 12px for the one shell
   corner; small status chips may round fully. Depth is primarily tonal; shadow
   is reserved for an overlay that must be distinguished from its owner surface.
@@ -3922,10 +3922,16 @@ as recorded, and the search reads both. The controls that narrow the history are
 captions, each saying itself: the search, then the kind of record and the author where there are
 two to tell apart. An event's number is drawn while it is what the search asks by, which is how a
 change shown in the discussion leads to its line.
+**A refusal in the reader's language.** Wherever a write or a read is refused, the place says why
+in the reader's language, by the guard, the code or the phrase the server gives (`writeFailure`).
+A refusal the interface has no words for is said generally, «Сервис отклонил действие», and where
+the reason stands on the page the server's own English sentence is closed under it, «Ответ
+сервиса» (`FailureAnswer`); a notice at the window's corner says the general sentence alone. The
+English sentence never stands in the reason itself: it did at a dozen places, in the middle of a
+Russian screen. `check:ui-system` refuses a file that reads an error's own words.
 **Closing work from its card.** Each write that closes work or puts it off asks before it goes,
 and a refusal keeps what was chosen with the reason under it. A reason stands in the reader's
-language; the server's own English sentence is shown only for one the interface has no words for,
-on a card, in its windows and after a move on the board. Completing a task asks
+language on a card, in its windows and after a move on the board, as every refusal does (**A refusal in the reader's language**). Completing a task asks
 next to its state which card will close and in which state. With a condition still open it asks
 nothing: the refusal stands at once, says «Есть невыполненные условия.» and leads to them. An override is for the revision and
 the refusal shown when it was asked. «Отложить» asks when the

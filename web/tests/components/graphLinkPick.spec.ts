@@ -97,10 +97,12 @@ describe('the other end of a link', () => {
     pick.start(end('1'), verb('blocks'))
     await pick.choose(end('2'))
     expect(write).not.toHaveBeenCalled()
-    write.mockRejectedValueOnce(new Error('That would make a loop.'))
+    write.mockRejectedValueOnce(new Error('Failed to fetch'))
     await pick.choose(end('5'))
     expect(said.map(({ kind }) => kind)).toEqual(['refused', 'refused'])
-    expect(said.at(-1)?.message).toContain('That would make a loop.')
+    expect(said.at(-1)?.message).toBe(
+      'The link was not made: The local service did not complete the request.',
+    )
     expect(pick.ask.value).not.toBeNull()
   })
 })

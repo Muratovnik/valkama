@@ -14,8 +14,11 @@ import { useI18n } from 'vue-i18n'
 
 import { useRemarkTasks } from '@/features/text-remark/useRemarkTasks.ts'
 
+import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
+
 import { resolveDocuments } from '@/shared/api/documentApi.ts'
 import { commentWorkItem } from '@/shared/api/planningApi.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { mentionSuggest } from '@/shared/lib/mentionSuggest.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { quoted } from '@/shared/lib/textPlace.ts'
@@ -47,7 +50,7 @@ const { t } = useI18n()
 const MOST_TOLD = 20
 const words = ref('')
 const busy = ref(false)
-const failure = ref('')
+const failure = ref<FailureWords>('')
 const { chosen, note, options, others, reading, search, task } = useRemarkTasks(() => props.place)
 const comment = usePlanningIntent(() => task.value, commentWorkItem)
 const suggest = mentionSuggest(() => chosen.value?.planning_space_id ?? '')
@@ -109,7 +112,7 @@ async function send() {
     words.value = ''
     emit('sent', to.reference)
   } catch (error_) {
-    failure.value = error_ instanceof Error ? error_.message : String(error_)
+    failure.value = writeFailure(error_, t)
   } finally {
     busy.value = false
   }

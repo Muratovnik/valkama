@@ -75,7 +75,9 @@ describe('triage review in the filtered queue', () => {
       ),
     )
     await flushPromises()
-    expect(card.get('[role=alert]').text()).toContain('revision 7')
+    expect(card.get('[role=alert]').text()).toBe(
+      'Карточка изменилась. Откройте её заново и повторите попытку.',
+    )
     expect(document.activeElement).toBe(action.element)
     expect(card.emitted('decided')).toBeUndefined()
     card.unmount()

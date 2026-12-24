@@ -19,9 +19,12 @@ import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { convertWorkItem, moveWorkItemOut } from '@/shared/api/planningDividingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { failureSentence } from '@/shared/lib/failureWords.ts'
+import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import type { NamedState } from '@/shared/lib/stateNames.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
+import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import ReasonStrip from '@/shared/ui/ReasonStrip.vue'
 
 const props = defineProps<{
@@ -35,7 +38,7 @@ const { t } = useI18n()
 const stateName = useStateName()
 
 const busy = ref(false)
-const failure = ref('')
+const failure = ref<FailureWords>('')
 /** The word a task's place gives it, and what a goal or a stage was before it is a task. */
 const word = computed(() => (props.item.parent_id ? 'stage' : 'goal'))
 const container = computed(() => (props.item.kind === 'stage' ? 'stage' : 'goal'))
@@ -129,8 +132,12 @@ const moveOut = (reason: string) =>
       class="dividing-strip-error"
       role="alert"
     >
-      {{ failure }}
+      {{ failureSentence(failure) }}
     </p>
+    <FailureAnswer
+      v-if="failure"
+      :failure="failure"
+    />
   </div>
 </template>
 
