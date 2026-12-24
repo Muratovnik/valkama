@@ -28,7 +28,7 @@ class CheckCommandTests(unittest.TestCase):
                 "python -m unittest tests.test_x"
             ),
             "python -B tools/check.py": "python tools/check.py",
-            "python tools/workbench.py check --docs": "python tools/workbench.py check --docs",
+            "python tools/site.py check --docs": "python tools/site.py check --docs",
             "python tests/isolated.py gates": "python tests/isolated.py gates",
             "python tests/affected.py 1a2b3c~1..HEAD": "python tests/affected.py 1a2b3c~1..HEAD",
             record + "-- typos": "typos",
