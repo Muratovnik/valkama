@@ -23,7 +23,7 @@ import type { Locator, Page } from '@playwright/test'
 import type { Quota } from '@/shared/api/analyticsApi.ts'
 
 import { momentAt } from '../fixtures/analytics.ts'
-import { quotaAt } from '../fixtures/quota.ts'
+import { nightAtZero, quotaAt } from '../fixtures/quota.ts'
 import { NOW, openPanel, pageAt, record, serve, serveQuota } from './analyticsPage.ts'
 import { HIT, shareOf } from './stepAhead.ts'
 import { test } from './test.ts'
@@ -234,7 +234,8 @@ for (const width of [1440, 1280, 360])
 test('every part of a mark takes the pointer for its reading, and the marks stand inside the plot', async ({
   page,
 }, info) => {
-  await openFiveHours(page, 1440)
+  // A mark at 0 % stands on the plot's floor, so one window holds one.
+  await openFiveHours(page, 1440, nightAtZero(quotaAt(NOW)))
   const missed: string[] = []
   const outside: string[] = []
   const floors: { floor: number; lowest: number }[] = []
