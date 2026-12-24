@@ -60,6 +60,8 @@ const notesOf = (...parts: readonly (string | null | undefined)[]) =>
  */
 interface Named extends SeriesSwatch {
   label: string
+  /** What a series of several values holds, in words (`PeriodSeries`). */
+  holds?: string
   labelRuns?: readonly TextRun[]
 }
 
@@ -138,12 +140,13 @@ function periodBody(
 
 /**
  * What a legend entry, which prints only its series' name, says in its hint: the series' figure
- * and its share of the whole, under its name beside its swatch.
+ * and its share of the whole, under its name beside its swatch, and what a rest of several values
+ * holds.
  */
 function figureHint(series: Named, figure: string, share: string): TooltipValue {
   return {
-    text: share ? `${figure}, ${share}` : figure,
-    body: seriesBody(series, figure, notesOf(share)),
+    text: lines(share ? `${figure}, ${share}` : figure, series.holds),
+    body: seriesBody(series, figure, notesOf(share, series.holds)),
   }
 }
 

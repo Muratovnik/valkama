@@ -1706,7 +1706,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   named, while ↓ and ↑ go to the same place of the next chart and the one before; a legend's key
   held unseen is not walked to. Tab stopped on every row that opened something and on none that
   only showed, so a keyboard reader never read the hint of a row, a small chart's period or a
-  legend entry that did not act. Each
+  legend entry that did not act. The legend's entry for the rest of a stack, «Other, 7 more»,
+  names in its hint what the rest holds, the first eight values and how many past them: the
+  table was the only place that said it. Each
   has a table twin (`RankedBarsTable`, `PeriodColumnsTable`, `SmallMultiplesTable`) that holds
   every number its chart draws and opens what the chart opens; a page shows it beside the
   chart or instead of it, and a twin wider than its column scrolls sideways in its own frame
