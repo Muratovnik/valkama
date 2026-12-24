@@ -15,7 +15,10 @@
  * tile has its answer.
  *
  * They go through the page's shared reads (`useSharedUsage`) as of the moment the page's own read
- * takes, so a tile that asks what the page or a card asks already takes that answer.
+ * takes, so a tile that asks what the page or a card asks already takes that answer. They give
+ * way to what the open section reads: they are sent a few at a time (`AT_ONCE`) and last in the
+ * browser's queue. Sent all at once they held every connection, and the section's own read
+ * spent seconds of its time to answer waiting for one.
  */
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 
@@ -27,6 +30,24 @@ import { periodBounds, stepOf } from '@/pages/analytics/utils/analyticsPeriod.ts
 
 import type { AnalyticsView } from '@/shared/api/analyticsAddress.ts'
 import type { Usage, UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
+
+/**
+ * The tiles' reads asked at once. The service adds up one usage report at a time, so more of them
+ * would land no sooner, and each would hold one of the browser's six connections meanwhile. Two,
+ * not one: a report that finds the next already waiting leaves it the rows it read.
+ */
+const AT_ONCE = 2
+
+/** `work` over each of `items` in their order, `AT_ONCE` of them at a time; the results in order. */
+async function inTurns<T, R>(items: readonly T[], work: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = []
+  const waiting = items.entries()
+  const lane = async () => {
+    for (const [index, item] of waiting) results[index] = await work(item)
+  }
+  await Promise.all(Array.from({ length: AT_ONCE }, lane))
+  return results
+}
 
 /**
  * What a tile's read stands at: waiting for its first answer, an answer (`refreshing` while the
@@ -122,27 +143,27 @@ export function useRailReads(options: {
     reads.value = Object.fromEntries(dimensions.map((one) => [one, waiting(held[one])]))
     const asking = filters.value
     let kept = false
-    const results = await Promise.all(
-      dimensions.map(async (dimension) => {
-        const keeping = keeps(dimension)
-        try {
-          const usage = await options.shared.read(
-            { ...period, groupBy: [dimension], filters: asking, compare: false, step },
-            signal,
-          )
-          if (signal.aborted) return null
-          options.places.take([dimension], usage, asking)
-          shownFor[dimension] = key
-          settle(dimension, { status: 'ready', usage, refreshing: false })
-          return true
-        } catch {
-          if (signal.aborted) return null
-          kept ||= Boolean(keeping)
-          settle(dimension, keeping ? { ...keeping, refreshing: false } : { status: 'failed' })
-          return false
-        }
-      }),
-    )
+    const results = await inTurns(dimensions, async (dimension) => {
+      if (signal.aborted) return null
+      const keeping = keeps(dimension)
+      try {
+        const usage = await options.shared.read(
+          { ...period, groupBy: [dimension], filters: asking, compare: false, step },
+          signal,
+          'low',
+        )
+        if (signal.aborted) return null
+        options.places.take([dimension], usage, asking)
+        shownFor[dimension] = key
+        settle(dimension, { status: 'ready', usage, refreshing: false })
+        return true
+      } catch {
+        if (signal.aborted) return null
+        kept ||= Boolean(keeping)
+        settle(dimension, keeping ? { ...keeping, refreshing: false } : { status: 'failed' })
+        return false
+      }
+    })
     if (signal.aborted) return null
     anew.value = false
     failed.value = kept

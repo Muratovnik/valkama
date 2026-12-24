@@ -21,7 +21,7 @@ from server import cli
 from server.analytics import api, pauses
 from server.planning import service as planning
 from server.projects import project_registry
-from server.telemetry import usage_pauses
+from server.telemetry import usage_pauses, usage_targets
 from server.telemetry.usage_steps import NOTICE, NOTIFIED, SERVICE, claude_step, codex_step, is_wake
 from tests.registry_fixtures import project_entry, registry_bytes, space_entry
 from tests.usage_fixtures import HOUR, MINUTE, ORG_A, ORG_B, Case, CodexRun, epoch, stamp, usage
@@ -746,6 +746,66 @@ class HttpReadTests(PausesCase):
         status, body = api.handle_get(self.reader, api.PAUSES_PATH, period)
         self.assertEqual(200, status)
         self.assertEqual(1, len(body["pauses"]["rows"]))
+
+    def test_finding_the_transcripts_counts_against_the_deadline_and_goes_on_from_there(
+        self,
+    ) -> None:
+        # The first opening of each rollout is slow, as on a disk not read since the system
+        # started. The first read answers by its deadline, and those asked again get to the end.
+        for number in range(8):
+            path = self.root / "codex" / "2030/03/04" / f"rollout-{number}.jsonl"
+            run = CodexRun(path, f"thread-{number}")
+            run.settings(0)
+            for at in (0, 7 * MINUTE):
+                run.usage_record(at, input_tokens=10, cached=5, output=1)
+        self.session(SESSION).prompt(0)
+        self.conn.execute(
+            "INSERT INTO sessions(id, client, transcript_path, status, started_at, last_seen)"
+            " VALUES ('thread-0', 'codex', ?, 'ended', ?, ?)",
+            (str(self.root / "codex/2030/03/04/rollout-0.jsonl"), stamp(0), stamp(0)),
+        )
+        self.conn.commit()
+        whole = self.report(end=HOUR)
+        self.assertEqual([8], [row["requests"] for row in whole["rows"]])
+
+        opened: list[str] = []
+        read_head = usage_targets._read_head
+
+        def slow(path: str) -> object:
+            time.sleep(0.2)
+            opened.append(path)
+            return read_head(path)
+
+        usage_targets._HEADS.clear()
+        reader = pauses.Reader()
+        with (
+            mock.patch.object(usage_targets, "_read_head", slow),
+            mock.patch.object(usage_targets, "_HEAD_READERS", 2),
+            mock.patch.object(usage_targets, "_HEAD_SECONDS", 0.3),
+        ):
+            began = time.monotonic()
+            with self.assertRaises(pauses.UnfinishedError) as stopped:
+                pauses.read(
+                    self.reader, start=epoch(0), end=epoch(HOUR), reader=reader, until=began
+                )
+            self.assertEqual((0, 9), (stopped.exception.read, stopped.exception.left))
+            self.assertLess(len(opened), 8)
+            for _ask in range(8):
+                try:
+                    report = pauses.read(
+                        self.reader,
+                        start=epoch(0),
+                        end=epoch(HOUR),
+                        reader=reader,
+                        until=time.monotonic() + 0.1,
+                    )
+                    break
+                except pauses.UnfinishedError:
+                    continue
+            else:
+                self.fail("asked again and again, the read never ended")
+        self.assertEqual(whole, report)
+        self.assertEqual(8, len(opened), "a header read before the deadline is not read again")
 
     def test_another_parameter_or_no_period_is_refused(self) -> None:
         for parameters in (

@@ -48,7 +48,8 @@ export interface SharedUsage {
   now: () => Date
   /** The answer to `query` already in hand for the view on show; undefined while it is not. */
   peek: (query: UsageQuery) => Usage | undefined
-  read: (query: UsageQuery, signal?: AbortSignal) => Promise<Usage>
+  /** `priority` is the request's when this call sends it; a call that follows one in flight takes it. */
+  read: (query: UsageQuery, signal?: AbortSignal, priority?: RequestPriority) => Promise<Usage>
   /** Forget every answer and the moment, as a refresh does: what is asked next is asked anew. */
   renew: () => void
   /** The period selection, filters and operating scope, independent of the live clock. */
@@ -100,7 +101,7 @@ export function createSharedUsage(
   const withComparison = (query: UsageQuery) =>
     query.compare ? undefined : queries.get(keyOf({ ...query, compare: true }))
 
-  function read(asked: UsageQuery, signal?: AbortSignal) {
+  function read(asked: UsageQuery, signal?: AbortSignal, priority?: RequestPriority) {
     sync()
     const query = scoped(asked)
     return queries.read(keyOf(query), signal, async (request, current) => {
@@ -114,7 +115,7 @@ export function createSharedUsage(
           if (request.aborted || !current() || viewKey() !== view) throw error
         }
       }
-      const result = await fetchUsage(query, request)
+      const result = await fetchUsage(query, { signal: request, priority })
       received.set(result.total, new Date())
       return result
     })
@@ -139,7 +140,7 @@ const unshared: SharedUsage = {
   viewKey: () => null,
   now: () => new Date(),
   peek: () => {},
-  read: (query, signal) => fetchUsage(query, signal),
+  read: (query, signal, priority) => fetchUsage(query, { signal, priority }),
   renew: () => {},
 }
 

@@ -63,7 +63,7 @@ from dataclasses import dataclass
 from .. import transcript_roots, transcripts
 from ..planning import usage as item_usage
 from ..telemetry import usage_collect, usage_ledger, usage_pauses
-from ..telemetry.usage_targets import CODEX, Finder, Target
+from ..telemetry.usage_targets import CODEX, Finder, LateError, Target
 from . import usage
 
 INTERFACE = "valkama-usage-pauses"
@@ -473,7 +473,8 @@ def read(
     it (`usage.scoped_runs`), each run whole; a space the store does not hold is refused
     (`usage.UsageQueryError`). `conn` is only read, and must
     give rows by name. With `until`, a `time.monotonic()` moment, runs not read by then raise
-    `UnfinishedError`, and a read asked again goes on from the runs this one read.
+    `UnfinishedError`, and a read asked again goes on from the runs this one read. Finding the
+    runs' transcripts counts against the deadline as parsing them does.
     """
 
     if end <= start:
@@ -498,7 +499,10 @@ def read(
     known: dict[tuple, bool] = {}
     read_runs = missing = 0
     finder = Finder(conn, transcripts.directory(_store_path(conn)))
-    targets = list(finder.targets(set(), wanted=set(runs)))
+    try:
+        targets = list(finder.targets(set(), wanted=set(runs), until=until))
+    except LateError:
+        raise UnfinishedError(0, len(runs)) from None
     for target, bins in zip(targets, reader.read(targets, until=until), strict=True):
         run = runs[(target.session, target.agent)]
         if bins is None:
