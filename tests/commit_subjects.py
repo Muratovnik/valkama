@@ -20,7 +20,8 @@ By the time the history is read other branches may stand on the commit it names.
 `--install-hook` has Git ask about each subject before its commit exists: it
 writes a `commit-msg` hook into this clone's own configuration, which every
 worktree of the clone shares and no clone brings along. Git runs that hook as
-`--message FILE`, for a merge too.
+`--message FILE`, for a merge too. Beside it goes a `pre-commit` hook, by which
+`web/tests/webFiles.ts` checks the format of the web files the commit would hold.
 """
 
 from __future__ import annotations
@@ -55,11 +56,23 @@ SKIPPED = 3
 #: What `git commit --fixup` and its like put before the subject the commit melts into.
 AUTOSQUASH = re.compile(r"(?:(?:fixup|squash|amend)! )+")
 HOOK = "valkama-subject"
-#: A checkout older than `--message` has nothing to ask, and its commit goes through.
-HOOK_COMMAND = (
-    "grep -qs -e --install-hook tests/commit_subjects.py || exit 0;"
-    " exec python tests/commit_subjects.py --message"
-)
+FORMAT_HOOK = "valkama-web-format"
+#: Each hook by its name: the event Git runs it on, and its command. A checkout older than what
+#: a command starts has nothing to ask, and its commit goes through; so does one with no web
+#: modules, whose tools are not there to ask.
+HOOKS = {
+    HOOK: (
+        "commit-msg",
+        "grep -qs -e --install-hook tests/commit_subjects.py || exit 0;"
+        " exec python tests/commit_subjects.py --message",
+    ),
+    FORMAT_HOOK: (
+        "pre-commit",
+        "git diff --cached --quiet -- web && exit 0;"
+        " [ -f web/tests/webFiles.ts ] && [ -d web/node_modules/prettier ] || exit 0;"
+        " exec node web/tests/webFiles.ts staged",
+    ),
+}
 
 
 def _git(root: Path, *arguments: str) -> processes.TextResult:
@@ -148,22 +161,24 @@ def check_message(path: Path) -> int:
 
 
 def install_hook(root: Path) -> int:
-    """Write the hook into the clone's own configuration, so another repository never runs it."""
+    """Write the hooks into the clone's own configuration, so another repository never runs them."""
 
     refusal = history_refusal(root)
     if refusal is not None:
-        sys.stdout.write(f"the commit subject hook was not installed: {refusal}\n")
+        sys.stdout.write(f"the commit hooks were not installed: {refusal}\n")
         return SKIPPED
-    for key, value in (("event", "commit-msg"), ("command", HOOK_COMMAND)):
-        written = _git(root, "config", "--local", "--replace-all", f"hook.{HOOK}.{key}", value)
-        if written.returncode != 0:
-            raise RuntimeError(f"git config failed in {root}: {written.stderr.strip()}")
-    if HOOK not in _git(root, "hook", "list", "commit-msg").stdout.split():
-        sys.stdout.write("this Git does not run hooks from its configuration: update it\n")
-        return 1
+    for name, (event, command) in HOOKS.items():
+        for key, value in (("event", event), ("command", command)):
+            written = _git(root, "config", "--local", "--replace-all", f"hook.{name}.{key}", value)
+            if written.returncode != 0:
+                raise RuntimeError(f"git config failed in {root}: {written.stderr.strip()}")
+        if name not in _git(root, "hook", "list", event).stdout.split():
+            sys.stdout.write("this Git does not run hooks from its configuration: update it\n")
+            return 1
     sys.stdout.write(
         f"hook.{HOOK} now checks the subject of every commit made in this clone and its"
-        f" worktrees; `git config --local --remove-section hook.{HOOK}` takes it off\n"
+        f" worktrees, and hook.{FORMAT_HOOK} the format of its web files;"
+        " `git config --local --remove-section hook.<name>` takes one off\n"
     )
     return 0
 

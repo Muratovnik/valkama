@@ -8,8 +8,10 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
+import { record } from './analyticsPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { expectNoLineOverPlot, STEP_WORDS } from './plotWords.ts'
+import { sweepLimit } from './sweepLimit.ts'
 import { test } from './test.ts'
 
 const WIDTHS = [1920, 1440, 1024, 390] as const
@@ -283,6 +285,7 @@ for (const width of WIDTHS) {
  * that it names fewer where the plot itself narrows is held by the tests of `dayTicks`.
  */
 test('the time axis names no more periods as the chart narrows', async ({ page }, testInfo) => {
+  test.setTimeout(sweepLimit({ loads: WIDTHS.length }))
   const counts: Record<number, number> = {}
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 })
@@ -291,10 +294,7 @@ test('the time axis names no more periods as the chart narrows', async ({ page }
     await expect(ticks.last()).toBeVisible()
     counts[width] = await ticks.count()
   }
-  await testInfo.attach('axis-labels', {
-    body: JSON.stringify(counts),
-    contentType: 'application/json',
-  })
+  await record(testInfo, 'axis-labels', counts)
   expect(counts[390]).toBeLessThanOrEqual(counts[1440] ?? 0)
   expect(counts[390]).toBeGreaterThanOrEqual(2)
   // An axis that read no width would name the two ends alone, at any width.

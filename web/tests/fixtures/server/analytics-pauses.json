@@ -1,0 +1,67 @@
+{
+  "interface_version": "valkama-analytics-api",
+  "pauses": {
+    "interface_version": "valkama-usage-pauses",
+    "from": "2026-01-02T03:04:05+00:00",
+    "to": "2026-01-02T03:04:05+00:00",
+    "project": null,
+    "buckets": [
+      {
+        "key": "0-4m",
+        "from_seconds": 0,
+        "to_seconds": 240
+      },
+      {
+        "key": "4-5m",
+        "from_seconds": 240,
+        "to_seconds": 300
+      },
+      {
+        "key": "5-6m",
+        "from_seconds": 300,
+        "to_seconds": 360
+      },
+      {
+        "key": "6-30m",
+        "from_seconds": 360,
+        "to_seconds": 1800
+      },
+      {
+        "key": "30-60m",
+        "from_seconds": 1800,
+        "to_seconds": 3600
+      },
+      {
+        "key": "60-70m",
+        "from_seconds": 3600,
+        "to_seconds": 4200
+      },
+      {
+        "key": "70m-3h",
+        "from_seconds": 4200,
+        "to_seconds": 10800
+      },
+      {
+        "key": "3-12h",
+        "from_seconds": 10800,
+        "to_seconds": 43200
+      },
+      {
+        "key": "12h+",
+        "from_seconds": 43200,
+        "to_seconds": null
+      }
+    ],
+    "waits": [
+      "machine",
+      "person",
+      "wake"
+    ],
+    "cold_share": 0.5,
+    "runs": {
+      "read": 0,
+      "missing": 0
+    },
+    "rows": []
+  }
+}

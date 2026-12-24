@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "events": {
+    "question": true,
+    "review": true,
+    "launchFailed": false,
+    "quota": true
+  },
+  "content": "title",
+  "locale": "ru"
+}

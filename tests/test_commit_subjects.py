@@ -227,6 +227,34 @@ class HistoryTests(unittest.TestCase):
         self.assertNotEqual(0, newer.returncode)
         self.assertIn("commit subject refused", newer.stderr)
 
+    def test_the_installed_hook_has_the_web_format_checked_only_where_it_can_be(self) -> None:
+        # The check itself is stood in for: `web/tests/webFormatHook.test.ts` runs the real one.
+        self.install_hook()
+        checker = self.repo / "web" / "tests" / "webFiles.ts"
+        checker.parent.mkdir(parents=True)
+        checker.write_text("console.error('asked'); process.exitCode = 1\n", encoding="utf-8")
+        self.git("add", "web")
+        without_modules = self.run_git("commit", "-m", "test: a checkout with no web modules")
+        (self.repo / "web" / "node_modules" / "prettier").mkdir(parents=True)
+        outside = self.run_git("commit", "--allow-empty", "-m", "docs: nothing under web")
+        (self.repo / "web" / "a.ts").write_text("a\n", encoding="utf-8")
+        self.git("add", "web/a.ts")
+
+        refused = self.run_git("commit", "-m", "test: a web file")
+
+        self.assertEqual(0, without_modules.returncode, without_modules.stderr)
+        self.assertEqual(0, outside.returncode, outside.stderr)
+        self.assertNotEqual(0, refused.returncode)
+        self.assertIn("asked", refused.stderr)
+        waived = self.run_git(
+            "-c",
+            f"hook.{commit_subjects.FORMAT_HOOK}.enabled=false",
+            "commit",
+            "-m",
+            "test: a web file as it is",
+        )
+        self.assertEqual(0, waived.returncode, waived.stderr)
+
     def install_hook(self) -> None:
         """The repository as a checkout of Valkama that has the check, with the hook installed."""
 

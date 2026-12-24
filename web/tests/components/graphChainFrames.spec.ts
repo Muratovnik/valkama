@@ -3,8 +3,6 @@
  * the root its outer frame, the work found elsewhere in a band of its own, and
  * the branch the card chose.
  */
-import { ref } from 'vue'
-
 import ELK from 'elkjs/lib/elk.bundled.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -26,23 +24,13 @@ import {
   OPEN,
   openGraph,
 } from '../fixtures/graphChainScope.ts'
+import { vueFlowField } from '../support/vueFlowField.ts'
 
-const dimensions = ref({ width: 1200, height: 680 })
-const viewport = ref({ x: 0, y: 0, zoom: 1 })
+const flow = vueFlowField({ width: 1200, height: 680 })
 
 vi.mock('@vue-flow/core', async (original) => ({
   ...(await original<typeof import('@vue-flow/core')>()),
-  useVueFlow: () => ({
-    fitView: vi.fn().mockResolvedValue(true),
-    setViewport: vi.fn().mockResolvedValue(true),
-    dimensions,
-    viewport,
-    minZoom: ref(0.01),
-    maxZoom: ref(1.45),
-    viewportRef: ref(null),
-    vueFlowRef: ref(null),
-    onMoveStart: vi.fn(),
-  }),
+  useVueFlow: () => flow,
 }))
 
 vi.mock('@/widgets/work-item-graph/utils/graphLayoutEngine.ts', () => ({

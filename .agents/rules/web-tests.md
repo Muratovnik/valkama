@@ -60,6 +60,9 @@ A check that can fail:
   the thread being measured. A guard over source files reads and scans them
   as its file loads, not in a test's body, where the test's timeout counts the
   wall.
+- A browser test that sweeps widths, ages or states sets its limit by the work,
+  `test.setTimeout(sweepLimit({ loads, states }))` (`web/tests/browser/sweepLimit.ts`):
+  the default 30 seconds end a long sweep on a busy machine at an arbitrary step.
 
 A browser spec is linted by eslint-plugin-playwright's recommended set (the
 `tests/browser/**` blocks of `web/eslint.config.ts`), and `npm run lint` fails on
@@ -67,8 +70,9 @@ its warnings as on its errors. Two of its rules shape a test's body: no `if`,
 ternary or `switch` among a test's steps (`playwright/no-conditional-in-test`)
 and no `expect` under one (`playwright/no-conditional-expect`), so a branch the
 test needs goes into a helper outside the test's body or into a test of its own.
-Run `npx eslint <spec>` in `web/` before the first browser run of a new or
-changed spec: a finding after the run costs the run again.
+Run `npm run check:files -- <spec>` in `web/` before the first browser run of a new or
+changed spec: a finding after the run costs the run again. A bare `npx eslint <spec>`
+ends with 0 on a warning that `npm run lint` fails on.
 
 When many tests fail at once, sort every failure before changing anything:
 

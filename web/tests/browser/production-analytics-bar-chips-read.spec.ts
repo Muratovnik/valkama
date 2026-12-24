@@ -32,6 +32,7 @@ import { pageAt, record } from './analyticsPage.ts'
 import { hint, pass } from './hintFramesPage.ts'
 import { resumeClock, standClock } from './pageClock.ts'
 import { DAYS, PROJECT, SESSION } from './served/analyticsBarStates.ts'
+import { sweepLimit } from './sweepLimit.ts'
 import { test } from './test.ts'
 
 // Each test opens a page of its own, serves it a failing double and holds its reads, sharing
@@ -396,6 +397,10 @@ for (const locale of ['ru', 'en'] as const)
       test(`one chip of a ${kind} keeps the bar's height while its name is read, from ${from} in ${locale}`, async ({
         page,
       }, info) => {
+        // Every width in each of the five states, then at each its hint: the pointer brought to the
+        // chip, a second run on the page's clock, the pointer taken away. The few hints more a
+        // session reads are in the rest.
+        test.setTimeout(sweepLimit({ states: WIDTHS.length * (5 + 3) }))
         const words = WORDS[locale]
         const dimension = words.dimensions[kind]
         const lead = `${dimension}:`

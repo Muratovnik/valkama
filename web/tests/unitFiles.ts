@@ -1,8 +1,8 @@
-import { statSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { lockAvailable, lockHolder, spawnInherited } from './heavyLock.ts'
+import { namedFiles, wordsOf } from './namedFiles.ts'
 import { runUnits } from './unitRun.ts'
 
 /**
@@ -35,19 +35,9 @@ function refused(io: FilesIo, reason: string): number {
   return 2
 }
 
-/** The file a name means, from `web/` or else from `caller`, or undefined. */
-function fileNamed(name: string, caller: string): string | undefined {
-  return [resolve(web, name), resolve(caller, name)].find(
-    (path) => statSync(path, { throwIfNoEntry: false })?.isFile() === true,
-  )
-}
-
 /** Runs the files `args` name and resolves with Vitest's exit code; a refusal starts nothing and is 2. */
 export async function runFiles(args: readonly string[], io: FilesIo): Promise<number> {
-  const words = args
-    .flatMap((argument) => argument.split(/\r?\n/))
-    .map((word) => word.trim())
-    .filter((word) => word !== '')
+  const words = wordsOf(args)
   const options = words.filter((word) => word.startsWith('-'))
   const names = words.filter((word) => !word.startsWith('-'))
   if (names.length === 0)
@@ -57,9 +47,7 @@ export async function runFiles(args: readonly string[], io: FilesIo): Promise<nu
         'npm run test:unit:files -- tests/unitRun.test.ts; ' +
         'the whole suite runs only through npm test or npm run test:unit',
     )
-  const found = names.map((name) => ({ file: fileNamed(name, io.caller), name }))
-  const files = found.flatMap(({ file }) => (file === undefined ? [] : [file]))
-  const missing = found.filter(({ file }) => file === undefined).map(({ name }) => name)
+  const { files, missing } = namedFiles(names, web, io.caller)
   // The files come first, so `runUnits` reads the run as targeted whatever the options are.
   return missing.length > 0
     ? refused(
@@ -67,7 +55,7 @@ export async function runFiles(args: readonly string[], io: FilesIo): Promise<nu
         `no such file: ${missing.join(', ')}; a name is a path from web/ or from the directory ` +
           'the command started in, and an option gives its value after "="',
       )
-    : runUnits([...new Set(files), ...options], io)
+    : runUnits([...files, ...options], io)
 }
 
 const entry = process.argv[1] ? pathToFileURL(resolve(process.argv[1])).href : ''
