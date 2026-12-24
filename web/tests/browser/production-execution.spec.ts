@@ -161,7 +161,7 @@ test('an unlinked exact session is attached by a person naming the item', async 
       entity: { kind: 'session', session_id: id, client_family: 'claude' },
     }),
   )
-  const reader = workspaceConversation(page, 'Session transcript')
+  const reader = workspaceConversation(page, 'Conversation')
   await expect(reader.getByRole('region', { name: 'Conversation' })).toBeVisible()
   await reader.getByRole('button', { name: 'Session details' }).click()
   const context = page.getByRole('dialog', { name: 'Session details', exact: true })

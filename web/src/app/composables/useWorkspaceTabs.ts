@@ -5,7 +5,7 @@ import { tabOpening } from '@/app/composables/tabOpening.ts'
 import { useKeptTabs } from '@/app/composables/useKeptTabs.ts'
 import { useRecentlyOpened } from '@/app/composables/useRecentlyOpened.ts'
 import type { TranscriptLink } from '@/app/composables/useTranscriptLinks.ts'
-import { linkIdentity } from '@/app/composables/useTranscriptPanes.ts'
+import { linkIdentity } from '@/app/composables/useTranscriptLinks.ts'
 import type { WorkspaceHistory } from '@/app/composables/useWorkspaceHistory.ts'
 import {
   asks,
@@ -293,7 +293,7 @@ export function useWorkspaceTabs({
   ) {
     kept.take()
     // The reader names its tab as soon as it is drawn (`nameConversation`).
-    const fallback = knownSession(target.session_id)?.title ?? target.client ?? ''
+    const fallback = knownSession(target.session_id)?.title ?? ''
     const row =
       entries.value.find((entry) => reads(entry, target)) ??
       append(
@@ -321,9 +321,10 @@ export function useWorkspaceTabs({
     else write(address)
   }
 
-  function nameConversation(key: string, name: string) {
+  /** A plain word for a conversation nothing names never takes the place of a name its opener gave. */
+  function nameConversation(key: string, name: string, known: boolean) {
     const row = find(key)
-    if (row?.kind === 'conversation') row.title = name
+    if (row?.kind === 'conversation' && (known || !row.title)) row.title = name
   }
 
   function navigateLink(key: string, link: TranscriptLink) {

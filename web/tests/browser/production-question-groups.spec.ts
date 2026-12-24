@@ -189,13 +189,9 @@ for (const locale of ['en', 'ru'] as const) {
     await expect(asked).toBeVisible()
     // The answers stand at the foot of the section, so what is over them has room to scroll.
     const reader = page.locator('.request-reader')
-    expect(
-      await reader.evaluate(({ clientHeight, scrollHeight, scrollTop }) => {
-        return scrollHeight - clientHeight - scrollTop
-      }),
-    ).toBeGreaterThan(60)
+    expect(await reader.evaluate(({ scrollTop }) => scrollTop)).toBeGreaterThan(60)
 
-    await page.mouse.wheel(0, 60)
+    await page.mouse.wheel(0, -60)
     await expect(asked).toHaveCount(0)
     expect(requests.writes).toHaveLength(0)
   })
@@ -225,8 +221,8 @@ const ROOMY = { reference: true, air: 8, whole: 0.99, title: undefined }
 const SCREENS = [
   { locale: 'en', width: 390, height: 900 },
   { locale: 'en', width: 1280, height: 480, title: LONG_TITLE },
-  // Too low for the reference as well: it scrolls away, and the warning stands.
-  { locale: 'ru', width: 320, height: 528, title: LONG_TITLE, reference: false },
+  // Too low for the title: it scrolls behind the reference, and the warning stands.
+  { locale: 'ru', width: 320, height: 528, title: LONG_TITLE },
   // A phone on its side, the lowest that holds the warning and the answers at once, to the last
   // pixel of the first number's digits.
   {

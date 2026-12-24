@@ -105,7 +105,7 @@ async function sessionHost(page: Page, width: number): Promise<Host> {
   const within = await openRail(page, width, withSession())
   const row = liveRow(page, 'MAIN-12', within)
   await expect(row.locator('.nav-row-open')).toHaveCount(1)
-  const transcript = row.getByRole('button', { name: /^(?:Read transcript|Читать переписку)/u })
+  const transcript = row.getByRole('button', { name: /^(?:Read the conversation|Читать беседу)/u })
   await expect(transcript).toHaveCount(1)
   return {
     row,

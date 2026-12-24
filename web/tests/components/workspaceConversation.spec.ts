@@ -6,8 +6,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import AppWorkspaceConversation from '@/app/components/AppWorkspaceConversation.vue'
 import { provideTranscriptShell } from '@/app/composables/useTranscriptLinks.ts'
 
-import TranscriptPanel from '@/features/session-open/TranscriptPanel.vue'
-
 import { i18n } from '@/shared/i18n/index.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 
@@ -68,26 +66,6 @@ function workspace(initial = target) {
   const wrapper = mount(host, { attachTo: document.body, props: { active: true }, global })
   return { wrapper, reads, link, selection }
 }
-
-it('keeps the default reader in a dialog when opened from another dialog', async () => {
-  const wrapper = mount(TranscriptPanel, {
-    attachTo: document.body,
-    props: { target, active: false },
-    global,
-  })
-  try {
-    await flushPromises()
-    const dialog = document.querySelector('[role="dialog"]')
-    expect(dialog?.querySelector('h2')?.textContent).toContain(i18n.global.t('transcript.title'))
-    const close = dialog?.querySelector<HTMLButtonElement>(
-      `[aria-label="${i18n.global.t('drawer.close')}"]`,
-    )
-    close?.click()
-    expect(wrapper.emitted('close')).toHaveLength(1)
-  } finally {
-    wrapper.unmount()
-  }
-})
 
 it('keeps both reading positions, pauses the hidden tab and sends links to the workspace', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })

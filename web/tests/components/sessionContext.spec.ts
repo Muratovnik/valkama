@@ -56,14 +56,10 @@ function answer(body: unknown) {
   )
 }
 
-function mountDialog(
-  shown: ResolvedRef = context,
-  locale: 'en' | 'ru' = 'en',
-  transcriptAllowed = false,
-) {
+function mountDialog(shown: ResolvedRef = context, locale: 'en' | 'ru' = 'en') {
   const i18n = createI18n({ legacy: false, locale, fallbackLocale: 'en', messages })
   return mount(
-    inShell(() => h(SessionContext, { context: shown, transcriptAllowed })),
+    inShell(() => h(SessionContext, { context: shown })),
     { attachTo: document.body, global: { plugins: [createPinia(), i18n] } },
   )
 }
@@ -104,43 +100,6 @@ describe('SessionContext', () => {
     vi.restoreAllMocks()
     Reflect.deleteProperty(window, 'valkamaDesktop')
   })
-
-  it.each([true, false])(
-    'opens the conversation directly only in its readable scope: %s',
-    async (allowed) => {
-      const read = vi.fn(async (url: string) => {
-        if (!url.startsWith('/api/session-transcript?')) return Response.json(planned)
-        return Response.json({
-          state: 'ready',
-          entries: [{ id: 'one', kind: 'assistant', text: 'A **checked** result.' }],
-          before: null,
-          after: '',
-          live: false,
-          skipped: 0,
-        })
-      })
-      vi.stubGlobal('fetch', read)
-      const wrapper = mountDialog(context, 'en', allowed)
-      try {
-        await flushPromises()
-        expect(
-          read.mock.calls.filter(([url]) => url.startsWith('/api/session-transcript?')),
-        ).toHaveLength(allowed ? 1 : 0)
-        const names = [...document.querySelectorAll('[role="region"]')].map((node) =>
-          node.getAttribute('aria-label'),
-        )
-        expect(names).toEqual(allowed ? ['Conversation'] : [])
-        expect(document.body.textContent?.includes('A checked result.')).toBe(allowed)
-        // In words among the details, as a glyph that says them in the reader's head.
-        const open = document.querySelector('button.open-action')
-        expect([open?.textContent, open?.getAttribute('aria-label')]).toEqual(
-          allowed ? ['', 'Open in VS Code'] : ['Open in VS Code', null],
-        )
-      } finally {
-        wrapper.unmount()
-      }
-    },
-  )
 
   it('says the session in its own words, never the server’s detail', () => {
     answer(planned)

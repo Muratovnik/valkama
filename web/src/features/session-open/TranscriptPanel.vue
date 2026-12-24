@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * The reader of one session's conversation, in a tab or in a dialog. What its head offers is
- * about this conversation; its agents and what they said open in a pane beside it, or over it
+ * The reader of one session's conversation, in a tab. What its head offers is about this
+ * conversation; its agents and what they said open in a pane beside it, or over it
  * where there is no room beside.
  */
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
@@ -13,15 +13,11 @@ import { useSessionFacts } from '@/features/session-open/sessionFacts.ts'
 import { branchKey } from '@/features/session-open/transcriptBranches.ts'
 import type { TranscriptBranch } from '@/features/session-open/transcriptBranches.ts'
 import TranscriptConversation from '@/features/session-open/TranscriptConversation.vue'
-import TranscriptInlineFrame from '@/features/session-open/TranscriptInlineFrame.vue'
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
-import { DIALOG_ROOM_BESIDE_DOCUMENT } from '@/shared/lib/shellLayout.ts'
-import DialogFrame from '@/shared/ui/DialogFrame.vue'
-import type { OverlayPaneNames, PaneFit } from '@/shared/ui/overlayPanes.ts'
 import SessionCopy from '@/shared/ui/SessionCopy.vue'
 import SessionSign from '@/shared/ui/SessionSign.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -32,29 +28,22 @@ const props = withDefaults(
   defineProps<{
     target: TranscriptSelection
     active?: boolean
-    inline?: boolean
-    pane?: OverlayPaneNames | null
   }>(),
   {
     active: true,
   },
 )
 const emit = defineEmits<{
-  'close': []
   /** What the session behind `target` goes by, once its journal was read, and when it changes. */
-  'named': [name: string]
-  'pane-close': []
-  'pane-fit': [fit: PaneFit | null]
+  named: [name: string, known: boolean]
 }>()
 const { t } = useI18n()
-const frame = computed(() => (props.inline ? TranscriptInlineFrame : DialogFrame))
-const heading = computed(() => ({ title: t('transcript.title') }))
 const factsOf = useSessionFacts()
-const context = computed(() => factsOf(props.target).facts)
 /** The name of the conversation the reader was opened on, for the tab that holds it. */
+const facts = computed(() => factsOf(props.target))
 watch(
-  () => factsOf(props.target).title,
-  (name) => emit('named', name),
+  [() => facts.value.title, () => facts.value.known],
+  ([name, known]) => emit('named', name, known),
   { immediate: true },
 )
 const actionLabel = computed(() => (props.target.agent_id ? t('open.action.parent') : undefined))
@@ -114,22 +103,11 @@ async function closeAgents() {
 }
 </script>
 <template>
-  <component
-    :is="frame"
-    :open="true"
-    v-bind="heading"
-    :context="context"
-    :close-label="t('drawer.close')"
-    :pane="pane"
-    :pane-room="DIALOG_ROOM_BESIDE_DOCUMENT"
-    reader
-    single-line-title
-    @pane-close="emit('pane-close')"
-    @pane-fit="(fit: PaneFit | null) => emit('pane-fit', fit)"
-    @close="emit('close')"
+  <section
+    class="workspace-conversation"
+    :aria-label="t('transcript.title')"
   >
-    <template #pane><slot name="pane" /></template>
-    <template #actions>
+    <div class="conversation-tools reach-compact-row">
       <slot name="reader-actions" />
       <slot name="actions" />
       <span
@@ -161,7 +139,7 @@ async function closeAgents() {
       </span>
       <SessionCopy
         size="compact"
-        :session="target.session_id"
+        :session="target.agent_id ?? target.session_id"
       />
       <VMenu
         v-if="jumps.length"
@@ -177,11 +155,8 @@ async function closeAgents() {
         :family="family"
         icon
       />
-    </template>
-    <div
-      class="transcript-pages"
-      :class="{ 'dialog-pages': !inline }"
-    >
+    </div>
+    <div class="transcript-pages">
       <div
         class="transcript-split"
         :class="{ 'with-agents': agentsOpen }"
@@ -214,10 +189,31 @@ async function closeAgents() {
         />
       </div>
     </div>
-  </component>
+  </section>
 </template>
 
 <style scoped>
+.workspace-conversation {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  height: 100%;
+  min-height: 0;
+  container-type: inline-size;
+}
+
+.conversation-tools {
+  --size-control-height: var(--size-control-target);
+
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  min-height: var(--size-control-target);
+  padding-inline: var(--space-dialog-inset);
+}
+
 .agents-button {
   display: contents;
 }
@@ -286,8 +282,6 @@ async function closeAgents() {
     }
   }
 }
-
-.dialog-pages {
-  margin: calc(-1 * var(--space-dialog-inset));
-}
 </style>
+
+<style scoped src="@/shared/ui/reach.css"></style>

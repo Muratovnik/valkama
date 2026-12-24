@@ -62,7 +62,7 @@ for (const kind of ['goal', 'stage'] as const) {
       await child.focus()
       await page.screenshot(shot(info, `${kind}-tree-agents-${String(enabled)}.png`))
       await child.press('Enter')
-      await expect(workspaceConversation(page, 'Session transcript')).toBeVisible()
+      await expect(workspaceConversation(page, 'Conversation')).toBeVisible()
       await expect
         .poll(() =>
           calls.some(

@@ -2,7 +2,7 @@
  * «Open session» on a row of the list of work going on now whose item a session stands
  * behind: a target as big as the pin beside it, a small square on the rail
  * at 1280 and a finger's square in the phone's panel at 390, in English and in Russian; named
- * after the item whose session it opens. The control and «Read transcript» have stable places
+ * after the item whose session it opens. The control and «Read the conversation» have stable places
  * before hover, while navigating with Tab and during an open request. A local session's own
  * row reads its conversation, with neither a pin nor «Open session».
  */
@@ -74,7 +74,7 @@ for (const [source, ending] of [
     )
     const queue = page.getByRole('dialog', { name: 'Live queue' })
     await queue
-      .getByRole('button', { name: new RegExp(`Read transcript for .*${source}`, 'u') })
+      .getByRole('button', { name: new RegExp(`Read the conversation, .*${source}`, 'u') })
       .click()
     await expect(queue).toBeHidden()
     const feed = page.getByRole('region', { name: 'Conversation', exact: true })
@@ -223,7 +223,7 @@ for (const { locale, name } of [
       await expect(session.locator('a')).toHaveCount(0)
       await expect(session.locator('.nav-row-pin, .nav-row-open')).toHaveCount(0)
       await expect(session.getByRole('button')).toHaveCount(1)
-      await session.getByRole('button', { name: /Read transcript|Читать переписку/u }).click()
+      await session.getByRole('button', { name: /Read the conversation|Читать беседу/u }).click()
       await expect(page.getByRole('region', { name: /Conversation|Разговор/u })).toBeVisible()
       const listId = await page.locator(within).getAttribute('id')
       await streams.live({ spaces: [], elsewhere: [] })

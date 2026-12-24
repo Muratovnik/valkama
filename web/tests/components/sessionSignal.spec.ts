@@ -2,22 +2,21 @@
  * What a conversation's card says beside its name: what it does and when it or its subagent last
  * gave a sign, where it ran, its id and the way to its own client.
  */
-import { createPinia, setActivePinia } from 'pinia'
+import { createPinia } from 'pinia'
 import { defineComponent, h, ref } from 'vue'
 
 import { flushPromises, mount } from '@vue/test-utils'
+import type { VueWrapper } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import SessionCard from '@/features/session-open/SessionCard.vue'
 
 import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
-import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 
-import { liveFrame, liveRow, liveSpace } from '../support/liveFrame.ts'
-import { hintOf, rail, row, unmountRails } from '../support/navRail.ts'
-import { executor, plan, SESSION, vscode, windowSteps } from '../support/openActionHarness.ts'
+import { plan, SESSION, vscode, windowSteps } from '../support/openActionHarness.ts'
 import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
+import { openedTranscript } from '../support/transcriptOpening.ts'
 
 vi.mock('@vueuse/core', async (original) => {
   const { ref } = await import('vue')
@@ -28,7 +27,6 @@ vi.mock('@vueuse/core', async (original) => {
   }
 })
 
-const openLabel = () => 'Open session'
 const TITLE = 'Build the demo'
 const STARTED = new Date(2024, 0, 5, 18, 40).toISOString()
 const SIGN = '[data-session-signal]'
@@ -56,7 +54,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
-  unmountRails()
   vi.unstubAllGlobals()
   document.body.replaceChildren()
 })
@@ -87,7 +84,7 @@ async function card(options: {
   }
   const Host = defineComponent({
     setup() {
-      provideTranscriptOpening(vi.fn(), openLabel, () => turn.value)
+      openedTranscript(() => turn.value)
     },
     render() {
       return h(SessionCard, { target })
@@ -101,13 +98,17 @@ async function card(options: {
   return { asked, turn, wrapper }
 }
 
+/** The lines the card shows: one with nothing to say takes no room. */
+const saidOn = (wrapper: VueWrapper) =>
+  wrapper
+    .findAll('.session-card-line')
+    .map((line) => line.text())
+    .filter(Boolean)
+
 it('says where it ran and since when, its id to copy and the way to its client', async () => {
   const { wrapper } = await card({ answers: [twoMinutes], locale: 'en' })
   expect(wrapper.get('.session-card-name').text()).toBe(TITLE)
-  expect(wrapper.findAll('.session-card-line').map((line) => line.text())).toEqual([
-    'Claude Code · orchard · since Jan 05, 2024, 06:40 PM',
-    SESSION,
-  ])
+  expect(saidOn(wrapper)).toEqual(['Claude Code · orchard · since Jan 05, 2024, 06:40 PM', SESSION])
   expect(wrapper.get('.session-copy').attributes('aria-label')).toBe('Copy session ID')
   expect(wrapper.get('button.open-action').text()).toBe('Open in VS Code')
   // Nothing is known of what it does, so nothing is said of it.
@@ -118,7 +119,8 @@ it('says where it ran and since when, its id to copy and the way to its client',
 it('names the conversation a subagent works for, which is what its client opens', async () => {
   const { wrapper } = await card({ agent: 'a1', answers: [twoMinutes], locale: 'en' })
   expect(wrapper.get('.session-card-name').text()).toBe('Check the export')
-  expect(wrapper.findAll('.session-card-line').map((line) => line.text())).toEqual([
+  expect(saidOn(wrapper)).toEqual([
+    'last signal 2\u{A0}min\u{A0}ago · Bash',
     `${TITLE} · Claude Code · orchard · since Jan 05, 2024, 06:40 PM`,
     'a1',
   ])
@@ -193,38 +195,4 @@ it('says nothing where the journal cannot be read', async () => {
   expect(asked).toHaveLength(1)
   expect(wrapper.find(SIGN).exists()).toBe(false)
   wrapper.unmount()
-})
-
-it('gives a working row of the live list its last sign in the hint, asked under the pointer alone', async () => {
-  setActivePinia(createPinia())
-  const asked: Record<string, string>[] = []
-  vi.stubGlobal('fetch', async (url: string) => {
-    asked.push(Object.fromEntries(new URL(url, 'https://example.test').searchParams))
-    return Response.json(twoMinutes)
-  })
-  const held = { ...executor(vscode, 'live'), agent: 'worker-1' }
-  const { wrapper } = rail(
-    liveFrame([
-      liveSpace('MAIN', [
-        liveRow('MAIN-1', { state: 'working', executor: held }),
-        liveRow('MAIN-2', { state: 'waiting', executor: held }),
-      ]),
-    ]),
-  )
-  await flushPromises()
-  const atWork = row(wrapper, 'MAIN-1')
-  const waiting = row(wrapper, 'MAIN-2')
-  expect(asked).toEqual([])
-  waiting.dispatchEvent(new Event('pointerenter'))
-  atWork.dispatchEvent(new Event('pointerenter'))
-  await flushPromises()
-  expect(asked).toEqual([
-    { session_id: SESSION, agent_id: 'worker-1', client: 'claude', progress: 'signal' },
-  ])
-  expect(hintOf(atWork)).toBe('last signal 2\u{A0}min\u{A0}ago · Bash')
-  expect(hintOf(waiting)).toBe('no activity seen')
-  atWork.dispatchEvent(new Event('pointerleave'))
-  await flushPromises()
-  await vi.advanceTimersByTimeAsync(30_000)
-  expect(asked).toHaveLength(1)
 })

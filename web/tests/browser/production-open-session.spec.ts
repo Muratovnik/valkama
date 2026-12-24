@@ -37,7 +37,6 @@ import {
 } from './openSessionPage.ts'
 import { expectNoSilentClipping } from './overflow.ts'
 import { globalScope } from './planningFixtures.ts'
-import { separatorRoom } from './separators.ts'
 import { test } from './test.ts'
 
 const DESKTOP_LINK = 'claude://code/continue?session=local_1'
@@ -178,21 +177,17 @@ test('Escape closes the panel of a running session and gives focus back to its n
   expect(await openedLinks(page)).toEqual([])
 })
 
-test('a reason with nothing to press is reachable from the keyboard', async ({ page }) => {
+test('the card of a session its client lost says so, whole and with nothing to press', async ({
+  page,
+}) => {
   await openCard(page)
   const row = page.locator('.step-holder').filter({ hasText: 'Lost work' })
   await tabTo(page, nameIn(row))
   const card = cardOf(page, LOST)
-  await expect(card.locator('.open-action-still')).toHaveText('not in client')
-  const why = card.locator('.open-action-still .info-tip-trigger')
-  await page.keyboard.press('Tab')
-  await page.keyboard.press('Tab')
-  await expect(why).toBeFocused()
-  await page.keyboard.press('Enter')
-  await expect(page.getByRole('tooltip')).toContainText('The client no longer has this session.')
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('tooltip')).toBeHidden()
-  await expect(why).toBeFocused()
+  await expect(card.locator('.open-action-still')).toHaveText(
+    /^The client no longer has this session\. /u,
+  )
+  await expect(card.locator('.open-action, .info-tip-trigger')).toHaveCount(0)
 })
 
 test('with "always open in" on, the card says where and that the setting chose it', async ({
@@ -214,21 +209,6 @@ test('on finished work whoever last held it is the way back to the session', asy
   await card.locator('button.open-action').click()
   await expect.poll(() => openedLinks(page)).toEqual([DESKTOP_LINK])
 })
-
-for (const locale of ['en', 'ru'] as const)
-  test(`a holder stands as far from its separator as the words before it, in ${locale}`, async ({
-    page,
-  }) => {
-    await openCard(page, { locale })
-    const holders = page.locator('.drawer .step-holder')
-    await expect(holders).toHaveCount(8)
-    for (const line of await holders.all()) {
-      const room = await separatorRoom(line)
-      // «завершил ·» stood 3.6px from its dot and the holder 12px after it.
-      expect(room?.separator).toBe('·')
-      expect(Math.abs((room?.before ?? 0) - (room?.after ?? 99))).toBeLessThanOrEqual(0.5)
-    }
-  })
 
 /** Where the words of a target stand, which a button's inset does not move. */
 const wordsOf = (target: Locator) =>

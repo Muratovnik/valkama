@@ -1,22 +1,22 @@
 import { defineComponent, h } from 'vue'
 
 import { mount } from '@vue/test-utils'
-import { expect, it, vi } from 'vitest'
+import { expect, it } from 'vitest'
 
 import TranscriptAction from '@/features/session-open/TranscriptAction.vue'
 
 import { createAppI18n } from '@/shared/i18n/index.ts'
-import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
 
+import { openedTranscript } from '../support/transcriptOpening.ts'
+
 const SESSION = '019a3c2e-0001-7c11-9e0f-2f4b6d8a1c3e'
-const openLabel = () => 'Open session'
 
 function shortcut(locale: 'ru' | 'en', props: InstanceType<typeof TranscriptAction>['$props']) {
   return mount(
     defineComponent({
       setup() {
-        const target = provideTranscriptOpening(vi.fn(), openLabel)
+        const target = openedTranscript()
         return () =>
           h('div', [h(TranscriptAction, props), h('output', JSON.stringify(target.value))])
       },
@@ -27,7 +27,7 @@ function shortcut(locale: 'ru' | 'en', props: InstanceType<typeof TranscriptActi
 
 it.each([
   ['en', 'Read transcript for Review the menu'],
-  ['ru', 'Читать переписку, Review the menu'],
+  ['ru', 'Читать беседу, Review the menu'],
 ] as const)('names whose conversation the glyph opens, in %s', async (locale, name) => {
   const wrapper = shortcut(locale, {
     session: SESSION,

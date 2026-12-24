@@ -1238,8 +1238,8 @@ focus and the forced palette. Restore the source when the reader closes
 the new tab in the same group. Keep a card's
 conversation in a tab too. Open the full conversation from a question or
 an author's name in the workspace. Keep a way back to the questions and
-the draft answer. Only an explicit preview stands in a dialog over the page.
-Let the reader continue from the preview in a tab. When the pane changes width,
+the draft answer. A conversation is read in a tab alone: a second reader in a dialog was one
+more place for the same reading to differ. When the pane changes width,
 keep the reader's place in the conversation. Follow the end only while
 the reader is there.
 
@@ -4112,7 +4112,11 @@ main one whatever the agent had proposed, a press meant as agreement took on wor
 drop. A question nobody proposes an answer to has no main button and nowhere says «Approve». The
 row holds three buttons, and an answer past them stands in the menu after them («More answers»):
 a fourth button went to a line of its own. Where the row wraps, the menu goes with the last
-answer, never to a line alone. One «i» before the
+answer, never to a line alone. While the question is longer than the panel, the row keeps to the
+panel's lower edge, so the answers are at hand wherever the reader is. What an answer opens over
+the row, the choice of a day, the words of a return or the list of what a cancel takes, is read
+with the question, so the foot then stands at the question's end: held at the edge of a phone, the
+choice of a day covered the findings it was about. One «i» before the
 buttons says what comes of each answer, named, and a button says of itself the same in its hint;
 one that waits for a finding says only why. A line over the buttons said it before, for the main
 answer alone, and stood under every question for a reader who had read it once.
@@ -4386,7 +4390,8 @@ same without closing the card or the list. Choosing or writing anything takes th
 so that Send is Send again by the time it is pressed. The step lasts only while attention is on
 its question: a press or focus landing outside it ends it, so a page holds one step at most, and
 so does its buttons moving for any reason, a question folding above or a scroll, since what the
-person pressed no longer stands where they left it. What moved them before the step began is the
+person pressed no longer stands where they left it. Buttons held at the panel's edge stand where
+they were through a scroll, and the step with them. What moved them before the step began is the
 screen's, not the person's: the list a refused answer brings stands over its buttons as the
 asking stands again, and on a phone it pushed them past the fold, so the scroll to them ended the
 step meant to confirm it. The step therefore brings its buttons into view, by no more than it
@@ -4533,11 +4538,14 @@ plan, read before any press and run by none, once for all the buttons of one ses
 since only the plan knows what a row older than the place record comes to, what is
 installed here and whether the client still keeps the session; the card's own read paints
 first, so nothing waits and a failed read leaves that standing. A session nothing can open
-is no button: why stands in the quiet ink, its reason a press of a small mark away so that
+is no button: the card says why in a sentence of the quiet ink, and a conversation's head, with
+room for two words of it, keeps the sentence a press of a small mark away so that
 neither a finger nor the keyboard is left without it. One press opens. In a browser a plan
 of two steps, and on either surface one that must explain itself first, opens a panel: focus
 stands on the first action, the next is offered once the one before it has run and takes
-focus then, and Escape goes back to the button. A button keeps focus while it works, marked
+focus then, and Escape goes back to the button, or to the name whose card held it, since the card
+has closed by then. The panel goes with what it was opened from: Back to another page leaves none
+standing over it. A button keeps focus while it works, marked
 busy and taking no second press. What came of a press is said in the shell's notice, which
 names what it is about as the button does. What was done goes after five seconds of being
 seen: the time stands while the pointer or the focus is on it and while another window is in
@@ -4586,12 +4594,8 @@ action.
 Mark options, strings and operators in a recognised command with their own
 code colours. A command's result has a separate status.
 
-Opening an item, document or commit from the conversation keeps the conversation mounted.
-Reuse the unpinned preview. Keep pinned tabs and cards with unsent changes. Readers can move
-the pane to the other side and resize the divider by pointer or keyboard. When the two panes
-no longer fit, show the selected pane and keep the other's position. Closing the preview
-returns to the same conversation. Keep addresses, session identifiers and draft text out of
-the pane's browser history entry.
+Opening an item, document or commit from the conversation opens a tab of the workspace, and the
+conversation stays mounted in its own at the place it was read to.
 
 A tab is as wide as its label. A strip short of room narrows a long label's tab first, to 14rem
 at the least, and it ends in an ellipsis with the whole words in its hint. Held at 14rem from

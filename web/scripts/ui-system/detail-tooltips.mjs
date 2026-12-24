@@ -243,10 +243,6 @@ export const DETAIL_TOOLTIPS = new Map([
     'the date and time behind the age of what an agent did last',
   ],
   [
-    `features/session-open/TranscriptConversation.vue <span> v-tooltip.detail="t('transcript.skippedHint')"`,
-    'why some entries of the journal are not shown',
-  ],
-  [
     'features/session-open/CallWords.vue <SemanticState> v-tooltip.detail="outcomeHint"',
     'that the result was looked for among the loaded entries alone',
   ],

@@ -86,7 +86,7 @@ async function openReader(page: Page, width: number, prepare?: () => Promise<unk
   const address = page.url()
   await authorOf(questions).click()
   await expect(page, 'the question keeps its address').toHaveURL(address)
-  return workspaceConversation(page, 'Session transcript')
+  return workspaceConversation(page, 'Conversation')
 }
 
 for (const width of [390, 1280]) {

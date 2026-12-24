@@ -101,7 +101,7 @@ test('spaces, conversation and a filtered board share one resizable workspace', 
   const live = page
     .locator('.nav-row')
     .filter({ hasText: title })
-    .getByRole('button', { name: /Read transcript/u })
+    .getByRole('button', { name: /Read the conversation/u })
   await live.click()
   await expect(chat).toBeVisible()
   await expect(reader).toHaveAttribute('aria-selected', 'true')

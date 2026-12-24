@@ -146,13 +146,13 @@ test('a click on a reply with structured author identity opens its session', asy
     await expect(link).toHaveCSS('text-decoration-line', 'underline')
     await link.press('Enter')
     await expect(
-      workspaceConversation(page, 'Session transcript').locator('.session-copy'),
+      workspaceConversation(page, 'Conversation').locator('.session-copy'),
     ).toHaveAttribute('aria-description', KNOWN)
     await page.getByRole('tab', { name: workItemRef.reference }).click()
     await expect(thread).toBeVisible()
   }
   await links.first().click()
-  const reader = workspaceConversation(page, 'Session transcript')
+  const reader = workspaceConversation(page, 'Conversation')
   await expect(reader.locator('.session-copy')).toHaveAttribute('aria-description', KNOWN)
   await reader.getByRole('button', { name: 'Session details', exact: true }).click()
   await expect(page.getByRole('dialog').filter({ hasText: KNOWN })).toBeVisible()
@@ -168,10 +168,7 @@ test.describe('under a finger', () => {
     }) => {
       const { thread } = await openHeads(page, locale, 390)
       await thread.locator('.reply-meta').first().getByRole('button', { name: TITLE }).tap()
-      const reader = workspaceConversation(
-        page,
-        locale === 'en' ? 'Session transcript' : 'Переписка сессии',
-      )
+      const reader = workspaceConversation(page, locale === 'en' ? 'Conversation' : 'Беседа')
       await expect(reader.locator('.session-copy')).toHaveAttribute('aria-description', KNOWN)
       await reader
         .getByRole('button', {

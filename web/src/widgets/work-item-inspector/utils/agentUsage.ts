@@ -34,8 +34,6 @@ export function sessionRoster<Row extends AgentRow>(rows: Row[], analytics: bool
   }
 }
 
-/** One scope for every tab and the holder that stays above them. Match what can be
- * seen, including names with no executor and runs that only the usage read knows. */
 /** How many agents the tab lists: each once, whichever list names it. */
 export function agentCount(agents: readonly WorkItemAgent[], spent: readonly UsageAgent[]): number {
   return new Set([

@@ -1,5 +1,5 @@
+import { linkLabel } from '@/app/composables/useTranscriptLinks.ts'
 import type { TranscriptLink } from '@/app/composables/useTranscriptLinks.ts'
-import { linkLabel } from '@/app/composables/useTranscriptPanes.ts'
 import { requestsSection } from '@/app/moduleViews.ts'
 
 import type { ModuleManifest } from '@/shared/api/platformModuleContract.ts'

@@ -3,7 +3,7 @@
  * The one button that opens a session in its own client: on a conversation's card in words
  * (`SessionCard`), in a reader's head as the glyph of the place. It says where the session opens
  * before it is pressed, `openView` deciding what; a session that nothing can open is no button,
- * and says why. A press carries the plan out: one action runs at once, and a plan that takes more
+ * and says why: whole where there is room for words, behind an «i» in a head. A press carries the plan out: one action runs at once, and a plan that takes more
  * or leads with an explanation goes on in the window's one panel (`openPress`). What came of it
  * is said in the shell's status region.
  *
@@ -99,7 +99,10 @@ const caption = computed(() =>
 const description = computed(() =>
   copies.value ? '' : [view.value.state, view.value.hint].filter(Boolean).join('\n'),
 )
-const hint = computed(() => ({ text: props.icon ? caption.value : '', note: view.value.hint }))
+/** A glyph is named first; words on the button leave the hint to why it opens there. */
+const hint = computed(() =>
+  props.icon ? { text: caption.value, note: view.value.hint } : { text: view.value.hint },
+)
 /** Words on the button name it; a glyph is named by them. */
 const glyphName = computed(() => (props.icon ? caption.value : undefined))
 const place = computed(() =>
@@ -122,17 +125,18 @@ const busyMark = computed(() => busy.value || undefined)
 
 /**
  * A press that finds the session cannot be opened turns this button into words that
- * stand, and the button it took focus with leaves the page. Focus stays here: on the
- * way to why it opens nothing now, which is what the press found out.
+ * stand, and the button it took focus with leaves the page. Focus stays here: on why it
+ * opens nothing now, or the way to it, which is what the press found out.
  */
 const root = useTemplateRef<HTMLElement>('root')
+const reason = useTemplateRef<HTMLElement>('reason')
 watch(
   () => view.value.pressable,
   async (pressable, was) => {
     const held = root.value?.contains(document.activeElement) ?? false
     if (pressable || !was || !held) return
     await nextTick()
-    moveFocus(root.value?.querySelector<HTMLElement>('.info-tip-trigger'))
+    moveFocus(root.value?.querySelector<HTMLElement>('.info-tip-trigger') ?? reason.value)
   },
 )
 </script>
@@ -168,6 +172,13 @@ watch(
       />
       <template v-if="!icon">{{ caption }}</template>
     </VButton>
+    <span
+      v-else-if="!icon"
+      ref="reason"
+      class="open-action-still"
+      tabindex="-1"
+      >{{ view.hint }}</span
+    >
     <!-- The words stand with no hint: the why is a control of its own beside them. -->
     <span
       v-else

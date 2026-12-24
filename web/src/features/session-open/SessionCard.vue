@@ -30,7 +30,7 @@ const turn = computed(() => reader.turn(props.target.session_id))
 /** A subagent's turn is not its conversation's. */
 const own = computed(() => (props.target.agent_id ? undefined : turn.value))
 /** A turn that ended says so itself; its last sign of work adds nothing to that. */
-const signals = computed(() => turn.value && own.value?.state !== 'waiting')
+const signals = computed(() => own.value?.state !== 'waiting')
 const action = computed(() => (props.target.agent_id ? t('open.action.parent') : undefined))
 </script>
 
@@ -44,10 +44,7 @@ const action = computed(() => (props.target.agent_id ? t('open.action.parent') :
       class="session-card-name"
       aria-hidden="true"
     />
-    <p
-      v-if="turn"
-      class="session-card-line"
-    >
+    <p class="session-card-line">
       <SessionActivity
         v-if="own"
         :turn="own"
@@ -104,6 +101,11 @@ const action = computed(() => (props.target.agent_id ? t('open.action.parent') :
   flex-wrap: wrap;
   gap: 0 var(--space-2);
   align-items: center;
+
+  /* What it does, where nothing is known of that. */
+  &:empty {
+    display: none;
+  }
 }
 
 .session-card-id {

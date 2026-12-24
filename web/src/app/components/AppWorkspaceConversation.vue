@@ -21,7 +21,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   details: []
   link: [link: TranscriptLink]
-  named: [name: string]
+  named: [name: string, known: boolean]
   questions: []
 }>()
 const { t } = useI18n()
@@ -42,8 +42,7 @@ useTranscriptLinks(
   <TranscriptPanel
     :target="target"
     :active="active"
-    inline
-    @named="(name) => emit('named', name)"
+    @named="(name, known) => emit('named', name, known)"
   >
     <template #reader-actions>
       <VButton

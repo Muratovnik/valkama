@@ -21,7 +21,7 @@ export async function expectCallHeading(page: Page, entry: string, name: string)
 export const conversations = [
   {
     locale: 'en',
-    panel: 'Session transcript',
+    panel: 'Conversation',
     destination: 'Open in VS Code',
     feed: 'Conversation',
     output: 'Tool output',
@@ -42,7 +42,7 @@ export const conversations = [
   },
   {
     locale: 'ru',
-    panel: 'Переписка сессии',
+    panel: 'Беседа',
     destination: 'Открыть в VS Code',
     feed: 'Разговор',
     output: 'Вывод инструмента',

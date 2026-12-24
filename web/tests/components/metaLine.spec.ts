@@ -5,10 +5,11 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
-import { provideTranscriptOpening, provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
+import { provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
 import MetaLine from '@/shared/ui/MetaLine.vue'
 
 import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
+import { openedTranscript } from '../support/transcriptOpening.ts'
 
 const SESSION = '019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b'
 const TITLE = 'Review the export'
@@ -46,7 +47,6 @@ it('keeps the signature where no call confirms the session it names, or it names
   expect(await who({})).toBe('worker-b')
 })
 
-const openLabel = () => 'Open session'
 const AUTHOR = { session_id: SESSION, client: 'claude' }
 
 /** An entry of this page's own store, or of another's, with the reader beside it. */
@@ -55,7 +55,7 @@ async function entry(local: boolean) {
   const wrapper = mount(
     defineComponent({
       setup() {
-        const target = provideTranscriptOpening(vi.fn(), openLabel)
+        const target = openedTranscript()
         provideTranscriptScope(() => local)
         return () => [
           h(MetaLine, { when: 'now', who: 'worker-b', identity: AUTHOR }),

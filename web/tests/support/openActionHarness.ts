@@ -38,7 +38,7 @@ interface Place {
   opened_in: string
 }
 
-export function executor(place: Place, state: Executor['state'] = 'ended'): Executor {
+function executor(place: Place, state: Executor['state'] = 'ended'): Executor {
   return { session: SESSION, agent: null, family: 'claude', state, ...place } as Executor
 }
 

@@ -39,8 +39,8 @@ const verification = {
   incomplete: false,
 }
 const LINES = {
-  en: 'Conditions 3: checked by a run 0, on the agent’s word 3',
-  ru: 'Условий 3: проверено запуском 0, со слов агента 3',
+  en: '0 of 3 checked by a run',
+  ru: 'Проверено запуском 0 из 3',
 }
 const summary = { done: 'The export names each field. '.repeat(20), next: 'Nothing' }
 
@@ -111,7 +111,8 @@ for (const [width, height, locale] of [
       await expect(first).toBeVisible()
       await expect(drawer.locator('[data-unnamed-files]')).toHaveCount(0)
       const conditions = await top(first)
-      expect(conditions).toBeLessThan(await top(drawer.locator('[data-evidence-line]')))
+      // How many of them a run checked is said once, in their heading.
+      expect(conditions).toBeGreaterThan(await top(drawer.locator('[data-evidence-line]')))
       // A phone holds less: there the conditions follow the held description at once.
       expect(conditions).toBeLessThan(width > 390 ? height : 1.5 * height)
     })
@@ -137,7 +138,7 @@ for (const width of [1280, 390] as const)
       .click()
     const field = one.getByRole('textbox', { name: 'What to fix', exact: true })
     await expect(field).toBeFocused()
-    const send = one.locator('.request-return-press')
+    const send = one.locator('.request-return-press').getByRole('button')
     await expect(send).toHaveText('Return to work')
     await expect(send).toBeDisabled()
     await expect(send).toHaveAccessibleDescription('Write what to fix.')

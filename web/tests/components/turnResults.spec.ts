@@ -13,9 +13,9 @@ import TurnResults from '@/features/session-open/TurnResults.vue'
 import { fetchTurnResults, recordOpenedResult } from '@/shared/api/turnResultApi.ts'
 import type { TurnResult } from '@/shared/api/turnResultApi.ts'
 import { i18n } from '@/shared/i18n/index.ts'
-import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 
 import { deferred } from '../fixtures/workItem.ts'
+import { openedTranscript } from '../support/transcriptOpening.ts'
 
 vi.mock('@/shared/api/turnResultApi.ts', () => ({
   fetchTurnResults: vi.fn(),
@@ -67,7 +67,7 @@ it('only records an explicit mark and lets the next turn of that session reappea
   vi.mocked(recordOpenedResult).mockResolvedValue(undefined)
   const Reader = defineComponent({
     setup() {
-      const target = provideTranscriptOpening(vi.fn(), () => 'Open session')
+      const target = openedTranscript()
       return () => [h(TurnResults, { scope: null }), h('output', target.value?.session_id)]
     },
   })

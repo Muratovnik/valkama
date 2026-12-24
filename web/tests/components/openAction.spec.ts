@@ -52,15 +52,6 @@ function read(wrapper: ReturnType<typeof mountAction>) {
   }
 }
 
-/** The words that stand where nothing opens, and the why their sign says. */
-function readStill(wrapper: ReturnType<typeof mountAction>) {
-  expect(wrapper.find('button.open-action').exists()).toBe(false)
-  return {
-    shown: wrapper.get('.open-action-still').text(),
-    why: wrapper.get('.open-action-still .info-tip-trigger').attributes('aria-label'),
-  }
-}
-
 function always(choice: string, command = '') {
   localStorage.setItem(
     'valkama-settings',
@@ -226,54 +217,56 @@ describe('what stands before any press', () => {
     wrapper.unmount()
   })
 
-  it('a session running without a window is no button and says where it is stopped', async () => {
-    const headless = { opened_in: 'headless', opened_host: '' }
-    answerPlans(plan(headless, null, [{ kind: 'explain', reason: 'live-headless' }], 'headless'))
+  it.each([
+    [
+      'runs without a window',
+      () =>
+        plan(
+          { opened_in: 'headless', opened_host: '' },
+          null,
+          [{ kind: 'explain', reason: 'live-headless' }],
+          'headless',
+        ),
+      'No window · open',
+      'It runs without a window; it is stopped from its attempt.',
+    ],
+    [
+      'the client lost, with a copy kept',
+      () => plan(nowhere, null, [{ kind: 'explain', reason: 'gone', archived: true }], 'gone'),
+      'not in client',
+      'The client no longer has this session. Valkama keeps an archive copy. The viewer can only read the original.',
+    ],
+    [
+      'has no known folder',
+      () => plan(vscode, null, [{ kind: 'explain', reason: 'no-folder' }]),
+      'session folder unknown',
+      'The session’s folder is unknown, so no window can be chosen for it.',
+    ],
+    [
+      'opens in a program that is missing',
+      () => plan(vscode, null, [{ kind: 'explain', reason: 'not-installed', host: 'vscode' }]),
+      'VS Code is not installed',
+      'VS Code is not installed.',
+    ],
+  ])('a session that %s is no button and says why', async (_case, answered, short, why) => {
+    answerPlans(answered())
     const wrapper = mountAction()
     await flushPromises()
-    expect(readStill(wrapper)).toEqual({
-      shown: 'No window · open',
-      why: 'It runs without a window; it is stopped from its attempt.',
-    })
-    // The why is the control beside the words, never a hint of the words themselves.
-    expect(wrapper.findAll('.open-action-still [data-tooltip]')).toHaveLength(0)
+    expect(wrapper.find('button').exists()).toBe(false)
+    expect(wrapper.get('.open-action-still').text()).toBe(why)
     wrapper.unmount()
-  })
-
-  it('a session the client lost is no button, in the quiet ink, and says a copy is kept', async () => {
-    answerPlans(plan(nowhere, null, [{ kind: 'explain', reason: 'gone', archived: true }], 'gone'))
-    const wrapper = mountAction()
+    // A head has room for the short words alone: the why is behind the sign beside them, which
+    // the keyboard opens and Escape closes.
+    const head = mountAction({ icon: true })
     await flushPromises()
-    const { shown, why } = readStill(wrapper)
-    expect(shown).toBe('not in client')
-    expect(why).toContain('The client no longer has this session.')
-    expect(why).toContain('Valkama keeps an archive copy. The viewer can only read the original.')
-    wrapper.unmount()
-  })
-
-  it('a reason is reachable with no pointer: the keyboard opens it and Escape closes it', async () => {
-    answerPlans(plan(nowhere, null, [{ kind: 'explain', reason: 'gone' }], 'gone'))
-    const wrapper = mountAction()
-    await flushPromises()
-    const why = wrapper.get('.open-action-still .info-tip-trigger')
-    await why.trigger('click')
-    expect(whyPanel()?.textContent?.trim()).toBe('The client no longer has this session.')
-    await why.trigger('keydown', { key: 'Escape' })
+    expect(head.get('.open-action-still').text()).toBe(short)
+    expect(head.findAll('.open-action-still [data-tooltip]')).toHaveLength(0)
+    const sign = head.get('.open-action-still .info-tip-trigger')
+    await sign.trigger('click')
+    expect(whyPanel()?.textContent?.trim()).toBe(why)
+    await sign.trigger('keydown', { key: 'Escape' })
     expect(whyPanel()).toBeNull()
-    wrapper.unmount()
-  })
-
-  it('a folder or a program that is missing is said in place of the place, and is no button', async () => {
-    for (const [step, words] of [
-      [{ kind: 'explain', reason: 'no-folder' }, 'session folder unknown'],
-      [{ kind: 'explain', reason: 'not-installed', host: 'vscode' }, 'VS Code is not installed'],
-    ] as const) {
-      answerPlans(plan(vscode, null, [step]))
-      const wrapper = mountAction()
-      await flushPromises()
-      expect(readStill(wrapper).shown).toBe(words)
-      wrapper.unmount()
-    }
+    head.unmount()
   })
 })
 

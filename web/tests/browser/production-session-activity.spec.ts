@@ -37,7 +37,7 @@ const languages = [
   {
     locale: 'ru',
     overview: 'Обзор',
-    panel: 'Переписка сессии',
+    panel: 'Беседа',
     activity: 'Выполняет запрос',
     dependency: 'Ждёт ',
     tool: 'Читает файл',
@@ -49,7 +49,7 @@ const languages = [
   {
     locale: 'en',
     overview: 'Overview',
-    panel: 'Session transcript',
+    panel: 'Conversation',
     activity: 'Working on the request',
     dependency: 'Waiting on ',
     tool: 'Reading a file',

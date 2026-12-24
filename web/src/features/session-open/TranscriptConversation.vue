@@ -302,11 +302,10 @@ defineExpose({ active: activeSession, branches, jumps, labelFor })
       </VButton>
       <span
         v-if="skipped"
-        v-tooltip.detail="t('transcript.skippedHint')"
         role="note"
         class="transcript-gap"
       >
-        {{ t('transcript.skipped', { count: skipped }) }}
+        {{ t('transcript.skipped', { count: skipped }, skipped) }}
       </span>
     </div>
   </div>

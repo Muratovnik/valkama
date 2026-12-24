@@ -3,7 +3,7 @@ import type { InjectionKey, Ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { AttachedCommit } from '@/widgets/work-item-inspector/utils/commitWords.ts'
-import { writtenCommit } from '@/widgets/work-item-inspector/utils/commitWords.ts'
+import { commitName, writtenCommit } from '@/widgets/work-item-inspector/utils/commitWords.ts'
 
 import {
   provideDocumentOpener,
@@ -39,6 +39,20 @@ export type TranscriptLink =
   | { item: WorkItemRef; kind: 'item' }
   | { document: DocumentTarget; kind: 'document' }
   | { commit: AttachedCommit; item: WorkItem; kind: 'commit'; space: string }
+
+export function linkIdentity(link: TranscriptLink) {
+  let parts
+  if (link.kind === 'item') parts = [link.item.reference, link.item.space_ref.data_scope_id]
+  else if (link.kind === 'commit') parts = [link.commit.repository, link.commit.hash]
+  else parts = [link.document.project, link.document.path, link.document.suffix]
+  return JSON.stringify([link.kind, ...parts])
+}
+
+export function linkLabel(link: TranscriptLink) {
+  if (link.kind === 'item') return link.item.reference
+  if (link.kind === 'document') return link.document.path
+  return commitName(link.commit)
+}
 
 /**
  * A transcript can stand over a completely unrelated board. Only a verified session binding

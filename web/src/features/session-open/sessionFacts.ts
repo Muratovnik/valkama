@@ -21,6 +21,8 @@ export function useSessionFacts() {
       session?.folder,
       session ? t('session.since', { date: d(new Date(session.started_at), 'activity') }) : '',
     ]
-    return { facts: facts.filter(Boolean).join(' · '), family, title }
+    /** Whether the title is the conversation's own, and not the plain word for one. */
+    const known = Boolean(conversation || (agent_id && sessionTitle))
+    return { facts: facts.filter(Boolean).join(' · '), family, known, title }
   }
 }

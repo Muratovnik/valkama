@@ -12,12 +12,13 @@ import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
 import type { NamedSession } from '@/shared/api/sessionNamesApi.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
-import { provideTranscriptOpening, provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
+import { provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
 import SessionLink from '@/shared/ui/SessionLink.vue'
 
 import { deferred } from '../fixtures/workItem.ts'
 import { hintOf } from '../support/hint.ts'
 import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
+import { openedTranscript } from '../support/transcriptOpening.ts'
 
 type Props = InstanceType<typeof SessionLink>['$props']
 
@@ -28,7 +29,6 @@ function newSession() {
   return `01a29a4e-67c5-7000-8000-${String(serial).padStart(12, '0')}`
 }
 const STARTED = new Date(2024, 0, 5, 18, 40).toISOString()
-const openLabel = () => 'Open session'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -43,7 +43,7 @@ async function link(
   const shown = reactive({ ...props })
   const Host = defineComponent({
     setup() {
-      const target = provideTranscriptOpening(vi.fn(), openLabel, () => turn.value)
+      const target = openedTranscript(() => turn.value)
       provideTranscriptScope(() => local.value)
       return () =>
         h('div', [h(SessionLink, shown), h('output', JSON.stringify(target.value ?? null))])

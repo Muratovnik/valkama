@@ -24,6 +24,7 @@ import { useI18n } from 'vue-i18n'
 import { agentIdStart } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import RichText from '@/shared/ui/RichText.vue'
@@ -38,6 +39,7 @@ const emit = defineEmits<{ cancel: [watchId: string] }>()
 
 const { t, d } = useI18n()
 const composed = useComposedText()
+const { nameOf } = useSessionNames()
 
 /** The watch whose cancel is being asked; one at a time. */
 const asking = ref('')
@@ -60,6 +62,8 @@ const rows = computed(() =>
         : t('workItem.watches.bySession'),
       /** The subagent's whole id, which the line shortens; none for a session's own watch. */
       agent: watch.by.agent_id ?? undefined,
+      /** Beside a name the words say what the session did; without one they are the link. */
+      named: Boolean(nameOf(watch.by.session_id ?? '')),
       session: watch.by.session_id ?? '',
     })),
 )
@@ -135,6 +139,7 @@ function confirm(watchId: string) {
           <span
             v-tooltip.detail="row.agent"
             class="watch-by"
+            ><template v-if="row.named">{{ row.by }}&#32;</template
             ><SessionLink
               :session="row.session"
               :fallback="row.by"

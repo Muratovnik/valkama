@@ -7,7 +7,7 @@ export const openPanelMessages = {
       look: 'See it {where}:',
       silent: 'Last signal — {when}, {ago}. The session may have ended unexpectedly.',
       twoWriters:
-        'If the original window is still open, a second process would write to the same transcript and could corrupt it.',
+        'If the original window is still open, a second process would write to the same conversation and could corrupt it.',
       offer: {
         'resume-in-terminal': 'Resume, if the window is closed',
         'copy': 'Copy the command, if the window is closed',
@@ -22,7 +22,7 @@ export const openPanelMessages = {
       look: 'Посмотреть {where}:',
       silent: 'Последний сигнал — {when}, {ago}. Сессия могла завершиться без уведомления.',
       twoWriters:
-        'Пока окно открыто, не запускайте сессию повторно. Одновременная запись из двух окон может повредить переписку.',
+        'Пока окно открыто, не запускайте сессию повторно. Одновременная запись из двух окон может повредить беседу.',
       offer: {
         'resume-in-terminal': 'Возобновить, если окно закрыто',
         'copy': 'Скопировать команду, если окно закрыто',
