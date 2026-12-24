@@ -115,6 +115,28 @@ test('the sections left out below have no Retry', async ({ page }) => {
   }
 })
 
+test('a row that took the focus of its button hands it on as it leaves in its turn', async ({
+  page,
+}) => {
+  await serveSections(page)
+  await page.goto(serializePlatformRoute({ module_id: 'planning', scope: globalScope }))
+  await expect(visibleWorkspace(page)).toBeVisible()
+  // The button goes at once, as an answered question does, and its row between two frames after the
+  // focus came to it, as a read that has nothing of it takes it away.
+  await visibleWorkspace(page).evaluate((view) => {
+    const list = document.createElement('section')
+    list.dataset.list = ''
+    list.innerHTML = '<ul><li><button type="button">Cancel</button></li></ul>'
+    view.prepend(list)
+    const row = list.querySelector('li')
+    row?.addEventListener('focus', () => setTimeout(() => row.remove()))
+    const button = list.querySelector('button')
+    button?.focus()
+    button?.remove()
+  })
+  await expect(page.locator('[data-list]')).toBeFocused()
+})
+
 for (const width of [1440, 390])
   for (const { module, name, state } of cases.filter((one) => !NO_RETRY.has(one.name)))
     test(`${name} at ${String(width)}: Enter on Retry leaves the focus in the view`, async ({
