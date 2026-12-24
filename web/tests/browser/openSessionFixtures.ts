@@ -4,6 +4,7 @@
  */
 import type { Locator } from '@playwright/test'
 
+import { namedSession } from '../support/sessionNames.ts'
 import { identity } from './planningFixtures.ts'
 
 /**
@@ -27,6 +28,9 @@ const NO_WINDOW = session(5)
 const FIRST_OPEN = session(6)
 const NO_FOLDER = session(7)
 export const CRASHED = session(8)
+
+/** What the server calls that session, for the browser backend's `sessionNames`. */
+export const reviewNotes = namedSession(IN_VSCODE, { title: 'Review notes' })
 
 /** A session the dialog's route names, which the browser backend knows and no item holds. */
 export const UNLINKED_SESSION = '99999999-8888-4777-8666-555555555555'

@@ -2,6 +2,7 @@
  * The rail with its list of work going on now, mounted as the shell mounts it, and the ways
  * its specs read the rows: by the item's reference or the session's name, in drawn order.
  */
+import { h } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
@@ -15,6 +16,8 @@ import { OFFLINE_MODULE_FALLBACK } from '@/shared/api/platformModules.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import { tooltipOf } from '@/shared/ui/tooltipAnchors.ts'
+
+import { inShell } from './openActionHarness.ts'
 
 export const SCOPE = '123e4567-e89b-42d3-a456-426614174000'
 const planning = {
@@ -60,34 +63,49 @@ export function unmountRails() {
   for (const wrapper of mounted.splice(0)) wrapper.unmount()
 }
 
+const railProps = { active: 'planning', modules: [planning], liveTarget: target } as const
+const railGlobal = (locale: 'en' | 'ru') => ({
+  plugins: [
+    createI18n({
+      legacy: false,
+      locale,
+      fallbackLocale: 'en',
+      messages,
+      pluralRules,
+      datetimeFormats: {
+        en: { day: { month: 'short', day: '2-digit' } },
+        ru: { day: { month: 'short', day: '2-digit' } },
+      },
+    }),
+  ],
+})
+
 /** The rail over a frame, in a language, with a card on show if one is named. */
 export function rail(frame: LiveFrame | null, locale: 'en' | 'ru' = 'en', shown = null as never) {
   const store = useLiveWorkStore()
   if (frame) store.accept(frame)
   const wrapper = mount(AppNav, {
     attachTo: document.body,
-    props: { active: 'planning', modules: [planning], liveTarget: target, liveShown: shown },
-    global: {
-      plugins: [
-        createI18n({
-          legacy: false,
-          locale,
-          fallbackLocale: 'en',
-          messages,
-          pluralRules,
-          datetimeFormats: {
-            en: { day: { month: 'short', day: '2-digit' } },
-            ru: { day: { month: 'short', day: '2-digit' } },
-          },
-        }),
-      ],
-    },
+    props: { ...railProps, liveShown: shown },
+    global: railGlobal(locale),
   })
   mounted.push(wrapper)
   return { store, wrapper }
 }
 
-export type Rail = ReturnType<typeof rail>['wrapper']
+/** The same rail beside the shell's one panel, which a press on a session can go on in. */
+export function shellRail(frame: LiveFrame) {
+  const store = useLiveWorkStore()
+  store.accept(frame)
+  const shell = mount(
+    inShell(() => h(AppNav, railProps)),
+    { attachTo: document.body, global: railGlobal('en') },
+  )
+  mounted.push(shell)
+  return { store, wrapper: shell.getComponent(AppNav) }
+}
+
+export type Rail = Pick<ReturnType<typeof rail>['wrapper'], 'findAll'>
 
 /**
  * The hint a row shows beside the rail: its lead's, the mark of its state, which stands in the

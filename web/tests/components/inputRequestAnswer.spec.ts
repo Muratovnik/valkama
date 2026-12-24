@@ -131,9 +131,14 @@ afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
 })
 
+/** The press of the words beside a field's options, by what they are while nothing is chosen. */
+const OWN_ROUTE = 'Comment or an answer of your own: Route'
+const AS_ANSWER = 'Nothing is chosen, so this will be your answer.'
+const AS_COMMENT = 'Goes as a comment on what you chose.'
+
 // The owner's rule: one «Comment» per field with options, in place of a row for your own option
 // and a comment beside it. With nothing chosen it is sent as the own option, with a choice as the
-// field's note; the server contract does not change.
+// field's note, and says which it is; the server contract does not change.
 describe('the comment of a field', () => {
   it.each([
     ['a choice', route, 'radio', ['Keep', 'Merge']],
@@ -150,7 +155,7 @@ describe('the comment of a field', () => {
 
   it('is not offered on a text field, which is its author’s own words already', () => {
     const wrapper = card(asked([why]))
-    expect(wrapper.findAll('button[aria-label^="Comment:"]')).toHaveLength(0)
+    expect(wrapper.findAll('button[aria-label$=": Why"]')).toHaveLength(0)
   })
 
   // A yes or no used to share one row; it stays in a column with the rows of every field.
@@ -161,13 +166,13 @@ describe('the comment of a field', () => {
 
   it('opens and closes on one press while it is empty, on the only field too', async () => {
     const wrapper = card(asked([route]))
-    const name = 'Comment: Route'
+    const name = OWN_ROUTE
     expect(buttonNamed(wrapper, name).attributes('aria-expanded')).toBe('false')
     await press(wrapper, name)
     expect(buttonNamed(wrapper, name).attributes('aria-expanded')).toBe('true')
     const text = textareaNamed(wrapper, name)
     expect(document.activeElement).toBe(text.element)
-    expect(text.attributes('placeholder')).toBe('With nothing chosen, these words are your answer')
+    expect(wrapper.get('.answer-role').text()).toBe(AS_ANSWER)
     await press(wrapper, name)
     expect(wrapper.find('textarea').exists()).toBe(false)
     await press(wrapper, name)
@@ -183,8 +188,8 @@ describe('the comment of a field', () => {
       given([route], { own: { route: 'In a week' }, revision: 2 }),
     )
     const wrapper = card(entry)
-    await press(wrapper, 'Comment: Route')
-    await textareaNamed(wrapper, 'Comment: Route').setValue('  In a week ')
+    await press(wrapper, OWN_ROUTE)
+    await textareaNamed(wrapper, OWN_ROUTE).setValue('  In a week ')
     await send(wrapper)
     expect(answerInputRequest).toHaveBeenCalledExactlyOnceWith(entry, {}, '', {
       own: { route: 'In a week' },
@@ -196,9 +201,11 @@ describe('the comment of a field', () => {
     const entry = asked([route, areas])
     vi.mocked(answerInputRequest).mockResolvedValue(given([route, areas], {}))
     const wrapper = card(entry)
-    await press(wrapper, 'Comment: Route')
-    await textareaNamed(wrapper, 'Comment: Route').setValue('Because of the digest')
+    await press(wrapper, OWN_ROUTE)
+    await textareaNamed(wrapper, OWN_ROUTE).setValue('Because of the digest')
     await answer(wrapper, 'Merge')
+    // The same words, renamed by the choice they now go with.
+    expect(textareaNamed(wrapper, 'Comment: Route').element.value).toBe('Because of the digest')
     await wrapper.get('input[type="checkbox"][value="keep"]').setValue(true)
     await press(wrapper, 'Comment: Areas')
     await textareaNamed(wrapper, 'Comment: Areas').setValue('And this')
@@ -216,20 +223,36 @@ describe('the comment of a field', () => {
     const own = { [field.id]: 'Another way' }
     vi.mocked(answerInputRequest).mockResolvedValue(given([field], { own }))
     const wrapper = card(entry)
-    const name = `Comment: ${field.label}`
-    await press(wrapper, 'Write my own answer')
+    const name = `Comment or an answer of your own: ${field.label}`
+    await press(wrapper, name)
     const text = textareaNamed(wrapper, name)
     await text.setValue('Another way')
-    await wrapper.get('input').setValue(true)
-    expect(wrapper.text()).toContain('This text will accompany your selection.')
-    await press(wrapper, 'Clear selection and write my own answer')
-    expect(document.activeElement).toBe(text.element)
-    expect(wrapper.text()).toContain('This text will be your answer.')
+    const role = () => wrapper.get('.answer-role [role="status"]').text()
+    expect(role()).toBe(AS_ANSWER)
+    const option = wrapper.get('input')
+    await option.setValue(true)
+    expect(role()).toBe(AS_COMMENT)
+    const clear = wrapper.findAll('button').filter((one) => one.text() === 'Clear the choice')
+    // A second press takes a tick back; a radio has no second press, so a press clears it.
+    expect(clear).toHaveLength(field.type === 'multi_choice' ? 0 : 1)
+    await (clear[0]?.trigger('click') ?? option.setValue(false))
+    await flushPromises()
+    expect(role()).toBe(AS_ANSWER)
+    expect(text.element.value).toBe('Another way')
     await send(wrapper)
     expect(answerInputRequest).toHaveBeenCalledExactlyOnceWith(entry, {}, '', {
       own,
       field_notes: {},
     })
+  })
+
+  it('takes focus back to the words once the choice beside them is cleared', async () => {
+    const wrapper = card(asked([route]))
+    await answer(wrapper, 'Merge')
+    await press(wrapper, 'Comment: Route')
+    await press(wrapper, 'Clear the choice')
+    expect(document.activeElement).toBe(textareaNamed(wrapper, OWN_ROUTE).element)
+    expect(wrapper.find('input:checked').exists()).toBe(false)
   })
 
   it('puts a refusal right as a choice does', async () => {
@@ -238,8 +261,8 @@ describe('the comment of a field', () => {
     expect(answerInputRequest).not.toHaveBeenCalled()
     const group = wrapper.get('[role="radiogroup"]')
     expect(group.attributes('aria-invalid')).toBe('true')
-    await press(wrapper, 'Comment: Route')
-    await textareaNamed(wrapper, 'Comment: Route').setValue('Neither')
+    await press(wrapper, OWN_ROUTE)
+    await textareaNamed(wrapper, OWN_ROUTE).setValue('Neither')
     expect(wrapper.get('[role="radiogroup"]').attributes('aria-invalid')).toBeUndefined()
   })
 
@@ -258,11 +281,11 @@ describe('comments', () => {
     const entry = asked([route, why])
     vi.mocked(answerInputRequest).mockResolvedValue(given([route, why], {}))
     const wrapper = card(entry)
-    expect(wrapper.text()).toContain('Route · Required')
+    expect(wrapper.get('.request-legend-words').text()).toBe('Route*, required')
     expect(wrapper.find('[aria-label^="Comment on the block of questions:"]').exists()).toBe(true)
     await press(wrapper, /^Comment on the block of questions: /u)
     await textareaNamed(wrapper, 'Comment on the block of questions').setValue('On the whole')
-    expect(wrapper.text()).toContain('Route · Required')
+    expect(wrapper.get('.request-legend-words').text()).toBe('Route*, required')
     await send(wrapper)
     expect(answerInputRequest).not.toHaveBeenCalled()
     await answer(wrapper, 'Keep')

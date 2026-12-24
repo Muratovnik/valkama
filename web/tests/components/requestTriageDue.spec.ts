@@ -16,6 +16,7 @@ import { requestListView } from '@/features/input-requests/utils/requestListView
 import { answerInputRequest, fetchInputRequests } from '@/shared/api/inputRequestApi.ts'
 import type { InputRequestList } from '@/shared/api/inputRequestModel.ts'
 import { validateInputRequestDetail } from '@/shared/api/inputRequestModel.ts'
+import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { i18n, messages } from '@/shared/i18n/index.ts'
 
 import group from '../fixtures/server/request-triage-group.json'
@@ -77,16 +78,15 @@ const section = (wrapper: VueWrapper, name: string) =>
     wrapper.findAll('[role="tab"]').find((tab) => tab.text().startsWith(name)),
     name,
   )
+/** Each line: its space's key, the space's name and what waits there. */
 const lines = (wrapper: VueWrapper) =>
   wrapper
     .findAll('[data-triage-due]')
-    .map((line) => [line.attributes('data-triage-due'), line.get('[data-triage-due-words]').text()])
-
-const buttonNamed = (wrapper: VueWrapper, label: string) =>
-  present(
-    wrapper.findAll('button').find((button) => button.text() === label),
-    label,
-  )
+    .map((line) => [
+      line.attributes('data-triage-due'),
+      ...line.findAll('a > span').map((part) => part.text()),
+    ])
+const way = (wrapper: VueWrapper, key: string) => wrapper.get(`[data-triage-due="${key}"] a`)
 const steps = '[role="group"][aria-label="Question navigation"]'
 const place = (wrapper: VueWrapper) => wrapper.get(`${steps} .request-navigator-now`).text()
 const next = (wrapper: VueWrapper) =>
@@ -161,8 +161,8 @@ describe('the triage reminder', () => {
     const wrapper = hub({ ...requestList(), triage_due: [MAIN, ALPHA] })
     await flushPromises()
     expect(lines(wrapper)).toEqual([
-      ['MAIN', `Main · 120 awaiting triage, the oldest for 3${NBSP}d${NBSP}4${NBSP}h`],
-      ['ALPHA', `Alpha · 1 awaiting triage for 2${NBSP}h${NBSP}5${NBSP}min`],
+      ['MAIN', 'Main', `120 awaiting triage, the oldest for 3${NBSP}d${NBSP}4${NBSP}h`],
+      ['ALPHA', 'Alpha', `1 awaiting triage for 2${NBSP}h${NBSP}5${NBSP}min`],
     ])
   })
 
@@ -170,7 +170,7 @@ describe('the triage reminder', () => {
     const wrapper = hub({ ...requestList(), triage_due: [MAIN] }, 'ru')
     await flushPromises()
     expect(lines(wrapper)).toEqual([
-      ['MAIN', `Main · ждут разбора 120, старшая${NBSP}— 3${NBSP}дн.${NBSP}4${NBSP}ч`],
+      ['MAIN', 'Main', `Находок: 120, старшая ждёт 3${NBSP}дн.${NBSP}4${NBSP}ч`],
     ])
   })
 
@@ -227,7 +227,6 @@ describe('the triage reminder', () => {
       triage_due: [MAIN],
     })
     await flushPromises()
-    const control = (label: string) => buttonNamed(wrapper, label)
     await chooseInMenu(wrapper, 'kind', 'Triage 2')
     const activeId = () => wrapper.get('[data-visible-request]').attributes('data-visible-request')
     const firstId = activeId()
@@ -265,7 +264,7 @@ describe('the triage reminder', () => {
     expect(finding().element.checked).toBe(false)
 
     await section(wrapper, 'Triage').trigger('click')
-    await control('Show findings').trigger('click')
+    await way(wrapper, 'MAIN').trigger('click')
     expect(wrapper.emitted('open')).toHaveLength(1)
     // The board opens in another tab, and this one is only out of sight.
     await wrapper.setProps({ open: false, kept: true })
@@ -299,9 +298,9 @@ describe('the triage reminder', () => {
     const wrapper = hub({ ...requestList([entry]), triage_due: [MAIN] })
     await flushPromises()
     const line = wrapper.get('[data-triage-due]')
-    // Its one control opens the board; nothing in it answers.
-    expect(line.findAll('button, a, input, [tabindex]').map((one) => one.text())).toEqual([
-      'Show findings',
+    // The whole line is its one control, which opens the board; nothing in it answers.
+    expect(line.findAll('button, a, input, [tabindex]').map((one) => one.element)).toEqual([
+      line.element.firstElementChild,
     ])
     expect(line.attributes('data-request-waiting')).toBeUndefined()
 
@@ -320,15 +319,17 @@ describe('the triage reminder', () => {
     expect(line.element.contains(document.activeElement)).toBe(false)
   })
 
-  it('asks for the board of its own space, narrowed to the cards it counts, in either language', async () => {
+  it('asks for the board of its own space, narrowed to the cards it counts', async () => {
     const wrapper = hub({ ...requestList(), triage_due: [MAIN, ALPHA] })
     await flushPromises()
     await section(wrapper, 'Triage').trigger('click')
-    const show = (key: string) => wrapper.get(`[data-triage-due="${key}"] button`)
-    expect(show('ALPHA').text()).toBe('Show findings')
-    expect(show('ALPHA').attributes('aria-label')).toBe('Show findings of Alpha')
-    await show('ALPHA').trigger('click')
-    await show('MAIN').trigger('click')
+    // A link of its own, so another tab can take it.
+    expect(parsePlatformRoute(way(wrapper, 'ALPHA').attributes('href') ?? '')).toMatchObject({
+      scope: { kind: 'space', space_ref: ALPHA.space_ref },
+      state: { triage: true },
+    })
+    await way(wrapper, 'ALPHA').trigger('click')
+    await way(wrapper, 'MAIN').trigger('click')
     // The space is the line's, in the store the read found it in, whatever the window shows.
     expect(wrapper.emitted('open')).toEqual([
       [
@@ -345,15 +346,6 @@ describe('the triage reminder', () => {
           state: { triage: true },
         },
       ],
-    ])
-
-    const ru = hub({ ...requestList(), triage_due: [MAIN] }, 'ru')
-    await flushPromises()
-    await section(ru, 'Разобрать').trigger('click')
-    const button = ru.get('[data-triage-due="MAIN"] button')
-    expect([button.text(), button.attributes('aria-label')]).toEqual([
-      'Показать находки',
-      'Показать находки пространства Main',
     ])
   })
 })

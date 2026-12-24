@@ -1,25 +1,32 @@
 /**
- * What the specs of the session button share: the server's plan, the outside world (the
- * window, the status region) as doubles, and the button mounted as a card mounts it.
+ * What the specs of the session button share: the server's plan and the session's name, the
+ * outside world (the window, the status region) as doubles, and the button mounted as a card
+ * mounts it, inside the shell that holds the one panel a press can go on in.
  */
 import { createPinia } from 'pinia'
 import { defineComponent, h } from 'vue'
+import type { VNode } from 'vue'
 
 import { mount } from '@vue/test-utils'
 import { vi } from 'vitest'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
 import { provideOpenNotice } from '@/features/session-open/openNotice.ts'
+import OpenPanelHost from '@/features/session-open/OpenPanelHost.vue'
+import { provideOpenPanel } from '@/features/session-open/openPress.ts'
 
 import type { Executor } from '@/shared/api/executorModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
-import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import { knownSession } from '@/shared/lib/sessionNames.ts'
+
+import { namedSession, sessionNamesAnswer } from './sessionNames.ts'
 
 export const SESSION = '6f1c2a8e-0000-4000-8000-000000000001'
 export const FOLDER_LINK = 'vscode://file/C:/work/example-project'
 export const SESSION_LINK = `vscode://anthropic.claude-code/open?session=${SESSION}`
 export const DESKTOP_LINK = 'claude://code/continue?session=local_1'
-export const NAME = 'claude · d89b6225'
+/** The title its client gave the session, which the status region and the panel say. */
+export const NAME = 'Nightly export'
 
 export const vscode = { opened_in: 'ide', opened_host: 'vscode' } as const
 export const desktop = { opened_in: 'app', opened_host: 'claude-desktop' } as const
@@ -62,30 +69,45 @@ export const desktopStep = { kind: 'open-link', scheme: 'claude', link: DESKTOP_
 export const say = vi.fn()
 export const opened = vi.fn()
 
+/** The plan's reads, answered in turn; the session's name is answered apart and not counted. */
 export function answerPlans(...bodies: unknown[]) {
-  const reads = vi.fn(async () => {
+  const reads = vi.fn(async (..._request: Parameters<typeof fetch>) => {
     const body = bodies.length > 1 ? bodies.shift() : bodies[0]
     return new Response(JSON.stringify(body), { status: 200 })
   })
-  vi.stubGlobal('fetch', reads)
+  vi.stubGlobal('fetch', async (...request: Parameters<typeof fetch>) =>
+    String(request[0]).startsWith('/api/planning/sessions')
+      ? sessionNamesAnswer([namedSession(SESSION, { title: NAME })])
+      : reads(...request),
+  )
   return reads
 }
 
-export function mountAction(
-  props: Record<string, unknown>,
-  locale: 'en' | 'ru' = 'en',
-  withTranscript = false,
-) {
-  const i18n = createAppI18n(locale)
-  const render = () => h(OpenAction, { session: SESSION, name: NAME, ...props })
-  const Host = defineComponent({
+/** What the shell gives a surface: where a press says what came of it, and the one panel. */
+export const inShell = (surface: () => VNode) =>
+  defineComponent({
     setup() {
       provideOpenNotice(say)
-      if (withTranscript) provideTranscriptOpening(vi.fn(), () => 'Open session')
-      return render
+      provideOpenPanel()
+    },
+    render() {
+      return h('div', [surface(), h(OpenPanelHost)])
     },
   })
-  return mount(Host, { attachTo: document.body, global: { plugins: [createPinia(), i18n] } })
+
+export function mountAction(
+  props: Partial<InstanceType<typeof OpenAction>['$props']> = {},
+  locale: 'en' | 'ru' = 'en',
+) {
+  // The surface that draws the button names its session, so the name is asked for with it.
+  const surface = () => {
+    knownSession(SESSION)
+    return h(OpenAction, { session: SESSION, family: 'claude', ...props })
+  }
+  return mount(inShell(surface), {
+    attachTo: document.body,
+    global: { plugins: [createPinia(), createAppI18n(locale)] },
+  })
 }
 
 export function buttonNamed(name: string) {

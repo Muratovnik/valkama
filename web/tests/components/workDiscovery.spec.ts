@@ -110,7 +110,7 @@ describe('work discovery', () => {
     const workable = await menuRow(wrapper, 'Workable')
     await workable.trigger('click')
     expect(wrapper.get('.data-empty').text()).toContain('No tasks match these filters')
-    expect(wrapper.get('.filter-trigger').text()).toBe('Filters1')
+    expect(wrapper.get('.filter-trigger').text()).toBe('Filters 1')
     await wrapper.get('input').setValue('MAIN-264')
     expect(wrapper.get('.data-empty').text()).toContain('No tasks match these filters')
     await button(wrapper, 'Clear the text').trigger('click')
@@ -127,7 +127,7 @@ describe('work discovery', () => {
     await wrapper.get('input').setValue('missing')
     await wrapper.setProps({ model: model(), version: 2 })
     expect((wrapper.get('input').element as HTMLInputElement).value).toBe('missing')
-    expect(filters()).toBe('Filters1')
+    expect(filters()).toBe('Filters 1')
     // A space switch writes the new space's address without the filter.
     await wrapper.setProps({ routeState: undefined })
     expect((wrapper.get('input').element as HTMLInputElement).value).toBe('')

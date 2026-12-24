@@ -14,30 +14,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import InspectorOverview from '@/widgets/work-item-inspector/components/InspectorOverview.vue'
 import { agentsByParent } from '@/widgets/work-item-inspector/utils/agentFacts.ts'
 
-import OpenAction from '@/features/session-open/OpenAction.vue'
-
 import type { Executor } from '@/shared/api/executorModel.ts'
 import type { WorkItemAgent } from '@/shared/api/planningModel.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 
 import { stateOf, workItemFixture } from '../fixtures/workItem.ts'
-import { hintOf } from '../support/hint.ts'
 import { agent, mountAgents, row } from '../support/inspectorAgents.ts'
 
 /** The card read again after a write. */
 const reread = () => Promise.resolve()
-
-// A group that can reach its session asks where a press on it would go. No server answers
-// here, so the plan fails the way an unreachable one does, without going to the network.
-vi.mock('@/shared/api/openPlanModel.ts', async (load) => {
-  const actual = await load<typeof import('@/shared/api/openPlanModel.ts')>()
-  return {
-    ...actual,
-    fetchOpenPlan: vi.fn(() =>
-      Promise.reject(new actual.OpenPlanRequestError('request-failed', 'no server in a test')),
-    ),
-  }
-})
 
 const NOW = '2026-11-02T12:00:00Z'
 
@@ -57,7 +43,8 @@ describe('a row', () => {
     expect(text).toContain('last signal 11:29, 31\u{A0}min\u{A0}ago')
     expect(text).toContain('Start to last signal: 29\u{A0}min including pauses')
     expect(text).toContain('Explore')
-    expect(text).toContain('a4d2c8f1')
+    // Its id is on its card, which its name brings up.
+    expect(text).not.toContain('a4d2c8f1')
     expect(text).toContain('wrote to this item')
   })
 
@@ -146,14 +133,13 @@ describe('a row', () => {
     ['ru', '', 'Explore', ['Тип: Explore', 'Тип: Explore']],
     ['en', 'Explore', 'Explore', ['Type: Explore', 'Type: Explore']],
     ['en', 'Export', '', ['Export', '']],
-    ['en', '', '', ['a4d2c8f1', '']],
+    ['en', '', '', ['Subagent', '']],
   ] as const)('in %s names "%s" and type "%s" once', (locale, label, agent_type, [title, type]) => {
     const part = mountAgents([agent({ label, agent_type })], locale)
     const role = locale === 'ru' ? 'Субагент' : 'Subagent'
     expect(part.get('.agent-name').text()).toBe(role + title)
     expect(row(part).match(/(?:Type|Тип):(?: Explore)?/gu) ?? []).toEqual(type ? [type] : [])
     expect(row(part).match(/Explore/gu) ?? []).toEqual(type ? ['Explore'] : [])
-    expect(row(part).match(/a4d2c8f1/gu)).toHaveLength(1)
   })
 
   it('names the step it holds', () => {
@@ -217,6 +203,15 @@ describe('a row', () => {
   })
 })
 
+type Agents = ReturnType<typeof mountAgents>
+const linksIn = (wrapper: Agents, within: string) =>
+  wrapper.findAll(within).map((part) => part.getComponent(SessionLink))
+/** Who each row opens, and the parents the groups name, as drawn. */
+const idsOf = (wrapper: Agents) =>
+  linksIn(wrapper, '.agent').map((link) => link.props('agent') as string)
+const parentsOf = (wrapper: Agents) =>
+  linksIn(wrapper, '.agent-group-head').map((link) => link.props('session') as string)
+
 describe('the whole list', () => {
   const many = Array.from({ length: 94 }, (_, index) =>
     agent({ agent_id: `agent-${String(index).padStart(3, '0')}` }),
@@ -224,11 +219,9 @@ describe('the whole list', () => {
 
   it('shows every row at once, in the order given, with no toggle', () => {
     const wrapper = mountAgents(many)
-    const ids = wrapper.findAll('.agent-source .agent-id').map((id) => hintOf(id))
-    expect(ids).toEqual(many.map((row) => row.agent_id))
+    expect(idsOf(wrapper)).toEqual(many.map((row) => row.agent_id))
     expect(wrapper.findAll('button[aria-expanded]')).toHaveLength(0)
-    expect(wrapper.findAll('.agent-group-head .session-copy')).toHaveLength(1)
-    expect(wrapper.get('.session-copy').attributes('aria-description')).toBe(many[0].session_id)
+    expect(parentsOf(wrapper)).toEqual([many[0].session_id])
     expect(wrapper.text()).not.toContain('Show all')
   })
 
@@ -242,7 +235,7 @@ describe('the whole list', () => {
     const wrapper = mountAgents(many.slice(0, 2))
     await wrapper.setProps({ agents: [agent({ agent_id: 'the-newest' }), ...many.slice(0, 2)] })
     expect(wrapper.findAll('.agent')).toHaveLength(3)
-    expect(hintOf(wrapper.get('.agent-source .agent-id'))).toBe('the-newest')
+    expect(idsOf(wrapper)[0]).toBe('the-newest')
   })
 })
 
@@ -265,10 +258,16 @@ const NOBODY: Executor = {
   opened_host: '',
 }
 
-/** One row whose coordinator is ambiguous, under the executor given. */
-const orphanUnder = (executor: Executor) =>
+/** One row whose coordinator is ambiguous, with nothing its parent can be reached by. */
+const orphan = () =>
   mountAgents([
-    agent({ agent_id: 'a', session_id: 'orphan', executor, link: 'claim', coordinator_items: 5 }),
+    agent({
+      agent_id: 'a',
+      session_id: 'orphan',
+      executor: NOBODY,
+      link: 'claim',
+      coordinator_items: 5,
+    }),
   ])
 const ofParent = (id: string, session: string, executor: Executor | undefined) =>
   agent({ agent_id: id, session_id: session, executor })
@@ -315,23 +314,14 @@ describe('rows of one parent', () => {
     expect(groups[0].executor?.session).toBe('one')
   })
 
-  // Two sessions started within a minute share their id's first group: printed to 8 characters
-  // they read as one parent, where every other surface prints a session's first two groups.
-  it('keeps the parent id readable without a local reader for one or several sessions', () => {
-    const first = '019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b'
-    const second = '019a2b3c-4d6f-7f00-8a9b-0c1d2e3f4a5b'
-    const one = mountAgents([ofParent('a', first, executorOf(first))])
-    expect(one.get('.agent-group-id').text()).toBe('019a2b3c-4d5e')
-    expect(one.find('button.agent-group-id').exists()).toBe(false)
-    const two = mountAgents([
-      ofParent('a', first, executorOf(first)),
-      ofParent('b', second, executorOf(second)),
+  it('names each parent by its conversation, once over the agents it started', () => {
+    const wrapper = mountAgents([
+      ofParent('a', 'one', executorOf('one')),
+      ofParent('b', 'two', executorOf('two')),
+      ofParent('c', 'one', executorOf('one')),
     ])
-    expect(two.findAll('.agent-group-id').map((id) => id.text())).toEqual([
-      '019a2b3c-4d5e',
-      '019a2b3c-4d6f',
-    ])
-    expect(two.findAll('.agent-group-id').map((id) => hintOf(id))).toEqual([first, second])
+    expect(parentsOf(wrapper)).toEqual(['one', 'two'])
+    expect(idsOf(wrapper)).toEqual(['a', 'c', 'b'])
   })
 })
 
@@ -373,10 +363,9 @@ describe('the evidence for each participation', () => {
   })
 
   it('shows the count with no way to the parent too', () => {
-    const wrapper = orphanUnder(NOBODY)
-    expect(wrapper.findAllComponents(OpenAction)).toHaveLength(0)
+    const wrapper = orphan()
+    expect(parentsOf(wrapper)).toEqual(['orphan'])
     expect(row(wrapper)).toContain('ambiguous: the coordinator held 5 items')
-    expect(orphanUnder(executorOf('orphan')).findAllComponents(OpenAction)).toHaveLength(1)
   })
 })
 function overview(agents: WorkItemAgent[] | undefined, closed = false) {

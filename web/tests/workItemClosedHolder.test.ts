@@ -17,7 +17,8 @@ import type { FacetSurface } from '@/entities/work-item/utils/facets.ts'
 import { boardItem } from './fixtures/board.ts'
 
 const SESSION = 'claude (session 5937aa01-1234-4c00)'
-const SHORT = 'claude · 5937aa01-1234'
+/** What it signed with, until its conversation is known. */
+const SIGNED = 'claude'
 const SURFACES: readonly FacetSurface[] = ['tile', 'list', 'graph', 'card', 'finder']
 
 const only = (marks: ReturnType<typeof facetMarks>) => {
@@ -35,7 +36,7 @@ describe('the holder of finished work', () => {
     const mark = only(facetMarks('holder', 'card', closed))
     assert.deepEqual(mark.text, {
       key: 'workItem.previousHolder',
-      params: { holder: SHORT },
+      params: { holder: SIGNED },
     })
     assert.equal(mark.glyph, 'holder')
     assert.equal(mark.quiet, false)
@@ -46,7 +47,7 @@ describe('the holder of finished work', () => {
     assert.equal(holderRef(closed), SESSION)
     assert.deepEqual(only(facetMarks('holder', 'card', closed)).text, {
       key: 'workItem.previousHolder',
-      params: { holder: SHORT },
+      params: { holder: SIGNED },
     })
   })
 
@@ -66,6 +67,6 @@ describe('the holder of finished work', () => {
       key: 'workItem.noClaim',
     })
     const held = boardItem(12, 'dev', { claim_ref: SESSION, claim_state: 'live' })
-    assert.deepEqual(only(facetMarks('holder', 'card', held)).text, { literal: SHORT })
+    assert.deepEqual(only(facetMarks('holder', 'card', held)).text, { literal: SIGNED })
   })
 })

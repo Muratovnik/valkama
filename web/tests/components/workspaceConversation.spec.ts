@@ -98,9 +98,7 @@ it('keeps both reading positions, pauses the hidden tab and sends links to the w
     expect(document.querySelector('[role="dialog"]')).toBeNull()
     const reader = wrapper.get(`section[aria-label="${i18n.global.t('transcript.title')}"]`)
     expect(reader.find('h2').exists()).toBe(false)
-    expect(reader.get('.session-copy').attributes('aria-description')).toBe(
-      'claude · sample-session',
-    )
+    expect(reader.get('.session-copy').attributes('aria-description')).toBe('sample-session')
     expect(reader.text()).not.toContain(target.session_id)
     const parent = feed().element
     parent.scrollTop = 73
@@ -123,7 +121,7 @@ it('keeps both reading positions, pauses the hidden tab and sends links to the w
     expect(feed().element.scrollTop).toBe(41)
     await vi.advanceTimersByTimeAsync(3000)
     expect(reads).toEqual(['parent', child.agent_id, child.agent_id])
-    expect(reader.get('.session-copy').attributes('aria-description')).toContain(child.agent_id)
+    expect(reader.get('[aria-current="page"]').text()).toBe('Review')
     await reader.get(`[aria-label="${i18n.global.t('transcript.parent')}"]`).trigger('click')
     expect(feed().element.scrollTop).toBe(73)
     expect(document.activeElement).toBe(trigger.element)
@@ -160,9 +158,7 @@ it('returns from a branch to the requested parent on an explicit link', async ()
     await flushPromises()
     expect(feed().text()).toContain('Review')
     expect(feed().text()).not.toContain('See MAIN-42')
-    expect(wrapper.get('.session-copy').attributes('aria-description')).toBe(
-      'claude · sample-session',
-    )
+    expect(wrapper.get('.session-copy').attributes('aria-description')).toBe('sample-session')
   } finally {
     wrapper.unmount()
   }

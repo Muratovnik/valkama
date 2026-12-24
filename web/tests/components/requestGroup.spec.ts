@@ -22,6 +22,7 @@ import { validateInputRequestDetail } from '@/shared/api/inputRequestModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import asked from '../fixtures/server/request-triage-group.json'
+import { firstEffect } from '../support/firstEffect.ts'
 import { firstAnswer, requestList } from '../support/inputRequests.ts'
 import { present } from '../support/present.ts'
 import { keepsChoice } from '../support/requestsHost.ts'
@@ -118,7 +119,7 @@ const boxes = (wrapper: Wrapper) =>
 const answers = (wrapper: Wrapper) =>
   wrapper
     .get('.request-foot')
-    .findAll('button')
+    .findAll('button:not(.info-tip-trigger)')
     .map((button) => button.text())
 async function press(wrapper: Wrapper, name: string) {
   const buttons = wrapper.findAll('button').filter((button) => button.text() === name)
@@ -171,11 +172,7 @@ describe('a group of findings', () => {
     const rooms = () =>
       wrapper.findAll('.request-held').map((box) => box.attributes('data-room')?.split('\n'))
     const before = rooms()
-    expect(before.map((room) => room?.[0])).toEqual([
-      'Approve: do (2)',
-      'Put off',
-      'Don’t do (2)',
-    ])
+    expect(before.map((room) => room?.[0])).toEqual(['Approve: do (2)', 'Put off', 'Don’t do (2)'])
     // The box that confirms a drop, beside the one that says it, holds the drop's own count.
     expect(before[1]).toContain('Don’t do (2)')
     await present(boxes(wrapper)[0], 'the first finding').setValue(false)
@@ -186,8 +183,8 @@ describe('a group of findings', () => {
   it('ends the line of a far day with one full stop', async () => {
     vi.useFakeTimers({ now: new Date(2020, 0, 1, 12), toFake: ['Date'] })
     const wrapper = await list(putOffProposed(), 'ru')
-    expect(wrapper.get('[data-request-effect]').text()).toBe(
-      'Цель с отмеченными находками будет ждать до 2 января 2026.',
+    expect(await firstEffect(wrapper)).toBe(
+      '«Отложить до 2 января 2026»: цель с отмеченными находками будет ждать до 2 января 2026.',
     )
   })
 
@@ -197,12 +194,7 @@ describe('a group of findings', () => {
     vi.mocked(answerInputRequest).mockResolvedValue(answered(entry, { answer: 'later' }))
     const wrapper = await list(entry)
     // The fourth answer, Don't do, stands in the menu, whose button has no words.
-    expect(answers(wrapper)).toEqual([
-      'Approve: put off until January 2',
-      'Do',
-      'Another date',
-      '',
-    ])
+    expect(answers(wrapper)).toEqual(['Approve: put off until January 2', 'Do', 'Another date', ''])
     await press(wrapper, 'Approve: put off until January 2')
     expect(sent()).toEqual([{ answer: 'later', items: ['main-28', 'main-29'] }])
   })
@@ -326,7 +318,7 @@ describe('a group of findings', () => {
     // The refusal's list stands, and the answer asks again before it confirms it.
     const listed = wrapper.get('[data-cancel-list]')
     expect(listed.get('[data-cancel-part="closes"]').text()).toBe(
-      'MAIN-31 Accepted work under the goal · codex · 71aa0000',
+      'MAIN-31 Accepted work under the goal · codex',
     )
     expect(document.activeElement).toBe(listed.get('[role="alert"]').element)
     expect(wrapper.get('.request-asked').text()).toBe('Also cancels: 1 · Dependents: 0')

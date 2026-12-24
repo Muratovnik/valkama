@@ -11,7 +11,7 @@ import { openTarget } from '@/features/session-open/openPlan.ts'
 import { messages } from '@/shared/i18n/index.ts'
 import { mergeSettings } from '@/shared/lib/settings.ts'
 
-import { desktop, executor, mountAction } from '../support/openActionHarness.ts'
+import { mountAction } from '../support/openActionHarness.ts'
 
 const SESSION = '6f1c2a8e-0000-4000-8000-000000000001'
 const FOLDER = 'C:\\work\\example-project'
@@ -102,13 +102,7 @@ describe('custom commands in the conversation header', () => {
 
   it('shows why an empty custom command is unavailable in the reader', async () => {
     configure('   ')
-    const wrapper = mountAction({
-      executor: executor(desktop),
-      name: undefined,
-      action: 'Open session',
-      destination: true,
-      transcript: false,
-    })
+    const wrapper = mountAction({ icon: true })
     await flushPromises()
     expect(wrapper.find('button.open-action').exists()).toBe(false)
     expect(wrapper.get('.open-action-still').text()).toContain('Your own command')
@@ -118,16 +112,7 @@ describe('custom commands in the conversation header', () => {
 
   it('labels a browser custom command as a copy action in the reader', async () => {
     configure('tool {session}')
-    const wrapper = mountAction(
-      {
-        executor: executor(desktop),
-        name: undefined,
-        action: 'Открыть сессию',
-        destination: true,
-        transcript: false,
-      },
-      'ru',
-    )
+    const wrapper = mountAction({ icon: true }, 'ru')
     await flushPromises()
     const button = wrapper.get('button.open-action')
     expect(button.attributes('aria-label')).toBe('Скопировать команду')

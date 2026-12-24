@@ -91,7 +91,7 @@ describe('WorkItemPreview', () => {
     expect(wrapper.get('[data-facet="kind"]').text()).toBe('Bug')
     expect(wrapper.get('.preview-head').text()).toContain('In progress')
     expect(wrapper.get('.preview-title').text()).toBe('Show a short card on hover')
-    expect(wrapper.get('[data-facet="holder"]').text()).toBe('claude · f5f838f4-74fc')
+    expect(wrapper.get('[data-facet="holder"]').text()).toBe('claude')
     expect(wrapper.get('[data-facet="steps"]').text()).toBe('1/5')
     expect(wrapper.get('time').text()).toBe(day(UPDATED, 'en'))
     expect(wrapper.get('time').attributes('datetime')).toBe(UPDATED)
@@ -237,7 +237,7 @@ describe('WorkItemPreview', () => {
 describe('what a screen reader hears', () => {
   it('reads the card as sentences, in the order it is drawn', () => {
     expect(spoken({ reference: 'MAIN-1394', item: CLAIMED })).toBe(
-      `Bug. In progress. Show a short card on hover. Held by claude · f5f838f4-74fc. Conditions: 1 of 5. Updated ${day(UPDATED, 'en')}.`,
+      `Bug. In progress. Show a short card on hover. Held by claude. Conditions: 1 of 5. Updated ${day(UPDATED, 'en')}.`,
     )
   })
 

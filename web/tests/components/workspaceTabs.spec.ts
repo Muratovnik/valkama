@@ -194,7 +194,8 @@ describe('workspace destinations', () => {
     const state = workspace()
     state.openTranscript({ client: 'codex', session_id: '01a29a4e-67c5-7000-8000-000000000001' })
     const [opened] = state.tabs.value.slice(-1)
-    expect(opened.label).toBe('codex · 01a29a4e-67c5')
+    // Its client until the reader names it, never its id.
+    expect(opened.label).toBe('codex')
     state.nameConversation(opened.key, 'Build the demo')
     expect(state.tabs.value.at(-1)?.label).toBe('Build the demo')
   })

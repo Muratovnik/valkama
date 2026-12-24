@@ -14,7 +14,13 @@ import { enableExecutionTab } from './executionFixtures.ts'
 import { inSightClear } from './heldWrite.ts'
 import { firstOnShow, openRequests, requestsSection } from './inboxPage.ts'
 import { installInputRequestBackend } from './inputRequestBackend.ts'
-import { heldCard, IN_VSCODE, openPlanFor, threeAgents } from './openSessionFixtures.ts'
+import {
+  heldCard,
+  IN_VSCODE,
+  openPlanFor,
+  reviewNotes,
+  threeAgents,
+} from './openSessionFixtures.ts'
 import { now, spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { transcriptFixture } from './sessionTranscriptFixture.ts'
 import { test } from './test.ts'
@@ -46,9 +52,10 @@ async function openReader(page: Page, width: number) {
       commits: [commit],
     }),
     openPlan: openPlanFor,
+    sessionNames: [reviewNotes],
   })
   const { entry } = await installInputRequestBackend(page)
-  entry.request.author_session = { client: 'claude', session_id: IN_VSCODE, title: 'Review notes' }
+  entry.request.author_session = { client: 'claude', session_id: IN_VSCODE }
   entry.request.session_id = IN_VSCODE
   await installDocuments(page)
   await page.route('**/api/session?*', (route) => {

@@ -45,7 +45,7 @@ const words = (text: string) => text.replaceAll(/\s+/gu, ' ').trim()
 
 /** What the «ⓘ» of the section on show says, a line each, once pressed. */
 async function aboutOf(page: VueWrapper) {
-  const presses = page.findAll('.analytics-panel .level-about-press')
+  const presses = page.findAll('.analytics-panel .level-about .info-tip-trigger')
   expect(presses).toHaveLength(1)
   await presses[0]?.trigger('click')
   await flushPromises()

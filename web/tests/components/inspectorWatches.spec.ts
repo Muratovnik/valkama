@@ -29,6 +29,7 @@ import {
   serveWrites,
   useInspectorHarness,
 } from '../support/inspectorHarness.ts'
+import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
 
 vi.mock('@/shared/api/planningChainApi.ts', async () => {
   const { noChainModule } = await import('../support/noChain.ts')
@@ -106,16 +107,24 @@ describe('the watches waiting on a card', () => {
       minute: '2-digit',
     })
     expect(first.text()).toContain(`waits until ${expires}`)
-    // The session as every surface prints one: its first two groups.
     expect(first.text()).toContain('set by session')
-    expect(first.text()).toContain('0f1e2d3c-4b5a')
-    expect(first.text()).not.toContain(SESSION)
+    expect(first.text()).not.toContain('0f1e2d3c')
 
     expect(second.text()).toContain('on the signal build-done')
     expect(second.text()).toContain('Wakes the session that set it')
     expect(second.text()).not.toContain('holding the card')
     expect(second.text()).toContain('set by subagent a7f3c19e of session')
-    expect(second.text()).toContain('0f1e2d3c-9999')
+    expect(second.text()).not.toContain('0f1e2d3c')
+    wrapper.unmount()
+  })
+
+  it('says who set it by the conversation, and still that it set it, once that has a name', async () => {
+    const names = [SESSION, OTHER].map((id, at) => namedSession(id, { title: `Work ${at + 1}` }))
+    vi.stubGlobal('fetch', async () => sessionNamesAnswer(names))
+    const wrapper = mountInspector(watched(SILENCE, SIGNAL))
+    await flushPromises()
+    const said = wrapper.findAll('.watch-by').map((by) => by.text().replaceAll(/\s+/gu, ' '))
+    expect(said).toEqual(['set by session Work 1', 'set by subagent a7f3c19e of session Work 2'])
     wrapper.unmount()
   })
 

@@ -311,15 +311,15 @@ describe('holder', () => {
   test('whoever held finished work is said to have held it before, not to hold it', () => {
     assert.deepEqual(only(facetMarks('holder', 'card', finished)).text, {
       key: 'workItem.previousHolder',
-      params: { holder: 'claude · 5937aa01-1234' },
+      params: { holder: 'claude' },
     })
     assert.deepEqual(only(facetMarks('holder', 'card', held)).text, {
-      literal: 'claude · 5937aa01-1234',
+      literal: 'claude',
     })
   })
 
   test('a tile and a list draw the holder as a glyph whose words say who it is, toned only when stale', () => {
-    const params = { holder: 'claude · 5937aa01-1234' }
+    const params = { holder: 'claude' }
     for (const surface of ['tile', 'list'] as const) {
       const mark = only(facetMarks('holder', surface, held))
       assert.equal(mark.form, 'glyph')

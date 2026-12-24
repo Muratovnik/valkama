@@ -398,7 +398,7 @@ describe('one filter for every view', () => {
     await nextTick()
     expect(wrapper.emitted('state')?.at(-1)).toEqual([{ view: 'list', kind: 'goal' }])
     expect(list.props('items').map((item) => item.reference)).toEqual(['MAIN-1', 'MAIN-2'])
-    expect(wrapper.get('.filter-trigger').text()).toBe('Filters1')
+    expect(wrapper.get('.filter-trigger').text()).toBe('Filters 1')
     // The list marks the glyph already in the filter as the way back out of it.
     expect(list.props('filter')).toEqual({ text: '', kind: ['goal'] })
     // The same mark clicked again takes it out.

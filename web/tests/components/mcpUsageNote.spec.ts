@@ -1,5 +1,5 @@
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import McpUsageNote from '@/widgets/work-item-inspector/components/McpUsageNote.vue'
 
@@ -8,6 +8,9 @@ import { parsePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { i18n, messages } from '@/shared/i18n/index.ts'
 
 import { counts, item } from '../fixtures/mcpActivity.ts'
+import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
+
+afterEach(() => vi.unstubAllGlobals())
 
 describe('MCP activity on a task or session', () => {
   it.each([
@@ -44,9 +47,12 @@ describe('MCP activity on a task or session', () => {
         expect(part.get('a').text()).toBe(log)
         expect(part.get('a').attributes('aria-label')).toContain(log)
         const session = 'abcd1234-5678-4000-8000-012345678901'
+        const known = [namedSession(session, { title: 'Build the demo' })]
+        vi.stubGlobal('fetch', async () => sessionNamesAnswer(known))
         await part.setProps({ scope: 'session', value: session })
+        await flushPromises()
         expect(part.text()).toContain(whole)
-        expect(part.get('a').attributes('aria-label')).toContain('abcd1234-5678')
+        expect(part.get('a').attributes('aria-label')).toContain('Build the demo')
         const selected = readAddress(
           parsePlatformRoute(part.get('a').attributes('href') ?? '').state,
         )

@@ -14,6 +14,9 @@ export async function checkReportRefresh(
 ) {
   const request = deferred<Response>()
   const fetch = vi.mocked(globalThis.fetch)
+  /** The reads of the report, apart from the names of the sessions it draws. */
+  const reads = () =>
+    fetch.mock.calls.filter(([url]) => !String(url).startsWith('/api/planning/sessions'))
   fetch.mockClear().mockReturnValueOnce(request.promise)
   const button = page.get<HTMLButtonElement>('button[aria-label="Refresh"]')
   const readyIcon = button.get('svg').html()
@@ -23,8 +26,8 @@ export async function checkReportRefresh(
   button.element.click()
   const shell = refresh()
   await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)
-  expect(fetch).toHaveBeenCalledTimes(1)
-  expect(fetch.mock.calls[0]?.[1]?.signal?.aborted).toBe(false)
+  expect(reads()).toHaveLength(1)
+  expect(reads()[0]?.[1]?.signal?.aborted).toBe(false)
   expect(button.attributes('aria-label')).toBe('Refreshing…')
   expect(button.get('svg').html()).not.toBe(readyIcon)
   checkData()
@@ -37,6 +40,6 @@ export async function checkReportRefresh(
   expect(button.get('svg').html()).toBe(readyIcon)
   await button.trigger('click')
   await flushPromises()
-  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(reads()).toHaveLength(2)
   expect(page.text()).not.toContain('Could not refresh.')
 }

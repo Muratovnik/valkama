@@ -1,13 +1,9 @@
-import { defineComponent, h } from 'vue'
-
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import TranscriptConversation from '@/features/session-open/TranscriptConversation.vue'
 
 import { i18n } from '@/shared/i18n/index.ts'
-import { provideTranscriptOpening, provideTranscriptScope } from '@/shared/lib/sessionReading.ts'
-import MetaLine from '@/shared/ui/MetaLine.vue'
 
 import { identity, message, mountConversation, page } from '../support/transcriptConversation.ts'
 
@@ -15,8 +11,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
-const reviewAgent = () => 'Review agent'
-const openLabel = () => 'Open session'
 it.each([true, false])('returns to the end before a new entry, live=%s', async (live) => {
   const load = vi.fn(async () => Response.json(page([message('recent')], null, 'head', live)))
   vi.stubGlobal('fetch', load)
@@ -193,45 +187,6 @@ it('fills a short feed without scrolling and stops on a stalled history cursor',
     expect(wrapper.get('button').text()).toBe(i18n.global.t('transcript.retry'))
   } finally {
     wrapper.unmount()
-  }
-})
-
-it('offers the confirmed author in the primary store and leaves other authors plain', async () => {
-  const select = vi.fn()
-  const wrap = (local: boolean, confirmed: boolean) =>
-    mount(
-      defineComponent({
-        setup() {
-          provideTranscriptOpening(select, openLabel)
-          provideTranscriptScope(() => local)
-          const author = confirmed ? identity : null
-          return () =>
-            h(
-              MetaLine,
-              {
-                when: 'now',
-                authorLabel: 'Review agent',
-                identity: author,
-                session: 'signed-text',
-              },
-              { default: reviewAgent },
-            )
-        },
-      }),
-      { global: { plugins: [i18n] } },
-    )
-  const known = wrap(true, true)
-  await known.get('[role="button"]').trigger('click')
-  expect(select).toHaveBeenCalledWith(identity)
-  known.unmount()
-  for (const [local, confirmed] of [
-    [false, true],
-    [true, false],
-  ] as const) {
-    const entry = wrap(local, confirmed)
-    expect(entry.text()).toContain('Review agent')
-    expect(entry.find('[role="button"]').exists()).toBe(false)
-    entry.unmount()
   }
 })
 

@@ -156,16 +156,9 @@ afterEach(() => {
   for (const wrapper of wrappers.splice(0)) wrapper.unmount()
 })
 
-it('keeps the review decision available with the full outcome folded', async () => {
+it('asks for a review in its own words and leaves the task’s content to its card', async () => {
   const task = taskQuestion()
-  const summary = 'The export includes each field.\n\nThe verification log records the result.'
-  const condition = 'A failed export preserves the previous file'
   const title = 'Check ready/loading/permission-denied/unavailable'
-  vi.mocked(fetchWorkItem).mockResolvedValue({
-    ...taskCard(null),
-    summary: { done: summary, next: '' },
-    checklist: [step('00000000-0000-4000-8000-000000000903', condition)],
-  })
   const wrapper = list({
     ...task,
     request: {
@@ -197,12 +190,6 @@ it('keeps the review decision available with the full outcome folded', async () 
     'loading/',
     'permission-denied/',
   ])
-  const outcome = wrapper.get('[data-kind-part="outcome"]')
-  const toggle = outcome.get('button[aria-expanded]')
-  const details = outcome.get(`#${toggle.attributes('aria-controls')}`)
-  expect(toggle.text()).toBe('Task outcome')
-  expect(toggle.attributes('aria-expanded')).toBe('false')
-  expect(details.isVisible()).toBe(false)
   expect(wrapper.text()).toContain('Can the export be accepted?')
   const accept = present(
     wrapper.findAll('button').find((button) => button.text() === 'Accept the result'),
@@ -211,16 +198,8 @@ it('keeps the review decision available with the full outcome folded', async () 
   expect(accept.isVisible()).toBe(true)
   expect(accept.attributes('disabled')).toBeUndefined()
 
-  await toggle.trigger('click')
-  expect(toggle.attributes('aria-expanded')).toBe('true')
-  expect(details.isVisible()).toBe(true)
-  expect(details.text()).toContain('The export includes each field.')
-  expect(details.text()).toContain('The verification log records the result.')
-  const evidence = wrapper.get('[data-kind-part="evidence"]')
-  expect(evidence.get('[data-evidence-line]').text()).toBe(
-    'Conditions 1: checked by a run 0, on the agent’s word 0, not done 1',
-  )
-  expect(evidence.text()).toContain(condition)
+  expect(wrapper.get('[data-kind-subject="review"]').findAll('[data-kind-part]')).toHaveLength(0)
+  expect(fetchWorkItem).not.toHaveBeenCalled()
   expect(answerInputRequest).not.toHaveBeenCalled()
 })
 
