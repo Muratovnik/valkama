@@ -41,6 +41,15 @@ export async function bottomOf(target: Locator) {
   return bottom
 }
 
+/** Where the words of a holder's name stand, which a button's inset does not move. */
+export const wordsOf = (name: Locator) =>
+  name.evaluate((node) => {
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const { left, right, top, bottom } = range.getBoundingClientRect()
+    return { left, right, top, bottom, middle: (top + bottom) / 2 }
+  })
+
 interface TextMeasure {
   /** The text's baseline, from the top of its own run plus the font's ascent. */
   baseline: number

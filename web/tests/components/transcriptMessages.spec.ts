@@ -83,14 +83,16 @@ it.each([
   }
 })
 
+/** Who a message says it is from, and whether only a screen reader hears it. */
+function caption(entry: Record<string, unknown>) {
+  const wrapper = said(entry)
+  const speaker = wrapper.get('strong')
+  const hidden = speaker.classes().includes('visually-hidden')
+  wrapper.unmount()
+  return [speaker.text(), hidden]
+}
+
 it('tells a screen reader who speaks and shows a caption only for a name', () => {
-  const caption = (entry: Record<string, unknown>) => {
-    const wrapper = said(entry)
-    const speaker = wrapper.get('strong')
-    const hidden = speaker.classes().includes('visually-hidden')
-    wrapper.unmount()
-    return [speaker.text(), hidden]
-  }
   expect(caption({ kind: 'user', text: 'Question' })).toEqual(['User', true])
   expect(caption({ kind: 'assistant', text: 'Answer' })).toEqual(['Assistant', true])
   expect(caption({ kind: 'user', name: 'Ada', text: 'Question' })).toEqual(['Ada', false])

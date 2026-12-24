@@ -13,7 +13,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
-import { bottomOf, box } from './cardHeadPage.ts'
+import { bottomOf, box, wordsOf } from './cardHeadPage.ts'
 import { tokenInk } from './contrast.ts'
 import {
   finishedCard,
@@ -125,15 +125,6 @@ function row(drawer: Locator, name: string) {
     .filter({ has: drawer.page().locator('.card-row-label', { hasText: name }) })
   return { label: found.locator('.card-row-label'), value: found.locator('.card-row-value') }
 }
-
-/** Where the words of a holder's name stand, which a button's inset does not move. */
-const wordsOf = (name: Locator) =>
-  name.evaluate((node) => {
-    const range = document.createRange()
-    range.selectNodeContents(node)
-    const { left, right, top, bottom } = range.getBoundingClientRect()
-    return { left, right, top, bottom, middle: (top + bottom) / 2 }
-  })
 
 /** The card with the item it waits on under another title. */
 const waitingOn = (card: object, title: string) => ({

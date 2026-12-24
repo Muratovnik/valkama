@@ -94,15 +94,15 @@ const workspace = {
     '<div class="workspace-probe" :data-stale="stale" :data-reading="reading"><span v-for="item in model.work_items" :key="item.reference">{{ item.title }}</span><button v-if="writable" class="write-probe">Write</button></div>',
 }
 
-const homeReads = { HomeEvents: true, HomeWaiting: true }
-function surface(open = false, scope: OperatingScope = spaceScope) {
+function surface(open = false, scope?: OperatingScope, space = spaceRef) {
+  const at = place(space, open)
   return mount(PlanningModuleSurface, {
     props: {
       context: context(),
       primaryWriteScopeId: dataScopeId,
       stateBytes: 2048,
-      ...place(spaceRef, open),
-      scope,
+      ...at,
+      scope: scope ?? at.scope,
     },
     global: {
       plugins: [createI18n({ legacy: false, locale: 'en', messages })],
@@ -110,7 +110,9 @@ function surface(open = false, scope: OperatingScope = spaceScope) {
         PlanningWorkspace: workspace,
         WorkItemInspector: true,
         WorkItemComposer: true,
-        ...homeReads,
+        // Parts with reads of their own, which these tests are not about.
+        HomeEvents: true,
+        HomeWaiting: true,
       },
     },
   })
@@ -407,23 +409,7 @@ describe('Planning exact resource lifecycle', () => {
 
 describe('an address that names a space this workstation does not have', () => {
   it('says which space is missing, offers the spaces that exist, and asks for no retry', async () => {
-    const wrapper = mount(PlanningModuleSurface, {
-      props: {
-        context: context(),
-        primaryWriteScopeId: dataScopeId,
-        stateBytes: 2048,
-        ...place({ data_scope_id: dataScopeId, space_key: 'NONE' }),
-      },
-      global: {
-        plugins: [createI18n({ legacy: false, locale: 'en', messages })],
-        stubs: {
-          PlanningWorkspace: true,
-          WorkItemInspector: true,
-          WorkItemComposer: true,
-          ...homeReads,
-        },
-      },
-    })
+    const wrapper = surface(false, undefined, { data_scope_id: dataScopeId, space_key: 'NONE' })
     await flushPromises()
     expect(wrapper.text()).toContain('Space NONE was not found. Choose a space below.')
     expect(wrapper.text()).not.toContain('Retry')

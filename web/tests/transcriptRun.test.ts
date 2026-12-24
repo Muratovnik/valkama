@@ -58,8 +58,9 @@ it('names a tool of a server by the server and its own name there', () => {
   expect(toolName()).toBe('')
 })
 
+const result = (status?: 'error' | 'ok') => ({ id: 'result', kind: 'result' as const, status })
+
 describe('the outcome a line says', () => {
-  const result = (status?: 'error' | 'ok') => ({ id: 'result', kind: 'result' as const, status })
   const row = call('Bash', 1)
 
   it.each([
