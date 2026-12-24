@@ -167,6 +167,12 @@ for (const [name, { periods, open }] of Object.entries(PAGES))
 
       // Each period, the reader's own named by its days once chosen.
       await page.setViewportSize({ width: NARROW[0], height: 844 })
+      // The navigation beside the bar leaves a frame after the window has narrowed.
+      const rowEnd = async () => {
+        const { end } = await phoneRow(list)
+        return end
+      }
+      await expect.poll(rowEnd).toBeCloseTo(0, 0)
       const before = await phoneRow(list)
       for (const chosen of names.slice(0, -1)) {
         await list.click()

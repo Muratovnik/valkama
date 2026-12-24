@@ -4967,7 +4967,9 @@ themselves: in Russian it then needed a 1420px window, a narrower one took two r
 was chosen, and a phone a row more, so the page moved down under the press.
 Below a bar 58rem wide, a window under about 1230px beside the expanded navigation, the bar is
 two rows of one height whatever period is chosen: the periods and the filters, then the
-freshness with the refresh at the second row's end. On a phone the space and the period are two
+freshness with the refresh at the second row's end. At 44rem and under the space has no room
+beside the periods, and the two rows are the space with the line's end and, under them, the periods
+with the filters: with a row for each, a window 340px high gave half of itself to the bar. On a phone the space and the period are two
 lists side by side on the first row, one trigger drawn as the other: the same height, inset, chevron
 and gap. The second row holds the filter, a failure, the freshness and the refresh; with a filter
 set, the chips' row stands right under it. Five periods as segments

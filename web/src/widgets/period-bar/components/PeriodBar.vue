@@ -28,7 +28,9 @@
  * which it takes back wherever the line still fits with them. A line that runs past its end with all
  * of that given up gives up the one line last,
  * and is the two rows of a narrower bar, which take their words back. A bar narrower than `lineRoom`
- * ems and wider than a phone is two rows from the start. News the line may come to say is held
+ * ems and wider than a phone is two rows from the start, and where the space has no room beside the
+ * periods the first row is the space's and the line's end's, the second the periods' and the
+ * filters'. News the line may come to say is held
  * while it is fitted (`held`): the page draws its room unseen, so news said moves nothing.
  *
  * On a phone the bar is two rows: the space and the period, which is a list there, then the
@@ -136,7 +138,7 @@ function ems(width: number) {
   return width / rem
 }
 
-/** Up to this many ems the scope has a row of its own over the periods (the styles below). */
+/** Up to this many ems the scope stands on a row over the periods (the styles below). */
 const SCOPE_ROOM = 44
 
 const bar = useTemplateRef<HTMLElement>('bar')
@@ -423,22 +425,15 @@ defineExpose({ gave: room.gave, scopeTarget })
   --segmented-opens-words: 5.5rem;
 }
 
-/* No room beside the periods and the filter: a row of its own, over them, in whole words. */
+/* No room beside the periods and the filter: a row over them, in whole words. */
 @container (width <= 44rem) {
   .period-bar-scope {
     --scope-short: none;
     --scope-whole: inline;
     --space-compact-button-inset: var(--space-3);
 
-    flex: 1 0 100%;
     max-inline-size: none;
     margin-inline-end: 0;
-  }
-}
-
-@container (30rem < width <= 44rem) {
-  .period-bar-scope {
-    margin-block-end: var(--space-2);
   }
 }
 
@@ -481,6 +476,28 @@ defineExpose({ gave: room.gave, scopeTarget })
   .period-bar-rows .period-bar-end {
     flex: 1 1 0;
     justify-content: safe flex-end;
+  }
+}
+
+/* The space over the periods shares its row with the line's end, which gives way to nothing: the
+   space's name does. With a row for each the bar was three, the first and the last mostly air. */
+@container (30rem < width <= 44rem) {
+  .period-bar-scope {
+    flex: 0 1 auto;
+    order: -1;
+    margin-block-end: var(--space-2);
+  }
+
+  .period-bar-rows .period-bar-line {
+    &::before {
+      order: 0;
+    }
+
+    & > .period-bar-end {
+      flex: 1 0 auto;
+      order: -1;
+      margin-block: 0 var(--space-2);
+    }
   }
 }
 
