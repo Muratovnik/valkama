@@ -45,3 +45,32 @@ it.each([
   expect(wrapper.get('.health-passed').text()).toContain(script)
   wrapper.unmount()
 })
+
+it.each([
+  ['en', '8,057'],
+  ['ru', '8\u{A0}057'],
+])(
+  'writes a count with its thousands apart, and a port as the name it is, in %s',
+  async (locale, lost) => {
+    const data = structuredClone(report)
+    const found = (id: string, code: string, parameters: Record<string, number>) => ({
+      ...data.levels[0].checks[0],
+      id,
+      status: 'warn' as const,
+      presentation: { code, parameters },
+    })
+    data.status = 'warn'
+    data.summary = { ...data.summary, warn: 2 }
+    data.levels[0].status = 'warn'
+    data.levels[0].checks.push(
+      found('archive', 'transcript-archive-attention', { lost: 8057, orphans: 0, pending: 0 }),
+      found('port', 'listener-offline', { port: 8642 }),
+    )
+    vi.mocked(fetchDoctorReport).mockResolvedValueOnce(validateDoctorReport(data))
+    const wrapper = mountHealth(locale)
+    await flushPromises()
+    expect(wrapper.get('[data-check="archive"]').text()).toContain(lost)
+    expect(wrapper.get('[data-check="port"]').text()).toContain('8642')
+    wrapper.unmount()
+  },
+)
