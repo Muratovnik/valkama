@@ -230,10 +230,9 @@ test('under less motion a dropped tile stands in its place at once', async ({ pa
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await orderedBoard(page)
   const frames = await dropLow(page)
-  const end = frames.at(-1)?.y ?? Number.NaN
   expect(frames.length).toBeGreaterThan(3)
-  // Where the drop is drawn first, the foot of the column, or in its place: nowhere between.
-  expect(frames.filter(({ y }) => y > end + 1 && y < 900)).toEqual([])
+  // Over the tile it was let go on, then in its place once the space is read: nowhere between.
+  expect(new Set(frames.map(({ y }) => Math.round(y))).size).toBeLessThanOrEqual(2)
 })
 
 /** The longest motion the open overlay runs as `act` is carried out, in ms. */
