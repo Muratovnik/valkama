@@ -28,11 +28,13 @@ from .planning import acknowledgements, space_reader
 from .planning import api as planning_api
 from .planning import calls as planning_calls
 from .planning import commits as planning_commits
+from .planning import conditions as planning_conditions
 from .planning import images as planning_images
 from .planning import model as planning_model
 from .planning import space_window as planning_space_window
 from .planning import tools as planning_tools
 from .platform import tools as platform_tools
+from .quota import resets as quota_resets
 from .sqlite_snapshot import is_busy
 from .store import connect, open_read_only
 from .store_identity import metadata as store_metadata
@@ -79,6 +81,8 @@ _OPS: dict[str, Callable[[sqlite3.Connection, dict], object]] = {
 
 # Planning publishes one vocabulary, and it is the module's own.
 _PLANNING_TOOLS = planning_tools.TOOL_NAMES
+#: Planning reads no quota of its own: the surface agents set watches through lends it the read.
+planning_conditions.QUOTA_RESET = quota_resets.of_session
 
 # The static module catalogue answers without consulting a store.
 _COUNTED_TUNNEL_READS = frozenset(

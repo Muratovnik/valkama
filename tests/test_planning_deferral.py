@@ -253,7 +253,10 @@ class PuttingOffTests(Deferral):
                 "[deferral] until soon is no day, time, count of comments or work item",
             ),
             ({"until": t, "reason": WHY}, f"[deferral] {t} cannot wait on itself"),
-            ({"until": self.goal, "reason": WHY}, f"[deferral] {t} stands under {self.goal}"),
+            (
+                {"until": self.goal, "reason": WHY},
+                f"[wait_circle] this wait would never end: {t} is",
+            ),
             ({"until": closed, "reason": WHY}, f"[deferral] {closed} is closed already"),
             ({"until": TOMORROW}, "[deferral] defer needs reason"),
             ({"until": TOMORROW, "reason": " "}, "[deferral] defer needs reason"),
@@ -407,7 +410,8 @@ class ComingBackTests(Deferral):
 
     def waiting_on_its_own(self) -> tuple[dict[str, str], object]:
         """Goal H put off until its task t, its stage S until S's task y, and u outside
-        until t; and the person's cancel of H, which answers its list's refusal first."""
+        until t; and the person's cancel of H, which answers its list's refusal first. The
+        person works on t and y: a goal waits for its own work only while somebody does."""
 
         h = self.made("H", "goal")
         tree = {
@@ -417,6 +421,8 @@ class ComingBackTests(Deferral):
             "y": self.made("y", parent=s),
             "u": self.made("u"),
         }
+        for held in ("t", "y"):
+            self.person("/api/planning/work-item/claim", id=tree[held])
         self.defer(tree["u"], until=tree["t"])
         self.defer(s, until=tree["y"])
         self.defer(h, until=tree["t"])

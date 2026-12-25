@@ -36,6 +36,7 @@ from server import (
 from server.planning import service as planning
 from server.planning import tools as planning_tools
 from server.planning import views as planning_views
+from server.planning import wait_circles
 from server.projects import project_registry
 from server.store_identity.metadata import read_store_metadata
 from server.store_identity.refs import planning_space_entity
@@ -771,7 +772,8 @@ class WorkItemGraphTests(unittest.TestCase):
         left = self.item("left")
         right = self.item("right")
         self.blocks(left, right)
-        self.blocks(right, left)
+        with mock.patch.object(wait_circles, "refuse"):  # as an earlier build wrote it
+            self.blocks(right, left)
         payload = planning_views.graph_payload(self.conn)
         self.assertEqual(2, len(payload["nodes"]))
         self.assertTrue(all(node["depth"] >= 0 for node in payload["nodes"]))

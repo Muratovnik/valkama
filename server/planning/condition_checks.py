@@ -27,8 +27,6 @@ from datetime import datetime
 
 from .. import utc
 from ..sqlite_snapshot import immediate_write
-from ..store_identity.metadata import database_file
-from ..telemetry import liveness
 from . import (
     calls,
     composed,
@@ -169,7 +167,8 @@ def due(conn: sqlite3.Connection, now: datetime) -> list[_Check]:
     found = [_watch_check(watch) for watch in watches.waiting_for_outside(conn)]
     for item, when in deferral.whens(conn):
         kind = conditions.known(when.condition)
-        if kind is not None and kind.outside is not None:
+        came = condition_state.arrival(when.checked) is not None
+        if kind is not None and kind.outside is not None and not came:
             found.append(_put_off_check(item, when))
     waiting = [one for one in found if (one.checked.next_check_at or at) <= at]
     return sorted(waiting, key=lambda one: one.checked.next_check_at or "")
@@ -184,10 +183,12 @@ def run_pass(
     """Read every condition whose time has come and settle each; how many rows it changed.
 
     `conn` is outside any transaction, and stays so while anything is read. Conditions that
-    ask one address in one pass are read together by one request (`Reader`).
+    ask one address in one pass are read together by one request (`Reader`). One that could not
+    be settled leaves the others to be, and the first such error is raised once they were.
     """
 
     changed = 0
+    failed: Exception | None = None
     checks = due(conn, leases.utc_now())
     if checks and reader is None:
         reader = Reader()
@@ -201,8 +202,13 @@ def run_pass(
         assert reader is not None  # noqa: S101 - made above for the first of them
         answer = look(kind, wait, reader)
         every = 0 if kind.every is None else kind.every(params)
-        with immediate_write(conn), calls.bind(calls.valkama(), TOOL):
-            changed += _settle(conn, check, answer, every)
+        try:
+            with immediate_write(conn), calls.bind(calls.valkama(), TOOL):
+                changed += _settle(conn, check, answer, every)
+        except Exception as error:  # noqa: BLE001 -- raised below, after the others
+            failed = failed or error
+    if failed is not None:
+        raise failed
     return changed
 
 
@@ -210,9 +216,7 @@ def _settle(conn: sqlite3.Connection, check: _Check, answer: conditions.Answer, 
     """Keep what a read found, or end the wait with it; whether the row still stood as read."""
 
     now = leases.utc_now()
-    worked = liveness.observed_since(
-        database_file(conn), now.timestamp(), condition_state.DAY_SECONDS
-    )
+    worked = condition_state.worked(conn, now)
     after = condition_state.after(check.checked, answer, now, every, worked)
     if check.carrier == conditions.WATCH:
         try:
