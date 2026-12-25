@@ -127,6 +127,10 @@ export const DETAIL_TOOLTIPS = new Map([
     'what the number counts, what its age means, and where a press goes or why it opens nothing',
   ],
   [
+    'pages/volumes/components/VolumesPace.vue <button> v-tooltip.detail="hint"',
+    'what came and what closed did to the open tasks, whose work it counts, and what a press shows',
+  ],
+  [
     'shared/ui/ChoiceSelect.vue <strong> v-tooltip.detail="{ text: selected?.title, words: selected?.label }"',
     'the chosen option’s hint, which no row of the field draws; while its own words are cut, they come first, whole',
   ],

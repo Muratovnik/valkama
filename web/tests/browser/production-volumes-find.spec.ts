@@ -44,7 +44,7 @@ for (const [locale, width] of [
       await installBackend(page)
       await page.route('**/api/planning/volumes?*', (route) => route.fulfill({ json: answer() }))
       await page.goto(serializePlatformRoute({ module_id: 'volumes', scope: spaceScope }))
-      await expect(page.locator('[data-region="verdict"]')).toBeInViewport({ ratio: 1 })
+      await expect(page.locator('[data-count-window="current"]')).toBeInViewport({ ratio: 1 })
       // The goal looked for stands past the first rows the table draws.
       await expect(page.locator('tbody tr[data-reference]')).toHaveCount(30)
 

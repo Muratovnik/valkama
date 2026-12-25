@@ -1,7 +1,7 @@
 /**
  * What the Volumes page answers first, against a double of the server's read (`volumesDouble`).
- * The oracle is the page's contract in DESIGN.md («Volumes»): one line over the numbers says how
- * many tasks stand open and whether the debt grows, from the pace the flow section says; a goal's
+ * The oracle is the page's contract in DESIGN.md («Volumes»): two bars say how many tasks came and
+ * how many closed lately, from the pace the flow section says; a goal's
  * spend carries its cost, marked where it leaves work out; and the field finds a goal by its
  * number or a word of its title, under folded rows too, narrowing nothing.
  */
@@ -55,38 +55,46 @@ async function paced(
   return page
 }
 
-const verdict = (page: Page) => page.get('[data-region="verdict"]').text()
+const recent = (page: Page) => page.get('[data-region="recent"]')
+const said = (page: Page) => recent(page).get('button').attributes('aria-description')
+/** Each bar as its name, its figure and its length. */
+const bars = (page: Page) =>
+  recent(page)
+    .findAll('[data-measure]')
+    .map((row) => [row.text(), row.get('.series-fill').attributes('style')])
 
-describe('the line over the numbers', () => {
-  it('says the pace the flow section says, and what it does to the debt', async () => {
-    const page = await paced({ open: 214, created: 58, closed: 41 })
-    expect(verdict(page)).toBe('214 open tasks. In 7 days +58, −41. The debt grows.')
-    const flow = page.get('.volumes-flow [data-region="pace"]').text()
-    expect(flow).toContain('+58')
-    expect(flow).toContain('−41')
-    expect(flow).toContain('faster than it closes')
-    const numbers = page.get('.volumes-numbers').element
-    const line = page.get('[data-region="verdict"]').element
-    expect(line.compareDocumentPosition(numbers)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+describe('what came and what closed lately', () => {
+  it('draws the pace the flow section says on one scale, and opens that section', async () => {
+    const page = await paced({ open: 214, created: 50, closed: 40 })
+    expect(recent(page).get('h2').text()).toBe('In 7 days')
+    expect(bars(page)).toEqual([
+      ['Came50', 'inline-size: 100%;'],
+      ['Closed40', 'inline-size: 80%;'],
+    ])
+    const flow = page.get('.volumes-flow')
+    expect(flow.get('[data-region="pace"]').text()).toContain('+50')
+    expect(flow.get('[data-region="pace"]').text()).toContain('−40')
+    const shown = () => page.get('[aria-label="Show sections"] [aria-checked="true"]').text()
+    expect(shown()).toBe('All sections')
+    await recent(page).get('button').trigger('click')
+    await flushPromises()
+    expect(shown()).toBe('Flow')
   })
 
   it.each([
-    [{ open: 214, created: 41, closed: 40 }, 'Открыто 214 задач. За 7 дней +41, −40. Долг растёт.'],
-    [{ open: 1, created: 0, closed: 9 }, 'Открыта 1 задача. За 7 дней 0, −9. Долг сокращается.'],
-    [{ open: 2, created: 5, closed: 5 }, 'Открыто 2 задачи. За 7 дней +5, −5. Долг держится.'],
-    [
-      { open: 5, created: 0, closed: 0 },
-      'Открыто 5 задач. За 7 дней задачи не добавлялись и не закрывались. Долг держится.',
-    ],
-    // With nothing open there is no debt to grow.
-    [{ open: 0, created: 3, closed: 3 }, 'Открыто 0 задач. За 7 дней +3, −3.'],
-  ])('holds only where as many closed as came: %o', async (pace, words) => {
-    expect(verdict(await paced(pace, { locale: 'ru' }))).toBe(words)
+    [{ open: 214, created: 41, closed: 40 }, 'Открытых задач стало больше на\u{A0}1'],
+    [{ open: 1, created: 0, closed: 9 }, 'Открытых задач стало меньше на\u{A0}9'],
+    [{ open: 2, created: 5, closed: 5 }, 'Закрыто столько же, сколько пришло'],
+    [{ open: 5, created: 0, closed: 0 }, 'Задачи не добавлялись и не закрывались'],
+  ])('says in its hint what that did to the open ones: %o', async (pace, words) => {
+    expect(said(await paced(pace, { locale: 'ru' }))).toBe(`${words} · Показать поток по дням`)
   })
 
   it('says that it leaves out the work of an attached store', async () => {
     const page = await paced({ open: 3, created: 1, closed: 2 }, { attachedWork: true })
-    expect(verdict(page)).toBe('3 open tasks. In 7 days +1, −2. The debt shrinks. Main store only.')
+    expect(said(page)).toBe(
+      '1 fewer task open than before · Main store only · Show the flow by day',
+    )
   })
 })
 
