@@ -119,6 +119,20 @@ describe('RichText', () => {
     expect(wrapper.find('hr').exists()).toBe(true)
   })
 
+  it('takes a bold line over a text for a heading, and no other bold', () => {
+    const titles = (source: string) => {
+      const wrapper = drawn(source)
+      expect(wrapper.findAll('.rich-heading')).toHaveLength(0)
+      return wrapper.findAll('.rich-title').map((line) => line.text())
+    }
+    expect(titles(['**What changed**', 'One thing.', '**Checks**', '- all'].join('\n\n'))).toEqual([
+      'What changed',
+      'Checks',
+    ])
+    // Said in the middle of a text, or last with nothing under it, it is only said loudly.
+    expect(titles(['**Bold** and more.', 'Text.', '**Do not merge**'].join('\n\n'))).toEqual([])
+  })
+
   it('keeps a line break written as one', () => {
     const wrapper = drawn('first line\nsecond line')
     expect(wrapper.findAll('p')).toHaveLength(1)
