@@ -176,6 +176,10 @@ def _shim_bytes(script: Path) -> bytes:
     command takes that path too, and so does `git-hook`, which Git runs after
     an agent's commit: a release from before it answers with nothing and exit 0,
     as Git's `post-*` hooks need.
+
+    A client's sandbox may let a command read this file and not the release, whose
+    folder is its owner's alone, so the shim is what says that a command such as
+    `valkama check add` belongs outside the sandbox.
     """
 
     encoded = json.dumps(str(script), ensure_ascii=False)
@@ -203,6 +207,16 @@ def _shim_bytes(script: Path) -> bytes:
         "import runpy\n"
         "from pathlib import Path\n\n"
         "SOURCE = Path(SOURCE_TEXT)\n"
+        "try:\n"
+        "    os.stat(SOURCE)\n"
+        "except PermissionError:\n"
+        "    raise SystemExit(\n"
+        '        f"Valkama cannot be read from here ({SOURCE}), most likely because your client\'s"\n'
+        '        " sandbox forbids it. Nothing was run and nothing was written. Run this same"\n'
+        '        " command outside the sandbox, the way your client asks for that."\n'
+        "    ) from None\n"
+        "except OSError:\n"
+        "    pass\n"
         "if not SOURCE.is_file():\n"
         '    raise SystemExit(f"Valkama source entry point is missing: {SOURCE}")\n'
         f'os.environ["{LAUNCHER_ENV}"] = str(Path(__file__).resolve().parent)\n'

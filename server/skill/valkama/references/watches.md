@@ -153,7 +153,7 @@ says why. It prints an id, which you name in a watch or in the `when` of a `defe
   unless told and at most 120. `--every` is 5 to 1440 minutes, 30 unless told.
 - The end of what it wrote, up to 4 KB, comes with the outcome as untrusted text, and its last
   words stand on the card.
-- **In a sandbox** that cannot write Valkama's store the command refuses before it runs the
+- **In a sandbox** that cannot read Valkama or write its store the command refuses before it runs the
   script: run the same command outside the sandbox, the way your client asks for that.
 - The owner may switch the scripts of agents off. Then none runs, `checked.off` says so, and
   put-off work comes back on its day in `until`.
