@@ -99,12 +99,17 @@ describe('WorkItemPreview', () => {
     expect(wrapper.get('time').attributes('datetime')).toBe(UPDATED)
   })
 
-  it('reads its head as every surface does: the kind, the reference, then the rest', () => {
+  it('gives each line one question: which item and its state, what it is, who holds it', () => {
     const wrapper = card({ item: { ...CLAIMED, priority: 'urgent' }, waitingOn: 'MAIN-12' })
-    const head = wrapper
-      .findAll('.preview-head [data-facet], .preview-head .preview-reference')
-      .map((part) => part.attributes('data-facet') ?? 'reference')
-    expect(head).toEqual(['kind', 'reference', 'priority', 'readiness'])
+    const parts = (line: string) =>
+      wrapper
+        .findAll(
+          `[data-preview-part="${line}"] :is([data-facet], .preview-reference, .semantic-state)`,
+        )
+        .map((part) => part.attributes('data-facet') ?? part.classes()[0])
+    expect(parts('head')).toEqual(['preview-reference', 'semantic-state'])
+    expect(parts('about')).toEqual(['kind', 'priority', 'readiness'])
+    expect(parts('facts')).toEqual(['holder', 'steps'])
   })
 
   it('prints nothing for nobody, no steps and an ordinary priority', () => {
@@ -147,7 +152,7 @@ describe('WorkItemPreview', () => {
     })
     expect(wrapper.get('[data-facet="readiness"]').text()).toBe('Waiting on MAIN-12')
     expect(wrapper.get('.preview-space').text()).toBe('Main')
-    expect(wrapper.get('.preview-when').text()).toBe(`Main · ${day(UPDATED, 'en')}`)
+    expect(wrapper.get('.preview-when time').text()).toBe(day(UPDATED, 'en'))
   })
 
   it.each([
@@ -202,7 +207,7 @@ describe('WorkItemPreview', () => {
     for (const line of ['.preview-title', '.preview-facts', '.preview-when'])
       expect(wrapper.get(line).attributes('aria-hidden'), line).toBe('true')
     // Every mark of the head is hidden; the number's two buttons between them are not.
-    const marks = wrapper.findAll('.preview-head [data-facet]')
+    const marks = wrapper.findAll('.preview-head .semantic-state')
     expect(marks.length).toBeGreaterThan(0)
     for (const mark of marks) expect(mark.element.closest('[aria-hidden="true"]')).not.toBeNull()
     expect(wrapper.get('.head-reference').element.closest('[aria-hidden]')).toBeNull()
@@ -239,7 +244,7 @@ describe('WorkItemPreview', () => {
 describe('what a screen reader hears', () => {
   it('reads the card as sentences, in the order it is drawn', () => {
     expect(spoken({ reference: 'MAIN-1394', item: CLAIMED })).toBe(
-      `Bug. In progress. Show a short card on hover. Held by claude. Conditions: 1 of 5. Updated ${day(UPDATED, 'en')}.`,
+      `In progress. Show a short card on hover. Bug. Held by claude. Conditions: 1 of 5. Updated ${day(UPDATED, 'en')}.`,
     )
   })
 

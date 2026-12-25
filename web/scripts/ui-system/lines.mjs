@@ -104,18 +104,17 @@ export const LINE_BUDGET = new Map([
   ['features/work-item-closing/ConfirmCloseDialog.vue', 1],
   // A checklist step's box, on the card and in the window that confirms a close against it.
   ['entities/work-item/components/StepMark.vue', 1],
+  // The divider over the hover card's foot, which says where the item is from and when it moved.
+  ['entities/work-item/components/WorkItemPreview.vue', 1],
   ['features/input-requests/components/RequestFieldAnswer.vue', 1], // A comment's rule, as a quote's.
   ['features/input-requests/components/RequestHistory.vue', 1], // A replaced answer's, the same.
   // The divider between a review's points, and the thread's rule their fields hang behind.
   ['features/input-requests/components/RequestVerdictRow.vue', 2],
-  // Settings General uses one earned divider between its preference groups
-  // and one row family; a tab's sheet keeps its edge in a forced palette.
-  // Diagnostics uses section and row dividers, plus status edges for
-  // initial-load and refresh failures.
+  // Every Settings tab, the diagnostics among them, uses one earned divider between its groups
+  // and one row family; its sheet keeps its edge in a forced palette.
   ['pages/settings/components/SettingsGroup.vue', 1],
   ['pages/settings/components/SettingsSheet.vue', 1],
   ['pages/settings/components/SettingsRow.vue', 1],
-  ['pages/settings/components/DoctorFinding.vue', 1],
   // The status edge of the note that the period before could not be read, as the degraded banner's.
   ['pages/analytics/components/SpendingUnread.vue', 1],
   // The divider between two quota windows of one account side by side: air alone left the moments

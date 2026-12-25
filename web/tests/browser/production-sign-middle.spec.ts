@@ -232,7 +232,7 @@ for (const locale of ['ru', 'en'] as const) {
         [
           'MAIN-16',
           [
-            ['.preview-head .facet-glyph', '.preview-reference'],
+            ['.preview-facts .facet-glyph', '.preview-facts .facet-word:not(.facet-word-hidden)'],
             ['.preview-head .state-dot', '.preview-head .state-label'],
           ],
         ],

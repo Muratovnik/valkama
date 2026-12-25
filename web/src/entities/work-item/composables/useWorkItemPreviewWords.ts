@@ -42,8 +42,10 @@ export interface WorkItemPreviewSubject {
   waitingOn?: string | null
 }
 
-/** The head's marks: the kind before the reference, the rest after it (`drawHead`). */
-const HEAD: readonly FacetId[] = ['kind', 'priority', 'state', 'readiness']
+/** Beside the reference stands where the item is now, and no other mark. */
+const HEAD: readonly FacetId[] = ['state']
+/** What it is: a kind and a priority that are news, and what it waits on. */
+const ABOUT: readonly FacetId[] = ['kind', 'priority', 'readiness']
 /** Who holds it and how far its steps are. */
 const FACTS: readonly FacetId[] = ['holder', 'steps']
 
@@ -57,13 +59,16 @@ export function useWorkItemPreviewWords() {
   const words = useMarkWords()
   const waitWords = useWaitWords()
 
-  const headMarks = (subject: WorkItemPreviewSubject, item: WorkItemBrief) =>
-    surfaceMarks(
-      'preview',
-      item,
-      { waitingOn: blockerApart(item, subject.waitingOn ?? null), waits: waitWords(item) },
-      HEAD,
-    )
+  const marksOf =
+    (facets: readonly FacetId[]) => (subject: WorkItemPreviewSubject, item: WorkItemBrief) =>
+      surfaceMarks(
+        'preview',
+        item,
+        { waitingOn: blockerApart(item, subject.waitingOn ?? null), waits: waitWords(item) },
+        facets,
+      )
+  const headMarks = marksOf(HEAD)
+  const aboutMarks = marksOf(ABOUT)
 
   /**
    * When something last happened on the item, or it closed: a finished item's date is its close.
@@ -95,6 +100,7 @@ export function useWorkItemPreviewWords() {
     const sentences = [
       ...headMarks(subject, item).map((mark) => said(mark)),
       item.title,
+      ...aboutMarks(subject, item).map((mark) => said(mark)),
       holder && (item.open ? t('workItem.preview.held', { holder: said(holder) }) : said(holder)),
       staleClaim(item) && t('workItem.lease.mark'),
       steps && t('workItem.preview.steps', stepCount(item)),
@@ -108,7 +114,7 @@ export function useWorkItemPreviewWords() {
       .concat('.')
   }
 
-  return { describe, factMarks, headMarks, note, staleClaim, when, words }
+  return { aboutMarks, describe, factMarks, headMarks, note, staleClaim, when, words }
 }
 
 function stepCount(item: WorkItemBrief) {
