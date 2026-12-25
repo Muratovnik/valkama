@@ -22,7 +22,7 @@
  * drew a thousand rows with every column and at once drew them all again with the columns
  * folded, which doubled what opening the list cost there.
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import type { Ref } from 'vue'
 
 import { useResizeObserver } from '@vueuse/core'
@@ -85,9 +85,15 @@ export function useListFit(
   })
   watch(measured, settle, { flush: 'post' })
   watch(level, settle, { flush: 'post' })
-  onMounted(() => {
+  function measure() {
     width.value = root.value?.clientWidth ?? 0
     measured.value = true
+  }
+  onMounted(() => {
+    // Read with its outline still over it, the list has no width until this flush ends, and rows
+    // drawn for none were drawn again a frame later with their labels, each a line taller.
+    if (root.value?.clientWidth) measure()
+    else void nextTick(measure)
     // Made here, since the rows are the list's to make after its fit.
     watch(
       [rows, order],
