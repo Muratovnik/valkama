@@ -28,7 +28,8 @@
  * under the row of state names, so a lane in view always says whose it is.
  *
  * A folded column (`useColumnFolds`) is a narrow track in every lane: the row of state
- * names holds its strip, and the lanes' cells there hold nothing until it opens.
+ * names holds its strip, and a lane's cell there says how many of its tasks it folds away.
+ * With nothing there, a lane whose open work was all put off was a heading over a blank gap.
  */
 import { computed, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -210,6 +211,10 @@ function heldWords(lane: BoardLane, held: HeldIn<WorkflowState>[]): string {
     .join(', ')
 }
 
+/** What a folded column holds of a lane, under the strip that names the column: «2 в «Отложено»». */
+const foldedWords = (lane: BoardLane, state: WorkflowState) =>
+  t('workItem.lanes.inState', { count: inState(lane, state).length, state: stateName(state) })
+
 /** Each open lane's work out of sight, to the left and to the right of the states in view. */
 const elsewhere = computed(() => {
   const notes = new Map<string, { left: string; right: string }>()
@@ -352,8 +357,12 @@ defineExpose({ drawTo, readingOrder, reveal })
               <div
                 v-if="isFoldedState(state)"
                 class="lane-folded"
-                aria-hidden="true"
-              />
+              >
+                <template v-if="inState(lane, state).length">
+                  <span aria-hidden="true">{{ inState(lane, state).length }}</span>
+                  <span class="visually-hidden">{{ foldedWords(lane, state) }}</span>
+                </template>
+              </div>
               <WorkItemLaneCell
                 v-else
                 :group="laneGroup(lane)"
@@ -489,6 +498,25 @@ defineExpose({ drawTo, readingOrder, reveal })
   &.open {
     padding-top: var(--space-6);
     contain-intrinsic-size: auto 480px;
+  }
+}
+
+/* A cell folded to the strip's width, on a cell's ground while it holds work; its number stands
+   level with the first line of a tile beside it. */
+.lane-folded:not(:empty) {
+  position: relative;
+  align-self: start;
+  padding-block: var(--space-4);
+  color: var(--color-text-tertiary);
+  font: var(--font-line);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  background: var(--color-surface);
+  border-radius: var(--radius-card);
+
+  /* A forced palette clears the ground, so it takes an edge as a cell does. */
+  @media (forced-colors: active) {
+    border: 1px solid currentcolor;
   }
 }
 

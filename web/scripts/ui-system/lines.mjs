@@ -158,6 +158,7 @@ export const LINE_BUDGET = new Map([
   ['widgets/work-item-views/components/WorkItemColumn.vue', 1],
   ['widgets/work-item-views/components/WorkItemColumnFold.vue', 1],
   ['widgets/work-item-views/components/WorkItemLaneCell.vue', 1],
+  ['widgets/work-item-views/components/WorkItemLanes.vue', 1],
   ['widgets/work-item-views/components/WorkItemTile.vue', 1],
 ])
 

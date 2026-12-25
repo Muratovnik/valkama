@@ -3087,7 +3087,8 @@ opens it, the same press on its open head folds it, and a reader's choice agains
 kept per space and forgotten once it agrees with it. Under a filter a column nobody folded opens
 when it holds a match, so a search never hides what it found; folded, its count still says it.
 Grouped, the row of state names holds the strip as its chevron and count, the name its hover
-text, and every lane keeps the narrow track empty until it opens. Focus follows the press to
+text, and in the narrow track every lane says how many of its tasks the column folds away: with
+nothing there, a lane whose open work was all put off stood as a heading over a blank gap. Focus follows the press to
 the control that undoes it.
 
 Folding a column preserves the width of every other open column. Both the board and its
