@@ -125,7 +125,7 @@ describe('WorkItemPreview', () => {
 
   it('shows a finished item’s former holder and its close, without steps', () => {
     const wrapper = card({ item: CLOSED_ITEM })
-    expect(wrapper.get('[data-facet="holder"]').text()).toBe('Previously responsible: claude')
+    expect(wrapper.get('[data-facet="holder"]').text()).toBe('Held by: claude')
     expect(wrapper.find('[data-facet="steps"]').exists()).toBe(false)
     expect(wrapper.get('time').text()).toBe(day(CLOSED, 'en'))
   })
@@ -231,7 +231,7 @@ describe('WorkItemPreview', () => {
 
   it('speaks in Russian with the same words as the board', () => {
     const wrapper = card({ item: CLOSED_ITEM }, 'ru')
-    expect(wrapper.get('[data-facet="holder"]').text()).toBe('Ранее отвечал: claude')
+    expect(wrapper.get('[data-facet="holder"]').text()).toBe('Исполнитель: claude')
     expect(wrapper.get('time').text()).toBe(day(CLOSED, 'ru'))
   })
 })
@@ -245,7 +245,7 @@ describe('what a screen reader hears', () => {
 
   it('says a finished item’s former holder and its close, and a stale claim', () => {
     expect(spoken({ reference: 'MAIN-1394', item: CLOSED_ITEM })).toBe(
-      `Done. Show a short card on hover. Previously responsible: claude. Closed ${day(CLOSED, 'en')}.`,
+      `Done. Show a short card on hover. Held by: claude. Closed ${day(CLOSED, 'en')}.`,
     )
     expect(
       spoken({ reference: 'MAIN-1394', item: item({ claim_ref: 'codex', claim_state: 'stale' }) }),

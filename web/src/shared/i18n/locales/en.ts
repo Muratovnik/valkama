@@ -210,7 +210,6 @@ export const en = {
       'Workspace context refreshed. The report could not be refreshed. Use Refresh on the report to retry.',
   },
   graph: {
-    claimedBy: 'Assigned to',
     layoutLoading: 'Arranging graph…',
     layoutFailed: 'The graph could not be arranged.',
     title: 'Work graph',
@@ -647,8 +646,7 @@ export const en = {
     kindLabel: 'Kind',
     state: 'State',
     priority: 'Priority',
-    previousOwner: 'Previously responsible',
-    previousHolder: 'Previously responsible: {holder}',
+    previousHolder: 'Held by: {holder}',
     claim: 'Assign to me',
     release: 'Release',
     takeOver: 'Take over',
@@ -757,7 +755,7 @@ export const en = {
     summaryFriction: 'Flow friction',
     links: 'Related work',
     noLinks: 'Nothing is linked to this item.',
-    linkOther: 'Work item',
+    linkOther: 'Task reference',
     linkAdd: 'Link',
     unlink: 'Unlink',
     link: {

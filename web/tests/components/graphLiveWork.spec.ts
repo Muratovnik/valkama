@@ -63,7 +63,7 @@ describe('a card with live work', () => {
     expect(wrapper.get('.graph-live-word').text()).toBe('working')
     expect(signOn(wrapper)).toEqual({ sign: 'working', still: true })
     expect(wrapper.get('.flow-node-card').attributes('aria-label')).toBe(
-      'MAIN-7 Item 7 · In progress · Assigned to agent-1 · working',
+      'MAIN-7 Item 7 · In progress · Held by agent-1 · working',
     )
   })
 
@@ -81,7 +81,7 @@ describe('a card with live work', () => {
     expect(signOn(wrapper).sign).toBe('asks')
     expect(wrapper.get('.graph-live').attributes('data-live')).toBe('asks')
     expect(wrapper.get('.flow-node-card').attributes('aria-label')).toBe(
-      'MAIN-7 Item 7 · В работе · Закреплено за agent-1 · спрашивает',
+      'MAIN-7 Item 7 · В работе · Исполнитель agent-1 · спрашивает',
     )
     i18n.global.locale.value = 'en'
     expect(card({ state: 'waiting', long: false, asks: true }).get('.graph-live-word').text()).toBe(
@@ -95,7 +95,7 @@ describe('a card with live work', () => {
     expect(wrapper.get('.graph-live-word').text()).toBe('у сессии')
     expect(signOn(wrapper).sign).toBe('held')
     expect(wrapper.get('.flow-node-card').attributes('aria-label')).toBe(
-      'MAIN-7 Item 7 · В работе · Закреплено за agent-1 · у сессии',
+      'MAIN-7 Item 7 · В работе · Исполнитель agent-1 · у сессии',
     )
   })
 
@@ -109,13 +109,13 @@ describe('a card with live work', () => {
     expect(wrapper.get('.flow-node-card').attributes('aria-label')).toContain(word)
   })
 
-  it('drops «Claimed by» from the foot beside live work, and keeps it in the name', () => {
+  it('drops the holder’s label from the foot beside live work, and keeps it in the name', () => {
     const wrapper = card({ state: 'working' })
     expect(wrapper.find('.flow-node-owner-state').exists()).toBe(false)
     expect(wrapper.get('.flow-node-owner-name').text()).toBe('agent-1')
-    expect(wrapper.get('.flow-node-card').attributes('aria-label')).toContain('Assigned to agent-1')
+    expect(wrapper.get('.flow-node-card').attributes('aria-label')).toContain('Held by agent-1')
     // Without live work the foot still says who holds it and how.
-    expect(card(null).get('.flow-node-owner-state').text()).toBe('Assigned to')
+    expect(card(null).get('.flow-node-owner-state').text()).toBe('Held by')
   })
 
   it('draws one sign per state, each its own and all of one size', () => {
@@ -145,7 +145,7 @@ describe('a card with live work', () => {
     expect(wrapper.find('.graph-live').exists()).toBe(false)
     expect(wrapper.find('.session-sign').exists()).toBe(false)
     expect(wrapper.get('.flow-node-card').attributes('aria-label')).toBe(
-      'MAIN-7 Item 7 · In progress · Assigned to agent-1',
+      'MAIN-7 Item 7 · In progress · Held by agent-1',
     )
   })
 

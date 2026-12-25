@@ -228,7 +228,7 @@ describe('Planning semantic presentation', () => {
     // finished work.
     await wrapper.setProps({ node: placedNode({ claim_ref: 'codex' }) })
     expect(wrapper.get('.flow-node-card').attributes('data-tone')).toBe('info')
-    expect(wrapper.get('.flow-node-owner').text()).toContain('Assigned to')
+    expect(wrapper.get('.flow-node-owner').text()).toContain('Held by')
 
     await wrapper.setProps({ ready: true })
     expect(wrapper.get('.flow-node-card').attributes('data-tone')).toBe('neutral')
@@ -243,8 +243,7 @@ describe('Planning semantic presentation', () => {
       }),
     })
     expect(wrapper.get('.flow-node-card').attributes('data-tone')).toBe('danger')
-    expect(wrapper.get('.flow-node-owner').text()).toContain('Previously responsible')
-    expect(wrapper.get('.flow-node-owner').text()).not.toContain('Assigned to')
+    expect(wrapper.get('.flow-node-owner').text()).toContain('Held by')
   })
 
   it('renders the inspector state from its shared workflow-state presentation', () => {

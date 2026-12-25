@@ -210,7 +210,6 @@ export const ru = {
       'Контекст рабочего пространства обновлён. Не удалось обновить отчёт. Чтобы повторить, нажмите «Обновить» в отчёте.',
   },
   graph: {
-    claimedBy: 'Закреплено за',
     layoutLoading: 'Строим граф…',
     layoutFailed: 'Не удалось построить граф.',
     title: 'Граф работ',
@@ -644,8 +643,7 @@ export const ru = {
     kindLabel: 'Тип',
     state: 'Состояние',
     priority: 'Приоритет',
-    previousOwner: 'Ранее отвечал',
-    previousHolder: 'Ранее отвечал: {holder}',
+    previousHolder: 'Исполнитель: {holder}',
     claim: 'Взять на себя',
     release: 'Отпустить',
     takeOver: 'Забрать себе',
@@ -754,7 +752,7 @@ export const ru = {
     summaryFriction: 'Трение процесса',
     links: 'Связанная работа',
     noLinks: 'С этой работой ничего не связано.',
-    linkOther: 'Единица работы',
+    linkOther: 'Номер задачи',
     linkAdd: 'Связать',
     unlink: 'Убрать связь',
     link: {
