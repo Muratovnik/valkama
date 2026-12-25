@@ -66,7 +66,7 @@ describe('the Agent decisions page', () => {
   })
 
   it('reads the context bar’s space and project, newest first, and counts the decisions', async () => {
-    const double = decisionsDouble(decisionsBack(50, NEWEST))
+    const double = decisionsDouble(decisionsBack(30, NEWEST))
     const page = mountPage(double, { space: 'MAIN', projectId: 'alpha' })
     await flushPromises()
 
@@ -74,8 +74,8 @@ describe('the Agent decisions page', () => {
     expect(asked.get('space')).toBe('MAIN')
     expect(asked.get('project')).toBe('alpha')
     expect(asked.getAll('point')).toEqual([])
-    expect(events(page)).toEqual(Array.from({ length: 50 }, (_, index) => String(50 - index)))
-    expect(page.text()).toContain('50 decisions')
+    expect(events(page)).toEqual(Array.from({ length: 30 }, (_, index) => String(30 - index)))
+    expect(page.text()).toContain('30 decisions')
   })
 
   it('asks every space and no project where the context bar stands at the top', async () => {
@@ -89,19 +89,19 @@ describe('the Agent decisions page', () => {
   })
 
   it('narrows the read to the point chosen, and back to every point', async () => {
-    const double = decisionsDouble(decisionsBack(50, NEWEST))
+    const double = decisionsDouble(decisionsBack(30, NEWEST))
     const page = mountPage(double)
     await flushPromises()
 
     await choosePoint(page, 'goal_close')
     expect(double.asked.at(-1)?.getAll('point')).toEqual(['goal_close'])
-    // Fifty decisions with the ten points in turn: five of them closed a goal.
-    expect(rows(page)).toHaveLength(5)
+    // Thirty decisions with the ten points in turn: three of them closed a goal.
+    expect(rows(page)).toHaveLength(3)
     expect(rows(page).every((row) => row.text().includes('Goal closed'))).toBe(true)
 
     await choosePoint(page, 'all')
     expect(double.asked.at(-1)?.getAll('point')).toEqual([])
-    expect(rows(page)).toHaveLength(50)
+    expect(rows(page)).toHaveLength(30)
   })
 
   it('narrows the read to the period chosen, from its first moment to now', async () => {
@@ -162,7 +162,7 @@ describe('the Agent decisions page', () => {
     expect(events(page)).toEqual(['2'])
   })
 
-  it('reads a long period page by page of 200 and draws the first fifty, then every one, in one table', async () => {
+  it('reads a long period page by page of 200 and draws the first thirty, then every one, in one table', async () => {
     const double = decisionsDouble(decisionsBack(450, NEWEST))
     const page = mountPage(double, undefined, { state: { period: 'weeks4' } })
     await flushPromises()
@@ -172,12 +172,12 @@ describe('the Agent decisions page', () => {
       ['200', '200'],
       ['200', '400'],
     ])
-    expect(events(page)).toEqual(Array.from({ length: 50 }, (_, index) => String(450 - index)))
+    expect(events(page)).toEqual(Array.from({ length: 30 }, (_, index) => String(450 - index)))
     expect(page.get('.show-all-rows').text()).toBe('Show all 450')
 
     await drawAll(page)
     expect(rows(page)).toHaveLength(450)
-    expect(document.activeElement).toBe(rows(page)[50].element)
+    expect(document.activeElement).toBe(rows(page)[30].element)
     expect(page.find('.show-all-rows').exists()).toBe(false)
     expect(new Set(events(page)).size).toBe(450)
     expect(page.text()).toContain('450 decisions')

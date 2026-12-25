@@ -51,6 +51,7 @@ import type { Refusal, ReportPart } from '@/pages/analytics/utils/panelAnswer.ts
 
 import type { Measure } from '@/shared/api/analyticsAddress.ts'
 import type { Usage, UsageDimension, UsageFilters } from '@/shared/api/analyticsApi.ts'
+import { atEdgeRest } from '@/shared/lib/movingEdge.ts'
 import { scrollBox } from '@/shared/lib/scrollBox.ts'
 import FieldError from '@/shared/ui/FieldError.vue'
 import WaitPlace from '@/shared/ui/wait/WaitPlace.vue'
@@ -194,14 +195,15 @@ function giveUpAir() {
   air.value = short > 0 && Math.round(short) <= padding ? Math.floor(short / UNIT) * UNIT : 0
 }
 
-useMutationObserver(panel, giveUpAir, {
+const fitAir = atEdgeRest(giveUpAir)
+useMutationObserver(panel, fitAir, {
   attributes: true,
   characterData: true,
   childList: true,
   subtree: true,
 })
-useResizeObserver(panel, giveUpAir)
-useResizeObserver(() => scrollBox(panel.value), giveUpAir)
+useResizeObserver(panel, fitAir)
+useResizeObserver(() => scrollBox(panel.value), fitAir)
 </script>
 
 <template>

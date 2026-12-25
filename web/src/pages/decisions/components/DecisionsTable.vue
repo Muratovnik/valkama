@@ -5,7 +5,7 @@
  * newest first.
  * Its frame holds the rest of the window under the bar and scrolls inside itself, so a long
  * period of a thousand decisions is read in the table while the bar stays above it. It begins
- * with the first fifty of its order (`FIRST`), the rest a press away after them. Each
+ * with the first thirty of its order (`FIRST`), the rest a press away after them. Each
  * column's heading sorts by it: the moment newest first, words A to Z first.
  *
  * Where its columns do not fit the frame, at any width, a decision stands as a block of its own
@@ -72,8 +72,8 @@ const resolve = useReferenceLinks()
 /** What was decided in the reader's language, from the key it was composed of. */
 const composed = useComposedText()
 
-/** How many decisions stand before the rest are asked for: some five screens of them. */
-const FIRST = 50
+/** How many decisions stand before the rest are asked for: some three screens of them. */
+const FIRST = 30
 
 const COLUMNS = ['at', 'item', 'what', 'session'] as const
 type Column = (typeof COLUMNS)[number]

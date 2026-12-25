@@ -950,7 +950,10 @@ and only fades the end of a strip that scrolls on past it.
   edge of the rail) therefore follows the pointer in every place alike, and nothing moves a
   guide line and waits for the release. What is on show takes its new width as the edge moves;
   a board's tiles out of sight take it when the edge is let go, since they cost most of each
-  frame (`movingEdge.ts`, `production-board-edge-drag.spec.ts`).
+  frame (`movingEdge.ts`, `production-board-edge-drag.spec.ts`). What measures itself to choose a
+  layout chooses when the edge is let go too (`atEdgeRest`): a section's tables keep their step and
+  take the width in it, and a period's bar gives up more only once it runs past its end. Each choice
+  laid the page out several times over, 140ms a step where a frame has 16.
 - What is read stops growing before the panel does, and stands in the panel's middle. A page of
   figures or lists is 1296px wide (`--size-page-column`), the settings 800
   (`--size-form-column`), a card, a conversation and a question 688 (`--size-reading-column`). The
@@ -5989,7 +5992,7 @@ and never repeats the card's number in its place. A cancel that carries out the 
 so under its reason. The page reads decisions
 in batches of 200. For a new view the first batch appears immediately. While
 the rest arrive the refresh turns and the columns keep their
-width. The table begins with the first fifty of its order and gives the rest on request (Rows and
+width. The table begins with the first thirty of its order and gives the rest on request (Rows and
 tables). The group counts the view, so the table
 says no count of its own while it holds all of it. For more than 5000
 decisions it shows the newest 5000 and reports the total.

@@ -22,13 +22,16 @@
  *
  * It is measured, never guessed from the frame's width: which columns stand at their floor
  * depends on their words. The give is taken back and the table measured anew whenever the frame
- * or the table changes size, which a change of what the table holds does. A table laid out
- * at another step is laid out with none (`useTableFit`).
+ * or the table changes size, which a change of what the table holds does, and once a panel's edge
+ * dragged beside it is let go. A table laid out at another step is laid out with none
+ * (`useTableFit`).
  */
 import type { Ref } from 'vue'
 import { computed } from 'vue'
 
 import { useResizeObserver } from '@vueuse/core'
+
+import { atEdgeRest } from '@/shared/lib/movingEdge.ts'
 
 /** The least sideways scroll that brings anything into reach: the least target, in px. */
 export const CHART_TABLE_LEAST_SCROLL = 24
@@ -140,17 +143,23 @@ export function useChartTableGive(
   fitInSection: () => boolean,
 ) {
   const table = computed(() => frame.value?.querySelector('table') ?? null)
+  /** Whether the frame or the table changed size, and not a column's share alone. */
+  let sized = false
+  const fit = atEdgeRest(() => {
+    const box = frame.value
+    const grid = table.value
+    if (!box || !grid) return
+    if (sized && !fitInSection()) fitChartTableGive(box, grid)
+    sized = false
+    fitRowNames(box, grid)
+  })
 
   useResizeObserver(
     // Columns can trade width without changing the table's overall size.
     computed(() => [frame.value, table.value, ...(table.value ? chartHeadings(table.value) : [])]),
     (changes) => {
-      const box = frame.value
-      const grid = table.value
-      if (!box || !grid) return
-      if (!fitInSection() && changes.some(({ target }) => target === box || target === grid))
-        fitChartTableGive(box, grid)
-      fitRowNames(box, grid)
+      sized ||= changes.some(({ target }) => target === frame.value || target === table.value)
+      fit()
     },
   )
 }

@@ -147,8 +147,8 @@ for (const size of SIZES) {
       const rows = page.locator('.decisions-table tbody tr[data-event]')
       const frame = page.locator('.decisions-table .section-table-frame')
       await expect(page.locator('.decisions-table-count')).toHaveText(words.count(1000))
-      // The first fifty stand; the rest come by the press after the last of them.
-      await expect(rows).toHaveCount(50)
+      // The first thirty stand; the rest come by the press after the last of them.
+      await expect(rows).toHaveCount(30)
       const all = frame.getByRole('button', { name: words.all })
       await expect(all).not.toBeInViewport()
       await frame.evaluate((element) => element.scrollTo({ top: element.scrollHeight }))
@@ -157,8 +157,8 @@ for (const size of SIZES) {
       await all.click()
       await expect(rows).toHaveCount(1000)
       await expect(all).toHaveCount(0)
-      await expect(rows.nth(50)).toBeFocused()
-      await expect(rows.nth(50)).toBeInViewport({ ratio: 1 })
+      await expect(rows.nth(30)).toBeFocused()
+      await expect(rows.nth(30)).toBeInViewport({ ratio: 1 })
       await shoot(page, info, `long-${tag}`)
 
       const bar = page.locator('.decisions-bar')
