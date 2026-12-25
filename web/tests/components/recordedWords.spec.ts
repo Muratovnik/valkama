@@ -31,8 +31,13 @@ function said(locale: 'en' | 'ru', action: string, detail: string, by: Written =
 
 describe('the lines of a card’s own bookkeeping', () => {
   it.each([
-    ['ru', 'released', `session-ended: codex (session ${OTHER})`, 'сессия codex завершилась'],
-    ['en', 'released', 'lease-expired: codex', 'the claim of codex ran out'],
+    [
+      'ru',
+      'released',
+      `session-ended: codex (session ${OTHER})`,
+      'сессия завершилась; держал codex',
+    ],
+    ['en', 'released', 'lease-expired: codex', 'the claim ran out; it was held by codex'],
     [
       'ru',
       'released',

@@ -11,7 +11,7 @@ import type { MemoryRecord } from '@/shared/api/memoryApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
-import { actorName } from '@/shared/lib/actor.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
@@ -20,6 +20,7 @@ import RichText from '@/shared/ui/RichText.vue'
 const props = defineProps<{ itemId: string; record: WorkItem['refs'][number] }>()
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
+const { holderName } = useSessionNames()
 const moment = useMoment()
 const attempt = ref(0)
 const state = shallowRef<PlatformUiState<MemoryRecord>>(uiLoading())
@@ -48,7 +49,7 @@ watch(
 
 const attached = computed(() => {
   return t('workItem.refAttached', {
-    author: actorName(props.record.author),
+    author: holderName(props.record.author),
     at: moment(props.record.at),
   })
 })
