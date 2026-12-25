@@ -468,13 +468,15 @@ def _real(path: str, what: str) -> str:
 
 
 def _refuse_stream(path: str, what: str) -> None:
-    """Refuse `file:name`, a stream NTFS keeps inside a file or a folder: no list of a folder
-    shows one, so nothing would fix it. The colon of a drive names none, nor does one after what
-    is on the disk under no such name, as in an address."""
+    """Refuse `file:name`, a stream NTFS keeps inside a file, whether it is there yet or not,
+    and a stream there is inside a folder: no list of a folder shows one, so nothing would fix
+    it. The colon of a drive, of an address or of `::1` names none."""
 
     drive, rest = os.path.splitdrive(path)
     file, colon, _stream = rest.partition(":")
-    if sys.platform == "win32" and colon and os.path.lexists(drive + file):
+    if sys.platform != "win32" or not colon:
+        return
+    if os.path.isfile(drive + file) or os.path.lexists(path):
         raise _refused(f"{what} names a stream inside a file")
 
 

@@ -690,7 +690,9 @@ class BypassTests(Scripts):
     @unittest.skipUnless(sys.platform == "win32", "only NTFS keeps streams in a file")
     def test_a_name_of_a_stream_in_a_file_is_refused(self) -> None:
         (self.folder / "data").mkdir()
-        for argument in ("check.py:x", "--at=check.py:x", "check.py::$DATA", "data:x"):
+        # A folder keeps streams too; one is refused once it is there.
+        Path(f"{self.folder / 'data'}:kept").write_text("x", encoding="utf-8")
+        for argument in ("check.py:5", "--at=check.py:x", "check.py::$DATA", "data:kept"):
             with self.subTest(argument=argument):
                 said = self.refusal(argv=[PYTHON, "check.py", argument])
                 self.assertIn("names a stream inside a file", said)
@@ -701,7 +703,14 @@ class BypassTests(Scripts):
             for name in (f"{program}:x.exe", f"{os.path.basename(program)}:x.exe"):
                 self.assertIn("names a stream", self.refusal(argv=[name]))
         drive = str(self.folder / "check.py")
-        for argument in (drive, f"--at={drive}", "https://example.org/x", "new:x"):
+        for argument in (
+            drive,
+            f"--at={drive}",
+            "https://example.org/x",
+            "new:x",
+            "--bind=::1",
+            "std::string",
+        ):
             with self.subTest(argument=argument):
                 watch_scripts.fix([program, argument], str(self.folder), [str(self.one)])
 
