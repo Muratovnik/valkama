@@ -1096,6 +1096,39 @@ class GateTests(Workspace):
         record = json.loads((self.out / run_record.NAME).read_text(encoding="utf-8"))
         self.assertEqual(clean, record["tree"])
 
+    def test_the_steps_are_told_where_the_callers_release_kit_builds_are(self) -> None:
+        """The profile is empty, so the wrapper would download the pinned build into it again."""
+
+        caller = self.root / "caller"
+        kept = {
+            "win32": caller / "relkit" / "bin",
+            "darwin": caller / "Library" / "Caches" / "relkit" / "bin",
+        }.get(sys.platform, caller / ".cache" / "relkit" / "bin")
+        named = str(self.root / "named")
+
+        def given(name: str, environment: dict[str, str]) -> dict[str, str]:
+            self.out = self.root / name
+            with (
+                mock.patch.object(tests, "CALLER_LOCAL_APP_DATA", str(caller)),
+                mock.patch.dict(tests.CALLER_HOME, {"HOME": str(caller)}),
+                mock.patch.dict(os.environ, environment),
+                mock.patch.object(isolated, "run_gates", return_value=0) as ran,
+            ):
+                for location in ("RELKIT_PINNED_CACHE", "XDG_CACHE_HOME"):
+                    if location not in environment:
+                        os.environ.pop(location, None)
+                code, said, _, _ = self.gates_on_tree(self.tree())
+            self.assertEqual(0, code, said)
+            environment = ran.call_args.args[2]
+            self.assertTrue(Path(environment["LOCALAPPDATA"]).is_relative_to(self.home))
+            return environment
+
+        self.assertNotIn("RELKIT_PINNED_CACHE", given("nothing-kept", {}))
+        kept.mkdir(parents=True)
+        self.assertEqual(str(kept), given("kept", {})["RELKIT_PINNED_CACHE"])
+        chosen = given("named-by-the-caller", {"RELKIT_PINNED_CACHE": named})
+        self.assertEqual(named, chosen["RELKIT_PINNED_CACHE"])
+
 
 class HeavyGateTests(Workspace):
     """Each step measured to be heavy runs under a lease at the heavy-process gate, whole.
