@@ -4,9 +4,9 @@
  * pictures an item keeps (`RichImage`).
  *
  * A reference is a link only when the layers above say it resolves; otherwise
- * it is the text it was. Ids, hashes and code are set in the metadata font,
- * because they are compared character by character; a work item reference
- * stays in the reading font, as it is everywhere else in the product.
+ * it is the text it was, code on its ground where it was written as code. Every link is the
+ * text's own words over the link's line, in the text's face and size: tasks, files and commits
+ * each drawn their own way read as three kinds of link in one sentence.
  *
  * A reference is inline, as a link in prose is, so it wraps with the words around it
  * and what is written against it stays on its last line. One that leads to a place with
@@ -88,12 +88,6 @@ const describedAs = (reference: TextReference) =>
 /** The name it is known by here; an id written as code is meant as the id. */
 const knownAs = ({ code, reference }: ReferenceNode) =>
   code ? undefined : resolve(reference)?.name
-/** An id shown as itself; a caption is words, whatever it stands for, and so is a name. */
-const isId = (node: ReferenceNode) => !node.caption && !knownAs(node) && isIdentifier(node)
-const isIdentifier = ({ code, reference }: ReferenceNode) =>
-  reference.kind === 'document'
-    ? code
-    : reference.kind !== 'work-item' && reference.kind !== 'scoped-item'
 const isPath = ({ reference }: ReferenceNode) => reference.kind === 'document'
 /** What a control shows without a caption: the part of the run it covers. */
 const labelOf = (node: ReferenceNode) =>
@@ -124,16 +118,11 @@ function tight(index: number) {
 /** A work item's reference written as itself, which is one word to a reader. */
 const isWhole = ({ caption, code, reference }: ReferenceNode) =>
   reference.kind === 'work-item' && !caption && !code
-/**
- * The face of a reference's words. As a link it is its words over the link's line, whatever it
- * names and however it was written: a path stays monospaced and drops the code's ground. A path
- * that opens nothing stands on that ground, as code does. A work item's stands whole on its line.
- */
-const faceOf = (node: ReferenceNode, opens = false) => {
-  if (isPath(node) && !node.caption) return opens ? 'rich-path' : ['rich-code', 'rich-path']
-  if (node.code) return 'rich-path'
-  return isWhole(node) ? 'rich-whole' : undefined
-}
+/** The face of a path that opens nothing: code, on its ground. A caption is words. */
+const plainFace = (node: ReferenceNode) =>
+  isPath(node) && !node.caption ? ['rich-code', 'rich-path'] : wholeFace(node)
+/** A work item's reference stands whole on its line. */
+const wholeFace = (node: ReferenceNode) => (isWhole(node) ? 'rich-whole' : undefined)
 /** Absent rather than false: a control that is not waiting makes no claim about it. */
 const busyOf = (reference: TextReference) => resolve(reference)?.busy || undefined
 
@@ -214,7 +203,7 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
         v-reference-preview="previewFor(node.reference)"
         v-tooltip.detail="hoverTitle(node.reference)"
         class="rich-reference text-link"
-        :class="{ identifier: isId(node), copies: linkFor(node.reference)?.copies }"
+        :class="{ copies: linkFor(node.reference)?.copies }"
         :href="hrefOf(node.reference)"
         :data-document-target="documentTarget(node.reference)"
         :data-open-reference="itemReference(node.reference)"
@@ -227,7 +216,7 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
         @auxclick="press($event, node.reference)"
         @keydown="pressKey($event, node.reference)"
         @keyup="releaseKey($event, node.reference)"
-        ><span :class="faceOf(node, true)"
+        ><span :class="wholeFace(node)"
           ><RichInlines
             v-if="node.caption"
             :nodes="node.caption" /><ReferenceWords
@@ -249,7 +238,7 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
       v-else-if="node.caption"
       :nodes="node.caption" /><span
       v-else
-      :class="faceOf(node)"
+      :class="plainFace(node)"
       ><ReferenceWords
         :path="isPath(node)"
         :text="node.reference.value" /></span
@@ -275,10 +264,9 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
   box-decoration-break: clone;
 }
 
-/* A path in its own face, as large as code in the text. Its ground reaches past the letters and
-   takes no room: as a link it has none, and a path that turned out to open something moved the
-   words after it by the inset it lost. Nor does an inset, cloned at a line break, push the first
-   directory off a line it fits. */
+/* A path that opens nothing, as large as code in the text. Its ground reaches past the letters and
+   takes no room, so that an inset, cloned at a line break, does not push the first directory off a
+   line it fits. */
 .rich-path {
   padding-inline: 0;
   font-family: var(--font-family-mono);
@@ -328,20 +316,12 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
     outline-offset: var(--space-half);
   }
 
-  /* The metadata font sits lower in a line of the same leading and made it a pixel taller. */
-  &.identifier {
-    font-family: var(--font-family-mono);
-    line-height: var(--line-height-line);
-  }
-
   &.copies {
     text-decoration-style: dotted;
   }
 
   /* Code is set in a one-line leading, so its reach is counted from the interface's own. */
-  &.identifier,
-  .rich-code &,
-  &:has(> .rich-path) {
+  .rich-code & {
     padding-block-start: calc(var(--line-height-interface) * 1em - 1.2em);
   }
 

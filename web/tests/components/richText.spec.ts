@@ -182,12 +182,9 @@ describe('RichText', () => {
     const buttons = wrapper.findAll('.rich-reference')
     expect(buttons.map((button) => button.text())).toEqual(['MAIN-12', 'a1b2c3d'])
     expect(hintOf(buttons[0])).toBe('Open MAIN-12')
-    // An id is compared character by character and set in the metadata font.
-    expect(buttons[0]?.classes()).not.toContain('identifier')
-    // Written as code, it keeps the code's face and drops its ground: a link has one look.
-    expect(buttons[1]?.classes()).toContain('identifier')
-    expect(buttons[1]?.get('.rich-path').text()).toBe('a1b2c3d')
-    expect(buttons[1]?.find('.rich-code').exists()).toBe(false)
+    // Written as words or as code, a task or a commit: a link has one look.
+    expect(buttons[1]?.classes()).toEqual(buttons[0]?.classes())
+    expect(buttons[1]?.find('.rich-code, .rich-path').exists()).toBe(false)
     expect(wrapper.text()).toBe('MAIN-12, SHA-256 and a1b2c3d with ffffff1')
     await buttons[1]?.trigger('click')
     expect(open).toHaveBeenCalledExactlyOnceWith('a1b2c3d')

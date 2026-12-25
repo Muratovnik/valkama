@@ -127,20 +127,19 @@ test.describe('a path as a control', () => {
     expect(await focusedText(page)).toBe('docs/slow.md')
   })
 
-  test('a weak path does not move when it becomes a link', async ({ page }) => {
+  test('a weak path stays in its place when it becomes a link', async ({ page }) => {
     const run = await open(page, { slow: true })
     const code = page.locator('[data-paragraph="2"] code', { hasText: 'web/src' })
     const before = await code.boundingBox()
     run.answer()
     const link = page.locator('[data-paragraph="2"] .rich-reference', { hasText: 'web/src' })
     await expect(link).toBeVisible()
-    // A link's words stand on no ground, so they take the room the code's ground had round them and
-    // no more: the words after them never step further than that, nor to another line.
-    const after = await link.locator('.rich-path').boundingBox()
-    const ground = (before?.width ?? 0) - (after?.width ?? 0)
-    expect(ground, 'the ground round the words').toBeGreaterThanOrEqual(0)
-    expect(ground, 'the ground round the words').toBeLessThanOrEqual(8)
-    expect(Math.abs((after?.x ?? 0) - (before?.x ?? 0))).toBeLessThanOrEqual(ground)
+    // It takes the face of the text, so its width changes with the letters. It starts where it
+    // did, on the same line.
+    const after = await link.locator('span').first().boundingBox()
+    expect(Math.abs((after?.x ?? 0) - (before?.x ?? 0))).toBeLessThanOrEqual(4)
+    const middle = (box: typeof after) => (box?.y ?? 0) + (box?.height ?? 0) / 2
+    expect(Math.abs(middle(after) - middle(before))).toBeLessThanOrEqual(2)
     // What the server did not confirm is never a control.
     await expect(control(page, 'owner/repo')).toHaveCount(0)
     await expect(control(page, 'client/server/protocol')).toHaveCount(0)

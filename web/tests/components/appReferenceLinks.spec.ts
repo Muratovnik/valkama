@@ -337,8 +337,7 @@ describe('the shell layer of reference links', () => {
     // Written as code, the id is what the text means.
     const [link, code] = wrapper.findAll('.rich-reference')
     expect([link.text(), code.text()]).toEqual(['Demo', session])
-    expect(link.classes()).not.toContain('identifier')
-    expect(code.classes()).toContain('identifier')
+    expect(code.classes()).toEqual(link.classes())
     // Opening a session is an action with no address of its own.
     expect(link.attributes('role')).toBe('button')
     await link.trigger('click')

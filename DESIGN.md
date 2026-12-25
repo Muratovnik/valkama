@@ -334,8 +334,10 @@ and only fades the end of a strip that scrolls on past it.
   that gain weight gain width, and what stood after them moved as the row was chosen. A chosen
   chip is told by its outline.
 - A link in a text keeps the text's ink over a thin line, which comes to the full ink under the
-  pointer. A task, a file, a commit and an address are drawn alike; a path and a commit stay in
-  the monospace face, which says what they are. In a list, a menu and a bar a name that opens
+  pointer. A task, a file, a commit and an address are drawn alike, in the text's own face and size,
+  written as code or not: a path and a commit once kept the monospace face, a size smaller, and one
+  sentence held three kinds of link. A path nothing opens stays code on its ground, and one that is
+  not on the disk copies itself and says so by a dotted line. In a list, a menu and a bar a name that opens
   something carries no line until it is pointed at (`.text-link`, `base.css`).
 - A colour on a work item means one thing, everywhere it appears, and ordinary
   work carries none. `uiSystem.ts` assigns them and nothing else does:
@@ -688,7 +690,7 @@ and only fades the end of a strip that scrolls on past it.
   for what the thing is, never for what it declares; a per-property utility is
   the second styling system arriving under another name.
 - Hashes, paths, and code use the monospace face — what a person compares
-  character by character. A task's number is a name and stays in the interface font, on the
+  character by character — except where they are links inside a text, which all look alike. A task's number is a name and stays in the interface font, on the
   graph and in the finder too. A timestamp is read rather than compared and stays in
   the interface font; six of them set in mono is what made the session ledger
   look like a log file.
