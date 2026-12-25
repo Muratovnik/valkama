@@ -26,6 +26,7 @@ export const POINTS = [
 /** Every key, in the order the server reads them out. */
 const KEYS = [
   'queue',
+  'estimate_required',
   ...POINTS,
   'triage_reminder',
   'triage_age_days',
@@ -33,7 +34,9 @@ const KEYS = [
   'lease_quiet_days',
   'recent_close_minutes',
 ]
-const NUMBERS: Record<string, number> = {
+/** What no set names, with its default. */
+const APART: Values = {
+  estimate_required: 'off',
   triage_age_days: 10,
   triage_count: 100,
   lease_quiet_days: 3,
@@ -90,7 +93,7 @@ export function participationDouble(
 
   const ownOf = (scope: string, key: string) => own[scope]?.[key]
   const inherited = (scope: string, key: string) =>
-    (scope ? ownOf('', key) : undefined) ?? NUMBERS[key] ?? SETS.default[key]
+    (scope ? ownOf('', key) : undefined) ?? APART[key] ?? SETS.default[key]
   const value = (scope: string, key: string) => ownOf(scope, key) ?? inherited(scope, key)
   const ruleAbove = (
     scope: string,

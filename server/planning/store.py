@@ -294,10 +294,11 @@ CLOSING_INDEXES = (
 _CLOSING_INDEXES = "".join(f"{statement};\n" for statement in CLOSING_INDEXES)
 
 #: The keys of the owner's participation setting (`planning.participation` says what
-#: each means and which values it takes): the points and switches a set gives, then
-#: the numbers beside them.
+#: each means and which values it takes), in the order it is read out: what the queue
+#: gives and what taking work asks, the points, the reminder, then the numbers.
 PARTICIPATION_KEYS = (
     "queue",
+    "estimate_required",
     "finding",
     "proposed_goal",
     "task_in_goal",
@@ -312,7 +313,6 @@ PARTICIPATION_KEYS = (
     "triage_count",
     "lease_quiet_days",
     "recent_close_minutes",
-    "estimate_required",
 )
 _PARTICIPATION_KEY_SQL = ",".join(f"'{key}'" for key in PARTICIPATION_KEYS)
 #: The owner's participation setting, one row per value set: without a space the common

@@ -53,7 +53,7 @@ export const participationMessages = {
         off: 'No line reminds about triage.',
       },
       estimate_required: {
-        label: 'Agents estimate the work they take',
+        label: 'Require an estimate when an agent takes work',
         on: 'An agent that names no time is refused the work.',
         off: 'An agent may take work without naming a time.',
       },
@@ -164,7 +164,7 @@ export const participationMessages = {
         off: 'Строки о разборе нет.',
       },
       estimate_required: {
-        label: 'Агент оценивает работу, которую берёт',
+        label: 'Требовать оценку, когда агент берёт работу',
         on: 'Без названного времени агент работу не получит.',
         off: 'Агент может взять работу, не называя времени.',
       },
