@@ -297,11 +297,10 @@ function inSight(line: CaretLine, room: Room, what: string) {
 }
 
 /** Scrolls the body as a reader's wheel would until `field`'s top stands at its top edge. */
-const fieldToTop = (dialog: Locator) =>
-  dialog.evaluate((node) => {
-    const body = node.querySelector('[data-part="dialog-body"]')
-    const area = node.querySelector('textarea')
-    if (!(body instanceof HTMLElement) || !area) return
+const fieldToTop = (field: Locator) =>
+  field.evaluate((area) => {
+    const body = area.closest('[data-part="dialog-body"]')
+    if (!(body instanceof HTMLElement)) return
     const top = body.getBoundingClientRect().top + body.clientTop
     body.scrollTop += Math.floor(area.getBoundingClientRect().top - top) - 1
   })
@@ -320,7 +319,7 @@ for (const width of [1280, 1024, 720] as const)
         const field = dialog.getByRole('textbox', { name: WORDS[locale].description, exact: true })
         await field.fill(LONG)
         await field.press('Control+Home')
-        await fieldToTop(dialog)
+        await fieldToTop(field)
         const before = await caretAtEdge(field, 'start')
         const room = await shownRoom(dialog)
         expect(
@@ -394,7 +393,7 @@ for (const width of [1280, 1024, 720] as const)
         const field = dialog.getByRole('textbox', { name: WORDS[locale].description, exact: true })
         await field.fill(LONG)
         await field.press('Control+Home')
-        await fieldToTop(dialog)
+        await fieldToTop(field)
         // The wheel scrolls the field's own text, and takes the caret's first line out of it.
         await field.hover()
         await page.mouse.wheel(0, 300)

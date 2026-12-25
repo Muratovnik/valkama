@@ -54,6 +54,8 @@ const CARD = serializePlatformRoute({
 const shot = (path: string) => ({ path, animations: 'disabled' as const })
 type Sent = Record<string, unknown>
 const byOwner = { author: 'user', id: workItemRef.reference }
+/** A write that takes a task from the session holding it: the window names who that is. */
+const knowingly = { ...byOwner, force: true }
 const confirmed = { ...byOwner, expected_revision: workItem.revision }
 
 async function openCard(page: Page, width: number, options: BackendOptions, height = 900) {
@@ -162,19 +164,15 @@ for (const width of [1280, 620, 390]) {
     await expect(dialog.getByLabel('Until a day')).toHaveValue('2099-01-02')
     const then = dialog.getByRole('radiogroup', { name: 'When that comes' })
     await expect(then.getByRole('radio', { name: 'Back to work' })).toBeChecked()
+    await expect(press).toHaveAccessibleDescription(
+      'Held by codex: the task is freed, and they are told.',
+    )
     await fitsWindow(page, dialog)
     await page.screenshot(shot(info.outputPath(`dialogs-${width}-defer-date.png`)))
     await press.click()
     await expect
       .poll(() => sent)
-      .toEqual([
-        {
-          ...byOwner,
-          until: '2099-01-02',
-          reason: 'After the release',
-          then: 'work',
-        },
-      ])
+      .toEqual([{ ...knowingly, until: '2099-01-02', reason: 'After the release', then: 'work' }])
     await expect(dialog).toBeHidden()
     await expectPutOff(drawer, {
       until: 'Put off until January 2, 2099',
@@ -245,14 +243,7 @@ test('a task is put off until a card of its space closes', async ({ page }, info
   await dialog.locator('button[type="submit"]').click()
   await expect
     .poll(() => sent)
-    .toEqual([
-      {
-        ...byOwner,
-        until: 'MAIN-41',
-        reason: 'Waits on the contract',
-        then: 'work',
-      },
-    ])
+    .toEqual([{ ...knowingly, until: 'MAIN-41', reason: 'Waits on the contract', then: 'work' }])
 })
 
 const cancelViewports = [

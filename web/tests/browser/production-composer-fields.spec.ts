@@ -195,9 +195,12 @@ function lettersCut(button: Locator) {
     const bottom = baseline + ink.actualBoundingBoxDescent
     let cut = 0
     for (let box: Element | null = word; box; box = box.parentElement) {
-      if (getComputedStyle(box).overflowY !== 'visible') {
+      const { overflowClipMargin, overflowY } = getComputedStyle(box)
+      if (overflowY !== 'visible') {
         const room = box.getBoundingClientRect()
-        cut = Math.max(cut, room.top - top, bottom - room.bottom)
+        // A cut by `clip` may stand a step outside the box.
+        const outside = overflowY === 'clip' ? Number.parseFloat(overflowClipMargin) || 0 : 0
+        cut = Math.max(cut, room.top - outside - top, bottom - room.bottom - outside)
       }
       if (box.matches('[role="combobox"]')) break
     }

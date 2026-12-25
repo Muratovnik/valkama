@@ -155,6 +155,7 @@ for (const width of [1440, 390]) {
     await page.screenshot(shot(info, `task-form-${width}.png`))
     await title.fill('Not wanted')
     await form.locator('.composer-actions').getByRole('button', { name: 'Cancel' }).click()
+    await form.getByRole('button', { name: 'Discard', exact: true }).click()
     await expect(form).toBeHidden()
     await expect.poll(() => focused(page)).not.toBe('BODY')
     expect(sent).toEqual([])
