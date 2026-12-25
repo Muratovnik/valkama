@@ -38,9 +38,11 @@ async function expectReadable(entry: Locator) {
 test('a short conversation keeps the active turn by the last entry and reports gaps separately', async ({
   page,
 }) => {
-  const stream = await installLiveStreams(page)
   await openCard(page, { locale: 'en', width: 1280 })
   await shortConversation(page)
+  // Its streams stand in for the backend's own, so they are put in after it and the page read anew.
+  const stream = await installLiveStreams(page)
+  await page.reload()
   await stream.live(liveFrame([], [liveSession(IN_VSCODE, { state: 'working' })]))
   const panel = await openFirstConversation(page)
   const last = panel.getByRole('listitem').filter({ hasText: 'Checking the report' })
