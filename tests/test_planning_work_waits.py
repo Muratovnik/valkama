@@ -12,7 +12,7 @@ that nothing will bring, and asks the owner nothing about closed work.
 
 from __future__ import annotations
 
-from server.planning import views
+from server.planning import calls, service, views
 from tests.test_planning_closing import APPLY, AS_B, DELETE, DONE, MERGE
 from tests.test_planning_wait_outcomes import B, Outcomes
 from tests.test_planning_watches import AS_D, at, stamp
@@ -114,6 +114,17 @@ class QueueTests(WaitCase):
             with self.subTest(case=case):
                 self.assertEqual((True, []), self.queued(reference))
                 self.assertNotIn("awaited", self.tile(reference))
+
+    def test_a_watch_set_in_a_call_that_wrote_on_another_task_first_counts(self) -> None:
+        reference = self.held("second in its call")
+        holder = calls.Identity(
+            state=calls.CONFIRMED, source=calls.CODEX_META, session_id=B, client="codex"
+        )
+        with calls.bind(holder, "apply_work_item_changes"):
+            service.comment_work_item(self.conn, self.beta, "First")
+            service.set_watch(self.conn, reference, {"on": "signal", "signal": "built"})
+        self.release(reference)
+        self.assertEqual((False, ["watch"]), self.queued(reference))
 
     def test_a_wait_of_the_holder_of_a_step_and_of_a_later_holder_is_the_tasks_own(self) -> None:
         stepped = self.made("stepped", steps=["One"])

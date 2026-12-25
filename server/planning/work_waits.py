@@ -79,14 +79,16 @@ def heard(session: str, since: str) -> str:
 
 #: The watches `{which}` names, each with the event that set it, the item it was set on and,
 #: for one that stands on another item now, the event by which that first item was left.
-#: The call that set a watch names the item it acted on, whose history holds the event.
+#: The event stands in the history of the item the watch is on, or, for one that moved, of the
+#: item its call acted on.
 _ASKED = (
     "WITH asked AS (SELECT w.watch_id, w.work_item_id AS item, w.session_id AS session,"  # noqa: S608 - constant text
     " w.set_call, w.since, w.rowid AS nth, s.id AS set_id, s.work_item_id AS set_on,"
     " CASE WHEN s.work_item_id != w.work_item_id THEN (SELECT MAX(l.id) FROM work_item_events l"
     f"  WHERE l.work_item_id = s.work_item_id AND l.action IN ({standing.ENTRIES})) END AS left_id"
     " FROM work_item_watches w JOIN execution_events c ON c.id = w.set_call"
-    " JOIN work_item_events s ON s.work_item_id = c.work_item_id AND s.call_id = w.set_call"
+    " JOIN work_item_events s ON s.work_item_id IN (w.work_item_id, c.work_item_id)"
+    "  AND s.call_id = w.set_call"
     "  AND s.action = 'watch_set' AND substr(s.detail, 1, length(w.watch_id)) = w.watch_id"
     " WHERE {which})"
 )
