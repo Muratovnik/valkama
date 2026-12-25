@@ -1,24 +1,30 @@
 /**
- * Where a term's matches stand in a drawn row of the list, as ranges of its text.
+ * Where a term's matches stand in words the page draws, as ranges of their text.
  *
- * Find counts and walks the matches by the words every row prints (`listFind.ts`);
- * the page is only where the drawn ones are marked. A drawn row's words are read
- * from its text as the reader sees it, run by run, as the row's words are read
- * for the count: one run per element that holds words, so no match spans two
- * cells or two marks, a title's pieces after each `/` (`slashBreaks.ts`) as one,
- * and so its references and its code (`textRuns.ts`), and nothing a reader does
- * not see, the words kept for assistive technology alone included.
+ * A find counts and walks its matches by the words of everything there is, drawn or not; the page
+ * is only where the drawn ones are marked. The words are read as the reader sees them, run by run,
+ * and nothing a reader does not see, the words kept for assistive technology alone included. In a
+ * row of a list a run is an element that holds words, so no match spans two cells or two marks,
+ * a title's pieces after each `/` (`slashBreaks.ts`) as one, and so its references and its code
+ * (`textRuns.ts`). In a text a run is a paragraph, a list's item or a table's cell (`blockOf`), so
+ * a phrase is found with one of its words in bold.
  */
-import { occurrences } from '@/widgets/work-item-views/utils/listFind.ts'
-
+import { occurrences } from '@/shared/lib/findMatches.ts'
 import { fold, RUN_BREAK } from '@/shared/lib/textFold.ts'
 import { runsHostOf } from '@/shared/ui/textRuns.ts'
 
 /** Words in the row that are not on screen. */
 const UNSEEN = '.visually-hidden, .facet-word-hidden'
 
+/** The run a node of a row's words belongs to: the element that holds them. */
+const holderOf = (parent: Element) => runsHostOf(parent) ?? parent.closest(':not(.slash-break)')
+
+/** The run a node of a text's words belongs to: the block they are laid out in. */
+export const blockOf = (parent: Element) =>
+  parent.closest('p, li, h1, h2, h3, h4, h5, h6, td, th, pre, blockquote, dt, dd, div')
+
 /** The text nodes of a row's words, run by run. */
-function runsOf(row: Element): Text[][] {
+function runsOf(row: Element, runOf: (parent: Element) => Element | null): Text[][] {
   const runs: Text[][] = []
   let holder: Element | null = null
   const walker = row.ownerDocument.createTreeWalker(row, NodeFilter.SHOW_TEXT)
@@ -26,7 +32,7 @@ function runsOf(row: Element): Text[][] {
     const text = node as Text
     const parent = text.parentElement
     if (!parent || parent.closest(UNSEEN)) continue
-    const owner = runsHostOf(parent) ?? parent.closest(':not(.slash-break)')
+    const owner = runOf(parent)
     if (owner !== holder) {
       // The white space a template leaves between two elements is no run of words.
       if (!text.data.trim()) continue
@@ -48,12 +54,12 @@ function placer(nodes: readonly Text[], starts: readonly number[]) {
   }
 }
 
-/** The ranges a folded `term` matches in a drawn row, in the order its words read. */
-export function rangesIn(row: Element, term: string): Range[] {
+/** The ranges a folded `term` matches in drawn words, in the order they read. */
+export function rangesIn(row: Element, term: string, runOf = holderOf): Range[] {
   const nodes: Text[] = []
   const starts: number[] = []
   let source = ''
-  for (const [index, run] of runsOf(row).entries()) {
+  for (const [index, run] of runsOf(row, runOf).entries()) {
     if (index) source += RUN_BREAK
     for (const node of run) {
       nodes.push(node)

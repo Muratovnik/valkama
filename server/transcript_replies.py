@@ -3,7 +3,8 @@
 A page holds thirty blocks, and a long run of calls puts thousands between two replies, so the
 pages already loaded cannot say where the person spoke. This reads the journal once from its
 start and afterwards only what was appended. It keeps the opening words of a reply and of the
-answer it got, never a whole message, and nothing on disk.
+answer it got, never a whole message, and nothing on disk. It keeps too where each line that
+holds a message stands, which is what a find in the conversation reads (`transcript_find`).
 """
 
 from __future__ import annotations
@@ -46,6 +47,8 @@ class _Scan:
     offset: int
     mark: bytes = b""
     replies: list[_Reply] = field(default_factory=list)
+    #: Where each line that holds a message begins, and its length.
+    spoken: list[tuple[int, int]] = field(default_factory=list)
 
 
 _scans: dict[str, _Scan] = {}
@@ -99,7 +102,7 @@ def replies(window: Window) -> list[dict]:
     """The person's replies, oldest first, each with a cursor that opens the journal at it."""
 
     with _reading:
-        found = _read(window, window.handle)
+        found = list(_read(window, window.handle).replies)
     return [
         {
             "id": f"{reply.offset}.{reply.part}",
@@ -112,7 +115,14 @@ def replies(window: Window) -> list[dict]:
     ]
 
 
-def _read(window: Window, handle: BinaryIO) -> list[_Reply]:
+def spoken(window: Window) -> list[tuple[int, int]]:
+    """Where the lines that hold a message stand, oldest first: each one's place and length."""
+
+    with _reading:
+        return list(_read(window, window.handle).spoken)
+
+
+def _read(window: Window, handle: BinaryIO) -> _Scan:
     scan = _resumed(window, handle)
     handle.seek(scan.offset)
     while scan.offset < window.size:
@@ -122,6 +132,7 @@ def _read(window: Window, handle: BinaryIO) -> list[_Reply]:
         if not line.endswith(b"\n") and window.source.live:
             break
         if len(line) <= LONGEST and _may_speak(line):
+            scan.spoken.append((scan.offset, len(line)))
             for part, block in enumerate(window.blocks(line) or ()):
                 _add(scan, block, scan.offset, part)
         scan.offset += len(line)
@@ -132,4 +143,4 @@ def _read(window: Window, handle: BinaryIO) -> list[_Reply]:
     if len(_scans) >= _REMEMBERED and window.source.path not in _scans:
         _scans.clear()
     _scans[window.source.path] = scan
-    return list(scan.replies)
+    return scan

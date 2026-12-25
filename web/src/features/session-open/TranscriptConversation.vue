@@ -6,7 +6,9 @@
  *
  * The reader moves by the rail at the side, to any of the person's messages, and by the menu of
  * the host's head, to a loaded answer or failed tool and back to the row at the reading edge.
- * Neither opens details, changes the order or loses the page of another conversation.
+ * Neither opens details, changes the order or loses the page of another conversation. A word said
+ * anywhere in it is found by the conversation's own find (`useTranscriptFind`), whose bar stands
+ * over the feed's end corner.
  */
 import { computed, nextTick, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -21,12 +23,14 @@ import type { ConversationRow } from '@/features/session-open/transcriptRows.ts'
 import TranscriptRun from '@/features/session-open/TranscriptRun.vue'
 import { useReplies } from '@/features/session-open/useReplies.ts'
 import type { ReplyMark } from '@/features/session-open/useReplies.ts'
+import { useTranscriptFind } from '@/features/session-open/useTranscriptFind.ts'
 import { useTranscriptHistory } from '@/features/session-open/useTranscriptHistory.ts'
 import { useTranscriptJumps } from '@/features/session-open/useTranscriptJumps.ts'
 
 import type { TranscriptEntry, TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
+import FindBar from '@/shared/ui/FindBar.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -38,6 +42,7 @@ const emit = defineEmits<{
   child: [target: TranscriptTarget, trigger: HTMLElement]
 }>()
 const { t } = useI18n()
+const root = useTemplateRef<HTMLElement>('root')
 const feed = useTemplateRef<HTMLElement>('feed')
 const list = useTemplateRef<HTMLOListElement>('list')
 const {
@@ -114,6 +119,17 @@ async function visitReply({ id, from }: ReplyMark) {
   visit(id)
 }
 
+const bar = useTemplateRef<InstanceType<typeof FindBar>>('bar')
+const find = useTranscriptFind({
+  bar: () => bar.value,
+  entries,
+  openAt,
+  target: props.target,
+  view: { feed, list, root },
+})
+const { at, close, input, notice, open: finding, opened, searching, step, total, type } = find
+const isOpened = ({ entry }: ConversationRow) => opened.value.has(entry.id)
+
 const branches = computed(() => transcriptBranches(children.value, entries.value, live.value))
 function labelFor(child: TranscriptTarget) {
   return branches.value.get(branchKey(child))?.label
@@ -150,10 +166,29 @@ const isLog = ({ entry }: ConversationRow) =>
 const startsTurn = ({ entry }: ConversationRow) => entry.kind === 'user'
 const isCall = ({ entry }: ConversationRow) => entry.kind === 'tool' || entry.kind === 'result'
 
-defineExpose({ active: activeSession, branches, jumps, labelFor })
+defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor })
 </script>
 <template>
-  <div class="transcript-conversation">
+  <div
+    ref="root"
+    class="transcript-conversation"
+    data-conversation
+  >
+    <FindBar
+      v-if="finding"
+      ref="bar"
+      :at="at"
+      :enter="-1"
+      :model-value="input"
+      :notice="notice"
+      :placeholder="t('transcript.findHint')"
+      :region="t('transcript.find')"
+      :searching="searching"
+      :total="total"
+      @close="close"
+      @step="step"
+      @update:model-value="type"
+    />
     <div
       ref="feed"
       class="transcript-feed"
@@ -215,6 +250,7 @@ defineExpose({ active: activeSession, branches, jumps, labelFor })
             :class="{ 'transcript-log': isLog(block), 'transcript-turn': startsTurn(block) }"
             :row="block"
             :target="target"
+            :opened="isOpened(block)"
             @inspect="inspect(block.key)"
             @vue:unmounted="forget(block.key)"
             @child="(target, trigger) => emit('child', target, trigger)"
@@ -332,6 +368,8 @@ defineExpose({ active: activeSession, branches, jumps, labelFor })
     var(--size-page-inset),
     calc((100cqi - var(--size-reading-column)) / 2)
   );
+  --find-bar-top: var(--space-2);
+  --find-bar-end: calc(var(--size-scrollbar) + var(--space-2));
 
   position: relative;
   display: grid;

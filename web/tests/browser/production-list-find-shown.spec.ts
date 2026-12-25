@@ -85,7 +85,7 @@ async function openShort(
   await page.keyboard.press('Control+f')
   const bar = page.getByRole('search')
   await expect(bar).toBeVisible()
-  return { count: bar.locator('.list-find-now'), field: bar.getByRole('textbox') }
+  return { count: bar.locator('.find-bar-now'), field: bar.getByRole('textbox') }
 }
 
 test('previous, next and close have independent targets in a narrow find bar', async ({ page }) => {

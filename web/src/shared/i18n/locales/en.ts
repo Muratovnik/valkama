@@ -20,6 +20,7 @@ import { doctorQuotaMessages } from '@/shared/i18n/doctorQuotaMessages.ts'
 import { doctorSkillMessages } from '@/shared/i18n/doctorSkillMessages.ts'
 import { doctorUsageMessages } from '@/shared/i18n/doctorUsageMessages.ts'
 import { doctorViewMessages } from '@/shared/i18n/doctorViewMessages.ts'
+import { findMessages } from '@/shared/i18n/findMessages.ts'
 import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { graphEdgeLabelMessages } from '@/shared/i18n/graphEdgeLabelMessages.ts'
 import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
@@ -28,7 +29,6 @@ import { graphZoomMessages } from '@/shared/i18n/graphZoomMessages.ts'
 import { homeMessages } from '@/shared/i18n/homeMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
 import { limitsMessages } from '@/shared/i18n/limitsMessages.ts'
-import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
 import { mcpActivityMessages } from '@/shared/i18n/mcpActivityMessages.ts'
 import { memoryMessages } from '@/shared/i18n/memoryMessages.ts'
@@ -151,6 +151,7 @@ export const en = {
   mentions: mentionMessages.en.mentions,
   commentSteps: commentStepsMessages.en.commentSteps,
   finder: globalFinderMessages.en.finder,
+  find: findMessages.en.find,
   spaceWindow: spaceWindowMessages.en.spaceWindow,
   requests: inputRequestMessages.en.requests,
   editor: richTextMessages.en.editor,
@@ -809,7 +810,7 @@ export const en = {
       sortOther: 'Order',
       sortAscending: 'Sort ascending',
       sortDescending: 'Sort descending',
-      ...listFindMessages.en,
+      find: { region: 'Find in the list', placeholder: 'Find in the list' },
     },
   },
 

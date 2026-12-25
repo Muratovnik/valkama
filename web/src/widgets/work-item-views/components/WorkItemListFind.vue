@@ -1,20 +1,21 @@
 <script setup lang="ts">
 /**
  * The list's own find (`useListFind.ts`) around the list it searches: the list
- * is the slot, and its bar (`WorkItemListFindBar.vue`) stands over it while it is
+ * is the slot, and its bar (`FindBar.vue`) stands over it while it is
  * open, under the head and clear of the scroll bar, at the room this frame
  * measures for both, or under the row it found there. The list hands over its scroller, its rows in their order
  * and the words each row prints (`listRowWords.ts`).
  */
 import { computed, shallowRef, toRef, useTemplateRef } from 'vue'
 import type { Ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { useResizeObserver } from '@vueuse/core'
 
-import WorkItemListFindBar from '@/widgets/work-item-views/components/WorkItemListFindBar.vue'
 import { useListFind } from '@/widgets/work-item-views/composables/useListFind.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import FindBar from '@/shared/ui/FindBar.vue'
 
 const props = defineProps<{
   /** The list's window: where a row stands, how to bring it in, how tall the head is. */
@@ -30,7 +31,8 @@ const props = defineProps<{
   words: (item: WorkItemBrief) => readonly string[]
 }>()
 
-const bar = useTemplateRef<InstanceType<typeof WorkItemListFindBar>>('bar')
+const { t } = useI18n()
+const bar = useTemplateRef<InstanceType<typeof FindBar>>('bar')
 const root = toRef(() => props.root)
 
 /** The scroll bar's width, which the bar keeps clear of. */
@@ -65,10 +67,12 @@ const { at, close, input, open, searching, step, total, type, under } = useListF
     :style="room"
   >
     <slot :finding="open" />
-    <WorkItemListFindBar
+    <FindBar
       v-if="open"
       ref="bar"
       :model-value="input"
+      :region="t('workItem.list.find.region')"
+      :placeholder="t('workItem.list.find.placeholder')"
       :at="at"
       :searching="searching"
       :total="total"
@@ -87,12 +91,14 @@ const { at, close, input, open, searching, step, total, type, under } = useListF
   --list-gutter: 0px;
   --list-find-under: 0px;
   --list-head-size: var(--size-control-height);
+  --find-bar-top: calc(var(--list-head-size) + var(--space-2) + var(--list-find-under));
+  --find-bar-end: calc(var(--list-gutter) + var(--space-2));
 
   position: relative;
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   height: 100%;
   min-height: 0;
-  container: work-list / inline-size;
+  container-type: inline-size;
 }
 </style>

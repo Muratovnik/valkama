@@ -134,8 +134,8 @@ export const LINE_BUDGET = new Map([
   // The block a link in a document landed on, marked by the selected tone and this edge.
   ['widgets/document-viewer/components/DocumentText.vue', 1],
   ['widgets/work-item-views/components/WorkItemList.vue', 2],
-  // The list's find bar floats over the rows it searches (overlay).
-  ['widgets/work-item-views/components/WorkItemListFindBar.vue', 1],
+  // The find bar floats over the rows it searches (overlay).
+  ['shared/ui/FindBar.vue', 1],
   ['widgets/work-item-graph/components/GraphView.vue', 1],
   // Graph cards need a neutral boundary where dependency wires meet their edges. The ring
   // round a card an agent works on now (status edge) is a drawn stroke, not a border, so its

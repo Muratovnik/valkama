@@ -22,8 +22,9 @@ export const WORK_COMMANDS = {
   railWidth: { label: 'workCommands.railWidth', keys: ['ArrowLeft', 'ArrowRight'] },
   railFold: { label: 'workCommands.railFold', keys: ['Enter'] },
   findInList: { label: 'workItem.list.find.region', keys: ['Ctrl+F', '⌘F'] },
-  nextMatch: { label: 'workItem.list.find.next', keys: ['F3'] },
-  previousMatch: { label: 'workItem.list.find.previous', keys: ['Shift+F3'] },
+  findInConversation: { label: 'transcript.find', keys: ['Ctrl+F', '⌘F'] },
+  nextMatch: { label: 'find.next', keys: ['F3'] },
+  previousMatch: { label: 'find.previous', keys: ['Shift+F3'] },
   help: { label: 'workCommands.help', keys: ['?'] },
   horizontal: {
     label: 'workCommands.horizontal',

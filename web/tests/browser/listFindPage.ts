@@ -13,7 +13,7 @@ export const listOf = (page: Page) => page.locator('.work-item-list')
 export const barOf = (page: Page) =>
   page.getByRole('search', { name: /^(?:Find in the list|Поиск по списку)$/u })
 export const fieldOf = (page: Page) => barOf(page).getByRole('textbox', { name: 'Find' })
-export const countOf = (page: Page) => barOf(page).locator('.list-find-now')
+export const countOf = (page: Page) => barOf(page).locator('.find-bar-now')
 
 /** Hears whether the page took Ctrl+F from the browser, after the list has. */
 export const hearFind = (page: Page) =>
@@ -40,7 +40,7 @@ export interface Mark {
 /** The marks the page registered, the current one apart, with the row each is drawn in. */
 export const marksOf = (page: Page) =>
   page.evaluate(() => {
-    const [current = [], others = []] = ['list-find-current', 'list-find'].map((name) =>
+    const [current = [], others = []] = ['find-current', 'find-match'].map((name) =>
       [...(CSS.highlights.get(name) ?? [])].map((range) => {
         const { bottom, left, right, top } = (range as Range).getBoundingClientRect()
         const element = range.startContainer.parentElement

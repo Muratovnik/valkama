@@ -9,14 +9,13 @@
  * Enter and Shift+Enter, F3 and Shift+F3 go to the next and the previous match,
  * round past either end; going to one the window does not hold brings its row to
  * the middle of the room under the head, and the drawn rows mark every match,
- * the current one apart (`listFindRanges.ts`). Escape closes the bar and gives
+ * the current one apart (`findRanges.ts`). Escape closes the bar and gives
  * focus back to where it was, without scrolling the list back to it.
  *
  * The keys are the list's only while nothing lies over it: with a card, a
  * dialog or the finder open, or a menu or a choice list, Ctrl+F is the
- * browser's again, as it is on every other screen. Ctrl+F is the key that types
- * F, wherever the layout has put it; only a layout that types no Latin letter
- * there, such as Russian, is read by the key's place.
+ * browser's again, as it is on every other screen but a conversation, which has a
+ * find of its own (`findKeys.ts` says which key is which).
  *
  * The count and the current match follow the list as it changes: a row the
  * stream changed, a filter or an order. The current match stays on its row while
@@ -36,28 +35,18 @@ import type { Ref } from 'vue'
 
 import { useEventListener, useMutationObserver } from '@vueuse/core'
 
-import { keptMatch, listMatches, stepMatch } from '@/widgets/work-item-views/utils/listFind.ts'
+import { keptMatch, listMatches } from '@/widgets/work-item-views/utils/listFind.ts'
 import type { ListMatch } from '@/widgets/work-item-views/utils/listFind.ts'
-import { rangesIn } from '@/widgets/work-item-views/utils/listFindRanges.ts'
 
+import { findKeyOf, pickedTerm } from '@/shared/lib/findKeys.ts'
+import { stepMatch } from '@/shared/lib/findMatches.ts'
 import { fold, RUN_BREAK, termOf } from '@/shared/lib/textFold.ts'
 import { ownsWorkspaceKeys } from '@/shared/lib/workspaceKeys.ts'
+import { paintFinds, unpaintFinds } from '@/shared/ui/findMarks.ts'
+import { rangesIn } from '@/shared/ui/findRanges.ts'
 import { overlayTop, popupOpen } from '@/shared/ui/overlayStack.ts'
 
-/** The names `base.css` styles the matches by: every match, and the current one. */
-const MATCHES = 'list-find'
-const CURRENT = 'list-find-current'
-/** A selection longer than this is no term; the bar keeps the last one instead. */
-const PICKED_MAX = 120
-
 const ROWS = 'tbody tr.list-row:not(.list-row-held)'
-const LATIN_LETTER = /^\p{Script=Latin}$/u
-
-/** Whether a key is F: by the letter it types, or by its place where it types no Latin one. */
-function isF(event: KeyboardEvent): boolean {
-  return LATIN_LETTER.test(event.key) ? event.key.toLowerCase() === 'f' : event.code === 'KeyF'
-}
-
 /** How many times a match brought to the middle is set right once the scroll stops. */
 const SETTLE_TRIES = 4
 /** What the bar leaves between itself and the row it steps under. */
@@ -85,16 +74,6 @@ interface ListFind<Row> {
   words: (row: Row) => readonly string[]
 }
 
-const highlights = () =>
-  typeof CSS !== 'undefined' && 'highlights' in CSS && typeof Highlight === 'function'
-    ? CSS.highlights
-    : null
-
-function unpaint() {
-  highlights()?.delete(MATCHES)
-  highlights()?.delete(CURRENT)
-}
-
 interface Drawn {
   /** The current match, where its row is drawn. */
   found: Range | null
@@ -119,12 +98,6 @@ function drawnMatches(element: HTMLElement, term: string, now: ListMatch | null)
     }
   }
   return { found, others }
-}
-
-/** Text selected on the page, as a term: one line, short enough to be one. */
-function picked(): string {
-  const text = globalThis.getSelection?.()?.toString().trim() ?? ''
-  return text && !/[\n\r]/u.test(text) && text.length <= PICKED_MAX ? text : ''
 }
 
 export function useListFind<Row>({ bar, focusBar, key, list, root, rows, words }: ListFind<Row>) {
@@ -182,19 +155,15 @@ export function useListFind<Row>({ bar, focusBar, key, list, root, rows, words }
     current.value = index < 0 ? null : next[index]
   })
 
+  /** Stands for this list's find in the page's one set of marks. */
+  const marks = {}
+  const unpaint = () => unpaintFinds(marks)
   /** Marks the matches in the drawn rows, and says where the current one is drawn. */
   function paint(): Range | null {
     const element = root.value
     const { found, others } =
       element && term.value ? drawnMatches(element, term.value, current.value) : NONE_DRAWN
-    const registry = highlights()
-    if (registry) {
-      registry.set(MATCHES, new Highlight(...others))
-      const mark = new Highlight(...(found ? [found] : []))
-      // Over every match, wherever two would meet.
-      mark.priority = 1
-      registry.set(CURRENT, mark)
-    }
+    paintFinds(marks, found ? [found] : [], others)
     return found
   }
 
@@ -323,7 +292,7 @@ export function useListFind<Row>({ bar, focusBar, key, list, root, rows, words }
     const active = document.activeElement
     if (active instanceof HTMLElement && active !== document.body && !bar()?.contains(active))
       returnTo = active
-    const text = picked()
+    const text = pickedTerm()
     if (text) input.value = text
     open.value = true
     void nextTick(focusBar)
@@ -354,14 +323,11 @@ export function useListFind<Row>({ bar, focusBar, key, list, root, rows, words }
   }
 
   useEventListener(globalThis, 'keydown', (event: KeyboardEvent) => {
-    if (event.defaultPrevented || event.isComposing || event.altKey) return
-    const command = event.ctrlKey || event.metaKey
-    const find = command && !event.shiftKey && isF(event)
-    const again = !command && event.key === 'F3'
-    if ((!find && !again) || !inCharge()) return
+    const asked = findKeyOf(event)
+    if (!asked || !inCharge()) return
     event.preventDefault()
-    if (find || !open.value) show()
-    else step(event.shiftKey ? -1 : 1)
+    if (asked === 'open' || !open.value) show()
+    else step(asked === 'previous' ? -1 : 1)
   })
 
   return {

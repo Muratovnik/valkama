@@ -71,6 +71,12 @@ const replies = strictObject({
     }),
   ),
 })
+const found = strictObject({
+  state: z.enum(['ready', 'unavailable']),
+  /** How many messages hold the words; `matches` names the newest of them, oldest first. */
+  total: z.number().int().nonnegative(),
+  matches: z.array(strictObject({ id: key, from: key })),
+})
 const detail = strictObject({
   text: z.string(),
   truncated: z.boolean(),
@@ -82,7 +88,9 @@ export type TranscriptEntry = z.infer<typeof entry>
 export type SessionSignal = z.infer<typeof lastSign>
 export type TranscriptChild = z.infer<typeof child>
 export type TranscriptReply = z.infer<typeof replies>['replies'][number]
-type Cursor = { before: string } | { after: string } | { detail: string } | { replies: '1' }
+export type TranscriptMatch = z.infer<typeof found>['matches'][number]
+type Page = { before: string } | { after: string }
+type Cursor = Page | { detail: string } | { find: string } | { replies: '1' }
 
 async function read(
   target: TranscriptTarget,
@@ -120,9 +128,18 @@ export async function conversationReplies(target: TranscriptTarget, signal: Abor
   return replies.parse(await read(target, { replies: '1' }, signal))
 }
 
+/** The messages of the whole conversation that hold `words`, whatever part of it is loaded. */
+export async function conversationFind(
+  target: TranscriptTarget,
+  words: string,
+  signal: AbortSignal,
+) {
+  return found.parse(await read(target, { find: words }, signal))
+}
+
 export async function transcriptPage(
   target: TranscriptTarget,
-  cursor: Exclude<Cursor, { detail: string } | { replies: '1' }> | null,
+  cursor: Page | null,
   signal: AbortSignal,
 ) {
   return page.parse(await read(target, cursor, signal))
