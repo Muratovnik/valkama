@@ -68,6 +68,8 @@ for (const width of [1680, 1024, 390])
   test(`at ${width}px what a watch brought stands over why the card was blocked before it`, async ({
     page,
   }, info) => {
+    // A day of the running year is written without the year.
+    await page.clock.setFixedTime(new Date('2026-08-16T09:00:00Z'))
     await page.addInitScript(() => localStorage.setItem('valkama-locale', 'ru'))
     await page.setViewportSize({ width, height: 900 })
     await installBackend(page, {
@@ -91,7 +93,7 @@ for (const width of [1680, 1024, 390])
       /Ожидание окончено: MAIN-7 закрыта в состоянии «Отменено»; «Выполнено» уже не наступит/u,
     )
     await expect(drawer.locator('[data-hindrance="outcome"]').nth(2)).toHaveText(
-      'Условие наступило: наступило 15 августа 2026',
+      'Условие наступило: наступило 15 августа',
     )
     await expect(before).toContainText('До этого была заблокирована: Нет ключа export')
     const [frame, said, over, was] = [
