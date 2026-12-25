@@ -159,7 +159,7 @@ test('the window leaving closes the menu, and its return does not open it', asyn
   await expanded(page, 'true')
 })
 
-test('text searches work without offering facet matches; a number leaves the search over every project, and Escape the work in sight', async ({
+test('text searches work without offering facet matches; a number leaves the search over every project, and Enter or Escape the work in sight', async ({
   page,
 }) => {
   await board(page)
@@ -175,15 +175,15 @@ test('text searches work without offering facet matches; a number leaves the sea
   expect(row.height).toBeLessThan(48)
   await expect(field(page)).not.toHaveAttribute('aria-activedescendant', /.*/u)
 
-  // Enter has nothing to take: no card, no filter, no search, and the text stays.
+  // Enter has nothing to take: no card, no filter, no search. The text stays and the menu, which
+  // stands over the work it left, goes.
   await page.keyboard.press('Enter')
   await expect(page.locator('.drawer')).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expectFilters(page, 0)
   await expect(field(page)).toHaveValue('MAIN-402')
 
-  // The press lands on the tile rather than on anything over it, once Escape took the row away.
-  await page.keyboard.press('Escape')
+  // The press lands on the tile rather than on anything over it.
   await expect(menu(page)).toBeHidden()
   const reached = await page.locator('[data-reference="MAIN-402"]').evaluate((tile) => {
     const { left, top, width, height } = tile.getBoundingClientRect()
@@ -195,6 +195,9 @@ test('text searches work without offering facet matches; a number leaves the sea
   // Letters typed away bring the list back with them.
   await field(page).fill('board')
   await expect(page.getByRole('option')).toHaveText([everywhere('board')])
+  await page.keyboard.press('Escape')
+  await expect(menu(page)).toBeHidden()
+  await expect(field(page)).toHaveValue('board')
 })
 
 test('the menu’s last row opens the search over every project on the text', async ({ page }) => {

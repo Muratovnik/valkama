@@ -53,4 +53,16 @@ describe('ConfirmStrip', () => {
     expect(document.activeElement).toBe(trigger)
     wrapper.unmount()
   })
+
+  it('stands a third answer between the way back and the way on', () => {
+    const wrapper = mount(ConfirmStrip, {
+      props: { message: 'Unsaved.', confirmLabel: 'Discard', cancelLabel: 'Keep editing' },
+      slots: { other: '<button>Keep the draft</button>' },
+      attachTo: document.body,
+    })
+    const answers = wrapper.findAll('[role="group"] button').map((button) => button.text())
+    expect(answers).toEqual(['Keep editing', 'Keep the draft', 'Discard'])
+    expect(document.activeElement?.textContent).toBe('Keep editing')
+    wrapper.unmount()
+  })
 })
