@@ -3010,14 +3010,20 @@ def return_deferred(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
 
 
 def _reached(conn: sqlite3.Connection, due: deferral.Due) -> bool:
-    """Mark the condition come while its item stays put off; False when it was so before."""
+    """Mark the condition come while its item stays put off, and keep what came with it, since
+    a signal comes once; False when it was so before."""
 
-    return deferral.reach(
+    first = deferral.reach(
         conn,
         due.work_item_id,
         deferral.stamp(leases.utc_now()),
         gone=due.because == deferral.DELETED,
     )
+    kept = deferral.held(conn, due.work_item_id)
+    if first and kept is not None and kept.when is not None and due.outcome is not None:
+        arrived = condition_state.arrived(kept.when.checked, due.outcome, due.note)
+        deferral.note_check(conn, due.work_item_id, arrived)
+    return first
 
 
 def _ask_put_off_came(
@@ -3034,7 +3040,6 @@ def _ask_put_off_came(
     if not _reached(conn, due):
         return None
     if due.outcome is not None:
-        _keep_arrival(conn, due)
         return _ask_when_came(conn, row, reference, due.outcome, due.note)
     moment = deferral.said(str(due.until_at)) if due.because == deferral.DATE else None
     counted = due.until_comments if due.because == deferral.COMMENTS else None
@@ -3064,15 +3069,6 @@ def _ask_put_off_came(
         purpose=deferral.RETURN,
     )
     return reference
-
-
-def _keep_arrival(conn: sqlite3.Connection, due: deferral.Due) -> None:
-    """Keep on the row what came while the owner is asked: a signal comes once."""
-
-    kept = deferral.held(conn, due.work_item_id)
-    if kept is not None and kept.when is not None and due.outcome is not None:
-        arrived = condition_state.arrived(kept.when.checked, due.outcome, due.note)
-        deferral.note_check(conn, due.work_item_id, arrived)
 
 
 def _ask_when_came(
@@ -3502,10 +3498,10 @@ def put_off_checked(
     when: object = None,
 ) -> tuple[str | None, conditions.Stated | None]:
     """What a put-off of `row` until `until` for `reason` chooses to be done once it comes
-    back: `work` where `then` names nothing, and None, which leaves the standing choice, where
-    it names nothing on work put off already; and its condition `when`. Checked as
-    `defer_work_item` checks the four before it writes, and refused as it refuses them;
-    nothing is written."""
+    back, and its condition `when`: `work` where `then` names nothing, and None, which leaves
+    the standing choice, where it names nothing on work put off already. Checked as
+    `defer_work_item` checks the four before it writes, and refused as it refuses them; nothing
+    is written."""
 
     _put_off_reason(reason)
     condition = _condition(conn, row, until)

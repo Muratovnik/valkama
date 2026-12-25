@@ -689,6 +689,23 @@ class LifeTests(Outside):
         self.person("/api/planning/work-item/merge", id=self.beta, items=[merged])
         self.assertEqual(kept, self.held())
 
+    def test_what_comes_while_the_owner_is_asked_of_merged_work_is_kept(self) -> None:
+        merged = self.made("the same")
+        soon = {"until": "2026-11-20", "reason": WHY, "then": "ask"}
+        self.person(APPLY, id=merged, defer=soon)
+        self.defer(SIGNAL)
+        came = datetime.fromisoformat("2026-11-20T00:00:01+00:00")
+        self.sweep(came)
+        self.person("/api/planning/work-item/merge", id=self.beta, items=[merged])
+        signal = {"name": "built", "note": "in out/"}
+        self.agent("apply_work_item_changes", AS_B, id=self.beta, signal=signal)
+        self.assertEqual("deferred", self.category(self.beta))
+        self.person(APPLY, id=self.beta, defer={"then": "work"})
+        self.sweep(came)
+        self.assertEqual("ready", self.category(self.beta))
+        key, _values, note = self.came_back()
+        self.assertEqual(("signal", "in out/"), (key, note))
+
 
 class OwnerTests(Outside):
     """A condition that waits for the owner's answer before it is set."""
