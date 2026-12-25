@@ -354,6 +354,19 @@ class ContainedTests(unittest.TestCase):
 
 
 @unittest.skipUnless(sys.platform == "win32", "a Job Object is a Windows object")
+class MachineTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform in ("win32", "linux"), "no other system is asked")
+    def test_the_machine_started_once_and_before_this_process(self) -> None:
+        first = processes.machine_started()
+        time.sleep(0.2)
+        second = processes.machine_started()
+        assert first is not None and second is not None
+        self.assertLess(first, time.time() - time.process_time())
+        # Were it the uptime, or milliseconds read as seconds, the two would part.
+        self.assertAlmostEqual(first, second, delta=0.1)
+        self.assertGreater(first, time.time() - 10 * 365 * 86400)
+
+
 class TreeStopTests(unittest.TestCase):
     """`stop_process_tree` ends a `TreeProcess` by its job, and answers by what is left in it."""
 

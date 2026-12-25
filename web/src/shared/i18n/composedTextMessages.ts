@@ -108,6 +108,7 @@ export const composedTextMessages = {
       moment: 'at {at}',
       quota: 'at {at} (the quota window’s reset)',
       signal: 'on the signal {signal}',
+      sessions: 'when every other session on this computer has finished',
       script: 'when `{command}` exits 0, run every {every}\u{A0}min',
       unknown: 'on a condition this version of Valkama does not know: {kind}',
       outcome: {
@@ -121,6 +122,13 @@ export const composedTextMessages = {
         moment: 'the moment came: {at}',
         quota: 'the quota window reset: {at}',
         signal: 'the signal {signal} came',
+        sessions: {
+          finished: '{n} other session finished | {n} other sessions finished',
+          waiting: '{n} waits for your answer | {n} wait for your answer',
+          named: '{said} ({names})',
+          namedMore: '{said} ({names} and {more} more)',
+          cloud: 'agents in a cloud are not seen',
+        },
         script: 'the script exited 0',
         script_broken: {
           exit: 'the script broke: it exited {code} | the script broke {n} times in a row: it exited {code}',
@@ -266,6 +274,7 @@ export const composedTextMessages = {
       moment: 'когда наступит {at}',
       quota: 'при сбросе окна квоты, {at}',
       signal: 'по сигналу {signal}',
+      sessions: 'когда закончат все остальные сессии на этом компьютере',
       script: 'когда `{command}` завершится с кодом 0, запуск раз в {every}\u{A0}мин',
       unknown: 'по условию, которого эта версия Valkama не знает: {kind}',
       outcome: {
@@ -279,6 +288,14 @@ export const composedTextMessages = {
         moment: 'наступил момент: {at}',
         quota: 'окно квоты сбросилось: {at}',
         signal: 'пришёл сигнал {signal}',
+        sessions: {
+          finished:
+            'закончила {n} другая сессия | закончили {n} другие сессии | закончили {n} других сессий',
+          waiting: '{n} ждёт вашего ответа | {n} ждут вашего ответа | {n} ждут вашего ответа',
+          named: '{said} ({names})',
+          namedMore: '{said} ({names} и ещё {more})',
+          cloud: 'агентов в облаке не видно',
+        },
         script: 'скрипт завершился с кодом 0',
         script_broken: {
           exit: 'скрипт сломан: код выхода {code} | скрипт сломан: {n} ошибки подряд, последняя — код выхода {code} | скрипт сломан: {n} ошибок подряд, последняя — код выхода {code}',

@@ -133,6 +133,7 @@ DECISIONS: Mapping[str, tuple[str, ...]] = {
 #:   nothing new; the other is null, and both are null once the item was deleted.
 #: - `moment`: the moment `at`, a stored time; `quota` says it is a quota window's reset.
 #: - `signal`: a process sends the signal `signal`.
+#: - `sessions`: every other agent session on this machine has finished.
 #: - `script`: the script `command`, shown shortened, exits 0, run `every` minutes.
 #: - `unknown`: a condition of the kind `kind`, which another build wrote and this one does
 #:   not know.
@@ -142,6 +143,7 @@ WATCHES: Mapping[str, tuple[str, ...]] = {
     "silence": ("reference", "question", "days"),
     "moment": ("at", "quota"),
     "signal": ("signal",),
+    "sessions": (),
     "script": ("command", "every"),
     "unknown": ("kind",),
 }
@@ -153,7 +155,9 @@ WATCHES: Mapping[str, tuple[str, ...]] = {
 #:   `answered` (the question it waited on was answered), `silent` (the item, or the
 #:   question `question` when not null, stood `days` days with nothing new), `moment` (the
 #:   moment `at` came; `quota` says it was a quota window's reset) and `signal` (the signal
-#:   `signal` came) and `script` (the script exited 0). Each carries `did`: what the watch's action did (`OUTCOME_ACTS`), or
+#:   `signal` came), `sessions` (`count` other sessions finished and `waiting` more wait
+#:   for a person's answer; `finished` and `asking` name the latest heard of each by id) and `script` (the script
+#:   exited 0). Each carries `did`: what the watch's action did (`OUTCOME_ACTS`), or
 #:   null for a watch that only wakes.
 #: - Expired: `ran_out` (its time ran out first), `deleted` (the item it waited on was
 #:   deleted), `closed` (the item `reference` closed in the state whose key is `closed`, so
@@ -171,6 +175,7 @@ OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "silent": ("question", "days", "did"),
     "moment": ("at", "quota", "did"),
     "signal": ("signal", "did"),
+    "sessions": ("count", "finished", "waiting", "asking", "did"),
     "script": ("did",),
     "ran_out": (),
     "deleted": (),
