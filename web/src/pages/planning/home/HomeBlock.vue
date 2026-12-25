@@ -18,9 +18,10 @@ withDefaults(
     empty?: string
     failure?: string
     form?: WaitForm
+    room?: string
     state?: BlockState
   }>(),
-  { empty: '', failure: '', form: 'rows', state: undefined },
+  { empty: '', failure: '', form: 'rows', room: '', state: undefined },
 )
 const emit = defineEmits<{ retry: [] }>()
 const headingId = useId()
@@ -44,6 +45,7 @@ const headingId = useId()
       :empty="empty"
       :failure="failure"
       :form="form"
+      :room="room"
       :state="state"
       @retry="emit('retry')"
     >

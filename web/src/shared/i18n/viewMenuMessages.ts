@@ -15,7 +15,6 @@ export const viewMenuMessages = {
       sorting: 'Sort',
       changeOrder: 'Sort: {order}',
       orderField: 'Sort by',
-      closeOrdering: 'Close sorting',
       sortBy: {
         queue: 'Queue order',
         waiting: 'Time in state',
@@ -79,7 +78,6 @@ export const viewMenuMessages = {
       sorting: 'Сортировка',
       changeOrder: 'Сортировка: {order}',
       orderField: 'Сортировать по',
-      closeOrdering: 'Закрыть сортировку',
       sortBy: {
         queue: 'Порядок очереди',
         waiting: 'Время в состоянии',

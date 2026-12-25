@@ -3,6 +3,7 @@ import type {
   TranscriptEntry,
   TranscriptTarget,
 } from '@/shared/api/sessionTranscriptApi.ts'
+import { HOUR } from '@/shared/lib/timeSpan.ts'
 
 function latest(previous: string | null, at: string | null) {
   const next = Date.parse(at ?? '')
@@ -18,9 +19,17 @@ export function branchKey({ client, session_id, via, agent_id }: TranscriptTarge
 /** An agent of a conversation, as every place that names it draws it. */
 export interface TranscriptBranch extends TranscriptChild {
   recorded: boolean
-  /** At work now: started, not ended, and launched by a conversation that is live itself. */
+  /** At work now: not ended, not long silent, and launched by a conversation that is live itself. */
   running: boolean
 }
+
+/**
+ * How long an agent may give no sign before it no longer runs, as the service counts one
+ * (`SUBAGENT_SILENT`): an agent that was cut off leaves no end of its own.
+ */
+const SILENT_MS = 2 * HOUR
+export const longSilent = (last: string | null = '') =>
+  last !== null && Date.now() - Date.parse(last) > SILENT_MS
 
 /**
  * Use the same names in the list, journal and return path. A journal can
@@ -35,7 +44,11 @@ export function transcriptBranches(
   const found = new Map<string, TranscriptBranch>(
     children.map((child) => [
       branchKey(child.target),
-      { ...child, recorded: true, running: live && !child.ended_at },
+      {
+        ...child,
+        recorded: true,
+        running: live && !child.ended_at && !longSilent(child.last_activity_at),
+      },
     ]),
   )
   for (const { child, name = '', at = null } of entries) {

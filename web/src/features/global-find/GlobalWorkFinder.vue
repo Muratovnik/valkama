@@ -25,6 +25,7 @@ import { skippedSourceReason } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import { typedFailure } from '@/shared/api/typedFailure.ts'
+import { excerptWords } from '@/shared/lib/excerptWords.ts'
 import { distinguishedSpaceName } from '@/shared/lib/spaceNames.ts'
 import type { SpaceName } from '@/shared/lib/spaceNames.ts'
 import { holdsTerm, termOf } from '@/shared/lib/textFold.ts'
@@ -289,6 +290,13 @@ function subjectOf({ item }: Found): FacetSubject | null {
     : null
 }
 
+/** What was found outside the title, as words: the title says its own. */
+function excerptOf(match: GlobalPlanningSearch['items'][number]['item']['match']) {
+  return !match || match.source === 'title'
+    ? null
+    : { ...match, before: excerptWords(match.before), after: excerptWords(match.after) }
+}
+
 const foundRows = computed(() =>
   (waitHeld.value ? [] : (result.value?.items ?? [])).map((entry) => {
     const subject = subjectOf(entry)
@@ -301,7 +309,7 @@ const foundRows = computed(() =>
       title: entry.item.title,
       runs: titleRuns(entry.item.title),
       reference: entry.item.reference,
-      match: entry.item.match?.source === 'title' ? undefined : entry.item.match,
+      match: excerptOf(entry.item.match),
       subject,
       // With its marks the state is drawn, so the words after it are the rest.
       place: [space, ...readonly].join(' · '),
@@ -415,7 +423,7 @@ type FinderRow = Pick<
 
 const choices = computed<readonly FinderRow[]>(() =>
   actions.value
-    ? commands.value.map((row) => ({ ...row, subject: null, match: undefined, place: '' }))
+    ? commands.value.map((row) => ({ ...row, subject: null, match: null, place: '' }))
     : foundRows.value,
 )
 
@@ -732,7 +740,6 @@ function select(target: PlanningTarget) {
   align-self: baseline;
   inline-size: var(--space-4);
   font: inherit;
-  font-family: var(--font-family-mono);
 }
 
 .finder-context {

@@ -72,6 +72,16 @@ it('counts no agent as working once the conversation that launched it is over', 
   wrapper.unmount()
 })
 
+it('counts no agent as working that gave no sign for hours: one cut off leaves no end', () => {
+  const children = [agent('one', 'Cut off', '09:30'), agent('two', 'At work', '10:30')]
+  const { wrapper, shelves } = list(transcriptBranches(children, [], true))
+  expect(shelves()).toEqual([
+    { title: 'Running · 1', rows: ['At work'] },
+    { title: 'Finished · 1', rows: ['Cut off'] },
+  ])
+  wrapper.unmount()
+})
+
 it('sets an agent another one launched under it', () => {
   const nested = agent('inner', 'Inner', '11:50')
   const inner = { ...nested, target: { ...nested.target, session_id: 'outer', via: 'parent' } }

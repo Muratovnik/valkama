@@ -100,8 +100,6 @@ export function useExecutionWords(rows?: ExecutionRows) {
     name: 'executor' | 'effort' | 'environment' | 'role' | 'launch_class',
     value: UsageGroupValue & { id: string },
   ) {
-    if (name === 'launch_class' && value.id === 'build')
-      return t('analytics.values.buildLaunch', { code: value.id })
     if (name === 'executor') return sessionName(value, identities.value.get(value.id))
     if (name === 'environment')
       return value.id.startsWith('client:') || (!value.family && !value.opened_host)

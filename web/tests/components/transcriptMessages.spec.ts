@@ -164,7 +164,10 @@ it('says nothing under a finished conversation read to its end', async () => {
     return words
   }
   expect(await foot({ live: false })).toBeNull()
-  expect(await foot({ live: true })).toBe('Session active')
+  // The agent's own journal is all that says it works: one cut off long ago leaves no end.
+  expect(await foot({ live: true })).toBe('The agent is working')
+  const old = entries.map((entry) => ({ ...entry, at: '2026-02-01T10:00:00Z' }))
+  expect(await foot({ live: true, entries: old })).toBe('')
   expect(await foot({ live: false, skipped: 2 })).toBe(
     '2 entries are not shown: they are damaged or too large',
   )

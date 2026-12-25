@@ -392,10 +392,6 @@ const sessionFailed = (group: Group) => sessions.failed.value.has(group.usageSes
   gap: var(--space-2);
   align-items: center;
   min-width: 0;
-  padding: var(--space-1) var(--space-2);
-  margin-inline-start: calc(-1 * var(--space-2));
-  background: var(--color-surface-muted);
-  border-radius: var(--radius-control);
 }
 
 .agent-group-heading {

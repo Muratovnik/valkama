@@ -287,7 +287,7 @@ export const DETAIL_TOOLTIPS = new Map([
     "the share and the week's spent percent a quota figure is made of, or why it has none",
   ],
   [
-    'widgets/work-item-views/composables/useListGoalSpend.ts script [vTooltip, part.figure.hint, undefined, { detail: true }]',
-    "why a figure of what a goal's row spent is «—» or not whole, which the figure does not say",
+    'widgets/work-item-views/composables/useListGoalSpend.ts script [vTooltip, hint, undefined, { detail: true }]',
+    'the total with cancelled work, and why the figure is «—» or not whole, which it does not say',
   ],
 ])

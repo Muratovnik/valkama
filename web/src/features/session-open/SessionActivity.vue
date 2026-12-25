@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * A session's own turn, on its card and in the conversation. The latter can narrow the
- * action to a fresh tool category. The words never contain tool names or arguments.
+ * What a session does now (`sessionDoing`), on its card and in the conversation. The latter can
+ * narrow the action to a fresh tool category. The words never contain tool names or arguments.
  * A question put to the person reads as asked from the call itself: the client's notice of it
  * comes some seconds after, and until then the turn read as one more tool at work.
  * A request for the person also says how long ago the client reported it, in the panel's
@@ -13,40 +13,43 @@ import { useI18n } from 'vue-i18n'
 import { toolKind } from '@/features/session-open/toolWords.ts'
 import type { ToolKind } from '@/features/session-open/toolWords.ts'
 
-import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
-import { liveSign } from '@/shared/lib/liveSign.ts'
+import { doingSign, doingWords } from '@/shared/lib/sessionDoing.ts'
+import type { SessionDoing } from '@/shared/lib/sessionDoing.ts'
 import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import SessionSign from '@/shared/ui/SessionSign.vue'
 
 const props = defineProps<{
-  turn: SessionTurn
+  doing: SessionDoing
   tool?: { at: number; name: string } | null
 }>()
 const { t } = useI18n()
 const now = useMinuteClock()
 /** The tool the open turn called last, while nothing has answered it. */
 const fresh = computed(() => {
-  const { turn, tool } = props
-  return turn.state === 'working' && tool && tool.at >= Date.parse(turn.since) ? tool : null
+  const { doing, tool } = props
+  if (doing.state !== 'working' || !doing.since || !tool) return null
+  return tool.at >= Date.parse(doing.since) ? tool : null
 })
-const turn = computed<SessionTurn>(() =>
+const shown = computed<SessionDoing>(() =>
   fresh.value && toolKind(fresh.value.name) === 'ask'
     ? {
-        state: 'waiting',
+        ...props.doing,
+        state: 'asks',
         since: new Date(fresh.value.at).toISOString(),
-        wait_reason: 'question',
+        reason: 'question',
       }
-    : props.turn,
+    : props.doing,
 )
-const reason = computed(() => (turn.value.state === 'waiting' ? turn.value.wait_reason : undefined))
-const sign = computed(() => liveSign(turn.value.state, Boolean(reason.value)))
+const sign = computed(() => doingSign(shown.value.state))
+const turnComplete = computed(() => shown.value.state === 'turnComplete')
+const since = computed(() => shown.value.since ?? undefined)
 /** Since the client's notice; nothing under a minute, as in the panel. */
 const asked = computed(() => {
-  const elapsed = reason.value ? now.value - Date.parse(turn.value.since) : 0
+  const { since, state } = shown.value
+  const elapsed = state === 'asks' && since ? now.value - Date.parse(since) : 0
   return elapsed >= MINUTE ? spanWords(elapsed, spanWordsOf(t), 1) : ''
 })
-const turnComplete = computed(() => turn.value.state === 'waiting' && !reason.value)
 
 /** The kinds of action the words name; any other tool is a tool. */
 const NAMED = new Set<ToolKind>(['command', 'edit', 'read', 'search'])
@@ -55,10 +58,11 @@ function category(name: string) {
   return NAMED.has(kind) ? kind : 'tool'
 }
 
-const words = computed(() => {
-  if (reason.value) return t(`liveWork.waitReason.${reason.value}`)
-  return t(`liveWork.turn.${fresh.value ? category(fresh.value.name) : turn.value.state}`)
-})
+const words = computed(() =>
+  fresh.value && shown.value.state === 'working'
+    ? t(`liveWork.turn.${category(fresh.value.name)}`)
+    : doingWords(t, shown.value),
+)
 </script>
 
 <template>
@@ -67,7 +71,6 @@ const words = computed(() => {
     :data-session-activity="sign"
   >
     <SessionSign
-      v-if="sign"
       :sign="sign"
       :turn-complete="turnComplete"
       :size="16"
@@ -76,7 +79,7 @@ const words = computed(() => {
       {{ words
       }}<time
         v-if="asked"
-        :datetime="turn.since"
+        :datetime="since"
         >{{ ` · ${asked}` }}</time
       >
       <span

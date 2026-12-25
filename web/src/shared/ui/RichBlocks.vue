@@ -230,7 +230,7 @@ function headingTag({ level }: Heading) {
   margin: 0;
   font: var(--font-code);
   white-space: pre;
-  background: var(--color-surface-recess);
+  background: var(--color-well);
   overflow-x: auto;
   border-radius: var(--radius-control);
 }

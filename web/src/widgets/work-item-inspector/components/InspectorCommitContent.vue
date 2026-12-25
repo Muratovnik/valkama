@@ -172,7 +172,7 @@ const finding = computed(() => {
   padding: var(--space-2) var(--space-3);
   margin: 0;
   font: var(--font-code);
-  background: var(--color-surface-recess);
+  background: var(--color-well);
   overflow: auto;
   border-radius: var(--radius-control);
 }

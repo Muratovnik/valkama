@@ -156,11 +156,11 @@ describe('the Participation tab', () => {
     await flushPromises()
     expect(writes).toEqual([{ space: null, set: 'minimal' }])
 
-    await radio(wrapper, 'set', 'Manual work').trigger('click')
+    await radio(wrapper, 'set', 'All by hand').trigger('click')
     await apply(wrapper)
     for (const key of POINTS) expect(checked(wrapper, key)).toEqual(['Person'])
     expect(row(wrapper, 'queue').get('[role="switch"]').attributes('aria-checked')).toBe('false')
-    expect(checked(wrapper, 'set')).toEqual(['Manual work'])
+    expect(checked(wrapper, 'set')).toEqual(['All by hand'])
   })
 
   it('keeps a newer set while checking a lost answer', async () => {
@@ -170,11 +170,11 @@ describe('the Participation tab', () => {
     await apply(wrapper)
     await flushPromises()
     double.write({ space: null, set: 'minimal' })
-    await radio(wrapper, 'set', 'Manual work').trigger('click')
+    await radio(wrapper, 'set', 'All by hand').trigger('click')
     await apply(wrapper)
     held[0].release({ body: {}, status: 200 })
     await flushPromises()
-    expect(checked(wrapper, 'set')).toEqual(['Manual work'])
+    expect(checked(wrapper, 'set')).toEqual(['All by hand'])
     held[1].release(REFUSED('Busy'))
     await flushPromises()
     expect(checked(wrapper, 'set')).toEqual(['Minimal'])
@@ -188,11 +188,16 @@ describe('the Participation tab', () => {
     ])
   })
 
-  it('with rows that match no set chooses none and says the nearest and where it differs', async () => {
+  it('stands values that match no set on their own segment and says where they differ', async () => {
     const { wrapper } = mountTab({ own: { '': { finding: 'agent' } } }, null)
     await flushPromises()
 
-    expect(checked(wrapper, 'set')).toEqual([])
+    expect(checked(wrapper, 'set')).toEqual(['Your own'])
+    // Another set is only looked at, and the values as they stand are one press away.
+    await radio(wrapper, 'set', 'Maximal').trigger('click')
+    expect(checked(wrapper, 'set')).toEqual(['Maximal'])
+    await radio(wrapper, 'set', 'Your own').trigger('click')
+    expect(checked(wrapper, 'set')).toEqual(['Your own'])
     expect(row(wrapper, 'set').text()).toContain('Differs from “Default” in 1 row.')
     expect(wrapper.findAll('[data-preset-difference]')).toHaveLength(1)
     expect(row(wrapper, 'finding').get('[data-preset-difference]').text()).toBe(

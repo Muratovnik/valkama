@@ -109,10 +109,10 @@ test('a narrowing or a resize leaves the camera alone while any drawn node is in
 
 test('a narrowing with nothing left in sight pans onto the drawing at the same zoom', async () => {
   const placed = await chain(3)
-  const away = { x: -50_000, y: -50_000, zoom: 1.2 }
+  const away = { x: -50_000, y: -50_000, zoom: 1.1 }
   const moved = graphCameraMove('narrowed', placed, { camera: away, dimensions })
   assert.ok(moved)
-  assert.equal(moved.zoom, 1.2)
+  assert.equal(moved.zoom, 1.1)
   // Three nodes fit at this zoom, so all of them are brought into sight, centred.
   for (const node of placed.nodes) {
     const point = onScreen(node, moved)

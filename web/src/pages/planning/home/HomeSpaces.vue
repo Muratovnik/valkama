@@ -79,6 +79,7 @@ function press(event: MouseEvent, space: PlanningSpaceRef) {
 <template>
   <HomeBlock
     form="cards"
+    room="spaces"
     :title="t('home.spaces')"
     :state="state"
     :empty="t('home.spacesEmpty')"

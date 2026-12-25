@@ -45,6 +45,7 @@ const languages = [
     signal: 'последний сигнал 2\u{A0}мин\u{A0}назад · ',
     waiting: 'ждёт разрешения',
     done: 'Ход завершён',
+    agentsWork: 'работают 3\u{A0}агента',
     agents: /Агент.*3/u,
   },
   {
@@ -58,6 +59,7 @@ const languages = [
     signal: 'last signal 2\u{A0}min\u{A0}ago · ',
     waiting: 'awaiting permission',
     done: 'Turn complete',
+    agentsWork: '3 agents at work',
     agents: 'Agents 3',
   },
 ] as const
@@ -235,10 +237,14 @@ async function session(page: Page, locale: string, width: number) {
     agents: 3,
     executor: liveSession(IN_VSCODE).executor,
   })
-  const frame = liveFrame([liveSpace('MAIN', [row])])
-  const show = (turn?: SessionTurn) =>
-    stream.live(turn ? { ...frame, turns: { [IN_VSCODE]: turn } } : frame)
-  return { holder, show, since }
+  const show = (turn: SessionTurn, { agents = 3 } = {}) =>
+    stream.live({
+      ...liveFrame([liveSpace('MAIN', [{ ...row, agents }])]),
+      turns: { [IN_VSCODE]: turn },
+    })
+  /** The session leaves the live frame, and with it all that is known of what it does. */
+  const leave = () => stream.live(liveFrame([liveSpace('MAIN', [])]))
+  return { holder, leave, show, since }
 }
 
 const middle = (target: Locator) =>
@@ -257,7 +263,7 @@ for (const words of languages)
     test(`session activity follows its own turn from the card to the conversation at ${at}`, async ({
       page,
     }, info) => {
-      const { holder, show, since } = await session(page, words.locale, width)
+      const { holder, leave, show, since } = await session(page, words.locale, width)
       const name = nameIn(holder)
       await expect(name).toHaveText('Review notes')
       const activity = holder.locator('[data-session-activity]')
@@ -317,10 +323,14 @@ for (const words of languages)
       await expect(activity).toHaveAccessibleName(words.waiting)
       await expect(blocker).toContainText(reason)
       await expect(blocker).not.toContainText(words.waiting)
+      // Its own turn is over while its agents work on: the sign says that they do, as the panel.
       await show({ state: 'waiting', since })
+      await expect(activity).toHaveAccessibleName(words.agentsWork)
+      await expect.poll(() => motion(activity)).toBeGreaterThan(0)
+      await show({ state: 'waiting', since }, { agents: 0 })
       await expect(activity).toHaveAccessibleName(words.done)
       await expect.poll(() => motion(activity)).toBe(0)
-      await show()
+      await leave()
       await expect(activity).toHaveCount(0)
 
       await page.getByRole('tab', { name: words.agents }).click()

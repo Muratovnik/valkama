@@ -1,6 +1,7 @@
 /**
  * Choosing a section of the Volumes page against a double of the server's read (`volumesDouble`).
- * The oracle is DESIGN.md («Volumes»): a section chosen comes into view, once, when it is chosen;
+ * The oracle is DESIGN.md («Volumes»): a section chosen at the foot of the window comes into view,
+ * once, when it is chosen;
  * the labels outside goals begin with the largest, and the rest come on request under the focus.
  */
 import { flushPromises } from '@vue/test-utils'
@@ -15,7 +16,9 @@ afterEach(() => {
   forgetShell()
 })
 
-it('brings into view the last of two sections chosen at once, and the first only when chosen again', async () => {
+it('brings up from the foot of the window the last of two sections chosen at once, and the first only when chosen again', async () => {
+  // The choice stands at the window's top edge here, and the window is a phone's strip high.
+  vi.stubGlobal('innerHeight', 200)
   const reveal = vi.spyOn(Element.prototype, 'scrollIntoView')
   const page = mountPage(
     volumesDouble(() => volumesAnswer({ goals: [goalRow({ reference: 'MAIN-10' })] })),

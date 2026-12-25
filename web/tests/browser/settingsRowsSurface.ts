@@ -35,7 +35,7 @@ const PRESETS = [
   { value: 'minimal' as const, label: 'Минимум' },
   { value: 'default' as const, label: 'По умолчанию' },
   { value: 'maximal' as const, label: 'Максимум' },
-  { value: 'manual' as const, label: 'Вручную' },
+  { value: 'manual' as const, label: 'Всё вручную' },
 ]
 const deciderWords = (value: Decider) =>
   DECIDERS.find((decider) => decider.value === value)?.label ?? value

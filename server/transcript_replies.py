@@ -19,8 +19,9 @@ from .transcript_window import LONGEST, MAX_LINE, Window
 _MOST = 400
 _REPLY = 240
 _ANSWER = 480
-#: How much of a journal is searched, counted from its end.
-_SEARCHED = 512 * 1024 * 1024
+#: How much of a journal is read, counted from its end: a bound for a file gone wrong and not for a
+#: long conversation. A find that left the start of one out answered «0 of 0» to its first words.
+_SEARCHED = 2 * 1024 * 1024 * 1024
 #: The bytes before the place reached, which an append leaves as they were.
 _MARK = 80
 _REMEMBERED = 32

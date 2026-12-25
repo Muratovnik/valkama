@@ -12,10 +12,8 @@
  * state in `--font-detail` and `--font-line`, both `--font-size-interface`; and no text is
  * set below `--font-size-count`, the number in a badge (`DESIGN.md`). So at the floor a
  * card's text stands at 12px on the screen. Not the 13px it is read at over the card's own 13,
- * which allows no zoom out at all: a card 264px wide
- * with the 16px the keyboard keeps clear on each side then needs 296px, more than the field
- * a 390px window leaves, so every Tab into the field and every arrow moved the camera the
- * operator had placed. A card that took a smaller size, or a ramp that moved, moves the floor
+ * which allows no zoom out at all: every Tab into the field and every arrow then moved the camera
+ * the operator had placed, to keep a whole card in a narrow one. A card that took a smaller size, or a ramp that moved, moves the floor
  * with it, and the browser spec that measures a card's text at the floor says when the names
  * here no longer describe the card.
  */

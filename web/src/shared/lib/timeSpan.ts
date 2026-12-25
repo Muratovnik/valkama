@@ -9,7 +9,7 @@
 const SECOND = 1000
 /** The least span a figure counts, in milliseconds: under it a span reads `<1 min`. */
 export const MINUTE = 60 * SECOND
-const HOUR = 60 * MINUTE
+export const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
 
 /** The catalog's words for a span, handed in so this stays pure. */

@@ -10,26 +10,21 @@
  */
 import type { Executor } from '@/shared/api/executorModel.ts'
 import type { LiveFrame, LiveSession } from '@/shared/api/liveFrameModel.ts'
-import type { WaitReason } from '@/shared/api/liveWorkModel.ts'
+import type { NamedSession } from '@/shared/api/sessionNamesApi.ts'
 import type { ShownRow, ShownSpace } from '@/shared/lib/liveWorkRows.ts'
+import { sessionDoing } from '@/shared/lib/sessionDoing.ts'
+import type { DoingState, SessionDoing } from '@/shared/lib/sessionDoing.ts'
 import { holdsTerm } from '@/shared/lib/textFold.ts'
 
 /**
- * What a row says it is doing. `agents` is a session whose own turn is over while its agents work
- * on; `turnComplete` is confirmed by the session's own turn, and `waiting` is no sign of work
- * without that; `idle` is a pinned task nobody works on, and `ended` one the frame dropped.
+ * What a row says it is doing: what its session does, or, where that is nothing, `quiet` for a
+ * task whose session has long been silent, `idle` for a pinned one nobody works on and `ended`
+ * for one the frame dropped. `past` is one the frame does not carry, which a search found.
  */
-type ConversationState =
-  'agents' | 'asks' | 'ended' | 'idle' | 'quiet' | 'turnComplete' | 'waiting' | 'working'
-
-interface Doing {
-  since: string | null
-  state: ConversationState
-  reason?: WaitReason
-}
+type ConversationState = 'ended' | 'idle' | 'past' | 'quiet' | DoingState
+type Doing = Omit<SessionDoing, 'state'> & { state: ConversationState }
 
 export interface Conversation extends Doing {
-  agents: number
   client: Executor['family']
   folder: string
   fresh: string
@@ -48,7 +43,6 @@ export interface Conversation extends Doing {
 }
 
 type Turns = LiveFrame['turns']
-type Live = Pick<ShownRow, 'agents' | 'asks' | 'since' | 'state' | 'wait_reason'>
 
 interface Group {
   client: Executor['family']
@@ -70,45 +64,29 @@ function latest(times: readonly (string | null)[]): string {
   return last
 }
 
-/** What the row's own records say where no turn of the session is known. */
-function byRecords(lives: readonly Live[], rows: readonly ShownRow[]): Doing {
-  const of = (state: string) => lives.find((live) => live.state === state)
-  const working = of('working')
-  if (working) return { state: 'working', since: working.since }
-  const still = of('waiting') ?? of('held')
-  if (still) return { state: 'waiting', since: still.since }
-  const quiet = rows.find((row) => row.state === 'quiet')
-  return quiet
-    ? { state: 'quiet', since: quiet.quiet_since }
-    : { state: rows.length ? 'idle' : 'ended', since: null }
-}
-
-function doing({ entry, rows, session }: Group, turns: Turns, agents: number): Doing {
+/** What the session does (`sessionDoing`), and what a row says where that is nothing. */
+function doing({ entry, rows, session }: Group, turns: Turns): Doing {
   const standing = rows.filter((row) => !row.fading)
-  const lives: Live[] = [...(entry ? [entry] : []), ...standing]
-  if (!lives.length) return { state: 'ended', since: null }
-  const turn = session ? turns?.[session] : undefined
-  if (turn?.state === 'working') return { state: 'working', since: turn.since }
-  if (turn?.wait_reason) return { state: 'asks', since: turn.since, reason: turn.wait_reason }
-  const asking = lives.find((live) => live.asks)
-  if (asking) return { state: 'asks', since: asking.since, reason: asking.wait_reason }
-  if (!turn) return byRecords(lives, standing)
-  return agents
-    ? { state: 'agents', since: turn.since }
-    : { state: 'turnComplete', since: turn.since }
+  const lives = [...(entry ? [entry] : []), ...standing]
+  if (!lives.length) return { state: 'ended', since: null, agents: 0 }
+  const now = sessionDoing(lives, session ? turns?.[session] : undefined)
+  if (now) return now
+  const quiet = standing.find((row) => row.state === 'quiet')
+  const agents = lives.reduce((sum, live) => sum + live.agents, 0)
+  return quiet
+    ? { state: 'quiet', since: quiet.quiet_since, agents }
+    : { state: standing.length ? 'idle' : 'ended', since: null, agents }
 }
 
 function conversation(group: Group, turns: Turns): Conversation {
   const { client, entry, key, session, space, spaceKey } = group
   const standing = group.rows.filter((row) => !row.fading)
-  const agents = [...standing, ...(entry ? [entry] : [])].reduce((sum, one) => sum + one.agents, 0)
-  const now = doing(group, turns, agents)
+  const now = doing(group, turns)
   const tasks = [...(standing.length ? standing : group.rows)].sort(
     (a, b) => orderOf(a) - orderOf(b) || b.updated_at.localeCompare(a.updated_at),
   )
   return {
     ...now,
-    agents,
     client,
     folder: entry?.folder ?? '',
     fresh: now.since ?? latest(tasks.map((row) => row.updated_at)),
@@ -170,6 +148,23 @@ export function conversations(
   for (const session of elsewhere) put(session)
   return [...groups.values()].map((group) => conversation(group, turns)).sort(byPlace)
 }
+
+/** The row of a conversation whose client is closed: what is known of it is where it ran and when. */
+export const pastConversation = (session: NamedSession): Conversation => ({
+  agents: 0,
+  client: session.client,
+  folder: session.folder,
+  fresh: session.started_at,
+  key: `session:${session.session_id}`,
+  pinned: [],
+  session: session.session_id,
+  since: session.started_at,
+  space: '',
+  spaceKey: '',
+  state: 'past',
+  tasks: [],
+  title: session.title,
+})
 
 /** Whether the row answers a search: by its name, its tasks, its folder, its space or its id. */
 export function holdsWords(row: Conversation, name: string, query: string): boolean {

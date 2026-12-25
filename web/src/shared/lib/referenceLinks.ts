@@ -52,6 +52,8 @@ export interface ReferenceLink {
   name?: string
   /** Hover text of its own: where there is one, the link has no native `title`. */
   preview?: ReferencePreview
+  /** Whether Tab stops on it, for a table's row that is one stop with all it holds; it does. */
+  tabStop?: -1 | 0
   open: () => void
   /** A reader can keep the same lookup and preview while choosing where the card opens. */
   openItem?: (show: (target: PlanningTarget) => void) => void

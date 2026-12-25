@@ -31,6 +31,7 @@ import { isWebAuthor } from '@/shared/api/webAuthor.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
+import RichText from '@/shared/ui/RichText.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import SessionLink from '@/shared/ui/SessionLink.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -110,11 +111,12 @@ const followers = computed(() =>
   (props.item.subscribers ?? []).filter(({ label }) => label !== holder.value),
 )
 
-/** What follows a name: the tasks it holds, and a comma before the next one. */
-function afterName(index: number, names: readonly unknown[], holds: readonly string[] = []) {
-  const held = holds.length ? ` (${holds.join(', ')})` : ''
-  return index < names.length - 1 ? `${held},` : held
-}
+/** The tasks a session holds, whose numbers are links as in any text. */
+const heldBy = ({ holds }: { holds?: readonly string[] }) =>
+  holds?.length ? ` (${holds.join(', ')})` : ''
+/** A comma before the next name. */
+const afterName = (index: number, names: readonly unknown[]) =>
+  index < names.length - 1 ? ',' : ''
 
 const when = useMoment()
 
@@ -142,7 +144,11 @@ defineExpose({ actionCell })
         ><SessionLink
           v-bind="personOf(participant)"
           live
-        />{{ afterName(index, working, participant.holds) }}</span
+        /><RichText
+          v-if="heldBy(participant)"
+          :source="heldBy(participant)"
+          inline
+        />{{ afterName(index, working) }}</span
       >
     </p>
     <div

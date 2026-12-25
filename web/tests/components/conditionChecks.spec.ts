@@ -41,6 +41,9 @@ const said = (item: WorkItem, at = 0, locale: 'ru' | 'en' = 'en') => {
   if (!shown) throw new Error(`no condition ${at}`)
   return mount(StepSaid, { props: { item, step: shown }, global: { plugins: plugins(locale) } })
 }
+/** Which conditions of a task name who did or holds them. */
+const names = (item: WorkItem) =>
+  item.checklist.map((_, at) => said(item, at).find('.step-holder .session-link').exists())
 /** A task whose conditions carry these results of a check, in order; none for a bare tick. */
 function checkedItem(...results: (Result | null)[]): WorkItem {
   const item = workItemFixture('Review', 8)
@@ -93,9 +96,24 @@ describe('the line under a condition', () => {
     expect(open.find('.visually-hidden').exists()).toBe(false)
   })
 
+  it('names whoever did a done one only where that changes, from who holds the task down', () => {
+    const item = workItemFixture('Review', 8)
+    item.claim_ref = 'agent'
+    const by = ['agent', 'worker-b', 'worker-b', 'agent']
+    item.checklist = by.map((done_by, at) => ({ ...step, id: `${id.slice(0, -1)}${at}`, done_by }))
+    expect(names(item)).toEqual([false, true, false, true])
+    // A closed task is held by nobody, and the card names who held it last.
+    expect(names({ ...item, claim_ref: '', last_claim_ref: 'worker-b' })).toEqual([
+      true,
+      true,
+      false,
+      true,
+    ])
+  })
+
   it('says the reason where the condition carries one instead of a check', () => {
     const wrapper = said(checkedItem({ state: 'skipped', reason: 'Ask the lab to try it' }))
-    expect(wrapper.get('[data-evidence="skip"]').text()).toBe('no check: Ask the lab to try it')
+    expect(wrapper.get('[data-evidence="skip"]').text()).toBe('Basis: Ask the lab to try it')
     expect(wrapper.find('button[aria-expanded]').exists()).toBe(false)
   })
 

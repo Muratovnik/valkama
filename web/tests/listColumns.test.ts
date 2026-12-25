@@ -171,6 +171,24 @@ const order = (descending: boolean) =>
     { locale: 'en' },
   ).map((item) => item.number)
 
+const timed = (last_activity_at: string) => ({
+  timing: { state_since: null, last_activity_at },
+})
+
+describe('the order by when an item moved', () => {
+  it('counts what happened on it, not the last edit of its fields', () => {
+    const items = [
+      { ...boardItem(1), updated_at: '2026-02-01T10:00:00Z', ...timed('2026-02-20T10:00:00Z') },
+      { ...boardItem(2), updated_at: '2026-02-10T10:00:00Z', ...timed('2026-02-10T10:00:00Z') },
+      { ...boardItem(3), updated_at: '2026-02-15T10:00:00Z' },
+    ]
+    const newest = sortedRows(items, { descending: true, key: 'updated' }, () => '', {
+      locale: 'en',
+    })
+    expect(newest.map((item) => item.number)).toEqual([1, 3, 2])
+  })
+})
+
 describe('the order by project', () => {
   it('puts work naming none first, each project by name, then work naming several', () => {
     // «alpha» and «Alpha» are one name to the order, and the smaller number goes first.

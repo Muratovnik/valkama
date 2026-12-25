@@ -1,9 +1,14 @@
 /**
  * One session has one name wherever a person meets it: over the result of its turn, over the
- * question it asked and on the tab of its conversation. Each reads `GET /api/planning/sessions`.
+ * question it asked, on the tab of its conversation and on what it wrote in a discussion. Each
+ * reads `GET /api/planning/sessions`.
  */
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
+
+import InspectorCommentMove from '@/widgets/work-item-inspector/components/InspectorCommentMove.vue'
+import InspectorMentionLine from '@/widgets/work-item-inspector/components/InspectorMentionLine.vue'
+import { mentionLines } from '@/widgets/work-item-inspector/utils/mentionLines.ts'
 
 import RequestHead from '@/features/input-requests/components/RequestHead.vue'
 import TranscriptPanel from '@/features/session-open/TranscriptPanel.vue'
@@ -11,6 +16,7 @@ import TurnResults from '@/features/session-open/TurnResults.vue'
 
 import { i18n } from '@/shared/i18n/index.ts'
 
+import { workItemFixture } from '../fixtures/workItem.ts'
 import { requestEntry } from '../support/inputRequests.ts'
 import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
 import { turnResult } from '../support/turnResult.ts'
@@ -121,4 +127,45 @@ it('puts the session’s name first, then what the agent said as words alone, th
   } finally {
     wrapper.unmount()
   }
+})
+
+it('signs a move under a comment and a mention on another task, whose signature names nobody', async () => {
+  const session = '01a29a4e-67c5-7000-8000-000000000005'
+  vi.stubGlobal('fetch', async () =>
+    sessionNamesAnswer([namedSession(session, { client: 'claude', title: 'Move the export' })]),
+  )
+  const move = {
+    action: 'transitioned' as const,
+    at: STARTED,
+    author: 'claude',
+    detail: 'deferred: Waits for the notes',
+    eventId: 72,
+    identity: { state: 'confirmed' as const, source: 'meta', session_id: session, agent_id: null },
+  }
+  const [line] = mentionLines([
+    {
+      at: STARTED,
+      author: 'claude',
+      author_session: { client: 'claude', session_id: session },
+      by_person: false,
+      comment_id: 41,
+      from: 'MAIN-265',
+      in: 'comment',
+      quote: 'The step waits for the export.',
+    },
+  ])
+  const signed = [
+    mount(InspectorCommentMove, { props: { move }, global }),
+    mount(InspectorMentionLine, {
+      props: { item: workItemFixture('Export', 1), line, when: () => '10:00' },
+      global,
+    }),
+  ]
+  await vi.waitFor(() =>
+    expect(signed.map((wrapper) => wrapper.get('.meta-who').text())).toEqual([
+      'Move the export',
+      'Move the export',
+    ]),
+  )
+  for (const wrapper of signed) wrapper.unmount()
 })

@@ -241,6 +241,24 @@ class LinkBetweenSpacesTests(SpaceReadCase):
             [(self.r, BETA)], [(end["reference"], end["space"]) for end in here["other_space_ends"]]
         )
 
+    def test_a_goal_the_read_does_not_hold_says_what_it_derives(self) -> None:
+        goal = self.task("MAIN", "Goal in work", kind="goal")
+        work = self.task("MAIN", "Its work", parent=goal)
+        idle = self.task("MAIN", "Goal nobody began", kind="goal")
+        self.task("MAIN", "Its work", parent=idle)
+        for reference in (goal, idle):
+            service.transition_work_item(self.conn, reference, "ready", acceptance="assignment")
+            service.link_work_items(self.conn, reference, self.d, "relates-to")
+        service.claim_work_item(self.conn, work, author="agent")
+        self.conn.commit()
+        ends = {end["reference"]: end for end in self.read("BETA")["other_space_ends"]}
+        self.assertEqual(
+            {goal: "in_progress", idle: "not_started"},
+            {reference: ends[reference]["container_state"] for reference in (goal, idle)},
+        )
+        self.assertEqual([None, None], [ends[reference]["state"] for reference in (goal, idle)])
+        self.assertNotIn("container_state", ends[self.a])
+
     def test_a_blocked_end_the_read_does_not_hold_says_why_and_an_open_one_says_nothing(
         self,
     ) -> None:

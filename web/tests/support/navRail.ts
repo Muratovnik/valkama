@@ -4,7 +4,6 @@
  * space by its key and a conversation by its name, in drawn order.
  */
 import { h, reactive, ref } from 'vue'
-import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 
@@ -13,7 +12,7 @@ import AppNav from '@/widgets/app-nav/components/AppNav.vue'
 import type { LiveFrame } from '@/shared/api/liveFrameModel.ts'
 import { planningSpaceRoute, planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import { OFFLINE_MODULE_FALLBACK } from '@/shared/api/platformModules.ts'
-import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import { createAppI18n } from '@/shared/i18n/index.ts'
 import { provideSpaceNames } from '@/shared/lib/spaceNames.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 
@@ -68,9 +67,7 @@ export function mountRail(options: PanelOptions = {}) {
     {
       attachTo: document.body,
       global: {
-        plugins: [
-          createI18n({ legacy: false, locale, fallbackLocale: 'en', messages, pluralRules }),
-        ],
+        plugins: [createAppI18n(locale)],
       },
     },
   )

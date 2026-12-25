@@ -68,6 +68,11 @@ const agentsOpen = ref(false)
 let trigger: HTMLElement | null = null
 const branches = computed(() => main.value?.branches ?? new Map<string, TranscriptBranch>())
 const running = computed(() => [...branches.value.values()].filter((row) => row.running).length)
+/** «1 из 12» while some work: the turning sign beside the whole number said that all of them do. */
+const agentsCount = computed(() => {
+  const count = branches.value.size
+  return running.value ? t('transcript.agentsOf', { count, running: running.value }) : count
+})
 const agentsLabel = computed(() => {
   const count = branches.value.size
   return running.value
@@ -138,7 +143,7 @@ async function closeAgents() {
             name="agent"
             :size="16"
           />
-          {{ branches.size }}
+          {{ agentsCount }}
         </VButton>
       </span>
       <VButton
@@ -230,6 +235,9 @@ async function closeAgents() {
   justify-content: flex-end;
   align-items: center;
   min-height: var(--size-control-target);
+
+  /* The focus ring of its buttons stands outside them, and the panel cuts what passes its edge. */
+  padding-block-start: var(--space-1);
   padding-inline: var(--space-dialog-inset);
 }
 

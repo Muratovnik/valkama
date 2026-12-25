@@ -43,7 +43,7 @@ export function stateMark(
     facet: 'state',
     value,
     form,
-    glyph: value === 'cancelled' ? 'state-cancelled' : null,
+    glyph: null,
     text: waiting ? waitText : named,
     tone: { dimension: 'work-item-state', state: value },
     // The card's state is its transition menu, so a click there moves the

@@ -143,7 +143,7 @@ it('says that nothing matches, and that a read failed, which Enter asks again', 
   await flushPromises()
   answers = () => Response.json({ state: 'ready', total: 0, matches: [] })
   await look('absent')
-  expect(count()).toBe('No matches')
+  expect(count()).toBe('Not in the messages')
 
   answers = () => new Response('{}', { status: 503 })
   await look('export')

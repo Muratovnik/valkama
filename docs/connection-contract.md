@@ -2295,6 +2295,7 @@ to read the other item to know.
   `category`, `is_terminal`, or `null` for an accepted open goal or stage and
   for a state the store cannot resolve) and `space` as `{key, name}`, and, while
   it stands blocked and something was said as it was blocked, `blocked_reason`.
+  An accepted open goal or stage says what it derives in `container_state`.
   Each link names its source end, `from`: its `reference` and the same four state
   fields.
   A graph's `parent` edges carry none of them, and its nodes carry `other_space`
@@ -5253,8 +5254,8 @@ Each of `days`, the newest first, has its date (`day`), how many items came to e
 rows it did not give (`left`). A row stands for the top goal of the tasks that ended under it, or
 for a task under no goal or alone of its goal that day: its `reference`, `title` and
 `goal_or_stage`, the end it came to itself (`came_to`, or `null`), how many came to each end
-`under` it, and when the newest did (`at`). The rows with the most ends come first. `more` says
-whether an earlier day saw an end.
+`under` it, and when the newest did (`at`). The rows given are the ones with the most ends,
+and they stand by `at`, the newest first. `more` says whether an earlier day saw an end.
 
 ### Claims are leases
 

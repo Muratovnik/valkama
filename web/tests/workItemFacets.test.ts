@@ -152,7 +152,7 @@ describe('state', () => {
     assert.equal(mark.filter, null)
   })
 
-  test('cancelled draws its own glyph instead of a dot', () => {
+  test('cancelled brings no glyph of its own: the state draws its sign', () => {
     const cancelled = item({
       state: {
         state_id: 'x',
@@ -162,7 +162,7 @@ describe('state', () => {
         is_terminal: true,
       },
     })
-    assert.equal(only(facetMarks('state', 'card', cancelled)).glyph, 'state-cancelled')
+    assert.equal(only(facetMarks('state', 'card', cancelled)).glyph, null)
   })
 })
 

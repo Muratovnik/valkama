@@ -6,6 +6,8 @@
  */
 import { describe, expect, it } from 'vitest'
 
+import { stripLabelParts } from '@/app/composables/workspaceStrip.ts'
+
 import { referencedTitleRuns, titleRuns } from '@/shared/lib/titleRuns.ts'
 import { drawnText, writtenText } from '@/shared/ui/textRuns.ts'
 
@@ -84,6 +86,11 @@ describe('the runs of a card title', () => {
       '` `',
     ])
       expect(writtenText(titleRuns(title))).toBe(title)
+  })
+
+  it("stands in a card's tab without the backticks of its code", () => {
+    const tab = { key: 'one', kind: 'card', label: 'MAIN-8 · Raise `STORE_VERSION`' }
+    expect(stripLabelParts(tab, [tab])).toEqual(['MAIN-8 · Raise STORE_VERSION'])
   })
 
   it('puts a reference before its title on one line, written as «reference · title»', () => {

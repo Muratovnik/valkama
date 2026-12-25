@@ -24,6 +24,8 @@ export function useGoalVolumes(options: {
   news: () => unknown
 }) {
   const rows = shallowRef<ReadonlyMap<string, GoalVolumesRow>>(new Map())
+  /** Ids whose first read is over, whatever it brought. */
+  const settled = shallowRef<ReadonlySet<string>>(new Set())
   /** Ids whose rows are on screen from before the last news, to read again. */
   let stale = new Set<string>()
   let controller: AbortController | undefined
@@ -51,6 +53,7 @@ export function useGoalVolumes(options: {
     } catch {
       // The rows shown stay as they were; the next change asks again.
     }
+    if (!own.signal.aborted) settled.value = new Set([...settled.value, ...asked])
   }
 
   watch(() => shown().join(' '), read, { immediate: true })
@@ -60,5 +63,8 @@ export function useGoalVolumes(options: {
   })
   onBeforeUnmount(() => controller?.abort())
 
-  return { rows }
+  /** Whether a place shown still waits for its first row, and may keep the room of it. */
+  const waits = (id: string) => options.enabled() && !rows.value.has(id) && !settled.value.has(id)
+
+  return { rows, waits }
 }

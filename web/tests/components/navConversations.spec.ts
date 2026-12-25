@@ -48,7 +48,6 @@ const card = (reference: string) =>
   planningTargetRoute({ space_ref: spaceRef('MAIN'), reference, writable: true })
 
 const section = (wrapper: Rail) => wrapper.get('[data-nav-conversations]')
-const button = (wrapper: Rail, name: string) => wrapper.get(`button[aria-label="${name}"]`)
 async function openMenu(name: string) {
   const { menu } = row(name)
   menu?.focus()
@@ -111,27 +110,6 @@ describe('how many stand in sight', () => {
     expect(drawn()).toEqual(twelve.map(({ title }) => title))
     expect(more.text()).toBe('Show fewer')
     expect(more.attributes('aria-expanded')).toBe('true')
-  })
-
-  it('finds one behind «more» by its task, clears on Escape and gives focus back', async () => {
-    const task = liveRow('MAIN-31', { ...by('0012'), state: 'held', title: 'Export the answers' })
-    const { wrapper } = mountRail({ frame: frameOf(twelve, turns, [task]) })
-    const trigger = button(wrapper, 'Find a conversation or its task')
-    await trigger.trigger('click')
-    await flushPromises()
-    const search = section(wrapper).get('input[type="search"]')
-    expect(document.activeElement).toBe(search.element)
-    await search.setValue('main-31')
-    expect(drawn()).toEqual(['Topic 12'])
-    await search.setValue('payroll')
-    expect(drawn()).toEqual([])
-    expect(section(wrapper).get('p[role="status"]').text()).toBe('No matches')
-    await search.trigger('keydown', { key: 'Escape' })
-    expect(drawn()).toHaveLength(10)
-    await search.trigger('keydown', { key: 'Escape' })
-    await flushPromises()
-    expect(search.isVisible()).toBe(false)
-    expect(document.activeElement).toBe(trigger.element)
   })
 })
 

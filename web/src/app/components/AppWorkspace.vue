@@ -538,7 +538,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
     >
       <ChoiceStrip
         v-if="group.tabs.length"
-        v-slot="{ whole }"
+        v-slot="{ cut, whole }"
         class="workspace-tabs"
         :chosen="group.index"
         :pinned="group.pinned"
@@ -567,6 +567,7 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
                   'moving': moving(group.tabs[position].key),
                   'workspace-current': currentTab(group, position),
                 }"
+                :data-cut="cut(position)"
                 :aria-current="currentTab(group, position)"
               />
             </template>
@@ -813,6 +814,17 @@ const neighbors = computed<Extract<MenuEntry, { kind: 'action' }>[]>(() =>
 
 .moving {
   opacity: 0.6;
+}
+
+/* Its words start where it comes out from under the row's faded start: the end of a name tells
+   nobody which tab it is. A share of the cell in its margin keeps it from widening its column. */
+.workspace-row [data-cut] {
+  margin-inline-start: min(100%, var(--size-strip-cut) + var(--size-strip-fade) - var(--space-3));
+  overflow: clip;
+}
+
+.workspace-row [data-cut='out'] {
+  opacity: 0;
 }
 
 .workspace-ghost {

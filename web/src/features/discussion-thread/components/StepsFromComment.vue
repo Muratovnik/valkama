@@ -193,7 +193,7 @@ useFocusThroughWait(
   gap: var(--space-3);
   min-width: 0;
   padding: var(--space-3);
-  background: var(--color-surface-recess);
+  background: var(--color-well);
   border-radius: var(--radius-card);
 
   /* A forced palette clears the recess, and with it where the form ends. */

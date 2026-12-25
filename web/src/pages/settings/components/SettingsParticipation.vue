@@ -187,12 +187,19 @@ function expectedOf(key: string) {
     ? undefined
     : { value, set: t(`settings.participation.set.names.${preset.value.nearest}`) }
 }
+/** Values that match no set stand on a segment of their own: with none lit they read as unset. */
+const OWN = 'custom'
 const setOptions = computed(() =>
-  PARTICIPATION_SETS.map((value) => ({
+  [...PARTICIPATION_SETS, ...(preset.value?.count ? [OWN] : [])].map((value) => ({
     value,
     label: t(`settings.participation.set.names.${value}`),
   })),
 )
+const setShown = computed(() => candidate.value ?? (preset.value ? OWN : null))
+/** The values as they stand are what a pick of another set is taken back to. */
+function pickSet(value: string) {
+  preview.value = PARTICIPATION_SETS.find((set) => set === value) ?? null
+}
 const launchHint = computed(() => {
   const place = spacePlace.place.value
   return place === null ? '' : t(`settings.participation.launch.hints.${place}`)
@@ -268,10 +275,10 @@ const placeOptions = computed(() =>
           <SegmentedControl
             class="settings-participation-choice"
             :label="t('settings.participation.set.label')"
-            :model-value="candidate"
+            :model-value="setShown"
             :options="setOptions"
             wrap
-            @update:model-value="preview = $event"
+            @update:model-value="pickSet"
           />
           <template v-if="impact && impactShown">
             <div

@@ -16,6 +16,7 @@ import { EVENT_LISTS, useEventsChoice } from '@/pages/planning/home/useEventsCho
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
+import { vHoldPlace } from '@/shared/ui/holdPlace.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 
 const props = defineProps<{
@@ -43,11 +44,16 @@ const place = computed({
   get: () => space.value ?? EVERY,
   set: (next: string) => (space.value = next === EVERY ? null : next),
 })
+/** What the block tells, as one word: another choice keeps the page where it stands. */
+const shown = computed(() => `${kind.value} ${place.value}`)
 defineExpose({ refresh: () => list.value?.refresh() })
 </script>
 
 <template>
-  <HomeBlock :title="t('home.events')">
+  <HomeBlock
+    v-hold-place="shown"
+    :title="t('home.events')"
+  >
     <template #action>
       <div class="events-choice">
         <ChoiceSelect
@@ -80,6 +86,7 @@ defineExpose({ refresh: () => list.value?.refresh() })
       failure=""
       form="rows"
       state="loading"
+      :room="kind"
     />
   </HomeBlock>
 </template>

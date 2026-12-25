@@ -2,6 +2,7 @@
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { toolName } from '@/features/session-open/toolWords.ts'
 import { useAgentProgress } from '@/features/session-open/useAgentProgress.ts'
 
 import type { TranscriptChild } from '@/shared/api/sessionTranscriptApi.ts'
@@ -18,6 +19,8 @@ const { enabled, progress, notice } = useAgentProgress(
   () => readable.value,
 )
 const latest = computed(() => progress.value?.state === 'ready' && progress.value.tools.at(-1))
+/** The call as the conversation's own rows name one. */
+const called = computed(() => (latest.value ? toolName(latest.value.name) : ''))
 </script>
 
 <template>
@@ -27,7 +30,7 @@ const latest = computed(() => progress.value?.state === 'ready' && progress.valu
     class="branch-activity"
   >
     <template v-if="latest">
-      <span class="branch-tool">{{ t('transcript.lastTool', { name: latest.name }) }}</span>
+      <span class="branch-tool">{{ t('transcript.lastTool', { name: called }) }}</span>
       <template v-if="latest.description"> · {{ latest.description }}</template>
     </template>
     <template v-else-if="progress">{{ notice }}</template>

@@ -91,7 +91,6 @@ export type FrameHead = Pick<
   'goal' | 'foldable' | 'folded' | 'id' | 'progress' | 'space' | 'visible' | 'matches'
 >
 
-export const NODE_WIDTH = 264
 export const NODE_HEIGHT = 112
 export const MARGIN = 24
 
@@ -112,6 +111,13 @@ export const FRAME_PADDING = 16
  * waiting for its owner read only once the pointer found it.
  */
 export const FOLDED_WIDTH = 312
+
+/**
+ * A card fills the narrowest open frame, so a frame of one column has the same air at both sides
+ * and its cards start under its own words: narrower, they stood 16px from the left edge and 32px
+ * from the right.
+ */
+export const NODE_WIDTH = FOLDED_WIDTH - 2 * FRAME_PADDING
 
 /**
  * How many pixels a hand may slip and still have pressed. A press on the field's ground or

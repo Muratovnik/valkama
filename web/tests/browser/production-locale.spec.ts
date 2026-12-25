@@ -125,7 +125,9 @@ async function barAt(page: Page) {
     return {
       field: box('.filter-box')?.width ?? 0,
       fieldTop: box('.filter-box')?.top ?? 0,
+      fieldStart: box('.filter-box')?.left ?? 0,
       menuTop: menu?.getBoundingClientRect().top ?? 0,
+      menuEnd: menu?.getBoundingClientRect().right ?? 0,
       overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       name: menu?.getAttribute('aria-label') || menu?.textContent?.trim() || '',
       word: menu?.textContent?.trim() ?? '',
@@ -135,11 +137,9 @@ async function barAt(page: Page) {
   })
 }
 
-// The view keeps its name, also where the field takes the line over it: on a phone, and in the
-// windows whose sidebar leaves the work less than the row needs.
+// The view keeps its name and its place before the field, also where the filters take a line of
+// their own: on a phone, and in the windows whose sidebar leaves the work less than the row needs.
 for (const width of [1440, 1260, 1024, 996, 990, 900, 888, 880, 820, 760, 700, 690, 680, 390]) {
-  const rowOffset = [390, 820, 880].includes(width) ? -44 : 0
-
   test(`the Russian view menu keeps its word and the filter has room at ${width}px`, async ({
     page,
   }) => {
@@ -153,7 +153,8 @@ for (const width of [1440, 1260, 1024, 996, 990, 900, 888, 880, 820, 760, 700, 6
     expect(bar.cut, 'the word is whole').toBeLessThanOrEqual(0)
     expect(bar.field, 'the field is usable').toBeGreaterThanOrEqual(100)
     expect(bar.overflow, 'the page does not scroll sideways').toBe(0)
-    expect(bar.fieldTop - bar.menuTop, 'the field on the row, or on a line over it').toBe(rowOffset)
+    expect(bar.fieldTop - bar.menuTop, 'the field on the row of the view').toBe(0)
+    expect(bar.fieldStart, 'the field after the view').toBeGreaterThan(bar.menuEnd)
   })
 }
 
