@@ -381,7 +381,13 @@ _SCOPE = (
     " AND work_item_id IS NOT NULL{agent} UNION ALL SELECT work_item_id, NULL,"
     " COALESCE(heard_after, call_id), COALESCE(heard_after, call_id)"
     " FROM work_item_subscriptions WHERE session_id = ? AND follows = 1{follower}"
-    " AND {stands}) GROUP BY work_item_id ORDER BY MAX(id) DESC LIMIT {most}"
+    " AND {stands}{ended}) GROUP BY work_item_id ORDER BY MAX(id) DESC LIMIT {most}"
+)
+#: The items a watch of this session ended on, from the call that ended it: a merge, a
+#: conversion or a delete may have moved the watch to one the session never wrote to.
+_ENDED_ON = (
+    " UNION ALL SELECT work_item_id, NULL, ended_call, ended_call - 1 FROM work_item_watches"
+    " WHERE session_id = ? AND state IN ('fired', 'expired') AND ended_call IS NOT NULL"
 )
 #: Whether the recipient's session still stands behind what it subscribed, by the rule a
 #: claim lapses by (`planning.leases`) with a subscription's own silence: a row, not
@@ -446,8 +452,8 @@ def _in_scope(
     The session's own confirmed write calls name every item it could hold, a
     claim and a step claim being such calls, and every thread it started and
     question it asked. Its subscriptions name the rest: a merge moves a row to the
-    survivor while the call that wrote it still names the item merged, so the rows
-    are read by the session's index, an orchestrator's for every agent of its
+    survivor while the call that wrote it still names the item merged, and so does a
+    watch (`_ENDED_ON`), so the rows are read by the session's index, an orchestrator's for every agent of its
     session and a subagent's for itself. Only those items are read, by their key,
     and an item is held while a holder label on it is this recipient's.
 
@@ -484,6 +490,7 @@ def _in_scope(
         follower=" AND agent_id = ?" if agent_id else "",
         most=MOST_ITEMS,
         stands=_STANDS,
+        ended="" if agent_id else _ENDED_ON,
     )
     now = time.time()
     stands = (
@@ -494,7 +501,7 @@ def _in_scope(
     parameters = (
         (agent_id, session_id, agent_id, session_id, agent_id, *stands)
         if agent_id
-        else (None, session_id, session_id, *stands)
+        else (None, session_id, session_id, *stands, session_id)
     )
     try:
         scope = {

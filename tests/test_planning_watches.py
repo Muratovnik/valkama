@@ -25,8 +25,8 @@ from functools import partial
 from unittest import mock
 
 from server import cli
-from server.planning import api, calls, leases, model, service, states, sweep, watches
-from tests.test_planning_closing import APPLY, AS_A, AS_B, NOW, Tree
+from server.planning import api, calls, leases, model, service, split, states, sweep, watches
+from tests.test_planning_closing import APPLY, AS_A, AS_B, DELETE, MERGE, NOW, Tree
 
 CLAIM = "/api/planning/work-item/claim"
 ANSWER = "/api/planning/request/answer"
@@ -907,3 +907,151 @@ class SignalCommandTests(Watches):
         self.assertEqual((0, "signal build-done: 1 watch fired\n"), (code, out))
         self.assertEqual("fired", self.row(set_["watch_id"])["state"])
         self.assertEqual("artifacts in out/", self.row(set_["watch_id"])["note"])
+
+
+class MovedTests(Watches):
+    """A process sends its signal to the number it was given when the wait was set, and an
+    agent cancels by it, wherever a merge, a conversion or a split took the wait since."""
+
+    def signal(self, reference: str, name: str = "built") -> dict:
+        sent = self.agent("apply_work_item_changes", AS_D, id=reference, signal=name)
+        return dict(sent["applied"]["signal"])
+
+    def merge(self, survivor: str, *merged: str) -> dict:
+        return self.person(MERGE, id=survivor, items=list(merged), force=True)
+
+    def put_off(self, reference: str, *, signal: str | None = "built") -> None:
+        when = {} if signal is None else {"when": {"on": "signal", "signal": signal}}
+        self.person(APPLY, id=reference, defer={"until": "2026-12-01", "reason": "Waits", **when})
+
+    def stands(self, reference: str) -> str:
+        return str(service.get_work_item(self.conn, reference)["state"]["category"])
+
+    def test_a_signal_finds_the_watch_through_merges_and_no_other_of_its_name(self) -> None:
+        gamma, delta = self.made("gamma"), self.made("delta")
+        moved = self.watch(on="signal", signal="built")["watch_id"]
+        self.merge(self.beta, self.alpha)
+        self.merge(gamma, self.beta)
+        native = self.watch(AS_D, reference=gamma, on="signal", signal="built")["watch_id"]
+        later = self.watch(AS_D, reference=delta, on="signal", signal="built")["watch_id"]
+        self.assertEqual([moved], self.signal(self.alpha)["fired"])
+        self.assertEqual([native], self.signal(gamma)["fired"])
+        self.assertEqual([later], self.signal(delta)["fired"])
+
+    def test_the_number_it_passed_through_finds_it_too(self) -> None:
+        gamma = self.made("gamma")
+        moved = self.watch(on="signal", signal="built")["watch_id"]
+        self.merge(self.beta, self.alpha)
+        self.merge(gamma, self.beta)
+        self.assertEqual([moved], self.signal(self.beta)["fired"])
+
+    def test_a_conversion_takes_the_waits_of_its_work_and_the_old_number_reaches_them(self) -> None:
+        moved = self.watch(on="signal", signal="built")["watch_id"]
+        quiet = self.watch(on="silence", quiet_days=1)["watch_id"]
+        self.agent(
+            "apply_work_item_changes",
+            AS_B,
+            id=self.alpha,
+            convert={"to": "goal", "leftover": {"title": "The rest"}},
+        )
+        [rest] = [
+            str(row[0])
+            for row in self.conn.execute(
+                "SELECT DISTINCT work_item_id FROM work_item_watches WHERE state = 'waiting'"
+            )
+        ]
+        self.assertNotEqual(self.identity(self.alpha), rest)
+        params = watches.params(watches.row(self.conn, quiet))
+        self.assertEqual(rest, params["item"], "the silence it waits for is of the work it left")
+        self.assertEqual([moved], self.signal(self.alpha)["fired"])
+
+    def test_a_watch_is_cancelled_by_the_number_it_was_set_on(self) -> None:
+        moved = self.watch(on="signal", signal="built")["watch_id"]
+        self.merge(self.beta, self.alpha)
+        self.agent("apply_work_item_changes", AS_B, id=self.alpha, watch_cancel=moved)
+        self.assertEqual("cancelled", watches.row(self.conn, moved)["state"])
+
+    def test_a_put_off_survivor_takes_the_condition_and_the_old_number_brings_it_back(self) -> None:
+        gamma = self.made("gamma")
+        self.put_off(gamma)
+        self.put_off(self.beta, signal=None)
+        answer = self.merge(self.beta, gamma)
+        self.assertNotIn("nothing waits", " ".join(answer.get("warnings", [])))
+        self.assertTrue(self.signal(gamma)["returned"])
+        self.assertNotEqual("deferred", self.stands(self.beta))
+
+    def test_a_condition_the_survivor_cannot_take_is_named(self) -> None:
+        for own, why in (("other", "and holds one condition"), (None, "is not put off")):
+            with self.subTest(own=own):
+                merged, survivor = self.made("merged"), self.made("survivor")
+                self.put_off(merged)
+                if own is not None:
+                    self.put_off(survivor, signal=own)
+                [said] = [
+                    one
+                    for one in self.merge(survivor, merged)["warnings"]
+                    if "nothing waits for that now" in one
+                ]
+                self.assertIn(f"{merged} was also to come back on the signal built", said)
+                self.assertIn(why, said)
+
+    def test_a_part_split_off_put_off_work_comes_back_with_it(self) -> None:
+        gamma = self.made("gamma", steps=["one", "two"])
+        self.put_off(gamma)
+        step = service.get_work_item(self.conn, gamma)["checklist"][0]["id"]
+        with calls.bind(calls.browser(), "test"):
+            part = str(split.split_off(self.conn, gamma, title="part", steps=[step])["reference"])
+        self.conn.commit()
+        self.signal(gamma)
+        self.assertNotIn("deferred", (self.stands(gamma), self.stands(part)))
+
+
+class DeletedTests(Watches):
+    """An item another session waits on. A person deletes it whatever waits; an agent does not
+    take the wait of a live session, and a session that ended waits for nobody."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.gamma = self.made("gamma", parent=self.goal)
+        self.set = self.watch(AS_D, reference=self.gamma, on="signal", signal="go")["watch_id"]
+
+    def gone(self) -> bool:
+        return not self.conn.execute("SELECT 1 FROM work_items WHERE title = 'gamma'").fetchone()
+
+    def test_an_agent_is_refused_while_the_session_lives_and_not_after(self) -> None:
+        status, _code, message = self.refused(
+            lambda: self.agent("delete_work_item", AS_B, id=self.gamma)
+        )
+        self.assertEqual(400, status)
+        self.assertIn("another session has 1 watch waiting", message)
+        self.conn.execute(
+            "UPDATE sessions SET status = 'ended', ended_at = last_seen WHERE id = ?",
+            (AS_D["sessionId"],),
+        )
+        self.conn.commit()
+        self.agent("delete_work_item", AS_B, id=self.gamma)
+        self.assertTrue(self.gone())
+
+    def test_a_person_deletes_it_and_the_watch_ends_where_the_goal_tells_it(self) -> None:
+        self.person(DELETE, id=self.gamma)
+        self.assertTrue(self.gone())
+        kept = watches.row(self.conn, self.set)
+        self.assertEqual(
+            ("expired", "item_deleted", self.identity(self.goal)),
+            (kept["state"], kept["outcome_key"], kept["work_item_id"]),
+        )
+        self.assertEqual(f"the item it stood on, {self.gamma}, was deleted", kept["outcome"])
+
+    def test_it_never_ends_on_blocked_work_which_it_would_give_back(self) -> None:
+        lone = self.made("lone")
+        self.watch(AS_D, reference=lone, on="signal", signal="go")
+        self.person(APPLY, id=self.beta, comment={"body": "x"})
+        self.agent(
+            "apply_work_item_changes", AS_D, id=self.beta, comment={"body": "The last it wrote on"}
+        )
+        self.person(APPLY, id=self.beta, transition={"state": "blocked", "reason": "The vendor"})
+        self.person(DELETE, id=lone)
+        self.sweep(at(hours=1))
+        self.assertEqual(
+            "blocked", service.get_work_item(self.conn, self.beta)["state"]["category"]
+        )

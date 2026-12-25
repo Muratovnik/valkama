@@ -1235,7 +1235,8 @@ TOOLS = [
         " item a person acted on that you have not been told of, unless force. The"
         " answer lists what each item moved. An item put off until a merged item waits"
         " for the survivor instead, and so does a watch; the watches waiting on a merged item"
-        " wait on the survivor.",
+        " wait on the survivor, where a signal sent to the merged item still finds them. A"
+        " condition in when that the survivor could not take is named in warnings.",
         WRITES,
         {
             "id": {
@@ -1817,7 +1818,7 @@ TOOLS = [
         "delete_work_item",
         "Delete a work item",
         "Removes the item and its trail. Refuses while it still has children, and while a"
-        " watch of another session waits on it: close it as cancelled then. Items put"
+        " watch of another live session waits on it: close it as cancelled then. Items put"
         " off until it return as if it closed.",
         DESTRUCTIVE,
         {"id": WORK_ITEM_REFERENCE},
