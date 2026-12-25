@@ -162,7 +162,7 @@ for (const size of SIZES) {
       await expect(page.getByRole('heading', { name: words.timeline, exact: true })).toBeVisible()
       expect(readAddress(parsePlatformRoute(page.url()).state).timeline).toEqual({
         scope: 'goal',
-        references: [identity(1)],
+        references: ['MAIN-1'],
       })
 
       await page.goBack()

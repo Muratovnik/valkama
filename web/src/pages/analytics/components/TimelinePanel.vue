@@ -231,7 +231,8 @@ const strips = computed<StripRow[]>(() => {
   })
 })
 function categoryName(category: string | null) {
-  if (category === 'container') return t('analytics.timeline.strip.accepted')
+  // An accepted goal stands in no state of its own; where its work is, its card works out as of now.
+  if (category === 'container') return t('analytics.timeline.strip.open')
   const key = `workItem.category.${category}`
   return category && te(key) ? t(key) : t('analytics.timeline.strip.unknown')
 }

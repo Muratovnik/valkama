@@ -122,7 +122,7 @@ export const analyticsTimelineMessages = {
       question: 'Open question',
       idle: 'Held without work',
       unknown: 'Unavailable',
-      accepted: 'Accepted',
+      open: 'Open',
       inState: 'in this state {span}',
     },
     column: {
@@ -245,7 +245,7 @@ export const analyticsTimelineMessages = {
       question: 'Открытый вопрос',
       idle: 'Захват без работы',
       unknown: 'Нет сведений',
-      accepted: 'Принято',
+      open: 'Открыто',
       inState: 'в состоянии {span}',
     },
     column: {

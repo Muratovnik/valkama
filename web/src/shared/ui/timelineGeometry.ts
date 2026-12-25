@@ -165,7 +165,7 @@ export interface TimelineTrack {
   segments: readonly TimelineSegment[]
   selected?: boolean
   /** The conversation whose track it is, or the one the subagent works in. */
-  session?: { id: string; agent: string | null; client: string }
+  session?: { agent: string | null; client: string; id: string }
 }
 
 /** A row of a card's strip over its tracks. */
