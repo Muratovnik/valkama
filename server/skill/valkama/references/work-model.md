@@ -178,7 +178,8 @@ one keeps it and hears that it was put off and that it came back. When the day
 comes, the count is reached (as the write of the comment that reaches it ends), or that
 item completes, is cancelled or deleted, the work comes back by itself: accepted work
 to ready on the acceptance it had, a goal or stage open again, and work never
-accepted to triage (the record's `returned` says why there). An item merged away
+accepted to triage. What it came back with stands in its `wait_outcomes` until somebody
+takes it, and the claim that does says it in `left_outcomes`. An item merged away
 passes the wait to the one it merged into. The record's `comes_back` says beforehand
 which it will be: `ready`, `triage` or `question`.
 

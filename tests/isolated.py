@@ -214,7 +214,7 @@ CLIENT_HOMES = ("CLAUDE_CONFIG_DIR", "CODEX_HOME")
 
 #: Long enough for a large store copy to migrate before the listener opens.
 START_SECONDS = 180.0
-#: What `serve` waits beyond that for a copy of a 2.9 store to take the transition's
+#: What `serve` waits beyond that for a copy of an earlier store to take the transition's
 #: commands first (`migrate_copy`): `map-items` asks Git for every commit a ref names,
 #: and the migration takes a verified recovery point before its steps.
 MIGRATE_SECONDS = 300.0
@@ -1141,12 +1141,14 @@ def migration_steps(home: Path, generation: str = "2.9") -> list[tuple[str, ...]
 
     For a 2.9 store the registry first, then the file that gives each work item its
     projects, read from the store, the registry and the registered repositories, then
-    the migration with that file; for a 3.0 store its one migration.
+    the migration with that file; for a 3.0 store, and for any later one, its one migration.
     `docs/guides/store-upgrades.md` gives the order and each refusal.
     """
 
     if generation == "3.0":
         return [("migrate", "3.1")]
+    if generation != "2.9":
+        return [("migrate", "3.2")]
     item_projects = str(home / ITEM_PROJECTS)
     return [
         ("projects", "upgrade"),
@@ -1187,12 +1189,12 @@ def register_seed(home: Path, logs: Path) -> None:
 
 
 def migrate_copy(home: Path, logs: Path) -> bool:
-    """Carry a copy Valkama 2.9 or 3.0 left to this build's schema, as the transition does;
+    """Carry a copy an earlier Valkama left to this build's schema, as the transition does;
     whether it ran.
 
     A build serves a store only at its own schema, so a copy of a 2.9 store was
-    refused with "run `valkama migrate work-model` once", and one of a 3.0 store with
-    "run `valkama migrate 3.1` once". Each command runs in the
+    refused with "run `valkama migrate work-model` once", and one of a later store with
+    "run `valkama migrate 3.1` once" or `3.2`. Each command runs in the
     profile's environment, on the copy and the copied registry, and a failed one
     stops the start, naming its log. A copy at this build's schema is left as it is,
     and so is one the migration does not carry: the server refuses that itself.
@@ -1202,7 +1204,7 @@ def migrate_copy(home: Path, logs: Path) -> bool:
         generation = store.store_generation(str(store_path(home)))
     except store.StoreTooOldError, store.StoreTooNewError:
         return False
-    if generation not in ("2.9", "3.0"):
+    if generation == "current":
         return False
     for arguments in migration_steps(home, generation):
         _product_command(home, logs, "store copy", *arguments)

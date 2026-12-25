@@ -154,25 +154,13 @@
         "mentions": [],
         "mentions_total": 0,
         "subscribers": [],
-        "watch_outcomes": [
+        "wait_outcomes": [
           {
-            "watch_id": "00000000-0000-4000-8000-000000000128",
-            "on": "sessions",
+            "event_id": 384,
+            "source": "watch",
             "condition": "when every other session on this machine has finished",
-            "condition_message": {
-              "key": "sessions",
-              "values": {}
-            },
-            "action": "wake",
-            "wakes": "all",
-            "by": {
-              "session_id": "00000000-0000-4000-8000-000000000129",
-              "agent_id": null
-            },
-            "since": "2026-01-02T03:04:05Z",
-            "expires_at": "2026-01-02T03:04:05Z",
             "state": "fired",
-            "ended_at": "2026-01-02T03:04:05Z",
+            "at": "2026-01-02T03:04:05Z",
             "outcome": "2 other sessions finished (00000000-0000-4000-8000-000000000130, 00000000-0000-4000-8000-000000000018); 1 waiting for the owner's answer (00000000-0000-4000-8000-000000000019); agents in a cloud are not seen",
             "outcome_message": {
               "key": "sessions",

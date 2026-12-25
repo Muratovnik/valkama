@@ -32,9 +32,10 @@ the row in the same write.
   condition that came for an item the owner is asked about instead
   (`questions.acceptance_asked` finds that question).
 - **What it came back with.** `returned_with` keeps, beside the `returned` event, the key and
-  the values its words are made of, as a watch's own row does (`composed.OUTCOMES`).
-- **Reading.** `record` is the item's `deferred` field, `card` its short form on the
-  card, and `returned` the field of an item that came back to triage.
+  the values its words are made of, as a watch's own row does (`composed.OUTCOMES`);
+  `wait_outcomes` shows it on the item, and `came_with` reads an event that has none.
+- **Reading.** `record` is the item's `deferred` field and `card` its short form on the
+  card.
 
 A read writes nothing: a condition whose day has come still stands until the sweep's
 `returns` step, the take-next path or a write brings the item back.
@@ -69,10 +70,11 @@ RETURN = "return"
 RETURN_TOOL = "deferral-return"
 #: Who that call names as its author: Valkama, as the lease expiry does.
 AUTHOR = leases.EXPIRY_AUTHOR
-#: Why work came back, as the `returned` event and field say it.
+#: Why work came back, as the `returned` event says it: the last three name an item.
 DATE = "date"
 COMMENTS = "comments"
 DELETED = "deleted"
+CLOSES = ("completed", "cancelled", DELETED)
 #: The most new comments a condition counts to; the store's CHECK holds the same.
 COMMENTS_MOST = 999
 
@@ -107,14 +109,6 @@ _RECORD = (
     " LEFT JOIN work_items w ON w.work_item_id = d.until_item_id"
     " LEFT JOIN planning_spaces p ON p.planning_space_id = w.planning_space_id"
     " LEFT JOIN execution_events c ON c.id = d.call_id WHERE d.work_item_id = ?"
-)
-#: The newest `returned` of an item, and whether the newest move was its call's.
-_RETURNED = (
-    "SELECT r.detail, r.created_at, r.call_id = (SELECT t.call_id FROM work_item_events t"
-    " WHERE t.work_item_id = r.work_item_id AND t.action = 'transitioned'"
-    " ORDER BY t.id DESC LIMIT 1)"
-    " FROM work_item_events r WHERE r.work_item_id = ? AND r.action = 'returned'"
-    " ORDER BY r.id DESC LIMIT 1"
 )
 #: The items waiting on any of the items named, as one JSON array, by space and number.
 _WAITING = (
@@ -655,22 +649,18 @@ def card(found: dict) -> dict:
     return {name: found[name] for name in CARD_DEFERRED}
 
 
-def returned(conn: sqlite3.Connection, work_item_id: str) -> dict | None:
-    """The `returned` field of an item that came back: why, the item, and when.
+def came_with(detail: str) -> composed.Text | None:
+    """What a `returned` event of a build that kept no key beside it says, from its own line;
+    None for a line of another form."""
 
-    It stands while the item's newest move is the one its return made, in the same
-    call as its newest `returned`; the caller asks it only of an item in triage.
-    """
-
-    found = conn.execute(_RETURNED, (work_item_id,)).fetchone()
-    if found is None or not found[2]:
-        return None
-    because, _space, rest = str(found[0]).partition(" ")
-    return {
-        "because": because,
-        "item": None if because in (DATE, COMMENTS) else rest,
-        "at": found[1],
-    }
+    because, _space, rest = detail.partition(" ")
+    if because == DATE and rest:
+        return composed.outcome("put_off_date", detail, until=rest)
+    if because == COMMENTS and rest.isdigit():
+        return composed.outcome("put_off_comments", detail, comments=int(rest))
+    if because in CLOSES and rest:
+        return composed.outcome("put_off_item", detail, reference=rest, how=because)
+    return None
 
 
 def because_text(due: Due, item: str | None) -> composed.Text:

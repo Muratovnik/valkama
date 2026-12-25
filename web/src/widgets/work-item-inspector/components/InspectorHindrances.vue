@@ -9,7 +9,7 @@
  * they are, the list of commits in Relations marks (`InspectorCommits`). Neither takes the tone of
  * a hindrance: a merge or an answer is the way of work.
  *
- * What the watches that ended brought since the task was last taken stands here too, each on a line
+ * What its waits, watches and being put off, brought since the task was last taken stands here too, each on a line
  * of its own (`useOutcomeWords`), after a check when the condition came, with the reason the task is blocked, or was before
  * such an outcome put it back in the queue: whoever takes it decides by the two together.
  *

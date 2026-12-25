@@ -62,9 +62,20 @@ export const validateResolvedRef = (payload: unknown): ResolvedRef => resolvedRe
 export const validateCommitFiles = (payload: unknown): CommitFiles => commitFiles.parse(payload)
 export const validateCommitPatch = (payload: unknown): CommitPatch => commitPatch.parse(payload)
 
+const refusal = z.object({ error: z.string() })
+
+/** The words of a refusal: `error` of a JSON answer, or a plain one as it is. */
+function refusalText(body: string): string {
+  try {
+    return refusal.parse(JSON.parse(body)).error
+  } catch {
+    return body
+  }
+}
+
 async function json(input: string, init?: RequestInit): Promise<unknown> {
   const response = await secureFetch(input, init)
-  if (!response.ok) throw new Error(`${response.status} ${await response.text()}`)
+  if (!response.ok) throw new Error(`${response.status} ${refusalText(await response.text())}`)
   return response.json()
 }
 

@@ -189,6 +189,14 @@ OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "put_off_item": ("reference", "how"),
 }
 
+#: The outcomes that say the condition did not come, by key: the wait is over, and what it waited
+#: for is not there. Any other says that it came, but `cancelled`, which brings nothing. A watch
+#: says the same by its state, `expired`; what put-off work came back with has its key alone, so
+#: a new outcome of this sort is named here beside its values.
+NOT_COME: frozenset[str] = frozenset(
+    {"ran_out", "deleted", "closed", "unanswerable", "not_waiting", "script_broken"}
+)
+
 #: What a fired watch's action did, the `did` of its outcome: `asked` the owner; for one
 #: that returns its item to triage, `to_triage`, or why the item stayed: `in_triage`
 #: already, `closed`, `no_triage` (its workflow reaches none from where it stands) or
