@@ -367,25 +367,49 @@ def _size(entry: Path) -> int:
     return sum(_size(child) for child in entry.iterdir())
 
 
+def _record_directories(scratch: Path) -> list[Path]:
+    """The directories of run records under `scratch`, at any depth and through no link.
+
+    What lies inside a record is that record's own, a record in it among them.
+    """
+
+    if not scratch.is_dir() or _through_link(scratch, scratch):
+        return []
+    found = []
+    waiting = [entry for entry in scratch.iterdir() if entry.is_dir()]
+    while waiting:
+        directory = waiting.pop()
+        if _through_link(directory, directory):
+            continue
+        if (directory / "record.json").is_file():
+            found.append(directory)
+        else:
+            waiting.extend(entry for entry in directory.iterdir() if entry.is_dir())
+    return sorted(found)
+
+
+def _beside_records(directory: Path, records: list[Path]) -> list[Path]:
+    """What `directory` holds besides `records`: a whole entry where none of them is inside."""
+
+    beside: list[Path] = []
+    for entry in sorted(directory.iterdir()):
+        if any(entry in record.parents for record in records):
+            beside.extend(_beside_records(entry, records))
+        elif entry not in records:
+            beside.append(entry)
+    return beside
+
+
 def own_files(worktree: Path) -> list[tuple[str, int]]:
     """What `tmp/` of `worktree` holds besides run records, with its size.
 
-    A record is found where `keep_records` looks for one: a directory of `tmp/`, or one
-    inside it. What lies beside a record is still the worktree's own.
+    What lies beside a record is still the worktree's own.
     """
 
     scratch = worktree / "tmp"
     if not scratch.is_dir() or _through_link(scratch, scratch):
         return []
-    own: list[Path] = []
-    for entry in sorted(scratch.iterdir()):
-        inside = (
-            sorted(entry.iterdir()) if entry.is_dir() and not _through_link(entry, entry) else []
-        )
-        if entry / "record.json" in inside:
-            continue
-        others = [child for child in inside if not (child / "record.json").is_file()]
-        own.extend([entry] if len(others) == len(inside) else others)
+    own = _beside_records(scratch, _record_directories(scratch))
     sizes = [(entry.relative_to(worktree).as_posix(), _size(entry)) for entry in own]
     return [(name, size) for name, size in sizes if size]
 
@@ -421,8 +445,8 @@ def _passed_and_all(record: dict) -> tuple[set[str], set[str]]:
     return {name for name, step in named if step.get("exit") == 0}, {name for name, _ in named}
 
 
-def _worth_keeping(main: Path, records: Path, head: str) -> list[Path]:
-    """The directories of the clean records under `records` a chain for `head` can rest on.
+def _worth_keeping(main: Path, directories: list[Path], head: str) -> list[Path]:
+    """Those of `directories` whose clean records a chain for `head` can rest on.
 
     Every record made at `head`, and of those made at commits `head` descends from, which a merge
     leaves the branch's own to be, each that holds a step no later kept one passed: an attempt
@@ -431,8 +455,8 @@ def _worth_keeping(main: Path, records: Path, head: str) -> list[Path]:
 
     found = []
     known: dict[str, bool] = {}
-    for record_file in sorted([*records.glob("*/record.json"), *records.glob("*/*/record.json")]):
-        if _through_link(record_file.parent, records) or not (clean := _clean_record(record_file)):
+    for record_file in (directory / "record.json" for directory in directories):
+        if not (clean := _clean_record(record_file)):
             continue
         commit, record = clean
         if commit not in known:
@@ -463,11 +487,12 @@ def _free_name(directory: Path, name: str) -> Path:
 def keep_records(main: Path, worktree: Path) -> list[str]:
     """Move the run records of `worktree` a chain for main's HEAD can rest on; one line each.
 
-    A record is `tmp/<name>/record.json` or `tmp/<name>/<name>/record.json` in `worktree`.
-    Its whole directory moves, logs included, into the main checkout's `tmp/records/`, so
-    a chain check can use it after `git worktree remove` deletes the ignored `tmp/`, and
-    says there until when it stays. A record whose tree is dirty, at a commit outside
-    main's history or repeated since (`_worth_keeping`) stays. A link on the way is not
+    A record is a directory with a `record.json`, however deep in `tmp/` it lies. All of it
+    moves, logs included, into the main checkout's `tmp/records/` under the names of its path
+    after the first, `tmp/records/<commit>/web` as `<commit>-web`, so a chain check can use it
+    after `git worktree remove` deletes the ignored `tmp/`, and says there until when it stays.
+    A record whose tree is dirty, at a commit outside main's history or repeated since
+    (`_worth_keeping`) stays, and the last line counts them. A link on the way is not
     followed. A move that fails refuses, and names the records already moved.
     """
 
@@ -476,10 +501,13 @@ def keep_records(main: Path, worktree: Path) -> list[str]:
         raise RefusalError(f"could not read the HEAD of {main}: {head.stderr.strip()}")
     until = dt.datetime.now(dt.UTC).date() + dt.timedelta(days=KEPT_DAYS)
     said: list[str] = []
-    for directory in _worth_keeping(main, worktree / "tmp", head.stdout.strip()):
+    directories = _record_directories(worktree / "tmp")
+    kept = _worth_keeping(main, directories, head.stdout.strip())
+    for directory in kept:
         destination_root = main / "tmp" / "records"
         destination_root.mkdir(parents=True, exist_ok=True)
-        destination = _free_name(destination_root, directory.name)
+        place = directory.relative_to(worktree / "tmp").parts
+        destination = _free_name(destination_root, "-".join(place[1:] or place))
         try:
             directory.rename(destination)
         except OSError as error:
@@ -489,6 +517,11 @@ def keep_records(main: Path, worktree: Path) -> list[str]:
             ) from error
         (destination / KEPT_UNTIL).write_text(f"{until}\n", encoding="utf-8")
         said.append(f"kept {directory.relative_to(worktree).as_posix()} as {destination}")
+    if left := len(directories) - len(kept):
+        said.append(
+            f"run records left to go: {left}, with a dirty tree, at a commit outside main's"
+            " history or repeated since"
+        )
     return said
 
 
