@@ -56,12 +56,17 @@ const content = ref<HTMLElement | null>(null)
 const titlePast = useScrolledPast(name, body)
 const { start: actionAway } = useScrolledPast(() => props.actionAnchor, body)
 
-// Changing sections may leave only the last line of a long name above the tabs.
+// Changing sections may leave only the last lines of a long name above the tabs.
 // Keep the tabs under the pointer and the name in the bar until it is whole again.
+// Where most of the name still shows it needs no second one over it.
 const keepTitle = ref(false)
 watch(titlePast.start, (clipped) => {
   if (!clipped) keepTitle.value = false
 })
+function holdTitle() {
+  const [box, view] = [name.value, body.value].map((part) => part?.getBoundingClientRect())
+  keepTitle.value = Boolean(box && view && box.bottom - view.top < box.height / 2)
+}
 const titleAway = computed(() => titlePast.end.value || (keepTitle.value && titlePast.start.value))
 
 /**
@@ -121,9 +126,11 @@ function stuckFrom() {
 async function scrollToContent() {
   const scroller = body.value
   if (!scroller || !content.value) return
-  keepTitle.value = scroller.scrollTop > 0
   if (scroller.scrollTop > 0) {
     scroller.scrollTo({ top: Math.min(scroller.scrollTop, stuckFrom()) })
+    // A shorter section lets the head come part of the way back.
+    await nextTick()
+    holdTitle()
     return
   }
   // A short section shrinks the scroller to its contents. Judge both how much
