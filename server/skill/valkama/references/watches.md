@@ -29,7 +29,8 @@ call. `on` names the condition, and each condition takes only its own fields:
 | `http` | `url`, `field`, `changed: true` | the value at `field` is no longer what it was |
 
 `action` says what Valkama does when it holds: `wake` (the default) only wakes,
-`to_triage` also returns this item to triage, and `ask` also puts a question to the
+`to_triage` also returns this item to triage, unless somebody else took, moved or accepted it
+since you set the watch, and `ask` also puts a question to the
 owner on it. The action is carried out when the wait ends without its condition too: the
 time ran out, it will never come, or it can no longer be read. `wakes` is `all` (the default: the item's other holders hear it too)
 or `setter`. `expires_days` is how long it waits, 7 by default and at most 30;
@@ -50,6 +51,20 @@ cancelled.
 
 `checked` on a waiting watch with the error "Valkama failed to read it" is a fault of
 Valkama's own: it tries again, and after a day ends the watch and tells you. File it once.
+
+## What it does for your task
+
+While a watch you set on a task you hold waits:
+
+- the task stays yours: with nothing done on it for a day it is not let go as idle;
+- once you release it, or your session ends, the queue gives it to nobody until the condition
+  comes or the watch runs out. Whoever claims it by number is told in `left_waits` what it
+  waits for: read that before you begin, for the work may not be ready to do;
+- the card and the board say what it waits for (`awaited`).
+
+A watch on a task you never held is your wait alone and keeps nobody from the task. So is one
+for a state of the very task it stands on. Your lease is no longer for a watch: when the wait
+is long and somebody else could finish the work, put the work off instead.
 
 ## Whether you will be woken
 
@@ -186,7 +201,10 @@ A watch fires once: the write that ends it is the write that records it, and a
 second pass of the sweep or a second write finds it ended. A state or an answer
 fires in the write that makes it; a moment, a silence, the other sessions' end and an expiry fire in the
 next pass of the sweep, which runs every ten minutes; a condition outside Valkama fires as
-its check finds it. Closing the item cancels every watch left on it. What a watch's action writes fires
+its check finds it. Closing the item ends every watch left on it with none of
+their actions: your own close cancels yours, anybody else's wakes you with "the item it stood on
+closed". An item another session's watch waits on is not deleted: close it as cancelled. Merging it
+into another moves its watches there. What a watch's action writes fires
 no other watch.
 
 The session that set the watch is woken, while its client is open and
@@ -201,18 +219,25 @@ What a watch brought stays on its open item until somebody takes it, whether its
 condition came or will not come: only a cancelled watch leaves nothing. The card
 lists it in `wait_outcomes`, beside what the item came back with from being put
 off, and the answer to the claim that takes it, or a step of it
-while nobody holds it, says it in `left_outcomes`: each outcome's `source` (`watch` or `put_off`), `condition`, `state`
+while nobody holds it, says it in `left_outcomes`: each outcome's `source` (`watch`, `put_off`, `question` or `block`), `condition`, `state`
 (`fired`, or `expired` when the condition did not come), `outcome`, `at` and, from a signal or a script, its `untrusted_note`. After the claim it is told no
 more, so act on it or write down what it changes.
 
 A hold is not let go because a watch ended: it lapses by the rules of claims. A blocked
 task that nobody holds goes back to the ready state, accepted as it was, when nobody saw
 the outcome: since the watch ended neither the session that set the watch nor, unless `wakes`
-is `setter`, the one that held the task made a call (a turn that failed as it began, on a usage limit
-or an error of the service, is none), and nobody took the task or blocked
-it again. The reason it was blocked stands beside the outcome in `blocked_before`: check
+is `setter`, the one that held the task made a call (a turn that failed as it began, on a usage
+limit or an error of the service, is none), and nobody took the task or blocked it again. The end
+of a turn of yours in Codex, with no prompt before it, is no such call: nothing is told there. The
+owner's answer to a question on the task gives it back in the same way. Put-off work whose holder
+set the watch comes back too, as its day would bring it; work put off with `then: "ask"` stays
+until its day. The reason it was blocked stands beside the outcome in `blocked_before`: check
 that the outcome answers it: an `expired` one says why the wait is over, not that
 what you need is there. If you were woken and leave the task blocked, it stays so.
+
+A blocked task with no blocker, watch or question on it goes back after 30 days in which nobody
+wrote on it, with the outcome "check whether the reason still holds" (`source`: `block`). Check it,
+then do the work, put it off with a condition, or block it again with the reason as it stands now.
 
 ## Cancelling and signalling
 

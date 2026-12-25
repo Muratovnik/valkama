@@ -16,10 +16,10 @@ import { enumField, ISO } from '@/shared/api/platformApiGuards.ts'
 
 /**
  * What a task nobody works on waits for, the first that holds: the owner's answer, the open
- * tasks that block it, the merge of its commits, its close with the code merged, its holder,
+ * tasks that block it, what a watch of its holder waits for, the merge of its commits, its close with the code merged, its holder,
  * who took it and did nothing yet, or nobody.
  */
-const WAITS = ['question', 'blocked', 'unmerged', 'merged', 'not_started', 'idle'] as const
+const WAITS = ['question', 'blocked', 'watch', 'unmerged', 'merged', 'not_started', 'idle'] as const
 
 /** On a task in an active state alone; the counts and times are there only where they are said. */
 export const taskWorkField = () =>

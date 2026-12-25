@@ -123,6 +123,7 @@ __all__ = [
     "said",
     "set_now",
     "signal_name",
+    "stands_for",
     "text",
     "whole",
 ]
@@ -320,6 +321,15 @@ def _unreachable(conn: sqlite3.Connection, stands: _Stands, awaited: str) -> str
     categories = {str(one["category"]) for one in reached}
     named = ", ".join(one for one in model.PUBLIC_CATEGORIES if one in categories)
     return f"cannot come to {awaited} by its workflow: wait for one it can come to ({named})"
+
+
+def stands_for(conn: sqlite3.Connection, item_id: str, awaited: str) -> bool:
+    """Whether the item stands in `awaited`, or may come there."""
+
+    stands = _stands(conn, item_id)
+    return stands is not None and (
+        awaited in stands.names or _unreachable(conn, stands, awaited) is None
+    )
 
 
 def _read_state(conn: sqlite3.Connection, wait: Wait, _now: datetime) -> Answer:

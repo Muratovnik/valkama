@@ -18,7 +18,9 @@ import { validatePlanningWorkItemPayload } from '@/shared/api/platformPlanningPa
 import { createAppI18n } from '@/shared/i18n/index.ts'
 import SessionLink from '@/shared/ui/SessionLink.vue'
 
+import answered from '../fixtures/server/card-answered.json'
 import cameBack from '../fixtures/server/card-came-back.json'
+import leftWaiting from '../fixtures/server/card-left-waiting.json'
 import cardWatched from '../fixtures/server/card-watched.json'
 import { workItemFixture } from '../fixtures/workItem.ts'
 
@@ -234,6 +236,19 @@ describe('what a watch brought while nobody took the task', () => {
     expect(lines(facts({ ...card, wait_outcomes: undefined, blocked_before: undefined }))).toEqual(
       [],
     )
+  })
+
+  it('says that the owner answered, on a task whose question held it blocked', () => {
+    expect(lines(facts(read(answered), { locale: 'ru' }))).toEqual([
+      ['outcome', 'Условие наступило: владелец ответил на вопрос'],
+      ['before', 'До этого была заблокирована: No licence.'],
+    ])
+  })
+
+  it('names the condition a ready task was left to wait for', () => {
+    expect(lines(facts(read(leftWaiting), { locale: 'ru' }))).toEqual([
+      ['waits', 'Ждёт условия: по сигналу key-came'],
+    ])
   })
 
   it('stands beside the reason of a task blocked still', () => {

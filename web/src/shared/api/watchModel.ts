@@ -75,15 +75,24 @@ export const watchEventSchema = strictObject({
 
 export type WatchEvent = z.infer<typeof watchEventSchema>
 
+/** A condition the task waits for itself, by a watch of whoever holds it or left it so. */
+export const awaitedSchema = strictObject({
+  watch_id: boundedText(UUID, 36),
+  condition: serverText(),
+  condition_message: watchConditionSchema,
+  expires_at: boundedText(ISO, 96),
+})
+
 /**
- * What a wait of an item brought while nobody took it: a watch that ended, or its return from
- * being put off. `state` tells a condition that came (`fired`) from a wait that is over without
+ * What a wait of an item brought while nobody took it: a watch that ended, its return from
+ * being put off, the owner's answer that put a blocked task back in the queue (`question`), or a
+ * block nobody came back to (`block`). `state` tells a condition that came (`fired`) from a wait that is over without
  * it (`expired`). `outcome` is the server's line, for an outcome it has no key of; `note` is a
  * process's text.
  */
 export const waitOutcomeSchema = strictObject({
   event_id: positiveInt(),
-  source: enumField(['watch', 'put_off'] as const),
+  source: enumField(['watch', 'put_off', 'question', 'block'] as const),
   condition: serverText().optional(),
   state: enumField(['fired', 'expired'] as const),
   at: boundedText(ISO, 96),

@@ -215,6 +215,21 @@ describe('the server fixtures', () => {
     ).toEqual(['watch_set', 'watch_set', 'watch_set', 'watch_cancelled', 'watch_fired'])
   })
 
+  it('name what a ready card its holder left waits for, and the answer that gave one back', () => {
+    const left = cardItem('card-left-waiting.json')
+    expect([left.workable, left.withheld]).toEqual([false, ['watch']])
+    expect(left.awaited?.map(({ condition_message }) => condition_message)).toEqual([
+      { key: 'signal', values: { signal: 'key-came' } },
+    ])
+    const answered = cardItem('card-answered.json')
+    expect([answered.state?.category, answered.blocked_before]).toEqual(['ready', 'No licence.'])
+    expect(answered.wait_outcomes?.[0]).toMatchObject({
+      source: 'question',
+      state: 'fired',
+      outcome_message: { key: 'owner_answered', values: { status: 'answered' } },
+    })
+  })
+
   it('say what work put off until new comments waits for, and that they came', () => {
     const { deferred } = cardItem('card-deferred-comments.json')
     expect([deferred?.until_item, deferred?.until_comments]).toEqual([null, 2])

@@ -114,9 +114,9 @@ changed. `url` is described in [The address of a work item](#the-address-of-a-wo
 | Tool | Also carries |
 | --- | --- |
 | `create_work_item` | `title`, `kind`, `priority`; `similar`, up to three open items of the space that read like the new one, each `{reference, title}`, best first and possibly empty; `label_hints` when there are any ([Labels spelled another way](#labels-spelled-another-way)); `applied` when it took `claim`, `links` or `group`, and `waits_for_owner` when a group waits for the owner ([A group of findings](#a-group-of-findings)); `started` and `warnings` from its claim when there are any; `project_roots` when it took `claim` |
-| `claim_work_item` | `claim_ref` is the holder and `claim_state` its lease; `estimate` or `estimate_missing` ([Estimates agents name](#estimates-agents-name)); `started`, `previous_claim` ([Work an earlier holder left](#work-an-earlier-holder-left)), `left_outcomes` ([Outcomes nobody took up](#outcomes-nobody-took-up)), `ask_owner_first` ([Putting work off](#putting-work-off)), `requeued`, `warnings` and `overridden` when there are any (see [A claim starts the work](#a-claim-starts-the-work)); `project_roots` unless it released |
-| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `estimate` or `estimate_missing`; `started`, `requeued` and `warnings` when the step's claim or release moved the task; `previous_claim`, `left_outcomes` and `ask_owner_first` when nobody held the task; `overridden` when `force` carried another holder's claim through |
-| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `estimate` or `estimate_missing` when it claimed or estimated the item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started`, `previous_claim`, `left_outcomes` and `ask_owner_first` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `label_hints` when its `update` put labels there is something to say of ([Labels spelled another way](#labels-spelled-another-way)); `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
+| `claim_work_item` | `claim_ref` is the holder and `claim_state` its lease; `estimate` or `estimate_missing` ([Estimates agents name](#estimates-agents-name)); `started`, `previous_claim` ([Work an earlier holder left](#work-an-earlier-holder-left)), `left_outcomes` ([Outcomes nobody took up](#outcomes-nobody-took-up)), `left_waits` ([What a waiting watch means for its task](#what-a-waiting-watch-means-for-its-task)), `ask_owner_first` ([Putting work off](#putting-work-off)), `requeued`, `warnings` and `overridden` when there are any (see [A claim starts the work](#a-claim-starts-the-work)); `project_roots` unless it released |
+| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `estimate` or `estimate_missing`; `started`, `requeued` and `warnings` when the step's claim or release moved the task; `previous_claim`, `left_outcomes`, `left_waits` and `ask_owner_first` when nobody held the task; `overridden` when `force` carried another holder's claim through |
+| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `estimate` or `estimate_missing` when it claimed or estimated the item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started`, `previous_claim`, `left_outcomes`, `left_waits` and `ask_owner_first` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `label_hints` when its `update` put labels there is something to say of ([Labels spelled another way](#labels-spelled-another-way)); `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
 | `merge_work_items` | `merged`, what each item moved (see [Merging items that are one change](#merging-items-that-are-one-change)); `warnings` and `overridden` when there are any |
 
 `project_roots` is the root of each project the claimed task changes, or of its
@@ -394,11 +394,12 @@ model; the card's `state` has no `is_terminal`:
 | `started_at` | when work on it began: its first claim or its first entry into `active`, `review` or `completed`. A goal's or stage's is the earliest of the work under it |
 | `waits_for` | the open items that block it |
 | `blocked_reason` | what was said as the item came to the `blocked` state it stands in, only while it stands there and only when something was: in its full record, on its card and in the rows of a space's view. A reason of an earlier spell is never said for this one |
-| `wait_outcomes` | what its [watches](#watches) and its being [put off](#putting-work-off) brought since it was last taken, oldest first and at most the newest 20, only while it is open and has some: in its full record, on its card and, for work in a `ready` state, in the rows of a space's view. See [Outcomes nobody took up](#outcomes-nobody-took-up) |
+| `awaited` | what the task [waits for itself](#what-a-waiting-watch-means-for-its-task), by watches of whoever holds it or held it last, oldest first: each `watch_id`, `condition` in words, `condition_message` with its [key and values](#texts-the-service-composes) and `expires_at`. Only on an open task and only while there is one |
+| `wait_outcomes` | what its [watches](#watches), its being [put off](#putting-work-off), the owner's answer or a forgotten block brought since it was last taken, oldest first and at most the newest 20, only while it is open and has some: in its full record, on its card and, for work in a `ready` state, in the rows of a space's view. See [Outcomes nobody took up](#outcomes-nobody-took-up) |
 | `blocked_before` | beside `wait_outcomes`, the reason it was blocked with before such an outcome put it back in the queue, until it moves again |
 | `cancelled_blockers` | the cancelled items still linked `blocks` to it, by reference, which `waits_for` no longer names: the work it waited for will not be done. Only on open work and only when there is one; it lasts while the link stands |
 | `workable` | whether its space's take-next queue may give it now: `withheld` is empty. It is the rule `claim_ready_work_item` takes work by |
-| `withheld` | why the queue does not give it, as codes in this order: `goal_or_stage` (a goal or stage, whose only other codes are `question`, beside it while a question to the owner on it is open, `start_on_word` and `ancestor_start_on_word`; a claim of it is refused with `goal_or_stage` alone), `not_ready` (not in a `ready` state), `held` (a claim, or a claimed step, unless [a subagent that stopped](#who-holds-a-claim-or-a-step) left it), `waits` (an unfinished blocker), `question` (an open question to the owner), `start_on_word` (a goal or stage that waits for the owner's word to start), `no_start` (in a `ready` state its workflow leads nowhere into work from), `ancestor_triage` and `ancestor_deferred` (a goal or stage over it stands there), `ancestor_start_on_word` (a goal or stage over it waits for the owner's word to start), `ancestor_cancelling` (a cancel of a goal or stage over it waits for the owner or for the sessions it asked), `ancestor_waits` (a goal or stage over it has an unfinished blocker), `ancestor_closed` (a goal or stage over it is closed while it is open), `queue_off` (the owner hands out work in its space by hand: the switch `queue` of the participation setting is off there, and `claim_ready_work_item` refuses that space's queue with `queue_off`), `outside_space` (a read of another space holds it, for a project of that space it names: that space's queue never gives it). Empty exactly when `workable` |
+| `withheld` | why the queue does not give it, as codes in this order: `goal_or_stage` (a goal or stage, whose only other codes are `question`, beside it while a question to the owner on it is open, `start_on_word` and `ancestor_start_on_word`; a claim of it is refused with `goal_or_stage` alone), `not_ready` (not in a `ready` state), `held` (a claim, or a claimed step, unless [a subagent that stopped](#who-holds-a-claim-or-a-step) left it), `waits` (an unfinished blocker), `question` (an open question to the owner), `watch` (nobody holds it and a watch its last holder left [still waits](#what-a-waiting-watch-means-for-its-task)), `start_on_word` (a goal or stage that waits for the owner's word to start), `no_start` (in a `ready` state its workflow leads nowhere into work from), `ancestor_triage` and `ancestor_deferred` (a goal or stage over it stands there), `ancestor_start_on_word` (a goal or stage over it waits for the owner's word to start), `ancestor_cancelling` (a cancel of a goal or stage over it waits for the owner or for the sessions it asked), `ancestor_waits` (a goal or stage over it has an unfinished blocker), `ancestor_closed` (a goal or stage over it is closed while it is open), `queue_off` (the owner hands out work in its space by hand: the switch `queue` of the participation setting is off there, and `claim_ready_work_item` refuses that space's queue with `queue_off`), `outside_space` (a read of another space holds it, for a project of that space it names: that space's queue never gives it). Empty exactly when `workable` |
 | `left_with_summary` | `true`, only on an open task that already has a closing summary while nobody holds it or a step of it, in a `triage`, `deferred` or `ready` state: its work may be done already, so read the summary before taking it. A reopened task keeps its summary and carries the field too; work under way, blocked, in review or closed never does, and neither does a goal or stage. It says nothing to the queue, which gives such a task in its usual place |
 | `repeats` | how many agent sessions wrote a comment on it since it last came to stand in a `ready` state, only on a `ready` task nobody holds and only from 5 on: several sessions met what it describes and nobody took it. A session counts once however much it wrote, a subagent as its session, and a call that proved no session does not count. It puts the task right after urgent work in [the order of work](#the-order-of-work) and asks nobody; a claim or any change of state ends it. A list row, a search row and the acknowledgement of a write carry it too |
 | `projects` | the projects it changes, by `project_id`: each with the registry's `display_name` (`null` while the registry does not record it) and its `source`, `named`, `commits` or `migrated` (see [The projects an item changes](#the-projects-an-item-changes)). A goal's or stage's are those of every task under it |
@@ -845,7 +846,9 @@ and on one that ended by the owner's word on its script, which schema 37 no long
 | `page` | `url`, `test`, `field`, `value` (what stood there or the title, or `null`), `did`: fired |
 | `unreadable` | `error` (`{key, values}`, below), `since`, `gone`: expired, it could not be read for a day, or at once where it is `gone` |
 | `cancelled` | `by` (`owner` or `session`, the one that set it) |
-| `item_closed` | none: cancelled, the item it stood on closed |
+| `item_closed` | none: the item it stood on closed; cancelled where the session that set the watch closed it, expired where anybody else did |
+| `owner_answered` | `question` (its `request_id`), `status` (`answered` or `declined`): no watch, a blocked task went back to the queue on the owner's answer |
+| `block_forgotten` | `days`: no watch, a blocked task went back to the queue after that long with nothing new |
 
 `did` is what a watch's action did, `null` for a watch that only wakes, or
 `{"key": …, "values": {…}}`. A watch that expired carries it only where its action did
@@ -855,6 +858,8 @@ something. Put-off work that came back for its condition keeps the same keys, `d
 | --- | --- |
 | `asked` | none: the owner was asked |
 | `to_triage` | none: the item went back to triage |
+| `held` | none: the item stayed with somebody else who holds it |
+| `overtaken` | none: the item stayed where it stood, since somebody else took it, moved it or accepted it after the watch was set, or a merge brought the watch to it |
 | `in_triage`, `closed`, `no_triage` | none: the item stayed, as it stood in triage already, is closed, or its workflow reaches no triage from where it stands |
 | `refused` | `refusal` (the refusal's text as the service wrote it): the move back to triage was refused |
 
@@ -1452,7 +1457,7 @@ it. It carries, in this order:
 | --- | --- |
 | `reference`, `title`, `kind`, `priority` | as [The work model](#the-work-model) names them |
 | `state` | `key`, `name` and `category`; `null` for an accepted open goal or stage. `open` says whether the work is over |
-| `open`, `container_state`, `acceptance`, `started_at`, `waits_for`, `blocked_reason`, `wait_outcomes`, `blocked_before`, `workable`, `withheld`, `left_with_summary` | as [The work model](#the-work-model) says |
+| `open`, `container_state`, `acceptance`, `started_at`, `waits_for`, `awaited`, `blocked_reason`, `wait_outcomes`, `blocked_before`, `workable`, `withheld`, `left_with_summary` | as [The work model](#the-work-model) says |
 | `returned_from_review` | only on work the owner returned from review, until it enters review again or closes: `request_id`, `at`, `reason` (the owner's words, `cut: true` past 1500 characters) and `line_remarks` (how many remarks on lines came with it, only when there are any). The steps and the summary are from before the return |
 | `projects` | the projects the item changes, each with its `project_id`, `display_name` and `source`, as [The projects an item changes](#the-projects-an-item-changes) says |
 | `claim_ref`, `claim_state`, `last_claim_ref`, `lapsed_claim`, `closed_at` | who holds it and how the lease stands; who held it last; whose claim the sweep released, as [Claims are leases](#claims-are-leases) says; and when it closed, when it last entered its finished state as [A close ends the claims](#a-close-ends-the-claims) says, `null` while it is open |
@@ -4537,8 +4542,17 @@ stand then; a moment, a silence, [the other sessions' end](#watches-on-the-other
 expiry are the [sweep's](#the-planning-sweep), and
 a condition outside Valkama its [checks'](#conditions-of-the-world-outside).
 A watch that expires carries its action out as one that fired does: what it waited for did
-not come, and somebody must hear of it. A close of the item cancels every watch left on it
-(`item_closed`), and does none of their actions.
+not come, and somebody must hear of it. `to_triage` moves only an item the watch still speaks
+for: open, held by nobody else, and neither taken, moved to another state nor accepted by
+anybody but the watch's session since the watch was set. Otherwise the item stays, and the
+outcome, which the item's holder hears too, says why (`held`, `overtaken`). A lease that ran out is
+nobody's decision. `ask` puts no question on a closed item.
+
+A close of the item ends every watch left on it (`item_closed`) and does none of their
+actions: cancelled where the session that set the watch closed the item, and expired, which
+wakes that session, where anybody else did. `delete_work_item` would take the watches with the
+item, so it is refused while a watch of another session waits on it: close the item as
+`cancelled` instead. A [merge](#merging-items-that-are-one-change) ends none.
 
 A goal or stage is waited for by `ready`, which it comes to once accepted and open,
 `awaiting_confirmation`, once all work under it is closed, `completed`, `cancelled`,
@@ -4648,6 +4662,28 @@ Valkama neither stores nor writes down its token.
 answers with the watch as it ended: `state: "cancelled"`, `ended_at`, `outcome` and
 `outcome_message`.
 
+#### What a waiting watch means for its task
+
+A waiting watch is the task's own wait when the session that set it held the task, by its claim
+or by a step, as it set the watch or took it since, and nobody else took the task, moved it to
+another state or accepted it since the watch was set. A lease that ran out decides nothing. A
+watch of anybody else is that session's wait alone, and so is a watch for a state of the very
+item it stands on, which only work on the task brings. While a task waits for itself:
+
+- `awaited` names what for, on the item, its card and every row;
+- `work` says that it waits (`watch`), so a live session that holds it does not lose it as
+  [idle](#who-works-on-a-task). The lease itself is no longer for it: the session's end or
+  silence releases the task;
+- once nobody holds it, the queue does not give it (`withheld`: `watch`) until the watch ends,
+  or until another watch of the same session on it ended and that session has not heard: what
+  came is then for whoever takes the task next;
+- a claim by its number is let through, and its answer names each condition that still waits:
+
+```json
+{"left_waits": [{"watch_id": "…", "condition": "on the signal key-came",
+                 "expires_at": "2026-12-08T09:00:00Z"}]}
+```
+
 #### Outcomes nobody took up
 
 A session whose client was closed hears nothing, and work that comes back from being
@@ -4658,7 +4694,8 @@ runs, does not count. A goal or stage is never taken: a taking of work under it 
 Nothing more is stored for it. Each entry has:
 
 - `event_id`: the history event that says it;
-- `source`: `watch`, or `put_off` for a return;
+- `source`: `watch`, `put_off` for a return, `question` for the owner's answer that put a blocked
+  task back in the queue, or `block` for a block nobody came back to;
 - `condition`: what was waited for, in words; for a return, what the move that put it off
   said, `until 2026-12-01: the vendor answers by then`, absent where the history has none;
 - `state`: `fired` when the condition came, `expired` when the wait is over without it. A
@@ -4670,7 +4707,8 @@ Nothing more is stored for it. Each entry has:
 A watch says `state` by its own row. A return has only its event and the row beside it
 (`work_item_return_outcomes`), so its state follows from the outcome's key: the keys that say
 the condition did not come are `ran_out`, `deleted`, `closed`, `cannot_come`, `unanswerable`,
-`not_waiting`, `unreadable`, `github_missed`, `script_broken` and `circle`
+`not_waiting`, `unreadable`, `github_missed`, `script_broken`, `item_closed`,
+`block_forgotten` and `circle`
 (`composed.NOT_COME`), and every other key says that it came. A close, a
 cancel or a delete of the item that put-off work waited for ends that wait as its condition
 does, `put_off_item`. An outcome added later that says a condition did not come is named in
@@ -4691,11 +4729,14 @@ A blocked task that nobody holds, by a claim or a step of a running agent, goes 
 first `ready` state its workflow reaches, its acceptance as it was, when a watch on it has an
 outcome nobody saw. The sweep's step `outcomes` and `claim_ready_work_item` do it, whether the watch
 ended first or the holder went first, as a call of `valkama` under the tool `watch-outcome`;
-`blocked_before` then holds the reason it was blocked with. Somebody saw an outcome when,
+`blocked_before` then holds the reason it was blocked with. So does it on a question of the work
+that the owner answered or declined, under the tool `question-outcome`, when the session that
+asked has not heard; a question a watch asked has no such session. Somebody saw an outcome when,
 since the watch ended:
 
-- the session that set the watch made a call: a `turn_end` or a
-  `planning_write` of its own conversation, or a `prompt` whose turn may still go on, as
+- the session that set the watch made a call: a `planning_write` of its own conversation, or a
+  `turn_end` where its client reads a hook's answer there, which Codex does not, or where a
+  `prompt` came before it. A `prompt` alone counts while its turn may still go on, as
   [live work](#the-live-work-frame) reads it. A turn that a usage limit or an error
   of the service ends as it begins leaves its `prompt` alone, since Claude Code runs
   `StopFailure` and not `Stop`; once its session is silent for 15 minutes, nobody saw the
@@ -4703,7 +4744,18 @@ since the watch ended:
   the item as the watch ended. A subagent's call, `session_end` and what is recorded of a
   transcript do not count;
 - somebody took the item or a step of it;
-- the item came to be blocked.
+- the item moved to another state, so it was blocked or put off knowing it.
+
+Work [put off](#putting-work-off) that nobody holds comes back on such an outcome too, when its
+watch was set by whoever held it then or put it off and nobody else decided on it since. It goes
+where its day would take it, by the `then` it was put off with. Where that is the owner's to say,
+as after `ask`, it stays put off until its day, with the outcome on the card.
+
+A blocked task that nobody holds, with no open blocker, no waiting watch and no open question,
+goes back the same way once neither a person nor an agent did anything on it for 30 days, a
+commit included, as a `silence` is counted: the sweep's step `forgotten`, under the tool `block-forgotten`, at most 10 in a day. Its outcome asks whoever
+takes it whether the reason still holds. The owner is asked nothing. Blocked anew, it has 30 days
+again.
 
 A watch on a state of its own item puts nothing back. The end of a watch lets no hold go: a claim
 lapses by the [rules of leases](#who-holds-a-claim-or-a-step).
@@ -5224,7 +5276,13 @@ What moves to the survivor:
   did not block before, and one into it can make it wait.
 - the [projects](#the-projects-an-item-changes), a project more than one of them
   names keeping the strongest source: `named`, then `commits`, then `migrated`.
-  `moved.projects` counts the merged item's projects.
+  `moved.projects` counts the merged item's projects;
+- the waits. The [watches](#watches) waiting on the merged item wait on the survivor;
+  `moved.watches` counts them, absent when there are none. A watch for a state of the merged item, or for silence on it,
+  waits for the same of the survivor, and comes with the merge where the survivor stands there
+  already. One the survivor would hold for a state of its own ends with the merged item
+  instead, and its session hears. What the merged item's waits
+  [brought unseen](#outcomes-nobody-took-up) shows on the survivor until somebody takes it.
 
 Each merged item is then linked `duplicates` to the survivor, gets a summary
 naming it ("Merged into MAIN-12, which now holds its 2 steps, 1 comment, 0 refs,
@@ -5259,7 +5317,7 @@ and `warnings` and `overridden` when there are any:
 {"reference": "MAIN-12", "revision": 9, "merged": [
   {"reference": "MAIN-13", "work_item_id": "…", "state": "cancelled",
    "moved": {"steps": 2, "comments": 1, "refs": 0, "commits": 3, "links": 1,
-             "projects": 0}}],
+             "projects": 0, "watches": 1}}],
  "warnings": ["MAIN-13 stays under MAIN-4; MAIN-12 keeps its own parent"]}
 ```
 
@@ -5602,6 +5660,7 @@ these that holds:
 | --- | --- |
 | `question` | the owner's answer to an open question on it |
 | `blocked` | the open tasks its `waits_for` names |
+| `watch` | a condition a session that holds it [set a watch for](#what-a-waiting-watch-means-for-its-task); `awaited` names it |
 | `unmerged` | the merge of its commits that the main branch lacks; `commits`, present only here, counts them |
 | `merged` | its close: every commit is on the main branch, beside those that change nothing |
 | `not_started` | its holder, which took it and shows no sign of work since |
@@ -5633,8 +5692,8 @@ hold on a task that waits as `merged`, `not_started` or `idle` once 24 hours pas
 the last sign of work or the last taking. They are hours in which a Valkama server was
 seen running on this machine, so one that was off or asleep returns nothing for that time,
 and a store with no such record returns nothing at all. The day starts again when a wait
-ends: a question on the task is settled or lapses, a blocker closes or its link goes, the
-task moves, its commits are first seen on the main branch, or another item is merged into
+ends: a question on the task is settled or lapses, a blocker closes or its link goes, a watch
+on it ends, the task moves, its commits are first seen on the main branch, or another item is merged into
 it. The release is written as any expiry, with
 the reason `claim-idle`, and the holder hears of it at its next tool call. It leaves alone
 
@@ -5840,8 +5899,9 @@ A pass runs its steps in order, each in a transaction of its own:
 | `subscriptions` | removes every [subscription](#subscriptions) and mute whose session lapsed |
 | `returns` | brings back [work put off](#putting-work-off) whose day or time passed, or whose item closed by a path that did not bring it back, one call of `valkama` under the tool `deferral-return` per item |
 | `circles` | breaks each circle of [work that waits for itself](#work-that-waits-for-itself), one call of `valkama` under the tool `deferral-return` or `wait-circle` per circle |
-| `watches` | ends the [watches](#watches) whose moment came, whose silence lasted its days, whose state or answer came by a write that did not fire them, whose condition can no longer come, or whose time ran out, and cancels those left on a closed item, one call of `valkama` under the tool `watch` per watch |
-| `outcomes` | puts a blocked task nobody holds back in the queue when a watch on it fired or expired and [nobody saw the outcome](#outcomes-nobody-took-up), one call of `valkama` under the tool `watch-outcome` per task |
+| `watches` | ends the [watches](#watches) whose moment came, whose silence lasted its days, whose state or answer came by a write that did not fire them, whose condition can no longer come, or whose time ran out, and ends those left on a closed item, one call of `valkama` under the tool `watch` per watch |
+| `outcomes` | gives back a blocked or put-off task nobody holds when a watch on it ended, or the owner answered a question on it, and [nobody saw the outcome](#outcomes-nobody-took-up), one call of `valkama` under the tool `watch-outcome` or `question-outcome` per task |
+| `forgotten` | puts a blocked task nobody holds and nobody wrote on for 30 days [back in the queue](#outcomes-nobody-took-up) for its reason to be checked, at most 10 a day, one call of `valkama` under the tool `block-forgotten` per task |
 | `commits` | takes the commit records no client hook took within an hour, each decided by its session, and deletes those that change nothing, as the [hook contract](hook-contract.md#taking-the-records) describes; a record it applied is deleted at the next pass |
 | `confirmations` | asks the owner to confirm a goal or stage that awaits confirmation with no live session working there, or unconfirmed a day after its wait began, once in a period of waiting, under the tool `confirmation-question`; and records the wait, with its event, of one a write left unrecorded (see [Completing a goal or stage](#completing-a-goal-or-stage)) |
 

@@ -263,7 +263,10 @@ CHECK_ERRORS: Mapping[str, tuple[str, ...]] = {
 #:   (`repository` released `tag`), `published` (`registry` has `name` at `version`) and
 #:   `page` (it passed `test` on `field`, `value` being what stood there or its title, or null).
 #: - Cancelled: `cancelled`, by `owner` or by the `session` that set it; `item_closed`, the
-#:   item it stood on closed.
+#:   item it stood on closed, which the session that set it is told where another closed it.
+#: - A blocked task went back with no watch: `owner_answered` (the owner answered the question
+#:   `question`, or, by `status`, declined it) and `block_forgotten` (it stood blocked `days`
+#:   days with nothing new, so whether the reason still holds is to be checked).
 #: - Put-off work came back: `put_off_date` (the day or time `until` came),
 #:   `put_off_comments` (`comments` new comments were written) and `put_off_item` (the item
 #:   `reference` it waited on went, `how` being `completed`, `cancelled` or `deleted`), and
@@ -294,6 +297,8 @@ OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "unreadable": ("error", "since", "gone"),
     "cancelled": ("by",),
     "item_closed": (),
+    "owner_answered": ("question", "status"),
+    "block_forgotten": ("days",),
     "put_off_date": ("until",),
     "put_off_comments": ("comments",),
     "put_off_item": ("reference", "how"),
@@ -315,19 +320,25 @@ NOT_COME: frozenset[str] = frozenset(
         "unreadable",
         "github_missed",
         "script_broken",
+        "item_closed",
+        "block_forgotten",
         "circle",
     }
 )
 
 #: What the action of a watch that fired or expired did, the `did` of its outcome: `asked` the
 #: owner; for one that returns its item to triage, `to_triage`, or why the item stayed:
-#: `in_triage` already, `closed`, `no_triage` (its workflow reaches none from where it stands) or
-#: `refused`, with the `refusal` as the service wrote it.
+#: `in_triage` already, `closed`, `held` by somebody else, `overtaken` (somebody else took or
+#: moved it since the watch was set, or a merge brought the watch here), `no_triage` (its
+#: workflow reaches none from where it stands) or `refused`, with the `refusal` as the service
+#: wrote it.
 OUTCOME_ACTS: Mapping[str, tuple[str, ...]] = {
     "asked": (),
     "to_triage": (),
     "in_triage": (),
     "closed": (),
+    "held": (),
+    "overtaken": (),
     "no_triage": (),
     "refused": ("refusal",),
 }

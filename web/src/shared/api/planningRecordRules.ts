@@ -25,7 +25,7 @@ export const LINK_KINDS = ['blocks', 'discovered-from', 'duplicates', 'relates-t
 /**
  * Why the take-next queue does not give an item, in the order a record names them:
  * a goal or stage, not in a ready state, held, waiting on a blocker, an open question
- * to the owner, a goal or stage to start on the owner's word, no way into work from its
+ * to the owner, a condition the task waits for itself, a goal or stage to start on the owner's word, no way into work from its
  * state, a goal or stage over it in triage, deferred, to start on that word, waiting to be
  * cancelled, waiting or closed, a space whose owner hands out work by hand, and, in a read of
  * one space, an item of another space that the read holds for a project it names.
@@ -36,6 +36,7 @@ const WITHHELD_CODES = [
   'held',
   'waits',
   'question',
+  'watch',
   'start_on_word',
   'no_start',
   'ancestor_triage',
