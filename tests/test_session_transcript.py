@@ -589,6 +589,11 @@ class TranscriptTests(unittest.TestCase):
             ("Bash", {"command": "private"}, None),
             ("mcp__tracker__find", {"query": "private"}, None),
             ("Read", {"description": "Own words", "file_path": "private"}, "Own words"),
+            (
+                "mcp__tracker__create",
+                {"title": "Fix the gauge", "description": "**Goal.** private"},
+                "Fix the gauge",
+            ),
         ]
         rows = []
         for name, arguments, _ in about:
@@ -600,6 +605,19 @@ class TranscriptTests(unittest.TestCase):
         page = self.read()
         self.assertEqual([words for _, _, words in about], [e.get("text") for e in page["entries"]])
         self.assertNotIn("private", json.dumps(page))
+
+    def test_words_of_a_call_that_do_not_fit_end_in_an_ellipsis(self) -> None:
+        """Two bytes a letter fit half as many letters, and the cut said nothing of the rest."""
+        for word in ("check", "\u043f\u0440\u043e\u0432\u0435\u0440\u043a\u0430"):
+            row = message("", role="assistant")
+            row["message"]["content"] = [
+                {"type": "tool_use", "name": "Bash", "input": {"description": f"{word} " * 80}}
+            ]
+            self.path.write_bytes(encoded(row))
+            [entry] = self.read()["entries"]
+            self.assertTrue(entry["text"].startswith(f"{word} {word}"))
+            self.assertRegex(entry["text"], r"\w…$")
+            self.assertLessEqual(len(entry["text"].encode()), 243)
 
     def test_an_agents_report_is_the_answer_it_ended_with(self) -> None:
         row = message("", role="assistant")
