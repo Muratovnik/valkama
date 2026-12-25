@@ -9,8 +9,9 @@ export type BlockState = 'empty' | 'failed' | 'loading' | 'ready'
  * One read behind a list of the home page: made at once, again in the background, and on a press.
  * A background read that fails changes nothing, since what is on show is still what happened;
  * one a press asked for says so (`failed`). `restart` drops what is on show for another choice.
+ * `fetch` is given what is on show, null for a list that starts anew.
  */
-export function useHomeRead<T>(fetch: (signal: AbortSignal) => Promise<T>) {
+export function useHomeRead<T>(fetch: (signal: AbortSignal, onShow: T | null) => Promise<T>) {
   const read = shallowRef<T | null>(null)
   const failed = ref(false)
   let request: AbortController | undefined
@@ -21,7 +22,7 @@ export function useHomeRead<T>(fetch: (signal: AbortSignal) => Promise<T>) {
     const { signal } = (request = new AbortController())
     failed.value = false
     try {
-      const found = await fetch(signal)
+      const found = await fetch(signal, read.value)
       if (!signal.aborted) read.value = found
     } catch {
       if (!signal.aborted) failed.value = pressed || read.value === null

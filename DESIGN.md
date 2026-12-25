@@ -1047,6 +1047,14 @@ which the panel beside it already shows.
   With more than one space, a choice narrows every list to one. Both choices are kept on this
   device; a space that is gone reads as all of them. A new choice starts from the top again.
 
+  The lists read themselves again while they stand open, and what is new comes on top. A row of
+  the page under the pointer stays where it is: the page scrolls by what came above it, and a page
+  with nothing left to scroll by grows for it. A press meant for one row used to open the one that
+  had just come in its place. Rows scrolled into, with the list's start out of sight, stay as well.
+  Read from its start with the pointer elsewhere, the list moves on. While the reader is among the
+  rows the last ones are not dropped for the new, so «Replies» and «Course of work» grow past seven,
+  and are cut back once the rest is out of sight.
+
 Every row of the page is one template (`HomeRow`): a name of up to two lines to open, one quiet
 line of what it is and where, two for an answer's words, and how long ago at the end. Each block reads, waits, is empty and
 fails on its own (`HomeState`): a wait shows the outline of the rows or the cards the block

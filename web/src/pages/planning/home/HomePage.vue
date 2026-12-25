@@ -6,13 +6,14 @@
  * It is also the answer to an address that names a space this workstation does not have: that
  * address can never load, so the page says which space is missing over the spaces there are.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import HomeEvents from '@/pages/planning/home/HomeEvents.vue'
 import HomeRecent from '@/pages/planning/home/HomeRecent.vue'
 import HomeSpaces from '@/pages/planning/home/HomeSpaces.vue'
 import HomeWaiting from '@/pages/planning/home/HomeWaiting.vue'
+import { useHeldRow } from '@/pages/planning/home/useHeldRow.ts'
 
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import type { PlatformPlanningReady } from '@/shared/api/platformPlanningTypes.ts'
@@ -35,6 +36,7 @@ const emit = defineEmits<{
 }>()
 const { t } = useI18n()
 const events = ref<InstanceType<typeof HomeEvents> | null>(null)
+useHeldRow(useTemplateRef<HTMLElement>('page'), useTemplateRef<HTMLElement>('content'))
 const missingState = computed(() =>
   props.missingSpace
     ? uiUnavailable(t('platform.planning.spaceMissing', { space: props.missingSpace }))
@@ -45,12 +47,16 @@ defineExpose({ refresh: () => events.value?.refresh() })
 
 <template>
   <main
+    ref="page"
     class="planning-frame"
     tabindex="-1"
     data-scroll-owner="home"
     :aria-label="t('platform.modules.planning')"
   >
-    <div class="planning-frame-content home">
+    <div
+      ref="content"
+      class="planning-frame-content home"
+    >
       <PlatformStatePanel
         v-if="missingState"
         :state="missingState"
@@ -81,7 +87,11 @@ defineExpose({ refresh: () => events.value?.refresh() })
 }
 
 .home {
+  /* Room for a row held where it was (`useHeldRow`), past the end of what there is to scroll. */
+  --held-scroll: 0px;
+
   gap: var(--space-8);
+  min-height: calc(100% + var(--held-scroll));
   padding-block-start: var(--space-4);
 }
 
