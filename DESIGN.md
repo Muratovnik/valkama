@@ -4163,8 +4163,9 @@ qualifies, before the card wherever the card is not beside them, as in this wind
 field stands across it; where the card is beside them, it ends the fields, so the card does not
 move as it appears. Under the card it read as a word about the card.
 «Когда наступит» under them says what is done then, in two segments: «Вернуть
-в работу», which stands chosen, or «Спросить меня»; for a card nobody accepted, under no goal, the
-first reads «Вернуть в разбор», where such a card goes. «Почему ждёт» stands last, so a refusal
+в работу», which stands chosen, or «Спросить меня». Where the server says the card would go
+elsewhere, the first reads «Вернуть в разбор», or, where the reader is asked either way, only
+«Спросить меня» stands there. «Почему ждёт» stands last, so a refusal
 stands right under it. A put-off card says the same in its state's
 line, after the terms and before the reason: «Отложено до 18 ноября · затем в работу — ждём
 поставщика», by where the server says it will go, not by what was chosen. Once it came and the

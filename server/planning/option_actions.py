@@ -151,7 +151,13 @@ def _check(conn: sqlite3.Connection, asked: sqlite3.Row, raw: dict) -> dict:
     checked = _PREPARE[kind](conn, row, raw)
     reference = read_model.reference(conn, row)
     seen = _seen(conn, row, checked)
-    line = _line(conn, kind, reference, str(row["title"]), checked, seen)
+    shown = checked
+    if kind == "defer" and "then" not in checked:
+        # It leaves what was chosen as the work was put off, which the owner reads too.
+        kept = deferral.held(conn, str(row["work_item_id"]))
+        standing = None if kept is None or kept.then is None else kept.then.action
+        shown = {**checked, "then": standing}
+    line = _line(conn, kind, reference, str(row["title"]), shown, seen)
     return {
         "do": kind,
         "item": reference,
@@ -220,13 +226,13 @@ def _tick(conn: sqlite3.Connection, row: sqlite3.Row, raw: dict) -> dict:
 
 
 def _defer(conn: sqlite3.Connection, row: sqlite3.Row, raw: dict) -> dict:
-    then, when = service.put_off_checked(
+    chosen, when = service.put_off_checked(
         conn, row, raw["until"], raw["reason"], raw.get("then"), raw.get("when")
     )
     return {
         "until": str(raw["until"]).strip(),
         "reason": str(raw["reason"]).strip(),
-        "then": then,
+        **({} if chosen is None else {"then": chosen}),
         # Checked as the question is asked; the owner's answer sets it as it stands here.
         **({} if when is None else {"when": when.stored()}),
     }

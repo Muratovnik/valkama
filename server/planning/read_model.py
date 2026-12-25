@@ -1032,6 +1032,10 @@ def present(
     if record["container_state"] == closing_rules.AWAITING:
         record["confirmation"] = closing_rules.confirmation(conn, row)
     record.update(_put_off(conn, row, record["state"]))
+    if record["open"] and "deferred" not in record:
+        would = put_off_returns.if_put_off(conn, row, participation.load(conn))
+        if would != put_off_returns.READY:
+            record["if_put_off"] = would
     # The watches waiting on it, only while one does.
     waiting = watches.waiting(conn, identity)
     if waiting:
@@ -1362,7 +1366,8 @@ CARD_STEP_MARKS = ("claimed_by", "done_by", "by_previous_holder")
 CARD_STATE = ("key", "name", "category")
 #: What the full record holds that is neither on the card nor a part: the ids the
 #: card's `reference` and `parent` stand for, the summary's comment, the counts
-#: and marks of a cut history, which the table of contents and the parts carry, and
+#: and marks of a cut history, which the table of contents and the parts carry, where the
+#: item would go were it put off now (`if_put_off`), which the form that puts it off says, and
 #: what became of steps no longer on the item as they were (`conditions_changed`),
 #: which entering review and completing answer with.
 OFF_CARD = (
@@ -1379,6 +1384,7 @@ OFF_CARD = (
     "history_truncated",
     "truncated",
     "mentions_total",
+    "if_put_off",
 )
 #: How many threads and events the comments and events parts carry when no cut is named.
 PART_THREADS = 5

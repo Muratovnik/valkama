@@ -25,6 +25,7 @@ It reads and writes nothing, and sits below the read model and the service.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from . import deferral, item_tree, model, participation, states
@@ -48,7 +49,7 @@ class Return:
 
 def decide(
     conn: sqlite3.Connection,
-    row: sqlite3.Row,
+    row: Mapping[str, object] | sqlite3.Row,
     held: deferral.Held | None,
     settings: participation.Settings,
 ) -> Return:
@@ -83,6 +84,23 @@ def decide(
     return Return(TRIAGE, target, asks_goal=asks)
 
 
+def if_put_off(conn: sqlite3.Connection, row: sqlite3.Row, settings: participation.Settings) -> str:
+    """Where the open item `row` would go once a condition came, were it put off now to go back
+    by itself, in the words of `comes_back`: what the form says before the write."""
+
+    deferred = states.reachable(conn, row, "deferred")
+    if deferred is None:
+        return READY
+    accepted = (
+        None
+        if row["acceptance"] is None
+        else deferral.Accepted(str(row["acceptance"]), row["accepted_at"])
+    )
+    put_off = {**dict(row), "state_id": str(deferred["state_id"])}
+    found = decide(conn, put_off, deferral.to_work(accepted), settings)
+    return QUESTION if found.asks_goal else found.place
+
+
 def comes_back(conn: sqlite3.Connection, row: sqlite3.Row, settings: participation.Settings) -> str:
     """What the record of a put-off item says will happen when its condition comes, as the
     tree and the settings stand now: `ready`, `question` or `triage`. A goal the owner is
@@ -92,4 +110,4 @@ def comes_back(conn: sqlite3.Connection, row: sqlite3.Row, settings: participati
     return QUESTION if found.asks_goal else found.place
 
 
-__all__ = ["QUESTION", "READY", "TRIAGE", "Return", "comes_back", "decide"]
+__all__ = ["QUESTION", "READY", "TRIAGE", "Return", "comes_back", "decide", "if_put_off"]

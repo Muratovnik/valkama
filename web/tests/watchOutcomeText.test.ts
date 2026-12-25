@@ -50,7 +50,7 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
   [
     { key: 'moment', values: { at: AT, quota: false, did: { key: 'to_triage', values: {} } } },
     `the moment came: <${AT}>; the task went back to triage`,
-    `наступил момент: <${AT}>; задача вернулась в разбор`,
+    `пришло время, <${AT}>; задача вернулась в разбор`,
   ],
   [
     { key: 'moment', values: { at: AT, quota: true, did: { key: 'in_triage', values: {} } } },
@@ -173,7 +173,7 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
   [
     { key: 'put_off_date', values: { until: '2026-12-01' } },
     'the day <2026-12-01> came',
-    'наступило <2026-12-01>',
+    'пришёл срок, <2026-12-01>',
   ],
   [
     { key: 'put_off_comments', values: { comments: 2 } },

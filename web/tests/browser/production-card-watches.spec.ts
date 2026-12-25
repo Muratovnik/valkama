@@ -379,7 +379,7 @@ test('in Russian at 390px the system events say each watch set and how each ende
   // A moment and a state are named as everywhere on the card, so only their shape is held here.
   const said = [
     `когда в ${workItemRef.reference} 2 дня не будет ничего нового: вернуть в разбор`,
-    /^наступил момент: .+; задача вернулась в разбор$/u,
+    /^пришло время, .+; задача вернулась в разбор$/u,
     /: сработал наблюдатель$/u,
     /^MAIN-7 закрыта в состоянии «[^»]+»; «[^»]+» уже не наступит$/u,
     'снят владельцем',

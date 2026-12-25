@@ -321,6 +321,41 @@ class LineTests(Harness):
         self.assertTrue(self.item(two)["checklist"][0]["done"])
         self.assertEqual("deferred", self.state(self.asked))
 
+    def test_a_put_off_takes_what_is_done_then_from_the_option_or_leaves_it(self) -> None:
+        """Named, it is what the owner chose with the option; not named, new work goes back by
+        itself and work put off already keeps what stood, and the line says which it is."""
+
+        for standing, named, then in (
+            (None, None, "work"),
+            (None, "ask", "ask"),
+            ("ask", None, "ask"),
+            ("ask", "work", "work"),
+            ("work", None, "work"),
+        ):
+            with self.subTest(standing=standing, named=named):
+                item = self.filed("Two")
+                if standing is not None:
+                    self.call(
+                        calls.browser(),
+                        "/api/planning/work-item/defer",
+                        service.defer_work_item,
+                        item,
+                        until="2099-01-01",
+                        reason="waits",
+                        then=standing,
+                    )
+                action = {"do": "defer", "item": item, "until": "2099-01-02", "reason": "later"}
+                if named is not None:
+                    action["then"] = named
+                question = self.ask([{"id": "go", "label": "Go", "actions": [action]}])
+                [line] = self.lines(question, "go")
+                self.assertEqual(then == "ask", "then ask" in line, line)
+                self.answer(question, "go")
+                self.assertEqual(
+                    ("2099-01-02T00:00:00Z", then),
+                    (self.item(item)["deferred"]["until"], self.item(item)["deferred"]["then"]),
+                )
+
 
 class InapplicableTests(Harness):
     def test_an_inapplicable_action_is_not_made_and_the_agent_hears_why(self) -> None:

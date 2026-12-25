@@ -910,9 +910,10 @@ def _parent_row(
     parent to its root (`item_tree.above`), inside the write lock the caller took,
     so two crossing moves cannot both pass it. `item` is given only when an
     existing item is reparented: a new item cannot yet name itself or have children,
-    nor be accepted on its own. An accepted open item does not move under a goal or
-    stage that, or one over which, stands in triage or deferred: the owner's decision
-    about the work would sit under one not yet taken. The tree has no depth limit.
+    nor be accepted on its own. An accepted open item, one put off among them, does not
+    move under a goal or stage that, or one over which, stands in triage or deferred: the
+    owner's decision about the work would sit under one not yet taken. The tree has no
+    depth limit.
     """
 
     if not parent:
@@ -941,10 +942,7 @@ def _parent_row(
             " a parent there would close a cycle"
         )
     category = read_model.state_by_id(conn, str(item["state_id"]))["category"]
-    accepted_open = item["acceptance"] is not None and category not in (
-        *model.UNACCEPTED_CATEGORIES,
-        *model.TERMINAL_CATEGORIES,
-    )
+    accepted_open = _stands_accepted(conn, item) and category not in model.TERMINAL_CATEGORIES
     if accepted_open and any(
         found in model.UNACCEPTED_CATEGORIES for _identity, _kind, found in chain
     ):
@@ -1327,14 +1325,15 @@ def _ask_about_task(
             title=str(row["title"]),
         )
     else:
-        done = "moved" if moved_from["acceptance"] is not None else "accepted"
+        stood = _stands_accepted(conn, moved_from)
+        done = "moved" if stood else "accepted"
         proposal = pending.Proposal(
             "parent",
             {"parent": goal_id},
             _under_what(done, reference, goal),
             seen={
                 "parent": moved_from["parent_id"],
-                "accepted": moved_from["acceptance"] is not None,
+                "accepted": stood,
             },
         )
         prompt = composed.question(
@@ -1629,14 +1628,24 @@ def update_work_item(
     return answer
 
 
+def _stands_accepted(conn: sqlite3.Connection, row: sqlite3.Row) -> bool:
+    """Whether the item is accepted, or was as it was put off, which it is again once it
+    comes back."""
+
+    if row["acceptance"] is not None:
+        return True
+    kept = deferral.held(conn, str(row["work_item_id"]))
+    return kept is not None and kept.accepted is not None
+
+
 def _moved_into_goal(
     conn: sqlite3.Connection, row: sqlite3.Row, moved_to: str | None
 ) -> str | None:
     """Who decides on a task an agent moves under goals and stages all accepted and open,
     `agent` or `human` by the owner's setting of its space; None for any other edit.
 
-    Moving work there is filing it there. A task closed or put off is no work joining
-    the goal: it comes back, or is reopened, through the owner's own questions.
+    Moving work there is filing it there, work put off too: it comes back in the goal by
+    itself. A closed task is no work joining the goal.
     """
 
     if moved_to is None or row["kind"] == model.CONTAINER_KIND or str(row["parent_id"]) == moved_to:
@@ -1644,7 +1653,7 @@ def _moved_into_goal(
     if not calls.from_agent() or not item_tree.accepted_chain(conn, moved_to):
         return None
     category = read_model.state_by_id(conn, str(row["state_id"]))["category"]
-    if category in (*model.TERMINAL_CATEGORIES, "deferred"):
+    if category in model.TERMINAL_CATEGORIES:
         return None
     return participation.load(conn).mode(str(row["planning_space_id"]), "task_in_goal")
 
@@ -2948,7 +2957,8 @@ def return_deferred(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
     Where the owner is asked first it stays put off: its condition is marked come and the
     question is whether to do it, put it off again or drop it. A condition that
     came before was asked about then: the item it waits on closing again or going
-    asks nothing new, and the answer is None.
+    asks nothing new, and the answer is None. So it is while their question whether to take
+    the work up is open for another reason: a merge moved it here.
     """
 
     row = read_model.item_by_id(conn, due.work_item_id)
@@ -2960,6 +2970,10 @@ def return_deferred(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
             # A condition with no item put off on it holds nothing: it goes.
             deferral.clear(conn, due.work_item_id)
             return reference
+        if _asked_itself(conn, row) is not None:
+            # The owner is asked already, about work merged into this: the answer moves it.
+            _reached(conn, due)
+            return None
         kept = deferral.held(conn, due.work_item_id)
         back = put_off_returns.decide(conn, row, kept, participation.load(conn))
         if due.because == deferral.WHEN and due.outcome is None and kept and kept.when:
@@ -2995,6 +3009,23 @@ def return_deferred(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
     return reference
 
 
+def _reached(conn: sqlite3.Connection, due: deferral.Due) -> bool:
+    """Mark the condition come while its item stays put off, and keep what came with it, since
+    a signal comes once; False when it was so before."""
+
+    first = deferral.reach(
+        conn,
+        due.work_item_id,
+        deferral.stamp(leases.utc_now()),
+        gone=due.because == deferral.DELETED,
+    )
+    kept = deferral.held(conn, due.work_item_id)
+    if first and kept is not None and kept.when is not None and due.outcome is not None:
+        arrived = condition_state.arrived(kept.when.checked, due.outcome, due.note)
+        deferral.note_check(conn, due.work_item_id, arrived)
+    return first
+
+
 def _ask_put_off_came(
     conn: sqlite3.Connection,
     row: sqlite3.Row,
@@ -3006,15 +3037,9 @@ def _ask_put_off_came(
     come; its reference, or None when they were asked before. `item` names the item it
     waited on."""
 
-    if not deferral.reach(
-        conn,
-        due.work_item_id,
-        deferral.stamp(leases.utc_now()),
-        gone=due.because == deferral.DELETED,
-    ):
+    if not _reached(conn, due):
         return None
     if due.outcome is not None:
-        _keep_arrival(conn, due)
         return _ask_when_came(conn, row, reference, due.outcome, due.note)
     moment = deferral.said(str(due.until_at)) if due.because == deferral.DATE else None
     counted = due.until_comments if due.because == deferral.COMMENTS else None
@@ -3044,15 +3069,6 @@ def _ask_put_off_came(
         purpose=deferral.RETURN,
     )
     return reference
-
-
-def _keep_arrival(conn: sqlite3.Connection, due: deferral.Due) -> None:
-    """Keep on the row what came while the owner is asked: a signal comes once."""
-
-    kept = deferral.held(conn, due.work_item_id)
-    if kept is not None and kept.when is not None and due.outcome is not None:
-        arrived = condition_state.arrived(kept.when.checked, due.outcome, due.note)
-        deferral.note_check(conn, due.work_item_id, arrived)
 
 
 def _ask_when_came(
@@ -3253,6 +3269,15 @@ def _watch_acts(conn: sqlite3.Connection, due: watches.Due) -> composed.Text | N
         return composed.outcome_act("in_triage", "it stood in triage already")
     if state["is_terminal"]:
         return composed.outcome_act("closed", "it is closed and stays so")
+    asked = _asked_itself(conn, row)
+    if asked is not None:
+        # The move would end the question with no answer of the owner's.
+        undecided = (
+            f"the owner has not decided whether {reference} is to be done (question {asked})"
+        )
+        return composed.outcome_act(
+            "refused", f"it stays where it stood: {undecided}", refusal=undecided
+        )
     target = states.reachable(conn, row, "triage")
     if target is None:
         return composed.outcome_act(
@@ -3471,17 +3496,22 @@ def put_off_checked(
     reason: object,
     then: object,
     when: object = None,
-) -> tuple[str, conditions.Stated | None]:
-    """What a put-off of `row` until `until` for `reason` does once it comes back, `work`
-    unless `then` names it, and its condition `when`, checked as `defer_work_item` checks the
-    four before it writes, and refused as it refuses them; nothing is written."""
+) -> tuple[str | None, conditions.Stated | None]:
+    """What a put-off of `row` until `until` for `reason` chooses to be done once it comes
+    back, and its condition `when`: `work` where `then` names nothing, and None, which leaves
+    the standing choice, where it names nothing on work put off already. Checked as
+    `defer_work_item` checks the four before it writes, and refused as it refuses them; nothing
+    is written."""
 
     _put_off_reason(reason)
     condition = _condition(conn, row, until)
     stated = _stated_when(conn, row, when, condition)
     if isinstance(stated, _Read):
         stated = conditions.Stated(stated.condition, stated.params)
-    return _then(then) or deferral.WORK, stated
+    chosen = _then(then)
+    if chosen is None and deferral.held(conn, str(row["work_item_id"])) is None:
+        chosen = deferral.WORK
+    return chosen, stated
 
 
 @dataclasses.dataclass(frozen=True)
@@ -6431,7 +6461,8 @@ def merge_work_items(
     itself stays with it: its history, its reports with their threads, its
     description, its parent, a ref the survivor already has, and the links
     that would now tie the survivor to itself. A question whether to take up
-    again a merged item put off ends withdrawn unless the survivor is put off too, and
+    again a merged item put off ends withdrawn unless the survivor is put off too, which
+    then asks the owner as the merged item was to (`_put_off_merges`), and
     a merged item's question of review always does: only the survivor's own review
     completes or returns the survivor. A survivor in review that takes in work in review
     ends its own question too and asks one that holds every to_check (`_joined_review`).
@@ -6667,7 +6698,7 @@ def _fold(
             reason=questions.closed_reason("cancelled"),
             author=author,
         )
-        _return_without_subject(conn, identity, survivor_state, author)
+        _put_off_merges(conn, identity, survivor_id, survivor_state, author)
         if _review_without_subject(conn, identity, author):
             warnings.append(
                 _review_ended(
@@ -6693,9 +6724,11 @@ def _fold(
         # A request asked of an agent session is about the work too, and moves with it.
         # A list goes with the comment it stands under, so a report's stays here, and
         # the questions of a dropped action stay with the action.
+        # A wait for the owner's word that ended stays, answered or not: it says whether
+        # this goal was started, and nothing of the survivor.
         conn.execute(
-            "UPDATE work_item_requests SET work_item_id = ? WHERE work_item_id = ?"
-            " AND action_id IS NULL"
+            "UPDATE work_item_requests AS r SET work_item_id = ? WHERE work_item_id = ?"  # noqa: S608 - constant text
+            f" AND action_id IS NULL AND (status = 'pending' OR NOT ({questions.START_HOLD}))"
             " AND (comment_id IS NULL OR comment_id IN (SELECT value FROM json_each(?)))",
             (survivor_id, identity, json.dumps(roots)),
         )
@@ -6800,18 +6833,34 @@ def _fold(
     return answer
 
 
-def _return_without_subject(
-    conn: sqlite3.Connection, identity: str, survivor_state: sqlite3.Row, author: str | None
+def _put_off_merges(
+    conn: sqlite3.Connection,
+    identity: str,
+    survivor_id: str,
+    survivor_state: sqlite3.Row,
+    author: str | None,
 ) -> None:
-    """End, withdrawn, the question whether to take up again the merged item `identity`
-    put off (`deferral.RETURN`) when the survivor is not put off, before the merge moves it.
+    """What the put-off item `identity` was to be asked about, before the merge moves it.
 
-    The question asks about work standing in deferred: on a survivor standing elsewhere it
-    has no subject, nothing reads it as a question whether to do the survivor, and its
-    answer `do` would move the survivor from wherever it stands.
+    A survivor that is not put off ends its question whether to take it up again
+    (`deferral.RETURN`), withdrawn: the question asks about work standing in deferred, and
+    elsewhere it has no subject, nothing reads it as a question whether to do the survivor,
+    and its answer `do` would move the survivor from wherever it stands.
+
+    A survivor put off as well takes the work with what was to come of it. The owner is asked
+    before it goes back where they were to be asked about the merged work, or are asked now,
+    and their own choice of that stays theirs. A question open on both is asked once, by
+    the survivor's.
     """
 
     if survivor_state["category"] != "deferred":
+        questions.end(conn, identity, "withdrawn", author, purpose=deferral.RETURN)
+        return
+    asked = _asked_itself(conn, read_model.item_by_id(conn, identity)) is not None
+    deferral.follow_ask(
+        conn, identity, survivor_id, asked=asked, call_id=calls.call_id(conn, survivor_id)
+    )
+    if asked and _asked_itself(conn, read_model.item_by_id(conn, survivor_id)) is not None:
         questions.end(conn, identity, "withdrawn", author, purpose=deferral.RETURN)
 
 
