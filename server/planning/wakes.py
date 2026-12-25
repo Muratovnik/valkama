@@ -112,6 +112,8 @@ def _of_claude(store: str, session_id: str, since: str, *, setting: bool) -> dic
             return _no("client_closed")
         if not os.path.exists(base + ".watch"):
             return _no("no_hooks")
+        if not setting and _free(base + ".watch"):
+            return _no("stopped")
         # The watcher of a release that kept no such file: the day it was registered with.
         found = (now if setting else _seconds(since), wake_state.DAY, wake_state.LEFT)
     at, limit, mode = found

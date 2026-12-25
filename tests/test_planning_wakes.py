@@ -141,6 +141,15 @@ class CardTests(Wakes):
         self.client("claude", "ended")
         self.assertEqual({"will": False, "reason": "client_closed"}, self.on_card())
 
+    def test_the_watcher_of_an_earlier_release_is_told_by_its_lock_alone(self) -> None:
+        # It kept no file of its own; one that left at a migration left only its lock's file.
+        lock = self.held_lock()
+        until = stamp(NOW + timedelta(hours=23))
+        self.assertEqual(until, self.watch(**BUILT)["wake"]["until"])
+        self.assertEqual({"will": True, "until": until}, self.on_card())
+        lock.close()
+        self.assertEqual({"will": False, "reason": "stopped"}, self.on_card())
+
     def test_reading_a_card_never_keeps_a_watcher_from_its_lock(self) -> None:
         self.watcher()
         self.watch(**BUILT)
