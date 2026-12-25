@@ -1,4 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { spawnSync } from 'node:child_process'
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 import { forceNpmTook, runInOrder, staticCheck } from './staticCheck.ts'
 
@@ -72,6 +77,39 @@ describe('admission of the full web static checks', () => {
     expect(note).toContain('without a lease')
   })
 })
+
+it('shows a type error of a browser spec and one of a component in one failed run', () => {
+  // A checkout with this one's projects, under `web/` so that they find its `node_modules`.
+  const web = fileURLToPath(new URL('..', import.meta.url))
+  mkdirSync(join(web, 'test-results'), { recursive: true })
+  const checkout = mkdtempSync(join(web, 'test-results', 'typecheck-'))
+  onTestFinished(() => rmSync(checkout, { recursive: true, force: true }))
+  const copy = join(checkout, 'web')
+  const write = (name: string, text: string) => {
+    mkdirSync(dirname(join(copy, name)), { recursive: true })
+    writeFileSync(join(copy, name), text)
+  }
+  write('vite.config.ts', 'export {}\n')
+  for (const project of ['', '.app', '.native', '.node', '.tests'])
+    copyFileSync(join(web, `tsconfig${project}.json`), join(copy, `tsconfig${project}.json`))
+  // The native compiler reads the spec and no component; only vue-tsc reads the component.
+  write('tests/browser/wrong.spec.ts', "export const inSpec: number = 'text'\n")
+  write(
+    'src/Wrong.vue',
+    '<script setup lang="ts">\nconst inComponent: number = \'text\'\n</script>\n\n' +
+      '<template>{{ inComponent }}</template>\n',
+  )
+
+  const runner = fileURLToPath(new URL('staticCheck.ts', import.meta.url))
+  const { status, stdout } = spawnSync(process.execPath, [runner, 'typecheck'], {
+    cwd: copy,
+    encoding: 'utf8',
+    env: { ...process.env, HEAVY_GATE_LEASE: 'this-test' },
+  })
+  expect(stdout).toContain('tests/browser/wrong.spec.ts(1,14): error TS2322')
+  expect(stdout).toContain('src/Wrong.vue(2,7): error TS2322')
+  expect(status).not.toBe(0)
+}, 120_000)
 
 describe('the programs of one check', () => {
   it('run in order while each passes', async () => {
