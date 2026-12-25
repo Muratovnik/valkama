@@ -69,6 +69,8 @@ const said = (row: ReturnType<typeof rows>[number]) => [
   ...row.findAll('td:last-child :is(a, .chart-detail)').map((part) => part.text()),
 ]
 
+const total = (page: ReturnType<typeof mountWaits>) => page.find('[data-part="waits-total"]')
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -113,6 +115,21 @@ describe('the waits by task and session', () => {
     const [row] = rows(mountWaits([waits(noTask, [...seconds], 'human.question')]))
     if (!row) throw new Error('one group drew no row')
     expect(said(row).slice(1, 4)).toEqual([...figures])
+  })
+
+  it('are summed over the rows in one sentence, parted where they are of both kinds', () => {
+    const both = mountWaits([
+      waits(task(1, 'Asked'), [600, 60, 700], 'human.question'),
+      waits(task(2, 'Left overnight'), [0, 9000, 9000], 'human.prompt'),
+      waits(noTask, [0, 0, 90], 'subagent'),
+    ])
+    expect(total(both).text()).toBe(
+      'Together the sessions waited for you 9660 s: 600 s on questions, 9060 s after their turns.',
+    )
+    const one = mountWaits([waits(task(2, 'Left overnight'), [0, 9000, 9000], 'human.prompt')])
+    expect(total(one).text()).toBe('Together the sessions waited for you 9000 s.')
+    // Where nothing waited for a person there is nothing to sum.
+    expect(total(mountWaits([waits(noTask, [0, 0, 90], 'subagent')])).exists()).toBe(false)
   })
 
   it('stand by the whole wait for a person, and by the column whose heading is pressed', async () => {

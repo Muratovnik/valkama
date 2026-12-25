@@ -2,7 +2,7 @@
 /**
  * One value in the side panel over the Analytics page (`DetailPanel`), whatever pressed it: its
  * name in full, and under it what can be done with it — a task's card opened (`openCard`: a plain
- * press opens it over the page, one with a modifier elsewhere) and «Add to filter», which adds the
+ * press opens it over the page, one with a modifier elsewhere), a session's conversation read, and «Add to filter», which adds the
  * value to its dimension's filter beside the values there and closes the panel (`add`), and which a
  * value the filter holds already offers disabled, as «Already in filter» (`usePageFilter`). Then
  * what it spent, read with
@@ -93,6 +93,7 @@ import FieldError from '@/shared/ui/FieldError.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import RankedBars from '@/shared/ui/RankedBars.vue'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import { vTextRuns } from '@/shared/ui/textRuns.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import WaitOutline from '@/shared/ui/wait/WaitOutline.vue'
@@ -174,6 +175,8 @@ const name = computed(() => words.valueLabel(props.by, named.value))
 const nameRuns = computed(() => words.valueRuns(props.by, named.value))
 watch(name, (title) => emit('named', title), { immediate: true })
 const card = computed(() => actions.taskLink(props.by, named.value))
+/** A session's conversation opens from its figures as from its name anywhere else. */
+const conversation = computed(() => (props.by === 'executor' ? props.value : null))
 /** A middle press on the card's link opens it elsewhere, and is a press on it all the same. */
 function openCard(event: MouseEvent) {
   if (card.value && (event.type === 'click' || event.button === 1))
@@ -399,6 +402,11 @@ const lists = computed(() =>
           @auxclick="openCard"
           >{{ t('analytics.detail.card') }}</a
         >
+        <SessionLink
+          v-if="actionsAvailable && conversation"
+          :session="conversation"
+          :name="t('transcript.read')"
+        />
         <VButton
           v-if="actionsAvailable"
           size="compact"

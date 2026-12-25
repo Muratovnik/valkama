@@ -34,6 +34,9 @@ export const analyticsWaitsMessages = {
       began: 'began before the period,',
       ended: 'ended {at}',
       ranking: 'Which sessions waited longest for your answer',
+      total: 'Together the sessions waited for you {you}.',
+      totalParted:
+        'Together the sessions waited for you {you}: {answer} on questions, {message} after their turns.',
       all: 'Show all {count}',
     },
     coverage: 'Not every run is measured: {current} of {total}.',
@@ -93,6 +96,8 @@ export const analyticsWaitsMessages = {
       began: 'началось до периода,',
       ended: 'закончилось {at}',
       ranking: 'Какие сессии дольше ждали вашего ответа',
+      total: 'В сумме сессии ждали вас {you}.',
+      totalParted: 'В сумме сессии ждали вас {you}: {answer} на вопросах, {message} после хода.',
       all: 'Показать все {count}',
     },
     coverage: 'Измерены не все прогоны: {current} из {total}.',
