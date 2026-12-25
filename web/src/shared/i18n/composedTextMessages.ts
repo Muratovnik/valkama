@@ -285,7 +285,7 @@ export const composedTextMessages = {
           question:
             'вопрос {n} день оставался без ответа | вопрос {n} дня оставался без ответа | вопрос {n} дней оставался без ответа',
         },
-        moment: 'наступил момент: {at}',
+        moment: 'пришло время, {at}',
         quota: 'окно квоты сбросилось: {at}',
         signal: 'пришёл сигнал {signal}',
         sessions: {
@@ -317,7 +317,7 @@ export const composedTextMessages = {
           owner: 'снят владельцем',
           session: 'снят сессией, которая его поставила',
         },
-        put_off_date: 'наступило {until}',
+        put_off_date: 'пришёл срок, {until}',
         put_off_comments:
           'появился {n} новый комментарий | появились {n} новых комментария | появилось {n} новых комментариев',
         put_off_item: {

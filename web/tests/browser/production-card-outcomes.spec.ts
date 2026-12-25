@@ -93,7 +93,7 @@ for (const width of [1680, 1024, 390])
       /Ожидание окончено: MAIN-7 закрыта в состоянии «Отменено»; «Выполнено» уже не наступит/u,
     )
     await expect(drawer.locator('[data-hindrance="outcome"]').nth(2)).toHaveText(
-      'Условие наступило: наступило 15 августа',
+      'Условие наступило: пришёл срок, 15 августа',
     )
     await expect(before).toContainText('До этого была заблокирована: Нет ключа export')
     const [frame, said, over, was] = [
