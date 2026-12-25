@@ -129,7 +129,7 @@ function open(row: { route: PlatformRoute | null; session: WaitingSession | null
     </ul>
     <VButton
       v-if="more"
-      class="waiting-all"
+      class="home-more"
       variant="text"
       size="compact"
       @click="openAll"
@@ -139,8 +139,3 @@ function open(row: { route: PlatformRoute | null; session: WaitingSession | null
 </template>
 
 <style scoped src="./home-list.css"></style>
-<style scoped>
-.waiting-all {
-  justify-self: start;
-}
-</style>
