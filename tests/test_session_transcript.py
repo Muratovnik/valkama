@@ -502,7 +502,7 @@ class TranscriptTests(unittest.TestCase):
         self.path.write_bytes(
             encoded(
                 message("Почини **счётчик** в [отчёте](docs/total.md)"),
-                message("The caf\u00e9 is\n  open", role="assistant"),
+                message("The r\u00e9sum\u00e9 is\n  open", role="assistant"),
                 *(called("счетчик " * (WINDOW // 32)) for _ in range(6)),
                 message("Счетчик\n\nв отчёте", role="assistant"),
                 message("Done"),
@@ -522,7 +522,7 @@ class TranscriptTests(unittest.TestCase):
             "счетчик в отчёте": 1,
             "total.md": 0,
             "**": 0,
-            "cafe is open": 1,
+            "resume is open": 1,
             "nothing of the kind": 0,
             "   ": 0,
         }.items():

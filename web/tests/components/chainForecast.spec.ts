@@ -113,7 +113,7 @@ describe('the forecast of a chain', () => {
   })
 
   it('writes a large pace with its thousands apart', async () => {
-    const busy = chainWith(9000, { ...BEFORE, 5: [594, 1041] })
+    const busy = chainWith(90, { ...BEFORE, 5: [594, 1041] })
     expect(await read(busy, 'en')).toMatchObject({
       pace: 'Last 7 days: +594 added, −1,041 done',
     })
