@@ -67,7 +67,7 @@ const tables = computed(() => [
     description: t('volumes.outside.projectRows'),
     rows: props.outside.by_project.map((row) => ({
       key: row.project.id ?? (row.project.combinations ? '*' : '-'),
-      name: words.projectName(row.project, null),
+      name: words.projectName(row.project),
       categories: row.categories,
       counts: counts(row.categories),
     })),
@@ -113,7 +113,7 @@ const fit = useTableFit(root, [() => tables.value], () => ({
 <template>
   <section
     ref="root"
-    class="volumes-outside"
+    class="volumes-outside volumes-figures"
     :aria-label="t('volumes.outside.label')"
     :data-fit="fit"
   >
@@ -279,13 +279,6 @@ const fit = useTableFit(root, [() => tables.value], () => ({
 
 .volumes-outside[data-fit='stack'] .volumes-outside-zero-key {
   display: none;
-}
-
-/* Where the categories at 8em leave a column past the frame (`least`), their headings and the
-   names come down to their longest words, never broken: at 1280 in Russian the tables stood 8 and
-   15px past a frame of 948. */
-.volumes-outside[data-fit='least'] :is(.chart-heading[data-numeric='true'], .chart-name) {
-  min-inline-size: 0;
 }
 
 /* Where even that does not fit (`stack`, the section's block in `volumesSection.css`), a row is a

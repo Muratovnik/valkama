@@ -3280,7 +3280,7 @@ their columns so every reference and title start at one edge.
 «Связи» answers first where the item stands in the plan, «Место в плане»: the goal and stages
 over it, each on a row, and under the last of them the work beside it in the order it goes
 (below), the item's own row marked (`aria-current`). Two neighbours show on each side of it, and
-«Показать все · 14» lists the rest. What was finished before it, and what goes on after it, read
+«Показать все 14» lists the rest. What was finished before it, and what goes on after it, read
 off that one list. An item under no goal has no such section. The work beside it is the parent's own
 contents, read once Relations is opened; where that read failed, the parents stay and the section
 offers another try.
@@ -6160,8 +6160,13 @@ in both layouts. The project rows count each task once and the label rows can ov
 filter names the label it keeps.
 The flow names the selected date range over its totals and counts the same events day by day.
 The recent pace has its own rolling window through today, independent of the selected dates.
-The estimates use historical completed tasks in scope across all dates. A project and kind row
-has its total, and the rows beneath it show overlapping label subsets.
+The estimates use historical completed tasks in scope across all dates: a row for each project and
+kind, the most tasks first, ten of them until the reader asks for the rest. A row opens to its tasks
+by label, which overlap, and stays open through a refresh. Of fewer tasks than an estimate needs no
+median is given: a row says «too few to judge by», and labels that small are counted under the others.
+Drawn whole, the table of three thousand tasks was twelve hundred rows, half of them of one task, and
+the comparison under it was out of reach. On a phone its headings and names come down to their
+longest words, and only a longer word than the frame has room for makes it scroll.
 Under them stands how the estimates agents named went, «Agents’ estimates: plan and fact». What
 goals have left never rests on them, and a line there says so. One sentence says how much of its
 planned time a task usually takes; one table compares the closed tasks with a plan, all of them,

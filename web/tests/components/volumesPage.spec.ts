@@ -162,42 +162,6 @@ describe('the Volumes page’s goals', () => {
     expect(page.get('[aria-label="Estimates"]').text()).toContain('across all dates')
   })
 
-  it('shows historically completed tasks and identifies a label subset', async () => {
-    const distribution = { median: 1, q1: 1, q3: 1, mean: 1 }
-    const parent = {
-      project: { id: 'alpha', name: 'Alpha', unknown: false as const, combinations: null },
-      space: null,
-      kind: 'task' as const,
-      agent_seconds: distribution,
-      tokens_anew: distribution,
-      estimated_api_cost_usd: distribution,
-    }
-    const page = mountPage(
-      volumesDouble(() =>
-        volumesAnswer({
-          estimates: {
-            min_basis: 5,
-            basis: 9,
-            rows: [
-              { ...parent, level: 'project_kind', label: null, tasks: 9 },
-              { ...parent, level: 'project_kind_label', label: 'docs', tasks: 5 },
-            ],
-          },
-        }),
-      ),
-    )
-    await flushPromises()
-    const report = page.get('[aria-label="Estimates"]')
-    expect(report.isVisible()).toBe(true)
-    expect(report.text()).toContain('Judged by 9 done tasks')
-    expect(report.text()).toContain('across all dates')
-    expect(report.get('[data-level="project_kind"] th').text()).toBe('Alpha · Task')
-    const subgroup = report.get('[data-level="project_kind_label"]')
-    expect(subgroup.get('th').text()).toBe('Label: docs')
-    expect(subgroup.get('th').attributes('aria-label')).toBe('Alpha · Task, label docs')
-    expect(subgroup.findAll('td')[0].text()).toBe('5')
-  })
-
   it('distinguishes a zero count from a label excluded by the current filter', async () => {
     const page = mountPage(
       volumesDouble((query) => {

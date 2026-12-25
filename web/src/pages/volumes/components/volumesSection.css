@@ -32,6 +32,13 @@
   white-space: nowrap;
 }
 
+/* Where headings at 8em leave a column of figures past the frame (`useTableFit`'s `least`), they
+   and the names come down to their longest words, never broken: at 1280 in Russian the tables of
+   work outside goals stood 8 and 15px past a frame of 948. */
+.volumes-figures[data-fit='least'] :is(.chart-heading[data-numeric='true'], .chart-name) {
+  min-inline-size: 0;
+}
+
 /* Where a section's columns do not fit its frame (`useTableFit`'s `stack`, `data-fit` on the
    section), each row is a block whose cells flow on lines, so nothing scrolls sideways or stands
    past the frame. The heading row is cut away and read only aloud: a block says in its own cells

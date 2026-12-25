@@ -140,16 +140,20 @@ export const volumesMessages = {
     },
     estimates: {
       label: 'Estimates',
-      group: 'Project · kind · label',
+      group: 'Project · kind',
       tasks: 'Done tasks',
       time: 'Median time',
       tokens: 'Median tokens',
       basis: 'Judged by {count} done task | Judged by {count} done tasks',
       historical:
-        'Historical completed tasks in this scope and task filter, across all dates. Label rows are subsets and can overlap.',
+        'Done tasks of this scope and task filter, across all dates. A row opens to its labels; one task can carry several.',
+      few: 'An estimate needs {least}. | An estimate needs {least}.',
+      little: 'too few to judge by',
+      fewer:
+        '{count} more label with fewer than {least} tasks: too few to judge by. | {count} more labels with fewer than {least} tasks each: too few to judge by.',
+      all: 'Show all {count}',
       subgroup: 'Label: {label}',
       subgroupOf: '{group}, label {label}',
-      few: 'An estimate needs {least}. | An estimate needs {least}.',
       empty: 'No done task to judge estimates by yet',
     },
     commits: {
@@ -311,17 +315,21 @@ export const volumesMessages = {
     },
     estimates: {
       label: 'Оценки',
-      group: 'Проект · тип · метка',
+      group: 'Проект · тип',
       tasks: 'Закрыто задач',
       time: 'Медиана времени',
       tokens: 'Медиана токенов',
       basis:
         'Основа — {count} выполненная задача | Основа — {count} выполненные задачи | Основа — {count} выполненных задач',
       historical:
-        'Выполненные задачи за всё время по выбранному пространству и фильтрам. Строки по меткам входят в группы и могут пересекаться.',
+        'Выполненные задачи за всё время по выбранному пространству и фильтрам. Строка раскрывается по меткам; у одной задачи их может быть несколько.',
+      few: 'Для оценки нужна {least}. | Для оценки нужны {least}. | Для оценки нужно {least}.',
+      little: 'мало задач для оценки',
+      fewer:
+        'Ещё {count} метка, где меньше {least} задач: для оценки этого мало. | Ещё {count} метки, где меньше {least} задач: для оценки этого мало. | Ещё {count} меток, где меньше {least} задач: для оценки этого мало.',
+      all: 'Показать все {count}',
       subgroup: 'Метка: {label}',
       subgroupOf: '{group}, метка {label}',
-      few: 'Для оценки нужна {least}. | Для оценки нужны {least}. | Для оценки нужно {least}.',
       empty: 'Выполненных задач для оценок пока нет',
     },
     commits: {
