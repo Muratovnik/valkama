@@ -163,19 +163,22 @@ describe('the one action a card offers', () => {
 })
 
 describe('the action at rest', () => {
+  // «Not assigned» is the fact's value, and it opens a menu, as the state and the priority do. A
+  // release stands beside the holder's name and takes the holder away: it is no value.
   it.each([
-    { case: 'a claim', record: item(), claims: true },
-    { case: 'a release', record: item({ claim_ref: 'user' }), claims: false },
-  ])(
-    'is a bare text action on $case, and only a claim reads in the text ink',
-    ({ record, claims }) => {
-      const button = facts(record).get('.write-actions button')
-      expect(button.classes()).toContain('variant-text')
-      expect(button.classes()).not.toContain('variant-primary')
-      expect(button.classes()).not.toContain('variant-secondary')
-      expect(button.classes().includes('write-action-claim')).toBe(claims)
+    { case: 'a claim', record: item(), variant: 'variant-secondary', claims: true },
+    {
+      case: 'a release',
+      record: item({ claim_ref: 'user' }),
+      variant: 'variant-text',
+      claims: false,
     },
-  )
+  ])('$case is drawn as $variant, never as the main action', ({ record, variant, claims }) => {
+    const button = facts(record).get('.write-actions button')
+    expect(button.classes()).toContain(variant)
+    expect(button.classes()).not.toContain('variant-primary')
+    expect(button.classes().includes('write-action-claim')).toBe(claims)
+  })
 })
 
 /** A menu of the facts by its class, wherever the registry's order stands it. */
@@ -257,11 +260,11 @@ describe('the priority as the menu that changes it', () => {
     expect(menu.props('modelValue')).toBe('medium')
     expect(menu.props('label')).toBe('Priority: Medium. Change it')
     const options = menu.props('options') as FacetChoiceOption[]
-    // Each is drawn as the chosen priority is: its glyph, none for medium.
+    // Each is drawn as the chosen priority is, by its own glyph.
     expect(options.map(({ mark }) => mark.glyph)).toEqual([
       'priority-urgent',
       'priority-high',
-      null,
+      'priority-medium',
       'priority-low',
     ])
     // A level carries no note: the menu shows its mark and word only.
@@ -369,10 +372,10 @@ describe('the marks beside the state', () => {
     expect(wrapper.get('.card-parent a').text()).toBe('QA-9')
   })
 
-  // Any item may be a parent: a task holding others is named «Parent» and drawn by the
-  // parent's sign in the task's ink, never by the goal's.
+  // Any item may be a parent: a task holding others is named «Parent» and drawn by a task's
+  // sign, never by the goal's.
   it.each([
-    { kind: 'task', icon: 'lucide-corner-down-right', word: 'Task' },
+    { kind: 'task', icon: 'lucide-square-check', word: 'Task' },
     { kind: 'bug', icon: 'lucide-bug', word: 'Bug' },
   ] as const)('draws a $kind parent by its own kind, not as a goal', ({ kind, icon, word }) => {
     const record = item({ parent_id: '00000000-0000-4000-8000-000000000099' })

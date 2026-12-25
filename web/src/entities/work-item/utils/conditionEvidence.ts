@@ -48,12 +48,3 @@ export function namesAnother(
   }
   return step.done_by !== above
 }
-
-/** How many of the ticked conditions a run checked as the work is now, of how many are ticked. */
-export function checkedByRun(item: Checked): { n: number; total: number } {
-  const ticked = item.checklist.filter((step) => step.done)
-  return {
-    n: ticked.filter((step) => evidenceOf(item, step) === 'run').length,
-    total: ticked.length,
-  }
-}

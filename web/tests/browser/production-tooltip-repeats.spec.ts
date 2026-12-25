@@ -220,7 +220,7 @@ for (const locale of ['en', 'ru'] as const) {
       await serveChain(page, small.chain, small.items)
     })
     await drawer.getByRole('tab', { name: /^(Relations|Связи)$/u }).click()
-    const chain = drawer.locator('section.chain')
+    const chain = drawer.locator('[data-section="chain"]')
     await expect(chain.locator('.chain-row').first()).toBeVisible()
     const head = await sweep(page, drawer)
     await chain.evaluate((node) => node.scrollIntoView({ block: 'start' }))

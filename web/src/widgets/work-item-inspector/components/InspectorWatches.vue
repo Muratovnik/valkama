@@ -31,6 +31,7 @@
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import CardSection from '@/widgets/work-item-inspector/components/CardSection.vue'
 import { useCardWrite } from '@/widgets/work-item-inspector/utils/cardWrite.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
@@ -41,7 +42,6 @@ import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import RichText from '@/shared/ui/RichText.vue'
-import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import SessionLink from '@/shared/ui/SessionLink.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -122,14 +122,12 @@ function cancel(watchId: string) {
 </script>
 
 <template>
-  <section
+  <CardSection
     v-if="rows.length"
-    class="watches-section"
+    name="watches"
+    :title="t('workItem.watches.title')"
+    :count="rows.length"
   >
-    <SectionHeader
-      :title="t('workItem.watches.title')"
-      :count="rows.length"
-    />
     <ul class="watches">
       <li
         v-for="row in rows"
@@ -221,17 +219,12 @@ function cancel(watchId: string) {
         />
       </li>
     </ul>
-  </section>
+  </CardSection>
 </template>
 
 <style scoped src="@/widgets/work-item-inspector/components/inlineFacts.css"></style>
 
 <style scoped>
-.watches-section {
-  display: grid;
-  gap: var(--space-heading-content);
-}
-
 .watches {
   display: grid;
   gap: var(--space-3);

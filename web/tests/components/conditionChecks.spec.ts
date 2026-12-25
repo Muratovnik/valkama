@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from 'vitest'
 import StepSaid from '@/widgets/work-item-inspector/components/StepSaid.vue'
 
 import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
-import { checkedByRun } from '@/entities/work-item/utils/conditionEvidence.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
@@ -133,19 +132,6 @@ describe('the line under a condition', () => {
     expect(proof.text()).toContain('python3 -m unittest')
     expect(proof.get('button[aria-expanded]').text()).not.toContain('workItem.')
   })
-})
-
-it('counts apart from the other ticks those a run checked as the work is now', () => {
-  const skipped = { state: 'skipped', reason: 'By eye' } as const
-  const item = checkedItem({ ...run, state: 'current' }, run, skipped, null)
-  expect(checkedByRun(item)).toEqual({ n: 1, total: 4 })
-  // A condition not done is no tick, and one that waits for a second tick counts as unchecked.
-  const [first, ...rest] = item.checklist
-  if (!first) throw new Error('no first condition')
-  item.checklist = [{ ...first, done: false }, ...rest]
-  expect(checkedByRun(item)).toEqual({ n: 0, total: 3 })
-  item.checklist = [{ ...first, by_previous_holder: true }, ...rest]
-  expect(checkedByRun(item)).toEqual({ n: 0, total: 4 })
 })
 
 describe('what the record of the checks adds under the conditions', () => {

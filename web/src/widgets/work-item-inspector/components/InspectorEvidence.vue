@@ -11,6 +11,7 @@ import { computed, onDeactivated, onScopeDispose, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AttachedRefs from '@/widgets/work-item-inspector/components/AttachedRefs.vue'
+import CardSection from '@/widgets/work-item-inspector/components/CardSection.vue'
 import InspectorCommits from '@/widgets/work-item-inspector/components/InspectorCommits.vue'
 
 import { checkPlanSection, planSection } from '@/entities/project-document/planSection.ts'
@@ -19,7 +20,6 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
 import { sourceDocument } from '@/shared/lib/textReferences.ts'
 import RichInlines from '@/shared/ui/RichInlines.vue'
-import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ item: WorkItem; space?: string; suspended?: boolean }>()
@@ -88,14 +88,12 @@ const sectionStatus = computed(() =>
 </script>
 
 <template>
-  <section
+  <CardSection
     v-if="any"
-    class="evidence"
+    name="refs"
+    :title="t('workItem.refs')"
+    :count="total"
   >
-    <SectionHeader
-      :title="t('workItem.refs')"
-      :count="total"
-    />
     <div
       v-if="item.source"
       class="plan-source"
@@ -136,15 +134,10 @@ const sectionStatus = computed(() =>
       :commits="commits"
       :unmerged="item.unmerged_work"
     />
-  </section>
+  </CardSection>
 </template>
 
 <style scoped>
-.evidence {
-  display: grid;
-  gap: var(--space-heading-content);
-}
-
 .plan-source {
   display: grid;
   gap: var(--space-label-value);

@@ -15,16 +15,6 @@
   border-radius: var(--radius-card);
 }
 
-.overview-section {
-  display: grid;
-  gap: var(--space-heading-content);
-}
-
-.checklist-checked {
-  color: var(--color-text-tertiary);
-  font: var(--font-detail);
-}
-
 .next-step {
   display: grid;
   gap: var(--space-1);

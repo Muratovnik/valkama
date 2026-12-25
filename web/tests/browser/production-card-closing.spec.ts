@@ -176,10 +176,11 @@ for (const width of [1280, 620, 390]) {
         },
       ])
     await expect(dialog).toBeHidden()
-    await expectPutOff(
-      drawer,
-      'Put off until January 2, 2099 · then back to work — After the release',
-    )
+    await expectPutOff(drawer, {
+      until: 'Put off until January 2, 2099',
+      then: 'then back to work',
+      reason: 'After the release',
+    })
   })
 }
 
@@ -201,10 +202,11 @@ for (const width of [1280, 620, 390]) {
     await expect
       .poll(() => sent.map((body) => [body.until, body.then]))
       .toEqual([['2099-01-02 or 3 comments', 'ask']])
-    await expectPutOff(
-      drawer,
-      'Put off until January 2, 2099 or until 3 new comments, whichever comes first · then you are asked — After the release',
-    )
+    await expectPutOff(drawer, {
+      until: 'Put off until January 2, 2099 or until 3 new comments, whichever comes first',
+      then: 'then you are asked',
+      reason: 'After the release',
+    })
   })
 }
 

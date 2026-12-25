@@ -101,10 +101,8 @@ watch(action, () => {
         <VButton
           class="write-action write-action-claim"
           size="compact"
-          variant="text"
           :aria-disabled="held"
           :inert="inert"
-          flush
           @blur="focused = false"
           @focus="focused = true"
         >
@@ -138,9 +136,16 @@ watch(action, () => {
   min-width: 0;
 }
 
-/* The text weight sets its muted ink on its own root, so a claim names the ink it reads in
-   from here, one selector deeper than that weight. */
-.write-actions .write-action.write-action-claim {
-  --color-button-ink: var(--color-text);
+/* A value with a menu, as the state and the priority beside it are (`ChoiceSelect`, `fact`): their
+   ground, their painted height inside the whole row's target, and their room round the word. */
+.write-actions .write-action-claim {
+  gap: var(--space-1);
+  padding-inline: var(--space-2) var(--space-1);
+  border-block: var(--space-1) solid transparent;
+  background-clip: padding-box;
+
+  &:hover:not(:disabled, [aria-disabled='true']) {
+    background-clip: padding-box;
+  }
 }
 </style>

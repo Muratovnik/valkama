@@ -1,9 +1,9 @@
 /**
- * Work put off until a condition Valkama checks over the network: the one line that says it on the
- * card, and «Stop waiting», which leaves the work put off until its day. The card is the server's
+ * Work put off until a condition Valkama checks over the network: what the «i» after
+ * its state says, and «Stop waiting», which leaves the work put off until its day. The card is the server's
  * own answer (`card-deferred-when.json`); the write leaves as the server receives it.
  */
-import { flushPromises } from '@vue/test-utils'
+import { DOMWrapper, flushPromises } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
@@ -54,38 +54,45 @@ function waiting(change: (put: PutOff) => Partial<PutOff> = () => ({})): WorkIte
 const failing = { error: null, error_message: null, error_since: null }
 const read = (put: PutOff): PutOff['when'] =>
   put.when?.checked ? { ...put.when, checked: { ...put.when.checked, ...failing } } : null
-const line = (wrapper: ReturnType<typeof mountInspector>) =>
-  wrapper.get('[data-put-off="line"]').text().replaceAll(/\s+/gu, ' ')
+/** The panel of the «i» after the state; it stands at the page's end, over the card. */
+const panel = () => new DOMWrapper(document.body).get('.info-tip-panel')
+const line = () => panel().get('[data-put-off="line"]').text().replaceAll(/\s+/gu, ' ')
 const drop = '[data-put-off="drop"]'
+
+/** The card with what the «i» after its state says open. */
+async function asked(item: WorkItem) {
+  const wrapper = mountInspector(item)
+  await flushPromises()
+  await wrapper.get('[data-fact="state"] .info-tip-trigger').trigger('click')
+  await flushPromises()
+  return wrapper
+}
 
 describe('work put off until a condition', () => {
   useInspectorHarness()
 
-  it('says what it waits for, what stands there, the latest day, and what then, on one line', async () => {
+  it('says what it waits for, what stands there, the latest day, and what then', async () => {
     serveWrites({})
-    const wrapper = mountInspector(waiting((put) => ({ when: read(put) })))
-    await flushPromises()
-    expect(line(wrapper)).toMatch(
-      /^Waits: when npm has made-up 27\.0\.0 or newer · now 26\.19\.0 · checked Dec 24, \d\d:05(?: [AP]M)? · by January 1, 2099 at the latest · then back to work — Waits for the vendor's release\.$/u,
+    const wrapper = await asked(waiting((put) => ({ when: read(put) })))
+    expect(line()).toMatch(
+      /^Waits: when npm has made-up 27\.0\.0 or newer · now 26\.19\.0 · checked Dec 24, \d\d:05(?: [AP]M)? · by January 1, 2099 at the latest · then back to work$/u,
     )
-    expect(wrapper.findAll('[data-hindrance="deferred"]')).toHaveLength(1)
+    expect(panel().get('[data-put-off="reason"]').text()).toBe("Waits for the vendor's release.")
+    expect(panel().attributes('aria-label')).toBe('Waits: when npm has made-up 27.0.0 or newer')
     wrapper.unmount()
   })
 
   it('says since when and why it cannot be read, and keeps what was last seen', async () => {
     serveWrites({})
-    const wrapper = mountInspector(waiting())
-    await flushPromises()
-    expect(line(wrapper)).toContain(' · now 26.19.0 · checked ')
-    expect(line(wrapper)).toMatch(
-      / · cannot be read since [^:]+:\d\d[^:]*: it could not be reached · /u,
-    )
+    const wrapper = await asked(waiting())
+    expect(line()).toContain(' · now 26.19.0 · checked ')
+    expect(line()).toMatch(/ · cannot be read since [^:]+:\d\d[^:]*: it could not be reached · /u)
     wrapper.unmount()
   })
 
   it('draws a site’s words as plain text', async () => {
     serveWrites({})
-    const wrapper = mountInspector(
+    const wrapper = await asked(
       waiting((put) => {
         const checked = read(put)?.checked
         if (!put.when || !checked) throw new Error('no checks')
@@ -94,8 +101,7 @@ describe('work put off until a condition', () => {
         return { when: { ...put.when, checked: { ...checked, seen_message } } }
       }),
     )
-    await flushPromises()
-    const seen = wrapper.findAll('[data-put-off="checked"]')
+    const seen = panel().findAll('[data-put-off="checked"]')
     expect(seen).toHaveLength(2)
     expect(seen[0].text()).toContain('**Sale** [here](https://site.example)')
     expect(seen[0].find('a').exists()).toBe(false)
@@ -104,38 +110,36 @@ describe('work put off until a condition', () => {
 
   it('takes the condition off after one question, and keeps the day and the count', async () => {
     const writes = serveWrites({ [APPLY]: () => json({}) })
-    const wrapper = mountInspector(waiting(() => ({ until_comments: 2 })))
-    await flushPromises()
-    await wrapper.get(drop).trigger('click')
-    const question = wrapper.get('.confirm-strip')
+    const wrapper = await asked(waiting(() => ({ until_comments: 2 })))
+    await panel().get(drop).trigger('click')
+    const question = panel().get('.confirm-strip')
     expect(question.text()).toContain('stays put off until January 1, 2099')
     expect(writes).toHaveLength(0)
     await question.get('.confirm-cancel').trigger('click')
-    expect(wrapper.find('.confirm-strip').exists()).toBe(false)
+    expect(panel().find('.confirm-strip').exists()).toBe(false)
     expect(writes).toHaveLength(0)
 
-    await wrapper.get(drop).trigger('click')
+    await panel().get(drop).trigger('click')
     vi.mocked(fetchWorkItem).mockResolvedValue({ ...waiting(() => ({ when: null })), revision: 99 })
-    await wrapper.get('.confirm-strip .confirm-go').trigger('click')
+    await panel().get('.confirm-strip .confirm-go').trigger('click')
     await flushPromises()
     expect(writes).toHaveLength(1)
     expect(writes[0]).toMatchObject({
       path: APPLY,
       body: { defer: { until: '2099-01-01T00:00:00Z or 2 comments' } },
     })
-    expect(line(wrapper)).toMatch(/^Put off until January 1, 2099 · then back to work — /u)
-    expect(wrapper.find(drop).exists()).toBe(false)
+    expect(line()).toMatch(/^Put off until January 1, 2099 · then back to work$/u)
+    expect(panel().find(drop).exists()).toBe(false)
     wrapper.unmount()
   })
 
   it('offers nothing to press once it came', async () => {
     serveWrites({})
-    const came = mountInspector(waiting(() => ({ reached_at: '2026-12-24T12:00:00Z' })))
-    await flushPromises()
-    expect(line(came)).toBe(
-      "Waits: when npm has made-up 27.0.0 or newer · by January 1, 2099 at the latest — Waits for the vendor's release.",
+    const came = await asked(waiting(() => ({ reached_at: '2026-12-24T12:00:00Z' })))
+    expect(line()).toBe(
+      'Waits: when npm has made-up 27.0.0 or newer · by January 1, 2099 at the latest',
     )
-    expect(came.find(drop).exists()).toBe(false)
+    expect(panel().find(drop).exists()).toBe(false)
     came.unmount()
   })
 

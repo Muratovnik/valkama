@@ -260,45 +260,57 @@ const deferred = (until: Partial<NonNullable<WorkItem['deferred']>>): WorkItem =
   },
 })
 const hindrances = (item: WorkItem) => stateRow(item).wrapper
-/** What the card says of work put off until November 20, with what `until` changes. */
-const said = (until: Parameters<typeof deferred>[0]) =>
-  hindrances(deferred({ until: '2026-11-20T00:00:00+00:00', ...until }))
-    .get('[data-hindrance="deferred"]')
-    .text()
+const DAY = '2026-11-20T00:00:00+00:00'
+
+/** The lines the «i» after the state says once pressed, and what the «i» is called. */
+async function putOff(until: Parameters<typeof deferred>[0]) {
+  const card = hindrances(deferred(until))
+  const about = card.get('.info-tip-trigger')
+  await about.trigger('click')
+  await flushPromises()
+  const panels = document.querySelectorAll('[data-hindrance="deferred"]')
+  expect(panels).toHaveLength(1)
+  const lines = [...(panels[0]?.children ?? [])].map((line) => line.textContent?.trim())
+  const presses = panels[0]?.querySelectorAll('button').length
+  card.unmount()
+  return { label: about.attributes('aria-label'), lines, presses }
+}
 
 describe('put-off work beside its state and a marked step on Overview', () => {
-  it('shows the terms beside the state without interaction', () => {
-    const day = hindrances(deferred({ until: '2026-11-20T00:00:00+00:00' }))
-    // Nothing to press between the reader and the reason, and the reason whole.
-    expect(day.get('[data-hindrance="deferred"]').text()).toBe(
-      'Put off until November 20 · then back to work — After the release',
-    )
-    expect(day.find('[data-hindrance="deferred"] button').exists()).toBe(false)
-    day.unmount()
-    const card = hindrances(deferred({ until_item: 'QA-12' }))
-    expect(card.get('[data-hindrance="deferred"]').text()).toContain('Put off until QA-12 closes')
-    expect(hindrances(task()).find('[data-hindrance]').exists()).toBe(false)
+  // The state says that the work waits, and the card's facts keep to one line each: until when
+  // and why is asked about once, at the «i» after it, whose name already says until when.
+  it('keeps the terms and the reason behind the sign after the state', async () => {
+    expect(await putOff({ until: DAY })).toEqual({
+      label: 'Put off until November 20',
+      lines: ['Put off until November 20 · then back to work', 'After the release'],
+      presses: 0,
+    })
+    const card = await putOff({ until_item: 'QA-12' })
+    expect(card.lines[0]).toBe('Put off until QA-12 closes · then back to work')
+    const plain = hindrances(task())
+    expect(plain.find('[data-hindrance]').exists()).toBe(false)
+    expect(plain.find('.info-tip-trigger').exists()).toBe(false)
   })
 
-  it('says until how many new comments, alone or with a day, whichever comes first', () => {
-    const counted = hindrances(deferred({ until_comments: 3 }))
-    expect(counted.get('[data-hindrance="deferred"]').text()).toContain(
-      'Put off until 3 new comments · then back to work — ',
-    )
-    const either = hindrances(deferred({ until: '2026-11-20T00:00:00+00:00', until_comments: 1 }))
-    expect(either.get('[data-hindrance="deferred"]').text()).toContain(
-      'Put off until November 20 or until 1 new comment, whichever comes first · then back to work — ',
+  it('says until how many new comments, alone or with a day, whichever comes first', async () => {
+    const counted = await putOff({ until_comments: 3 })
+    expect(counted.lines[0]).toBe('Put off until 3 new comments · then back to work')
+    const either = await putOff({ until: DAY, until_comments: 1 })
+    expect(either.lines[0]).toBe(
+      'Put off until November 20 or until 1 new comment, whichever comes first · then back to work',
     )
   })
 
-  it('says what will be done then, by where the work will go and not by what was chosen', () => {
-    expect(said({ then: 'ask', comes_back: 'question' })).toContain(' · then you are asked — ')
+  it('says what will be done then, by where the work will go and not by what was chosen', async () => {
+    const asks = await putOff({ until: DAY, then: 'ask', comes_back: 'question' })
+    expect(asks.lines[0]).toContain(' · then you are asked')
     // Chosen to go back, and nobody accepted it.
-    expect(said({ comes_back: 'triage' })).toContain(' · then back to triage — ')
+    const triage = await putOff({ until: DAY, comes_back: 'triage' })
+    expect(triage.lines[0]).toContain(' · then back to triage')
     // It came, and the question stands on the card.
-    expect(said({ comes_back: 'question', reached_at: '2026-11-20T00:00:01+00:00' })).toBe(
-      'Put off until November 20 — After the release',
-    )
+    const reached_at = '2026-11-20T00:00:01+00:00'
+    const came = await putOff({ until: DAY, comes_back: 'question', reached_at })
+    expect(came.lines).toEqual(['Put off until November 20', 'After the release'])
   })
 
   it('confirms a step its former holder marked by ticking it again', async () => {

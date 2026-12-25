@@ -460,7 +460,7 @@ async function showTab(page: Page, locale: string, tab: 'chain' | 'relations') {
   const name = locale === 'ru-RU' ? 'Связи' : 'Relations'
   await page.locator('.drawer').getByRole('tab', { name, exact: true }).click()
   await expect(
-    page.locator(tab === 'chain' ? '.drawer section.chain' : '.drawer .relations'),
+    page.locator(tab === 'chain' ? '.drawer [data-section="chain"]' : '.drawer .relations'),
   ).toBeVisible()
 }
 

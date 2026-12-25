@@ -20,7 +20,7 @@
  * refuses it at this revision, and the refusal says why and leads to the conditions. The
  * question used to ask for a confirmation of a close that could not happen.
  *
- * A deferred state shows its terms and the whole reason under it (`InspectorPutOff`). A pending
+ * Until when put-off work waits and why stand behind an «i» after its state (`InspectorPutOff`). A pending
  * question beside the state leads to its answer on Overview.
  *
  * A task at work that nobody works on says that it waits, as a tile and a list row do

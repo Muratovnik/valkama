@@ -37,11 +37,11 @@ test('an attached store item asks for no chain, and as a goal says where it is r
   const tabs = page.locator('.drawer .inspector-tabs')
   await expect(tabs.getByRole('tab', { name: 'Relations', exact: true })).toBeVisible()
   await tabs.getByRole('tab', { name: 'Relations', exact: true }).click()
-  await expect(page.locator('.drawer section.chain')).toHaveCount(0)
+  await expect(page.locator('.drawer [data-section="chain"]')).toHaveCount(0)
   goal = true
   await page.reload()
   await showChain(page)
-  const section = page.locator('.drawer section.chain')
+  const section = page.locator('.drawer [data-section="chain"]')
   await expect(section).toBeVisible()
   await expect(section.locator('.data-empty')).toHaveText(
     'The chain is available only for work items of the primary store.',

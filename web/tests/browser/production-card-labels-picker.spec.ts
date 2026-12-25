@@ -58,9 +58,11 @@ for (const width of [1280, 390]) {
     // The chip is its filter button and nothing else.
     for (const chip of await chips.all()) await expect(chip.getByRole('button')).toHaveCount(1)
     const faces = drawer.locator('.card-labels .chip-face')
-    await expectEvenLabels(faces, 2)
+    // The card's label is as tall as the menus beside it and keeps their ends, a pixel less
+    // than what stands over its words.
+    await expectEvenLabels(faces, 2, 1)
     await drawer.locator('.card-labels .label-chip').first().hover()
-    await expectEvenLabels(faces, 2)
+    await expectEvenLabels(faces, 2, 1)
   })
 }
 

@@ -18,6 +18,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { autoUpdate, flip, offset, shift, useFloating } from '@floating-ui/vue'
 import { useTimeoutFn } from '@vueuse/core'
 
+import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useArrival } from '@/shared/ui/arrival.ts'
 import { leaveByTab } from '@/shared/ui/leaveByTab.ts'
@@ -138,10 +139,21 @@ function dismiss(event: KeyboardEvent) {
   close(true)
 }
 
-/** Focus leaving both the control and its panel closes the panel. */
-function closeWhenFocusLeaves(event: FocusEvent) {
-  const next = event.relatedTarget
+/**
+ * Focus leaving both the control and its panel closes the panel. A control taken away under the
+ * focus, as a question is once answered, is no leaving: the panel stays with what the answer came
+ * to, and focus nobody took goes back to the control that opened it.
+ */
+async function closeWhenFocusLeaves(event: FocusEvent) {
+  const { relatedTarget: next, target: left } = event
   if (next instanceof Node && (root.value?.contains(next) || panel.value?.contains(next))) return
+  if (next === null && left instanceof Node) {
+    await nextTick()
+    if (!left.isConnected) {
+      if (isOpen.value && focusOnNothing()) placeFocus(anchor.value)
+      return
+    }
+  }
   close()
 }
 

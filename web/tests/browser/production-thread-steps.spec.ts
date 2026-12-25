@@ -101,7 +101,7 @@ for (const width of [1280, 390]) {
     await expect(listed.locator('.entry-steps-added')).toBeInViewport()
 
     await listed.getByRole('button', { name: 'Show conditions', exact: true }).click()
-    await expect(drawer.locator('.checklist-head')).toBeFocused()
+    await expect(drawer.locator('[data-section="checklist"]')).toBeFocused()
 
     // Opened again, what was added reads as the card's own steps.
     await action.click()

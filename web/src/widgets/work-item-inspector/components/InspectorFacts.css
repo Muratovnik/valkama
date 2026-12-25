@@ -2,9 +2,12 @@
    wide as the longest, the values on one edge beside them. A value includes any actions on it,
    so they wrap together. */
 .card-facts-block {
-  /* Peer values read in one ink. The state dot and priority glyph retain their tones. */
-  --color-state-label: var(--color-text-muted);
-  --color-facet-quiet: var(--color-text-muted);
+  /* Every value reads in one ink, the labels' names beside them in the quieter one. The state
+     dot and the priority glyph keep their tones. */
+  --color-state-label: var(--color-text);
+  --color-facet-quiet: var(--color-text);
+  --color-facet-word: var(--color-text);
+  --font-facet-word: var(--font-name);
   --space-fact-reach: max(0px, var(--reach-target) - var(--size-control-height));
 
   display: grid;
@@ -52,7 +55,18 @@
   font: var(--font-detail);
 }
 
+/* A label is a value among values: it stands on the ground the menus beside it stand on, as tall
+   as they are drawn and with their corners, and rises under the pointer as they do. On its own
+   faint face it read as something else than the row's other values. */
 .card-labels {
+  --color-chip-face: var(--color-control-surface);
+  --color-chip-face-raised: var(--color-surface-active);
+  --color-label-word: var(--color-text);
+  --font-label-word: var(--font-name);
+  --size-chip-face: var(--size-control-inline);
+  --space-chip-ends: var(--space-2);
+  --radius-chip-face: var(--radius-control);
+
   flex: 1 1 auto;
 
   /* What puts them back stands right after them. */

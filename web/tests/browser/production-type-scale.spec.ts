@@ -165,7 +165,7 @@ for (const viewport of [
       await expectScale(page, info, 'the card', 1)
       await expectName(page, /\S/u)
       await page.locator('.drawer').getByRole('tab', { name: 'Связи', exact: true }).click()
-      await expect(page.locator('.drawer section.chain')).toBeVisible()
+      await expect(page.locator('.drawer [data-section="chain"]')).toBeVisible()
       await expectScale(page, info, 'the chain', 5)
     })
 

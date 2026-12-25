@@ -208,7 +208,7 @@ export const outsideConditionMessages = {
     latest: 'не позже {until}',
     orComments:
       'или после {n} нового комментария | или после {n} новых комментариев | или после {n} новых комментариев',
-    drop: 'Снять',
+    drop: 'Снять условие',
     dropLabel: 'Снять условие: {condition}',
     question: 'Снять условие? Задача останется отложенной до {until}.',
     confirm: 'Снять условие',

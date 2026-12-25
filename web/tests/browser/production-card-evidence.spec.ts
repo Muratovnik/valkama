@@ -21,7 +21,7 @@ async function evidence(page: Page, width: number) {
   )
   const drawer = page.locator('.drawer')
   await drawer.getByRole('tab', { name: 'Relations', exact: true }).click()
-  return drawer.locator('.evidence')
+  return drawer.locator('[data-section="refs"]')
 }
 
 test('a labelled evidence URL opens its saved address and an unsupported URL is text', async ({

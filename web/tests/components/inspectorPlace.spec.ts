@@ -60,7 +60,7 @@ async function open() {
   return wrapper
 }
 
-const place = (wrapper: VueWrapper) => wrapper.find('section.place')
+const place = (wrapper: VueWrapper) => wrapper.find('[data-section="place"]')
 const rows = (wrapper: VueWrapper) =>
   place(wrapper)
     .findAll('tbody tr')
@@ -128,7 +128,7 @@ describe('a card’s place in the plan', () => {
     const wrapper = await open()
     await showTab(wrapper, 'Relations')
     await flushPromises()
-    expect(wrapper.find('.relation-section').exists()).toBe(true)
+    expect(wrapper.find('[data-section="links"]').exists()).toBe(true)
     expect(place(wrapper).exists()).toBe(false)
     expect(asked).toEqual(['task'])
   })

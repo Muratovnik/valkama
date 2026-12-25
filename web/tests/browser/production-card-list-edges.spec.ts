@@ -64,7 +64,7 @@ async function openChain(page: Page, width: number) {
     serve(page, chainOf(ROOT, members)),
   )
   await showChain(page)
-  const list = page.locator('.drawer section.chain .chain-members')
+  const list = page.locator('.drawer [data-section="chain"] .chain-members')
   await expect(list.locator('.chain-row')).toHaveCount(8 + 2)
   return list
 }
@@ -77,7 +77,7 @@ async function openPace(page: Page, width: number) {
   await showChain(page)
   // The fixture's days are the whole chain's.
   await withDiscoveries(page)
-  const section = page.locator('.drawer section.chain')
+  const section = page.locator('.drawer [data-section="chain"]')
   const pace = section.locator('.chain-details-toggle')
   await pace.waitFor()
   const [edge = Number.NaN] = await wordsLeft(section.getByRole('heading').first())
@@ -204,7 +204,7 @@ for (const width of [1280, 390]) {
   test(`a chain's Done stays aligned with the dots at ${width}px`, async ({ page }) => {
     const list = await openChain(page, width)
     // The section's heading starts its edge.
-    const section = page.locator('.drawer section.chain')
+    const section = page.locator('.drawer [data-section="chain"]')
     const [edge = Number.NaN] = await wordsLeft(section.getByRole('heading').first())
     const done = list.locator('.chain-done-toggle')
     await expect(done).toBeVisible()
@@ -282,7 +282,7 @@ test("a chain's chevrons stay inside their press, its ring and the palette's ink
     async () => {
       const list = await openChain(page, 1280)
       const [edge = Number.NaN] = await wordsLeft(
-        page.locator('.drawer section.chain').getByRole('heading').first(),
+        page.locator('.drawer [data-section="chain"]').getByRole('heading').first(),
       )
       return { edge, toggle: list.locator('.chain-done-toggle') }
     },
@@ -347,7 +347,9 @@ for (const width of [1280, 390]) {
     await expect(pressable).toHaveText('First draft')
     await expect(still).toBeVisible()
     await expect(still.getByRole('button')).toHaveCount(0)
-    const title = page.locator('.evidence').getByRole('heading', { name: /^(Sessions|Сессии)$/u })
+    const title = page
+      .locator('[data-section="refs"]')
+      .getByRole('heading', { name: /^(Sessions|Сессии)$/u })
     const [edge = Number.NaN] = await wordsLeft(title)
 
     expectOneEdge(await wordsLeft(pressable), edge)

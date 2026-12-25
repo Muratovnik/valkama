@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /**
- * Why put-off work waits, under its state (`InspectorStateRow`): one line that says until when it
- * is put off, what will be done then and why, in plain sight and whole, since the reader opens
- * put-off work to learn that.
+ * Until when put-off work waits, what will be done then and why, behind an «i» after its state
+ * (`InspectorStateRow`): the state says that the work waits, and its terms are asked about once.
+ * The sign's name says until when. A line of the terms under the state stood between the card's
+ * facts for as long as the work waited.
  *
  * Work that also waits for a condition says the condition first, then how its checks go: what
  * stands there now, when it was read, and since when and why it cannot be; the day follows as the
@@ -13,7 +14,7 @@
  * Once what it waits for came, the question whether to do it stands on the card: neither what
  * will be done, nor the checks, nor the button stand beside it.
  *
- * `data-put-off` marks the parts a check reads: `line`, `checked` and `drop`.
+ * `data-put-off` marks the parts a check reads: `line`, `checked`, `reason` and `drop`.
  */
 import { computed, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -21,12 +22,13 @@ import { useI18n } from 'vue-i18n'
 import { putOffWords } from '@/widgets/work-item-inspector/utils/workEventWords.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { plainText } from '@/shared/lib/richText.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
+import InfoTip from '@/shared/ui/InfoTip.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import VButton from '@/shared/ui/VButton.vue'
-import VIcon from '@/shared/ui/VIcon.vue'
 
 type PutOff = NonNullable<WorkItem['deferred']>
 
@@ -57,19 +59,18 @@ const lead = computed(() =>
     ? t('outside.waits', { condition: condition.value })
     : `${t('workItem.closeActions.deferred.label')} ${until.value}`,
 )
-const latest = computed(() => {
-  const { until: at, until_comments: n } = props.put
-  if (!condition.value || at === null) return []
-  const said = t('outside.latest', { until: day(at) })
-  return [n === null ? said : `${said} ${t('outside.orComments', { n }, n)}`]
+const name = computed(() => plainText(lead.value))
+/** The latest day beside a condition, then what will be done. */
+const after = computed(() => {
+  const { comes_back: goes, until: at, until_comments: n } = props.put
+  const facts: string[] = []
+  if (condition.value && at !== null) {
+    const said = t('outside.latest', { until: day(at) })
+    facts.push(n === null ? said : `${said} ${t('outside.orComments', { n }, n)}`)
+  }
+  if (waiting.value) facts.push(t(`workItem.closeActions.deferred.then.${goes}`))
+  return facts
 })
-const tail = computed(() => {
-  const then = t(`workItem.closeActions.deferred.then.${props.put.comes_back}`)
-  const parts = [...latest.value, ...(waiting.value ? [then] : [])].join(' · ')
-  return [parts, props.put.reason && `— ${props.put.reason}`].filter(Boolean).join(' ')
-})
-/** What stands before the last words: a point between facts, a space before the reason alone. */
-const joint = computed(() => (condition.value || waiting.value ? ' · ' : ' '))
 
 const droppable = computed(
   () => props.writable && waiting.value && condition.value !== '' && props.put.until !== null,
@@ -89,77 +90,74 @@ function drop() {
 </script>
 
 <template>
-  <div
-    data-hindrance="deferred"
-    class="put-off"
+  <InfoTip
+    :label="name"
+    interactive
   >
-    <VIcon
-      class="put-off-glyph"
-      name="clock"
-      :size="14"
-    />
-    <p
-      class="put-off-line"
-      data-put-off="line"
+    <div
+      data-hindrance="deferred"
+      class="put-off"
     >
-      <RichText
-        :source="lead"
-        inline
-      />
-      <span
-        v-for="fact in checks"
-        :key="fact"
-        data-put-off="checked"
-        >{{ ` · ${fact}` }}</span
+      <p
+        class="put-off-line"
+        data-put-off="line"
       >
-      <template v-if="tail">{{ joint }}</template>
-      <RichText
-        v-if="tail"
-        :source="tail"
-        inline
+        <RichText
+          class="put-off-lead"
+          :source="lead"
+          inline
+        />
+        <span
+          v-for="fact in checks"
+          :key="fact"
+          data-put-off="checked"
+          >{{ ` · ${fact}` }}</span
+        >
+        <span
+          v-for="fact in after"
+          :key="fact"
+          >{{ ` · ${fact}` }}</span
+        >
+      </p>
+      <p
+        v-if="put.reason"
+        class="put-off-line"
+        data-put-off="reason"
+      >
+        <RichText
+          :source="put.reason"
+          inline
+        />
+      </p>
+      <VButton
+        v-if="droppable"
+        class="put-off-drop"
+        data-put-off="drop"
+        size="compact"
+        :aria-label="t('outside.dropLabel', { condition })"
+        :aria-expanded="asking"
+        :aria-disabled="writing"
+        @click="asking = true"
+        >{{ t('outside.drop') }}</VButton
+      >
+      <ConfirmStrip
+        v-if="droppable && asking"
+        :message="t('outside.question', { until: day(put.until ?? '') })"
+        :confirm-label="t('outside.confirm')"
+        :cancel-label="t('outside.keep')"
+        @confirm="drop"
+        @cancel="asking = false"
       />
-    </p>
-    <VButton
-      v-if="droppable"
-      class="put-off-drop"
-      data-put-off="drop"
-      variant="ghost"
-      size="inline"
-      :aria-label="t('outside.dropLabel', { condition })"
-      :aria-expanded="asking"
-      :aria-disabled="writing"
-      @click="asking = true"
-      >{{ t('outside.drop') }}</VButton
-    >
-    <ConfirmStrip
-      v-if="droppable && asking"
-      class="put-off-asking"
-      :message="t('outside.question', { until: day(put.until ?? '') })"
-      :confirm-label="t('outside.confirm')"
-      :cancel-label="t('outside.keep')"
-      @confirm="drop"
-      @cancel="asking = false"
-    />
-  </div>
+    </div>
+  </InfoTip>
 </template>
 
 <style scoped>
 .put-off {
   display: grid;
-  flex-basis: 100%;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  gap: var(--space-1);
-  align-items: baseline;
-  min-width: 0;
-
-  /* The type of the reasons under a blocked state (`InspectorHindrances`). */
-  font: var(--font-line);
+  gap: var(--space-2);
+  justify-items: start;
   overflow-wrap: anywhere;
-}
-
-/* A glyph's baseline is its bottom edge; it stands where a letter's descender ends. */
-.put-off-glyph {
-  margin-bottom: calc(-2 * var(--space-hair));
 }
 
 .put-off-line {
@@ -167,7 +165,7 @@ function drop() {
   margin: 0;
 }
 
-.put-off-asking {
-  grid-column: 1 / -1;
+.put-off-lead {
+  font: var(--font-name);
 }
 </style>

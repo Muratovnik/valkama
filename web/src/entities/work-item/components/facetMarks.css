@@ -11,8 +11,8 @@
   gap: var(--space-1) var(--space-2);
   align-items: center;
   min-width: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
+  color: var(--color-facet-word, var(--color-text-muted));
+  font: var(--font-facet-word);
 }
 
 /* A mark lines its glyph box and its word up by their baseline, which is what puts
@@ -59,7 +59,7 @@
 .facet-mark.facet-marks {
   flex-wrap: nowrap;
   color: var(--color-facet-word, var(--color-text-muted));
-  font: var(--font-detail);
+  font: var(--font-facet-word);
 }
 
 /* A word alone in a table cell is the mark itself, a plain piece of text; a
@@ -352,8 +352,8 @@
   max-width: 100%;
   padding: 0;
   border: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
+  color: var(--color-label-word, var(--color-text-muted));
+  font: var(--font-label-word);
   background: none;
 
   &.filters {
@@ -380,9 +380,9 @@
 .chip-face {
   max-width: 100%;
   padding-block: calc(var(--size-chip-face) / 2 - 0.5lh);
-  padding-inline: calc(var(--space-1) + var(--space-hair));
+  padding-inline: var(--space-chip-ends);
   background: var(--color-chip-face);
-  border-radius: var(--radius-status);
+  border-radius: var(--radius-chip-face);
 
   /* Pointed at, or in the filter: a further lift over the same ground, so it
      rises on a hovered tile too, where a fixed grey would sink. */

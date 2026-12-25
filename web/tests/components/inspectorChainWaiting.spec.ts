@@ -55,7 +55,7 @@ describe('the chain section of a card, blocked from outside the chain', () => {
     await flushPromises()
     await showChain(wrapper)
 
-    const section = wrapper.find('section.chain')
+    const section = wrapper.find('[data-section="chain"]')
     const marks = section.findAll('[data-facet="readiness"]').map((mark) => mark.text())
     expect(marks).toEqual(['Waiting on OTH-7'])
     const row = section.find(`[data-reference="${waiting.reference}"]`)

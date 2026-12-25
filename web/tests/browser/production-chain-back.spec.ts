@@ -48,7 +48,7 @@ test('Back after Show on graph opens the card on its Chain, the chain in view', 
 
   await page.goBack()
   await expect(shownTab(page)).toHaveText('Relations')
-  const shown = page.locator('.drawer section.chain')
+  const shown = page.locator('.drawer [data-section="chain"]')
   await expect(shown).toBeVisible()
   await expect(shown).toBeInViewport()
 })

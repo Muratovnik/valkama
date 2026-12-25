@@ -25,6 +25,9 @@
  * A heading with its own layout can supply a single button in `trigger`. Bind its
  * `aria-controls` to the slot's `bodyId`; the disclosure handles expansion and presses.
  *
+ * A heading that has actions beside its press draws its whole line in `head`, given the body's id;
+ * the press there changes `open`.
+ *
  * `reach` lets a finger press the toggle across the full target (`reach.css`), for a host with room
  * over and under its line.
  *
@@ -76,8 +79,14 @@ const chevron = computed(() => {
       class="disclosure"
       :class="{ 'disclosure-subgrid': subgrid }"
     >
+      <slot
+        v-if="$slots.head"
+        name="head"
+        :body-id="bodyId"
+      />
       <component
         :is="heading ?? 'div'"
+        v-else
         class="disclosure-head"
         :class="{ 'disclosure-across': subgrid }"
       >

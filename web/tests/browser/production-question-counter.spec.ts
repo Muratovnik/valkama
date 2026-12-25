@@ -36,6 +36,10 @@ const blocks = (count: number, fields = 2): InputRequestEntry[] =>
     }),
   )
 
+/** What the count draws: a phone's line holds its numbers alone, and its name says the rest. */
+const placed = (words: (typeof WORDS)[Locale], width: number, at: number, of: number) =>
+  width > 390 ? `${words.place} ${at} ${words.of} ${of}` : `${at} ${words.of} ${of}`
+
 async function openList(page: Page, entries: InputRequestEntry[], width = 1280, locale?: Locale) {
   await page.setViewportSize({ width, height: 844 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -138,7 +142,7 @@ for (const locale of ['en', 'ru'] as const) {
       const question = await box(section.locator('[data-request-waiting]').first())
       return question.y - bar.y - bar.height
     }
-    await expect(place).toHaveText(`${words.place} 1 ${words.of} 2`)
+    await expect(place).toHaveText(placed(words, 390, 1, 2))
     await toList(section).click()
     // The list and the question stand in turn, and the way through is the question's.
     await expect(group).toHaveCount(0)
@@ -168,8 +172,8 @@ for (const locale of ['en', 'ru'] as const) {
         locale,
       )
       await page.mouse.move(0, 0)
-      await expect(place).toHaveText(`${words.place} 1 ${words.of} 10`)
-      // Named by what it says alone: the room kept for a wider number is not read out.
+      await expect(place).toHaveText(placed(words, width, 1, 10))
+      // Its name is the whole of it at every width, with no room kept for a wider number read out.
       await expect(count).toHaveAccessibleName(`${words.place} 1 ${words.of} 10`)
       // One line: the words on one, and the three on the axis of that line.
       expect(await lines(place)).toBe(1)
@@ -182,12 +186,12 @@ for (const locale of ['en', 'ru'] as const) {
       const before = await where()
       // N gains a digit.
       await down.press('End')
-      await expect(place).toHaveText(`${words.place} 10 ${words.of} 10`)
+      await expect(place).toHaveText(placed(words, width, 10, 10))
       expect(await where()).toEqual(before)
       // M loses one, as a block answered in another window leaves the next read.
       requests.settle(id(3), { status: 'answered', answers: { f0: 'move' }, answered_by: 'user' })
       await page.clock.runFor(POLL)
-      await expect(place).toHaveText(`${words.place} 9 ${words.of} 9`)
+      await expect(place).toHaveText(placed(words, width, 9, 9))
       expect(await where()).toEqual(before)
       expect(await lines(place)).toBe(1)
     })
@@ -199,19 +203,18 @@ for (const locale of ['en', 'ru'] as const) {
     const { section, count, place, up, down } = await openList(page, blocks(3, 1), 390, locale)
     await page.mouse.move(0, 0)
     for (const control of [count, up, down]) expect(await missesAcross44(control)).toEqual([])
-    // The row stands under the way back: its words begin the line and its steps end it.
-    const way = await box(toList(section))
+    // One line over the question: the way back begins it, then the count and its steps, and what
+    // is asked of the whole list ends it.
+    const back = toList(section)
+    const way = await box(back)
     const commands = await box(section.locator('.inbox-commands'))
     const last = await box(down)
-    const number = await box(place)
     const first = await box(count)
-    expect(Math.abs(number.x - way.x)).toBeLessThan(1)
-    expect(Math.abs(last.x + last.width - commands.x - commands.width)).toBeLessThan(1)
-    // Each target reaches half of what 44px leaves past the drawn box.
-    const reach = 44 - commands.height
-    const betweenTargets = first.y - commands.y - commands.height - reach
-    expect(betweenTargets).toBeGreaterThanOrEqual(0)
-    expect(betweenTargets).toBeLessThanOrEqual(4)
+    expect(spread(await middles([back, place, up, down]))).toBeLessThan(1)
+    expect(first.x).toBeGreaterThanOrEqual(way.x + way.width)
+    const apart = commands.x - last.x - last.width
+    expect(apart).toBeGreaterThanOrEqual(0)
+    expect(apart).toBeLessThanOrEqual(12)
   })
 }
 

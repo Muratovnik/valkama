@@ -157,7 +157,7 @@ for (const [width, height] of [
       'aria-selected',
       'true',
     )
-    const section = page.locator('.drawer section.chain')
+    const section = page.locator('.drawer [data-section="chain"]')
     await expect(section).toBeFocused()
     await expect(
       section
@@ -222,7 +222,7 @@ for (const width of [1280, 390]) {
       }),
     )
     await showChain(page)
-    const section = page.locator('.drawer section.chain')
+    const section = page.locator('.drawer [data-section="chain"]')
     const tree = section.getByRole('treegrid', { name: `Contents of ${ROOT}` })
     await expect(tree).toBeVisible()
     expect(asked).toEqual(['tree'])
@@ -324,7 +324,7 @@ for (const width of [1440, 390]) {
     await expect(counts).toContainText('1 of 3 open')
     await row.press('Enter')
     await showChain(page)
-    const section = page.locator('.drawer section.chain')
+    const section = page.locator('.drawer [data-section="chain"]')
     await section.getByRole('radio', { name: 'With discoveries' }).click()
     await section.getByRole('button', { name: 'Show on graph' }).click()
     await expect(page.locator('.graph-canvas.settled')).toBeVisible()

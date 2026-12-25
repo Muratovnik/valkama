@@ -291,7 +291,8 @@ describe('what a goal answers under its title', () => {
     const wrapper = await open()
     await showTab(wrapper, 'Relations')
     await chooseScope(wrapper, 'With discoveries')
-    const scope = () => wrapper.get('section.chain .chain-scope [aria-checked="true"]').text()
+    const scope = () =>
+      wrapper.get('[data-section="chain"] .chain-scope [aria-checked="true"]').text()
     expect(scope()).toBe('With discoveries')
     expect(said(wrapper)[0]).toBe('1 of 2 tasks open')
 
@@ -300,7 +301,7 @@ describe('what a goal answers under its title', () => {
     await flushPromises()
     expect(wrapper.get('.inspector-tabs [aria-selected="true"]').text()).toBe('Relations')
     expect(scope()).toBe('Contents')
-    expect(wrapper.get('section.chain [role="treegrid"]').text()).toContain('Step 1')
+    expect(wrapper.get('[data-section="chain"] [role="treegrid"]').text()).toContain('Step 1')
   })
 
   it('stands on no task, which holds no work', async () => {

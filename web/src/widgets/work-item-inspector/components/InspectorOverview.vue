@@ -2,6 +2,7 @@
 import { computed, nextTick, ref, shallowRef, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import CardSection from '@/widgets/work-item-inspector/components/CardSection.vue'
 import InspectorConditionAdd from '@/widgets/work-item-inspector/components/InspectorConditionAdd.vue'
 import InspectorDescription from '@/widgets/work-item-inspector/components/InspectorDescription.vue'
 import InspectorDiscussion from '@/widgets/work-item-inspector/components/InspectorDiscussion.vue'
@@ -18,7 +19,6 @@ import { useItemQuestions } from '@/features/input-requests/composables/useItemQ
 import StepMark from '@/entities/work-item/components/StepMark.vue'
 import WorkItemChecks from '@/entities/work-item/components/WorkItemChecks.vue'
 import WorkItemOutcome from '@/entities/work-item/components/WorkItemOutcome.vue'
-import { checkedByRun } from '@/entities/work-item/utils/conditionEvidence.ts'
 
 import { uploadImage } from '@/shared/api/imageApi.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
@@ -29,7 +29,6 @@ import { plainText } from '@/shared/lib/richText.ts'
 import { itemPlaceLink } from '@/shared/lib/sentPlace.ts'
 import type { TaskPassage } from '@/shared/lib/taskFromText.ts'
 import RichText from '@/shared/ui/RichText.vue'
-import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import SelectionActions from '@/shared/ui/SelectionActions.vue'
 import type { SelectedText } from '@/shared/ui/SelectionActions.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
@@ -130,8 +129,8 @@ function taskFrom({ key, place, text }: SelectedText): TaskPassage | null {
 }
 /** The card's own write is under way: what would send another waits, and all of it stands. */
 const saving = useCardWrite()
-const checklistSection = ref<HTMLElement | null>(null)
-const checklistHead = ref<InstanceType<typeof SectionHeader> | null>(null)
+const checklistSection = ref<InstanceType<typeof CardSection> | null>(null)
+const checklistElement = () => checklistSection.value?.$el as HTMLElement | undefined
 function discussStep(stepId: string) {
   void discussion.value?.discussStep(stepId)
 }
@@ -146,10 +145,14 @@ function askOutcome(move: StateMove) {
  * goes with the view, to the heading of the list, ringed when a key pressed (`moveFocus`):
  * what was pressed stays far above, and the next Tab should start from the list.
  */
-async function revealChecklist() {
+async function unfoldChecklist() {
+  checklistSection.value?.unfold()
   await nextTick()
-  checklistSection.value?.scrollIntoView({ block: 'start' })
-  moveFocus(checklistHead.value?.$el as HTMLElement | undefined, { preventScroll: true })
+}
+async function revealChecklist() {
+  await unfoldChecklist()
+  checklistElement()?.scrollIntoView({ block: 'start' })
+  moveFocus(checklistElement(), { preventScroll: true })
 }
 provideCardSteps({
   item: () => props.item,
@@ -176,11 +179,6 @@ const steps = computed(() => checklistProgress(props.item))
 const stepCount = computed(() =>
   steps.value.total ? t('workItem.checklistProgress', steps.value) : '',
 )
-/** How many of the ticks a recorded run stands behind, said once for the list. */
-const checked = computed(() => {
-  const { n, total } = checkedByRun(props.item)
-  return total ? t('workItem.evidence.checked', { n, total }) : ''
-})
 /** Where the next step stands in the list; the only step stands nowhere in particular. */
 const nextStepPlace = computed(() => {
   const { checklist } = props.item
@@ -200,8 +198,8 @@ async function revealQuestion(id?: string) {
 }
 
 async function revealStep(id: string) {
-  await nextTick()
-  const label = checklistSection.value?.querySelector<HTMLLabelElement>(`[for="${stepBox(id)}"]`)
+  await unfoldChecklist()
+  const label = checklistElement()?.querySelector<HTMLLabelElement>(`[for="${stepBox(id)}"]`)
   if (label) walkFocus(label)
   else await revealChecklist()
 }
@@ -263,35 +261,19 @@ defineExpose({
 
     <!-- With no step yet only the way to add one stands here: a heading and a sentence saying
          there are none held the first screen for nothing. A closed card takes no more. -->
-    <section
-      v-if="item.checklist.length || item.open"
+    <CardSection
+      v-if="item.checklist.length"
       ref="checklistSection"
-      class="overview-section"
+      class="focus-landing"
+      name="checklist"
+      tabindex="-1"
+      :title="t('workItem.checklist')"
+      :count="stepCount"
     >
-      <SectionHeader
-        v-if="item.checklist.length"
-        ref="checklistHead"
-        class="checklist-head focus-landing"
-        tabindex="-1"
-        :title="t('workItem.checklist')"
-        :count="stepCount"
-      >
-        <template
-          v-if="checked"
-          #actions
-        >
-          <span
-            class="checklist-checked"
-            data-evidence-line
-            >{{ checked }}</span
-          >
-        </template>
-      </SectionHeader>
       <!-- A list of wide rows: a step's hint stands beside its control inside the step's own
            row, rather than under its control and over the step after it, or past the
            checklist's edge, far from it. -->
       <ul
-        v-if="item.checklist.length"
         class="checklist"
         data-hint-list="wide-rows"
         data-hint-walk
@@ -383,7 +365,14 @@ defineExpose({
         :reread="reread"
         @refresh="emit('refresh')"
       />
-    </section>
+    </CardSection>
+    <InspectorConditionAdd
+      v-else-if="item.open && writable"
+      :key="item.work_item_id"
+      :item="item"
+      :reread="reread"
+      @refresh="emit('refresh')"
+    />
 
     <WorkItemChecks
       class="overview-evidence"

@@ -370,7 +370,7 @@ async function openChain(page: Page, width: number) {
     }),
   )
   await showChain(page)
-  const section = page.locator('.drawer section.chain')
+  const section = page.locator('.drawer [data-section="chain"]')
   await expect(section).toBeVisible()
   return section
 }

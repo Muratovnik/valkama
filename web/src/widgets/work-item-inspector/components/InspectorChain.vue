@@ -20,9 +20,10 @@
  * A goal or stage opens on Contents. The switch is offered
  * where the two scopes contain different work.
  */
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import CardSection from '@/widgets/work-item-inspector/components/CardSection.vue'
 import ChainBlockers from '@/widgets/work-item-inspector/components/ChainBlockers.vue'
 import ChainContents from '@/widgets/work-item-inspector/components/ChainContents.vue'
 import ChainDetails from '@/widgets/work-item-inspector/components/ChainDetails.vue'
@@ -42,7 +43,6 @@ import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 import type { ChainScope, WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
-import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import WaitBlock from '@/shared/ui/wait/WaitBlock.vue'
@@ -72,7 +72,8 @@ const { t } = useI18n()
 const stateName = useStateName()
 
 /** The section, whose first read is held back as every wait is, and whose Retry waits with it. */
-const area = ref<HTMLElement | null>(null)
+const section = useTemplateRef<InstanceType<typeof CardSection>>('section')
+const area = computed(() => (section.value?.$el as HTMLElement | undefined) ?? null)
 const { held: firstHeld, shown: firstShown } = useChainWait(props, area)
 
 /** The answer on screen is the root's contents, which stand even where nothing is inside. */
@@ -190,31 +191,28 @@ defineExpose({ restore, reveal, view })
 </script>
 
 <template>
-  <section
+  <CardSection
     v-if="visible"
-    ref="area"
-    class="chain"
+    ref="section"
+    name="chain"
     tabindex="-1"
+    :title="heading"
+    :count="counted"
     :aria-busy="busy"
     :aria-label="t('workItem.chain.title')"
   >
-    <SectionHeader
-      :title="heading"
-      :count="counted"
+    <template
+      v-if="chain && !firstHeld && !linked"
+      #actions="{ size }"
     >
-      <template
-        v-if="chain && !firstHeld && !linked"
-        #actions="{ size }"
+      <VButton
+        variant="text"
+        :size="size"
+        @click="emit('graph', chain)"
       >
-        <VButton
-          variant="text"
-          :size="size"
-          @click="emit('graph', chain)"
-        >
-          {{ t('workItem.chain.showOnGraph') }}
-        </VButton>
-      </template>
-    </SectionHeader>
+        {{ t('workItem.chain.showOnGraph') }}
+      </VButton>
+    </template>
     <SegmentedControl
       v-if="twoScopes"
       class="chain-scope"
@@ -298,16 +296,10 @@ defineExpose({ restore, reveal, view })
         />
       </div>
     </div>
-  </section>
+  </CardSection>
 </template>
 
 <style scoped>
-.chain {
-  display: grid;
-  gap: var(--space-heading-content);
-  min-width: 0;
-}
-
 .chain-scope {
   justify-self: start;
 }

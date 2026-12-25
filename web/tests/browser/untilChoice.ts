@@ -128,11 +128,18 @@ export async function eitherUnderTheCount(
   expect(Math.abs(cardNow.y - cardThen.y - room), seen).toBeLessThanOrEqual(1)
 }
 
-export async function expectPutOff(drawer: Locator, terms: string) {
-  const condition = drawer.locator('[data-fact="state"] [data-hindrance="deferred"]')
-  await expect(condition).toBeVisible()
-  // The terms and the reason stand in sight as the card opens, with nothing to press first.
-  await expect(condition.getByText(terms, { exact: true })).toBeVisible()
+/** What the «i» after the state says of work put off; Escape gives the card back as it was. */
+export async function expectPutOff(
+  drawer: Locator,
+  terms: { reason: string; then: string; until: string },
+) {
+  const about = drawer.locator('[data-fact="state"]').getByRole('button', { name: terms.until })
+  await about.click()
+  const said = drawer.page().getByRole('dialog', { name: terms.until })
+  await expect(said.locator('[data-put-off="line"]')).toHaveText(`${terms.until} · ${terms.then}`)
+  await expect(said.locator('[data-put-off="reason"]')).toHaveText(terms.reason)
+  await about.page().keyboard.press('Escape')
+  await expect(said).toHaveCount(0)
 }
 
 export async function openStateMenu(page: Page, drawer: Locator) {
