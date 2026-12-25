@@ -61,6 +61,9 @@ REVEAL_QUESTION = desktop_app.REVEAL_QUESTION
 #: The tag of the toast the settings screen sends to try the channel.
 TRIAL_TAG = "trial"
 TITLE_LIMIT = 80
+#: How much of a script's hash its toast gives: as much as names it to the command that takes
+#: the approval back (`planning.watch_scripts.HASH_START`).
+REVOKE_LENGTH = 12
 PROMPT_LIMIT = 120
 _REFERENCES_LIMIT = 120
 
@@ -80,6 +83,9 @@ _HEADINGS = {
         "open": "Открытых вопросов по задаче: {count}",
         "trial": "Valkama: проверка оповещений",
         "trialLine": "Так выглядит оповещение Valkama.",
+        "approved": "Valkama: скрипт получил ваше одобрение",
+        "takeBack": "Одобряли не вы? Отзовите на карточке в «Наблюдателях» или командой"
+        " valkama watch-runner revoke {start}",
     },
     "en": {
         "question": "Valkama: your answer is needed",
@@ -92,6 +98,9 @@ _HEADINGS = {
         "open": "Open questions on this item: {count}",
         "trial": "Valkama: alert check",
         "trialLine": "This is what a Valkama alert looks like.",
+        "approved": "Valkama: a script was approved to run with your rights",
+        "takeBack": "Not you? Take it back on the card, under Watches, or with"
+        " valkama watch-runner revoke {start}",
     },
 }
 _EVENTS = ("question", "review", "launchFailed")
@@ -294,6 +303,31 @@ def trial(settings: Mapping[str, object], logo: str | None = None) -> Message:
         "tag": TRIAL_TAG,
         "group": GROUP,
         "xml": _toast(launch_uri(QUESTIONS), [phrases["trial"], phrases["trialLine"]], logo),
+        "expires_at": None,
+    }
+
+
+def approved(
+    script_hash: str,
+    command: str,
+    reference: str,
+    settings: Mapping[str, object],
+    *,
+    logo: str | None = None,
+) -> Message:
+    """The toast that says a script was approved, which one, and where to take that back.
+    A click opens the item it was asked about on."""
+
+    phrases = _phrases(settings)
+    start = script_hash[:REVOKE_LENGTH]
+    lines = [phrases["approved"], phrases["takeBack"].format(start=start)]
+    if settings.get("content") != "generic":
+        lines.insert(1, f"{_clean(reference)} · {_cut(_one_line(command), PROMPT_LIMIT)}")
+    return {
+        "aumid": AUMID,
+        "tag": f"script:{script_hash[:32]}",
+        "group": GROUP,
+        "xml": _toast(launch_uri(reference), lines, logo),
         "expires_at": None,
     }
 

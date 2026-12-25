@@ -913,6 +913,7 @@ class StartUpTests(unittest.TestCase):
                 f"planning sweep subscriptions: {later}",
                 f"planning sweep returns: {later}",
                 f"planning sweep watches: {later}",
+                f"planning sweep scripts: {later}",
                 f"planning sweep commits: {later}",
                 f"planning sweep confirmations: {later}",
                 f"planning sweep consent: {later}",

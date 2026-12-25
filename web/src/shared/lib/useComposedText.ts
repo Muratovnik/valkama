@@ -1,12 +1,12 @@
 /**
  * `composedText` bound to the interface's language and the owner's naming of states: a
- * question's prompt, a decision's line, a watch's condition, an option's action, what put-off
+ * question's prompt, a decision's line, a watch's condition and how it ended, an option's action, what put-off
  * work waits until and a state by its key as the reader sees them, redrawn when either changes. A moment is said as the reader reads one put off until
  * (`usePutOffDay`).
  */
 import { useI18n } from 'vue-i18n'
 
-import type { WatchCondition, WhatMessage } from '@/shared/api/composedTextModel.ts'
+import type { WatchCondition, WatchOutcome, WhatMessage } from '@/shared/api/composedTextModel.ts'
 import type { OptionActionLine } from '@/shared/api/optionActionModel.ts'
 import { promptShown, untilText, watchConditionText, whatShown } from '@/shared/lib/composedText.ts'
 import type { Say } from '@/shared/lib/composedText.ts'
@@ -14,6 +14,7 @@ import { actionLine } from '@/shared/lib/optionActionText.ts'
 import { standardState } from '@/shared/lib/stateNames.ts'
 import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
+import { watchOutcomeText } from '@/shared/lib/watchOutcomeText.ts'
 
 export function useComposedText() {
   const { t } = useI18n()
@@ -28,6 +29,7 @@ export function useComposedText() {
     what: (decision: { what: string; what_message?: WhatMessage | null }) =>
       whatShown(decision, say),
     watch: (condition: WatchCondition) => watchConditionText(condition, say, state, moment),
+    outcome: (outcome: WatchOutcome) => watchOutcomeText(outcome, say, state, moment),
     action: (line: OptionActionLine) => actionLine(line, say, state, moment),
     until: (value: string) => untilText(value, say, moment),
     state,

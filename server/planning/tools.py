@@ -32,6 +32,7 @@ from . import (
     leases,
     mention_records,
     model,
+    named_estimates,
     option_actions,
     person_events,
     plan_sections,
@@ -45,6 +46,7 @@ from . import (
     states,
     triage,
     waiting,
+    watch_scripts,
     watches,
     words,
 )
@@ -54,6 +56,13 @@ WRITES = {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": Fals
 DESTRUCTIVE = {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False}
 
 _STR = {"type": "string"}
+
+
+def _span(limits: tuple[int, int, int]) -> dict:
+    """A whole number from the first of `limits` to the second, the third when not sent."""
+
+    least, most, default = limits
+    return {"type": "integer", "minimum": least, "maximum": most, "default": default}
 
 
 def _text(limit: int, **rest: object) -> dict:
@@ -71,9 +80,9 @@ _CONTINUATION = {
 _LABELS = {"type": "array", "items": _text(model.MAX_LABEL_LENGTH)}
 #: What a write says of the labels it put, in the description of each tool that puts them.
 _LABEL_HINTS = (
-    " label_hints names each label the call put that is new to the space or like others in"
-    " it, those under similar, with how many other items carry each. When one of them means"
-    " the same, take it instead: labels_add it and labels_remove yours in one update."
+    " label_hints names each label the call put that is new to the space or like others in it,"
+    " those under similar, with how many items carry each. When one means the same, take it"
+    " instead: labels_add it and labels_remove yours in one update."
 )
 #: The label a list or a search keeps the items of.
 _LABEL_FILTER = {
@@ -85,18 +94,16 @@ _LABEL_FILTER = {
 _EDITED_LABELS = {
     "labels": _LABELS
     | {
-        "description": "The whole set: replaces every label the item has. To add or"
-        " remove some without knowing the rest, send labels_add or labels_remove instead.",
+        "description": "The whole set: replaces every label the item has. To change some, send"
+        " labels_add or labels_remove instead.",
     },
     "labels_add": _LABELS
     | {
-        "description": "Labels to add to the ones the item has; one already there"
-        " stays once. Not with labels.",
+        "description": "Labels to add; one already there stays once. Not with labels.",
     },
     "labels_remove": _LABELS
     | {
-        "description": "Labels to take off the item; one it does not have is"
-        " ignored. Not with labels.",
+        "description": "Labels to take off; one the item lacks is ignored. Not with labels.",
     },
 }
 #: The projects an item changes, by their ids in the registry: the whole set.
@@ -122,32 +129,29 @@ _PARENT = {
     "type": "string",
     "maxLength": read_model.REFERENCE_LIMIT,
     "description": "The goal or stage it stands under, by its reference (MAIN-142) or its"
-    " work_item_id: an open goal or stage of the same space, at any depth, never the"
-    " item itself or one under it. An accepted item does not move under a goal or stage"
-    " not accepted; an item in triage moved under goals and stages all accepted is"
-    " accepted with them. A task holds no children: convert it first. To take an item out,"
-    " use move_out.",
+    " work_item_id: open, of the same space, at any depth, never the item itself or"
+    " one under it. An accepted item does not move under a goal or stage not"
+    " accepted; an item in triage moved under goals and stages all accepted is"
+    " accepted with them. A task holds no children: convert it first.",
 }
 #: The one basis of acceptance an agent names itself, read by a creation and a move.
 _ACCEPTANCE = {
     "type": "string",
     "enum": [model.NAMED_BASIS],
-    "description": "assignment: you accept this work as asked of you. Work under goals and"
-    " stages that are all accepted and open is accepted as part of them, whatever this"
-    " says, and a claim accepts what it starts without it. Otherwise an item you create"
-    " with no state stays in triage unless you name it, and an item with no basis, in"
-    " triage, deferred or cancelled out of triage, moved to ready, active, review, blocked"
-    " or completed is refused with acceptance without it, force or not.",
+    "description": "assignment: you accept this work as asked of you. Work under goals and stages"
+    " that are all accepted and open is accepted as part of them, whatever this"
+    " says, and a claim accepts what it starts without it. Otherwise an item you"
+    " create with no state stays in triage unless you name it, and an item with no"
+    " basis moved to ready, active, review, blocked or completed without it is"
+    " refused with acceptance, force or not.",
 }
 _STATE = {
     "type": "string",
     "maxLength": states.REFERENCE_LIMIT,
     "description": "Workflow state, by key or state_id, or by a category ("
     + ", ".join(model.PUBLIC_CATEGORIES)
-    + ") when exactly one state of the workflow has it. The states belong to the"
-    " space's workflow; read them"
-    " from get_planning_space. A name the workflow does not have is refused with"
-    " its keys and categories.",
+    + ") when exactly one state of the workflow has it. get_planning_space"
+    " lists the states of the space's workflow; a name it lacks is refused with them.",
 }
 _EXPECTED_REVISION = {
     "type": "integer",
@@ -157,21 +161,29 @@ _EXPECTED_REVISION = {
 _AUTHOR = {
     "type": "string",
     "maxLength": model.MAX_AUTHOR,
-    "description": "Your name for this call, recorded in the history. A claim or a"
-    " checklist step is held by the session your client proved, whatever this"
-    " says; author is the holder only for a call with no confirmed session.",
+    "description": "Your name for this call, recorded in the history. A claim or a step is held by"
+    " the session your client proved, whatever this says; by author only in a call"
+    " with no confirmed session.",
 }
 _FORCE = {
     "type": "boolean",
     "description": "Carry a refusal through. The override is recorded as an event.",
 }
+#: What an agent says the work it takes will take: beside a claim, and anew while it holds it.
+_ESTIMATE = {
+    "type": "integer",
+    "minimum": named_estimates.LEAST,
+    "maximum": named_estimates.MOST,
+    "description": "Agent minutes left from now until it closes, your subagents included: agent"
+    " work, not human hours or waiting.",
+}
 #: The four levels of `priority`, each defined; a level added to model.PRIORITIES
 #: must be defined here, which the schema test checks.
 _PRIORITY_MEANING = (
-    "How much the item matters, not when to do it: urgent blocks work or loses data;"
-    " high is serious and could block work; medium noticeably affects work, with a"
-    " workaround; low is minor. The queue takes urgent work first; otherwise priority"
-    " comes after work already started (see claim_ready_work_item)."
+    "How much the item matters, not when to do it: urgent blocks work or loses data; high is"
+    " serious and could block work; medium noticeably affects work, with a workaround; low is"
+    " minor. The queue takes urgent work first; otherwise work already started goes before"
+    " priority."
 )
 _VERBOSE = {
     "type": "boolean",
@@ -184,8 +196,7 @@ _WATCH_ID = _text(watches.TEXT_LIMIT)
 _STEP_ID = _text(
     model.UUID_LENGTH,
     description=f"A step's item_id, or its first {model.SHORT_ID_LEAST} or more characters"
-    " when no other step of the item begins with them; a start several steps begin is"
-    " refused naming each.",
+    " when no other step of the item begins with them.",
 )
 #: One checklist step as a caller sends it: its text, or its text and whether it is done.
 _STEP_TEXT = _text(model.MAX_CHECKLIST_TEXT)
@@ -200,10 +211,9 @@ _STEP = {
     ]
 }
 _STEPS_SAID = (
-    "The steps, in order: text, or {text, done}. A step whose text"
-    " repeats one the item has is that step, keeping its item_id, claim and tick;"
-    " a step sent done=true that was not done is recorded as done by you, as a"
-    " tick would record it."
+    "The steps, in order: text, or {text, done}. A step whose text repeats one the item has is"
+    " that step, keeping its item_id, claim and tick; one sent done=true is recorded as done by"
+    " you."
 )
 _STEPS = {
     "type": "array",
@@ -216,8 +226,8 @@ _STEPS = {
 _EDITED_STEPS = {
     **_STEPS,
     "description": _STEPS_SAID
-    + " A step sent by its item_id as id is that step under a new text; clarifies: true"
-    " says the new text only clarifies its wording.",
+    + " A step sent by its item_id as id is that step under a new text; clarifies: true says the"
+    " text only clarifies its wording.",
     "items": {
         "anyOf": [
             _STEP_TEXT,
@@ -255,8 +265,7 @@ _OFFSET = {
 _REPLY_TO = {
     "type": "integer",
     "minimum": 1,
-    "description": "The id of the comment this replies to; a reply to a reply stands under"
-    " its root. Not together with reply_to_request.",
+    "description": "The id of the comment this replies to. Not together with reply_to_request.",
 }
 _REPLY_TO_REQUEST = {
     "type": "string",
@@ -268,23 +277,23 @@ _WHY = {
     "type": "string",
     "minLength": 1,
     "maxLength": request_model.MAX_OPTION_DESCRIPTION,
-    "description": "Markdown: why you recommend it, shown where the owner points at the"
-    " recommendation. Give it whenever you recommend; taken only beside recommended.",
+    "description": "Markdown: why you recommend it. Give it whenever you recommend; taken only"
+    " beside recommended.",
 }
 #: The Valkama writes an option of a choice field carries out when the owner chooses it.
 _OPTION_ACTIONS = {
     "type": "array",
     "minItems": 1,
     "maxItems": request_model.MAX_OPTION_ACTIONS,
-    "description": "Only on an option of a choice field in a question to the owner: Valkama"
-    " writes the owner's choice of this option carries out, in order, as the owner's. do is"
-    " transition (state, reason), close (summary, state: a completed or cancelled one,"
-    " completed by default), tick (step: a step's item_id), defer (until, reason), link or"
-    " unlink (other, kind). item is the item, of this space, it acts on: this one when left"
-    " out. Each is checked now as its write would be; the server writes under the option"
-    " what it will do. On the answer each runs under its item's refusals; one whose item"
-    " moved since, or that is refused, is not made, and you hear why. Only the owner"
-    " answers such a question, never declined or changed.",
+    "description": "Only on an option of a choice field in a question to the owner: Valkama writes"
+    " the owner's choice of this option carries out, in order, as the owner's. do"
+    " is transition (state, reason), close (summary, state: a completed or"
+    " cancelled one, completed by default), tick (step: a step's item_id), defer"
+    " (until, reason), link or unlink (other, kind). item is the item, of this"
+    " space, it acts on: this one when left out. Each is checked now as its write"
+    " would be. On the answer one whose item moved since, or that is refused, is"
+    " not made, and you hear why. Only the owner answers such a question, never"
+    " declined or changed.",
     "items": {
         "type": "object",
         "properties": {
@@ -330,15 +339,16 @@ _REQUEST_FIELD = {
             "type": "string",
             "minLength": 1,
             "maxLength": request_model.MAX_LABEL,
-            "description": "The section heading; the fields of one group stand together."
-            " A field under another leaves it out.",
+            "description": "The section heading; one group's fields stand together. A field under"
+            " another leaves it out.",
         },
         "under": {
             "type": "object",
-            "description": "Shown and answered only while the answer of an earlier verdict,"
-            " choice or multi_choice field holds option: accept, later or reject under a"
-            " verdict, an option id otherwise. One level. Put the steps or ways of a point"
-            " here, as one more entry of fields, never in a label or a description.",
+            "description": "Shown and answered only while the answer of an earlier verdict, choice"
+            " or multi_choice field holds option: accept, later or reject under a"
+            " verdict, an option id otherwise. One level. The steps or ways of a"
+            " point go here, as one more entry of fields, never in a label or a"
+            " description.",
             "properties": {"field": _STR, "option": _STR},
             "required": ["field", "option"],
         },
@@ -389,8 +399,8 @@ _REQUEST_FIELDS = {
 _FRICTION = {
     "type": "string",
     "maxLength": model.SUMMARY_LIMIT,
-    "description": "What hindered the work itself: none, or one line per hindrance. A"
-    " closing summary ends its friction here, not in done, next or why.",
+    "description": "What hindered the work itself: none, or one line per hindrance. It goes here,"
+    " not in done, next or why.",
 }
 # A parameter whose name reads as text but whose value is an object is the one an
 # agent writes as bare text, most often once its client has compacted the schema out
@@ -401,8 +411,8 @@ _FRICTION = {
 # Each such parameter shows its form.
 #: What a summary takes: an object, shown as one.
 _OUTCOME_FORM = (
-    'An object, never bare text: {"done": "what was done", "next": "what comes next"},'
-    " with why and friction when they apply. Bare text is refused with this form."
+    'An object, never bare text, which is refused: {"done": "what was done", "next": "what comes'
+    ' next"}, with why and friction when they apply.'
 )
 #: A summary sent as text. The schema admits one because a client holding an object alone
 #: there fails the call itself, where the server's refusal shows the object to send. Codex
@@ -410,8 +420,7 @@ _OUTCOME_FORM = (
 #: own description says that a summary is never bare text.
 _BARE_TEXT = {
     "type": "string",
-    "description": "That object as JSON text. Any other text is refused, the refusal"
-    " showing the object to send instead.",
+    "description": "That object as JSON text. Any other text is refused.",
 }
 #: A transition sent as a state's name alone, read as {"state": name}.
 _STATE_ALONE = {
@@ -420,111 +429,90 @@ _STATE_ALONE = {
 }
 #: What a batch's one comment takes, and where it stands in the discussion.
 _COMMENT_FORM = (
-    'One comment, an object, never bare text: {"body": "the text"}, with the other'
-    " keys beside body when they apply. Without a parent it is the root of a thread;"
-    " reply_to (a comment id) or reply_to_request (a question id) makes it a reply"
-    " under that root. Threads are one level deep: a reply to a reply stands under"
-    " that reply's root, and applied names the root it joined in reply_to or"
-    " reply_to_request. A reply carries no checklist_item_id; its root does."
+    'One comment, an object, never bare text: {"body": "the text"}, with the other keys beside'
+    " body when they apply. Without a parent it is the root of a thread; reply_to or"
+    " reply_to_request makes it a reply under that root. Threads are one level deep: a reply to a"
+    " reply stands under that reply's root, which applied names. A reply carries no"
+    " checklist_item_id."
 )
 #: What `until` takes wherever work is put off: a defer, and a later group, which puts
 #: its items off as a defer does.
 _UNTIL = _text(
     deferral.UNTIL_LIMIT,
     description="A day YYYY-MM-DD, coming back at 00:00 UTC; a time with its zone, such as"
-    " 2026-12-01T09:00:00Z; a count of new comments from 1 to 999, such as 3 comments; a"
-    " count and a day or time, whichever comes first, such as 2026-12-01 or 3 comments; or"
-    " the reference or work_item_id of the open item whose close it waits on.",
+    " 2026-12-01T09:00:00Z; a count of new comments and replies from 1 to 999, such as"
+    " 3 comments; a count and a day or time, whichever comes first, such as 2026-12-01"
+    " or 3 comments; or the reference or work_item_id of the open item whose close it"
+    " waits on.",
 )
 #: What a batch's defer takes, and what putting work off does.
 _DEFER_FORM = (
-    "Put the item off until a day (YYYY-MM-DD, returning at 00:00 UTC), a time, a count"
-    " of new comments on it, a count or a day whichever comes first, or another open"
-    " item's close: until and reason are both required. It moves to its deferred state,"
-    " loses its basis and its claims; nothing takes it from the queue. When the day comes,"
-    " the count of comments and replies written after the put-off, a person's or an"
-    " agent's, is reached, or that item closes, is cancelled or deleted, it returns to"
-    " triage, or, under goals and stages all accepted, waits as a question to the owner:"
-    " do it, later or drop it. An item merged away passes the wait to the item it merged"
-    " into. A claim or any transition out of deferred, a cancel included, ends the wait,"
-    " but while the question to the owner is open an agent can neither claim the item"
-    " nor move it anywhere but cancelled (acceptance_question); moving the item under"
-    " another parent keeps the wait. A goal or stage is put off the same way: the work"
-    " under it stays with whoever holds it, the queue hands out none of it until it"
-    " comes back, and the sessions working under it hear that it was put off and that it"
-    " came back. Refused for an item another session holds unless force. Not with"
-    " transition, move_out or convert in one call."
+    "Put the item off until a day, a time, a count of new comments on it, a count or a day"
+    " whichever comes first, or another open item's close: until and reason are both required. It"
+    " moves to its deferred state, loses its basis and its claims; nothing takes it from the"
+    " queue. When the wait is over, a cancelled or deleted item ending it as a close does, it"
+    " returns to triage, or, under goals and stages all accepted, waits as a question to the"
+    " owner: do it, later or drop it. An item merged away passes the wait to the item it merged"
+    " into. A claim or any transition out of deferred, a cancel included, ends the wait, but while"
+    " the question to the owner is open an agent can neither claim the item nor move it anywhere"
+    " but cancelled (acceptance_question); a new parent keeps the wait. A goal or stage is put off"
+    " the same way: the work under it stays with whoever holds it, and the queue hands out none of"
+    " it until it comes back. Refused for an item another session holds unless force. Not with"
+    " transition, move_out or convert."
 )
 #: What a batch's convert takes, and what converting keeps and leaves.
 _CONVERT_FORM = (
-    "Turn a task into a goal or stage, or a goal or stage with nothing under it back"
-    " into a task. to is stage for a task under a parent, goal for one without, or"
-    " task, bug or improvement. The item keeps its number, text, comments, history,"
-    " links, questions, subscribers, refs and steps with their ticks; a bug or"
-    " improvement kind becomes a label. Claims end, and the holder's session follows"
-    " the new goal or stage. A held task leaves its unfinished work in a new task under"
-    " it, held by the same holder and started as it was: leftover names its title and"
-    " the steps that go there, a claimed step always goes, and its projects go with"
-    " it. Refused while a question to the owner on it is open, in review or closed,"
-    " and for an item another session holds unless force. Not with transition, defer"
-    " or move_out in one call."
+    "Turn a task into a goal or stage, or a goal or stage with nothing under it back into a task."
+    " to is stage for a task under a parent, goal for one without, or task, bug or improvement."
+    " The item keeps its number, text, history, links, refs and steps with their ticks; a bug or"
+    " improvement kind becomes a label. Claims end, and the holder's session follows the new goal"
+    " or stage. A held task leaves its unfinished work in a new task under it, held and started as"
+    " it was: leftover names its title and steps, a claimed step always goes, and so do its"
+    " projects. Refused while a question to the owner on it is open, in review or closed, and for"
+    " an item another session holds unless force. Not with transition, defer or move_out."
 )
 #: What a batch's transition takes, and the guards it meets.
 _TRANSITION_FORM = (
-    'An object: {"state": "done"}, with reason, force, acceptance, to_check or cancels'
-    ' when they apply; a state\'s name alone is read as {"state": name}. The one path a'
-    " state changes by,"
-    " except putting work off (defer) and taking it out of its goal or stage"
-    " (move_out). The"
-    " workflow's guards apply: an active state needs a holder after the write"
-    " (executor); review and a completed state need every checklist step ticked and a"
-    " closing summary, and are refused while a step stands ticked by a holder whose"
-    " claim lapsed (previous_holder): tick it again; review also needs to_check, what"
-    " the owner is to check, which becomes the owner's question on the item"
-    " (review_question); a blocked state needs a stated reason, for a cause outside"
-    " Valkama. An agent cannot complete an item, convert it or move it out of review"
-    " while a question to the owner on it is open (question). An item with no basis, in"
-    " triage, deferred or cancelled out"
-    " of triage, moved to ready, active, review, blocked or completed needs one"
-    " (acceptance): inherited under goals and stages that are all accepted and open,"
-    " else the acceptance you send. A move to triage takes the basis away. A goal or"
-    " stage is accepted by a move to ready, after which it shows state null and its"
-    " container_state; accepted out of triage or deferred, it accepts the work in"
-    " triage under it, stopping at a deferred goal or stage. It then"
-    " moves to completed or cancelled, never to active, review, blocked or back to"
-    " triage, and one never accepted is cancelled, not completed. It completes only"
-    " with nothing open under it (children): when the last item under it closes it"
-    " awaits confirmation, the answer names it in awaiting_confirmation, and completing"
-    " it is the confirmation. Cancelling one with open work under it is refused with"
-    " the list of what would close and a list_token (cancel_list): send the same"
-    " transition with cancels set to that token to cancel it all; a list that changed"
-    " meanwhile is refused again with the new one. Entering deferred is refused: use"
-    " defer. An agent moves an item the owner is asked whether to do or to take up"
-    " again only to cancelled (acceptance_question), and into an active state no work"
-    " under a goal or stage that waits for the owner's word to start (start_on_word)."
-    " A cancelled state needs only the summary, saying why the work stopped; its undone"
-    " steps stay open. force carries a refusal through and records it, except executor,"
-    " acceptance, deferred, children, question, review_question, cancel_list,"
-    " acceptance_question, start_on_word and the refusals that"
-    " keep a goal or stage out of work. Any"
-    " state but an active or blocked one"
-    " also ends the item's claim and any step claim, whoever holds them; the answer"
-    " names the holder as released, and last_claim_ref keeps reading it. A close also"
-    " ends the item's pending questions and lists, expired as item_completed or"
-    " item_cancelled. Reopening restores no claim and no question. An"
-    " agent's close is refused with person_spoke while a person acted on the item in"
-    " the interface after both that agent's last write there and what its Valkama"
-    " hook last handed it; the refusal quotes it. The answer a cancel's"
-    " transition.following names does not count there. Write a comment in a call of"
-    " its own, then close in the next."
+    'An object: {"state": "done"}, with reason, force, acceptance, to_check or cancels when they'
+    ' apply; a state\'s name alone is read as {"state": name}. Every change of state goes here,'
+    " except putting work off (defer) and taking it out of its goal or stage (move_out). The"
+    " guards: an active state needs a holder after the write (executor). Review and a completed"
+    " state need every checklist step ticked and a closing summary, and no step ticked by a holder"
+    " whose claim lapsed (previous_holder): tick it again. Review also needs to_check, which"
+    " becomes the owner's question on the item (review_question). A blocked state needs a stated"
+    " reason, for a cause outside Valkama. A cancelled state needs only the summary, saying why"
+    " the work stopped; its undone steps stay open. Entering deferred is refused: use defer. An"
+    " agent cannot complete an item, convert it or move it out of review while a question to the"
+    " owner on it is open (question). An item with no basis, in triage, deferred or cancelled out"
+    " of triage, moved to ready, active, review, blocked or completed needs one (acceptance):"
+    " inherited under goals and stages that are all accepted and open, else the acceptance you"
+    " send. A move to triage takes the basis away. A goal or stage is accepted by a move to ready,"
+    " after which it shows state null and its container_state; accepted out of triage or deferred,"
+    " it accepts the work in triage under it, stopping at a deferred goal or stage. It then moves"
+    " only to completed or cancelled, and one never accepted is cancelled, not completed. It"
+    " completes only with nothing open under it (children): when the last item under it closes,"
+    " awaiting_confirmation in the answer names it, and completing it is the confirmation."
+    " Cancelling one with open work under it is refused with the list of what would close and a"
+    " list_token (cancel_list): send the same transition with cancels set to that token; a list"
+    " that changed meanwhile is refused again with the new one. An agent moves an item the owner"
+    " is asked whether to do or to take up again only to cancelled (acceptance_question), and into"
+    " an active state no work under a goal or stage that waits for the owner's word to start"
+    " (start_on_word). force carries a refusal through and records it, except executor,"
+    " acceptance, deferred, children, question, review_question, cancel_list, acceptance_question,"
+    " start_on_word and the refusals that keep a goal or stage out of work. Any state but an"
+    " active or blocked one also ends the item's claim and any step claim, whoever holds them. A"
+    " close also ends its pending questions and lists. Reopening restores neither. An agent's"
+    " close is refused with person_spoke while a person acted on the item in the interface after"
+    " both that agent's last write there and what its Valkama hook last handed it; the refusal"
+    " quotes it. Write a comment in a call of its own, then close in the next."
 )
 #: A list the owner ticks under a root comment, a report or a summary: a question of
 #: one multi_choice field that nobody waits for.
 _LIST = {
     "type": "object",
-    "description": "Options the owner may tick under this root, written as a question's"
-    " options; the answer adds list_request_id. Nobody waits for it: no alert, and it"
-    " does not hold the item open. Refused on a reply and beside a closing transition.",
+    "description": "Options the owner may tick under this root, written as a question's options."
+    " Nobody waits for it: no alert, and it does not hold the item open. Refused on"
+    " a reply and beside a closing transition.",
     "properties": {
         "label": _text(request_model.MAX_LABEL),
         "options": {
@@ -551,25 +539,25 @@ _MENTIONS = {
     "type": "array",
     "maxItems": mention_records.MAX_AGENT_MENTIONS,
     "items": _text(read_model.REFERENCE_LIMIT),
-    "description": "Other items to tell, by reference: each one's holders hear this comment at"
+    "description": "Other items to tell, by reference: their holders hear this comment at"
     " their next tool call, and it stays on the item for whoever takes it. A number in the body"
     f" tells nobody. A session names one item at most {mention_records.MAX_PER_HOUR} times an"
-    " hour. The answer says who will hear each.",
+    " hour.",
 }
 #: The other items a summary or a description tells: the same, but a text saved again
 #: tells only what the text it replaces did not name.
 _TEXT_MENTIONS = {
     **_MENTIONS,
-    "description": "Other items the summary or the description tells, by reference, as a"
-    " comment's mentions do; a description's go with the description. A number in the text"
-    " tells nobody. Saved again, it tells only the items the text it replaces did not name."
-    " The answer's mentions says who will hear each.",
+    "description": "Other items the summary or the description tells, by reference, as a comment's"
+    " mentions do; a description's go with the description. A number in the text"
+    " tells nobody. Saved again, it tells only the items the text it replaces did"
+    " not name.",
 }
 _AWAITS_REPLY = {
     "type": "boolean",
     "description": "Set only before ending your turn to wait for another agent, never for"
-    " information: wakes the holders here and of mentions once, and the first reply by"
-    " another session or a person wakes you once. get_work_item shows answered.",
+    " information: wakes the holders here and of mentions once, and the first reply"
+    " by another session or a person wakes you once.",
 }
 #: A field apply_work_item_changes takes in a second group as well: spelled out once, where
 #: it first appears, and named there from the other group. Every agent reads the schema
@@ -741,6 +729,8 @@ TOOLS = [
                 " which starts it: it is created in its first state and then moved"
                 " to the active one. A goal or stage is refused and nothing is created.",
             },
+            "estimate_minutes": _ESTIMATE
+            | {"description": "With claim, as claim_work_item takes it."},
             "checklist": {
                 "type": "object",
                 "description": "The new item's steps, as apply_work_item_changes takes"
@@ -1097,7 +1087,10 @@ TOOLS = [
         " nobody working there: read them before you start. Refused while the owner has not"
         " answered whether the item, or the goal or stage over an item not yet accepted, is"
         " to be done (acceptance_question). Refused, force or not, while a goal or stage over"
-        " it waits for the owner's word to start (start_on_word): do not start.",
+        " it waits for the owner's word to start (start_on_word): do not start. Name"
+        " estimate_minutes; where the owner requires it, a claim without one is refused"
+        " (estimate), force or not. Claiming again a task you hold needs none, and a new number"
+        " says what is left now.",
         WRITES,
         {
             "id": WORK_ITEM_REFERENCE,
@@ -1105,6 +1098,7 @@ TOOLS = [
             "author": _AUTHOR,
             "force": _FORCE,
             "release": _BOOL,
+            "estimate_minutes": _ESTIMATE,
             "expected_revision": _EXPECTED_REVISION,
             "verbose": _VERBOSE,
         },
@@ -1124,7 +1118,8 @@ TOOLS = [
         " stage, at any depth), label and project narrow it; project keeps the tasks that"
         " name that project. A task of any space is claimed by number with claim_work_item."
         " Refused with queue_off where the owner hands out work by hand."
-        " The claim starts the task as claim_work_item does. The answer names the root of"
+        " The claim starts the task as claim_work_item does. estimate_due in the answer: name"
+        " estimate_minutes in your first write to it, with apply_work_item_changes. The answer names the root of"
         " each project the task changes in project_roots: read each one's instructions"
         " before editing it. started.left_with_summary in work_item says the task already had a"
         " closing summary: read its summary before doing the work again."
@@ -1178,6 +1173,8 @@ TOOLS = [
             "author": _AUTHOR,
             "force": _FORCE,
             "release": _BOOL,
+            "estimate_minutes": _ESTIMATE
+            | {"description": "Your own agent minutes from now until you tick this step."},
             "expected_revision": _EXPECTED_REVISION,
             "verbose": _VERBOSE,
         },
@@ -1236,58 +1233,53 @@ TOOLS = [
     _tool(
         "apply_work_item_changes",
         "Apply several changes to a work item",
-        "Several writes to one item in one call, all or nothing. The groups apply"
-        " in this order: claim,"
-        " subscribe, update, convert, checklist, checklist_add, checklist_ticks, refs, commits,"
-        " links, comment or comments,"
-        " questions, summary, triage_seen, then one of transition, defer or"
-        " move_out, then start. summary is an object, {done, next}, never bare text."
-        " So a claim and"
-        " its steps take one call, and a closing"
-        " transition sees the ticks and the summary sent with it, and a transition"
-        " sent with claim moves an item the claim has already started; a closing"
-        " transition releases the claim, so no release call follows. A refused step"
-        " writes nothing and names the step and the refusal's code. A subagent is refused"
-        " update, convert, summary, any state change, and a checklist that takes off or"
-        " rewords a step, on what its own session or another running agent of it holds,"
-        " as claim_work_item says. Name at least"
-        " one group. Answers with the acknowledgement and applied, what each group"
-        " changed, and from_person when a person acted on the item since an agent"
-        " last wrote, each text whole up to 1500 characters and marked cut past them."
-        " The call is one write: its comment does not lift a closing"
-        " transition's person_spoke refusal, so send the comment in a call of its own"
-        " and close in the next. Some writes are the owner's to make, by a"
-        " setting only the server reads: such a write is not made, the answer names it in"
-        " waits_for_owner with the question the owner answers, and the server makes it"
-        " then if it still applies. A cancel of work other sessions hold may wait for them"
-        " instead (waits_for_sessions). A call that closes the item while another of its"
-        " writes waits is refused whole. checklist_reason says why a step of a goal or stage"
-        " is removed or rewritten; a step sent by its id with clarifies: true only clarifies"
-        " its wording and is written at once. So is a removal or rewording that"
-        " checklist.following names the owner's answer to. transition.following names the"
-        " owner's answer a"
-        " cancel follows, which is no act of a person against that cancel. While the owner has not answered whether an item is to be done,"
-        " only a cancel moves it out of triage (acceptance_question). triage_seen true marks an"
-        " item waiting for a triage review as seen; a later comment, owner question, move or"
-        " change of state clears it." + _LABEL_HINTS,
+        "Several writes to one item in one call, all or nothing. The groups apply in this order:"
+        " claim, estimate_minutes, subscribe, update, convert, checklist, checklist_add,"
+        " checklist_ticks, refs, commits, links, comment or comments, questions, summary,"
+        " triage_seen, then one of transition, defer or move_out, then start. summary is an"
+        " object, {done, next}, never bare text. So a closing transition sees the ticks and the"
+        " summary sent with it, and a transition sent with claim moves an item the claim has"
+        " already started; a closing transition releases the claim, so no release call follows. A"
+        " refused step writes nothing and names the step and the refusal's code. A subagent is"
+        " refused update, convert, summary, any state change, and a checklist that takes off or"
+        " rewords a step, on what its own session or another running agent of it holds, as"
+        " claim_work_item says. Name at least one group. applied says what each group changed,"
+        " and from_person what a person did on the item since an agent last wrote, a text past 1500 characters marked cut. The call is one"
+        " write: its comment does not lift a closing transition's person_spoke refusal, so send"
+        " the comment in a call of its own and close in the next. A write that is the owner's to"
+        " make, by a setting only the server reads, is not made: waits_for_owner names the"
+        " question the owner answers, and the server makes it then if it still applies. A cancel"
+        " of work other sessions hold may wait for them instead (waits_for_sessions). A call that"
+        " closes the item while another of its writes waits is refused whole. checklist_reason"
+        " says why a step of a goal or stage is removed or rewritten; a step sent by its id with"
+        " clarifies: true only clarifies its wording and is written at once. checklist.following and"
+        " transition.following name the owner's answer such a change, or a cancel, carries"
+        " out, which is then asked no more. While the owner has not answered whether an item"
+        " is to be done, only a cancel moves it out of triage (acceptance_question)."
+        + _LABEL_HINTS,
         WRITES,
         {
             "id": WORK_ITEM_REFERENCE,
             "claim": {
                 "type": "boolean",
-                "description": "true claims the item as claim_work_item does,"
-                " starting it when it is in a triage, deferred or ready state; the answer"
-                " then carries waiting as claim_work_item's does.",
+                "description": "true claims the item as claim_work_item does, starting a triage,"
+                " deferred or ready one; the answer then carries waiting as"
+                " claim_work_item's does.",
+            },
+            "estimate_minutes": _ESTIMATE
+            | {
+                "description": "With claim, as claim_work_item takes it; alone, on a task you hold,"
+                " what is left now.",
             },
             "subscribe": {
                 "type": "boolean",
-                "description": "true: this session hears other sessions' news on the item"
-                " as its holder would, a person's acts at its next call; false stops that,"
-                " and on an item the session holds, or a goal or stage it holds work under,"
-                " mutes other sessions' news there while it holds it (a person's acts and"
-                " the replies to its own awaits_reply still come); on a goal or stage it"
-                " only follows, false stops following. Written for the proved session and agent, lapsing with the"
-                " session; applied.subscribe says following, muted or not_following.",
+                "description": "true: this session hears other sessions' news on the item as its"
+                " holder would, a person's acts at its next call. false stops that;"
+                " on an item the session holds, or a goal or stage it holds work"
+                " under, it mutes other sessions' news there while it holds it (a"
+                " person's acts and the replies to its own awaits_reply still"
+                " come); on a goal or stage it only follows, it stops following."
+                " Lapses with the session.",
             },
             "update": {
                 "type": "object",
@@ -1312,9 +1304,8 @@ TOOLS = [
                     "kind": {
                         "type": "string",
                         "enum": sorted(model.TASK_KINDS),
-                        "description": "A task's kind, changed among these; a task and a goal"
-                        " or stage become each other with convert, and its place says which"
-                        " it is.",
+                        "description": "A task's kind, changed among these; convert makes a goal"
+                        " or stage of a task, and back.",
                     },
                     "parent": _PARENT,
                     "projects": _PROJECTS
@@ -1332,9 +1323,9 @@ TOOLS = [
                     "to": {"type": "string", "enum": list(model.PUBLIC_KINDS)},
                     "leftover": {
                         "type": "object",
-                        "description": "The new task a held task leaves, or one a task"
-                        " nobody holds leaves when this is sent: its title, the task's own"
-                        " when left out, and the item_ids of the steps that go there.",
+                        "description": "The new task a held task leaves, or a task nobody holds"
+                        " when this is sent: its title, by default the task's own, and"
+                        " the item_ids of the steps that go there.",
                         "properties": {
                             "title": _text(model.MAX_TITLE),
                             "steps": {"type": "array", "items": _STEP_ID, "maxItems": 100},
@@ -1346,42 +1337,36 @@ TOOLS = [
             },
             "checklist": {
                 "type": "object",
-                "description": "Set the steps, after the claim and before the ticks:"
-                ' the list alone, ["first condition", {"text": "…", "done": true}], or'
+                "description": "Set the steps, after the claim and before the ticks: the list"
+                ' alone, ["first condition", {"text": "…", "done": true}], or'
                 ' {"items": [...], "force": true} when force must carry a refusal'
-                " through. The list replaces the item's: an open step left out is taken"
-                " off, and entering review or completing names it in conditions_changed;"
-                " read the item first to keep its steps. A step sent with the text of"
-                " one the item has keeps that"
-                " step's item_id, claim, tick and by_previous_holder; checklist_add"
-                " appends without the old steps. A new step gets a new item_id, which"
-                " checklist_ticks in the same call cannot name: send it done=true"
-                " instead. Leaving out a claimed or completed step is refused, naming"
-                " it; force discards it explicitly. applied.checklist lists every"
-                " item_id.",
+                " through. The list replaces the item's: an open step left out is"
+                " taken off, and entering review or completing names it in"
+                " conditions_changed, so read the item first; checklist_add appends"
+                " without the old steps. checklist_ticks in the same call cannot"
+                " name a new step: send it done=true instead. Leaving out a claimed"
+                " or completed step is refused, naming it; force discards it.",
                 "properties": {
                     "items": _EDITED_STEPS,
                     "force": _FORCE,
                     "following": {
                         "type": "string",
                         "maxLength": service.FOLLOWING_LIMIT,
-                        "description": "With removing or rewording a step of a goal or stage"
-                        " only: the request_id of the owner's answered question it carries"
-                        " out, on this item or a goal or stage over it, or one whose text"
-                        " names this item's reference. The change is then written at once,"
-                        " asking the owner nothing, and its event names the answer; any"
-                        " other request_id is refused.",
+                        "description": "With removing or rewording a step of a goal or stage only:"
+                        " the request_id of the owner's answered question it"
+                        " carries out, on this item, a goal or stage over it, or"
+                        " one whose text names this item. The change is then"
+                        " written at once; any other request_id is refused.",
                     },
                 },
                 "required": ["items"],
             },
             "checklist_add": {
                 "type": "object",
-                "description": "Add steps without sending the item's:"
-                ' {"items": ["…", {"text": "…", "done": true}], "after": "<item_id>"},'
-                " at the end without after. The item's steps keep their claims and ticks;"
-                " a text one of them has is refused. applied.checklist_add lists each new"
-                " step's item_id.",
+                "description": 'Add steps without sending the item\'s: {"items": ["…", {"text":'
+                ' "…", "done": true}], "after": "<item_id>"}, at the end without'
+                " after. A text one of the item's steps has is refused."
+                " applied.checklist_add lists each new step's item_id.",
                 "properties": {
                     "items": {
                         "type": "array",
@@ -1402,12 +1387,12 @@ TOOLS = [
             "checklist_ticks": {
                 "type": "array",
                 "maxItems": api.MAX_APPLY_ENTRIES,
-                "description": "Steps to complete, or to reopen with done=false."
-                " Completion records who and clears the live claim; when that was the"
-                " last hold on an active task nobody holds, the batch's end puts the task"
-                " back in the first ready state, and with none to reach it is refused."
-                " Ticking a step again confirms a tick its lapsed holder made and clears"
-                " by_previous_holder. A step's item_id alone, as text, ticks that step.",
+                "description": "Steps to complete, or to reopen with done=false; a step's item_id"
+                " alone, as text, ticks it. A tick clears the step's claim; when"
+                " that was the last hold on an active task, the batch's end puts"
+                " the task back in the first ready state, and with none to reach it"
+                " is refused. Ticking a step again confirms a tick its lapsed"
+                " holder made (by_previous_holder).",
                 "items": {
                     "anyOf": [
                         {
@@ -1417,7 +1402,8 @@ TOOLS = [
                                 "done": _BOOL,
                                 "force": _FORCE,
                                 "evidence": {
-                                    "description": "Bind a run ID from the card's verification.runs, or explain why this condition has no check.",
+                                    "description": "A run ID from the card's verification.runs, or"
+                                    " why this condition has no check.",
                                     "oneOf": [
                                         {
                                             "type": "object",
@@ -1445,12 +1431,10 @@ TOOLS = [
             "refs": {
                 "type": "array",
                 "maxItems": api.MAX_APPLY_ENTRIES,
-                "description": "Structured pointers to attach: an AgentMemory record id"
-                " or a url. Attach every memory record materially used for"
-                " this work as kind=memory with its stable id; this is a one-way"
-                " pointer and never writes back. Your own session needs no ref:"
-                " Valkama records the confirmed session of every write itself. Raw"
-                " logs and files do not belong here.",
+                "description": "Pointers to attach: an AgentMemory record id (kind=memory, its"
+                " stable id), for every memory record materially used for this"
+                " work, or a url. One-way: nothing is written back to memory. Your"
+                " own session needs no ref. Raw logs and files do not belong here.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -1464,12 +1448,12 @@ TOOLS = [
             "commits": {
                 "type": "array",
                 "maxItems": api.MAX_APPLY_ENTRIES,
-                "description": "Commits to attach to this item, or with remove: true to"
-                " detach. Valkama attaches the commits a session makes and says so in its"
-                " hook answer; use this for a commit it could not place, one made outside a"
-                " session, or to move one to the right item. repository is the registered"
-                " project id; hash is a full hash or a prefix of at least 7 hex digits that"
-                " the repository resolves.",
+                "description": "Commits to attach to this item, or with remove: true to detach."
+                " Valkama attaches the commits a session makes and says so in its"
+                " hook answer; use this for a commit it could not place, one made"
+                " outside a session, or to move one to the right item. repository"
+                " is the registered project id; hash is a full hash or a prefix of"
+                " at least 7 hex digits the repository resolves.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -1484,11 +1468,9 @@ TOOLS = [
             "links": {
                 "type": "array",
                 "maxItems": api.MAX_APPLY_ENTRIES,
-                "description": "Links from this item. blocks carries readiness;"
-                " relates-to, discovered-from and duplicates carry meaning. relates-to"
-                " is one link whichever end names it, and linking it again from the"
-                " other end changes nothing. remove=true takes the link away, a"
-                " relates-to one from either end.",
+                "description": "Links from this item. blocks carries readiness; relates-to,"
+                " discovered-from and duplicates carry meaning. relates-to is one"
+                " link, whichever end names it. remove=true takes the link away.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -1516,9 +1498,8 @@ TOOLS = [
             "comments": {
                 "type": "array",
                 "maxItems": api.MAX_APPLY_ENTRIES,
-                "description": "Comments, each as comment takes it, written in order;"
-                " not together with comment. A parent must exist before the call."
-                " applied.comments lists each comment_id.",
+                "description": "Comments, each as comment takes it, written in order; not together"
+                " with comment. A parent must exist before the call.",
                 # Each entry is described by comment above, so only the names, types and bounds stand
                 # here, and the list, whose shape a type alone does not give, points at comment's.
                 "items": {
@@ -1543,11 +1524,10 @@ TOOLS = [
                 "type": "array",
                 "maxItems": api.MAX_APPLY_ENTRIES,
                 "description": "Questions, each as create_work_item_request takes it. Without"
-                " addressees it asks the owner, and applied.questions lists each request_id"
-                " and revision. With addressees it asks agent sessions, as that tool does,"
-                " and applied.questions lists each entry's requests, each request_id with"
-                " its addressee. Refused beside a transition that closes the item, which"
-                " would end them unanswered.",
+                " addressees it asks the owner; with addressees it asks agent"
+                " sessions, as that tool does. applied.questions lists each"
+                " request_id. Refused beside a transition that closes the item,"
+                " which would end them unanswered.",
                 "items": {
                     "type": "object",
                     "properties": {
@@ -1571,18 +1551,20 @@ TOOLS = [
             },
             "watch": {
                 "type": "object",
-                "description": "Wait for a condition and, when it holds, wake this session"
-                " once (wakes all: the item's other holders too). on names the condition:"
-                " state (item reaches state, a state key or category such as review,"
-                " completed, cancelled, started), answer (question answered), silence"
-                " (nothing new on item, or question unanswered, for quiet_days), moment (at a"
-                " day or time with its zone, or quota five_hour or week: that window's"
-                " reset) or signal (a process runs `valkama signal <item> <signal>`). action:"
-                " wake (default), to_triage (this item back to triage) or ask (a question to"
-                " the owner). It expires after expires_days (default 7, at most 30) and you"
-                " hear that too. Refused with watch_impossible when the condition cannot"
-                " come or has come already; at most 10 waiting per session"
-                " (watch_session_limit), 20 per item (watch_item_limit).",
+                "description": "Wait for a condition and, when it holds, wake this session once"
+                " (wakes all: the item's other holders too). on names it: state"
+                " (item reaches state, a state key or category such as review,"
+                " completed, cancelled, started), answer (question answered),"
+                " silence (nothing new on item, or question unanswered, for"
+                " quiet_days), moment (at a day or time with its zone, or quota"
+                " five_hour or week: that window's reset), signal (a process runs"
+                " `valkama signal <item> <signal>`) or script (argv, run in cwd"
+                " every_minutes once the owner approves that exact text, exits 0). action: wake (default),"
+                " to_triage (this item back to triage) or ask (a question to the"
+                " owner). It expires after expires_days (default 7, at most 30) and"
+                " you hear that too. Refused when the condition cannot come or has"
+                " come (watch_impossible), and past 10 waiting per session"
+                " (watch_session_limit) or 20 per item (watch_item_limit).",
                 "properties": {
                     "on": {"type": "string", "enum": list(watches.CONDITIONS)},
                     "item": {
@@ -1599,6 +1581,19 @@ TOOLS = [
                     "at": _text(watches.TEXT_LIMIT),
                     "quota": {"type": "string", "enum": list(watches.QUOTA_WINDOWS)},
                     "signal": _SIGNAL_NAME,
+                    "argv": {
+                        "type": "array",
+                        "items": _text(watch_scripts.ARGUMENT_LIMIT),
+                        "minItems": 1,
+                        "maxItems": watch_scripts.MOST_ARGUMENTS,
+                        "description": "An interpreter and a script file, no shell.",
+                    },
+                    "cwd": {
+                        **_text(watch_scripts.FOLDER_LIMIT),
+                        "description": "The script's own small folder, absolute, in a project.",
+                    },
+                    "every_minutes": _span(watch_scripts.EVERY),
+                    "timeout_seconds": _span(watch_scripts.TIMEOUT),
                     "action": {"type": "string", "enum": list(watches.ACTIONS)},
                     "wakes": {"type": "string", "enum": list(watches.WAKES)},
                     "expires_days": {
@@ -1621,9 +1616,9 @@ TOOLS = [
                 ],
             },
             "signal": {
-                "description": "Send a signal: every waiting watch on the item that waits"
-                " for name fires. Refused with signal_unexpected when none waits for it. The"
-                " note reaches the setter as untrusted text.",
+                "description": "Fire every waiting watch on the item that waits for name. Refused"
+                " with signal_unexpected when none does. The note reaches the"
+                " setter as untrusted text.",
                 "anyOf": [
                     {
                         "type": "object",
@@ -1637,9 +1632,8 @@ TOOLS = [
                 ],
             },
             "summary": {
-                "description": "The closing summary: what was done, what comes next, and"
-                " why only when the choice is not obvious. A terminal state needs it; it"
-                " is what the next agent reads instead of re-deriving the work. " + _OUTCOME_FORM,
+                "description": "The closing summary: what was done, what comes next, and why only"
+                " when the choice is not obvious. A terminal state needs it. " + _OUTCOME_FORM,
                 "anyOf": [
                     {
                         "type": "object",
@@ -1658,9 +1652,9 @@ TOOLS = [
             },
             "triage_seen": {
                 "type": "boolean",
-                "description": "true marks an item waiting for a triage review as seen, false"
-                " takes the mark away; the answer's applied.triage_seen says seen_at or cleared."
-                " Not with transition, defer or move_out in the same call.",
+                "description": "true marks an item waiting for a triage review as seen, until a"
+                " later comment, owner question, move or change of state; false"
+                " takes the mark away. Not with transition, defer or move_out.",
             },
             "transition": {
                 "description": _TRANSITION_FORM,
@@ -1676,26 +1670,26 @@ TOOLS = [
                                 "type": "string",
                                 "maxLength": service.TO_CHECK_LIMIT,
                                 "description": "With a move into review only: what the owner is to"
-                                " check, asked as the owner's question on the item. The owner's"
-                                " answer completes the item or returns it to work; the answer names"
-                                " the question as review_request_id.",
+                                " check, asked as the owner's question on the item."
+                                " The answer completes the item or returns it to"
+                                " work.",
                             },
                             "cancels": {
                                 "type": "string",
                                 "maxLength": service.CANCELS_LIMIT,
-                                "description": "With cancelling a goal or stage only: the list_token"
-                                " of the cancel_list refusal, confirming that list. Everything open"
-                                " under it is cancelled in the same write, and the answer names it"
-                                " as cancelled, the claims that ended as released and the work"
-                                " nothing blocks any more as freed.",
+                                "description": "With cancelling a goal or stage only: the"
+                                " list_token of the cancel_list refusal, confirming"
+                                " that list. Everything open under it is cancelled"
+                                " in the same write.",
                             },
                             "following": {
                                 "type": "string",
                                 "maxLength": service.FOLLOWING_LIMIT,
                                 "description": "With a cancel only: the request_id of the owner's"
-                                " answered question, on this item or a goal or stage over it, that"
-                                " the cancel follows from. Such a cancel asks the owner nothing, and"
-                                " that answer does not count as a person's act against it.",
+                                " answered question, on this item or a goal or"
+                                " stage over it, that the cancel follows from. It"
+                                " then asks the owner nothing, and that answer does"
+                                " not count as a person's act against it.",
                             },
                         },
                         "required": ["state"],
@@ -1715,20 +1709,20 @@ TOOLS = [
             },
             "move_out": {
                 "type": "object",
-                "description": "Take the item out of its goal or stage, with the reason: it goes"
-                " to the top level and to triage, keeps that it started, and loses its claims"
-                " and its basis. The goal or stage it left records the reason. The one way to"
-                " clear a parent. Refused for an item another session holds unless force;"
-                " not with transition, defer or convert in one call.",
+                "description": "Take the item out of its goal or stage, with the reason, which"
+                " that goal or stage records: it goes to the top level and to"
+                " triage, keeps that it started, and loses its claims and its"
+                " basis. The one way to clear a parent. Refused for an item another"
+                " session holds unless force; not with transition, defer or"
+                " convert.",
                 "properties": {"reason": _STR, "force": _FORCE},
                 "required": ["reason"],
             },
             "start": {
                 "type": "object",
-                "description": "On an accepted open goal or stage only: word makes it wait for"
-                " the owner's word to start, and until then no agent takes work under it; now"
-                " lifts that. Send either only when the owner said so. applied.start says when"
-                " and the request_id of the question the owner can lift it by.",
+                "description": "On an accepted open goal or stage only: word makes it wait for the"
+                " owner's word to start, and until then no agent takes work under"
+                " it; now lifts that. Send either only when the owner said so.",
                 "properties": {
                     "when": {
                         "type": "string",
@@ -1743,8 +1737,8 @@ TOOLS = [
             },
             "expected_revision": {
                 **_EXPECTED_REVISION,
-                "description": "Revision read from a previous read; checked once, before"
-                " the first step, and rejects a stale batch.",
+                "description": "Revision from a previous read; a stale one is refused before the"
+                " first step.",
             },
             "author": _AUTHOR,
             "verbose": _VERBOSE,

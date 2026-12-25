@@ -68,6 +68,21 @@ export const composedTextMessages = {
       },
       group_asked: 'Group of {n} item | Group of {n} items',
       watch_fired: 'A watch on this fired: {condition}. What should happen next?',
+      script_asked: {
+        ask: 'An agent asks to run a script for a watch on this: with your rights, now every {every} min, for up to {timeout} s, until it exits 0 or until {until}. Approve this exact text?',
+        refused: 'You refused this same text before.',
+        revoked: 'You took back your approval of this same text before.',
+        fixed:
+          'The approval fixes the program’s own file, the arguments and the content of the {n} file below: all in the folder it runs in and beside each file named. | The approval fixes the program’s own file, the arguments and the content of the {n} files below: all in the folder it runs in and beside each file named.',
+        noFiles:
+          'The approval fixes the program’s own file and the arguments; the folder it runs in is empty.',
+        rest: 'What the program loads from other places, and the programs it starts, are not fixed. Any other text is a new question.',
+        stands:
+          'The approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5 min.',
+        unknown:
+          'Valkama does not know this program and cannot tell which files it runs: approve it only if you do.',
+        contents: 'The files:',
+      },
       start_on_word: 'Accepted, to start on your word.',
     },
     decision: {
@@ -107,6 +122,7 @@ export const composedTextMessages = {
       moment: 'at {at}',
       quota: 'at {at} (the quota window’s reset)',
       signal: 'on the signal {signal}',
+      script: 'when `{command}` exits 0, run every {every} min',
       outcome: {
         came: '{reference} came to {state}',
         answered: 'the question was answered',
@@ -118,6 +134,16 @@ export const composedTextMessages = {
         moment: 'the moment came: {at}',
         quota: 'the quota window reset: {at}',
         signal: 'the signal {signal} came',
+        script: 'the script exited 0',
+        script_broken: {
+          exit: 'the script broke: it exited {code} | the script broke {n} times in a row: it exited {code}',
+          timeout:
+            'the script broke: it ran past its time | the script broke {n} times in a row: it ran past its time',
+          start:
+            'the script broke: it could not start | the script broke {n} times in a row: it could not start',
+        },
+        script_refused: 'the owner refused the script',
+        script_revoked: 'the owner took back the approval of the script',
         ran_out: 'the time ran out; the condition did not come',
         deleted: 'the card it waited on was deleted',
         closed: '{reference} closed as {closed}; {state} will not come',
@@ -207,6 +233,20 @@ export const composedTextMessages = {
       },
       group_asked: 'Группа находок ({n})',
       watch_fired: 'Сработал наблюдатель на этой карточке: {condition}. Что делать дальше?',
+      script_asked: {
+        ask: 'Агент просит запускать скрипт для наблюдателя на этой карточке: с вашими правами, сейчас раз в {every} мин, каждый раз не дольше {timeout} с, пока скрипт не завершится с кодом 0 или до {until}. Одобрить именно этот текст?',
+        refused: 'Этот же текст вы уже отклоняли.',
+        revoked: 'Одобрение этого же текста вы уже отзывали.',
+        fixed:
+          'Одобрение закрепляет файл самой программы, аргументы и содержимое {n} файла ниже: это всё, что лежит в папке запуска и рядом с названными файлами. | Одобрение закрепляет файл самой программы, аргументы и содержимое {n} файлов ниже: это всё, что лежит в папке запуска и рядом с названными файлами. | Одобрение закрепляет файл самой программы, аргументы и содержимое {n} файлов ниже: это всё, что лежит в папке запуска и рядом с названными файлами.',
+        noFiles: 'Одобрение закрепляет файл самой программы и аргументы; папка запуска пуста.',
+        rest: 'То, что программа загрузит из других мест, и программы, которые она запустит, не закреплены. О любом другом тексте вас спросят снова.',
+        stands:
+          'Одобрение действует, пока вы его не отзовёте: этот же текст сможет запускать любой новый наблюдатель, с другим интервалом, пределом времени и сроком, но не чаще раза в 5 мин.',
+        unknown:
+          'Valkama не знает эту программу и не может сказать, какие файлы она исполнит: одобряйте, только если знаете сами.',
+        contents: 'Файлы:',
+      },
       start_on_word: 'Работа принята, начать её нужно по вашему слову.',
     },
     decision: {
@@ -246,6 +286,7 @@ export const composedTextMessages = {
       moment: 'когда наступит {at}',
       quota: 'при сбросе окна квоты, {at}',
       signal: 'по сигналу {signal}',
+      script: 'когда `{command}` завершится с кодом 0, запуск раз в {every} мин',
       outcome: {
         came: '{reference} перешла в «{state}»',
         answered: 'на вопрос ответили',
@@ -257,6 +298,16 @@ export const composedTextMessages = {
         moment: 'наступил момент: {at}',
         quota: 'окно квоты сбросилось: {at}',
         signal: 'пришёл сигнал {signal}',
+        script: 'скрипт завершился с кодом 0',
+        script_broken: {
+          exit: 'скрипт сломан: код выхода {code} | скрипт сломан: {n} ошибки подряд, последняя — код выхода {code} | скрипт сломан: {n} ошибок подряд, последняя — код выхода {code}',
+          timeout:
+            'скрипт сломан: не уложился в своё время | скрипт сломан: {n} ошибки подряд, последняя — не уложился в своё время | скрипт сломан: {n} ошибок подряд, последняя — не уложился в своё время',
+          start:
+            'скрипт сломан: не удалось запустить | скрипт сломан: {n} ошибки подряд, последняя — не удалось запустить | скрипт сломан: {n} ошибок подряд, последняя — не удалось запустить',
+        },
+        script_refused: 'владелец отклонил скрипт',
+        script_revoked: 'владелец отозвал одобрение скрипта',
         ran_out: 'срок вышел, а условие не наступило',
         deleted: 'карточку, которую он ждал, удалили',
         closed: '{reference} закрыта в состоянии «{closed}»; «{state}» уже не наступит',

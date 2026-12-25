@@ -62,6 +62,11 @@ from dataclasses import dataclass
 #: - `group_asked`: a group of `count` findings proposed as the goal titled `title`.
 #: - `watch_fired`: a watch on `reference` set to ask the owner fired; `condition` is
 #:   its condition as `WATCHES` composes it, `{key, values}`.
+#: - `script_asked`: a watch on `reference` waits on a script, run `every` minutes for up to
+#:   `timeout` seconds until `until`; `shown` is the block with its whole text, and
+#:   `contents` the blocks of the `files` it fixes, null when there are none; `known` says
+#:   whether Valkama can tell which file the program runs; `before` says the owner `refused`
+#:   or `revoked` this text earlier, else null.
 QUESTIONS: Mapping[str, tuple[str, ...]] = {
     "task_filed": ("reference", "goal", "title"),
     "task_moved_in": ("reference", "goal", "title"),
@@ -86,6 +91,17 @@ QUESTIONS: Mapping[str, tuple[str, ...]] = {
     "steps_asked": ("reference", "kind", "title", "removed", "rewritten", "reason"),
     "group_asked": ("count", "title"),
     "watch_fired": ("reference", "condition"),
+    "script_asked": (
+        "reference",
+        "every",
+        "timeout",
+        "until",
+        "shown",
+        "known",
+        "files",
+        "contents",
+        "before",
+    ),
 }
 #: The values a question's message gains when it is read, beside the stored ones: what the
 #: question to confirm closes, `kind`, `goal` or `stage` by where the item stands now.
@@ -133,12 +149,14 @@ DECISIONS: Mapping[str, tuple[str, ...]] = {
 #:   nothing new; the other is null, and both are null once the item was deleted.
 #: - `moment`: the moment `at`, a stored time; `quota` says it is a quota window's reset.
 #: - `signal`: a process sends the signal `signal`.
+#: - `script`: the script `command`, shown shortened, exits 0, run `every` minutes.
 WATCHES: Mapping[str, tuple[str, ...]] = {
     "state": ("reference", "state"),
     "answer": ("question",),
     "silence": ("reference", "question", "days"),
     "moment": ("at", "quota"),
     "signal": ("signal",),
+    "script": ("command", "every"),
 }
 
 #: How a watch ended, by what ended it, each with its values (`planning.watches.end`).
@@ -147,13 +165,16 @@ WATCHES: Mapping[str, tuple[str, ...]] = {
 #:   `answered` (the question it waited on was answered), `silent` (the item, or the
 #:   question `question` when not null, stood `days` days with nothing new), `moment` (the
 #:   moment `at` came; `quota` says it was a quota window's reset) and `signal` (the signal
-#:   `signal` came). Each carries `did`: what the watch's action did (`OUTCOME_ACTS`), or
+#:   `signal` came) and `script` (the script exited 0). Each carries `did`: what the watch's action did (`OUTCOME_ACTS`), or
 #:   null for a watch that only wakes.
 #: - Expired: `ran_out` (its time ran out first), `deleted` (the item it waited on was
 #:   deleted), `closed` (the item `reference` closed in the state whose key is `closed`, so
 #:   `state` will not come), `unanswerable` (the question it waited on is `status`:
 #:   `declined`, `expired` or `deleted`) and `not_waiting` (the question whose silence it
-#:   waited for is no longer waiting).
+#:   waited for is no longer waiting), `script_broken` (its script erred `errors` times in a
+#:   row, last by `failure`: `exit` with the exit `code`, `timeout` or `start`), and
+#:   `script_refused` and `script_revoked` (the owner refused the script, or took the
+#:   approval back).
 #: - Cancelled: `cancelled`, by `owner` or by the `session` that set it.
 OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "came": ("reference", "state", "did"),
@@ -161,11 +182,15 @@ OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "silent": ("question", "days", "did"),
     "moment": ("at", "quota", "did"),
     "signal": ("signal", "did"),
+    "script": ("did",),
     "ran_out": (),
     "deleted": (),
     "closed": ("reference", "closed", "state"),
     "unanswerable": ("status",),
     "not_waiting": (),
+    "script_broken": ("failure", "code", "errors"),
+    "script_refused": (),
+    "script_revoked": (),
     "cancelled": ("by",),
 }
 

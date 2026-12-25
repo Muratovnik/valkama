@@ -5,9 +5,9 @@ anybody and no client has to be set up for it.
 
 A ChatGPT account is its own organization, so its id stands for both: an account known by its
 id holds from week to week though its week resets at another time each week. The samples are
-kept as `import`, history read from a file, which is what they are and what the store's
-tables take. An account that is its own organization has no other source, and that is how a
-reader is told where they are from (`source_of`).
+kept as `rollout`. Before schema 36 the store's tables did not take that source and they were
+kept as `import`: such a row stays as it is, and a reader is told where it is from
+(`source_of`), since an account that is its own organization has no other source.
 """
 
 from __future__ import annotations
@@ -20,15 +20,15 @@ from .. import utc
 from ..telemetry.usage_limits import LimitReading
 from . import samples
 
-#: The source a reader is told for these samples.
+#: The source of these samples, and the one they were kept as before the store took it.
 ROLLOUT = "rollout"
-_KEPT_AS = "import"
+_KEPT_BEFORE = "import"
 
 
 def source_of(source: str, organization: str | None, account_uuid: str | None) -> str:
     """Where a sample is from as a person is told it."""
 
-    return ROLLOUT if source == _KEPT_AS and account_uuid == organization else source
+    return ROLLOUT if source == _KEPT_BEFORE and account_uuid == organization else source
 
 
 def keep(
@@ -50,7 +50,7 @@ def keep(
             added += samples.record(
                 conn,
                 samples.Reading(
-                    _KEPT_AS,
+                    ROLLOUT,
                     _iso(reading["at"]),
                     windows,
                     samples.seat_of(windows),

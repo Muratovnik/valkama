@@ -56,6 +56,7 @@ export const EVENT_ACTIONS = [
   'watch_expired',
   'watch_cancelled',
   'option_action',
+  'estimated',
 ] as const
 
 /** The longest detail any event but `labels_changed` carries. */

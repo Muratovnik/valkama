@@ -54,6 +54,12 @@ COLLECT_FLAG = "--collect"
 WINDOWED_PYTHON = "pythonw.exe"
 #: The name autostart keeps its command under, in the current user's Run key.
 AUTOSTART_VALUE = "Valkama"
+#: The same for the process that runs the scripts of watches.
+WATCH_RUNNER_VALUE = "ValkamaWatchRunner"
+#: The command that is that process, and the word that says login started it: such a runner
+#: ends once its value is gone.
+WATCH_RUNNER_COMMAND = "watch-runner"
+AT_LOGIN_FLAG = "--at-login"
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 _PROCESS_TERMINATE = 0x0001
@@ -1017,11 +1023,15 @@ class AutostartStore(Protocol):
 
 
 class WindowsRunKey:
-    """The one value this launcher keeps under the current user's Run key.
+    """One value this launcher keeps under the current user's Run key.
 
     Real machine state, and no redirected home directory isolates it, so the test
-    suite replaces `AUTOSTART_STORE` as it imports (`tests/__init__.py`).
+    suite replaces `AUTOSTART_STORE` and `WATCH_RUNNER_STORE` as it imports
+    (`tests/__init__.py`).
     """
+
+    def __init__(self, value: str = AUTOSTART_VALUE) -> None:
+        self._value = value
 
     @staticmethod
     def _winreg():
@@ -1031,7 +1041,7 @@ class WindowsRunKey:
         winreg = self._winreg()
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY) as key:
-                value, _kind = winreg.QueryValueEx(key, AUTOSTART_VALUE)
+                value, _kind = winreg.QueryValueEx(key, self._value)
         except FileNotFoundError:
             return None
         return str(value)
@@ -1039,7 +1049,7 @@ class WindowsRunKey:
     def write(self, command: str) -> None:
         winreg = self._winreg()
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, _RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
-            winreg.SetValueEx(key, AUTOSTART_VALUE, 0, winreg.REG_SZ, command)
+            winreg.SetValueEx(key, self._value, 0, winreg.REG_SZ, command)
 
     def delete(self) -> None:
         winreg = self._winreg()
@@ -1047,11 +1057,12 @@ class WindowsRunKey:
             contextlib.suppress(FileNotFoundError),
             winreg.OpenKey(winreg.HKEY_CURRENT_USER, _RUN_KEY, 0, winreg.KEY_SET_VALUE) as key,
         ):
-            winreg.DeleteValue(key, AUTOSTART_VALUE)
+            winreg.DeleteValue(key, self._value)
 
 
 #: Where autostart is recorded. Read through this module: the tests swap it.
 AUTOSTART_STORE: AutostartStore = WindowsRunKey()
+WATCH_RUNNER_STORE: AutostartStore = WindowsRunKey(WATCH_RUNNER_VALUE)
 
 #: Between two readings of a port that is changing hands.
 _CHECK_SECONDS = 0.2
@@ -1073,17 +1084,23 @@ def _spawn_detached(arguments: list[str], directory: Path) -> int:
     return processes.start_detached(arguments, cwd=directory)
 
 
-def _on_demand_arguments(
-    current: dict[str, object], port: int, *, collect: bool = False
-) -> list[str]:
+def _windowed_shim(current: dict[str, object]) -> list[str]:
+    """How a process of the managed shim starts with no console: the interpreter, the shim."""
+
     python = current.get("python")
     if not isinstance(python, str) or not ntpath.isabs(python):
         raise LauncherError("managed launcher manifest has no absolute Python identity")
     windowed = ntpath.join(ntpath.dirname(python), WINDOWED_PYTHON)
     if not Path(windowed).is_file():
         raise LauncherError(f"{WINDOWED_PYTHON} is missing beside {python}")
+    return [windowed, str(current["shim"])]
+
+
+def _on_demand_arguments(
+    current: dict[str, object], port: int, *, collect: bool = False
+) -> list[str]:
     mode = [ON_DEMAND_FLAG, *([COLLECT_FLAG] if collect else [])]
-    return [windowed, str(current["shim"]), "serve", *mode, "--port", str(port)]
+    return [*_windowed_shim(current), "serve", *mode, "--port", str(port)]
 
 
 def start_on_demand_listener(
@@ -1248,6 +1265,80 @@ def disable_autostart(
         if found["state"] != "disabled":
             AUTOSTART_STORE.delete()
         return autostart_status(root, platform_name=platform)
+
+
+def watch_runner_status(
+    directory: str | os.PathLike[str] | None = None, *, platform_name: str | None = None
+) -> dict[str, object]:
+    """Whether login starts the runner of watch scripts; the states are `autostart_status`'s."""
+
+    platform = platform_name or os.name
+    base: dict[str, object] = {"value": WATCH_RUNNER_VALUE, "command": None}
+    if platform != "nt":
+        return {**base, "state": "unsupported"}
+    command = WATCH_RUNNER_STORE.read()
+    if command is None:
+        return {**base, "state": "disabled"}
+    base["command"] = command
+    root = Path(directory).expanduser().resolve() if directory else default_directory(platform)
+    if not _command_line_names_shim(command, _paths(root, platform)["shim"]):
+        return {**base, "state": "foreign"}
+    try:
+        expected = _watch_runner_command(_managed_status(root, platform))
+    except LauncherError:
+        return {**base, "state": "stale"}
+    current = command == subprocess.list2cmdline(expected)
+    return {**base, "state": "enabled" if current else "stale"}
+
+
+def _watch_runner_command(current: dict[str, object]) -> list[str]:
+    return [*_windowed_shim(current), WATCH_RUNNER_COMMAND, AT_LOGIN_FLAG]
+
+
+def start_watch_runner(
+    directory: str | os.PathLike[str] | None = None,
+    *,
+    platform_name: str | None = None,
+    spawner: Callable[[list[str], Path], int] | None = None,
+) -> int:
+    """Start the runner of the release the launcher names now; its process id. One already
+    running keeps the store's lease, and the new one leaves."""
+
+    current = _managed_status(directory, platform_name or os.name)
+    spawn = spawner or _spawn_detached
+    return spawn(_watch_runner_command(current), Path(str(current["directory"])))
+
+
+def set_watch_runner(
+    enabled: bool,
+    directory: str | os.PathLike[str] | None = None,
+    *,
+    force: bool = False,
+    platform_name: str | None = None,
+    spawner: Callable[[list[str], Path], int] | None = None,
+) -> dict[str, object]:
+    """Start the runner of watch scripts at every login and now, or stop doing so: the one
+    login started ends by itself within a minute of the value going."""
+
+    platform = platform_name or os.name
+    if platform != "nt":
+        raise LauncherError("autostart is currently available only on Windows")
+    root = Path(directory).expanduser().resolve() if directory else default_directory(platform)
+    with _changing_launcher(root, platform):
+        found = watch_runner_status(root, platform_name=platform)
+        if found["state"] == "foreign" and not force:
+            raise LauncherError(
+                f"refusing to replace the {WATCH_RUNNER_VALUE} autostart value, which runs"
+                f" another command: {found['command']}"
+            )
+        if not enabled:
+            if found["state"] != "disabled":
+                WATCH_RUNNER_STORE.delete()
+            return watch_runner_status(root, platform_name=platform)
+        current = _managed_status(root, platform)
+        WATCH_RUNNER_STORE.write(subprocess.list2cmdline(_watch_runner_command(current)))
+        started = start_watch_runner(root, platform_name=platform, spawner=spawner)
+        return {**watch_runner_status(root, platform_name=platform), "pid": started}
 
 
 def _autostart_port(autostart: dict[str, object]) -> int:
@@ -1684,6 +1775,7 @@ def uninstall(
         used = effects or ListenerEffects()
         autostart = autostart_status(root, platform_name=platform)
         port = _autostart_port(autostart)
+        runner = watch_runner_status(root, platform_name=platform)
         verify_unchanged()
         stopped = (
             _stop_on_demand(root, platform, port, used) if current["state"] == "installed" else None
@@ -1707,6 +1799,11 @@ def uninstall(
                     and AUTOSTART_STORE.read() == autostart["command"]
                 ):
                     AUTOSTART_STORE.delete()
+                if (
+                    runner["state"] in {"enabled", "stale"}
+                    and WATCH_RUNNER_STORE.read() == runner["command"]
+                ):
+                    WATCH_RUNNER_STORE.delete()
         with contextlib.suppress(OSError):
             root.rmdir()
         return result

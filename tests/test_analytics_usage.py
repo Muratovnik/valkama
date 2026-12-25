@@ -1521,12 +1521,12 @@ class StepTests(unittest.TestCase):
     def test_a_stretch_has_spent_its_share_by_a_moment_rounded_half_up(self) -> None:
         self.assertEqual(
             [0, 0, 2, 5, 7, 10, 10],
-            [usage._spent(10, t, 10, 30) for t in (0, 10, 14, 20, 24, 30, 40)],
+            [item_usage.spent_by(10, t, 10, 30) for t in (0, 10, 14, 20, 24, 30, 40)],
         )
         # Half way through 9 is 4.5, rounded up.
-        self.assertEqual(5, usage._spent(9, 20, 10, 30))
+        self.assertEqual(5, item_usage.spent_by(9, 20, 10, 30))
         # A stretch with no length has spent nothing up to its moment and all of it after.
-        self.assertEqual([0, 0, 3], [usage._spent(3, t, 10, 10) for t in (5, 10, 11)])
+        self.assertEqual([0, 0, 3], [item_usage.spent_by(3, t, 10, 10) for t in (5, 10, 11)])
 
     def test_a_stretch_with_no_length_lies_in_the_interval_holding_its_moment(self) -> None:
         bounds = [0, 10, 20, 30]
