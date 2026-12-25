@@ -46,7 +46,10 @@ function shownText(
   return ISO.test(value) ? words.moment(value) : value
 }
 
-/** Each entry of a list by its title, or its id when it has none, and its time or count. */
+/**
+ * Each entry of a list by its title, or its id when it has none, and its time or count. A write's
+ * entry has three words of its own, so the writes stand a line each.
+ */
 function shownList(name: string, entries: readonly Record<string, Scalar>[], words: Words): string {
   return entries
     .map((entry) => {
@@ -66,7 +69,7 @@ function shownList(name: string, entries: readonly Record<string, Scalar>[], wor
       if (typeof entry.count === 'number') return `${title}\u{A0}\u{2014} ${words.n(entry.count)}`
       return at ? `${title}: ${at}` : title
     })
-    .join('; ')
+    .join(name === 'writes' ? '\n' : '; ')
 }
 
 export function findingParameters(check: Pick<DoctorCheck, 'presentation'>, words: Words): Shown {

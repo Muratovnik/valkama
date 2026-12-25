@@ -6,11 +6,13 @@
 export const doctorProjectMessages = {
   en: {
     'registry-available': {
-      title: 'Project list — Readable',
+      title: 'Project list',
+      answer: 'Readable',
       detail: '{count} projects are registered.',
     },
     'registry-absent': {
-      title: 'Projects — None yet',
+      title: 'Projects',
+      answer: 'None yet',
       detail: 'No project is registered. The first one you add creates the list.',
       fix: 'Create a space on the board and add a project folder to it.',
     },
@@ -20,7 +22,8 @@ export const doctorProjectMessages = {
       fix: 'Run the command below: it says what is wrong.',
     },
     'project-roots-available': {
-      title: 'Project folders — In place',
+      title: 'Project folders',
+      answer: 'In place',
       detail: 'Every mapped project folder exists.',
     },
     'project-roots-missing': {
@@ -29,16 +32,19 @@ export const doctorProjectMessages = {
       fix: 'Set the new folder of the project in canonical_root of the project list.',
     },
     'knowledge-roots-available': {
-      title: 'Document folders — In place',
+      title: 'Document folders',
+      answer: 'In place',
       detail: 'A {directory} folder is available for every project.',
     },
     'knowledge-roots-missing': {
-      title: 'Document folders — Not in every project',
+      title: 'Document folders',
+      answer: 'Not in every project',
       detail: 'No {directory} folder in: {projects}. Document search finds nothing there.',
       fix: 'Create the folder if you want to search the documents of these projects.',
     },
     'planning-stores-available': {
-      title: 'Databases of the spaces — Attached',
+      title: 'Databases of the spaces',
+      answer: 'Attached',
       detail: 'Every planning binding names the main store or an attached store.',
     },
     'planning-stores-foreign': {
@@ -54,11 +60,13 @@ export const doctorProjectMessages = {
   },
   ru: {
     'registry-available': {
-      title: 'Список проектов — Читается',
+      title: 'Список проектов',
+      answer: 'Прочитан',
       detail: 'Зарегистрировано проектов: {count}.',
     },
     'registry-absent': {
-      title: 'Проекты — Пока нет',
+      title: 'Проекты',
+      answer: 'Пока нет',
       detail: 'Ни один проект не зарегистрирован. Список появится вместе с первым проектом.',
       fix: 'Создайте пространство на доске и добавьте в него папку проекта.',
     },
@@ -68,7 +76,8 @@ export const doctorProjectMessages = {
       fix: 'Выполните команду ниже: она назовёт неисправность.',
     },
     'project-roots-available': {
-      title: 'Папки проектов — На месте',
+      title: 'Папки проектов',
+      answer: 'На месте',
       detail: 'Все привязанные каталоги существуют.',
     },
     'project-roots-missing': {
@@ -77,16 +86,19 @@ export const doctorProjectMessages = {
       fix: 'Укажите новую папку проекта в поле canonical_root списка проектов.',
     },
     'knowledge-roots-available': {
-      title: 'Папки с документами — На месте',
+      title: 'Папки с документами',
+      answer: 'На месте',
       detail: 'Папка {directory} есть у каждого проекта.',
     },
     'knowledge-roots-missing': {
-      title: 'Папки с документами — Есть не у всех проектов',
+      title: 'Папки с документами',
+      answer: 'Есть не у всех проектов',
       detail: 'Папки {directory} нет у проектов: {projects}. Поиск по документам их не находит.',
       fix: 'Создайте папку, если хотите искать по документам этих проектов.',
     },
     'planning-stores-available': {
-      title: 'Базы пространств — Подключены',
+      title: 'Базы пространств',
+      answer: 'Подключены',
       detail: 'Каждая привязка пространства называет основное хранилище или подключённое.',
     },
     'planning-stores-foreign': {

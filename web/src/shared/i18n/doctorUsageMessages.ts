@@ -27,11 +27,13 @@ export const doctorUsageMessages = {
       fix: 'Check again.',
     },
     'usage-prices': {
-      title: 'Model prices — Available',
+      title: 'Model prices',
+      answer: 'Available',
       detail: 'Every model that used tokens has a price.',
     },
     'usage-prices-unlisted': {
-      title: 'Model prices — All public prices known',
+      title: 'Model prices',
+      answer: 'All public prices known',
       detail:
         'These models have no public price: {models}. The cost estimate leaves their work out; the token totals include it.',
     },
@@ -47,11 +49,13 @@ export const doctorUsageMessages = {
       fix: 'Check again.',
     },
     'usage-copies-none': {
-      title: 'Duplicate requests — None',
+      title: 'Duplicate requests',
+      answer: 'None',
       detail: 'No request appears in more than one run.',
     },
     'usage-copies-found': {
-      title: 'Duplicate requests — Counted once',
+      title: 'Duplicate requests',
+      answer: 'Counted once',
       detail: 'Found: {requests}. Other runs hold copies, and each request is in the totals once.',
     },
     'usage-copies-unreadable': {
@@ -60,11 +64,13 @@ export const doctorUsageMessages = {
       fix: 'Check again.',
     },
     'usage-organization': {
-      title: 'Organization data — Checked',
+      title: 'Organization data',
+      answer: 'Checked',
       detail: 'An organization is known for {known} of {segments} usage segments.',
     },
     'usage-organization-none': {
-      title: 'Organization data — None',
+      title: 'Organization data',
+      answer: 'None',
       detail:
         'None of the {segments} usage segments names an organization, so there is no split by them.',
     },
@@ -74,7 +80,8 @@ export const doctorUsageMessages = {
       fix: 'Check again.',
     },
     'usage-context': {
-      title: 'Context breakdown — Totals match',
+      title: 'Context breakdown',
+      answer: 'Totals match',
       detail:
         'The recorded parts agree with their totals. Segments without a breakdown — {missing}.',
     },
@@ -89,7 +96,8 @@ export const doctorUsageMessages = {
       fix: 'Check again.',
     },
     'usage-reading': {
-      title: 'Usage recalculation — Checked',
+      title: 'Usage recalculation',
+      answer: 'Checked',
       detail: 'Runs waiting to be read again — {waiting}.',
     },
     'usage-reading-failed': {
@@ -130,11 +138,13 @@ export const doctorUsageMessages = {
       fix: 'Повторите проверку.',
     },
     'usage-prices': {
-      title: 'Цены моделей — Известны',
+      title: 'Цены моделей',
+      answer: 'Известны',
       detail: 'Для каждой модели в отчёте найден тариф.',
     },
     'usage-prices-unlisted': {
-      title: 'Цены моделей — Все публичные известны',
+      title: 'Цены моделей',
+      answer: 'Все публичные известны',
       detail:
         'У этих моделей нет публичной цены: {models}. В оценку стоимости их работа не входит, в числе токенов она учтена.',
     },
@@ -150,11 +160,13 @@ export const doctorUsageMessages = {
       fix: 'Повторите проверку.',
     },
     'usage-copies-none': {
-      title: 'Повторные запросы — Нет',
+      title: 'Повторные запросы',
+      answer: 'Нет',
       detail: 'Каждый запрос встречается только в одном запуске.',
     },
     'usage-copies-found': {
-      title: 'Повторные запросы — Учтены один раз',
+      title: 'Повторные запросы',
+      answer: 'Учтены один раз',
       detail:
         'Найдено: {requests}. Копии есть в других запусках, в итоги каждый запрос вошёл один раз.',
     },
@@ -164,11 +176,13 @@ export const doctorUsageMessages = {
       fix: 'Повторите проверку.',
     },
     'usage-organization': {
-      title: 'Учёт по организациям — Проверен',
+      title: 'Учёт по организациям',
+      answer: 'Проверен',
       detail: 'Организация известна для {known} из {segments} отрезков работы.',
     },
     'usage-organization-none': {
-      title: 'Учёт по организациям — Нет данных',
+      title: 'Учёт по организациям',
+      answer: 'Нет данных',
       detail:
         'Ни в одном из {segments} отрезков работы не указана организация, поэтому разбивки по ним нет.',
     },
@@ -178,7 +192,8 @@ export const doctorUsageMessages = {
       fix: 'Повторите проверку.',
     },
     'usage-context': {
-      title: 'Состав контекста — Суммы совпадают',
+      title: 'Состав контекста',
+      answer: 'Суммы совпадают',
       detail: 'В записях с разбивкой суммы совпадают. Отрезков без разбивки — {missing}.',
     },
     'usage-context-uneven': {
@@ -192,7 +207,8 @@ export const doctorUsageMessages = {
       fix: 'Повторите проверку.',
     },
     'usage-reading': {
-      title: 'Пересчёт расхода — Проверен',
+      title: 'Пересчёт расхода',
+      answer: 'Проверен',
       detail: 'Ждут повторной обработки — {waiting}.',
     },
     'usage-reading-failed': {

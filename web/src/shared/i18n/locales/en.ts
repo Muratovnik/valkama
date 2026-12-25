@@ -307,7 +307,8 @@ export const en = {
     },
     finding: {
       'check-failed': {
-        title: '{group} — Check did not run',
+        title: '{group}',
+        answer: 'Check did not run',
         detail: 'Whether this part is in order is unknown. The other checks are not affected.',
         fix: 'Check again. If the error stays, send the technical details to the maintainers.',
         // The server names the group by its id; these are its words.
@@ -332,7 +333,8 @@ export const en = {
         fix: 'Correct the error in the file. The technical details say where it is.',
       },
       'configuration-defaults': {
-        title: 'Configuration — Defaults',
+        title: 'Configuration',
+        answer: 'Defaults',
         detail: 'Built-in values and environment variables are in use.',
       },
       'configuration-unresolved': {
@@ -341,7 +343,8 @@ export const en = {
         fix: 'Set these environment variables and restart Valkama.',
       },
       'configuration-file': {
-        title: 'Configuration — Loaded',
+        title: 'Configuration',
+        answer: 'Loaded',
         detail: 'Local settings are applied for: {names}.',
       },
       'store-missing': {
@@ -361,7 +364,8 @@ export const en = {
         fix: 'Restart the client so it starts the server from the current build.',
       },
       'store-schema-supported': {
-        title: 'Store schema — Supported',
+        title: 'Store schema',
+        answer: 'Supported',
         detail: 'Schema {stored} is supported by this build.',
       },
       'backups-missing': {
@@ -371,11 +375,13 @@ export const en = {
         fix: 'Find the earlier snapshot or restore it from a backup of your own.',
       },
       'backups-available': {
-        title: 'Backups — Available',
+        title: 'Backups',
+        answer: 'Available',
         detail: '{count} snapshots are available. Read in full: {read_at}.',
       },
       'backups-reading': {
-        title: 'Backups — Checking the snapshot',
+        title: 'Backups',
+        answer: 'Checking the snapshot',
         detail:
           'Snapshots of this store: {count}. Valkama is reading them in full in the background. The next check shows the result.',
       },
@@ -386,7 +392,8 @@ export const en = {
         fix: 'Open any agent session: it delivers the queue.',
       },
       'hook-spool-empty': {
-        title: 'Event queue — Empty',
+        title: 'Event queue',
+        answer: 'Empty',
         detail: 'Every agent event has been delivered.',
       },
       'hook-spool-rejected': {
@@ -396,12 +403,14 @@ export const en = {
         fix: 'Look through the .rejected files in the queue folder and delete them once the cause is clear.',
       },
       'hook-delivery': {
-        title: 'Spool delivery\u{A0}—\u{A0}{count}',
+        title: 'Spool delivery',
+        answer: '{count}',
         detail: '{count} hook events reached the store through the spool in the last {days} days.',
       },
       'planning-write-identity': {
-        title: 'Planning writes — By source',
-        detail: 'Planning writes in the last {days} days by identity and source: {writes}',
+        title: 'Planning writes',
+        answer: 'By source',
+        detail: 'Planning writes in the last {days} days by identity and source:\n{writes}',
       },
       'hook-input-unsupported': {
         title: 'Valkama refused an event from {client}',
@@ -432,8 +441,9 @@ export const en = {
         fix: 'Check that the Valkama hooks are switched on in {client}.',
       },
       'hook-last-event': {
-        title: 'Agent events — Arriving',
-        detail: 'latest: {clients}',
+        title: 'Agent events',
+        answer: 'Arriving',
+        detail: 'Latest: {clients}',
       },
       'hook-last-event-none': {
         title: 'Agents send no events',
@@ -457,7 +467,8 @@ export const en = {
         fix: 'Check again. If the finding stays, the technical details give the cause.',
       },
       'attempts-clear': {
-        title: 'Unfinished runs — None',
+        title: 'Unfinished runs',
+        answer: 'None',
         detail: 'No stale runs are open.',
       },
       'attempts-open': {
@@ -467,7 +478,8 @@ export const en = {
         fix: 'Restart the Valkama server: it closes these runs.',
       },
       'web-build-available': {
-        title: 'Interface build — Found',
+        title: 'Interface build',
+        answer: 'Found',
         detail: 'A built interface is available.',
       },
       'web-build-missing': {
@@ -489,7 +501,8 @@ export const en = {
         fix: 'Start the Valkama server.',
       },
       'listener-current': {
-        title: 'Local server — Current build',
+        title: 'Local server',
+        answer: 'Current build',
         detail: 'Port {port} is serving the current build.',
       },
       'listener-stale': {
@@ -499,25 +512,30 @@ export const en = {
         fix: 'Install this build: run the command below in its directory.',
       },
       'driver-available': {
-        title: '{title} — Found',
+        title: '{title}',
+        answer: 'Found',
         detail: 'The executable was found.',
       },
       'driver-missing': {
-        title: '{title} — Not found',
+        title: '{title}',
+        answer: 'Not found',
         detail: 'Launching through this client is unavailable.',
         fix: 'Install {title}, or set its absolute path in {variable}.',
       },
       'adapter-ready': {
-        title: '{adapter} — Ready',
+        title: '{adapter}',
+        answer: 'Ready',
         detail: 'The source is ready.',
       },
       'adapter-unconfigured': {
-        title: '{adapter} — Directory not set',
+        title: '{adapter}',
+        answer: 'Directory not set',
         detail: 'Valkama can still read transcripts at paths reported by sessions.',
         fix: 'Set the journal directory if you want Valkama to check that it exists.',
       },
       'adapter-unavailable': {
-        title: '{adapter} — Not answering',
+        title: '{adapter}',
+        answer: 'Not answering',
         detail: 'No new data comes from this source; everything else works.',
         fix: 'Check that the source is available, then check again.',
       },

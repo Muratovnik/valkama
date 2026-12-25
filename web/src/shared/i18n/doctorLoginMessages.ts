@@ -6,7 +6,8 @@
 export const doctorLoginMessages = {
   en: {
     'alerts-ready': {
-      title: 'Windows notifications — Ready',
+      title: 'Windows notifications',
+      answer: 'Ready',
       detail: 'The shortcut is there and the helper can be built. Start at login: {autostart}.',
       values: {
         autostart: {
@@ -20,7 +21,8 @@ export const doctorLoginMessages = {
       },
     },
     'alerts-no-desktop': {
-      title: 'Windows notifications — Off',
+      title: 'Windows notifications',
+      answer: 'Off',
       detail: 'They need the desktop app, which is not installed.',
     },
     'alerts-no-shortcut': {
@@ -34,24 +36,29 @@ export const doctorLoginMessages = {
       fix: 'Turn on .NET Framework 4 in Windows features.',
     },
     'alerts-switched-off': {
-      title: 'Windows notifications — Off',
+      title: 'Windows notifications',
+      answer: 'Off',
       detail: '{switch} is set.',
     },
     'autostart-off': {
-      title: 'Start at login — Off',
+      title: 'Start at login',
+      answer: 'Off',
       detail: 'A work item link opens only while a server is running.',
     },
     'watch-runner-on': {
-      title: 'Watch runner — On',
+      title: 'Watch runner',
+      answer: 'On',
       detail: 'Runs the approved scripts of watches ({scripts}).',
     },
     'watch-runner-stopped': {
-      title: 'Watch runner — Stopped',
+      title: 'Watch runner',
+      answer: 'Stopped',
       detail: 'The approved scripts of watches ({scripts}) do not run.',
       fix: 'Start it now and at every login with the command below.',
     },
     'autostart-on': {
-      title: 'Start at login — On',
+      title: 'Start at login',
+      answer: 'On',
       detail: 'Login holds port {port} until a link is followed.',
     },
     'autostart-stale': {
@@ -67,7 +74,8 @@ export const doctorLoginMessages = {
   },
   ru: {
     'alerts-ready': {
-      title: 'Оповещения Windows — Готовы',
+      title: 'Оповещения Windows',
+      answer: 'Готовы',
       detail: 'Ярлык на месте, помощник можно собрать. Запуск при входе: {autostart}.',
       values: {
         autostart: {
@@ -81,7 +89,8 @@ export const doctorLoginMessages = {
       },
     },
     'alerts-no-desktop': {
-      title: 'Оповещения Windows — Выключены',
+      title: 'Оповещения Windows',
+      answer: 'Выключены',
       detail: 'Им нужно приложение Valkama, а оно не установлено.',
     },
     'alerts-no-shortcut': {
@@ -95,24 +104,29 @@ export const doctorLoginMessages = {
       fix: 'Включите .NET Framework 4 в компонентах Windows.',
     },
     'alerts-switched-off': {
-      title: 'Оповещения Windows — Выключены',
+      title: 'Оповещения Windows',
+      answer: 'Выключены',
       detail: 'Задана переменная {switch}.',
     },
     'autostart-off': {
-      title: 'Запуск при входе — Выключен',
+      title: 'Запуск при входе',
+      answer: 'Выключен',
       detail: 'Ссылка на задачу открывается, только пока запущен сервер.',
     },
     'watch-runner-on': {
-      title: 'Исполнитель скриптов — Включён',
+      title: 'Исполнитель скриптов',
+      answer: 'Включён',
       detail: 'Запускает одобренные скрипты наблюдателей ({scripts}).',
     },
     'watch-runner-stopped': {
-      title: 'Исполнитель скриптов — Остановлен',
+      title: 'Исполнитель скриптов',
+      answer: 'Остановлен',
       detail: 'Одобренные скрипты наблюдателей ({scripts}) не запускаются.',
       fix: 'Запустите его командой ниже: он начнёт работу сейчас и будет запускаться при каждом входе.',
     },
     'autostart-on': {
-      title: 'Запуск при входе — Включён',
+      title: 'Запуск при входе',
+      answer: 'Включён',
       detail: 'При входе порт {port} занимается и ждёт первого перехода по ссылке.',
     },
     'autostart-stale': {

@@ -81,7 +81,9 @@ describe('SettingsGeneral opening sessions and files', () => {
     const heads = groupHeads(wrapper)
     expect(heads.length).toBeGreaterThan(0)
     for (const head of heads) expect(head.said).toBe(head.heading)
-    expect(wrapper.findAll('.settings-opening-fallback').map((hint) => hint.text())).toEqual(
+    expect(
+      wrapper.findAll('[data-opening-fallback]').map((row) => row.get('.settings-row-hint').text()),
+    ).toEqual(
       Array.from(
         { length: 2 },
         () => 'Used when the last client is unknown or cannot open the session.',
@@ -130,7 +132,7 @@ describe('SettingsGeneral opening sessions and files', () => {
     expect(values(wrapper, `Claude Code: ${FALLBACK}`)).not.toContain('cursor')
     expect(values(wrapper, 'Editor for files')).toEqual(['vscode', 'vscode-insiders', 'windsurf'])
     expect(values(wrapper, `Codex: ${FALLBACK}`)).toContain('cursor')
-    expect(wrapper.get('.settings-opening-note').text()).toBe(
+    expect(wrapper.get('[data-opening-fallback="codex"] .settings-row-hint').text()).toBe(
       'Cursor is not installed here, so its sessions and files go to VS Code.',
     )
   })
@@ -157,7 +159,7 @@ describe('SettingsGeneral opening sessions and files', () => {
     const wrapper = mountGeneral()
     select(wrapper, `Codex: ${OPENING_RULE}`).vm.$emit('update:modelValue', 'terminal')
     await wrapper.vm.$nextTick()
-    expect(wrapper.get('.settings-opening-note').text()).toContain(
+    expect(wrapper.get('[data-opening="codex"] .settings-row-hint').text()).toContain(
       'Valkama tries to open Codex sessions in a terminal, regardless of the previous client.',
     )
     const stored = JSON.parse(localStorage.getItem('valkama-settings') ?? '{}')
@@ -177,7 +179,7 @@ describe('SettingsGeneral opening sessions and files', () => {
     const field = wrapper.getComponent(VTextInput)
     // Saved as chosen: no error before the owner could type, and the row says what a press does.
     expect(field.props('error')).toBe('')
-    expect(wrapper.get('.settings-opening-note').text()).toBe(
+    expect(wrapper.get('[data-opening="claude"] .settings-row-hint').text()).toBe(
       'Until there is a command, these sessions do not open.',
     )
     const stored = JSON.parse(localStorage.getItem('valkama-settings') ?? '{}')
@@ -188,7 +190,9 @@ describe('SettingsGeneral opening sessions and files', () => {
     field.vm.$emit('update:modelValue', 'code {cwd}')
     await wrapper.vm.$nextTick()
     expect(field.props('error')).toBe('')
-    expect(wrapper.find('.settings-opening-note').exists()).toBe(false)
+    expect(wrapper.get('[data-opening="claude"] .settings-row-hint').text()).toBe(
+      'Sessions of Claude Code in an editor, a terminal or Claude Desktop.',
+    )
   })
 
   it('shows what an older build stored, translated', () => {

@@ -11,6 +11,10 @@ import CopyButton from '@/shared/ui/CopyButton.vue'
 const props = defineProps<{ check: DoctorCheck }>()
 const { t } = useI18n()
 const command = computed(() => doctorCommand(props.check))
+/** A line breaks between the command's words only: at a hyphen it left «--» without its option. */
+const words = computed(() =>
+  command.value.split(' ').map((word, place) => ({ gap: place ? ' ' : '', word })),
+)
 </script>
 
 <template>
@@ -18,7 +22,13 @@ const command = computed(() => doctorCommand(props.check))
     v-if="command"
     class="doctor-command"
   >
-    <code class="doctor-command-text">{{ command }}</code>
+    <code class="doctor-command-text"
+      ><template
+        v-for="({ gap, word }, place) in words"
+        :key="place"
+        >{{ gap }}<span class="doctor-command-word">{{ word }}</span></template
+      ></code
+    >
     <CopyButton
       size="compact"
       :text="command"
@@ -37,6 +47,11 @@ const command = computed(() => doctorCommand(props.check))
   justify-content: start;
   align-items: center;
   min-width: 0;
+}
+
+.doctor-command-word {
+  display: inline-block;
+  max-width: 100%;
 }
 
 .doctor-command-text {

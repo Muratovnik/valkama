@@ -6,9 +6,10 @@
  * keeps the causal level order, puts actionable findings first, and leaves raw
  * paths and backend prose behind an explicit technical-details disclosure.
  *
- * Its headings rank by what holds them, from the `h2` right under the module's name: what needs
- * attention and the passed checks are each an `h3` under it, and a passed level an `h4` under the
- * passed checks. A rank says nesting only: each heading's size is its `rank`'s, as before.
+ * The verdict stands over the sheet, and the sheet is the one every Settings tab is: groups of
+ * rows, a check's subject where a setting's name stands and its answer where the control does. In
+ * two columns of «subject — answer» lines under headings of three sizes, on no ground, the page
+ * had no edge to read down and looked like no other tab.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -16,6 +17,9 @@ import { useI18n } from 'vue-i18n'
 import { useDocumentVisibility } from '@vueuse/core'
 
 import DoctorFinding from '@/pages/settings/components/DoctorFinding.vue'
+import SettingsGroup from '@/pages/settings/components/SettingsGroup.vue'
+import SettingsRow from '@/pages/settings/components/SettingsRow.vue'
+import SettingsSheet from '@/pages/settings/components/SettingsSheet.vue'
 import { useDoctorWords } from '@/pages/settings/composables/useDoctorWords.ts'
 import type { DoctorField } from '@/pages/settings/utils/doctorField.ts'
 
@@ -33,7 +37,6 @@ import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import { useDiagnosticsStore } from '@/shared/stores/diagnosticsStore.ts'
-import CountBadge from '@/shared/ui/CountBadge.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
 import { useOverlaySuspension } from '@/shared/ui/overlayScope.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
@@ -41,7 +44,6 @@ import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
-import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
@@ -113,13 +115,17 @@ const resourceState = computed<PlatformUiState<true>>(() => {
 })
 const checkedAt = computed(() => moment(report.value?.checked_at))
 
-/** Passed checks whose detail is news rather than the title over again: a row says it as well. */
+/** Passed checks whose detail is news rather than the answer over again: a row says it as well. */
 const NAMED_WHEN_PASSED = new Set([
   'hook-last-event',
   'planning-write-other-clients',
   'quota-poll-rate-limited',
 ])
-const namedWhenPassed = (check: DoctorCheck) => NAMED_WHEN_PASSED.has(check.presentation.code)
+/** What a passed row says under its subject: its news, or the detail where it has no answer. */
+const passedNews = (check: DoctorCheck) =>
+  NAMED_WHEN_PASSED.has(check.presentation.code) || !words(check, 'answer')
+    ? words(check, 'detail')
+    : ''
 
 function tone(status: DoctorStatus): string {
   return {
@@ -171,11 +177,6 @@ const healthLabel = computed(() => {
   if (loading.value) return t('doctorView.refreshing')
   return report.value ? t(`health.overall.${report.value.status}`) : ''
 })
-/** Open, the list under the line says the names itself. */
-const optionalOpen = ref(false)
-const optionalNames = computed(() =>
-  optional.value.map((check) => words(check, 'title')).join(' · '),
-)
 </script>
 
 <template>
@@ -189,41 +190,15 @@ const optionalNames = computed(() =>
       v-if="!cold.held.value && report"
       class="health-head health-summary"
     >
-      <div class="health-head-copy">
-        <div class="health-result">
-          <SemanticState
-            dimension="integration-health"
-            variant="dot"
-            label=""
-            aria-hidden="true"
-            :state="tone(report.status)"
-          />
-          <SectionHeading as="h2">{{ healthLabel }}</SectionHeading>
-        </div>
-        <div class="health-summary-counts">
-          <span
-            v-if="attention.length"
-            class="health-countline"
-            >{{ t('settings.diagnostics.needsAttention') }}
-            <CountBadge
-              placement="inline"
-              :value="attention.length"
-          /></span>
-          <span class="health-countline"
-            >{{ t('settings.diagnostics.passed') }}
-            <CountBadge
-              placement="inline"
-              :value="report.summary.ok"
-          /></span>
-          <span
-            v-if="optional.length"
-            class="health-countline"
-            >{{ t('doctorView.off') }}
-            <CountBadge
-              placement="inline"
-              :value="optional.length"
-          /></span>
-        </div>
+      <div class="health-result">
+        <SemanticState
+          dimension="integration-health"
+          variant="dot"
+          label=""
+          aria-hidden="true"
+          :state="tone(report.status)"
+        />
+        <SectionHeading as="h2">{{ healthLabel }}</SectionHeading>
       </div>
       <div class="health-refresh">
         <span class="health-checked">{{ t('health.lastChecked', { at: checkedAt }) }}</span>
@@ -244,105 +219,71 @@ const optionalNames = computed(() =>
       @retry="load"
     >
       <template #default>
-        <section
-          v-if="attention.length"
-          class="health-attention"
-        >
-          <SectionHeading
+        <SettingsSheet>
+          <SettingsGroup
+            v-if="attention.length"
             as="h3"
-            rank="group"
-            >{{ t('health.attention') }}</SectionHeading
+            class="health-attention"
+            :title="t('health.attention')"
           >
-          <ul class="health-list">
             <DoctorFinding
               v-for="check in attention"
               :key="check.id"
               :check="check"
               @open-field="emit('open-field', $event)"
             />
-          </ul>
-        </section>
-        <VDisclosure
-          v-if="optional.length"
-          v-model:open="optionalOpen"
-          class="health-optional"
-          heading="h3"
-          reach
-        >
-          <template #summary>
-            <span>{{ t('doctorView.off') }}</span>
-            <span
-              v-if="!optionalOpen"
-              class="health-optional-names"
-              >{{ optionalNames }}</span
-            >
-          </template>
-          <ul class="health-list">
+          </SettingsGroup>
+          <SettingsGroup
+            v-if="optional.length"
+            as="h3"
+            class="health-optional"
+            :title="t('doctorView.off')"
+          >
             <DoctorFinding
               v-for="check in optional"
               :key="check.id"
               :check="check"
               @open-field="emit('open-field', $event)"
             />
-          </ul>
-        </VDisclosure>
-        <section
-          v-if="passedLevels.length"
-          class="health-passed"
-        >
-          <SectionHeading
+          </SettingsGroup>
+          <SettingsGroup
+            v-for="level in passedLevels"
+            :key="level.id"
             as="h3"
-            rank="group"
-            >{{ t('settings.diagnostics.passed') }}</SectionHeading
+            class="health-passed"
+            :title="levelLabel(level)"
           >
-          <div class="health-passed-grid">
-            <section
-              v-for="level in passedLevels"
-              :key="level.id"
-              class="health-passed-level"
+            <SettingsRow
+              v-for="check in level.checks"
+              :key="check.id"
+              class="health-passed-row"
+              :label="words(check, 'title')"
+              :hint="passedNews(check)"
             >
-              <h4 class="health-passed-title">{{ levelLabel(level) }}</h4>
-              <ul class="health-list health-passed-rows">
-                <li
-                  v-for="check in level.checks"
-                  :key="check.id"
-                  class="health-passed-row"
-                >
-                  <SemanticState
-                    dimension="integration-health"
-                    state="ready"
-                    variant="dot"
-                    :label="t('settings.diagnostics.passed')"
-                  />
-                  <span
-                    >{{ words(check, 'title')
-                    }}<template v-if="namedWhenPassed(check)">
-                      · {{ words(check, 'detail') }}</template
-                    ></span
-                  >
-                </li>
-              </ul>
-            </section>
-          </div>
-        </section>
-        <VDisclosure
-          v-if="report?.facts.length"
-          class="health-facts"
-          heading="h3"
-          reach
-        >
-          <template #summary>{{ t('doctorView.facts') }}</template>
-          <dl class="health-facts-list">
-            <div
+              <SemanticState
+                dimension="integration-health"
+                state="ready"
+                :label="words(check, 'answer') || t('doctorView.passed')"
+                quiet
+              />
+            </SettingsRow>
+          </SettingsGroup>
+          <SettingsGroup
+            v-if="report?.facts.length"
+            as="h3"
+            class="health-facts"
+            :title="t('doctorView.facts')"
+          >
+            <SettingsRow
               v-for="fact in report.facts"
               :key="fact.id"
-              class="health-fact"
+              :label="words(fact, 'title')"
+              stack
             >
-              <dt>{{ words(fact, 'title') }}</dt>
-              <dd class="health-detail">{{ words(fact, 'detail') }}</dd>
-            </div>
-          </dl>
-        </VDisclosure>
+              <p class="health-fact">{{ words(fact, 'detail') }}</p>
+            </SettingsRow>
+          </SettingsGroup>
+        </SettingsSheet>
       </template>
     </PlatformStatePanel>
   </section>

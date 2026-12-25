@@ -2,122 +2,41 @@
   --color-state-panel-surface: var(--color-surface);
 
   display: grid;
-  gap: var(--space-section);
+  gap: var(--space-4);
   width: 100%;
   min-width: 0;
 }
 
 .health-head,
 .health-refresh,
-.health-summary-counts,
 .health-result {
   display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  min-width: 0;
+}
+
+/* The verdict stands where the names of the sheet's rows start, and the press where they end. */
+.health-head {
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-4);
-  align-items: center;
-  min-width: 0;
-}
-
-.health-head {
   justify-content: space-between;
+  padding-inline-start: var(--space-4);
 }
 
-.health-head-copy,
-.health-attention,
-.health-passed,
-.health-facts,
-.health-facts-list,
-.health-passed-grid {
-  display: grid;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.health-summary-counts,
-.health-refresh,
-.health-optional-names {
+.health-refresh {
   color: var(--color-text-muted);
   font: var(--font-detail);
 }
 
-.health-countline {
-  display: inline-flex;
-  gap: var(--space-2);
-  align-items: center;
-}
-
-.health-checked {
+.health-checked,
+.health-fact {
   overflow-wrap: anywhere;
 }
 
-.health-list,
-.health-facts-list {
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-.health-result {
-  flex-wrap: nowrap;
-  gap: var(--space-2);
-}
-
-.health-passed-title {
-  margin: 0;
-  color: var(--color-text);
-  font: var(--font-name);
-  overflow-wrap: anywhere;
-}
-
-.health-detail,
 .health-fact {
   min-width: 0;
-  max-width: 80ch;
   margin: 0;
   font: var(--font-detail);
-  overflow-wrap: anywhere;
-}
-
-.health-detail {
-  color: var(--color-text-muted);
-}
-
-.health-optional {
-  min-width: 0;
-}
-
-.health-optional-names {
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.health-passed-grid {
-  gap: var(--space-4);
-}
-
-/* Each level's checks fill the width in columns: the installation holds most of them, and one
-   column of them left the other half of the page empty. */
-.health-passed-rows {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: var(--space-6);
-}
-
-.health-passed-level {
-  min-width: 0;
-}
-
-.health-passed-row {
-  display: flex;
-  gap: var(--space-2);
-  align-items: baseline;
-  padding-block: var(--space-1);
-  font: var(--font-detail);
-  overflow-wrap: anywhere;
-}
-
-@container workspace (width <= 696px) {
-  .health-passed-rows {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  white-space: pre-line;
 }

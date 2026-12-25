@@ -236,7 +236,7 @@ defineExpose({
           v-if="selected?.icon"
           class="choice-icon"
           :name="selected.icon"
-          :size="24"
+          :size="18"
         />
         <span
           v-tooltip.clipped="$slots.value && selected?.label"
@@ -333,7 +333,7 @@ defineExpose({
                     v-if="option.icon"
                     class="choice-icon"
                     :name="option.icon"
-                    :size="24"
+                    :size="18"
                   />
                   <SelectItemText as-child>
                     <span class="choice-value">
@@ -383,9 +383,6 @@ defineExpose({
   align-items: center;
   width: 100%;
   min-height: var(--size-control-height);
-
-  /* What a 24px icon leaves of the control's height, so a trigger with one stands level with a
-     trigger without. */
   padding: calc(var(--space-2) - var(--space-half)) var(--space-3);
   border: 0;
   color: var(--color-text);
@@ -401,11 +398,12 @@ defineExpose({
   }
 }
 
-/* The icon is the option's identity, so it carries more of the trigger than the caption does:
-   the control reads as one object. The trigger and the list item are the same control and take
-   the same size; two numbers here would be the same drift the ramp exists to end. */
+/* The icon is as large as the chevron at the other end and as every other glyph beside a word:
+   at 24px it outweighed the value it stands for, and one select looked like another set's. The
+   trigger and the list item are the same control and take the same size. */
 .choice-trigger.has-icon {
-  grid-template-columns: 24px minmax(0, 1fr) 18px;
+  grid-template-columns: 18px minmax(0, 1fr) 18px;
+  column-gap: var(--space-2);
 }
 
 /* The compact trigger stands as tall as the segmented track beside it, and is no wider than
@@ -447,8 +445,8 @@ defineExpose({
   cursor: not-allowed;
 }
 
-/* Each glyph's size is the one it is drawn at (`size` on the icon): 24 for an option's
-   identity, 18 for the chevron, 14 in a heading's, 20 for the check and the search. */
+/* Each glyph's size is the one it is drawn at (`size` on the icon): 18 for an option's
+   identity and for the chevron, 14 in a heading's, 20 for the check and the search. */
 .choice-chevron {
   color: var(--color-text-muted);
   transition: transform var(--duration-quick) var(--ease-out);

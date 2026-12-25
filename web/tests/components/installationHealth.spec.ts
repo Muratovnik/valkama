@@ -82,18 +82,15 @@ describe('InstallationHealth resource state', () => {
       await flushPromises()
       const findings = wrapper.findAll('.health-attention .health-finding')
       expect(findings).toHaveLength(1)
-      expect(findings[0].get('.health-finding-state').attributes('data-state')).toBe('unavailable')
+      expect(findings[0].attributes('data-state')).toBe('unavailable')
       const optional = wrapper.get('.health-optional')
-      const toggle = optional.get('button')
-      expect(toggle.attributes('aria-expanded')).toBe('false')
-      expect(toggle.text()).toContain(
-        locale === 'en' ? 'Claude local journal' : 'Локальный журнал Claude',
+      expect(optional.findAll('.settings-row-label').map((name) => name.text())).toEqual(
+        locale === 'en'
+          ? ['Claude local journal', 'Codex rollout telemetry']
+          : ['Локальный журнал Claude', 'Телеметрия Codex rollout'],
       )
-      expect(toggle.text()).toContain(
-        locale === 'en' ? 'Codex rollout telemetry' : 'Телеметрия Codex rollout',
-      )
+      expect(optional.find('.health-finding-mark').exists()).toBe(false)
       expect(optional.text()).not.toContain('VALKAMA_CODEX_ROLLOUT_ROOT')
-      await toggle.trigger('click')
       const technical = optional.get('.health-technical button')
       await technical.trigger('click')
       expect(optional.text()).toContain('VALKAMA_CODEX_ROLLOUT_ROOT')
@@ -123,8 +120,8 @@ describe('InstallationHealth resource state', () => {
     const wrapper = mountHealth(locale)
     await flushPromises()
     const finding = wrapper.get('.health-finding')
-    expect(finding.get('.health-finding-state').text()).toContain(adapter)
-    expect(finding.get('.health-detail').text()).toContain(
+    expect(finding.get('.settings-row-label').text()).toContain(adapter)
+    expect(finding.get('.settings-row-hint').text()).toContain(
       locale === 'en' ? 'adapter contract' : 'контракту адаптера',
     )
     expect(finding.get('.health-action').text()).toContain(
@@ -186,8 +183,8 @@ describe('InstallationHealth resource state', () => {
       const wrapper = mountHealth(locale)
       await flushPromises()
       const findings = wrapper.findAll('.health-finding')
-      expect(findings.map((finding) => finding.get('.health-finding-title').text())).toEqual(titles)
-      expect(findings[0].get('.health-detail').text()).toContain(detail)
+      expect(findings.map((finding) => finding.get('.settings-row-label').text())).toEqual(titles)
+      expect(findings[0].get('.settings-row-hint').text()).toContain(detail)
       expect(findings[1].get('.doctor-command code').text()).toBe(command)
       expect(wrapper.text()).not.toContain(messages[locale].health.findingFallback.detail)
       expect(wrapper.text()).not.toContain('C:\\private')
@@ -212,8 +209,6 @@ describe('InstallationHealth resource state', () => {
       expect(wrapper.find('.health-attention').exists()).toBe(false)
       expect(wrapper.get('.health-passed-row').isVisible()).toBe(true)
       const facts = wrapper.get('.health-facts')
-      expect(facts.get('button').attributes('aria-expanded')).toBe('false')
-      await facts.get('button').trigger('click')
       expect(facts.text()).toContain('17')
       expect(facts.find('[data-tone]').exists()).toBe(false)
       expect(wrapper.get('h2').text()).toBe(messages[locale as 'ru' | 'en'].health.overall.ok)
@@ -256,12 +251,14 @@ describe('InstallationHealth resource state', () => {
       expect(wrapper.get('.health-result [data-tone]').attributes('data-tone')).toBe('success')
       expect(wrapper.find('.health-attention').exists()).toBe(false)
       const optional = wrapper.get('.health-optional')
-      const quotaOff =
-        locale === 'en' ? 'Automatic quota checks — Off' : 'Автопроверка квоты — Выключена'
-      expect(optional.get('button').attributes('aria-expanded')).toBe('false')
-      expect(optional.get('button').text()).toContain(quotaOff)
+      const quotaOff = locale === 'en' ? 'Automatic quota checks' : 'Автопроверка квоты'
+      const quotaRow = optional.get('[data-check="quota-poll"]')
+      expect(quotaRow.get('.settings-row-label').text()).toBe(quotaOff)
+      expect(quotaRow.get('.health-action .semantic-state').text()).toBe(
+        locale === 'en' ? 'Off' : 'Выключена',
+      )
+      expect(quotaRow.find('.doctor-open-field').exists()).toBe(true)
       expect(wrapper.get('.health-passed').text()).not.toContain(quotaOff)
-      await wrapper.get('.health-facts button').trigger('click')
       expect(wrapper.get('.health-facts').text()).toContain(
         locale === 'en' ? 'No writes' : 'записей не было',
       )
@@ -298,8 +295,6 @@ describe('InstallationHealth resource state', () => {
       await wrapper.get('.health-head button').trigger('click')
       await flushPromises()
       expect(wrapper.find('.doctor-command').exists()).toBe(false)
-      expect(wrapper.get('.health-optional button').attributes('aria-expanded')).toBe('false')
-      await wrapper.get('.health-optional button').trigger('click')
       const details = wrapper.get('.health-optional').text()
       expect(details).toContain('Claude Code')
       expect(details).toContain(locale === 'en' ? 'Accounts and quota' : 'Аккаунты и квота')

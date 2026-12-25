@@ -8,6 +8,7 @@ export type DoctorField = keyof typeof DOCTOR_FIELDS
 const REMEDIES = new Map<string, DoctorField>([
   ['quota-poll-no-login', 'quota-poll'],
   ['quota-poll-failing', 'quota-poll'],
+  ['quota-poll-off', 'quota-poll'],
   ['usage-prices-missing', 'price-update'],
 ])
 

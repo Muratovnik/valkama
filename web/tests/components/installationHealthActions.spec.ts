@@ -52,7 +52,9 @@ it.each(['en', 'ru'] as const)('gives a finding one thing to do in %s', async (l
     words: true,
   })
   // The words of what could not be read say so themselves, without a line for it above them.
-  expect(wrapper.findAll('[data-check="usage-prices-unreadable"] .health-detail')).toHaveLength(1)
+  expect(wrapper.findAll('[data-check="usage-prices-unreadable"] .settings-row-hint')).toHaveLength(
+    1,
+  )
   // Nothing to do is said by saying nothing, not by the words of a code nobody knows.
   expect(actions('usage-organization-none')).toEqual({
     command: false,

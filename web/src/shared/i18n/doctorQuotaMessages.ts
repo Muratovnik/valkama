@@ -13,7 +13,8 @@ export const doctorQuotaMessages = {
       fix: 'Correct the JSON in settings.json: Claude Code does not read it either.',
     },
     'quota-statusline-off': {
-      title: 'Quota from the status line — Not connected',
+      title: 'Quota from the status line',
+      answer: 'Not connected',
       detail: 'The Claude Code status line does not run valkama statusline.',
       fix: 'To connect it, set the command below as the status line command in the Claude Code settings.',
     },
@@ -23,12 +24,14 @@ export const doctorQuotaMessages = {
       fix: 'Work in Claude Code in a terminal: the VS Code extension has no status line.',
     },
     'quota-statusline-idle': {
-      title: 'Quota from the status line — Arrives from another source',
+      title: 'Quota from the status line',
+      answer: 'Arrives from another source',
       detail:
         "The quota arrives from another source, so nothing is missing. Claude Code's status line runs valkama statusline, but only terminal sessions run it, not the VS Code extension; no reading from it reached the store in the last {days} days.",
     },
     'quota-statusline-working': {
-      title: 'Quota from the status line — Arrives',
+      title: 'Quota from the status line',
+      answer: 'Arrives',
       detail:
         "Claude Code's status line runs valkama statusline, and a reading from it reached the store in the last {days} days.",
     },
@@ -38,7 +41,8 @@ export const doctorQuotaMessages = {
       fix: 'Correct the JSON in the file the technical details name.',
     },
     'quota-mod-off': {
-      title: 'Quota from the Claude Code mod — Not connected',
+      title: 'Quota from the Claude Code mod',
+      answer: 'Not connected',
       detail:
         'The mod valkama-quota is not installed or is switched off. It reads the quota in every session, the VS Code extension’s too.',
       fix: 'To connect it, run the command below in Claude Code in a terminal.',
@@ -50,7 +54,8 @@ export const doctorQuotaMessages = {
       fix: 'Run the command below, then work in a Claude Code session.',
     },
     'quota-mod-working': {
-      title: 'Quota from the Claude Code mod — Arrives',
+      title: 'Quota from the Claude Code mod',
+      answer: 'Arrives',
       detail:
         "Valkama's Claude Code mod is enabled, and a reading from it reached the store in the last {days} days.",
     },
@@ -60,7 +65,8 @@ export const doctorQuotaMessages = {
       fix: 'Open the database with the current build of Valkama, then check again.',
     },
     'quota-poll-off': {
-      title: 'Automatic quota checks — Off',
+      title: 'Automatic quota checks',
+      answer: 'Off',
       detail:
         'Valkama does not ask for the Claude Code quota by itself. The Accounts and quota tab switches the checks on.',
     },
@@ -71,16 +77,19 @@ export const doctorQuotaMessages = {
       fix: 'Start the server with the command below.',
     },
     'quota-poll-waiting': {
-      title: 'Automatic quota checks — Waiting for the first answer',
+      title: 'Automatic quota checks',
+      answer: 'Waiting for the first answer',
       detail: 'Valkama will check the Claude Code quota automatically.',
     },
     'quota-poll-ok': {
-      title: 'Automatic quota checks — Working',
+      title: 'Automatic quota checks',
+      answer: 'Working',
       detail: 'Valkama receives quota readings for Claude Code.',
     },
     'quota-poll-rate-limited': {
-      title: 'Automatic quota checks — Paused',
-      detail: 'there were too many requests (HTTP 429), Valkama asks again by itself',
+      title: 'Automatic quota checks',
+      answer: 'Paused',
+      detail: 'There were too many requests (HTTP 429). Valkama asks again by itself.',
     },
     'quota-poll-refused': {
       title: 'The Claude Code sign-in was refused',
@@ -110,7 +119,8 @@ export const doctorQuotaMessages = {
       fix: 'Исправьте JSON в файле settings.json: Claude Code его тоже не читает.',
     },
     'quota-statusline-off': {
-      title: 'Квота из строки состояния — Не подключена',
+      title: 'Квота из строки состояния',
+      answer: 'Не подключена',
       detail: 'Строка состояния Claude Code не запускает valkama statusline.',
       fix: 'Чтобы подключить, укажите команду ниже как команду строки состояния в настройках Claude Code.',
     },
@@ -120,12 +130,14 @@ export const doctorQuotaMessages = {
       fix: 'Поработайте в Claude Code в терминале: в расширении VS Code строки состояния нет.',
     },
     'quota-statusline-idle': {
-      title: 'Квота из строки состояния — Приходит из другого источника',
+      title: 'Квота из строки состояния',
+      answer: 'Приходит из другого источника',
       detail:
         'Квота приходит из другого источника, данные не теряются. Строка состояния Claude Code запускает valkama statusline, но работает только в терминальных сессиях, не в расширении VS Code; за последние {days} дн. показаний от неё не было.',
     },
     'quota-statusline-working': {
-      title: 'Квота из строки состояния — Приходит',
+      title: 'Квота из строки состояния',
+      answer: 'Приходит',
       detail:
         'Строка состояния Claude Code запускает valkama statusline, и за последние {days} дн. её показание дошло до хранилища.',
     },
@@ -135,7 +147,8 @@ export const doctorQuotaMessages = {
       fix: 'Исправьте JSON в файле, который назван в технических деталях.',
     },
     'quota-mod-off': {
-      title: 'Квота из мода Claude Code — Не подключена',
+      title: 'Квота из мода Claude Code',
+      answer: 'Не подключена',
       detail:
         'Мод valkama-quota не установлен или выключен. Он читает квоту в каждой сессии, в том числе в расширении VS Code.',
       fix: 'Чтобы подключить, выполните команду ниже в Claude Code в терминале.',
@@ -147,7 +160,8 @@ export const doctorQuotaMessages = {
       fix: 'Выполните команду ниже и поработайте в сессии Claude Code.',
     },
     'quota-mod-working': {
-      title: 'Квота из мода Claude Code — Приходит',
+      title: 'Квота из мода Claude Code',
+      answer: 'Приходит',
       detail:
         'Мод Valkama для Claude Code включён, и за последние {days} дн. его показание дошло до хранилища.',
     },
@@ -157,7 +171,8 @@ export const doctorQuotaMessages = {
       fix: 'Откройте базу текущей сборкой Valkama и проверьте снова.',
     },
     'quota-poll-off': {
-      title: 'Автопроверка квоты — Выключена',
+      title: 'Автопроверка квоты',
+      answer: 'Выключена',
       detail:
         'Valkama не запрашивает квоту Claude Code сама. Включить проверку можно на вкладке «Аккаунты и квота».',
     },
@@ -168,16 +183,19 @@ export const doctorQuotaMessages = {
       fix: 'Запустите сервер командой ниже.',
     },
     'quota-poll-waiting': {
-      title: 'Автопроверка квоты — Ждёт первого ответа',
+      title: 'Автопроверка квоты',
+      answer: 'Ждёт первого ответа',
       detail: 'Valkama проверит квоту Claude Code автоматически.',
     },
     'quota-poll-ok': {
-      title: 'Автопроверка квоты — Работает',
+      title: 'Автопроверка квоты',
+      answer: 'Работает',
       detail: 'Valkama получает данные о квоте Claude Code.',
     },
     'quota-poll-rate-limited': {
-      title: 'Автопроверка квоты — На паузе',
-      detail: 'Запросов было слишком много (HTTP 429), Valkama повторит сама',
+      title: 'Автопроверка квоты',
+      answer: 'На паузе',
+      detail: 'Запросов было слишком много (HTTP 429). Valkama повторит сама.',
     },
     'quota-poll-refused': {
       title: 'Claude Code не принял вход',

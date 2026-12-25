@@ -398,10 +398,9 @@ function refusedTest(answer: AlertReadiness): FailureWords {
   min-width: 0;
 }
 
-/* The words wrap: at a phone's width the longest would run off the sheet. */
+/* The words give way to the sheet's width: at a phone's the longest would run off it. */
 .settings-alerts-state {
   min-width: 0;
-  white-space: normal;
 }
 
 .settings-alerts-detail {

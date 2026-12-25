@@ -6,11 +6,13 @@
 export const doctorDesktopMessages = {
   en: {
     'desktop-app-absent': {
-      title: 'Desktop app — Not installed',
+      title: 'Desktop app',
+      answer: 'Not installed',
       detail: 'Valkama opens in the browser.',
     },
     'desktop-app-current': {
-      title: 'Desktop app — Matches the server',
+      title: 'Desktop app',
+      answer: 'Matches the server',
       detail: 'It packs the desktop sources of release {revision}.',
     },
     'desktop-app-differs': {
@@ -33,11 +35,13 @@ export const doctorDesktopMessages = {
   },
   ru: {
     'desktop-app-absent': {
-      title: 'Приложение — Не установлено',
+      title: 'Приложение',
+      answer: 'Не установлено',
       detail: 'Valkama открывается в браузере.',
     },
     'desktop-app-current': {
-      title: 'Приложение — Совпадает с сервером',
+      title: 'Приложение',
+      answer: 'Совпадает с сервером',
       detail: 'Оно собрано из исходников desktop релиза {revision}.',
     },
     'desktop-app-differs': {

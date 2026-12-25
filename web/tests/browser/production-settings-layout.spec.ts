@@ -100,31 +100,29 @@ for (const width of WIDTHS)
     ).toEqual(each(0))
   })
 
-test('the time of the check is set in the type of the counts beside it', async ({ page }) => {
+test('the time of the check is set in the type of the words under it', async ({ page }) => {
   await openDiagnostics(page, 1280)
   const sizes = await page.evaluate(() =>
-    ['.health-checked', '.health-countline'].map(
+    ['.health-checked', '.health-fix'].map(
       (selector) => getComputedStyle(document.querySelector(selector) as Element).fontSize,
     ),
   )
   expect(new Set(sizes).size, sizes.join(' / ')).toBe(1)
 })
 
-// A level's head, its findings and the passed checks' levels are one column: the findings
-// stood 4px further in than the heads they belong to.
+// The verdict, each group's head and the rows under it are one column, and a finding's mark opens
+// it: what the finding says starts under its name, past the mark.
 for (const width of WIDTHS)
   test(`the diagnostics levels start on one edge at ${width}px`, async ({ page }) => {
     await openDiagnostics(page, width)
-    const passed = page.locator('.health-passed')
-    await expect(passed.locator('.health-passed-title').first()).toBeVisible()
+    await expect(page.locator('.health-passed-row').first()).toBeVisible()
     const edges = await page.evaluate(() =>
       [
-        '.health-attention > .section-heading',
-        '.health-passed > .section-heading',
-        '.health-finding .health-finding-state',
-        '.health-finding .health-detail',
-        '.health-passed-title',
-        '.health-passed-grid',
+        '.health-head .semantic-state',
+        '.health-attention .section-heading',
+        '.health-finding-mark',
+        '.health-passed .section-heading',
+        '.health-passed-row .settings-row-label',
       ].flatMap((selector) =>
         [...document.querySelectorAll(selector)].map((element) => ({
           what: selector,
@@ -132,9 +130,14 @@ for (const width of WIDTHS)
         })),
       ),
     )
-    expect(edges.length).toBeGreaterThanOrEqual(7)
+    expect(edges.length).toBeGreaterThanOrEqual(6)
     const lefts = edges.map(({ left }) => left)
     expect(Math.max(...lefts) - Math.min(...lefts), JSON.stringify(edges)).toBeLessThanOrEqual(1)
+    const finding = page.locator('.health-finding').first()
+    expect(await startOf(finding.locator('.settings-row-hint'))).toBeCloseTo(
+      await startOf(finding.locator('.settings-row-label')),
+      0,
+    )
   })
 
 // Readiness says a state, often a sentence under it and a button after: three things, a stack.
@@ -208,7 +211,7 @@ for (const width of WIDTHS)
     expect(rows.filter(({ apart }) => apart > 1)).toEqual([])
   })
 
-// A narrow workspace stacks a passed check's words under its name and a technical value under
+// A narrow workspace stacks a passed check's answer under its name and a technical value under
 // its term. The stacking rule lost to the nested rule of two columns, so at a phone's width
 // «Schema 5 is supported by this build» was set a few letters to a line beside its name.
 test('technical terms and values stack, and passed levels share one column at 390px', async ({
@@ -230,7 +233,7 @@ test('technical terms and values stack, and passed levels share one column at 39
   )
   const columns = () =>
     page
-      .locator('.health-passed-rows')
+      .locator('.health-passed-row')
       .first()
       .evaluate((grid) => getComputedStyle(grid).gridTemplateColumns.split(' ').length)
   expect(await columns()).toBe(1)
@@ -285,11 +288,11 @@ for (const width of WIDTHS)
   }) => {
     await openDiagnostics(page, width)
     const finding = page.locator('.health-finding').first()
-    await expect(finding.locator('.health-detail')).toBeVisible()
+    await expect(finding.locator('.settings-row-hint')).toBeVisible()
     await expectFoldOnEdge(
       page,
       finding.locator('.health-technical').getByRole('button'),
-      finding.locator('.health-detail'),
+      page.locator('.health-attention .section-heading'),
       'technical',
     )
   })
