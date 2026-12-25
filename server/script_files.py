@@ -92,7 +92,7 @@ _CODE = frozenset(
 )
 #: Programs that run the file they are given, whatever it is called.
 _INTERPRETER = re.compile(
-    r"(python[\d.]*w?|py|pypy[\d.]*|node|deno|bun|(ba|z|da)?sh|pwsh|powershell|ruby|perl|php|lua"
+    r"(python[\d.]*w?|py|pypy[\d.]*|node|deno|bun|bash|zsh|dash|sh|pwsh|powershell|ruby|perl|php|lua"
     r"|rscript|[cw]script|cmd)(\.exe)?",
     re.IGNORECASE,
 )
