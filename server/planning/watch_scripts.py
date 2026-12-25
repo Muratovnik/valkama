@@ -444,7 +444,7 @@ def _real(path: str, what: str) -> str:
     return real
 
 
-def _program(name: str, folder: str, places: Iterable[str]) -> str:
+def _program(name: str, folder: str, projects: Iterable[str]) -> str:
     """The program by its absolute path, so a later PATH cannot name another.
 
     A bare name is looked up on PATH alone: Windows would take one from the current
@@ -457,11 +457,10 @@ def _program(name: str, folder: str, places: Iterable[str]) -> str:
     if os.path.dirname(name):
         found = shutil.which(os.path.normpath(os.path.join(folder, name)))
     else:
-        places = os.environ.get("PATH", "").split(os.pathsep)
         found = next(
             (
                 one
-                for place in places
+                for place in os.environ.get("PATH", "").split(os.pathsep)
                 if os.path.isabs(place) and (one := shutil.which(os.path.join(place, name)))
             ),
             None,
@@ -496,7 +495,7 @@ def _program(name: str, folder: str, places: Iterable[str]) -> str:
             "the program belongs to a virtual environment, whose packages no approval fixes:"
             " name the interpreter it was made from"
         )
-    if any(holds(place, real) for place in places):
+    if any(holds(project, real) for project in projects):
         raise _refused(
             "the program lies in the project, where nobody can read what it does: name an"
             " interpreter, and the script as its first argument"

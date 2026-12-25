@@ -429,6 +429,22 @@ class RefusedWhenSetTests(Scripts):
         with contextlib.chdir(self.one):
             self.assertIn("no program", self.refusal(argv=["planted"]))
 
+    def test_a_bare_name_is_the_program_on_path_unless_it_lies_in_the_project(self) -> None:
+        with mock.patch.dict(os.environ, {"PATH": os.path.dirname(PYTHON)}):
+            bare = os.path.basename(PYTHON).removesuffix(".exe")
+            text = watch_scripts.fix([bare, "check.py"], str(self.folder), [str(self.one)])
+        self.assertEqual(os.path.realpath(PYTHON), text.argv[0])
+        name = "planted.exe" if sys.platform == "win32" else "planted"
+        (self.two / name).write_bytes(b"")
+        os.chmod(self.two / name, 0o700)
+        with mock.patch.dict(os.environ, {"PATH": str(self.two)}):
+            planted = [["planted"], str(self.folder)]
+            self.assertEqual(
+                str(self.two / name), watch_scripts.fix(*planted, [str(self.one)]).argv[0]
+            )
+            with self.assertRaisesRegex(model.PlanningError, "lies in the project"):
+                watch_scripts.fix(*planted, [str(self.one), str(self.two)])
+
 
 class BypassTests(Scripts):
     """Ways round the approval: code the owner never saw, run under a hash they approved."""
