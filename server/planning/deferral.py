@@ -11,9 +11,9 @@ the row in the same write.
   with its zone, and refuses one that has passed. `until` reads those, a count of new
   comments (`3 comments`) and a count with a moment joined by `or`, in either order
   (`2026-12-01 or 3 comments`); anything else names an item, which the service
-  resolves and `check_item` holds to being open, another item, and not one the
-  put-off item stands under: a goal or stage closes only once nothing under it is
-  open, so a condition on it would never come.
+  resolves and `check_item` holds to being open, another item, and not one that waits
+  for the put-off item itself, through any chain of put-offs, `blocks` links and goals
+  (`wait_circles`): a condition on it would never come.
 - **The count.** Every comment and reply written on the item after the condition was
   set counts, a person's or an agent's: `put` keeps the newest comment's id then, and
   the count reads the item's comments after it. A comment goes only with its item, so
@@ -56,7 +56,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from .. import utc
-from . import calls, composed, item_tree, leases, model
+from . import calls, composed, leases, model, wait_circles
 
 #: The longest `until` a caller may write: a day, a time, a count or a reference.
 UNTIL_LIMIT = 64
@@ -79,6 +79,12 @@ DELETED = "deleted"
 #: The condition of the registry it waited for came, or never will.
 WHEN = "condition"
 CLOSES = ("completed", "cancelled", DELETED)
+#: The wait closed on itself (`wait_circles`): the sweep sent the work back to an agent.
+CIRCLE = "circle"
+#: Bringing it back kept failing by a fault of Valkama's own.
+BROKEN = "broken"
+#: What brings work back to an agent without its condition having come.
+FOR_AGENTS = frozenset({CIRCLE, BROKEN})
 #: The most new comments a condition counts to; the store's CHECK holds the same.
 COMMENTS_MOST = 999
 
@@ -132,18 +138,20 @@ _DEPENDENTS = (
 )
 #: The conditions that came and were not yet acted on: a moment that passed, a count of
 #: comments reached, a condition of the registry that came before the row was set back, or an
-#: item that closed by a path that did not bring its waiting back.
+#: item that closed by a path that did not bring its waiting back. One whose return failed
+#: waits for its next try (`condition_state.not_returned`).
 _DUE = (
     "SELECT work_item_id, until_at, until_item_id, until_comments, category, arrived FROM ("
     " SELECT d.work_item_id, d.until_at, d.until_item_id, d.until_comments, d.reached_at,"
     " s.category, s.is_terminal, i.planning_space_id, i.number,"
     " json_type(d.seen, '$.came') IS NOT NULL AS arrived,"
+    " d.condition IS NULL AND d.check_failures > 0 AND d.next_check_at > ? AS later,"
     " (SELECT COUNT(*) FROM work_item_comments c WHERE c.work_item_id = d.work_item_id"
     "  AND c.id > d.comments_after) AS counted"
     " FROM work_item_deferrals d JOIN work_items i ON i.work_item_id = d.work_item_id"
     " LEFT JOIN work_items w ON w.work_item_id = d.until_item_id"
     " LEFT JOIN workflow_states s ON s.state_id = w.state_id)"
-    " WHERE reached_at IS NULL"
+    " WHERE reached_at IS NULL AND NOT later"
     " AND (until_at <= ? OR is_terminal = 1 OR counted >= until_comments OR arrived)"
     " AND (? IS NULL OR planning_space_id = ?) AND (? IS NULL OR work_item_id = ?)"
     " ORDER BY planning_space_id, number LIMIT ?"
@@ -354,22 +362,18 @@ def _count(part: str) -> int | None:
 
 
 def check_item(conn: sqlite3.Connection, item: sqlite3.Row, until: sqlite3.Row) -> None:
-    """Refuse an item `item` cannot wait on: itself, one it stands under, or a closed one."""
+    """Refuse an item `item` cannot wait on: itself, a closed one, or one that waits for it."""
 
-    named = reference(conn, str(item["work_item_id"]))
     waited = reference(conn, str(until["work_item_id"]))
     if str(until["work_item_id"]) == str(item["work_item_id"]):
-        raise model.PlanningError(f"[{TAG}] {named} cannot wait on itself")
+        raise model.PlanningError(f"[{TAG}] {waited} cannot wait on itself")
     if _closed(conn, str(until["state_id"])):
         raise model.PlanningError(
             f"[{TAG}] {waited} is closed already: name an open item, or a day"
         )
-    over = item_tree.above(conn, str(item["parent_id"])) if item["parent_id"] else []
-    if any(identity == str(until["work_item_id"]) for identity, _kind, _category in over):
-        raise model.PlanningError(
-            f"[{TAG}] {named} stands under {waited}, which closes only once nothing under"
-            " it is open: put it off until another item, or a day"
-        )
+    wait_circles.refuse(
+        conn, wait_circles.Change(str(item["work_item_id"]), until=str(until["work_item_id"]))
+    )
 
 
 def put(
@@ -594,7 +598,7 @@ def due(
 
     try:
         rows = conn.execute(
-            _DUE, (at, space_id, space_id, work_item_id, work_item_id, limit)
+            _DUE, (at, at, space_id, space_id, work_item_id, work_item_id, limit)
         ).fetchall()
     except sqlite3.OperationalError as error:
         if "no such table" not in str(error):
@@ -613,6 +617,18 @@ def due(
         count = None if counted is None else int(counted)
         found.append(Due(str(identity), because, until_item, until_at, count))
     return found
+
+
+def checked(conn: sqlite3.Connection, work_item_id: str) -> Checked | None:
+    """How the last reads of the item's condition went, or the last tries to bring it back;
+    None for an item with none."""
+
+    found = conn.execute(
+        "SELECT seen, checked_at, next_check_at, check_error, check_error_since, check_failures"
+        " FROM work_item_deferrals WHERE work_item_id = ?",
+        (work_item_id,),
+    ).fetchone()
+    return None if found is None else Checked(*found)
 
 
 def came(conn: sqlite3.Connection, work_item_id: str) -> bool:
@@ -648,6 +664,17 @@ def reach(conn: sqlite3.Connection, work_item_id: str, at: str, *, gone: bool = 
             (at, work_item_id),
         )
     return not before
+
+
+def let_go(conn: sqlite3.Connection, work_item_id: str, at: str) -> None:
+    """Have the condition name the moment `at` in place of the item it waited on, which is
+    being deleted: it came then, and the sweep brings the work back."""
+
+    conn.execute(
+        "UPDATE work_item_deferrals SET until_at = ?, until_item_id = NULL"
+        " WHERE work_item_id = ? AND until_item_id IS NOT NULL",
+        (at, work_item_id),
+    )
 
 
 def record(conn: sqlite3.Connection, work_item_id: str) -> dict | None:

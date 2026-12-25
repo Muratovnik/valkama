@@ -50,6 +50,11 @@ export const doctorLoginMessages = {
       detail: 'The scripts conditions wait for ({scripts}) do not run.',
       fix: 'Start it now and at every login with the command below.',
     },
+    'conditions-broken': {
+      title: 'Conditions work waits for — Failing',
+      detail: 'Valkama fails to read or carry out what these wait for ({count}): {references}.',
+      fix: 'It tries again by itself and tells whoever waits after a day. If the error stays, update Valkama.',
+    },
     'autostart-on': {
       title: 'Start at login — On',
       detail: 'Login holds port {port} until a link is followed.',
@@ -110,6 +115,12 @@ export const doctorLoginMessages = {
       title: 'Исполнитель скриптов — Остановлен',
       detail: 'Скрипты, которых ждут условия ({scripts}), не запускаются.',
       fix: 'Запустите его командой ниже: он начнёт работу сейчас и будет запускаться при каждом входе.',
+    },
+    'conditions-broken': {
+      title: 'Условия, которых ждут задачи — Сбой',
+      detail:
+        'Valkama не может проверить или выполнить то, чего ждут задачи ({count}): {references}.',
+      fix: 'Она пробует снова сама и через сутки сообщит тому, кто ждёт. Если сбой не проходит, обновите Valkama.',
     },
     'autostart-on': {
       title: 'Запуск при входе — Включён',

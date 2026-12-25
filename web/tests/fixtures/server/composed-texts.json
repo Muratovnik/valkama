@@ -297,6 +297,11 @@
       "closed",
       "state"
     ],
+    "cannot_come": [
+      "reference",
+      "state",
+      "goal"
+    ],
     "unanswerable": [
       "status"
     ],
@@ -372,6 +377,9 @@
     "put_off_item": [
       "reference",
       "how"
+    ],
+    "circle": [
+      "circle"
     ]
   },
   "outcome_acts": {

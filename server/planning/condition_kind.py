@@ -165,8 +165,8 @@ class Kind:
     read: Callable[[sqlite3.Connection, Wait, datetime], Answer]
     said: Callable[[sqlite3.Connection, Params], composed.Text]
     carriers: frozenset[str] = frozenset({WATCH})
-    brought_by: Brought | None = None
-    swept: Callable[[sqlite3.Connection, Wait, datetime], Answer] | None = None
+    #: The events that may bring it; empty for one no write of Valkama's brings.
+    brought_by: tuple[Brought, ...] = ()
     #: The minutes between two checks; None for one Valkama's own rows answer.
     every: Callable[[Params], int] | None = None
     outside: Outside | None = None

@@ -370,6 +370,7 @@ source_modules = [
   "server.planning.transitions",
   "server.planning.triage",
   "server.planning.versions",
+  "server.planning.wait_circles",
   "server.planning.watch_scripts",
   "server.planning.watches",
 ]

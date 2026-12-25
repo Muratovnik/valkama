@@ -341,12 +341,13 @@ class Runner:
 
 
 #: The conditions on both carriers that wait for a run: one an earlier build left has none
-#: to come, and so no time for it.
+#: to come, and so no time for it, and one that came is the sweep's to carry out.
 _WAITING = (
-    "SELECT COUNT(*), MIN(since) FROM (SELECT since FROM work_item_watches"
-    " WHERE state = 'waiting' AND condition = 'script' AND next_check_at IS NOT NULL"
-    " UNION ALL SELECT condition_since FROM work_item_deferrals"
-    " WHERE condition = 'script' AND next_check_at IS NOT NULL)"
+    "SELECT COUNT(*), MIN(since) FROM (SELECT since, seen, next_check_at FROM work_item_watches"
+    " WHERE state = 'waiting' AND condition = 'script'"
+    " UNION ALL SELECT condition_since, seen, next_check_at FROM work_item_deferrals"
+    " WHERE condition = 'script')"
+    " WHERE next_check_at IS NOT NULL AND json_type(seen, '$.came') IS NULL"
 )
 
 
