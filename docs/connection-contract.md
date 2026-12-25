@@ -5767,8 +5767,11 @@ is not judged: `{"working": true, "last_work_at": null, "taken_at": null, "waits
 The card and the rows of `list_work_items` carry `work`, a row without its nulls. An HTTP
 read carries it when asked with `work=true`, since a page refuses a field it does not
 know: `GET /api/planning`, its stream `GET /api/events?view=planning`,
-`GET /api/planning/work-items`, `GET /api/planning/work-item` and
-`GET /api/modules/planning/work-item`, `brief` or not. With it the space's read, its
+`GET /api/planning/work-items`, `GET /api/planning/work-item`,
+`GET /api/modules/planning/work-item`, `brief` or not, both searches,
+`GET /api/planning/search` and `GET /api/modules/planning/search`, and the members and edges
+of `GET /api/planning/work-item/chain`. A full record read so says it of the other end of each
+of its `links`, and a space's read of its `other_space_ends`. With it the space's read, its
 stream and a list also carry `unplaced_agents`: how many running subagents stand on no
 task, of the sessions whose folder lies in a project of the space, or of all sessions for
 a list with no `space`.

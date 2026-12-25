@@ -178,7 +178,7 @@
         "subscribers": [],
         "wait_outcomes": [
           {
-            "event_id": 376,
+            "event_id": 380,
             "source": "watch",
             "condition": "on the signal key-came",
             "state": "fired",

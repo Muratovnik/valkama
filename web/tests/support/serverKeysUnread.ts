@@ -139,10 +139,6 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
   'operatingScope.ts': {
     validateOperatingScope: ['project_ref'],
   },
-  'planningChainApi.ts': {
-    edgeSchema: ['*'],
-    memberSchema: ['withheld'],
-  },
   'planningCommentModel.ts': {
     commentSchema: ['answered', 'author_session', 'awaits_reply', 'delivery', 'wait_ended'],
     deliverySchema: ['*'],

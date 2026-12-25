@@ -22,7 +22,7 @@ import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { referencedTitleRuns } from '@/shared/lib/titleRuns.ts'
 import { explicitlyRefused } from '@/shared/lib/useDialogWrite.ts'
 import { usePlanningIntent } from '@/shared/lib/usePlanningIntent.ts'
-import { useStateName } from '@/shared/lib/useStateName.ts'
+import { useStandingName } from '@/shared/lib/useStateName.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
@@ -43,7 +43,7 @@ const props = defineProps<{
 const emit = defineEmits<{ changed: []; close: []; open: [reference: string] }>()
 const { t } = useI18n()
 const { holderName } = useSessionNames()
-const stateName = useStateName()
+const standingName = useStandingName()
 const kind = ref(props.initialKind)
 const direction = ref(props.initialDirection)
 const mode = ref('existing')
@@ -356,7 +356,7 @@ function close() {
                 >{{ candidate.reference }} · <span v-work-item-title="candidate.title"
               /></span>
               <span class="result-meta"
-                >{{ stateName(candidate.state)
+                >{{ standingName(candidate)
                 }}<template v-if="candidate.claim_ref">
                   · {{ holderName(candidate.claim_ref) }}</template
                 ></span

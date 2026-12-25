@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 import { WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
+import { taskWorkField } from '@/shared/api/taskWorkModel.ts'
 
 const resultSchema = z.object({
   work_item_id: z.uuid(),
@@ -15,6 +16,7 @@ const resultSchema = z.object({
     category: z.string().max(32).optional(),
   }),
   claim_ref: z.string().max(200),
+  work: taskWorkField().optional(),
 })
 
 export const searchSchema = z.object({
@@ -29,7 +31,7 @@ export async function searchPlanningWorkItems(
   space: string,
   signal: AbortSignal,
 ): Promise<PlanningSearchResult[]> {
-  const parameters = new URLSearchParams({ q: query, space, limit: '50' })
+  const parameters = new URLSearchParams({ q: query, space, limit: '50', work: 'true' })
   const { response, payload } = await readJsonResponse(`/api/planning/search?${parameters}`, {
     signal,
   })
@@ -47,7 +49,7 @@ const namingAnswer = searchSchema.extend({ work_items: z.array(namingSchema).max
 export type NamingWorkItem = z.infer<typeof namingSchema>
 
 async function openItems(asked: Record<string, string>, signal: AbortSignal) {
-  const parameters = new URLSearchParams({ ...asked, open: 'true' })
+  const parameters = new URLSearchParams({ ...asked, open: 'true', work: 'true' })
   const { response, payload } = await readJsonResponse(`/api/planning/search?${parameters}`, {
     signal,
   })
@@ -72,7 +74,7 @@ export async function activePlanningWorkItems(
   space: string,
   signal: AbortSignal,
 ): Promise<PlanningSearchResult[]> {
-  const parameters = new URLSearchParams({ space, category: 'active', limit: '9' })
+  const parameters = new URLSearchParams({ space, category: 'active', limit: '9', work: 'true' })
   const { response, payload } = await readJsonResponse(`/api/planning/work-items?${parameters}`, {
     signal,
   })

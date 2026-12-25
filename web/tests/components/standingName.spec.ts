@@ -1,7 +1,8 @@
 /**
  * The words for where an item stands: a state of the space's own by its name, and
  * an accepted open goal or stage, which stands in no state, by what it derives
- * from the work under it — in the interface's language.
+ * from the work under it — in the interface's language. A task at work that nobody works on
+ * waits, whatever its state is called.
  */
 import { createPinia, setActivePinia } from 'pinia'
 import { defineComponent, h } from 'vue'
@@ -11,6 +12,7 @@ import { mount } from '@vue/test-utils'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import { standingOf } from '@/shared/lib/standing.ts'
 import type { StandingItem } from '@/shared/lib/standing.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
 
@@ -60,5 +62,15 @@ describe('where an item stands, in words', () => {
       'Awaiting confirmation',
     ])
     expect(named('ru', ITEMS)).toEqual(['Deploy', 'Не начато', 'В работе', 'Ждёт подтверждения'])
+  })
+
+  it('says that a task at work waits where nobody works on it, and only there', () => {
+    const items = [
+      { ...task, work: { working: false } },
+      { ...task, work: { working: true } },
+    ]
+    expect(named('en', items)).toEqual(['Waiting', 'Deploy'])
+    expect(named('ru', items)).toEqual(['Ждёт', 'Deploy'])
+    expect(items.map((item) => standingOf(item))).toEqual(['waiting', 'active'])
   })
 })

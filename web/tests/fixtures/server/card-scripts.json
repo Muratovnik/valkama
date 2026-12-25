@@ -452,7 +452,7 @@
         ],
         "wait_outcomes": [
           {
-            "event_id": 443,
+            "event_id": 447,
             "source": "watch",
             "condition": "when `python.exe C:\\fixture\\came\\check.py --least 50` exits 0, run every 30 min",
             "state": "fired",
@@ -467,7 +467,7 @@
             "note": "the disk is at 20 %"
           },
           {
-            "event_id": 445,
+            "event_id": 449,
             "source": "watch",
             "condition": "when `python.exe C:\\fixture\\never\\check.py --least 50` exits 0, run every 30 min",
             "state": "expired",
@@ -480,7 +480,7 @@
             "note": "the disk was taken out"
           },
           {
-            "event_id": 447,
+            "event_id": 451,
             "source": "watch",
             "condition": "when `python.exe C:\\fixture\\changed\\check.py --least 50` exits 0, run every 30 min",
             "state": "expired",
@@ -496,7 +496,7 @@
             }
           },
           {
-            "event_id": 449,
+            "event_id": 453,
             "source": "watch",
             "condition": "when `python.exe C:\\fixture\\unrun\\check.py --least 50` exits 0, run every 30 min",
             "state": "expired",

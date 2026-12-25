@@ -718,7 +718,7 @@
         ],
         "wait_outcomes": [
           {
-            "event_id": 404,
+            "event_id": 408,
             "source": "watch",
             "condition": "when the pull request octo/hello#7 is merged",
             "state": "expired",
@@ -739,7 +739,7 @@
             }
           },
           {
-            "event_id": 405,
+            "event_id": 409,
             "source": "watch",
             "condition": "when the issue octo/hello#8 gets an answer",
             "state": "fired",
@@ -756,7 +756,7 @@
             }
           },
           {
-            "event_id": 406,
+            "event_id": 410,
             "source": "watch",
             "condition": "when octo/hello releases something newer than v1.0.0",
             "state": "fired",
@@ -773,7 +773,7 @@
             }
           },
           {
-            "event_id": 407,
+            "event_id": 411,
             "source": "watch",
             "condition": "when the checks of octo/hello@0123456 finish",
             "state": "fired",
@@ -797,7 +797,7 @@
             "note": "types"
           },
           {
-            "event_id": 408,
+            "event_id": 412,
             "source": "watch",
             "condition": "when https://example.com/item/gone contains «In stock»",
             "state": "expired",
@@ -818,7 +818,7 @@
             }
           },
           {
-            "event_id": 409,
+            "event_id": 413,
             "source": "watch",
             "condition": "when npm has made-up newer than 26.18.0",
             "state": "fired",

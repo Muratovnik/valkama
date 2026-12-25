@@ -11,6 +11,7 @@ import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 import type { ChainMember } from '@/shared/api/planningChainApi.ts'
 import { CHAIN_GROUPS, chainGroup, groupStateNames } from '@/shared/api/planningChainGroups.ts'
 import type { ChainGroup } from '@/shared/api/planningChainGroups.ts'
+import { standingOf } from '@/shared/lib/standing.ts'
 import type { StandingItem } from '@/shared/lib/standing.ts'
 import type { NamedState } from '@/shared/lib/stateNames.ts'
 
@@ -45,7 +46,7 @@ export function groupMembers(members: readonly ChainMember[]): ChainGroups {
   return groups
 }
 
-/** How many members stand in a state, by the category or the derived state each shows. */
+/** How many members stand in a state, by what each shows (`standingOf`). */
 export type StandingCounts = ReadonlyMap<string, number>
 
 /**
@@ -62,8 +63,8 @@ export function chainCounts(members: readonly ChainMember[]) {
   for (const member of members) {
     const isContainer = WORK_ITEM_TREE.isContainer(member)
     const counts = isContainer ? containers : tasks
-    const stands = member.container_state ?? member.state?.category
-    if (stands) counts.set(stands, (counts.get(stands) ?? 0) + 1)
+    const stands = standingOf(member)
+    counts.set(stands, (counts.get(stands) ?? 0) + 1)
     if (isContainer) continue
     total += 1
     if (member.open) open += 1
@@ -98,7 +99,7 @@ export function groupLabels(
   return Object.fromEntries(
     CHAIN_GROUPS.map((group) => {
       const name = names[group]
-      return [group, { text: name ?? word(group), state: name !== null }]
+      return [group, { text: name ?? word(group), state: name !== null || group === 'waiting' }]
     }),
   ) as GroupLabels
 }

@@ -284,11 +284,11 @@ async function expand(event: MouseEvent) {
 
 /** What the registry can print for a result: its kind, priority and state, when the server sent them. */
 function subjectOf({ item }: Found): FacetSubject | null {
-  const { kind, priority, state, open, container_state } = item
+  const { kind, priority, state, open, container_state, work } = item
   if (!kind || !priority) return null
   if (state === null) return { kind, priority, open, container_state, state }
   return state.category
-    ? { kind, priority, open, container_state, state: { ...state, category: state.category } }
+    ? { kind, priority, open, container_state, work, state: { ...state, category: state.category } }
     : null
 }
 

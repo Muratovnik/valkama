@@ -59,7 +59,9 @@ describe('what a work item address leads to', () => {
         entity: expect.objectContaining({ kind: 'work-item' }),
       },
     })
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/modules/planning/search?q=TASK-7&limit=50')
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      '/api/modules/planning/search?q=TASK-7&limit=50&work=true',
+    )
   })
 
   it('tells a number nobody filed from a space that is not here', async () => {

@@ -148,7 +148,7 @@
         "if_put_off": "triage",
         "wait_outcomes": [
           {
-            "event_id": 421,
+            "event_id": 425,
             "source": "put_off",
             "condition": "until MAIN-81: After it",
             "state": "expired",

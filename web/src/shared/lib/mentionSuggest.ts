@@ -11,7 +11,7 @@ import { percentEncoded } from '@/shared/lib/textPlace.ts'
 import { splitIdentifiers } from '@/shared/lib/textReferences.ts'
 import { titleRuns } from '@/shared/lib/titleRuns.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
-import { useStateName } from '@/shared/lib/useStateName.ts'
+import { useStandingName } from '@/shared/lib/useStateName.ts'
 import type { EditorSuggestion } from '@/shared/ui/MarkdownEditor.vue'
 import { SUGGEST_LIMIT } from '@/shared/ui/useEditorSuggestions.ts'
 
@@ -30,7 +30,7 @@ const MOST_TOLD = 20
 function workItems(
   space: () => string,
   omit: () => string | undefined,
-  stateName: ReturnType<typeof useStateName>,
+  standingName: ReturnType<typeof useStandingName>,
 ): MentionSource {
   return async (query, signal) => {
     const found = query
@@ -46,7 +46,7 @@ function workItems(
         reference: entry.reference,
         title: entry.title,
         runs: titleRuns(entry.title),
-        detail: stateName(entry.state),
+        detail: standingName(entry),
       }))
   }
 }
@@ -155,7 +155,7 @@ function shared(lists: readonly EditorSuggestion[][]): EditorSuggestion[] {
  */
 export function mentionSuggest(space: () => string, omit: () => string | undefined = () => '') {
   const sources: readonly MentionSource[] = [
-    workItems(space, omit, useStateName()),
+    workItems(space, omit, useStandingName()),
     conversations(),
     projectFiles(space),
   ]

@@ -36,7 +36,7 @@ export function stateMark(
 ): FacetMark {
   const { state } = item
   const waiting = waitOf(item) !== null
-  const value = waiting ? 'waiting' : standingOf(item)
+  const value = standingOf(item)
   const named = state ? { state } : { key: `workItem.containerState.${value}` }
   const waitText = waits ? { literal: waits } : { key: 'workItem.work.waiting' }
   return {

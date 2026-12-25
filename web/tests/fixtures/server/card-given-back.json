@@ -19,7 +19,7 @@
     "status": "ready",
     "payload": {
       "work_item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000109",
+        "work_item_id": "00000000-0000-4000-8000-000000000102",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-47",
         "number": 47,
@@ -40,7 +40,9 @@
           "at": "2026-01-02T03:04:05Z"
         },
         "started_at": "2026-01-02T03:04:05Z",
-        "waits_for": [],
+        "waits_for": [
+          "MAIN-46"
+        ],
         "claim_ref": "",
         "claim_state": null,
         "parent_id": null,
@@ -53,8 +55,10 @@
         "updated_at": "2026-01-02T03:04:05Z",
         "closed_at": null,
         "last_claim_ref": null,
-        "withheld": [],
-        "workable": true,
+        "withheld": [
+          "waits"
+        ],
+        "workable": false,
         "lapsed_claim": null,
         "claim": null,
         "verification": {
@@ -66,7 +70,46 @@
         "description": "",
         "summary": null,
         "summary_comment_id": null,
-        "links": [],
+        "links": [
+          {
+            "kind": "blocks",
+            "direction": "incoming",
+            "work_item_id": "00000000-0000-4000-8000-000000000103",
+            "reference": "MAIN-46",
+            "title": "Held until its merge",
+            "state_name": "Dev",
+            "state_category": "active",
+            "is_terminal": false,
+            "state_unavailable": null,
+            "container_state": null,
+            "work": {
+              "working": false,
+              "last_work_at": null,
+              "taken_at": "2026-01-02T03:04:05Z",
+              "waits": "unmerged",
+              "commits": 1
+            }
+          },
+          {
+            "kind": "discovered-from",
+            "direction": "incoming",
+            "work_item_id": "00000000-0000-4000-8000-000000000103",
+            "reference": "MAIN-46",
+            "title": "Held until its merge",
+            "state_name": "Dev",
+            "state_category": "active",
+            "is_terminal": false,
+            "state_unavailable": null,
+            "container_state": null,
+            "work": {
+              "working": false,
+              "last_work_at": null,
+              "taken_at": "2026-01-02T03:04:05Z",
+              "waits": "unmerged",
+              "commits": 1
+            }
+          }
+        ],
         "refs": [],
         "commits": [
           {
@@ -153,6 +196,30 @@
               "state": "confirmed",
               "source": "claude-hook",
               "session_id": "00000000-0000-4000-8000-000000000021",
+              "agent_id": null
+            }
+          },
+          {
+            "action": "linked",
+            "detail": "blocks from MAIN-46",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": null,
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "linked",
+            "detail": "discovered-from from MAIN-46",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": null,
+              "session_id": null,
               "agent_id": null
             }
           }

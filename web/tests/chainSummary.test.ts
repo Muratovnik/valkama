@@ -43,6 +43,16 @@ describe('the word a chain section gives a group, and the state a row names', ()
     ])
   })
 
+  it('says once that work waits, over the rows and not on each', () => {
+    const working = largeGoalChain().members.filter((member) => member.state.category === 'active')
+    const group = working.slice(0, 2).map((member) => ({ ...member, work: { working: false } }))
+    const groups = groupMembers(group)
+    expect(groups.waiting).toHaveLength(2)
+    const labels = groupLabels(groups, word, named)
+    expect(labels.waiting).toEqual({ text: '<waiting>', state: true })
+    expect(rowStateName(labels.waiting, group[0], standing)).toBeNull()
+  })
+
   it('is the group’s own word where it mixes states, and then each row names its own', () => {
     const group = [first, inState(second, 'icebox', 'Icebox'), third]
     const labels = groupLabels(groupMembers(group), word, named)

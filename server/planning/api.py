@@ -563,6 +563,7 @@ def _chain(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dic
             "chain" if scope is None else scope,
             member_reasons=_switch(parameters, "member_reasons"),
             blocker_titles=_switch(parameters, "blocker_titles"),
+            work=_switch(parameters, "work"),
         ),
     }
 
@@ -619,6 +620,7 @@ def _search(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> di
             offset=_offset(parameters),
             similar=_switch(parameters, "similar"),
             any_word=_switch(parameters, "any_word"),
+            work=_switch(parameters, "work"),
         ),
     }
 

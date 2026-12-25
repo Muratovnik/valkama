@@ -38,7 +38,7 @@
       "default_project": "example-project"
     },
     {
-      "planning_space_id": "00000000-0000-4000-8000-000000000102",
+      "planning_space_id": "00000000-0000-4000-8000-000000000104",
       "name": "Second",
       "key": "SECOND",
       "provider_kind": "local",
@@ -666,7 +666,7 @@
       "parent": "MAIN-16"
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000103",
+      "work_item_id": "00000000-0000-4000-8000-000000000105",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-20",
       "number": 20,
@@ -993,7 +993,7 @@
       "source": "",
       "checklist": [
         {
-          "id": "00000000-0000-4000-8000-000000000104",
+          "id": "00000000-0000-4000-8000-000000000106",
           "text": "The export writes every field",
           "done": false,
           "claimed_by": "",
@@ -1023,7 +1023,7 @@
       "parent": null
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000105",
+      "work_item_id": "00000000-0000-4000-8000-000000000107",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-33",
       "number": 33,
@@ -1076,7 +1076,7 @@
       "parent": null
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000106",
+      "work_item_id": "00000000-0000-4000-8000-000000000108",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-34",
       "number": 34,
@@ -1126,7 +1126,7 @@
       "parent": null
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000107",
+      "work_item_id": "00000000-0000-4000-8000-000000000109",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-35",
       "number": 35,
@@ -1182,7 +1182,7 @@
       "parent": null
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000108",
+      "work_item_id": "00000000-0000-4000-8000-000000000110",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-37",
       "number": 37,
@@ -1483,7 +1483,7 @@
       "parent": null
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000109",
+      "work_item_id": "00000000-0000-4000-8000-000000000102",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-47",
       "number": 47,
@@ -1504,7 +1504,9 @@
         "at": "2026-01-02T03:04:05Z"
       },
       "started_at": "2026-01-02T03:04:05Z",
-      "waits_for": [],
+      "waits_for": [
+        "MAIN-46"
+      ],
       "claim_ref": "",
       "claim_state": null,
       "parent_id": null,
@@ -1517,11 +1519,13 @@
       "updated_at": "2026-01-02T03:04:05Z",
       "closed_at": null,
       "last_claim_ref": null,
-      "withheld": [],
-      "workable": true,
+      "withheld": [
+        "waits"
+      ],
+      "workable": false,
       "lapsed_claim": null,
       "comment_count": 0,
-      "queue_order": 1,
+      "queue_order": null,
       "other_space": null,
       "timing": {
         "state_since": "2026-01-02T03:04:05Z",
@@ -1572,7 +1576,7 @@
       "left_with_summary": true,
       "lapsed_claim": null,
       "comment_count": 2,
-      "queue_order": 2,
+      "queue_order": 1,
       "other_space": null,
       "timing": {
         "state_since": "2026-01-02T03:04:05Z",
@@ -1581,7 +1585,7 @@
       "parent": "MAIN-10"
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000110",
+      "work_item_id": "00000000-0000-4000-8000-000000000111",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-32",
       "number": 32,
@@ -1605,7 +1609,7 @@
       "waits_for": [],
       "claim_ref": "",
       "claim_state": null,
-      "parent_id": "00000000-0000-4000-8000-000000000111",
+      "parent_id": "00000000-0000-4000-8000-000000000112",
       "labels": [],
       "projects": [],
       "source": "",
@@ -1619,7 +1623,7 @@
       "workable": true,
       "lapsed_claim": null,
       "comment_count": 0,
-      "queue_order": 3,
+      "queue_order": 2,
       "other_space": null,
       "timing": {
         "state_since": "2026-01-02T03:04:05Z",
@@ -1675,7 +1679,7 @@
       "workable": true,
       "lapsed_claim": null,
       "comment_count": 0,
-      "queue_order": 4,
+      "queue_order": 3,
       "other_space": null,
       "timing": {
         "state_since": "2026-01-02T03:04:05Z",
@@ -1990,7 +1994,7 @@
       }
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000112",
+      "work_item_id": "00000000-0000-4000-8000-000000000103",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-46",
       "number": 46,
@@ -2679,7 +2683,7 @@
       "parent": "MAIN-10"
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000111",
+      "work_item_id": "00000000-0000-4000-8000-000000000112",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-31",
       "number": 31,
@@ -2725,8 +2729,8 @@
   ],
   "links": [
     {
-      "from": "00000000-0000-4000-8000-000000000110",
-      "to": "00000000-0000-4000-8000-000000000105",
+      "from": "00000000-0000-4000-8000-000000000111",
+      "to": "00000000-0000-4000-8000-000000000107",
       "kind": "blocks",
       "reference": "MAIN-32",
       "state_name": "Ready",
@@ -2753,6 +2757,28 @@
       "reference": "MAIN-45",
       "state_name": "Ready",
       "state_category": "ready",
+      "is_terminal": false,
+      "state_unavailable": null,
+      "container_state": null
+    },
+    {
+      "from": "00000000-0000-4000-8000-000000000103",
+      "to": "00000000-0000-4000-8000-000000000102",
+      "kind": "blocks",
+      "reference": "MAIN-46",
+      "state_name": "Dev",
+      "state_category": "active",
+      "is_terminal": false,
+      "state_unavailable": null,
+      "container_state": null
+    },
+    {
+      "from": "00000000-0000-4000-8000-000000000103",
+      "to": "00000000-0000-4000-8000-000000000102",
+      "kind": "discovered-from",
+      "reference": "MAIN-46",
+      "state_name": "Dev",
+      "state_category": "active",
       "is_terminal": false,
       "state_unavailable": null,
       "container_state": null
@@ -2786,7 +2812,7 @@
       "long": false,
       "asks": false
     },
-    "00000000-0000-4000-8000-000000000112": {
+    "00000000-0000-4000-8000-000000000103": {
       "state": "waiting",
       "long": false,
       "asks": false

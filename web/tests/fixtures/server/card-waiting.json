@@ -19,7 +19,7 @@
     "status": "ready",
     "payload": {
       "work_item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000112",
+        "work_item_id": "00000000-0000-4000-8000-000000000103",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-46",
         "number": 46,
@@ -86,7 +86,32 @@
         "description": "",
         "summary": null,
         "summary_comment_id": null,
-        "links": [],
+        "links": [
+          {
+            "kind": "blocks",
+            "direction": "outgoing",
+            "work_item_id": "00000000-0000-4000-8000-000000000102",
+            "reference": "MAIN-47",
+            "title": "Given back unmerged",
+            "state_name": "Ready",
+            "state_category": "ready",
+            "is_terminal": false,
+            "state_unavailable": null,
+            "container_state": null
+          },
+          {
+            "kind": "discovered-from",
+            "direction": "outgoing",
+            "work_item_id": "00000000-0000-4000-8000-000000000102",
+            "reference": "MAIN-47",
+            "title": "Given back unmerged",
+            "state_name": "Ready",
+            "state_category": "ready",
+            "is_terminal": false,
+            "state_unavailable": null,
+            "container_state": null
+          }
+        ],
         "refs": [],
         "commits": [
           {
@@ -149,6 +174,30 @@
               "state": "confirmed",
               "source": "claude-hook",
               "session_id": "00000000-0000-4000-8000-000000000021",
+              "agent_id": null
+            }
+          },
+          {
+            "action": "linked",
+            "detail": "blocks MAIN-47",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": null,
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "linked",
+            "detail": "discovered-from MAIN-47",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": null,
+              "session_id": null,
               "agent_id": null
             }
           }
