@@ -192,7 +192,7 @@ for (const locale of ['ru', 'en'] as const) {
       ).toBeVisible()
       const moments = named.locator('.agent-times time')
       await expect(moments.first()).toHaveText(/13.*\d:\d{2}/u)
-      await expect(moments.nth(1)).toHaveText(/^\d{1,2}:\d{2}(?:\s?[AP]M)?$/u)
+      await expect(moments.nth(1)).toHaveText(/^\d{2}:\d{2}$/u)
       await expect(named.locator('.agent-times')).toContainText(
         ru
           ? 'С запуска прошло 8 ч 40 мин с учётом пауз'

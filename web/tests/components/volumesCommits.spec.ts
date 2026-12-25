@@ -54,7 +54,7 @@ describe('commits on no card on the Volumes page', () => {
       'Fix the parser Attach to a task',
       'Alpha',
       'Repair the parser',
-      expect.stringMatching(/^[A-Z][a-z]{2} \d{2}, .*\d{2}:\d{2}/u),
+      expect.stringMatching(/^[A-Z][a-z]{2} \d{1,2}, \d{2}:\d{2}$/u),
     ])
     expect(first.get('td .volumes-commit-attach').text()).toBe('Attach to a task')
     const second = page.get('[data-commit="1234567890"]')

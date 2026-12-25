@@ -72,9 +72,11 @@ describe('the line under a condition', () => {
     const proof = wrapper.get(`[data-evidence="${mark}"]`)
     expect(proof.get('button[aria-expanded]').text()).toBe(word)
     expect(proof.get('button[aria-expanded]').attributes('aria-expanded')).toBe('false')
-    // Its command, when it ran as the browser writes a moment, and on which commit.
+    // Its command, when it ran in figures on the clock of 24 hours, and on which commit.
     expect(proof.text()).toContain('python3 -m unittest')
-    expect(proof.text()).toContain(new Date(run.recorded_at).toLocaleString(locale))
+    expect(proof.text()).toContain(
+      new Date(run.recorded_at).toLocaleString(locale, { hourCycle: 'h23' }),
+    )
     expect(proof.text()).toContain('aaaaaaaaaaaa')
     wrapper.unmount()
   })

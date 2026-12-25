@@ -10,7 +10,7 @@ import { test } from './test.ts'
  * What the card's identity line says after a press there — the reference copied, the
  * link copied. The line has one height, and a phone leaves it a few dozen pixels: these
  * notes used to be cut to «Ссылка скопиров…», while on a desktop the date beside them was
- * cut to «04 нояб.,…». Now nothing is cut: the date, then the kind and the anchor, and
+ * cut to «4 нояб.,…». Now nothing is cut: the date, then the kind and the anchor, and
  * last the note's words step aside whole. Where the bar's «…» leaves a phone's line too
  * short for the words, the glyph stays and says it, the whole sentence in its tooltip.
  *

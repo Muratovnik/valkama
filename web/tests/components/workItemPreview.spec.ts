@@ -38,9 +38,10 @@ const CLOSED = new Date(thisYear, 10, 2, 18, 5).toISOString()
 const day = (iso: string, locale: string) =>
   new Intl.DateTimeFormat(locale, {
     month: 'short',
-    day: '2-digit',
+    day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    hourCycle: 'h23',
   }).format(new Date(iso))
 
 const steps = (done: number, total: number) =>

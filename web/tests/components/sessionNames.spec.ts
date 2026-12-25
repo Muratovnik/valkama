@@ -87,7 +87,7 @@ it('is the title its client gave it on all three', async () => {
 })
 
 it('is its folder with no title, told from the folder’s other sessions by when it began', async () => {
-  const name = 'orchard · Jan 05, 2024, 06:40 PM'
+  const name = 'orchard · Jan 5, 2024, 18:40'
   const names = await namesOf('01a29a4e-67c5-7000-8000-000000000002', null)
   expect(names).toEqual({ result: name, question: name, tab: name })
 })

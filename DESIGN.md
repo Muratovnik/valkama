@@ -173,6 +173,10 @@ and only fades the end of a strip that scrolls on past it.
   screen: the panel an open task stands in and its tile («Open the card», «Refresh the card»).
   Volumes counted open tasks and, a line below, commits on no card, and a reader looked for the
   difference between the two.
+- A time is written on one clock of 24 hours in both languages, its day of the month without a
+  leading zero: «Dec 4, 16:05», «4 дек., 16:05». The named formats of `d()` carry it, and a place
+  that shapes a time of its own names the same clock. English wrote «02:16 AM» on a card and
+  «10:03» in Analytics, and two times of one evening could not be compared at a glance.
 - The tab names a section, a board included, and nothing in the section says that name again: a
   heading of the first level carries it for a screen reader alone. The rail, the tab and then a
   title in a bar of its own said «Analytics» three times and took a row of the screen for it.

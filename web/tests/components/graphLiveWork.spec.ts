@@ -104,7 +104,7 @@ describe('a card with live work', () => {
     const wrapper = card(QUIET)
     const word = wrapper.get('.graph-live-word').text()
     // The day alone: silence is only called after a day, so the hour says nothing.
-    expect(word).toBe('молчит с 02 нояб.')
+    expect(word).toBe('молчит с 2 нояб.')
     expect(signOn(wrapper).sign).toBe('quiet')
     expect(wrapper.get('.flow-node-card').attributes('aria-label')).toContain(word)
   })
