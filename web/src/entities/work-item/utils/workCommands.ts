@@ -13,6 +13,7 @@ export const WORK_COMMANDS = {
     keys: ['Alt+Shift+ArrowLeft', 'Alt+Shift+ArrowRight'],
   },
   tabClose: { label: 'workCommands.tabClose', keys: ['Delete'] },
+  undo: { label: 'workCommands.undo', keys: ['Ctrl+Z', '⌘Z'] },
   readerClose: { label: 'workCommands.readerClose', keys: ['Esc'] },
   referenceCard: { label: 'workCommands.referenceCard', keys: ['Alt+ArrowDown'] },
   railMove: {

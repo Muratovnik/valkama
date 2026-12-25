@@ -16,6 +16,7 @@ export const kindColorMessages = {
     resetName: 'Reset the {kind} color',
     resetAll: 'Reset all colors',
     allReset: 'All colors are back to the defaults',
+    wasReset: 'The color of «{kind}» is back to the default',
     poor: 'Hard to read on the dark background. You can keep it; the icon and the word will just stand out less.',
   },
   ru: {
@@ -32,6 +33,7 @@ export const kindColorMessages = {
     resetName: 'Сбросить цвет типа «{kind}»',
     resetAll: 'Сбросить все цвета',
     allReset: 'Все цвета сброшены',
+    wasReset: 'Цвет «{kind}» сброшен',
     poor: 'На тёмном фоне читается плохо. Цвет можно оставить, просто значок и слово будут заметны хуже.',
   },
 }

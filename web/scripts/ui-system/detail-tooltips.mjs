@@ -19,6 +19,10 @@
 /** `file <tag> v-tooltip.detail="…"` or `file script [vTooltip, …]` → what it says that the screen does not. */
 export const DETAIL_TOOLTIPS = new Map([
   [
+    'app/components/AppNotice.vue <VButton> v-tooltip.detail="undoKeys?.said"',
+    'the key that takes the way back from anywhere on the page',
+  ],
+  [
     'widgets/work-item-views/components/ColumnTotal.vue <div> v-tooltip.detail="props.hint"',
     'how many of the column wait, where its count is of the tasks worked on and their group may be out of sight',
   ],

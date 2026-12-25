@@ -256,6 +256,31 @@ describe('label rules', () => {
     expect(ready()).toBe('true')
   })
 
+  // Its words are typed by hand, and the press that gives the shared rule back stands beside the
+  // switch. The tab may show another scope by the time the notice is answered.
+  it('in a space brings its own rule back whole, whichever scope is on show by then', async () => {
+    const own = { ready: false, description: 'Ours' }
+    const { said, provide } = noticesSaid()
+    const { double, wrapper, writes } = mountTab(
+      { labels: { ...FLOW.labels, MAIN: { flow: own } } },
+      SPACE,
+      { provide },
+    )
+    await flushPromises()
+    await wrapper
+      .get('[data-participation-label="flow"] button[aria-label^="Use shared"]')
+      .trigger('click')
+    await flushPromises()
+    expect(said.map(({ message }) => message)).toEqual(['flow follows the shared rule again'])
+    await wrapper.setProps({ space: null })
+    await flushPromises()
+    said[0]?.action?.run()
+    await flushPromises()
+    expect(writes.at(-1)).toEqual({ space: SPACE, label: 'flow', ...own })
+    expect(double.read('MAIN').labels.find((rule) => rule.label === 'flow')).toMatchObject(own)
+    expect(said).toHaveLength(1)
+  })
+
   it('in a space changes «ready» alone and leaves the description inherited', async () => {
     const { double, wrapper, writes } = mountTab({
       labels: { ...FLOW.labels, MAIN: { flow: { ready: true, description: null } } },

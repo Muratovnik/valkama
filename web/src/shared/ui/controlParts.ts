@@ -62,6 +62,20 @@ export const CONTROL = [
   ),
 ].join(', ')
 
+const TYPED = [
+  'textarea',
+  // The kinds of input that take no letters: a tick, a colour, a press.
+  `input${['button', 'checkbox', 'color', 'file', 'radio', 'range', 'reset', 'submit']
+    .map((kind) => `:not([type="${kind}"])`)
+    .join('')}`,
+  '[contenteditable]:not([contenteditable="false"])',
+  ...roles('textbox'),
+].join(', ')
+
+/** Whether what a key went to is typed in, so that Ctrl+Z there takes back its own letters. */
+export const typesText = (target: EventTarget | null) =>
+  target instanceof Element && target.closest(TYPED) !== null
+
 /** What focus stands on by the page's own markup. */
 export const FOCUSABLE = `${CONTROL}, ${OWN_TABINDEX}`
 

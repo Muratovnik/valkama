@@ -31,7 +31,12 @@ const PANEL_PAYLOAD = true as const
 interface Submission {
   change: ParticipationChange
   descriptionDraft?: string
+  /** Called once the write holds. */
+  landed?: () => void
 }
+
+/** What a label's rule holds of its own in a scope. */
+export type LabelRule = Extract<ParticipationEdit, { label: string }>
 
 type ScopeRecord = ReturnType<typeof useStoredRecord<Participation, ParticipationRow, Submission>>
 
@@ -76,6 +81,7 @@ export function useParticipation(space: () => PlanningSpaceRef | null) {
       // A row's change takes its own place: a set, a value or a label is written alone.
       slotOf: (row) => row,
       failureText,
+      wrote: ({ landed }) => landed?.(),
     })
   }
 
@@ -104,11 +110,24 @@ export function useParticipation(space: () => PlanningSpaceRef | null) {
     stored.value.put(rowOf(edit), { change: { ...edit, space: space() }, descriptionDraft })
   }
 
+  /**
+   * Take a label's own rule off the scope on show. Once it is gone `gone` is handed the way back,
+   * which writes to the scope the rule was in, whichever one is on show by then.
+   */
+  function dropRule(rule: LabelRule, gone: (putBack: () => void) => void) {
+    const scope = space()
+    const record = stored.value
+    const write = (edit: LabelRule, landed?: () => void) =>
+      record.put(rowOf(edit), { change: { ...edit, space: scope }, landed })
+    write({ label: rule.label, ready: null, description: null }, () => gone(() => write(rule)))
+  }
+
   return {
     participation,
     panelState,
     load: () => stored.value.load(),
     change,
+    dropRule,
     failedLabels: computed(() =>
       stored.value.failedChanges.value.flatMap(({ change, descriptionDraft }) =>
         'label' in change ? [{ ...change, descriptionDraft }] : [],

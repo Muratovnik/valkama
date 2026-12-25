@@ -34,6 +34,7 @@ import SettingsRow from '@/pages/settings/components/SettingsRow.vue'
 import SettingsScopeNote from '@/pages/settings/components/SettingsScopeNote.vue'
 import SettingsSheet from '@/pages/settings/components/SettingsSheet.vue'
 import { useParticipation } from '@/pages/settings/composables/useParticipation.ts'
+import type { LabelRule } from '@/pages/settings/composables/useParticipation.ts'
 import { useSpacePlace } from '@/pages/settings/composables/useSpacePlace.ts'
 import { presetOf } from '@/pages/settings/utils/settingPresets.ts'
 
@@ -49,6 +50,7 @@ import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { spaceKeyLabel, useSpaceNames } from '@/shared/lib/spaceNames.ts'
+import { useUndoNotice } from '@/shared/lib/undoNotice.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -76,8 +78,9 @@ const scopeKey = computed(() => {
 })
 
 const chosenSpace = () => props.space
-const { participation, panelState, load, change, failedLabels, failureOf } =
+const { participation, panelState, load, change, dropRule, failedLabels, failureOf } =
   useParticipation(chosenSpace)
+const sayUndoable = useUndoNotice()
 const spacePlace = useSpacePlace(chosenSpace)
 let returning = false
 onDeactivated(() => {
@@ -91,6 +94,14 @@ onActivated(() => {
 
 function changeParticipation(edit: ParticipationEdit, descriptionDraft?: string) {
   if (!readOnly.value) change(edit, descriptionDraft)
+}
+
+function dropLabelRule(rule: LabelRule) {
+  if (readOnly.value) return
+  const words = props.space
+    ? 'settings.participation.labels.sharedAgain'
+    : 'settings.participation.labels.removed'
+  dropRule(rule, (putBack) => sayUndoable(t(words, { label: rule.label }), putBack))
 }
 
 function choosePlace(place: LaunchPlace) {
@@ -344,6 +355,7 @@ const placeOptions = computed(() =>
           :known-read="spacePlace.labelsRead.value"
           :failed-labels="failedLabels"
           :failure-of="(label) => failureOf(`label:${label}`)"
+          @drop="dropLabelRule"
           @edit="changeParticipation"
         />
       </fieldset>

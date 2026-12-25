@@ -21,26 +21,24 @@ import { useI18n } from 'vue-i18n'
 import SettingsGroup from '@/pages/settings/components/SettingsGroup.vue'
 import SettingsRow from '@/pages/settings/components/SettingsRow.vue'
 import SettingsScopedRow from '@/pages/settings/components/SettingsScopedRow.vue'
+import type { LabelRule } from '@/pages/settings/composables/useParticipation.ts'
 
 import { useLabelError } from '@/entities/work-item/composables/useLabelError.ts'
 
-import type { ParticipationEdit, ParticipationLabel } from '@/shared/api/participationApi.ts'
+import type { ParticipationLabel } from '@/shared/api/participationApi.ts'
 import { collatorOf } from '@/shared/lib/collator.ts'
 import { enterCommits } from '@/shared/lib/enterCommits.ts'
 import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
-import { useUndoNotice } from '@/shared/lib/undoNotice.ts'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
-type LabelEdit = Extract<ParticipationEdit, { label: string }>
-
 const props = defineProps<{
-  failedLabels: readonly (LabelEdit & { descriptionDraft?: string })[]
+  failedLabels: readonly (LabelRule & { descriptionDraft?: string })[]
   /** The labels the space's work carries, the most used first. */
   known: readonly string[]
   /** Until they have been read, a label the list lacks may still be the space's. */
@@ -50,10 +48,13 @@ const props = defineProps<{
   failureOf: (label: string) => FailureWords
 }>()
 
-const emit = defineEmits<{ edit: [edit: LabelEdit, descriptionDraft?: string] }>()
+const emit = defineEmits<{
+  /** Take the scope's own rule off a label; the rule as it stood is what brings it back. */
+  drop: [rule: LabelRule]
+  edit: [edit: LabelRule, descriptionDraft?: string]
+}>()
 
 const { locale, t } = useI18n()
-const sayUndoable = useUndoNotice()
 const orderedRules = computed(() => {
   const { compare } = collatorOf(locale.value)
   return [...props.rules].sort((a, b) => compare(a.label, b.label))
@@ -68,24 +69,11 @@ const addRow = useTemplateRef<{ $el: HTMLElement }>('addRow')
 /** The label whose row last took the focus; not shown, so not reactive. */
 let focusedIn: string | null = null
 
-/** The rules asked to be removed, as they were, until the answer takes their rows away. */
-const removing = new Map<string, LabelEdit>()
-function sayRemoved(label: string) {
-  const rule = removing.get(label)
-  if (!rule) return
-  removing.delete(label)
-  sayUndoable(t('settings.participation.labels.removed', { label }), () => emit('edit', rule))
-}
-
 /* A focused control that leaves the page leaves the focus nowhere, on the body. */
 watch(
   () => orderedRules.value.map((rule) => rule.label),
   async (labels, previous) => {
-    for (const label of previous)
-      if (!labels.includes(label)) {
-        drafts.value.delete(label)
-        sayRemoved(label)
-      }
+    for (const label of previous) if (!labels.includes(label)) drafts.value.delete(label)
     if (focusedIn === null || labels.includes(focusedIn)) return
     focusedIn = null
     await nextTick()
@@ -143,11 +131,17 @@ function isReady(value: boolean | null): boolean {
   return value === true
 }
 
-function write(label: string, ready: boolean | null, description: string | null) {
-  // A new write clears the whole row's failure, even when only readiness
-  // changes. Keep the rejected text until a retry or the row's removal.
+/**
+ * A new write clears the whole row's failure, even when only readiness changes: the rejected
+ * text is kept until a retry or the row's removal.
+ */
+function keepRefused(label: string) {
   const refused = refusedDrafts.value.get(label)
   if (refused !== undefined && !drafts.value.has(label)) drafts.value.set(label, refused)
+}
+
+function write(label: string, ready: boolean | null, description: string | null) {
+  keepRefused(label)
   emit('edit', { label, ready, description })
 }
 
@@ -161,7 +155,7 @@ function writeReady(rule: ParticipationLabel, ready: boolean) {
 
 /** A changed answer becomes the scope's own; null lets the whole rule inherit. */
 function setOwn(rule: ParticipationLabel, ready: boolean | null) {
-  if (ready === null) write(rule.label, null, null)
+  if (ready === null) drop(rule)
   else writeReady(rule, ready)
 }
 
@@ -195,11 +189,14 @@ function press(event: KeyboardEvent, rule: ParticipationLabel) {
   if (enterCommits(event)) commitDescription(rule)
 }
 
-/** Takes the shared rule away: both fields null. */
-function remove(rule: ParticipationLabel) {
-  const { label, ready } = rule
-  removing.set(label, { label, ready, description: rule.own.description ? rule.description : null })
-  write(label, null, null)
+/** Takes the scope's own rule away: the shared one is gone, and a space reads the shared one. */
+function drop(rule: ParticipationLabel) {
+  keepRefused(rule.label)
+  emit('drop', {
+    label: rule.label,
+    ready: props.scope === 'global' || rule.own.ready ? rule.ready : null,
+    description: rule.own.description ? rule.description : null,
+  })
 }
 
 /** A label chosen or typed gets a rule that its findings are ready at once. */
@@ -212,7 +209,7 @@ function add(values: string[]) {
   else write(label, true, null)
 }
 
-function retryAdd(edit: LabelEdit) {
+function retryAdd(edit: LabelRule) {
   const typed = drafts.value.get(edit.label)
   write(edit.label, edit.ready, typed === undefined ? edit.description : typed.trim() || null)
 }
@@ -262,7 +259,7 @@ function retryAdd(edit: LabelEdit) {
           variant="ghost"
           size="compact"
           :aria-label="t('settings.participation.labels.removeName', { label: rule.label })"
-          @click="remove(rule)"
+          @click="drop(rule)"
         >
           {{ t('settings.participation.labels.remove') }}
         </VButton>

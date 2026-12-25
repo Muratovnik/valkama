@@ -76,8 +76,10 @@ function choose(kind: Kind, event: Event) {
 const focusField = (kind: Kind) =>
   placeFocus(document.querySelector<HTMLElement>(`#${CSS.escape(pickerId(kind))}`))
 
-function reset(kind: Kind) {
+function reset(kind: Kind, name: string) {
+  const chosen = kindColor(settings.value.kindColors, kind)
   write(kind, null)
+  sayUndoable(t('settings.kindColors.wasReset', { kind: name }), () => write(kind, chosen))
   focusField(kind)
 }
 
@@ -133,7 +135,7 @@ function resetAll() {
           variant="ghost"
           size="compact"
           :aria-label="t('settings.kindColors.resetName', { kind: row.word })"
-          @click="reset(row.kind)"
+          @click="reset(row.kind, row.word)"
         >
           {{ t('settings.kindColors.reset') }}
         </VButton>

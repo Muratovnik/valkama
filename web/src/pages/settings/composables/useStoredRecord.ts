@@ -35,6 +35,8 @@ interface RecordStore<R, C, Row extends string> {
   slotOf?: (row: Row) => string
   /** Writes one change and answers with the whole record the server kept. */
   write: (change: C) => Promise<R>
+  /** The change is in the record the server keeps, and is shown there. */
+  wrote?: (change: C) => void
 }
 
 interface Change<C, Row extends string> {
@@ -118,31 +120,36 @@ export function useStoredRecord<R, Row extends string, C = R>(store: RecordStore
     }
   }
 
+  /** A lost answer may have followed a commit. Never replay a write to find out: read it. */
+  async function readBack(change: C, error: unknown) {
+    if (store.isApplied === undefined || store.refused?.(error))
+      return { held: false, uncertain: false }
+    const before = confirmations
+    await load()
+    const uncertain = before === confirmations
+    const held = !uncertain && saved.value !== null && store.isApplied(saved.value, change)
+    return { held, uncertain }
+  }
+
   async function drain() {
     if (sending !== null) return
     while (waiting.length > 0) {
       const [first, ...rest] = waiting
       sending = first
       waiting = rest
+      let held = true
       try {
         confirm(await store.write(first.change))
         revision++
       } catch (error) {
-        // A lost answer may have followed a commit. Never replay a write to find out.
-        const before = confirmations
-        const verify = store.isApplied !== undefined && !store.refused?.(error)
-        if (verify) await load()
-        const uncertain = verify && before === confirmations
-        const applied =
-          verify &&
-          !uncertain &&
-          saved.value !== null &&
-          store.isApplied?.(saved.value, first.change)
-        if (!applied && !waiting.some(({ slot }) => slot === first.slot))
-          tell(first.row, { change: first.change, error, uncertain })
+        const read = await readBack(first.change, error)
+        held = read.held
+        if (!held && !waiting.some(({ slot }) => slot === first.slot))
+          tell(first.row, { change: first.change, error, uncertain: read.uncertain })
       }
       sending = null
       reshow()
+      if (held) store.wrote?.(first.change)
     }
   }
 

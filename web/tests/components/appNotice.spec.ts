@@ -2,7 +2,7 @@
  * The shell's notice: it can be put away, it can carry one action, and the next
  * notice replaces it whole — its action included.
  */
-import { defineComponent, h } from 'vue'
+import { defineComponent, h, nextTick } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
@@ -33,6 +33,20 @@ function shell() {
     },
   })
   return { notice: () => notice, wrapper }
+}
+
+/** Ctrl+Z on a Russian layout; whether the notice took it. */
+const press = (from: EventTarget, extra: KeyboardEventInit = {}) => {
+  const event = new KeyboardEvent('keydown', {
+    code: 'KeyZ',
+    key: 'я',
+    ctrlKey: true,
+    bubbles: true,
+    cancelable: true,
+    ...extra,
+  })
+  from.dispatchEvent(event)
+  return event.defaultPrevented
 }
 
 describe('the shell notice', () => {
@@ -123,6 +137,61 @@ describe('the shell notice', () => {
     await run.wrapper.vm.$nextTick()
     expect(run.wrapper.get('.notice-message').text()).toBe('Второе')
     expect(run.wrapper.find('.notice-action').exists()).toBe(false)
+  })
+
+  // Two links taken off a card one after the other: the second notice stands over the first.
+  it('keeps every way back, the latest first, under whatever is said after it', async () => {
+    const run = shell()
+    const said = () => run.wrapper.findAll('.notice-message').map((words) => words.text())
+    const undone: string[] = []
+    const removed = (link: string) =>
+      run.notice().say(link, 'done', { label: 'Отменить', run: () => undone.push(link) })
+    removed('Первая связь')
+    removed('Вторая связь')
+    run.notice().say('Путь скопирован', 'done')
+    await nextTick()
+    expect(said()).toEqual(['Путь скопирован'])
+    await run.wrapper.get('.notice-dismiss').trigger('click')
+    expect(said()).toEqual(['Вторая связь'])
+    await run.wrapper.get('.notice-action').trigger('click')
+    expect(said()).toEqual(['Первая связь'])
+    await run.wrapper.get('.notice-action').trigger('click')
+    expect(said()).toEqual([])
+    expect(undone).toEqual(['Вторая связь', 'Первая связь'])
+  })
+
+  it('leaves the corner once a way back is put away, the older ones with it', async () => {
+    const run = shell()
+    run.notice().say('Первая связь', 'done', { label: 'Отменить', run: vi.fn() })
+    run.notice().say('Вторая связь', 'done', { label: 'Отменить', run: vi.fn() })
+    await nextTick()
+    await run.wrapper.get('.notice-dismiss').trigger('click')
+    expect(run.wrapper.find('.notice').exists()).toBe(false)
+  })
+
+  it('takes a way back by Ctrl+Z on either layout, and leaves a field its own', async () => {
+    const run = shell()
+    const undo = vi.fn()
+    const field = document.createElement('textarea')
+    const tick = Object.assign(document.createElement('input'), { type: 'checkbox' })
+    document.body.append(field, tick)
+    // A refusal's press is no undo.
+    run.notice().say('Перевод не выполнен', 'refused', { label: 'Взять работу', run: undo })
+    await nextTick()
+    expect(press(document.body)).toBe(false)
+    run.notice().say('Связь убрана', 'done', { label: 'Отменить', run: undo })
+    await nextTick()
+    expect(press(field)).toBe(false)
+    expect(press(document.body, { shiftKey: true })).toBe(false)
+    expect(undo).not.toHaveBeenCalled()
+    expect(press(tick)).toBe(true)
+    expect(undo).toHaveBeenCalledOnce()
+    await nextTick()
+    expect(press(document.body)).toBe(false)
+    expect(undo).toHaveBeenCalledOnce()
+    field.remove()
+    tick.remove()
+    run.wrapper.unmount()
   })
 
   // Its going is the browser suite's, on a real window; these are what a writer chooses.

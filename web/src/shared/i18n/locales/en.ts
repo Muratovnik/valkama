@@ -115,6 +115,7 @@ export const en = {
     tabClose: 'Close the focused tab',
     referenceCard: 'From a task’s number in a text, go into its preview',
     readerClose: 'Close the open card, conversation or document',
+    undo: 'Undo what the notice says',
     railMove: 'Move the focused section, space or conversation',
     railWidth: 'Resize the panel while its edge has focus',
     railFold: 'Fold or unfold the panel while its edge has focus',
@@ -721,6 +722,7 @@ export const en = {
       },
     },
     moveRefused: '{reference} was not moved to “{state}”.',
+    takeRefused: '{reference} was not taken.',
     moveUnanswered: '{reference}, the move to “{state}”.',
     moveConflict:
       'The work changed before the move reached it. The board shows where it is now; try again.',
