@@ -52,7 +52,8 @@ class SessionTests(Scripts):
     def setUp(self) -> None:
         super().setUp()
         self.now = datetime.now(UTC).replace(microsecond=0)
-        self.place = self.base / "bin"
+        # The shim names its folder in full, and TEMP may stand under a short Windows name.
+        self.place = self.base.resolve() / "bin"
         self.place.mkdir()
         install(self.place)
         told = (launcher.LAUNCHER_ENV, launcher.COMMAND_ENV)
