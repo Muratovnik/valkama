@@ -1227,6 +1227,7 @@ def _defer(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         _text(payload, "id"),
         until=payload.get("until"),
         reason=payload.get("reason"),
+        then=payload.get("then"),
         force=_flag(payload, "force"),
         expected_revision=_optional_int(payload, "expected_revision"),
         author=_author(payload),
@@ -1821,7 +1822,7 @@ APPLY_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
         "transition",
         frozenset({"state", "reason", "force", "acceptance", "to_check", "cancels", "following"}),
     ),
-    ("defer", frozenset({"until", "reason", "force"})),
+    ("defer", frozenset({"until", "reason", "then", "force"})),
     ("move_out", frozenset({"reason", "force"})),
     # Last: a goal accepted by this call's transition may be held by it as well.
     ("start", frozenset({"when", "words"})),

@@ -367,6 +367,24 @@ def from_agent() -> bool:
     return identity is not None and identity.source not in (BROWSER, VALKAMA, LAUNCH)
 
 
+def by_valkama() -> bool:
+    """Whether Valkama makes this call on its own account, such as bringing put-off work back."""
+
+    identity = current()
+    return identity is not None and identity.source == VALKAMA
+
+
+def without_the_owner() -> bool:
+    """Whether what this call does is no word of the owner's: an agent's write, or Valkama's.
+
+    It decides nothing the owner is asked, lifts no wait for their word, and takes no work
+    along on their acceptance. A launch is the person's act, and so is a write made outside
+    any call, by a test or a script.
+    """
+
+    return from_agent() or by_valkama()
+
+
 def by_person() -> bool:
     """Whether the person is making this call: an authorized write of the interface."""
 

@@ -1,0 +1,113 @@
+{
+  "interface_version": "valkama-planning-requests",
+  "target": {
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    },
+    "reference": "MAIN-73",
+    "writable": true
+  },
+  "request": {
+    "request_id": "00000000-0000-4000-8000-000000000124",
+    "work_item_id": "00000000-0000-4000-8000-000000000125",
+    "reference": "MAIN-73",
+    "title": "Goal an agent puts off",
+    "kind": "question",
+    "prompt": "An agent puts off MAIN-73, an accepted goal: Goal an agent puts off. Until 2099-01-01. Its reason: Waits for word. Once that comes, you are asked again. Keep it, put it off, or drop it.",
+    "prompt_message": {
+      "key": "put_off_asked",
+      "values": {
+        "comments": null,
+        "kind": "goal",
+        "reason": "Waits for word.",
+        "reference": "MAIN-73",
+        "then": "ask",
+        "title": "Goal an agent puts off",
+        "until": "2026-01-02"
+      }
+    },
+    "fields": [
+      {
+        "id": "answer",
+        "label": "Answer",
+        "options": [
+          {
+            "id": "do",
+            "label": "Keep it accepted"
+          },
+          {
+            "id": "later",
+            "label": "Put it off",
+            "recommended": true
+          },
+          {
+            "id": "drop",
+            "label": "Drop it"
+          }
+        ],
+        "required": true,
+        "type": "choice"
+      },
+      {
+        "description": "The agent puts it off until 2099-01-01; left empty, that stands.",
+        "id": "until",
+        "label": "Until: a day YYYY-MM-DD, a count such as 3 comments, both as 2026-12-01 or 3 comments, or the item it waits on",
+        "options": [],
+        "required": false,
+        "type": "text",
+        "under": {
+          "field": "answer",
+          "option": "later"
+        }
+      },
+      {
+        "id": "cancels",
+        "label": "The list token, for a goal or stage with open work under it",
+        "options": [],
+        "required": false,
+        "type": "text",
+        "under": {
+          "field": "answer",
+          "option": "drop"
+        }
+      }
+    ],
+    "answers": null,
+    "own": null,
+    "field_notes": null,
+    "note": null,
+    "answer_version": 0,
+    "status": "pending",
+    "author": "agent",
+    "answered_by": "",
+    "execution_id": null,
+    "session_id": null,
+    "addressee": null,
+    "expires_at": null,
+    "created_at": "2026-01-02T03:04:05.000000Z",
+    "resolved_at": null,
+    "revision": 0,
+    "expired_reason": null,
+    "comment_id": null,
+    "purpose": "goal",
+    "action": {
+      "id": "00000000-0000-4000-8000-000000000126",
+      "point": "goal_defer",
+      "asked_by": "agent",
+      "asked_at": "2026-01-02T03:04:05.000000Z",
+      "reason": "Waits for word.",
+      "proposed": {
+        "until": "2026-01-02"
+      },
+      "outcome": null,
+      "cancel_list": {
+        "cancels": [],
+        "dependents": [],
+        "list_token": "dfb537979b8d6988"
+      }
+    },
+    "by_person": null,
+    "history": []
+  }
+}

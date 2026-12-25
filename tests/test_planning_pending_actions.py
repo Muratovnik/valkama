@@ -792,6 +792,17 @@ UNTIL = "2026-11-18"
 CAME = datetime(2026, 11, 18, 0, 0, 1, tzinfo=UTC)
 
 
+def then_not_chosen(conn: sqlite3.Connection, work_item_id: str) -> None:
+    """Leave the item's condition as one written before what is done then could be chosen."""
+
+    conn.execute(
+        "UPDATE work_item_deferrals SET then_action = NULL, then_call = NULL"
+        " WHERE work_item_id = ?",
+        (work_item_id,),
+    )
+    conn.commit()
+
+
 class SettingHarness(Harness):
     """Scenarios at a setting of the space, at a fixed clock, through the agent's tools."""
 
@@ -911,7 +922,8 @@ class SettingHarness(Harness):
 
     def returned_goal(self) -> tuple[str, str]:
         """An accepted goal with a task under it that B works on, put off by A and
-        brought back by the sweep after its day: the goal and the task."""
+        brought back to triage by the sweep after its day, as one put off before what is
+        done then could be chosen: the goal and the task."""
 
         goal = self.filed("A goal put off", kind="goal", by=calls.browser())
         task = self.filed("Work going on under it", parent=goal, by=calls.browser())
@@ -922,7 +934,7 @@ class SettingHarness(Harness):
             service.defer_work_item(
                 self.conn, goal, until=UNTIL, reason="waits for the next release", author="claude"
             )
-        self.conn.commit()
+        then_not_chosen(self.conn, self.item_id(goal))
         self.before_return = self.followers(goal)
         with mock.patch.object(leases, "utc_now", lambda: CAME):
             done = sweep.run_pass(self.conn)
@@ -1985,12 +1997,13 @@ class AcceptanceQuestionTests(SettingHarness):
 
     def back_in_triage(self) -> None:
         """At the manual set with the goals an agent proposes left to it: the owner's goal,
-        put off by the owner and brought back by the sweep, lies in triage asked about by
-        nobody, so an agent may take it on by an assignment."""
+        put off before what is done then could be chosen and brought back by the sweep, lies in
+        triage asked about by nobody, so an agent may take it on by an assignment."""
 
         participation.write_value(self.conn, self.space, "proposed_goal", participation.AGENT)
         self.conn.commit()
         self.person("/api/planning/work-item/defer", id=self.goal, until=UNTIL, reason="later")
+        then_not_chosen(self.conn, self.item_id(self.goal))
         with mock.patch.object(leases, "utc_now", lambda: CAME):
             self.assertEqual({sweep.RETURNS: 1}, sweep.run_pass(self.conn).changed)
         self.conn.commit()

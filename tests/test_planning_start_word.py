@@ -178,7 +178,7 @@ class SettingTests(HoldHarness):
         task = self.filed("Put off too", parent=goal, by=calls.browser())
         closes = self.filed("Closes first", by=calls.browser())
         for item in (stage, task):
-            self.person(APPLY, id=item, defer={"until": closes, "reason": "later"})
+            self.person(APPLY, id=item, defer={"until": closes, "reason": "later", "then": "ask"})
         top, _work = self.returned_goal()
         self.person(
             APPLY,

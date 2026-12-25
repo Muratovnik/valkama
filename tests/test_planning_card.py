@@ -472,6 +472,8 @@ class DeferralFieldTests(CardCase):
                 "until_item": None,
                 "until_comments": None,
                 "reached_at": None,
+                "then": "work",
+                "comes_back": "triage",
             },
             card["deferred"],
         )
@@ -479,7 +481,7 @@ class DeferralFieldTests(CardCase):
         self.assertEqual(self.reason, full["deferred"]["reason"])
         self.assertEqual(HOLDER, full["deferred"]["by"]["session_id"])
         self.assertEqual(
-            {"until", "until_item", "until_comments", "reason", "since", "by", "reached_at"},
+            {*card["deferred"], "reason", "since", "by"},
             set(full["deferred"]),
         )
         placed = set(read_model.CARD_FIELDS) | set(read_model.PARTS) | set(read_model.OFF_CARD)
@@ -491,11 +493,13 @@ class DeferralFieldTests(CardCase):
             "until_item": None,
             "until_comments": 999,
             "reached_at": "2099-01-01T00:00:00Z",
+            "then": "work",
+            "comes_back": "question",
         }
         self.assertLessEqual(len(compact(card["deferred"])), len(compact(widest)))
-        # 90 characters for the moment and the reference, and the count's key and three
-        # figures beside them.
-        self.assertLessEqual(len(compact(widest)), 110)
+        # 90 characters for the moment and the reference, the count's key and three
+        # figures beside them, and two words for what is done then.
+        self.assertLessEqual(len(compact(widest)), 160)
 
     def test_an_item_that_came_back_carries_why_until_it_moves(self) -> None:
         waited = self.item("Waited on")

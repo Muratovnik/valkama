@@ -38,8 +38,9 @@ export function actionLine(
       return say(`${A}.tick`, { named, step: line.values.step })
     }
     case 'defer': {
-      const { reason, until } = line.values
-      return say(`${A}.defer`, { named, until: untilText(until, say, moment), reason })
+      const { reason, then, until } = line.values
+      const said = then === 'ask' ? 'defer_ask' : 'defer'
+      return say(`${A}.${said}`, { named, until: untilText(until, say, moment), reason })
     }
     case 'link':
     case 'unlink': {

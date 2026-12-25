@@ -29,6 +29,8 @@ const step = written(1000)
 const until = written(64)
 /** A count of new comments put-off work waits for. */
 const comments = positiveInt().max(999)
+/** What is done once put-off work comes back; a text composed before that was chosen has none. */
+const then = z.enum(['work', 'ask']).optional()
 /** A session, named as a holder is. */
 const session = written(512)
 /** A child of a goal or stage that closed without being done, or left it, with its reason. */
@@ -93,6 +95,8 @@ const at = boundedText(ISO, 96)
 /**
  * How a watch ended: fired by what came, with what its action did; expired because its time ran
  * out or its condition can no longer come; or cancelled, by the owner or the session that set it.
+ * Beside those, what put-off work came back with, which the service keeps in the same form: the
+ * day or time, the count of new comments, or what became of the card it waited on.
  */
 export const watchOutcomeSchema = z.discriminatedUnion('key', [
   message('came', { reference, state: written(64), did }),
@@ -112,6 +116,9 @@ export const watchOutcomeSchema = z.discriminatedUnion('key', [
     errors: positiveInt().max(3),
   }),
   message('cancelled', { by: z.enum(['owner', 'session']) }),
+  message('put_off_date', { until }),
+  message('put_off_comments', { comments }),
+  message('put_off_item', { reference, how: z.enum(['completed', 'cancelled', 'deleted']) }),
 ])
 
 /** The prompt of a question the service asked. */
@@ -128,6 +135,7 @@ export const promptMessageSchema = z.discriminatedUnion('key', [
     until: until.nullable(),
     comments: comments.nullable(),
     reason: written(400),
+    then,
   }),
   message('put_off_came', {
     reference,

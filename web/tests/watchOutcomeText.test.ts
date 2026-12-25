@@ -130,6 +130,31 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
     'cancelled by the session that set it',
     'снят сессией, которая его поставила',
   ],
+  [
+    { key: 'put_off_date', values: { until: '2026-12-01' } },
+    'the day <2026-12-01> came',
+    'наступило <2026-12-01>',
+  ],
+  [
+    { key: 'put_off_comments', values: { comments: 2 } },
+    '2 new comments came',
+    'появились 2 новых комментария',
+  ],
+  [
+    { key: 'put_off_item', values: { reference: 'MAIN-12', how: 'completed' } },
+    'MAIN-12 is done',
+    'MAIN-12 выполнена',
+  ],
+  [
+    { key: 'put_off_item', values: { reference: 'MAIN-12', how: 'cancelled' } },
+    'MAIN-12 is cancelled',
+    'MAIN-12 отменена',
+  ],
+  [
+    { key: 'put_off_item', values: { reference: 'MAIN-12', how: 'deleted' } },
+    'MAIN-12 is deleted',
+    'MAIN-12 удалена',
+  ],
 ]
 
 type Union = { options: readonly { shape: { key: { value: string }; values: unknown } }[] }

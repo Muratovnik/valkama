@@ -30,7 +30,8 @@
       "title",
       "until",
       "comments",
-      "reason"
+      "reason",
+      "then"
     ],
     "put_off_came": [
       "reference",
@@ -203,6 +204,16 @@
     ],
     "cancelled": [
       "by"
+    ],
+    "put_off_date": [
+      "until"
+    ],
+    "put_off_comments": [
+      "comments"
+    ],
+    "put_off_item": [
+      "reference",
+      "how"
     ]
   },
   "outcome_acts": {
@@ -237,7 +248,8 @@
       "reference",
       "title",
       "until",
-      "reason"
+      "reason",
+      "then"
     ],
     "link": [
       "reference",

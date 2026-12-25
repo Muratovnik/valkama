@@ -88,7 +88,8 @@ const standing = computed(() => mark.value.value ?? '')
 const day = usePutOffDay()
 /**
  * Until when it is put off, as the owner reads a day, the count of new comments or both, or the
- * card whose close it waits on, and why.
+ * card whose close it waits on, what will be done then, and why. Once that came the question
+ * whether to do it stands on the card, and what will be done is not said beside it.
  */
 const deferral = computed(() => {
   const put = props.item.deferred
@@ -98,7 +99,9 @@ const deferral = computed(() => {
     t,
     day,
   )
-  const line = `${t('workItem.closeActions.deferred.label')} ${until}`
+  const waits = `${t('workItem.closeActions.deferred.label')} ${until}`
+  const then = t(`workItem.closeActions.deferred.then.${put.comes_back}`)
+  const line = put.reached_at === null ? `${waits} · ${then}` : waits
   return put.reason ? `${line} — ${put.reason}` : line
 })
 

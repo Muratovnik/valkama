@@ -39,6 +39,7 @@ from . import (
     model,
     option_history,
     participation,
+    put_off_returns,
     questions,
     queue,
     request_model,
@@ -1029,7 +1030,7 @@ def present(
     # What its confirmer checks, only while it awaits confirmation.
     if record["container_state"] == closing_rules.AWAITING:
         record["confirmation"] = closing_rules.confirmation(conn, row)
-    record.update(_put_off(conn, identity, record["state"]))
+    record.update(_put_off(conn, row, record["state"]))
     # The watches waiting on it, only while one does.
     waiting = watches.waiting(conn, identity)
     if waiting:
@@ -1120,7 +1121,7 @@ def _returned_from_review(
     }
 
 
-def _put_off(conn: sqlite3.Connection, identity: str, state: Mapping | None) -> dict:
+def _put_off(conn: sqlite3.Connection, row: sqlite3.Row, state: Mapping | None) -> dict:
     """`deferred`, the condition of an item put off, `returned`, why one in triage came
     back, or `blocked_reason`, what was said as it was blocked; each only while it holds, and
     none of any other item.
@@ -1130,10 +1131,14 @@ def _put_off(conn: sqlite3.Connection, identity: str, state: Mapping | None) -> 
     Reading writes nothing: a condition that has come stands until a write brings the item back.
     """
 
+    identity = str(row["work_item_id"])
     category = None if state is None else state["category"]
     if category == "deferred":
         found = deferral.record(conn, identity)
-        return {} if found is None else {"deferred": found}
+        if found is None:
+            return {}
+        found["comes_back"] = put_off_returns.comes_back(conn, row, participation.load(conn))
+        return {"deferred": found}
     if category == "triage":
         came = deferral.returned(conn, identity)
         return {} if came is None else {"returned": came}
@@ -1430,7 +1435,7 @@ def card(
         "checklist": [card_step(step) for step in record["checklist"]],
         "summary": model.stored_summary(row["summary"]),
     }
-    put_off = _put_off(conn, str(row["work_item_id"]), state)
+    put_off = _put_off(conn, row, state)
     if "deferred" in put_off:
         # Why and who put it off are read with the events part, so the card stays short.
         put_off["deferred"] = deferral.card(put_off["deferred"])

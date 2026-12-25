@@ -42,7 +42,7 @@ from dataclasses import dataclass
 #: - `put_off_asked`: an agent puts off an accepted goal or stage (`kind`, `goal` or
 #:   `stage`) until `until`, a day, a time or a reference, or `comments`, a count of new
 #:   comments, or both, whichever comes first; the one not named is null. `reason` is
-#:   the agent's.
+#:   the agent's, and `then` what is done once it comes back, `work` or `ask`.
 #: - `put_off_came`: what `reference` was put off until has come: the moment `until`,
 #:   `comments` new comments, or the close of the item `item`; the other two are null.
 #: - `cancel_asked`: an agent cancels `reference` at `point` (`cancel_outside` or
@@ -68,7 +68,7 @@ QUESTIONS: Mapping[str, tuple[str, ...]] = {
     "task_moved_to": ("reference", "goal", "state", "title"),
     "goal_proposed": ("reference", "title"),
     "goal_came_back": ("reference", "title"),
-    "put_off_asked": ("reference", "kind", "title", "until", "comments", "reason"),
+    "put_off_asked": ("reference", "kind", "title", "until", "comments", "reason", "then"),
     "put_off_came": ("reference", "until", "item", "comments"),
     "cancel_asked": (
         "reference",
@@ -146,7 +146,8 @@ WATCHES: Mapping[str, tuple[str, ...]] = {
     "unknown": ("kind",),
 }
 
-#: How a watch ended, by what ended it, each with its values (`planning.watches.end`).
+#: How a watch ended, by what ended it, and what put-off work came back with, each with its
+#: values (`planning.watches.end`, `planning.deferral.because_text`).
 #:
 #: - Fired: `came` (the item `reference` came to `state`, as the watch names it),
 #:   `answered` (the question it waited on was answered), `silent` (the item, or the
@@ -161,6 +162,9 @@ WATCHES: Mapping[str, tuple[str, ...]] = {
 #:   waited for is no longer waiting), `script_broken` (its script erred `errors` times in a
 #:   row, last by `failure`: `exit` with the exit `code`, `timeout` or `start`).
 #: - Cancelled: `cancelled`, by `owner` or by the `session` that set it.
+#: - Put-off work came back: `put_off_date` (the day or time `until` came),
+#:   `put_off_comments` (`comments` new comments were written) and `put_off_item` (the item
+#:   `reference` it waited on went, `how` being `completed`, `cancelled` or `deleted`).
 OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "came": ("reference", "state", "did"),
     "answered": ("did",),
@@ -175,6 +179,9 @@ OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "not_waiting": (),
     "script_broken": ("failure", "code", "errors"),
     "cancelled": ("by",),
+    "put_off_date": ("until",),
+    "put_off_comments": ("comments",),
+    "put_off_item": ("reference", "how"),
 }
 
 #: What a fired watch's action did, the `did` of its outcome: `asked` the owner; for one
@@ -199,13 +206,14 @@ OUTCOME_ACTS: Mapping[str, tuple[str, ...]] = {
 #: - `close`: close it in the state whose key is `state`, with the agent's `summary`
 #:   (`done`, `next`, and `why` when given).
 #: - `tick`: tick its step whose text is `step`.
-#: - `defer`: put it off until `until`, as a person reads the condition, for `reason`.
+#: - `defer`: put it off until `until`, as a person reads the condition, for `reason`, and
+#:   then do `then`: `work`, back to work, or `ask` the owner.
 #: - `link`, `unlink`: add or remove its link of the kind `kind` to `other`.
 ACTIONS: Mapping[str, tuple[str, ...]] = {
     "transition": ("reference", "title", "state", "reason"),
     "close": ("reference", "title", "state", "summary"),
     "tick": ("reference", "title", "step"),
-    "defer": ("reference", "title", "until", "reason"),
+    "defer": ("reference", "title", "until", "reason", "then"),
     "link": ("reference", "title", "kind", "other"),
     "unlink": ("reference", "title", "kind", "other"),
 }
@@ -271,7 +279,7 @@ def watch(key: str, text: str, **values: object) -> Text:
 
 
 def outcome(key: str, text: str, **values: object) -> Text:
-    """How a watch ended, `text` in English, said by `key`."""
+    """How a watch ended, or why put-off work came back, `text` in English, said by `key`."""
 
     return _composed(OUTCOMES, key, text, values)
 

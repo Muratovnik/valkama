@@ -448,12 +448,15 @@ _UNTIL = _text(
 #: What a batch's defer takes, and what putting work off does.
 _DEFER_FORM = (
     "Put the item off until a day, a time, a count of new comments on it, a count or a day"
-    " whichever comes first, or another open item's close: until and reason are both required. It"
-    " moves to its deferred state, loses its basis and its claims; nothing takes it from the"
-    " queue. When the wait is over, a cancelled or deleted item ending it as a close does, it"
-    " returns to triage, or, under goals and stages all accepted, waits as a question to the"
-    " owner: do it, later or drop it. An item merged away passes the wait to the item it merged"
-    " into. A claim or any transition out of deferred, a cancel included, ends the wait, but while"
+    " whichever comes first, or another open item's close: until and reason are both required. On"
+    " an item put off already, only what is named changes, then alone included. It"
+    " moves to its deferred state and loses its claims; nothing takes it from the"
+    " queue. When the wait is over, a cancelled or deleted item ending it as a close does,"
+    " accepted work is ready again on the acceptance it had, a goal or stage open again, and work"
+    " never accepted returns to triage; with then ask it waits as a question to the"
+    " owner: do it, later or drop it. The record's comes_back says which: ready, triage or"
+    " question. What the owner chose for then an agent cannot change. An item merged away passes"
+    " the wait to the item it merged into. A claim or any transition out of deferred, a cancel included, ends the wait, but while"
     " the question to the owner is open an agent can neither claim the item nor move it anywhere"
     " but cancelled (acceptance_question); a new parent keeps the wait. A goal or stage is put off"
     " the same way: the work under it stays with whoever holds it, and the queue hands out none of"
@@ -1704,9 +1707,16 @@ TOOLS = [
                 "properties": {
                     "until": _UNTIL,
                     "reason": _text(service.PUT_OFF_REASON_LIMIT),
+                    "then": {
+                        "type": "string",
+                        "enum": list(deferral.THEN),
+                        "description": "What is done once the wait is over: work, the default,"
+                        " back to work; ask, the owner is asked first, only when what it waits"
+                        " for is itself the owner's word, never because the owner put it off"
+                        " until something.",
+                    },
                     "force": _FORCE,
                 },
-                "required": ["until", "reason"],
             },
             "move_out": {
                 "type": "object",

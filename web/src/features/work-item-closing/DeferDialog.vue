@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /**
  * «Put off»: when the work comes back, a day, a count of new comments, both, or the close of a
- * card (`UntilChoice`), and why it waits, which the server takes nothing without and the owner
- * reads when the work comes back.
+ * card (`UntilChoice`), why it waits, which the server takes nothing without and the owner
+ * reads when the work comes back, and what is done then: the work goes back by itself, which is
+ * what stands chosen, or the owner is asked first. A card nobody accepted, under no goal, goes
+ * back to triage, and the choice says so.
  *
  * «Put off» is not available until both are said, and not for a day already gone or a count that
  * is no whole number from 1 to 999; the reason stands under the fields, where the press would have
@@ -22,11 +24,14 @@ import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { deferWorkItem } from '@/shared/api/planningClosingApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import type { PutOffThen } from '@/shared/api/planningRecordRules.ts'
 import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
+import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import VButton from '@/shared/ui/VButton.vue'
+import VField from '@/shared/ui/VField.vue'
 import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{
@@ -40,6 +45,7 @@ const { t } = useI18n()
 
 const until = ref('')
 const reason = ref('')
+const then = ref<PutOffThen>('work')
 const { acknowledge, busy, run, unconfirmed } = useDialogWrite(() => props.item.work_item_id)
 const error = ref<FailureWords>('')
 const { firstDay, refreshDay } = useUntilDay()
@@ -48,6 +54,7 @@ const hintId = useId()
 function resetDraft() {
   until.value = ''
   reason.value = ''
+  then.value = 'work'
   error.value = ''
 }
 watch(() => props.item.work_item_id, resetDraft)
@@ -58,6 +65,20 @@ watch(
   },
   { immediate: true },
 )
+
+const unaccepted = computed(() => props.item.acceptance === null && props.item.parent_id === null)
+const thenChoices = computed(() => [
+  {
+    label: t(`workItem.closeActions.defer.${unaccepted.value ? 'thenTriage' : 'thenWork'}`),
+    value: 'work' as const,
+    disabled: busy.value,
+  },
+  {
+    label: t('workItem.closeActions.defer.thenAsk'),
+    value: 'ask' as const,
+    disabled: busy.value,
+  },
+])
 
 /** Why it cannot be put off yet; empty once it can. */
 const blocked = computed(() => {
@@ -84,6 +105,7 @@ async function submit() {
         id: props.item.reference,
         until: until.value,
         reason: reason.value.trim(),
+        then: then.value,
       }),
     () => {
       resetDraft()
@@ -117,6 +139,16 @@ async function submit() {
         :first-day="firstDay"
         :disabled="busy"
       />
+      <VField
+        as="div"
+        :label="t('workItem.closeActions.defer.then')"
+      >
+        <SegmentedControl
+          v-model="then"
+          :label="t('workItem.closeActions.defer.then')"
+          :options="thenChoices"
+        />
+      </VField>
       <VTextInput
         v-model="reason"
         class="defer-reason"

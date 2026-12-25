@@ -352,6 +352,7 @@ source_modules = [
   "server.planning.leases",
   "server.planning.participation",
   "server.planning.pending",
+  "server.planning.put_off_returns",
   "server.planning.questions",
   "server.planning.read_model",
   "server.planning.standing",

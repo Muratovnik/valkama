@@ -464,7 +464,10 @@ which the owner's question whether to do it stands: it stays in `triage` for the
 answer, named in `warnings` as `MAIN-12 stays in triage: the owner has not decided
 whether it is to be done (question <id>)`, and a goal or stage left so stops the
 descent as a deferred one does. A person's write takes it along, and that ends
-the question as withdrawn.
+the question as withdrawn. A goal or stage that comes back [by its
+condition](#putting-work-off) is no one's word on the work under it: it leaves out
+the same items, and accepts the rest, goals and stages too, only where the owner's
+setting `task_in_goal` is `agent`.
 
 A record carries no `container` and no `ready` field: `kind` says which items
 hold others, and `workable` which may be taken.
@@ -706,7 +709,8 @@ well, `applied.start` names that goal in `waits_on`: the work goes on waiting fo
 
 It ends unanswered when the goal is closed, deleted, put off or moved out to
 `triage`. An agent that takes such a goal back up finds it waiting again, with the
-owner's words it was set by, and the answer's `warnings` says so; a person's own move
+owner's words it was set by, and the answer's `warnings` says so. So does one that
+comes back by its condition. A person's own move
 and the owner's answer that takes it on do not. A goal that waits is not converted into
 a task. Merged into an accepted
 open goal, it makes that goal wait, which keeps one question when it waited already;
@@ -742,7 +746,7 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `task_filed`, `task_moved_in` | `reference`, `goal`, `title`: an agent files the task in an accepted goal, or moves it there |
 | `task_moved_to` | `reference`, `goal`, `state` (the state's key), `title`: an agent moves a task in a goal to a state |
 | `goal_proposed`, `goal_came_back` | `reference`, `title`: an agent proposes a goal; a goal came back from being put off |
-| `put_off_asked` | `reference`, `kind` (`goal` or `stage`), `title`, `until` (a day, a time or a reference, or `null`), `comments` (a count of new comments, or `null`; with `until` a day or time, whichever comes first), `reason` |
+| `put_off_asked` | `reference`, `kind` (`goal` or `stage`), `title`, `until` (a day, a time or a reference, or `null`), `comments` (a count of new comments, or `null`; with `until` a day or time, whichever comes first), `reason`, `then` (`work` or `ask`; absent on one asked before schema 37) |
 | `put_off_came` | `reference`, and what came: the moment `until`, the count `comments` or the item `item`, the other two `null` |
 | `cancel_asked` | `reference`, `point` (`cancel_outside` or `cancel_shared`), `title`, `reason` or `null`, `sessions_asked`, `objections` (`[{session, reason}]`), `unanswered` (sessions) |
 | `cancel_consent` | `reference`, `title`, `reason` or `null`: asked of a session at work |
@@ -756,7 +760,7 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `transition` | `reference`, `title`, `state`, `reason` or `null` |
 | `close` | `reference`, `title`, `state`, `summary` (`{done, next, why?, friction?}`) |
 | `tick` | `reference`, `title`, `step` (the step's text) |
-| `defer` | `reference`, `title`, `until`, `reason` |
+| `defer` | `reference`, `title`, `until`, `reason`, `then` (absent on one asked before schema 37) |
 | `link`, `unlink` | `reference`, `title`, `kind`, `other` |
 
 | Key of a decision | Values |
@@ -4703,7 +4707,7 @@ records its summary and moves its state. It takes `id`, `author`, `expected_revi
 | `summary` | `{done, next, why?, friction?, list?, mentions?}` | `/summary` |
 | `triage_seen` | `true` or `false`; not with `transition`, `defer` or `move_out` | only here, see [The triage stack](#the-triage-stack) |
 | `transition` | `{state, reason?, force?, acceptance?, to_check?, cancels?}` | `/transition` |
-| `defer` | `{until, reason, force?}`; not with `transition`, `move_out` or `convert` | `/defer`, see [Putting work off](#putting-work-off) |
+| `defer` | `{until, reason, then?, force?}`, or on an item put off already any one of `until`, `reason` and `then`; not with `transition`, `move_out` or `convert` | `/defer`, see [Putting work off](#putting-work-off) |
 | `move_out` | `{reason, force?}`; not with `transition`, `defer` or `convert` | `/move-out`, see [Moving work out of a goal or stage](#moving-work-out-of-a-goal-or-stage) |
 | `start` | `{when, words}`: `when` is `word` or `now`; on an accepted open goal or stage only | only here, see [A goal that waits for the owner's word](#a-goal-that-waits-for-the-owners-word) |
 
@@ -6111,7 +6115,7 @@ becomes one with convert {to: task}, and goal or stage follows from the parent`.
 ### Putting work off
 
 Work that is to wait is put off by the `defer` group of `apply_work_item_changes`
-or `POST /api/planning/work-item/defer` with `{id, until, reason, force?,
+or `POST /api/planning/work-item/defer` with `{id, until, reason, then?, force?,
 expected_revision?, author?}`. A `transition` into a `deferred` state is refused,
 naming `defer`. `until` is one of:
 
@@ -6126,13 +6130,25 @@ naming `defer`. `until` is one of:
   once nothing under it is open. A count goes with no item.
 
 `reason`, at most 400 characters, says why the work waits; the owner reads it when
-it comes back. In one write the item moves to the first `deferred` state its
+it comes back. `then` says what is done once the condition comes: `work`, which is what
+leaving it out means, sends the work back by itself, and `ask` asks the owner first. An
+agent sends `ask` only when what the work waits for is itself the owner's word ("when
+the owner asks for it again"); work the owner put off until something goes back when
+that comes, since its coming carries their decision out. In one write the item moves to the first `deferred` state its
 workflow reaches, with the `transitioned` detail `deferred: until 2026-12-01:
-<reason>` (`until 3 comments: …`, `until 2026-12-01 or 3 comments: …`); its basis goes and its claims and step claims end (`released`), as on
-every move there. An item put off already stays where it is and takes the new
-condition. The answer adds `deferred`, and `applied.defer` of a batch says `state`,
+<reason>` (`until 3 comments: …`, `until 2026-12-01 or 3 comments: …`); its claims and step
+claims end (`released`), as on every move there, and it shows no `acceptance` while it
+waits: the basis and its date are kept with the condition, through another put-off too,
+and given back as it returns.
+
+An item put off already stays where it is, and only what the call names changes: `then`
+alone, `reason` alone, or a new `until`, which starts a count of new comments anew. What
+the owner chose for `then`, in the form, by an option or by an answer that put the work
+off, an agent's call does not change: `[deferral] the owner chose what is done once
+MAIN-12 comes back: only they change then; send until or reason without it`. The answer adds `deferred`, and `applied.defer` of a batch says `state`,
 `deferred` and `released`. It is refused with `invalid_request`, nothing written,
-without `until` or `reason`, for an `until` that is no day, time, count of 1 to 999
+without `until` or `reason` on an item not put off yet, with none of the three on one
+that is, for a `then` that is neither word, for an `until` that is no day, time, count of 1 to 999
 comments, one count and one day or time, or open item it may wait on, for a count
 joined with an item, or a moment already past, and for a closed item
 (`[deferral]`); and for one another session holds: `MAIN-12 is
@@ -6146,6 +6162,8 @@ The full record and the card of an item put off carry `deferred`:
 | `until`, `until_comments`, `until_item` | the moment it comes back, the count of new comments it waits for, or both, whichever comes first; or the reference of the item it waits on alone. What it does not wait on is `null` |
 | `reason`, `since`, `by` | why, when and who put it off: `by` is `{author, session_id}` of that call; the card leaves these to the history |
 | `reached_at` | when its condition came while the owner is asked whether to take it up; otherwise `null` |
+| `then` | what was chosen: `work` or `ask`; `null` on work put off before schema 37 |
+| `comes_back` | what will happen once the condition comes, as the tree and the owner's settings stand now: `ready`, `question` (the owner is asked) or `triage` |
 
 **Coming back.** The work comes back when its day or time passes, read by the
 sweep's `returns` step and by `claim_ready_work_item` for its space before it reads
@@ -6154,19 +6172,37 @@ and at the sweep's next pass for a comment the store holds by another path; and 
 the write that completes, cancels or deletes the item it waits on. A count and a moment come back
 on whichever came first: a moment that passed before the comment that reaches the
 count, though no pass read it yet, came first. An item merged away passes the wait
-to the item it merged into. It comes back
-to the first `triage` state its workflow reaches, with the `transitioned` detail
-`triage: returned, date 2026-12-01` and a `returned` event whose detail is `date
+to the item it merged into.
+
+Where it goes, the first line that holds decides, and `comes_back` says it beforehand:
+
+| The work | Where it goes |
+| --- | --- |
+| put off before schema 37 (`then` `null`) | under goals and stages all accepted and open, the owner is asked; else `triage` |
+| `then` `ask` | the owner is asked |
+| `then` `work`, accepted as it was put off | the first `ready` state its workflow reaches, or open again for a goal or stage, on the basis and the date it had |
+| `then` `work`, not accepted then, but under goals and stages all accepted and open now | the same, on the basis `inherited`, where `task_in_goal` is `agent`; the owner is asked where it is `human` |
+| `then` `work`, never accepted | `triage`, and a goal with no parent is asked about there where `proposed_goal` is `human` |
+
+Where its workflow reaches no such state, the owner is asked. The return is Valkama's own
+call and no word of the owner's: it answers no question they are asked, a goal that waited
+for [their word to start](#a-goal-that-waits-for-the-owners-word) waits for it again, and
+the work in `triage` under a goal is taken on only as
+[acceptance](#the-work-model) says. The move
+has the `transitioned` detail `ready: returned, date 2026-12-01` or `triage: returned,
+date 2026-12-01`, or the `opened` detail `returned, date 2026-12-01`, and beside it a `returned` event whose detail is `date
 2026-12-01`, `comments 3`, `completed MAIN-12`, `cancelled MAIN-12` or `deleted
-MAIN-12`. While that move is its newest, its record carries `returned`: `because`
+MAIN-12`. The store keeps that event's key and values (`work_item_return_outcomes`), in
+the form of a [composed text](#texts-the-service-composes): `put_off_date` with `until`,
+`put_off_comments` with `comments`, or `put_off_item` with `reference` and `how`
+(`completed`, `cancelled` or `deleted`). While a move to `triage` is its newest, its record carries `returned`: `because`
 (`date`, `comments`, `completed`, `cancelled` or `deleted`), the `item`, `null` for
 a date or a count, and `at`. A
 close or a delete that brought work back answers with `brought_back`, the
 references it brought back; `returned` is only ever the record above.
 
-Under goals and stages all accepted and open, or when its workflow reaches no
-`triage` state, the item stays put off with `reached_at` set, and Valkama asks the
-owner a question of purpose `return`: `MAIN-12 was put off until 2026-12-01; that
+Where the owner is asked, the item stays put off with `reached_at` set, and Valkama asks them
+a question of purpose `return`: `MAIN-12 was put off until 2026-12-01; that
 has come. Do it, put it off again, or drop it.` (`until 3 new comments` for a
 count). It is asked once: the item waited on closing again, or being deleted, or
 more comments, asks nothing more. A delete of that item, before
@@ -6178,7 +6214,8 @@ takes `do`, `later` with the text `until`, or `drop` with the optional text
 [review](#review-asks-the-owner), only a
 person answers it, and the answer is carried out in the same write: `do` moves the
 item to its first `ready` state (`carried_out: ready`), `later` puts it off until
-the new condition (`deferred`), whose count of new comments starts with the answer, `drop` cancels it with a summary saying the owner
+the new condition (`deferred`), when it asks again (`then` `ask`, as after `later` to any
+question whether to do the work), whose count of new comments starts with the answer, `drop` cancels it with a summary saying the owner
 dropped it (`cancelled`). While the question is open an agent's claim of the item,
 and its move anywhere but a cancelled state, is refused with
 `acceptance_question`, which `force` does not carry.
@@ -6188,7 +6225,8 @@ withdraws its question; moving the item under another parent keeps them. A comme
 that reaches the count, or finds the day passed, in the same `apply_work_item_changes`
 as a claim, a `transition` or a new `defer` brings nothing back and asks nothing: the
 write ends with the item where its own move put it, and that move ended or replaced
-the condition. Merged into an item that is not put off, the item's question ends withdrawn in the merge
+the condition. A person who sends `then` `work` on work they are asked about withdraws the
+question, and the work goes back at the sweep's next pass. Merged into an item that is not put off, the item's question ends withdrawn in the merge
 and moves to the survivor closed, since its answer `do` would move the survivor
 from wherever it stands; a survivor put off takes the question still waiting. A read
 writes nothing: a condition that came stands until a write brings the work back.
@@ -6728,7 +6766,7 @@ no script or command can be attached:
 | `transition` | `state`, `reason?` | moves the item to a state that is not terminal, deferred or review, and not the one it stands in |
 | `close` | `summary` (`{done, next, why?, friction?}`), `state?` | closes the item with its summary, in `completed` unless `state` names another terminal state |
 | `tick` | `step` | ticks an open step of the item, named by its `item_id` or a prefix of it |
-| `defer` | `until`, `reason` | puts the item off, as the defer of `apply_work_item_changes` does |
+| `defer` | `until`, `reason`, `then?` | puts the item off, as the defer of `apply_work_item_changes` does; `then` is the owner's choice once they choose the option |
 | `link`, `unlink` | `other`, `kind` | adds a link the item lacks, or removes one it has |
 
 Every action may name the item it acts on in `item`, an item of the same space;

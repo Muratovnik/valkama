@@ -242,17 +242,24 @@ const deferred = (until: Partial<NonNullable<WorkItem['deferred']>>): WorkItem =
     since: '2026-11-01T10:00:00Z',
     by: { author: 'owner', session_id: null },
     reached_at: null,
+    then: 'work',
+    comes_back: 'ready',
     ...until,
   },
 })
 const hindrances = (item: WorkItem) => stateRow(item).wrapper
+/** What the card says of work put off until November 20, with what `until` changes. */
+const said = (until: Parameters<typeof deferred>[0]) =>
+  hindrances(deferred({ until: '2026-11-20T00:00:00+00:00', ...until }))
+    .get('[data-hindrance="deferred"]')
+    .text()
 
 describe('put-off work beside its state and a marked step on Overview', () => {
   it('shows the terms beside the state without interaction', () => {
     const day = hindrances(deferred({ until: '2026-11-20T00:00:00+00:00' }))
     // Nothing to press between the reader and the reason, and the reason whole.
     expect(day.get('[data-hindrance="deferred"]').text()).toBe(
-      'Put off until November 20 — After the release',
+      'Put off until November 20 · then back to work — After the release',
     )
     expect(day.find('[data-hindrance="deferred"] button').exists()).toBe(false)
     day.unmount()
@@ -264,11 +271,21 @@ describe('put-off work beside its state and a marked step on Overview', () => {
   it('says until how many new comments, alone or with a day, whichever comes first', () => {
     const counted = hindrances(deferred({ until_comments: 3 }))
     expect(counted.get('[data-hindrance="deferred"]').text()).toContain(
-      'Put off until 3 new comments — ',
+      'Put off until 3 new comments · then back to work — ',
     )
     const either = hindrances(deferred({ until: '2026-11-20T00:00:00+00:00', until_comments: 1 }))
     expect(either.get('[data-hindrance="deferred"]').text()).toContain(
-      'Put off until November 20 or until 1 new comment, whichever comes first — ',
+      'Put off until November 20 or until 1 new comment, whichever comes first · then back to work — ',
+    )
+  })
+
+  it('says what will be done then, by where the work will go and not by what was chosen', () => {
+    expect(said({ then: 'ask', comes_back: 'question' })).toContain(' · then you are asked — ')
+    // Chosen to go back, and nobody accepted it.
+    expect(said({ comes_back: 'triage' })).toContain(' · then back to triage — ')
+    // It came, and the question stands on the card.
+    expect(said({ comes_back: 'question', reached_at: '2026-11-20T00:00:01+00:00' })).toBe(
+      'Put off until November 20 — After the release',
     )
   })
 

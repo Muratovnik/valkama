@@ -1,5 +1,5 @@
 /**
- * How a watch ended, said in the reader's language from the key and values the server composed
+ * How a watch ended, or what put-off work came back with, said in the reader's language from the key and values the server composed
  * it of (`composedTextModel.ts`): what came and what its action did, why its condition will not
  * come, or who cancelled it. The words are `composed.watch.outcome.*` and
  * `composed.watch.did.*`; a refusal is the service's own text and stands as written.
@@ -64,6 +64,17 @@ export function watchOutcomeText(
     }
     case 'unanswerable': {
       return say(`${O}.unanswerable.${message.values.status}`)
+    }
+    case 'put_off_date': {
+      return say(`${O}.put_off_date`, { until: moment(message.values.until) })
+    }
+    case 'put_off_comments': {
+      const { comments } = message.values
+      return say(`${O}.put_off_comments`, { n: comments }, comments)
+    }
+    case 'put_off_item': {
+      const { how, reference } = message.values
+      return say(`${O}.put_off_item.${how}`, { reference })
     }
     case 'cancelled': {
       return say(`${O}.cancelled.${message.values.by}`)

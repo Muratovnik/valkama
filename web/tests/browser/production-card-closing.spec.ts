@@ -22,6 +22,7 @@ import { motionsEnded } from './frames.ts'
 import { spaceRef, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { expectMissedReason } from './reasonField.ts'
 import {
+  acceptedCard,
   CHANGED_LIST,
   CHILDREN_OPEN,
   closingSpace,
@@ -91,6 +92,20 @@ async function fitsWindow(page: Page, box: Locator) {
   expect((rect?.x ?? 0) + (rect?.width ?? 0)).toBeLessThanOrEqual(width)
 }
 
+/** The card with the window that puts it off open; once that is sent, it reads put off so. */
+async function puttingOff(page: Page, width: number, waits: object = {}) {
+  let deferred = false
+  const drawer = await openCard(page, width, {
+    space: closingSpace,
+    card: (read) => (deferred ? deferredCard(read, waits) : acceptedCard(read)),
+  })
+  const sent = await writes(page, '/api/planning/work-item/defer', () => {
+    deferred = true
+    return {}
+  })
+  return { dialog: await openDefer(page, drawer), drawer, sent }
+}
+
 for (const width of [1280, 390]) {
   test(`a task is cancelled with its reason, asked in place, at ${width}px`, async ({
     page,
@@ -127,16 +142,7 @@ for (const width of [1280, 620, 390]) {
   test(`a task is put off until a day, and its card says until when, at ${width}px`, async ({
     page,
   }, info) => {
-    let deferred = false
-    const drawer = await openCard(page, width, {
-      space: closingSpace,
-      card: (read) => (deferred ? deferredCard(read) : read),
-    })
-    const sent = await writes(page, '/api/planning/work-item/defer', () => {
-      deferred = true
-      return {}
-    })
-    const dialog = await openDefer(page, drawer)
+    const { dialog, drawer, sent } = await puttingOff(page, width)
     const press = dialog.locator('button[type="submit"]')
     await expect(press).toBeDisabled()
     await dialog.getByLabel('Until a day').fill('2099-01-02')
@@ -155,6 +161,8 @@ for (const width of [1280, 620, 390]) {
     await openDefer(page, drawer)
     await expect(why).toHaveValue('After the release')
     await expect(dialog.getByLabel('Until a day')).toHaveValue('2099-01-02')
+    const then = dialog.getByRole('radiogroup', { name: 'When that comes' })
+    await expect(then.getByRole('radio', { name: 'Back to work' })).toBeChecked()
     await fitsWindow(page, dialog)
     await page.screenshot(shot(info.outputPath(`dialogs-${width}-defer-date.png`)))
     await press.click()
@@ -165,10 +173,14 @@ for (const width of [1280, 620, 390]) {
           ...byOwner,
           until: '2099-01-02',
           reason: 'After the release',
+          then: 'work',
         },
       ])
     await expect(dialog).toBeHidden()
-    await expectPutOff(drawer, 'Put off until January 2, 2099 — After the release')
+    await expectPutOff(
+      drawer,
+      'Put off until January 2, 2099 · then back to work — After the release',
+    )
   })
 }
 
@@ -176,34 +188,29 @@ for (const width of [1280, 620, 390]) {
   test(`a task is put off until new comments or a day, whichever first, at ${width}px`, async ({
     page,
   }, info) => {
-    let deferred = false
-    const drawer = await openCard(page, width, {
-      space: closingSpace,
-      card: (read) => (deferred ? deferredCard(read, { until_comments: 3 }) : read),
-    })
-    const sent = await writes(page, '/api/planning/work-item/defer', () => {
-      deferred = true
-      return {}
-    })
-    const dialog = await openDefer(page, drawer)
+    const waits = { until_comments: 3, then: 'ask', comes_back: 'question' }
+    const { dialog, drawer, sent } = await puttingOff(page, width, waits)
     await dialog.getByLabel('Until a day').fill('2099-01-02')
     const before = await untilFields(dialog, UNTIL_WORDS.en)
     await dialog.getByLabel('New comments').fill('3')
     await eitherUnderTheCount(dialog, UNTIL_WORDS.en, before)
     await dialog.getByLabel('Why it waits').fill('After the release')
+    await dialog.getByRole('radio', { name: 'Ask me' }).click()
     await fitsWindow(page, dialog)
     await page.screenshot(shot(info.outputPath(`dialogs-${width}-defer-comments.png`)))
     await dialog.locator('button[type="submit"]').click()
-    await expect.poll(() => sent.map((body) => body.until)).toEqual(['2099-01-02 or 3 comments'])
+    await expect
+      .poll(() => sent.map((body) => [body.until, body.then]))
+      .toEqual([['2099-01-02 or 3 comments', 'ask']])
     await expectPutOff(
       drawer,
-      'Put off until January 2, 2099 or until 3 new comments, whichever comes first — After the release',
+      'Put off until January 2, 2099 or until 3 new comments, whichever comes first · then you are asked — After the release',
     )
   })
 }
 
 test('a task is put off until a card of its space closes', async ({ page }, info) => {
-  const drawer = await openCard(page, 1280, { space: closingSpace })
+  const { dialog, sent } = await puttingOff(page, 1280)
   await page.route('**/api/modules/planning/search?*', (route) =>
     route.fulfill({
       json: {
@@ -230,8 +237,6 @@ test('a task is put off until a card of its space closes', async ({ page }, info
       },
     }),
   )
-  const sent = await writes(page, '/api/planning/work-item/defer')
-  const dialog = await openDefer(page, drawer)
   await dialog.getByRole('combobox', { name: 'Until a task closes' }).fill('api')
   await page.getByRole('option', { name: 'MAIN-41 API contract' }).click()
   await dialog.getByLabel('Why it waits').fill('Waits on the contract')
@@ -244,6 +249,7 @@ test('a task is put off until a card of its space closes', async ({ page }, info
         ...byOwner,
         until: 'MAIN-41',
         reason: 'Waits on the contract',
+        then: 'work',
       },
     ])
 })

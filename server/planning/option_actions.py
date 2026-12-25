@@ -43,6 +43,7 @@ from ..sqlite_snapshot import savepoint
 from . import (
     calls,
     composed,
+    deferral,
     model,
     option_history,
     read_model,
@@ -63,7 +64,7 @@ _KEYS: Mapping[str, tuple[frozenset[str], frozenset[str]]] = {
     "transition": (frozenset({"state"}), frozenset({"reason"})),
     "close": (frozenset({"summary"}), frozenset({"state"})),
     "tick": (frozenset({"step"}), frozenset()),
-    "defer": (frozenset({"until", "reason"}), frozenset()),
+    "defer": (frozenset({"until", "reason"}), frozenset({"then"})),
     "link": (frozenset({"other", "kind"}), frozenset()),
     "unlink": (frozenset({"other", "kind"}), frozenset()),
 }
@@ -218,8 +219,12 @@ def _tick(conn: sqlite3.Connection, row: sqlite3.Row, raw: dict) -> dict:
 
 
 def _defer(conn: sqlite3.Connection, row: sqlite3.Row, raw: dict) -> dict:
-    service.put_off_checked(conn, row, raw["until"], raw["reason"])
-    return {"until": str(raw["until"]).strip(), "reason": str(raw["reason"]).strip()}
+    then = service.put_off_checked(conn, row, raw["until"], raw["reason"], raw.get("then"))
+    return {
+        "until": str(raw["until"]).strip(),
+        "reason": str(raw["reason"]).strip(),
+        "then": then,
+    }
 
 
 def _link(conn: sqlite3.Connection, row: sqlite3.Row, raw: dict, *, remove: bool) -> dict:
@@ -293,7 +298,8 @@ def _line(kind: str, reference: str, title: str, checked: dict, seen: dict) -> c
             kind, f"Tick «{step}» on {named}", reference=reference, title=title, step=step
         )
     if kind == "defer":
-        text = f"Put {named} off until {checked['until']}: {checked['reason']}"
+        asks = ", then ask" if checked["then"] == deferral.ASK else ""
+        text = f"Put {named} off until {checked['until']}{asks}: {checked['reason']}"
         return composed.action(
             kind,
             text,
@@ -301,6 +307,7 @@ def _line(kind: str, reference: str, title: str, checked: dict, seen: dict) -> c
             title=title,
             until=checked["until"],
             reason=checked["reason"],
+            then=checked["then"],
         )
     verb = "Link" if kind == "link" else "Unlink"
     text = f"{verb} {named} {checked['kind']} {checked['other']}"
@@ -450,7 +457,13 @@ def _run_tick(conn: sqlite3.Connection, action: Mapping[str, object], author: st
 
 def _run_defer(conn: sqlite3.Connection, action: Mapping[str, object], author: str | None) -> None:
     service.defer_work_item(
-        conn, str(action["item"]), until=action["until"], reason=action["reason"], author=author
+        conn,
+        str(action["item"]),
+        until=action["until"],
+        reason=action["reason"],
+        # A question asked before the field was names none.
+        then=action.get("then"),
+        author=author,
     )
 
 

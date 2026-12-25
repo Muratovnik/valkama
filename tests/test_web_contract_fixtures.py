@@ -443,6 +443,18 @@ class _Scenario:
                                 }
                             ],
                         },
+                        {
+                            "id": "later",
+                            "label": "Later",
+                            "actions": [
+                                {
+                                    "do": "defer",
+                                    "until": "2099-01-01",
+                                    "reason": "Waits for the owner to ask again.",
+                                    "then": "ask",
+                                }
+                            ],
+                        },
                     ],
                 }
             ],
@@ -713,7 +725,7 @@ class _Scenario:
         self.tool(
             "apply_work_item_changes",
             id=ref,
-            defer={"until": "2098-01-01", "reason": "Waits for the day."},
+            defer={"until": "2098-01-01", "reason": "Waits for the day.", "then": "ask"},
         )
         conn = store.connect()
         try:
@@ -728,6 +740,34 @@ class _Scenario:
             conn.close()
         return {
             "request-put-off-came": self.http(
+                f"/api/modules/planning/request?{self.scope(id=question)}"
+            )
+        }
+
+    def put_off_asked(self) -> dict[str, dict]:
+        """The question about an accepted goal an agent puts off, where that is the owner's
+        to decide."""
+
+        goal = str(
+            self.tool(
+                "create_work_item",
+                space=SPACE,
+                title="Goal an agent puts off",
+                kind="goal",
+                acceptance="assignment",
+            )["reference"]
+        )
+        self.http(
+            "/api/planning/participation", {"space": SPACE, "key": "goal_defer", "value": "human"}
+        )
+        answer = self.tool(
+            "apply_work_item_changes",
+            id=goal,
+            defer={"until": "2099-01-01", "reason": "Waits for word.", "then": "ask"},
+        )
+        question = answer["waits_for_owner"]["question"]
+        return {
+            "request-put-off-asked": self.http(
                 f"/api/modules/planning/request?{self.scope(id=question)}"
             )
         }
@@ -1868,6 +1908,8 @@ class _Scenario:
             **self.plan_facts(),
             # A card of its own that came last, so it moves no number above.
             **self.unblocked(),
+            # It sets the space's participation, which every read above reads.
+            **self.put_off_asked(),
         }
 
     def at_work(self) -> dict[str, dict]:
