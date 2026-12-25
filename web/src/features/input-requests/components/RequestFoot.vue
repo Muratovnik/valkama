@@ -137,7 +137,10 @@ const sendingLater = computed(
   () => sending.value && props.progress === 'postponing' && Boolean(props.later?.open),
 )
 /** The part an answer opened, whichever of the two it is. */
-const part = computed(() => props.later ?? props.fix)
+const part = computed(
+  () =>
+    props.later ?? (props.fix && { open: props.fix.open, stays: props.fix.value.trim() !== '' }),
+)
 const sendingFix = computed(() => sending.value && Boolean(props.fix?.open))
 const sendingAnswer = computed(() => sending.value && !sendingLater.value && !sendingFix.value)
 /** It keeps to the panel's edge: nothing is open in it that would stand over the question. */

@@ -19,7 +19,11 @@
  * the way to go ahead, and gave the opposite answer. An answer
  * from the menu has no box of its own: the box beside the menu says Back, and the one before it
  * the deed. Every box holds room for each word it can come to say. The answer that puts the
- * question off opens its choice of a day in place (`later`), and says so.
+ * question off opens its choice of a day in place (`later`), and says so, as the one that returns
+ * work opens the field for what to fix. While that part stands open its own press sends the answer,
+ * and the box that opened it says Back and closes it: saying the answer still, it was a second
+ * button of the same name under the first, and its press sent nothing. Over something written it
+ * is unavailable as the acceptance is, for the same reason: the words would go out of sight.
  *
  * An answer that cannot be sent yet (`blocked`), as a group's with no finding ticked, is
  * unavailable, and why stands under the answers at their end, as it stands under an unavailable
@@ -63,8 +67,11 @@ const props = defineProps<{
   disabled: boolean
   /** What the last answer would cancel, as the server's refusal listed it to be confirmed. */
   listed: CancelList | null
-  /** What an answer opens before it is sent (`opensPart`): its id, and whether it is open. */
-  part: { controls: string; open: boolean } | null
+  /**
+   * What an answer opens before it is sent (`opensPart`): whether it is open, and whether it
+   * stays so because of what is written in it.
+   */
+  part: { open: boolean; stays?: boolean } | null
   sending: boolean
 }>()
 const emit = defineEmits<{
@@ -135,7 +142,6 @@ const boxes = computed(() =>
     const box = {
       away: false,
       blocked: false,
-      controls: undefined as string | undefined,
       expanded: undefined as boolean | undefined,
       hint: '',
       room: roomAt(at),
@@ -146,11 +152,18 @@ const boxes = computed(() =>
     if (places.value?.confirm === at)
       return { ...box, variant: 'danger' as const, why: askedId, word: confirming.value }
     const opens = opensPart(answer) ? props.part : null
+    if (opens?.open)
+      return {
+        ...box,
+        blocked: opens.stays === true || places.value !== null,
+        why: opens.stays ? props.blockedId : undefined,
+        variant: 'secondary' as const,
+        word: t('requests.back'),
+      }
     return {
       ...box,
       // Unavailable only while it says its own answer: lent to an asking, it confirms that.
       blocked: Boolean(answer.blocked) || places.value !== null,
-      controls: opens?.open ? opens.controls : undefined,
       expanded: opens?.open,
       // One that waits says why alone, not what it would do.
       hint: answer.blocked ? '' : answer.effect,
@@ -170,7 +183,8 @@ function roomAt(at: number) {
     return [...(back === at ? [t('requests.back')] : []), ...(confirm === at ? [word] : [])]
   })
   const own = shown[at]
-  return [(own?.widest ?? own)?.label ?? '', ...steps].join('\n')
+  const back = own && opensPart(own) ? [t('requests.back')] : []
+  return [(own?.widest ?? own)?.label ?? '', ...back, ...steps].join('\n')
 }
 /** The answers past the row's, in its menu; one that asks is asked once the menu has gone. */
 const more = computed(() =>
@@ -223,7 +237,6 @@ defineExpose({ focusWayOut })
         <RequestHeldButton
           v-tooltip.detail="box.hint"
           :class="{ 'request-way-out': box.away }"
-          :aria-controls="box.controls"
           :aria-describedby="box.why"
           :aria-disabled="busyMark"
           :aria-expanded="box.expanded"

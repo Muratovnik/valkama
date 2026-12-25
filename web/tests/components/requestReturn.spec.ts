@@ -29,7 +29,6 @@ import { i18n, messages } from '@/shared/i18n/index.ts'
 
 import { getButton, workItemFixture } from '../fixtures/workItem.ts'
 import { answered, requestList } from '../support/inputRequests.ts'
-import { present } from '../support/present.ts'
 import { EVERY } from '../support/purposeQuestions.ts'
 import { keepsChoice } from '../support/requestsHost.ts'
 
@@ -150,14 +149,14 @@ describe('returning work from its review', () => {
     await wrapper.get('[data-request-return] textarea').setValue('The date is missing')
     expect(accept(wrapper).disabled).toBe(true)
     expect(wrapper.text()).toContain('clear the field to accept')
-    // The press that opened the field does not close it over what is written.
-    await present(
-      wrapper
-        .findAll('[data-request-answers] button')
-        .find((button) => button.text() === 'Return to work'),
-      'the answer that returns',
-    ).trigger('click')
-    expect(part(wrapper).exists()).toBe(true)
+    // The box that opened the field is the way back, and not out of what is written.
+    const back = getButton(wrapper, 'Back')
+    expect(back.element).toHaveProperty('disabled', true)
+    await wrapper.get('[data-request-return] textarea').setValue('')
+    await back.trigger('click')
+    expect(part(wrapper).exists()).toBe(false)
+    await getButton(wrapper, 'Return to work').trigger('click')
+    await wrapper.get('[data-request-return] textarea').setValue('The date is missing')
     await sendBack(wrapper).trigger('click')
     await flushPromises()
     expect(vi.mocked(answerInputRequest).mock.calls.map(([, ...sent]) => sent.slice(0, 2))).toEqual(
