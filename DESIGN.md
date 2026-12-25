@@ -2794,7 +2794,9 @@ triage».
 The board groups by goal, stage or project. The list groups by goal or
 project. Both offer «No grouping». The graph uses frames for grouping.
 
-«Sort» opens a dialog with separate order and direction fields.
+«Sort» opens a menu of two groups, the orders and what comes first, as the grouping beside it is a
+menu: a choice takes effect at once and closes it, and no button confirms it. An order starts at its
+own usual direction.
 The orders include «Queue order», «Time in state», «Updated»,
 «Created» and «Priority». «Updated» counts from what last happened on the item, or on the work
 under a goal, a comment or a commit among it (`movedAt`), as its card and its tile do. The last edit
@@ -2803,7 +2805,7 @@ take-next queue. «Time in state»
 starts with the longest wait since a task entered its current state. Reversing the
 direction puts the shortest wait first. Tasks with no recorded entry time come last
 in both directions. «Direction» names what comes first for the selected order.
-Sorting the list from a column header also selects that column in the dialog. The
+Sorting the list from a column header also selects that column in the menu. The
 address records the order in `sort` and `desc`, omitting both for the default.
 A clock and the elapsed time mark the last activity on a tile. The icon
 has a text alternative. Press the time for details including the time spent
@@ -6331,9 +6333,10 @@ four number fields, «Метки» («Labels») and, in a space, «Место з
 «Агент» and «Человек» mean is said once, under the group's name: said under each of the nine rows,
 it was nine copies of two sentences between the names a reader compares. A number has its unit
 beside its field and no sentence repeating it. The two conditions of the triage reminder stand set
-in under its switch, and only while it is on. The set is four segments; what it would change, and
+in under its switch, and only while it is on. The set is four segments, and values that match none light a fifth, «Свой» («Your own»), which
+is there only then; what a set would change, and
 «Применить» («Apply»), the one filled button here, stand under it once another set is picked, and the applied set takes the
-focus. When the rows match none, the hint names the closest set and counts the rows that differ,
+focus. When the rows match none, the hint also names the closest set and counts the rows that differ,
 and each of those rows says in quiet ink the value that set gives it. In a space a row draws its
 choice too, standing on the value in force, so what the space does is read down one column. A
 row that inherits says nothing about it; changing its choice makes the value the space's own, its

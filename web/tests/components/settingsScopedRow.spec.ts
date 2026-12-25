@@ -291,7 +291,7 @@ describe('the preset row', () => {
     })
   }
 
-  it('chooses no set when the rows match none, says how far they are from the nearest, and offers no «Custom» segment', async () => {
+  it('chooses no set when the rows match none, and says how far they are from the nearest', async () => {
     const wrapper = mountPresets({ aside: 'agent', goal: 'human', task: 'human' })
 
     expect(checkedRadios(wrapper)).toEqual([])
