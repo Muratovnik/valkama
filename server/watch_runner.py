@@ -17,8 +17,11 @@ its not running:
 - Its whole tree ends with it (`processes.contained`), at its time limit, when the owner
   takes the approval back or the watch ends, and on Windows when this process dies.
 
-What is left open is the moment between the last reading of the files and the program's own
-reading of them: whoever wins it already runs a process with the owner's rights.
+What is left open is the time between the last reading of the files and the program's own,
+which for a module loaded late lasts as long as the run. Whoever can write to the folder in
+that time, be it an agent let to edit files and to run nothing, puts a text of its own into
+this one run. A run from a copy of the files read would close it for the script and the
+modules beside it, and break every script that finds the project from its own path.
 
 The store is opened for each pass and closed after it, so a migration waits for no idle
 runner, and a store this build does not open is met by waiting, never by running anything.

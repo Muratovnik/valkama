@@ -4524,9 +4524,15 @@ the word on it:
   `valkama watch-runner revoke HASH` does it from a terminal, by the hash or its first 12 signs.
 
 The boundary holds against what an agent asks Valkama to do. It does not hold against a process
-that already runs with the owner's rights, which can write the store or the script's files. Not
-fixed are the libraries a program loads from elsewhere, the programs it starts, and the moment
-between the last reading of the files and the program's own.
+that already runs with the owner's rights, which can write the store. Not fixed are the
+libraries a program loads from elsewhere and the programs it starts.
+
+Nor is the time between the last reading of the files and the program's own. A program reads its
+script as it starts and a module when it comes to load it, which can be late in the run. An
+agent that may edit the script's folder can change a file in that time, though it may run
+nothing itself, and its text then runs once under the approval. The next reading meets another
+hash and asks about it, unless the file was put back. Where that matters, keep the folder out of
+what agents may edit.
 
 The item's record carries such a watch's `run`: `hash`, `state` (`asked`, `approved`, `refused`
 or `revoked`), `request_id`, `every_minutes`, `ran_at`, `result` (`code` and `failure`, or
