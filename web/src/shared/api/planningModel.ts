@@ -499,6 +499,8 @@ const otherSpaceEndSchema = strictObject({
   kind: enumField(WORK_ITEM_KINDS),
   // Null for an accepted open goal or stage, and for a state the store cannot resolve.
   state: strictObject(publicStateShape).nullable(),
+  // What an accepted open goal or stage derives; left out by a server older than it.
+  container_state: enumField(CONTAINER_STATES).optional(),
   space: otherSpaceSchema,
   blocked_reason: blockedReason.optional(),
 })

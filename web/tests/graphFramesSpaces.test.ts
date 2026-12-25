@@ -146,6 +146,21 @@ describe('another space’s work', () => {
     expect(otherSpaceEndBrief(end)).not.toHaveProperty('blocked_reason')
   })
 
+  it('says what a far open goal derives, which its card would otherwise call not started', () => {
+    const end = {
+      work_item_id: 'b9',
+      reference: 'BETA-9',
+      title: 'A goal elsewhere',
+      kind: 'goal',
+      state: null,
+      space: BETA,
+    } as const
+    expect(otherSpaceEndBrief({ ...end, container_state: 'in_progress' }).container_state).toBe(
+      'in_progress',
+    )
+    expect(otherSpaceEndBrief(end).container_state).toBeNull()
+  })
+
   it('stands in a frame of its space, one a space, after this space’s frames, the spaces by key', () => {
     const projected = project(withSpaces())
     expect(projected.frames.map((frame) => [frame.id, frame.space?.key ?? null])).toEqual([
