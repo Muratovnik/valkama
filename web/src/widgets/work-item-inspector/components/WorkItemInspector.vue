@@ -333,9 +333,8 @@ const {
   release,
   takeOver,
   tick,
-  undoLabel,
+  undoable,
   undoFact,
-  forgetUndo,
 } = useInspectorWrites({
   busy,
   item,
@@ -460,9 +459,7 @@ const takeover = useTakeoverQuestion(item, busy, claim, takeOver)
 
 /** The band under the bar holds what has to be answered or read, and only while it does. */
 const notices = computed(() =>
-  [notice, writeError, undoLabel, takeover.question, asking, closing.inPlace].some(
-    (part) => part.value,
-  ),
+  [notice, writeError, takeover.question, asking, closing.inPlace].some((part) => part.value),
 )
 
 /** The next step a guard asks for, taken where the inspector can take it. */
@@ -627,6 +624,8 @@ defineExpose({ close, openFrom, dirty, item })
         :target="target"
         :space-reading="spaceReading"
         :asking="questionWaits"
+        :undoable="undoable"
+        @undo="undoFact"
         @question="revealQuestion"
         @claim="claim"
         @release="release"
@@ -660,11 +659,8 @@ defineExpose({ close, openFrom, dirty, item })
         :notice="notice"
         :takeover="takeover.question.value"
         :unsaved="unsaved"
-        :undo-label="undoLabel"
         :recoverable="recoverable"
         :storage-error="storageError"
-        @undo="undoFact"
-        @forget-undo="forgetUndo"
         @stash="stash"
         @discard="discard"
         @dismiss="dismissNotice"

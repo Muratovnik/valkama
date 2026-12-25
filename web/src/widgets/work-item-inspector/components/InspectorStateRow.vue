@@ -39,6 +39,8 @@ import type { ClosingAction } from '@/widgets/work-item-inspector/utils/useInspe
 import type { FactChange } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 import { putOffWords } from '@/widgets/work-item-inspector/utils/workEventWords.ts'
 
+import CancelReasonStrip from '@/features/work-item-closing/CancelReasonStrip.vue'
+
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
 import ReviewNoteDrafts from '@/entities/work-item/components/ReviewNoteDrafts.vue'
 import { useFacetChoices } from '@/entities/work-item/composables/useFacetChoices.ts'
@@ -208,6 +210,17 @@ function focusState() {
 function cancelPrompt() {
   if (props.busy) return
   dismissPrompt()
+  focusState()
+}
+
+/** A cancel's reason, asked here as any other move's words are. */
+const cancelTo = computed(() => closing?.asking.value ?? null)
+function keepWork() {
+  closing?.dismiss()
+  focusState()
+}
+function cancelled() {
+  closing?.done()
   focusState()
 }
 
@@ -457,6 +470,15 @@ defineExpose({ requestMove })
         @emptied="focusReason"
       />
     </ReasonStrip>
+    <CancelReasonStrip
+      v-if="cancelTo"
+      class="state-move-prompt"
+      :item="item"
+      :state="cancelTo"
+      @close="keepWork"
+      @done="cancelled"
+      @list="(reason) => closing?.list(reason)"
+    />
   </div>
 </template>
 

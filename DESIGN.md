@@ -3976,8 +3976,11 @@ each side stands between the properties and the people working on the item. On a
 keep the state, reason and person responsible together before the other properties. One with no
 reason on record says so in one phrase, «Заблокировано, причина не записана».
 Each fact starts with its name in the quiet ink, in the column on one edge,
-«Приоритет», «Состояние», «Метки», «Исполнитель» or «Ранее отвечал», «Подписаны»
-and «Родитель», with the value on the name's baseline; a run of chips with no names read as
+«Приоритет», «Состояние», «Метки», «Исполнитель», «Подписаны»
+and «Родитель», with the value on the name's baseline. Who holds or held the work is
+«Исполнитель» in every state and on every surface, since the state beside it says whether the work
+still goes on: «Ответственный» on blocked work, «Ранее отвечал» on finished work and «Закреплено
+за» on the graph read as four roles; a run of chips with no names read as
 one heap of state, priority, holder and tags. When a phone's identity line has no room for the
 date, the date ends the properties, its words on the card's edge. Between two participants the
 comma follows the name and the copy button follows the comma. The card starts at
@@ -3987,12 +3990,15 @@ facets in; the template only draws each row, and the parent once stood before th
 because the template put it there. The state is its own transition menu, said
 once, so a move the server refuses leaves the chip naming where the item is. A move that closes
 work or puts it off asks first rather than going as it is chosen: putting off opens «Отложить»,
-cancelling a task asks its reason in the band under the bar, and cancelling a goal or a stage at
+cancelling a task asks its reason under the state's row, as any other move's words are asked, and
+cancelling a goal or a stage at
 work opens the window of what closes with it (**Closing work from its card**). Then, while a
 question waits, «Ответить» with the question's sign: a verb that goes to the question on
 Overview, in the state chip's word and on its baseline. It was drawn as the status «Ждёт ответа», a state that acted when pressed, and
 that the agent waits the state's dot already says. The priority is a menu as well, urgent to low, each
-choice saying what it means; on an item the client cannot change both are plain marks.
+choice saying what it means. A priority or labels just changed are put back by «Вернуть» right
+after them in their own row, until the item changes again: a line for it over the title moved
+every row down 52px under the pointer that had pressed one. On an item the client cannot change both are plain marks.
 The parent is named «Родитель», since a goal and a stage both hold others, and drawn by
 its own kind's sign in that kind's ink, as a tile of it draws it: the container's sign for a
 goal or a stage, a bug's for a bug, and for a plain task, which has no sign, the generic parent's. Every
@@ -4123,7 +4129,7 @@ stands in that room in the danger's ink, right under why it waits: at the end of
 stood across the room's empty height. The window keeps its top as the line or a refusal comes
 (**Dialogs and drawers**), so neither moves the fields. A chosen card's number and title too long
 for its field end in an ellipsis, whole in the field's hint (**One-line labels**). A
-task's cancel asks its reason in the band under the bar, the caret in the field, then «Отменить
+task's cancel asks its reason under the state's row, the caret in the field, then «Отменить
 MAIN-12? Карточка закроется как «Отменено».» with «Отменить задачу»; the reason is the move's and
 the summary's why, since a close needs a summary. A goal's or a stage's cancel at work opens
 «Отменить цель»: what closes with it, each row its number, its title, its state and its holder,
@@ -4158,7 +4164,7 @@ work is offered none. «Отделить часть» is a window: the new card'
 open conditions as boxes, none ticked; «Создать» is unavailable, the reason under the fields,
 until the part is named and takes one. The part stands under the same parent, accepted as the
 task is, so the window asks neither; a done condition stays with the task. The other three ask
-in the band under the bar, as a task's cancel does: «Превратить MAIN-12 в этап?» says what stays,
+in the band under the bar, since the «…» menu there starts them: «Превратить MAIN-12 в этап?» says what stays,
 and that a held task's claims end and their work becomes a task inside it, or that a task nobody
 holds drops its projects; «Вернуть этап MAIN-12 в задачу?» says nothing is inside it; «Вынести
 MAIN-12 из MAIN-3?» names the triage state it lands in at the top level and asks its reason in a

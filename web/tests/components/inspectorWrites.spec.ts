@@ -79,14 +79,43 @@ describe('inspector writes and their refusals', () => {
     await flushPromises()
     wrapper.getComponent({ name: 'InspectorFacts' }).vm.$emit('fact', { labels: ['review'] })
     await flushPromises()
-    await getButton(wrapper, 'Restore previous labels').trigger('click')
+    // The way back stands in the row of the fact it puts back, never on a line of its own.
+    const undo = wrapper.get('[data-fact="labels"] .card-undo')
+    expect(undo.attributes('aria-label')).toBe('Restore previous labels')
+    await undo.trigger('click')
     await flushPromises()
     expect(writes.map((entry) => entry.body)).toEqual([
       { id: current.work_item_id, author: 'user', labels: ['review'], expected_revision: 4 },
       { id: current.work_item_id, author: 'user', labels: [], expected_revision: 5 },
     ])
     expect(current.claim_ref).toBe('claude')
-    expect(wrapper.text()).not.toContain('Restore previous labels')
+    expect(wrapper.find('.card-undo').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('stops offering to put a fact back once the item has changed again', async () => {
+    const item = workItemFixture('Reranked', 4)
+    serveWrites({
+      '/api/planning/work-item/update': () => {
+        const now: WorkItem = { ...item, priority: 'urgent', revision: 5 }
+        vi.mocked(fetchWorkItem).mockResolvedValue(now)
+        return json(now)
+      },
+      '/api/planning/work-item/claim': () => {
+        const now: WorkItem = { ...item, priority: 'urgent', claim_ref: 'user', revision: 6 }
+        vi.mocked(fetchWorkItem).mockResolvedValue(now)
+        return json(now)
+      },
+    })
+    const wrapper = mountInspector(item)
+    await flushPromises()
+    const facts = wrapper.getComponent({ name: 'InspectorFacts' })
+    facts.vm.$emit('fact', { priority: 'urgent' })
+    await flushPromises()
+    expect(wrapper.find('[data-fact="priority"] .card-undo').exists()).toBe(true)
+    facts.vm.$emit('claim')
+    await flushPromises()
+    expect(wrapper.find('.card-undo').exists()).toBe(false)
     wrapper.unmount()
   })
 
@@ -124,7 +153,7 @@ describe('inspector writes and their refusals', () => {
     await flushPromises()
     expect(writes.map((entry) => entry.body.expected_revision)).toEqual([4, 5])
     expect(wrapper.get('.refusal').text()).toContain('The later edit was kept')
-    expect(wrapper.text()).not.toContain('Restore previous priority')
+    expect(wrapper.find('.card-undo').exists()).toBe(false)
     expect(current.priority).toBe('low')
     expect(current.claim_ref).toBe('agent')
     wrapper.unmount()
@@ -144,7 +173,7 @@ describe('inspector writes and their refusals', () => {
     await flushPromises()
     wrapper.getComponent({ name: 'InspectorFacts' }).vm.$emit('fact', { labels: [] })
     await flushPromises()
-    expect(wrapper.text()).not.toContain('Restore previous labels')
+    expect(wrapper.find('.card-undo').exists()).toBe(false)
     wrapper.unmount()
   })
 

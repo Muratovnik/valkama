@@ -238,7 +238,9 @@ describe('manual inspector transitions', () => {
     const input = wrapper.get(`textarea[aria-label="${label}"]`)
     await input.setValue('   ')
     await getButton(wrapper, 'Move').trigger('click')
-    expect(wrapper.get('[role="alert"]').text()).toContain('Enter')
+    // Said by the field itself, under it, and by nothing further down.
+    expect(wrapper.get('.state-move-prompt .field-error').text()).toContain('Enter')
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(writes).toHaveLength(0)
 
     await input.setValue(` ${text} `)

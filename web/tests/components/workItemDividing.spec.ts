@@ -362,7 +362,7 @@ describe('moving out of the goal asked in place', () => {
     expect(document.activeElement).toBe(wrapper.get('textarea').element)
     await go(wrapper, 'Move out')
     expect(sent).toEqual([])
-    expect(wrapper.get('[role="alert"]').text()).toBe('Say why it leaves: QA-301 keeps the reason.')
+    expect(wrapper.get('.field-error').text()).toBe('Say why it leaves: QA-301 keeps the reason.')
 
     await wrapper.get('textarea').setValue('  After the release  ')
     await go(wrapper, 'Move out')

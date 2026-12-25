@@ -260,10 +260,12 @@ export function useInspectorWrites(options: {
     },
     { flush: 'sync' },
   )
-  const undoLabel = computed(() => {
-    const saved = receipt.value
-    if (!saved || !options.writable() || saved.id !== options.item.value?.work_item_id) return ''
-    return t('priority' in saved.before ? 'workItem.head.undoPriority' : 'workItem.head.undoLabels')
+  /** The fact whose last change can still be taken back: a later write to the item ends that. */
+  const undoable = computed(() => {
+    const [saved, item] = [receipt.value, options.item.value]
+    if (!saved || !item || !options.writable() || saved.id !== item.work_item_id) return null
+    if (item.revision > saved.revision) return null
+    return 'priority' in saved.before ? ('priority' as const) : ('labels' as const)
   })
 
   function changeFacts(change: FactChange) {
@@ -309,7 +311,7 @@ export function useInspectorWrites(options: {
 
   function undoFact() {
     const saved = receipt.value
-    if (!saved || !undoLabel.value) return
+    if (!saved || !undoable.value) return
     void write(
       async () => {
         try {
@@ -367,9 +369,6 @@ export function useInspectorWrites(options: {
     takeOver,
     tick,
     undoFact,
-    undoLabel,
-    forgetUndo: () => {
-      receipt.value = null
-    },
+    undoable,
   }
 }

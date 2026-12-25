@@ -2,7 +2,9 @@
 /**
  * Work cancelled where its state is changed: the reason asked in place, and the question that
  * confirms it (`ReasonStrip`). The reason is the move's and the summary's `why`, so the history
- * and the report say why the card closed; the cancel waits for one. The caret starts in the field,
+ * and the report say why the card closed; the cancel waits for one. An outcome already recorded
+ * is shown with it, as the cancel keeps it; with none, the reason is all there is to record, and
+ * a line «Done: cancelled by the owner» over the question said nothing. The caret starts in the field,
  * there to be typed in; Escape there, or «Cancel», keeps the task as it was.
  *
  * A refused cancel keeps the strip and the reason as they are, its reason under them. A goal or a
@@ -100,6 +102,7 @@ async function confirm(why: string) {
     @cancel="emit('close')"
   >
     <ClosingReport
+      v-if="item.summary?.done.trim()"
       :item="item"
       :summary="summary"
     />
