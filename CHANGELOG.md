@@ -34,7 +34,7 @@ checkouts are therefore distinguishable even at the same version.
 
 ### Breaking Changes
 
-- **store:** This release opens only a store at schema 36.
+- **store:** This release opens only a store at schema 37.
   [Migrate it](docs/guides/store-upgrades.md#migrating-a-31-store) from the new
   release's checkout. On Windows, `python valkama.py migrate 3.2 --stop-servers` stops
   Valkama's own servers and leaves agent clients open. Elsewhere, stop the listener and
