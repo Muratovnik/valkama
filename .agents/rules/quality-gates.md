@@ -447,7 +447,7 @@ Two failures need no new record at `handoff`, and `check` goes on naming both:
   fails there with the same words. It takes unittest runs and the tools that report every
   finding at once, `mypy`, ruff, vulture, `typos`, lint-imports, `check:ui-system` and
   `lint:dead`. A new test, other words, a script that stops at its first failing part,
-  such as `npm run typecheck`, or `npm run lint` leaves the step failed.
+  such as `npm test`, or `npm run lint` or `npm run typecheck` leaves the step failed.
 - A mistyped command:
   `python tests/run_record.py withdraw DIR STEP --reason TEXT` sets it aside when its log
   shows that nothing was checked, such as a module, script or option that is not there.
@@ -756,6 +756,11 @@ worker, or a step the record chain sent to `integration`, found the failure.
   `npm run typecheck -- --force` is for a cache in doubt: a pass that another
   checkout or a clean one contradicts. Without the `--` npm keeps `--force`, and
   the run is refused.
+
+  Judge the run by its exit code and never filter its output: a filter hides the
+  errors it does not match. Fix an error you find. One that must stay for now is
+  marked where it stands, with the reason, by `@ts-expect-error`, or by
+  `@vue-expect-error` in a component's template, and by no list of exceptions.
 - Run `mypy` before handing off: targeted tests do not type-check, so a type error
   otherwise surfaces in the next worker's run.
 - A probe or script outside the suite that runs a hook command or opens a store

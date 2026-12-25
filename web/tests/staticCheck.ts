@@ -140,8 +140,9 @@ function main(args: string[]): Promise<number> {
   const { commands, note } = staticCheck(check, forwarded, leased, lockAvailable)
   if (note) process.stderr.write(`${note}\n`)
   if (check === 'eslint') removeReplacedCaches(process.cwd())
-  // Each pass of ESLint holds rules the other does not, so the second runs after a failed first.
-  return runInOrder(commands, run, check === 'eslint')
+  // Each program of a check finds what the other does not: the passes of ESLint hold different
+  // rules, and only vue-tsc reads the components. So the second runs after a failed first.
+  return runInOrder(commands, run, true)
 }
 
 if (import.meta.main) process.exitCode = await main(process.argv.slice(2))
