@@ -52,6 +52,11 @@ export const participationMessages = {
         on: 'A reminder appears under Triage when either of these is reached.',
         off: 'No line reminds about triage.',
       },
+      estimate_required: {
+        label: 'Require an estimate when an agent takes work',
+        on: 'An agent that names no time is refused the work.',
+        off: 'An agent may take work without naming a time.',
+      },
     },
     numbers: {
       triage_age_days: {
@@ -157,6 +162,11 @@ export const participationMessages = {
         label: 'Напоминать о разборе',
         on: 'Напоминание появится на вкладке «Разобрать», когда выполнится одно из условий ниже.',
         off: 'Строки о разборе нет.',
+      },
+      estimate_required: {
+        label: 'Требовать оценку, когда агент берёт работу',
+        on: 'Без названного времени агент работу не получит.',
+        off: 'Агент может взять работу, не называя времени.',
       },
     },
     numbers: {

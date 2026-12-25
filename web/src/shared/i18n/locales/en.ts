@@ -38,6 +38,7 @@ import { openMessages } from '@/shared/i18n/openMessages.ts'
 import { pastedImageMessages } from '@/shared/i18n/pastedImageMessages.ts'
 import { periodMessages } from '@/shared/i18n/periodMessages.ts'
 /* English copy; tests/i18n.test.ts enforces parity with Russian keys. */
+import { planFactMessages } from '@/shared/i18n/planFactMessages.ts'
 import { platformMessages } from '@/shared/i18n/platformMessages.ts'
 import { refusalGuardMessages } from '@/shared/i18n/refusalGuardMessages.ts'
 import { richTextMessages } from '@/shared/i18n/richTextMessages.ts'
@@ -542,6 +543,7 @@ export const en = {
     closeActions: workItemClosingMessages.en.closeActions,
     ...workItemDividingMessages.en,
     usage: workItemUsageMessages.en.usage,
+    planFact: planFactMessages.en.card,
     preview: workItemPreviewMessages.en.preview,
     addDescription: 'Add description',
     editDescription: 'Edit description',

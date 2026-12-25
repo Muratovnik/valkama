@@ -6,7 +6,7 @@ from .store_identity import ownership
 
 # The hooks must check the store generation without importing the full service.
 # tests/test_hooks_statusline.py pins this against store.STORE_SCHEMA_VERSION.
-SCHEMA_VERSION = 35
+SCHEMA_VERSION = 36
 
 #: What the write-ahead log is cut back to once it has outgrown it. SQLite starts the
 #: log over after each checkpoint that finishes, about every 4 MB, but never shortens the
@@ -63,6 +63,9 @@ HISTORY = frozenset(
         "usage_skill_listing_shares",
         "usage_skill_windows",
         "usage_yields",
+        "watch_runner",
+        "watch_script_runs",
+        "watch_scripts",
         "work_item_baselines",
         "work_item_check_receipts",
         "work_item_comments",
@@ -70,6 +73,7 @@ HISTORY = frozenset(
         "work_item_confirmations",
         "work_item_deferrals",
         "work_item_description_versions",
+        "work_item_estimates",
         "work_item_events",
         "work_item_images",
         "work_item_links",
@@ -113,9 +117,14 @@ def thread_columns(conn: sqlite3.Connection) -> set[str]:
 
 
 def problem(
-    conn: sqlite3.Connection, *, before_interactions: bool = False, legacy_threads: bool = False
+    conn: sqlite3.Connection,
+    *,
+    before_interactions: bool = False,
+    legacy_threads: bool = False,
+    lacks: frozenset[str] = frozenset(),
 ) -> str | None:
-    """Describe a declaration the current build cannot safely use or complete."""
+    """Describe a declaration the current build cannot safely use or complete. A migration's
+    source names in `lacks` the tables its schema did not have yet."""
 
     import _sqlite3
 
@@ -124,7 +133,7 @@ def problem(
         return "empty database" if empty(conn) else "missing planning tables"
     # These histories predate the interaction preview. Once the store is stamped,
     # CREATE IF NOT EXISTS would hide a loss and a backup would preserve the loss.
-    missing = HISTORY - tables
+    missing = HISTORY - tables - lacks
     if before_interactions:
         # The hook may meet a 3.2 store before its first full open adds subscriptions.
         # Hooks and read-only opens must still wait for that upgrade.
@@ -149,6 +158,8 @@ def problem(
         ]:
             return "incompatible analytics_tunnel_reads"
         conn.execute("SELECT outcome_key, outcome_values FROM work_item_watches LIMIT 0")
+        if "watch_scripts" not in lacks:
+            conn.execute("SELECT script_hash FROM work_item_watches LIMIT 0")
         if "work_item_requests" in tables:
             conn.execute("SELECT option_results FROM work_item_requests LIMIT 0")
         conn.execute(

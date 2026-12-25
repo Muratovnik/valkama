@@ -913,6 +913,7 @@ class StartUpTests(unittest.TestCase):
                 f"planning sweep subscriptions: {later}",
                 f"planning sweep returns: {later}",
                 f"planning sweep watches: {later}",
+                f"planning sweep scripts: {later}",
                 f"planning sweep commits: {later}",
                 f"planning sweep confirmations: {later}",
                 f"planning sweep consent: {later}",
@@ -1583,7 +1584,7 @@ class DelegationTests(HookedLeaseTestCase, SweepTestCase):
         self.claim(self.FIRST, author="worker", force=True, started=True)
         for groups in (
             {"update": {"title": "Another"}},
-            {"checklist": ["one"]},
+            {"checklist": ["one"], "checklist_reason": "two is another task"},
             {"checklist_ticks": [self.item()["checklist"][0]["id"]]},
             {"summary": SUMMARY, "transition": {"state": "done"}},
         ):

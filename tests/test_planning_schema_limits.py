@@ -439,6 +439,8 @@ class SchemaLimitTests(unittest.TestCase):
             "watch.question": lambda v: batch(watch={"on": "answer", "question": v}),
             "watch.at": lambda v: batch(watch={"on": "moment", "at": v}),
             "watch.signal": lambda v: batch(watch={"on": "signal", "signal": v}),
+            "watch.argv[]": lambda v: batch(watch={"on": "script", "argv": [v], "cwd": "/"}),
+            "watch.cwd": lambda v: batch(watch={"on": "script", "argv": ["git"], "cwd": v}),
             "watch_cancel": lambda v: batch(watch_cancel=v),
             "watch_cancel.watch_id": lambda v: batch(watch_cancel={"watch_id": v}),
             "signal": lambda v: batch(signal=v),

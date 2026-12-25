@@ -36,7 +36,7 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import urlencode
 
-from server import http_surface, mcp_surface, session_open, sessions, store
+from server import http_surface, mcp_surface, session_open, sessions, store, utc
 from server.analytics import quota as analytics_quota
 from server.hooks import ingest, normalize
 from server.ops import doctor, git_hook, url_schemes
@@ -49,6 +49,7 @@ from server.planning import (
     requests,
     service,
     subscriptions,
+    watch_scripts,
 )
 from server.projects import project_registry
 from server.quota import samples
@@ -580,6 +581,68 @@ class _Scenario:
             "card-watched": self.http(
                 f"/api/modules/planning/work-item?{self.scope(reference=ref)}"
             ),
+        }
+
+    def scripted(self) -> dict[str, dict]:
+        """A card with three watches on scripts: one the owner approved, which ran and waits for
+        its next run, one that waits for the owner's answer, with its question, and one that
+        broke. No file is read and nothing runs."""
+
+        ref = str(self.tool("create_work_item", space=SPACE, title="Scripted card")["reference"])
+        setter = calls.Identity(
+            state=calls.CONFIRMED,
+            source=calls.CLAUDE_HOOK,
+            session_id="6f1c2a8e-0000-4000-8000-0000000000f7",
+            client="claude",
+        )
+        # The text as it was given: the folder and the programs are nowhere on this machine.
+        given = mock.patch.object(
+            service,
+            "_fix_script",
+            side_effect=lambda _conn, _item, argv, cwd: watch_scripts.Text(tuple(argv), cwd),
+        )
+        conn = store.connect()
+        try:
+            with given:
+                with calls.bind(setter, "apply_work_item_changes"):
+                    one, two, three = (
+                        service.set_watch(
+                            conn,
+                            ref,
+                            {
+                                "on": "script",
+                                "argv": [f"C:\\tools\\{program}", "--check"],
+                                "cwd": "C:\\fixture",
+                            },
+                        )
+                        for program in ("one.exe", "two.exe", "three.exe")
+                    )
+                conn.commit()
+                self.http(
+                    "/api/planning/request/answer",
+                    {
+                        "id": one["run"]["request_id"],
+                        "answers": {"answer": "approve"},
+                        "expected_revision": 0,
+                    },
+                )
+            watch_scripts.ran(conn, one["watch_id"], watch_scripts.Run(1, None, "not yet"))
+            for _ in range(watch_scripts.MOST_ERRORS):
+                service.script_ran(conn, three["watch_id"], watch_scripts.Run(3, None, "no host"))
+            conn.commit()
+        finally:
+            conn.close()
+        question = self.http(
+            f"/api/modules/planning/request?{self.scope(id=two['run']['request_id'])}"
+        )
+        # The moment inside the sentence, which the normalizer reads only as a whole value.
+        asked = question["request"]
+        asked["prompt"] = asked["prompt"].replace(two["expires_at"], f"{_INSTANT}Z")
+        return {
+            "card-watch-scripts": self.http(
+                f"/api/modules/planning/work-item?{self.scope(reference=ref)}"
+            ),
+            "request-watch-script": question,
         }
 
     def counted(self) -> dict[str, dict]:
@@ -1308,6 +1371,86 @@ class _Scenario:
             ),
         }
 
+    def plan_facts(self) -> dict[str, object]:
+        """A task estimated twice and one of its steps, and how the estimates of the space went:
+        twenty closed tasks, the fewest that are compared, each planned at ten minutes and done
+        in five of the hour it stood open. One is of the project, the others of none."""
+
+        who = calls.Identity(
+            state=calls.CONFIRMED,
+            source=calls.CLAUDE_HOOK,
+            session_id="6f1c2a8e-0000-4000-8000-000000000001",
+            agent_id=None,
+            tool_use_id="t",
+            client="claude",
+        )
+        conn = store.connect()
+        try:
+            open_task = self.titled(conn, "Task estimated twice")
+            service.set_checklist(conn, open_task, ["A step of its own"])
+            [step] = service.get_work_item(conn, open_task)["checklist"]
+            for minutes in (45, 30):
+                with calls.bind(who, "claim_work_item"):
+                    service.claim_work_item(conn, open_task, estimate_minutes=minutes)
+            with calls.bind(who, "claim_work_item_checklist_item"):
+                service.claim_checklist_item(conn, open_task, step["id"], estimate_minutes=5)
+            closed = [
+                self.titled(conn, "Task that kept to its plan", (PROJECT,)),
+                *(self.titled(conn, f"Task {at} that kept to its plan") for at in range(2, 21)),
+            ]
+            for reference in closed:
+                self.keep_to_plan(conn, reference, who)
+            conn.commit()
+        finally:
+            conn.close()
+        path = "/api/planning/work-item/plan-fact"
+        read = self.http(f"{path}?{urlencode({'id': open_task})}")
+        # Up to now, so another number on every run.
+        read["plan_fact"]["calendar_seconds"] = 3600.0
+        return {
+            "plan-fact-item": read,
+            "plan-fact-closed-item": self.http(f"{path}?{urlencode({'id': closed[0]})}"),
+            "plan-fact": self.http(f"/api/planning/plan-fact?{self.scope()}"),
+        }
+
+    @staticmethod
+    def titled(conn: sqlite3.Connection, title: str, projects: tuple[str, ...] = ()) -> str:
+        """The number of a new task of the space."""
+
+        return str(
+            service.create_work_item(conn, space=SPACE, title=title, projects=[*projects])[
+                "reference"
+            ]
+        )
+
+    @staticmethod
+    def keep_to_plan(conn: sqlite3.Connection, reference: str, who: calls.Identity) -> None:
+        """Take a task at ten minutes and close it an hour later, five minutes of work in."""
+
+        service.set_summary(conn, reference, {"done": "Kept to it.", "next": "Nothing."})
+        taken = datetime(2026, 11, 20, 10, tzinfo=UTC)
+        with mock.patch.object(utc, "now", return_value=taken), calls.bind(who, "claim_work_item"):
+            service.claim_work_item(conn, reference, estimate_minutes=10)
+        with (
+            mock.patch.object(utc, "now", return_value=taken + timedelta(hours=1)),
+            calls.bind(who, "apply_work_item_changes"),
+        ):
+            service.transition_work_item(conn, reference, "completed")
+        item = read_model.item_row(conn, reference)["work_item_id"]
+        # An event takes its moment from the store's clock, not from the one above.
+        for action, hour in (("claimed", 10), ("transitioned", 11)):
+            conn.execute(
+                "UPDATE work_item_events SET created_at = ? WHERE work_item_id = ? AND action = ?",
+                (f"2026-11-20T{hour}:00:00Z", item, action),
+            )
+        conn.execute(
+            "INSERT INTO usage_segments(run_id, session_id, model, effort, started_at,"
+            " ended_at, seconds, work_item_id, input_tokens, quality)"
+            " SELECT MIN(id), ?, 'claude-opus-5-5', 'high', '2026-11-20T10:05:00.000Z',"
+            " '2026-11-20T10:10:00.000Z', 300, ?, 40, 'observed' FROM usage_runs",
+            (who.session_id, item),
+        )
+
     def open_plans(self) -> dict[str, object]:
         """What a click is told to do: each form of a plan, for the files `documents` wrote."""
 
@@ -1633,6 +1776,10 @@ class _Scenario:
             # After all of them: it makes the project's folder a repository.
             **reference_reads(self.http, self.root, PROJECT, ref, QUIET_SESSION),
             **self.at_work(),
+            # A card of its own, after the reads of the whole store.
+            **self.scripted(),
+            # Two tasks agents estimated, after every read their numbers would move.
+            **self.plan_facts(),
         }
 
     def at_work(self) -> dict[str, dict]:

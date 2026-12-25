@@ -143,6 +143,7 @@ WORK_KINDS = frozenset(
 #: `returned`: why put-off work came back, beside the move that brought it, which is told.
 #: `split_from`: a part's origin, which says no more than its creation does.
 #: `triage_seen`: a review's mark on an item it left where it is, which decides nothing.
+#: `estimated`: how long whoever took the work says it will take, which the card shows.
 #: `watch_set`: a watch set, which its setter knows and the card shows; how it ends is told.
 NOT_TOLD = frozenset(
     {
@@ -162,6 +163,7 @@ NOT_TOLD = frozenset(
         "commit_detached",
         "commit_rewritten",
         "triage_seen",
+        "estimated",
         "watch_set",
     }
 )
@@ -1088,7 +1090,9 @@ def _event_content(conn: sqlite3.Connection, row: tuple, work_item_id: str) -> d
     if action.startswith("request_"):
         return _request_entry(conn, kind, at, action, detail)
     if action == "checklist_replaced":
-        # `<count>`, then the positions only clarified and the reason, as the service writes it.
+        # `<count>`, then the steps added, the positions only clarified and the reason, as
+        # the service writes it. The ids of the steps added say nothing to a reader.
+        _ids, detail = event_detail.steps_added(detail)
         count = detail[: len(detail) - len(detail.lstrip("0123456789"))]
         return _entry(kind, at, text=f"{count} steps{detail[len(count) :]}")
     if action == "mentioned" and detail.startswith(_IN_DESCRIPTION):

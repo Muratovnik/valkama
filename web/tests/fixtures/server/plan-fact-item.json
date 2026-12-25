@@ -1,0 +1,44 @@
+{
+  "interface_version": "valkama-planning-api",
+  "plan_fact": {
+    "reference": "MAIN-49",
+    "closed_at": null,
+    "plan_minutes": 45,
+    "spent_seconds": 0.0,
+    "left_seconds": 1800.0,
+    "forecast_seconds": 1800.0,
+    "calendar_seconds": 3600.0,
+    "estimates": [
+      {
+        "minutes": 45,
+        "named_at": "2026-01-02T03:04:05.000Z",
+        "session_id": "00000000-0000-4000-8000-000000000012",
+        "agent_id": null,
+        "model": null,
+        "plan": true,
+        "spent_seconds": 0.0
+      },
+      {
+        "minutes": 30,
+        "named_at": "2026-01-02T03:04:05.000Z",
+        "session_id": "00000000-0000-4000-8000-000000000012",
+        "agent_id": null,
+        "model": null,
+        "plan": false,
+        "spent_seconds": 0.0
+      }
+    ],
+    "steps": [
+      {
+        "step_id": "00000000-0000-4000-8000-000000000121",
+        "text": "A step of its own",
+        "minutes": 5,
+        "named_at": "2026-01-02T03:04:05.000Z",
+        "session_id": "00000000-0000-4000-8000-000000000012",
+        "agent_id": null,
+        "spent_seconds": null,
+        "together": false
+      }
+    ]
+  }
+}

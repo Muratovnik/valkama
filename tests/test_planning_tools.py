@@ -196,7 +196,7 @@ class PlanningToolCallTests(unittest.TestCase):
         self.assertEqual(
             ["memory", "session", "url"], schema["items"]["properties"]["kind"]["enum"]
         )
-        self.assertTrue(schema["description"].startswith("Structured pointers to attach: an"))
+        self.assertTrue(schema["description"].startswith("Pointers to attach: an"))
 
     def test_claim_ready_answers_with_nothing_when_nothing_is_ready(self) -> None:
         self.call("claim_work_item", id="QA-1", author="one")
@@ -443,12 +443,12 @@ class PlanningAcknowledgementTests(unittest.TestCase):
     def test_a_verbose_answer_is_the_card_and_what_the_write_reports(self) -> None:
         # What each write says beside the item: a creation the items reading like
         # it, a claim the state it started the item in, that no session confirmed
-        # the holder and its projects' roots, a batch what each of its groups
-        # changed, a merge what each merged item handed over.
+        # the holder, that it named no estimate and its projects' roots, a batch what
+        # each of its groups changed, a merge what each merged item handed over.
         reports = {
             "create_work_item": {"similar"},
-            "claim_work_item": {"started", "warnings", "project_roots"},
-            "claim_work_item_checklist_item": set(),
+            "claim_work_item": {"started", "warnings", "estimate_missing", "project_roots"},
+            "claim_work_item_checklist_item": {"estimate_missing"},
             "apply_work_item_changes": {"applied"},
             "merge_work_items": {"merged"},
         }
@@ -499,7 +499,10 @@ class PlanningAcknowledgementTests(unittest.TestCase):
         self.assertEqual("one", claimed["claim_ref"])
 
         replaced = self.call(
-            "apply_work_item_changes", id=self.ref, checklist={"items": ["x", "y"], "force": True}
+            "apply_work_item_changes",
+            id=self.ref,
+            checklist={"items": ["x", "y"], "force": True},
+            checklist_reason="The work was cut anew",
         )["applied"]["checklist"]
         stored = self.call("get_work_item", id=self.ref)["checklist"]
         self.assertEqual(
@@ -644,8 +647,8 @@ class PlanningAcknowledgementTests(unittest.TestCase):
         card = self.call("get_work_item", id=taken["reference"])
         self.assertEqual(card, {name: taken[name] for name in card if name in taken})
         # The queue started what it handed over under a holder no session confirmed,
-        # and says both beside the card.
-        self.assertEqual({"started", "warnings"}, set(taken) - set(card))
+        # and says both beside the card, with the estimate its next write is to name.
+        self.assertEqual({"started", "warnings", "estimate_due"}, set(taken) - set(card))
         for key in ("events", "comments", "links", "refs", "work_item_id"):
             self.assertNotIn(key, taken)
 

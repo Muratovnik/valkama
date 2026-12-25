@@ -34,7 +34,7 @@ checkouts are therefore distinguishable even at the same version.
 
 ### Breaking Changes
 
-- **store:** This release opens only a store at schema 35.
+- **store:** This release opens only a store at schema 36.
   [Migrate it](docs/guides/store-upgrades.md#migrating-a-31-store) from the new
   release's checkout. On Windows, `python valkama.py migrate 3.2 --stop-servers` stops
   Valkama's own servers and leaves agent clients open. Elsewhere, stop the listener and
@@ -70,6 +70,11 @@ checkouts are therefore distinguishable even at the same version.
 - **planning:** let an agent read the plan section an item's `source` names with `get_plan_section`. A long section stops before a subsection and names the anchor to read next, and `outline: true` lists the anchors ([6d28120](https://github.com/Muratovnik/valkama/commit/6d28120fe84468ccc287b584186fb6a031bfaeae))
 - **planning:** tell an agent when a label it puts is new to the space or spelled like one the space has ([c8e3df3](https://github.com/Muratovnik/valkama/commit/c8e3df3681bdb61edb2db0aa87f85a6a38e0fe3e))
 - **hooks:** start the note an agent reads after a resume with the tasks whose questions wait or were just answered, then those left untouched longest ([b0b98d0](https://github.com/Muratovnik/valkama/commit/b0b98d005e702c8506a9f4c0d54d5bc9623aee75))
+- **planning:** agents name an estimate in agent minutes as they take a task or a step, and the first one stays as the plan. A setting, off by default, refuses a claim that names none; see [Estimates agents name](docs/connection-contract.md#estimates-agents-name) ([4066b6d](https://github.com/Muratovnik/valkama/commit/4066b6d60c75ff5ef58378deb9dcd6d97fee594b))
+- **planning:** compare what agents estimated with the time the work took: for one task on its card's Analytics tab, for closed tasks in Volumes by model, effort, project and kind ([fe5e4a7](https://github.com/Muratovnik/valkama/commit/fe5e4a719ba40ba1792640f181e85a4c06b574ca), [b984f01](https://github.com/Muratovnik/valkama/commit/b984f01ea950e4027f3a39a2143e12fea2253b57))
+- **planning:** an agent ticks a step that another agent added during the work only with what closes it, and gives a reason for each step it removes or rewrites; see [Steps added during the work](docs/connection-contract.md#steps-added-during-the-work) ([59e560e](https://github.com/Muratovnik/valkama/commit/59e560ec376259c39ddaee0bf1a7a27f2bae5c96))
+- **planning:** let a watch on a task run a script you approved, until it exits 0. A process apart from the server, `valkama watch-runner`, runs it, and a changed script waits for your approval again ([682ce30](https://github.com/Muratovnik/valkama/commit/682ce30e75d316ddc5c5690fc424214b09d12957), [195afca](https://github.com/Muratovnik/valkama/commit/195afca3ca46202a07db3e4a498c15de074e2289))
+- **quota:** name `rollout`, no longer `import`, as the source of a limit read from a Codex rollout ([c5ff839](https://github.com/Muratovnik/valkama/commit/c5ff839a3f1075c9efc5fd86429ed7331ac34fd9))
 
 ### Bug Fixes
 
@@ -111,6 +116,7 @@ checkouts are therefore distinguishable even at the same version.
 ### Performance Improvements
 
 - **analytics:** show a card's usage without waiting for the reports of an open Analytics page, and load the report on screen before the tiles ([b70f6b8](https://github.com/Muratovnik/valkama/commit/b70f6b805ac1f2513c56cf9ee94f7682fd4d379d), [8408744](https://github.com/Muratovnik/valkama/commit/84087444266f209edceca2c7ec8171a7032ded96))
+- **planning:** read when finished items closed from an index of the history, so that the board of a large space opens with far less reading ([f1a4db6](https://github.com/Muratovnik/valkama/commit/f1a4db6138fb2d1ae784061fe7c36dcef692bc94))
 
 ## [3.2.0](https://github.com/Muratovnik/valkama/compare/v3.1.0...v3.2.0) (2026-12-11)
 

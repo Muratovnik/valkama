@@ -38,6 +38,7 @@ from . import (
     item_tree,
     leases,
     model,
+    named_estimates,
     participation,
     pending,
     questions,
@@ -46,6 +47,7 @@ from . import (
     request_model,
     start_word,
     states,
+    step_authors,
     store,
     subscriptions,
     task_work,
@@ -54,6 +56,7 @@ from . import (
     triage,
     volumes,
     waiting,
+    watch_scripts,
     watches,
     words,
 )
@@ -2967,10 +2970,166 @@ def set_watch(
         entry,
         resolve_item=lambda named: read_model.item_row(conn, named),
         resolve_request=lambda named: _request_row(conn, named),
+        fix_script=lambda argv, cwd: _fix_script(conn, str(row["work_item_id"]), argv, cwd),
     )
     if spec.action == watches.TO_TRIAGE:
         _refuse_kept(conn, row, "set a watch that moves it to triage")
-    return watches.put(conn, row, spec, author=author)
+    put = watches.put(conn, row, spec, author=author)
+    if spec.script is None:
+        return put
+    watch = watches.row(conn, str(put["watch_id"]))
+    watch_scripts.ask(conn, watch)
+    return watches.record(conn, watch)
+
+
+def _fix_script(
+    conn: sqlite3.Connection, item_id: str, argv: Sequence[str], cwd: str
+) -> watch_scripts.Text:
+    """The script's text as the disk holds it now, in the projects the item changes."""
+
+    roots = [
+        str(found["root"])
+        for found in item_projects.project_roots(conn, item_id)
+        if found["status"] == "mapped"
+    ]
+    return watch_scripts.fix(argv, cwd, roots)
+
+
+def script_now(
+    conn: sqlite3.Connection, item_id: str, text: watch_scripts.Text
+) -> watch_scripts.Text:
+    """An approved or asked text read from the disk again; `PlanningError` or `OSError` when
+    it can no longer be fixed."""
+
+    return _fix_script(conn, item_id, text.argv, text.cwd)
+
+
+@_marked
+def script_changed(conn: sqlite3.Connection, watch_id: str, text: watch_scripts.Text) -> None:
+    """The files of a watch's script changed: the watch waits on the new text from here, and
+    the owner is asked about it. Nothing of it runs before that answer."""
+
+    watch = watches.row(conn, watch_id)
+    if watch["state"] != "waiting":
+        return
+    conn.execute(
+        "UPDATE work_item_watches SET script_hash = ? WHERE watch_id = ?",
+        (watch_scripts.ensure(conn, text), watch_id),
+    )
+    watch_scripts.released(conn, str(watch["script_hash"]))
+    _ask_script(conn, watch_id)
+
+
+def _ask_script(conn: sqlite3.Connection, watch_id: str) -> None:
+    """Ask about the script a waiting watch waits on; a watch nobody can be asked about,
+    its files gone or changing, ends as broken."""
+
+    try:
+        with savepoint(conn):
+            watch_scripts.ask(conn, watches.row(conn, watch_id))
+    except (model.PlanningError, OSError) as error:
+        run = watch_scripts.Run(None, "start", str(error))
+        watch_scripts.ran(conn, watch_id, run)
+        end_watches(conn, [watches.script_broken(watches.row(conn, watch_id), run, 1)])
+
+
+@_marked
+def script_ran(conn: sqlite3.Connection, watch_id: str, run: watch_scripts.Run) -> None:
+    """Keep how a run of a watch's script went, and end the watch when it exited 0 or erred
+    `watch_scripts.MOST_ERRORS` times in a row. A watch that ended meanwhile keeps its end."""
+
+    watch = watches.row(conn, watch_id)
+    if watch["state"] != "waiting":
+        return
+    errors = watch_scripts.ran(conn, watch_id, run)
+    if run.came:
+        said = watches.fired("script", "the script exited 0")
+        note = run.output[-watches.NOTE_LIMIT :] or None
+        end_watches(conn, [watches.Due(watch, "fired", said, note)])
+    elif errors >= watch_scripts.MOST_ERRORS:
+        end_watches(conn, [watches.script_broken(watch, run, errors)])
+
+
+def script_answered(
+    conn: sqlite3.Connection, script_hash: str, item_id: str, *, approve: bool
+) -> str | None:
+    """Carry out the owner's answer about a script, in the write that gives it.
+
+    An approval holds only for the files as they are now: a text the disk no longer holds
+    is not approved, its watches wait on the new one, and the answer says why. A refusal
+    ends every watch of the text. Answers that why, or None when the answer stands.
+    """
+
+    if not approve:
+        watch_scripts.decide(conn, script_hash, item_id, "refused")
+        _end_scripts(conn, script_hash, "script_refused", "the owner refused the script")
+        return None
+    text = watch_scripts.text_of(conn, script_hash)
+    try:
+        now = script_now(conn, item_id, text)
+    except (model.PlanningError, OSError) as error:
+        watch_scripts.decide(conn, script_hash, item_id, "refused")
+        for watch_id in watch_scripts.waiting_on(conn, script_hash):
+            run = watch_scripts.Run(None, "start", str(error))
+            end_watches(conn, [watches.script_broken(watches.row(conn, watch_id), run, 1)])
+        return f"the script was not approved, its watch ended: {error}"
+    if now.hash != script_hash:
+        for watch_id in watch_scripts.waiting_on(conn, script_hash):
+            script_changed(conn, watch_id, now)
+        return (
+            "the script was not approved: its files changed after the question was asked;"
+            " a new question shows them as they are now"
+        )
+    watch_scripts.decide(conn, script_hash, item_id, "approved")
+    return None
+
+
+def revoke_script(conn: sqlite3.Connection, script_hash: str) -> list[str]:
+    """Take back the approval of a script: nothing runs it again, and every watch that waits
+    on it ends, its setter told; the ids of those. The start of its hash names it too."""
+
+    script_hash = watch_scripts.approved_hash(conn, script_hash) or script_hash
+    if watch_scripts.approved(conn, script_hash) is None:
+        raise watches.WatchRefusedError(
+            "script_not_approved", 409, "no approval of that script stands"
+        )
+    with marking(conn):
+        # An approval may outlive every watch of it, so its end names no item.
+        watch_scripts.decide(conn, script_hash, None, "revoked")
+        return _end_scripts(
+            conn, script_hash, "script_revoked", "the owner took back the approval of the script"
+        )
+
+
+def revoke_watch_script(conn: sqlite3.Connection, reference: str, watch_id: object) -> dict:
+    """The card's way to `revoke_script`: by a watch on the item that waits on the script."""
+
+    row = read_model.item_row(conn, reference)
+    watch = watches.cancellable(conn, row, str(watch_id))
+    if watch["script_hash"] is None:
+        raise watches.WatchRefusedError("watch_not_found", 404, "that watch runs no script")
+    revoke_script(conn, str(watch["script_hash"]))
+    return watches.record(conn, watches.row(conn, str(watch["watch_id"])))
+
+
+def _end_scripts(conn: sqlite3.Connection, script_hash: str, key: str, said: str) -> list[str]:
+    return end_watches(
+        conn,
+        [
+            watches.Due(watches.row(conn, watch_id), "expired", composed.outcome(key, said))
+            for watch_id in watch_scripts.waiting_on(conn, script_hash)
+        ],
+    )
+
+
+def ask_scripts(conn: sqlite3.Connection, *, limit: int) -> int:
+    """The sweep's step: ask again about each script whose question went with its item while
+    another watch still waits on it; how many watches it took."""
+
+    found = watch_scripts.unasked(conn)[:limit]
+    for watch_id in found:
+        _ask_script(conn, watch_id)
+    return len(found)
 
 
 def _request_row(conn: sqlite3.Connection, named: object) -> sqlite3.Row:
@@ -3962,6 +4121,7 @@ def claim_work_item(
     expected_revision: int | None = None,
     start_reason: str = "claimed",
     move_state: bool = True,
+    estimate_minutes: object = None,
 ) -> dict:
     """Take, release or take over an item, deciding who holds it from its lease.
 
@@ -3982,8 +4142,12 @@ def claim_work_item(
     caller that sets the state itself: a launch putting back what it found. It then
     holds only work at work or blocked, and its release still puts work nobody holds
     back in the queue: nothing at work stands unheld.
+
+    `estimate_minutes` is what the agent says the work will take from here
+    (`named_estimates`), which the owner may require (`_estimate_asked`).
     """
 
+    named = _named_minutes(estimate_minutes, release=release)
     row = _row_for_write(conn, reference, expected_revision)
     if not release:
         _holdable(conn, row, author)
@@ -4023,6 +4187,9 @@ def claim_work_item(
         taking_over = lease is not None and not holder
         if taking_over and not force:
             raise _already_held(conn, row, held, kept)
+        missing = named is None and not (holder and named_estimates.stands(conn, identity))
+        if missing:
+            _estimate_asked(conn, row, settings)
         # Whoever holds it already takes nothing over: the commits are its own.
         if not holder:
             inherited = _inherited(conn, row, lease if taking_over else None, settings)
@@ -4043,6 +4210,7 @@ def claim_work_item(
             _log(conn, identity, "taken_over", held, author)
         else:
             _log(conn, identity, "claimed", "", author)
+        _name_estimate(conn, identity, named, author)
         _started(conn, identity, start, author, start_reason)
         waiting.deliver(conn, row)
     overridden = record_overrides(conn, identity, carried, author)
@@ -4054,6 +4222,7 @@ def claim_work_item(
         answer["requeued"] = requeued
     if start is not None:
         _say_started(conn, answer, start, settings)
+        _say_estimate(conn, answer, missing=missing)
     if inherited.claim:
         answer["previous_claim"] = inherited.claim
     if overridden:
@@ -4134,6 +4303,143 @@ def _inherited(
     for step in steps:
         step[model.PREVIOUS_HOLDER] = step[model.PREVIOUS_HOLDER] or step["id"] in marked
     return _Inherited(claim, ("checklist = ?",), (model.dumps(steps),), marked)
+
+
+def _named_minutes(value: object, *, release: bool = False) -> int | None:
+    """The minutes a claim names, refused beside a release, which estimates nothing."""
+
+    named = named_estimates.minutes(value)
+    if named is not None and release:
+        raise model.PlanningError("estimate_minutes goes with taking work, not with release")
+    return named
+
+
+def _estimate_asked(
+    conn: sqlite3.Connection, row: sqlite3.Row, settings: participation.Settings
+) -> None:
+    """Refuse an agent work it names no estimate for, where the owner requires one.
+
+    The last refusal of a claim, before anything is written, so the same call with the
+    number passes; no `force` carries it. It gives how long done tasks took, since a model
+    asked for a time thinks of a person's, and never what this task is expected to take,
+    which the agent would only repeat.
+    """
+
+    if not calls.from_agent() or not settings.on(row["planning_space_id"], "estimate_required"):
+        return
+    raise model.WorkflowGuardError(
+        f"[estimate] {read_model.reference(conn, row)} is taken only with an estimate: name"
+        " estimate_minutes, the agent minutes left from now until it closes, or for a step until"
+        f" it is ticked, subagents included.{_minutes_taken(conn)} Repeat the same call with"
+        f' "estimate_minutes": <{named_estimates.LEAST}-{named_estimates.MOST}>.'
+    )
+
+
+def _minutes_taken(conn: sqlite3.Connection) -> str:
+    """How long the store's done tasks took, in the words of a refusal; empty with too few."""
+
+    # The estimates read the usage, whose module reads what this one writes.
+    from . import estimates
+
+    basis = estimates.read(conn).tasks
+    if len(basis) < estimates.MIN_BASIS:
+        return ""
+    taken = estimates.described([task.spent.seconds / 60 for task in basis], 0)
+    low, middle, high = (max(1, int(taken[name])) for name in ("q1", "median", "q3"))
+    return (
+        f" Done tasks here took {low} to {high} minutes, {middle} in the middle: not human hours."
+    )
+
+
+def _name_estimate(
+    conn: sqlite3.Connection,
+    identity: str,
+    named: int | None,
+    author: str | None,
+    step: Mapping[str, object] | None = None,
+) -> None:
+    """Keep the estimate a write names, with its line of the history; None writes nothing."""
+
+    if named is None:
+        return
+    named_estimates.add(conn, identity, named, None if step is None else str(step["id"]))
+    of_step = "" if step is None else f": {str(step['text'])[: model.STEP_DETAIL_LIMIT]}"
+    _log(conn, identity, "estimated", f"{named}{of_step}", author)
+
+
+def _say_estimate(conn: sqlite3.Connection, answer: dict, *, missing: bool) -> None:
+    """Name in a claim's answer the estimate it stands on, or to an agent that none does."""
+
+    if missing:
+        if calls.from_agent():
+            answer["estimate_missing"] = True
+        return
+    said = named_estimates.shown(conn, str(answer["work_item_id"]))
+    if said is not None:
+        answer["estimate"] = said
+
+
+@_marked
+def name_estimate(
+    conn: sqlite3.Connection, reference: str, minutes: object, *, author: str | None = None
+) -> dict:
+    """Estimate anew a task the caller holds; the answer `named_estimates.shown` gives.
+
+    Nobody else estimates it: an estimate says how long the one who names it will work.
+    """
+
+    named = _named_minutes(minutes)
+    row = _row_for_write(conn, reference, None)
+    if named is None or not _held_by_caller(conn, row, author, participation.load(conn)):
+        raise model.WorkflowGuardError(
+            f"[estimate] you do not hold {read_model.reference(conn, row)}: an estimate is named"
+            " by whoever takes the task, in the call that claims it"
+        )
+    identity = str(row["work_item_id"])
+    _write(conn, row, [], [])
+    _name_estimate(conn, identity, named, author)
+    return named_estimates.shown(conn, identity) or {}
+
+
+def _held_by_caller(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    author: str | None,
+    settings: participation.Settings,
+) -> bool:
+    lease = leases.lease(conn, row, settings=settings)
+    caller = calls.current()
+    return (
+        lease is not None
+        and leases.held_by(lease, caller, model.actor(author))
+        and not _kept_from_agent(conn, lease, caller)
+    )
+
+
+def refuse_unestimated(conn: sqlite3.Connection, reference: object, author: str | None) -> None:
+    """Refuse the holder's write on a task the queue or a launch handed out unestimated.
+
+    Nobody could estimate it before seeing it, so the first write after that names the
+    estimate, where the owner requires one. Handing the task back needs none.
+    """
+
+    row = read_model.item_row(conn, reference)
+    if not named_estimates.due(conn, row):
+        return
+    settings = participation.load(conn)
+    if not settings.on(row["planning_space_id"], "estimate_required"):
+        return
+    if not _held_by_caller(conn, row, author, settings):
+        return
+    said = read_model.reference(conn, row)
+    raise model.WorkflowGuardError(
+        f"[estimate] {said} was handed to you before you could estimate it: first name"
+        " estimate_minutes, the agent minutes left from now until it closes, subagents"
+        f" included.{_minutes_taken(conn)} Send"
+        f' apply_work_item_changes with {{"id": "{said}", "estimate_minutes":'
+        f" <{named_estimates.LEAST}-{named_estimates.MOST}>}}, with your other changes beside it"
+        " if you have any, or release the task."
+    )
 
 
 def _kept_from_agent(
@@ -4944,6 +5250,8 @@ def claim_ready_work_item(
         _say_started(conn, answer, start, settings)
         if inherited.claim:
             answer["previous_claim"] = inherited.claim
+        if calls.from_agent():
+            answer["estimate_due"] = True
         return answer
     if lost is not None:
         raise lost
@@ -5073,9 +5381,9 @@ def set_checklist(
     wording is said better, the meaning stays. Any other step that says it is
     refused, before anything is written.
 
-    `gated` says the write is the caller's own, as a surface takes it, which meets
-    the owner's setting: an agent's removal or rewording of a step of a goal or
-    stage that does not only clarify it needs `reason`, and is the owner's to make
+    `gated` says the write is the caller's own, as a surface takes it: an agent's
+    removal or rewording of a step that does not only clarify it needs `reason`. On a
+    goal or stage it also meets the owner's setting, and is the owner's to make
     where `condition` says `human`. Then the rest of the write is made, those steps
     stay as they stand, and the answer names what waits in `waits_for_owner`
     (`_ask_about_steps`). Left to the agent, the change is marked in the summary of
@@ -5083,7 +5391,7 @@ def set_checklist(
     answered question such a removal or rewording carries out (`_answer_followed`, which
     also takes one whose text names the item): it is then made at once, asking the
     owner nothing again, and sent with any other change it is refused. The event of the
-    new list reads `<count>`, then `, clarified <positions>`, `, following question
+    new list reads `<count>`, then `, added <ids>` (`step_authors`), `, clarified <positions>`, `, following question
     <request_id>` and `: <reason>` when they apply.
     """
 
@@ -5144,6 +5452,7 @@ def set_checklist(
                 )
             if theirs:
                 guards.append("checklist_claim")
+            step_authors.refuse_silent_tick(conn, row, match)
             same.update(done=True, claimed_by="")
             completed.append(same)
         replacement.append(same)
@@ -5156,9 +5465,10 @@ def set_checklist(
     )
     if kept_card is not None and not force:
         raise model.PlanningError(kept_card)
+    by_agent = gated and calls.from_agent()
     # An agent's own change of a goal's or stage's steps is a point of the owner's setting.
-    point = gated and calls.from_agent() and row["kind"] == model.CONTAINER_KIND
-    why = _steps_reason(reason, needed=point and bool(removed or changed))
+    point = by_agent and row["kind"] == model.CONTAINER_KIND
+    why = _steps_reason(reason, needed=by_agent and bool(removed or changed))
     followed = _steps_following(conn, row, following, gated=point and bool(removed or changed))
     held = (
         point
@@ -5194,8 +5504,15 @@ def set_checklist(
         step["done_by"] = label
         step[model.PREVIOUS_HOLDER] = False
     _keep_held(conn, row, str(row["claim_ref"]), replacement)
-    clarified = [entry for entry in reworded if entry.clarifies] if point else []
-    detail = _steps_detail(replacement, clarified, why if removed or changed else None, followed)
+    clarified = [entry for entry in reworded if entry.clarifies] if by_agent else []
+    added = [step for step in replacement if step["id"] not in by_id] if by_agent else []
+    detail = _steps_detail(
+        replacement,
+        clarified,
+        why if removed or changed else None,
+        followed,
+        added=step_authors.added_mark(conn, row, added),
+    )
     replaced = _write_checklist(conn, row, replacement, completed, author, detail=detail)
     for text in (
         *(step["text"] for step in removed),
@@ -5287,7 +5604,7 @@ class _Reworded:
 
 #: What a step says to only clarify its wording, sent beside its id and new text.
 CLARIFIES = "clarifies"
-#: The most characters the reason for removing or rewording a step of a goal or stage holds.
+#: The most characters the reason for removing or rewording a step holds.
 STEPS_REASON_LIMIT = 500
 
 
@@ -5351,13 +5668,14 @@ def _whole_ids(
 
 
 def _steps_reason(reason: object, *, needed: bool) -> str | None:
-    """Why the steps of a goal or stage are removed or reworded; refused where it is needed
-    and missing."""
+    """Why steps are removed or reworded; refused where it is needed and missing."""
 
     if reason is None or (isinstance(reason, str) and not reason.strip()):
         if needed:
             raise model.PlanningError(
-                "[checklist] removing or rewriting a step of a goal or stage needs checklist_reason"
+                "[checklist] removing or rewriting a step needs checklist_reason, such as"
+                ' "checklist_reason": "MAIN-12 covers it"; a step that only says the same'
+                ' better goes by its id with "clarifies": true'
             )
         return None
     return model.text_field(reason, "checklist_reason", limit=STEPS_REASON_LIMIT)
@@ -5368,12 +5686,14 @@ def _steps_detail(
     clarified: list[_Reworded],
     why: str | None,
     followed: str | None = None,
+    *,
+    added: str = "",
 ) -> str:
-    """The detail of `checklist_replaced`: how many steps, which positions only clarify
-    their wording, the owner's answer a removal follows and why steps were removed or
+    """The detail of `checklist_replaced`: how many steps, the mark of the ones `added`
+    (`step_authors.added_mark`), which positions only clarify their wording, the owner's answer a removal follows and why steps were removed or
     reworded. The answer stands before the reason, which a long one would cut."""
 
-    detail = str(len(replacement))
+    detail = ""
     if clarified:
         named = {entry.id for entry in clarified}
         positions = [str(index) for index, step in enumerate(replacement, 1) if step["id"] in named]
@@ -5382,7 +5702,8 @@ def _steps_detail(
         detail += f", following question {followed}"
     if why:
         detail += f": {why}"
-    return detail[:EVENT_DETAIL_LIMIT]
+    count = str(len(replacement))
+    return count + added + detail[: EVENT_DETAIL_LIMIT - len(count)]
 
 
 def _steps_what(
@@ -5539,6 +5860,7 @@ def _write_checklist(
         "checklist_replaced",
         str(len(replacement)) if detail is None else detail,
         author,
+        limit=EVENT_DETAIL_LIMIT + step_authors.MARK_LIMIT,
     )
     for step in completed:
         _log(conn, identity, "checklist_completed", step["text"][: model.STEP_DETAIL_LIMIT], author)
@@ -5584,6 +5906,7 @@ def claim_checklist_item(
     force: bool = False,
     release: bool = False,
     expected_revision: int | None = None,
+    estimate_minutes: object = None,
 ) -> dict:
     """Take, release or take over one step of an item.
 
@@ -5596,8 +5919,12 @@ def claim_checklist_item(
     A step whose holder's lease is abandoned is released first, as `claim_work_item`
     releases an item's, and one of a subagent that stopped is anybody's to take or
     release (`_step_of_another`): neither needs `force`, and neither is an override.
+
+    `estimate_minutes` is what the step will take until it is ticked, of this agent alone:
+    it says nothing of the whole task, whose estimate stays as it is.
     """
 
+    named = _named_minutes(estimate_minutes, release=release)
     row = _row_for_write(conn, reference, expected_revision)
     if not release:
         _holdable(conn, row, author)
@@ -5652,11 +5979,19 @@ def claim_checklist_item(
         current = read_model.state_by_id(conn, str(row["state_id"]))
         if current["category"] in states.STARTABLE:
             start = _starting(conn, row, settings=settings)
+        missing = named is None and not (
+            held == label
+            and named_estimates.stands(conn, str(row["work_item_id"]), str(step["id"]))
+        )
+        if missing:
+            _estimate_asked(conn, row, settings)
     else:
+        missing = False
         _keep_held(conn, row, str(row["claim_ref"]), steps)
     _write(conn, row, ["checklist = ?", *start.updates], [model.dumps(steps), *start.parameters])
     identity = str(row["work_item_id"])
     _log(conn, identity, action, step["text"][: model.STEP_DETAIL_LIMIT], author)
+    _name_estimate(conn, identity, named, author, step)
     _started(conn, identity, start, author, "claimed")
     if not release:
         waiting.deliver(conn, row)
@@ -5666,6 +6001,10 @@ def claim_checklist_item(
         conn, read_model.item_by_id(conn, identity), full=True, settings=settings
     )
     _say_started(conn, answer, start, settings)
+    if named is not None:
+        answer["estimate"] = {"minutes": named}
+    elif missing and calls.from_agent():
+        answer["estimate_missing"] = True
     if requeued is not None:
         answer["requeued"] = requeued
     if inherited.claim:
@@ -5697,6 +6036,8 @@ def tick_checklist_item(
         raise model.PlanningError(
             f"that step is claimed by {step['claimed_by']}; pass force to complete it anyway"
         )
+    if done and not step["done"] and evidence is None:
+        step_authors.refuse_silent_tick(conn, row, step)
     if evidence is not None:
         if not done:
             raise model.PlanningError("evidence is only recorded when completing a condition")

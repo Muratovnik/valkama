@@ -18,7 +18,6 @@ import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
 import { momentSpan, timelineDays, timelinePageAddress } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsView, TimelineSelection } from '@/shared/api/analyticsAddress.ts'
-import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import { fetchWaits, WAIT_GROUPS } from '@/shared/api/analyticsWaitsApi.ts'
 import type { WaitExample, WaitGroup, WaitReport } from '@/shared/api/analyticsWaitsApi.ts'
 import type { OperatingScope } from '@/shared/api/platformRoute.ts'
@@ -44,7 +43,6 @@ const { n, t } = useI18n()
 const moment = useMoment()
 const momentsSpan = useMomentSpan()
 const words = useSpendingWords()
-reportAnalyticsUse('waits_open')
 const columns = ['name', 'held', 'background', 'ran', 'count', 'median', 'p90', 'longest'] as const
 const grouping = ref<WaitGroup>('work')
 const options = computed(() =>

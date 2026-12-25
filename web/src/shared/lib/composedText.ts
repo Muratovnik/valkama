@@ -154,11 +154,38 @@ export function watchConditionText(
     case 'signal': {
       return say(`${W}.signal`, message.values)
     }
+    case 'script': {
+      return say(`${W}.script`, message.values)
+    }
     default: {
       message satisfies never
       throw new TypeError('a watch condition with a key the web does not read')
     }
   }
+}
+
+/**
+ * What the owner approves: a script by its exact text. The server built the block of its
+ * arguments, folder and files and the blocks of what the files hold, and they stand here whole and
+ * as it wrote them; only the words around them are the reader's.
+ */
+function scriptAsked(
+  say: Say,
+  moment: MomentWords,
+  values: Extract<PromptMessage, { key: 'script_asked' }>['values'],
+): string {
+  const { before, contents, every, files, known, shown, timeout, until } = values
+  const S = `${Q}.script_asked`
+  const ask = say(`${S}.ask`, { every, timeout, until: moment(until) })
+  const fixed = files > 0 ? say(`${S}.fixed`, { n: files }, files) : say(`${S}.noFiles`)
+  const parts = [
+    [ask, before && say(`${S}.${before}`)].filter(Boolean).join(' '),
+    shown,
+    say(`${S}.stands`),
+    [fixed, say(`${S}.rest`), say(`${S}.${known ? 'known' : 'unknown'}`)].join(' '),
+  ]
+  if (contents !== null) parts.push(say(`${S}.contents`), contents)
+  return parts.join('\n\n')
 }
 
 /**
@@ -234,6 +261,9 @@ function promptText(
     case 'watch_fired': {
       const condition = watchConditionText(message.values.condition, say, state, moment)
       return say(`${Q}.watch_fired`, { condition })
+    }
+    case 'script_asked': {
+      return scriptAsked(say, moment, message.values)
     }
     default: {
       // The strict schema reads no other key; `satisfies never` stops compiling the day

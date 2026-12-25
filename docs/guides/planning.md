@@ -95,6 +95,12 @@ What makes a card honest about its own progress:
   two agents splitting a work item each hold their own step.
   A comment accepts an optional `checklist_item_id`: the saved comment
   keeps a quote of that step even after it is renamed or removed.
+- **An estimate named at the claim.** An agent says how many agent minutes the work
+  will take as it takes it, and again when it learns better; a step can have its own.
+  The first number stays as the plan: the card's **Analytics** tab holds it against what
+  the task took, and **Volumes → Estimates** compares the closed tasks.
+  To refuse a claim without one, turn on **Settings → Participation → Require an estimate
+  when an agent takes work** ([details](../connection-contract.md#estimates-agents-name)).
 - **Typed refs** — memory entry ids and urls — attached in the `refs` of
   `apply_work_item_changes`, so the next agent reads pointers instead of doing
   archaeology. An agent's own session needs no ref: Valkama records the

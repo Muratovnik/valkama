@@ -3,7 +3,14 @@
  * The watches waiting on an item, on Overview: each its condition, then one
  * quiet line saying what it does when the condition comes, until when it waits and which session
  * set it, as every surface prints a session (`SessionStart`). Nothing stands here while none
- * waits: the record carries only the waiting ones, and an ended watch is read from the history.
+ * waits: an ended watch is read from the history, except one whose script broke, which the record
+ * carries until its time runs out, with how it broke in place of what it would have done.
+ *
+ * A watch that waits on a script says one thing about it (`scriptWord`): that it waits for the
+ * owner's approval, which is asked with the card's questions, that the process that runs the
+ * scripts has stopped, or how the last run went. What the script wrote folds under its own head,
+ * named untrusted. The owner takes the approval back here; that ends every watch of the script,
+ * so it stands apart from the row's own cancel and asks in words of its own.
  *
  * The owner cancels any of them. The «×» at a row's end asks first, in place under the row, since
  * a cancelled watch never fires and its setter is not woken about it; the host makes the write
@@ -16,7 +23,7 @@
  * server's English is what an agent reads.
  *
  * Each row carries `data-watch` with its id, and its condition and its quiet lines
- * `data-watch-part`, `condition` or `detail`, by which a check measures them.
+ * `data-watch-part`, `condition`, `detail` or `script`, by which a check measures them.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -34,32 +41,64 @@ import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import SessionLink from '@/shared/ui/SessionLink.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
+import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{ item: WorkItem; writable: boolean }>()
-const emit = defineEmits<{ cancel: [watchId: string] }>()
+const emit = defineEmits<{ cancel: [watchId: string]; revoke: [watchId: string] }>()
+
+type Watch = NonNullable<WorkItem['watches']>[number]
 
 const { t } = useI18n()
 const saving = useCardWrite()
 const composed = useComposedText()
 const { nameOf } = useSessionNames()
 
-/** The watch whose cancel is being asked; one at a time. */
+/** The watch whose cancel, or whose script's approval, is being asked about; one at a time. */
 const asking = ref('')
+const about = ref<'cancel' | 'revoke'>('cancel')
 
 const when = useMoment()
 
+/** The one thing to know of a waiting script: what keeps it from running, else its last run. */
+function scriptWord({ run: script, state }: Watch) {
+  if (!script || state !== 'waiting') return null
+  const word = (key: string, date: string | null = null) => ({
+    text: t(`workItem.watches.script.${key}`, {
+      code: script.result?.code ?? '',
+      date: when(date),
+    }),
+    wrong: !['asked', 'never', 'waits'].includes(key),
+  })
+  if (script.state !== 'approved') return word('asked')
+  if (script.runner_stopped)
+    return script.runner_passed_at ? word('stopped', script.runner_passed_at) : word('absent')
+  if (!script.result) return word('never')
+  const { code, failure } = script.result
+  return word(failure ?? (code === 1 ? 'waits' : 'exit'), script.ran_at)
+}
+
 const rows = computed(() =>
   (props.item.watches ?? [])
-    .filter((watch) => watch.state === 'waiting')
+    .filter((watch) => watch.state === 'waiting' || watch.run)
     .map((watch) => {
+      const waits = watch.state === 'waiting'
+      const ended = watch.outcome_message ? composed.outcome(watch.outcome_message) : ''
+
       const by = watch.by.agent_id
         ? t('workItem.watches.byAgent', { agent: agentIdStart(watch.by.agent_id) })
         : t('workItem.watches.bySession')
+      const script = scriptWord(watch)
       return {
         id: watch.watch_id,
         condition: composed.watch(watch.condition_message),
-        does: t(`workItem.watches.action.${watch.action}.${watch.wakes}`),
+        waits,
+        does: waits ? t(`workItem.watches.action.${watch.action}.${watch.wakes}`) : '',
+        /** How its script broke, or what keeps it from its answer. */
+        wrong: waits ? script?.wrong && script.text : ended || watch.outcome,
+        script: script?.text,
+        approved: waits && watch.run?.state === 'approved',
+        output: watch.run?.untrusted_output ?? '',
         until: t('workItem.watches.until', { date: when(watch.expires_at) }),
         by,
         /** The subagent's whole id, which the line shortens; none for a session's own watch. */
@@ -72,11 +111,22 @@ const rows = computed(() =>
 )
 
 /** Whether the cancel of this watch is being asked, which its «×» says it has opened. */
-const isAsking = (watchId: string) => asking.value === watchId
+const isAsking = (watchId: string, what: 'cancel' | 'revoke') =>
+  asking.value === watchId && about.value === what
 
-function confirm(watchId: string) {
+function ask(watchId: string, what: 'cancel' | 'revoke') {
+  asking.value = watchId
+  about.value = what
+}
+
+function cancel(watchId: string) {
   asking.value = ''
   emit('cancel', watchId)
+}
+
+function revoke(watchId: string) {
+  asking.value = ''
+  emit('revoke', watchId)
 }
 </script>
 
@@ -106,16 +156,16 @@ function confirm(watchId: string) {
           />
         </p>
         <VButton
-          v-if="writable"
+          v-if="writable && row.waits"
           v-tooltip.name="t('workItem.watches.cancel')"
           class="watch-cancel"
           variant="ghost"
           size="inline"
           :disabled="saving"
           :aria-label="t('workItem.watches.cancelOne', { condition: row.condition })"
-          :aria-expanded="isAsking(row.id)"
+          :aria-expanded="isAsking(row.id, 'cancel')"
           icon
-          @click="asking = row.id"
+          @click="ask(row.id, 'cancel')"
         >
           <VIcon
             name="close"
@@ -123,6 +173,21 @@ function confirm(watchId: string) {
           />
         </VButton>
         <p
+          v-if="row.wrong"
+          class="watch-detail watch-wrong"
+          data-watch-part="script"
+        >
+          {{ row.wrong }}
+        </p>
+        <p
+          v-else-if="row.script"
+          class="watch-detail"
+          data-watch-part="script"
+        >
+          {{ row.script }}
+        </p>
+        <p
+          v-if="row.does"
           class="watch-detail"
           data-watch-part="detail"
         >
@@ -149,14 +214,41 @@ function confirm(watchId: string) {
               :fallback="row.by"
           /></span>
         </p>
+        <VDisclosure
+          v-if="row.output"
+          class="watch-output"
+        >
+          <template #summary>{{ t('workItem.watches.script.output') }}</template>
+          <pre class="watch-written">{{ row.output }}</pre>
+        </VDisclosure>
+        <VButton
+          v-if="writable && row.approved"
+          class="watch-revoke"
+          variant="ghost"
+          size="inline"
+          :aria-expanded="isAsking(row.id, 'revoke')"
+          @click="ask(row.id, 'revoke')"
+        >
+          {{ t('workItem.watches.script.revoke') }}
+        </VButton>
         <ConfirmStrip
-          v-if="isAsking(row.id)"
+          v-if="isAsking(row.id, 'cancel')"
           class="watch-asking"
           tone="danger"
           :message="t('workItem.watches.question')"
           :confirm-label="t('workItem.watches.confirm')"
           :cancel-label="t('workItem.watches.keep')"
-          @confirm="confirm(row.id)"
+          @confirm="cancel(row.id)"
+          @cancel="asking = ''"
+        />
+        <ConfirmStrip
+          v-if="isAsking(row.id, 'revoke')"
+          class="watch-asking"
+          tone="danger"
+          :message="t('workItem.watches.script.revokeQuestion')"
+          :confirm-label="t('workItem.watches.script.revoke')"
+          :cancel-label="t('workItem.watches.script.revokeKeep')"
+          @confirm="revoke(row.id)"
           @cancel="asking = ''"
         />
       </li>
@@ -210,6 +302,31 @@ function confirm(watchId: string) {
   margin: 0;
   color: var(--color-text-tertiary);
   font: var(--font-detail);
+}
+
+.watch-wrong {
+  color: var(--color-danger);
+}
+
+.watch-output {
+  grid-column: 1 / -1;
+  margin-block: var(--space-1);
+}
+
+.watch-written {
+  position: relative;
+  max-height: 16rem;
+  padding: var(--space-2);
+  margin: 0;
+  font: var(--font-code);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  overflow: auto;
+}
+
+.watch-revoke {
+  grid-column: 1;
+  justify-self: start;
 }
 
 .watch-until {

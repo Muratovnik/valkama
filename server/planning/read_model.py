@@ -347,7 +347,8 @@ _CLOSINGS = (
     "  AND e.action = 'released' AND e.id > t.id AND e.detail != ''"
     "  ORDER BY e.id DESC LIMIT 1)"
     " FROM work_items i LEFT JOIN (SELECT work_item_id, MAX(id) AS id FROM work_item_events"
-    "  WHERE action = 'transitioned' AND work_item_id IN (SELECT value FROM json_each(?))"
+    f"  WHERE action IN ({standing.ENTRIES}) AND action = 'transitioned'"
+    "  AND work_item_id IN (SELECT value FROM json_each(?))"
     "  GROUP BY work_item_id) t ON t.work_item_id = i.work_item_id"
     " WHERE i.work_item_id IN (SELECT value FROM json_each(?))"
 )

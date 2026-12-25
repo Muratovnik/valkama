@@ -13,7 +13,7 @@ from pathlib import Path
 from unittest import mock
 
 from server import store
-from server.hooks import entry, input_diagnostics, statusline
+from server.hooks import entry, input_diagnostics, shape, statusline
 from server.ops import doctor
 from server.telemetry import record_shapes
 from server.telemetry.usage_collect import steps_of
@@ -218,6 +218,19 @@ class ClientSignalsTests(unittest.TestCase):
         write.assert_not_called()
         marker.write_text("stop missing turn_id 2020-01-01\n")
         self.assertEqual({}, self.shapes())
+
+    def test_a_field_an_update_stopped_reading_is_no_longer_missing(self) -> None:
+        # The warning says to update Valkama, so the update has to end it.
+        body = b'{"hook_event_name":"SessionEnd","session_id":"fiction","cwd":""}'
+        self.hook("claude", "session-end", body)
+
+        def missing() -> str:
+            row = self.shapes()["hook-shape-claude-missing"]
+            return row["presentation"]["parameters"]["names"]
+
+        self.assertEqual("session-end: reason, session-end: transcript_path", missing())
+        with mock.patch.dict(shape._NEEDED_BY_EVENT, {"session-end": ()}):
+            self.assertEqual("session-end: transcript_path", missing())
 
     def test_a_quota_window_of_another_shape_is_named(self) -> None:
         def show(limits: dict) -> dict:

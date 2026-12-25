@@ -2305,7 +2305,11 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
         )
         self.answer(
             "apply_work_item_changes",
-            {"id": self.reference, "checklist": {"items": ["one"], "force": True}},
+            {
+                "id": self.reference,
+                "checklist": {"items": ["one"], "force": True},
+                "checklist_reason": "Cut anew",
+            },
         )
         item = planning_service.get_work_item(self.conn, self.reference)
         self.assertEqual(["one"], [step["text"] for step in item["checklist"]])
@@ -2419,6 +2423,7 @@ class ApplyWorkItemChangesTests(WireCallTestCase):
             {
                 "id",
                 "claim",
+                "estimate_minutes",
                 "subscribe",
                 "update",
                 "convert",
@@ -2585,7 +2590,7 @@ class ShortIdTests(WireCallTestCase):
                 "id": self.reference,
                 "checklist_add": {"items": ["added"], "after": start},
             },
-            "checklist": {"id": self.reference, "checklist": steps},
+            "checklist": {"id": self.reference, "checklist": steps, "checklist_reason": "Cut anew"},
             "leftover": {
                 "id": self.reference,
                 "convert": {"to": "goal", "leftover": {"steps": [start]}},

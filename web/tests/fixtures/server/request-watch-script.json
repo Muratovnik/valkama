@@ -1,0 +1,71 @@
+{
+  "interface_version": "valkama-planning-requests",
+  "target": {
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    },
+    "reference": "MAIN-48",
+    "writable": true
+  },
+  "request": {
+    "request_id": "00000000-0000-4000-8000-000000000118",
+    "work_item_id": "00000000-0000-4000-8000-000000000113",
+    "reference": "MAIN-48",
+    "title": "Scripted card",
+    "kind": "question",
+    "prompt": "An agent asks to run a script for a watch on MAIN-48: with your rights, now every 10 min, for up to 60 s, until it exits 0 or until 2026-01-02T03:04:05Z. Approve this exact text?\n\n```text\nargv[0]  C:\\tools\\two.exe\nargv[1]  --check\nprogram  sha256 \ncwd      C:\\fixture\n```\n\nThe approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5 min.\n\nThe approval fixes the program's own file and the arguments; the folder it runs in is empty. What the program loads from other places, and the programs it starts, are not fixed. While the script runs, anyone who can change files on this computer can change its files too. Any other text is a new question. Valkama does not know this program and cannot tell which files it runs: approve it only if you do.",
+    "prompt_message": {
+      "key": "script_asked",
+      "values": {
+        "before": null,
+        "contents": null,
+        "every": 10,
+        "files": 0,
+        "known": false,
+        "reference": "MAIN-48",
+        "shown": "```text\nargv[0]  C:\\tools\\two.exe\nargv[1]  --check\nprogram  sha256 \ncwd      C:\\fixture\n```",
+        "timeout": 60,
+        "until": "2026-01-02T03:04:05Z"
+      }
+    },
+    "fields": [
+      {
+        "id": "answer",
+        "label": "Answer",
+        "options": [
+          {
+            "id": "approve",
+            "label": "Approve / Одобрить"
+          },
+          {
+            "id": "refuse",
+            "label": "Refuse / Отказать"
+          }
+        ],
+        "required": true,
+        "type": "choice"
+      }
+    ],
+    "answers": null,
+    "own": null,
+    "field_notes": null,
+    "note": null,
+    "answer_version": 0,
+    "status": "pending",
+    "author": "valkama",
+    "answered_by": "",
+    "execution_id": null,
+    "session_id": null,
+    "addressee": null,
+    "expires_at": null,
+    "created_at": "2026-01-02T03:04:05.000000Z",
+    "resolved_at": null,
+    "revision": 0,
+    "expired_reason": null,
+    "comment_id": null,
+    "purpose": null,
+    "by_person": null,
+    "history": []
+  }
+}

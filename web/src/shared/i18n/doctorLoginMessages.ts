@@ -41,6 +41,15 @@ export const doctorLoginMessages = {
       title: 'Start at login — Off',
       detail: 'A work item link opens only while a server is running.',
     },
+    'watch-runner-on': {
+      title: 'Watch runner — On',
+      detail: 'Runs the approved scripts of watches ({scripts}).',
+    },
+    'watch-runner-stopped': {
+      title: 'Watch runner — Stopped',
+      detail: 'The approved scripts of watches ({scripts}) do not run.',
+      fix: 'Start it now and at every login with the command below.',
+    },
     'autostart-on': {
       title: 'Start at login — On',
       detail: 'Login holds port {port} until a link is followed.',
@@ -92,6 +101,15 @@ export const doctorLoginMessages = {
     'autostart-off': {
       title: 'Запуск при входе — Выключен',
       detail: 'Ссылка на задачу открывается, только пока запущен сервер.',
+    },
+    'watch-runner-on': {
+      title: 'Исполнитель скриптов — Включён',
+      detail: 'Запускает одобренные скрипты наблюдателей ({scripts}).',
+    },
+    'watch-runner-stopped': {
+      title: 'Исполнитель скриптов — Остановлен',
+      detail: 'Одобренные скрипты наблюдателей ({scripts}) не запускаются.',
+      fix: 'Запустите его командой ниже: он начнёт работу сейчас и будет запускаться при каждом входе.',
     },
     'autostart-on': {
       title: 'Запуск при входе — Включён',

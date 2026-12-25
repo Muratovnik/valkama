@@ -24,7 +24,16 @@ from unittest import mock
 
 from server import mcp_surface
 from server.hooks import notify
-from server.planning import calls, landings, leases, requests, service, views
+from server.planning import (
+    calls,
+    landings,
+    leases,
+    model,
+    participation,
+    requests,
+    service,
+    views,
+)
 from server.planning.stream import PlanningStream
 from server.projects import project_registry
 from server.store_identity.metadata import read_store_metadata
@@ -697,6 +706,24 @@ class NextHolderTests(TaskWorkCase):
             answer = service.claim_work_item(self.conn, task)
         self.assertNotIn("previous_claim", answer)
         self.assertEqual([False, False], self.marks(task))
+
+    def test_an_estimate_required_of_the_next_claim_costs_none_of_it(self) -> None:
+        with calls.bind(calls.browser(), "participation"):
+            participation.write_value(self.conn, None, "estimate_required", "on")
+        for name, session in {"the same session": None, "another": str(uuid.uuid4())}.items():
+            with self.subTest(name):
+                self.session = self.opened()
+                with mock.patch.object(service, "_estimate_asked"):
+                    task = self.given_back(MISSING)
+                taker, before = session or self.session, service.get_work_item(self.conn, task)
+                with self.at(26):
+                    with self.assertRaisesRegex(model.WorkflowGuardError, r"\[estimate\]"):
+                        self.call("claim_work_item", taker, id=task)
+                    self.assertEqual(before, service.get_work_item(self.conn, task))
+                    answer = self.call("claim_work_item", taker, id=task, estimate_minutes=20)
+                self.assertEqual(20, answer["estimate"]["minutes"])
+                self.assertEqual(session is not None, "previous_claim" in answer)
+                self.assertEqual([session is not None, False], self.marks(task))
 
     def test_a_holder_that_claims_again_is_not_told_of_its_own_commits(self) -> None:
         task, by_step = self.item(), self.item(["one"])

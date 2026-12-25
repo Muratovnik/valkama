@@ -135,7 +135,7 @@ class ComparisonTests(unittest.TestCase):
         self.assertIsNotNone(self.differs(argv, 1, "tests/c.py:1: error: No\n" + now, then))
         self.assertIsNotNone(self.differs(argv, 1, now, then, base_code=0))
         self.assertIsNotNone(self.differs(argv, 2, now, then), "mypy stopped before its findings")
-        # `lint` ends with its first failing part: nothing says what the others would have found.
+        # Each stage of `lint` words what it finds in its own way, so its log is not compared.
         self.assertIsNotNone(self.differs(["npm", "run", "lint"], 1, now, now))
 
 

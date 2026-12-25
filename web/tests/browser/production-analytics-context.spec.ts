@@ -243,11 +243,11 @@ test('the rail: the tile after the pauses says the first class and the classes; 
   await expect(tileOf(page)).toHaveAttribute('data-state', 'ready')
   await expect(tileOf(page)).toContainText(messages.ru.analytics.context.classes.tool)
   await expect(entryOf(page)).toContainText('6 частей')
-  expect(uses).toEqual(['page_open'])
+  expect(uses).toEqual(['page_open', 'overview_open'])
 
   await entryOf(page).click()
   await expect(rowsOf(page, 'class')).toHaveCount(6)
-  await expect.poll(() => uses).toEqual(['page_open', 'context_open'])
+  await expect.poll(() => uses).toEqual(['page_open', 'overview_open', 'context_open'])
 })
 
 test('a first read that waits draws no row, and the tile has no words of its own', async ({

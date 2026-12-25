@@ -10,7 +10,10 @@ What a call wrote is read from the history rows that carry its `call_id`, not
 from the name of the tool. That covers a transition inside
 `apply_work_item_changes` and a close by `merge_work_items` with no table of
 tools to keep. Only an agent's write raises an alert: the owner does not need to
-be told what they just did. Any write can take one back: an answered question
+be told what they just did. One write of the owner's is told all the same: the approval of a
+script, since a press by an agent that drives the browser reads as the owner's. Its toast
+heeds neither the page in focus, which such an agent has, nor the settings it could change,
+beyond the language and how much a toast says. Any write can take one back: an answered question
 removes the toast that asked it, whoever answered.
 
 The writer prepares each notification on its own connection. After the 2.5-second
@@ -45,7 +48,7 @@ from urllib.parse import urlencode
 
 from ..executions import results as execution_results
 from ..ops import configuration, toast
-from ..planning import calls, model, questions, read_model
+from ..planning import calls, model, questions, read_model, watch_scripts
 from . import messages
 from . import settings as alert_settings
 
@@ -64,7 +67,7 @@ class Show:
 
     tag: str
     message: messages.Message
-    #: The item it is about; `None` for a toast about no item, the quota's, which no page
+    #: The item it is about; `None` for the quota's toast and an approval's, which no page
     #: silences and no summary of items takes in.
     work_item_id: str | None
     #: What a summary of this and other toasts is written with.
@@ -276,15 +279,40 @@ _OWNER_NEWS = (
 )
 
 
+def _approvals(conn: sqlite3.Connection, call_id: int) -> list[Due]:
+    """A toast for each script the call approved: about no item, so no open page silences it
+    and no summary takes it in."""
+
+    approved = watch_scripts.approved_by(conn, call_id)
+    if not approved:
+        return []
+    settings = alert_settings.read(conn)
+    return [
+        Show(
+            tag=f"script:{script_hash[:32]}",
+            message=messages.approved(
+                script_hash, command, reference, settings, logo=toast.logo_uri()
+            ),
+            work_item_id=None,
+            settings=settings,
+        )
+        for script_hash, command, reference in approved
+    ]
+
+
 def _write_dues(conn: sqlite3.Connection) -> list[Due]:
     written = calls.written(conn)
     if written is None:
         return []
+    return [*_approvals(conn, written[0]), *_news_dues(conn, written[0])]
+
+
+def _news_dues(conn: sqlite3.Connection, call_id: int) -> list[Due]:
     # Only a request that asks the owner is news for the owner's alert: a list on a
     # comment waits for nobody and a request asked of an agent session waits for that
     # session. Left in, either beside a real question would raise or take back that
     # question's toast.
-    events = conn.execute(_OWNER_NEWS, (written[0],)).fetchall()
+    events = conn.execute(_OWNER_NEWS, (call_id,)).fetchall()
     if not events:
         return []
     by_item: dict[str, list[sqlite3.Row]] = {}

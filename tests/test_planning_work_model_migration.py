@@ -92,6 +92,10 @@ STEP_NAMES = [
     "description-versions",
     "mcp-activity",
     "discussion-history",
+    "named-estimates",
+    "closing-indexes",
+    "quota-sources",
+    "watch-scripts",
 ]
 #: Its postconditions in the order it checks them: a second run, then the fault check, last.
 POSTCONDITION_NAMES = [
@@ -879,12 +883,16 @@ class MigratedStoreTests(StoreCase):
         self.assertEqual(
             (True, {"tables": ["usage_run_call_holds"]}), (holds["needed"], holds["result"])
         )
-        self.assertEqual([(35,)], [tuple(row) for row in self.read("PRAGMA user_version")])
+        self.assertEqual([(36,)], [tuple(row) for row in self.read("PRAGMA user_version")])
         tables += [
             "usage_run_call_holds",
             "work_item_watches",
             "work_item_check_receipts",
             "work_item_description_versions",
+            "watch_runner",
+            "watch_script_runs",
+            "watch_scripts",
+            "work_item_estimates",
         ]
         for table in tables:
             self.assertEqual(
@@ -1158,9 +1166,13 @@ class MigratedStoreTests(StoreCase):
                         "participation_settings",
                         "pending_actions",
                         "triage_marks",
+                        "watch_runner",
+                        "watch_script_runs",
+                        "watch_scripts",
                         "work_item_check_receipts",
                         "work_item_deferrals",
                         "work_item_description_versions",
+                        "work_item_estimates",
                         "work_item_waiting_notices",
                         "work_item_watches",
                     ]
@@ -1864,6 +1876,7 @@ def rebuilds(case: StoreCase) -> tuple[dict, list[tuple[str, str]]]:
     steps = tuple(named(step) for step in migration.STEPS)
     with (
         mock.patch.object(migration, "STEPS", steps),
+        mock.patch.object(store, "LINE_3_2_STEPS", tuple(named(s) for s in store.LINE_3_2_STEPS)),
         mock.patch.object(planning_store, "rebuild_table", counted),
     ):
         report = case.migrate()
@@ -1878,6 +1891,7 @@ REBUILT = [
     ("spaces", "planning_spaces"),
     ("ended-requests", "work_item_requests"),
     ("refs-without-commits", "work_item_refs"),
+    ("quota-sources", "quota_samples"),
 ]
 
 
@@ -2839,6 +2853,8 @@ FRESH_SHAPE_FAULTS = (
         "the events table refuses an action a fresh store takes",
         rebuilt("work_item_events", "'accepted',", ""),
         "with {'action': 'accepted'} is refused (CHECK constraint failed",
+        # `named-estimates` would widen the table again.
+        ["fresh-shape", "second-run"],
     ),
     (
         "the states table takes a category the work model retired",

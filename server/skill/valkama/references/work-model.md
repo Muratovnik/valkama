@@ -85,6 +85,13 @@ and says to stop and return the refusal if there is one. The packet names one of
   is `claim_work_item`. If you keep holding it until the worker starts, the packet
   says so and tells the worker to send `force: true`, which the history records.
 
+What the worker's change leaves undone goes on the item before its report. If somebody
+has to act on it, the worker adds it with `checklist_add` as an open step of its task: a
+line of the report is lost at the next compaction, an open step keeps the task from
+closing. A limit accepted as it is stays a `Not covered:` line of the report. You tick
+such a step with `evidence` naming the commit, the item or the reason that closes it;
+taking it off needs `checklist_reason`.
+
 When the worker stops, its unfinished step can be taken, ticked or released without
 `force`. A worker you continue claims its step again first; a refusal names who has
 it now.

@@ -23,6 +23,7 @@ again after the fix.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -55,6 +56,7 @@ from ..hooks import commit_records, ingest, input_diagnostics, pairs, spool
 from ..memory import service as memory_service
 from ..planning import calls as planning_calls
 from ..planning import commits as planning_commits
+from ..planning import watch_scripts
 from ..platform import installed
 from ..platform.transports import http_opener
 from ..projects import project_registry, scopes
@@ -2051,6 +2053,7 @@ def _runtime_checks(port: int, *, probe: bool) -> list[dict]:
         )
     ]
     checks.extend(_autostart_check())
+    checks.extend(_watch_runner_check())
     checks.extend(_alerts_check())
     checks.extend(_desktop_app_check())
     if not probe:
@@ -2247,6 +2250,44 @@ def _autostart_check() -> list[dict]:
             # Spelled out rather than built from `state`, so every code this
             # file can emit is a literal its message test can read.
             presentation_code="autostart-stale" if state == "stale" else "autostart-foreign",
+        )
+    ]
+
+
+def _watch_runner_check() -> list[dict]:
+    """Whether the process that runs the scripts of watches passes, asked only while one the
+    owner approved waits for it: with none, a runner that is not there misses nothing."""
+
+    try:
+        with contextlib.closing(store.open_read_only()) as conn:
+            found = watch_scripts.runner(conn)
+    except sqlite3.Error:
+        return []  # the store's own checks say what is wrong with it
+    if not found.scripts:
+        return []
+    parameters = {"scripts": found.scripts, "at": found.passed_at or ""}
+    if not found.stopped:
+        return [
+            _check(
+                "watch-runner",
+                "Watch runner",
+                "ok",
+                f"runs {found.scripts} approved script(s), last pass"
+                f" {found.passed_at or 'about to come'}",
+                presentation_code="watch-runner-on",
+                parameters=parameters,
+            )
+        ]
+    return [
+        _check(
+            "watch-runner",
+            "Watch runner",
+            "warn",
+            f"stopped: {found.scripts} approved script(s) of watches do not run, last pass"
+            f" {found.passed_at or 'never'}",
+            "Run `valkama launcher watch-runner enable` to start it now and at every login",
+            presentation_code="watch-runner-stopped",
+            parameters=parameters,
         )
     ]
 

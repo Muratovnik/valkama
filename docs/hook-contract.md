@@ -120,8 +120,12 @@ name that is no plain word is kept as `unrecognized`. Journals are compared as t
 are read, so what was read before this check existed is compared only when it is read
 again.
 
-To take a harmless new name off the list, add it to the module above. The comparison
+To take a harmless new name off the list, add it to the module above. A missing field
+leaves the list when a build no longer reads it. The comparison
 sees names, not meaning: a field that keeps its name and changes its unit passes.
+It cannot tell a client from a script either: a script that runs a registered hook
+command against a live store sends every field the client would, with `null` for a
+transcript it does not have, or its input is reported as the client's.
 A window that stops coming leaves its quota source `silent`.
 
 The synthetic examples in `tests/test_client_signals.py` exercise the hook inputs,
@@ -704,7 +708,8 @@ session's own `claim_work_item` there (`planning/launchable.py`): a refusal come
 the claim's first write, and a claim that would hold ends at that write. So the hook
 refuses what the claim refuses and nothing else: work the owner has not decided on or that
 waits for the owner's word, a task in review or closed, one another session holds. What
-the session or any agent of it holds may be handed on. The check knows a session by the
+the session or any agent of it holds may be handed on. An estimate the owner requires stops no
+launch: the worker names it as it claims. The check knows a session by the
 calls [the call pair](#the-call-pair) proved, so register the two together.
 
 **Which tasks a packet hands over.** Packets name most numbers for reference only.

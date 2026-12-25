@@ -46,6 +46,15 @@ export function watchOutcomeText(
       const { signal, did } = message.values
       return withDid(say(`${O}.signal`, { signal }), did, say)
     }
+    case 'script': {
+      return withDid(say(`${O}.script`), message.values.did, say)
+    }
+    case 'script_broken': {
+      const { code, errors, failure } = message.values
+      return say(`${O}.script_broken.${failure}`, { code, n: errors }, errors)
+    }
+    case 'script_refused':
+    case 'script_revoked':
     case 'ran_out':
     case 'deleted':
     case 'not_waiting': {

@@ -93,6 +93,22 @@ describe('the Participation tab', () => {
     expect(wrapper.find('[data-participation-row="launch"]').exists()).toBe(false)
   })
 
+  it('asks for an estimate right after the queue, off until the owner turns it on', async () => {
+    const { wrapper, writes } = mountTab({}, null)
+    await flushPromises()
+    const keys = wrapper
+      .findAll('[data-participation-row]')
+      .map((each) => each.attributes('data-participation-row'))
+    expect(keys[keys.indexOf('queue') + 1]).toBe('estimate_required')
+    const estimate = row(wrapper, 'estimate_required')
+    expect(estimate.text()).toContain('Require an estimate when an agent takes work')
+    expect(estimate.get('[role="switch"]').attributes('aria-checked')).toBe('false')
+    await estimate.get('[role="switch"]').trigger('click')
+    await flushPromises()
+    expect(writes).toEqual([{ space: null, key: 'estimate_required', value: 'on' }])
+    expect(checked(wrapper, 'set')).toEqual(['Default'])
+  })
+
   it('previews changes and pins even matching rows only on apply', async () => {
     const { wrapper, writes, double } = mountTab({
       own: { '': { finding: 'agent', lease_quiet_days: 23 } },

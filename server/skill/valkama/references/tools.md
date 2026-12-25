@@ -193,9 +193,9 @@ await confirmation: check each and complete it, as the skill's Close section say
 | Tool | Also answers |
 | --- | --- |
 | `create_work_item` | `title`, `kind`, `priority`; `applied` when it took `claim`, `checklist`, `links` or `group`; `started`; `split_from` and `moved_steps`, the ids of the steps it took, for a part split off a task, and `overridden` when `force` split it off another session's task; `waits_for_owner` (`action`, `point`, `question`, `what`) when the owner decides on it and it waits in `triage` for their answer |
-| `claim_work_item` | `started` (`from`, `to`) when the claim moved the item to its active state, with `left_with_summary: true` when the task already had a closing summary, to read before doing the work again; `requeued` when a release moved it back; `warnings`; `overridden` when `force` took over or released another session's claim |
-| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`; `started`, `requeued` and `warnings` as `claim_work_item` gives them; `overridden` when `force` carried another holder's claim through |
-| `apply_work_item_changes` | `applied`, what each group changed, and the findings of its claim, steps and transition: `waits_for_owner` (as `create_work_item` gives it) when the owner decides on one of its writes, `waits_for_sessions` (`action`, `point`, `sessions`, `until`) when a cancel waits for the sessions whose work it ends, `warnings`, and `overridden` with each step's guards when `force` carried one (`person_spoke` among them); `applied.update` the fields sent; `applied.commits` the `attached` and `removed` commits, each `repository` and `hash`, and how many were `unchanged`; `applied.checklist` each step's `item_id`, `text`, `done`; `applied.checklist_add` the same of each step added; `applied.checklist_ticks` each `item_id` and `done`; `applied.comment`, and each entry of `applied.comments`, the comment as below; `applied.questions` each `request_id` and `revision`, or for an entry with `addressees` its `requests`, each `request_id` with its `addressee`; `applied.summary` its `summary_comment_id`; `applied.triage_seen` `{seen_at}`, or `{cleared: true}` when it took the mark away; `applied.transition` the `state`, `released` when the close ended a claim, and, entering review or completing, `conditions_changed` when steps were taken off, reworded or moved to another item |
+| `claim_work_item` | `started` (`from`, `to`) when the claim moved the item to its active state, with `left_with_summary: true` when the task already had a closing summary, to read before doing the work again; `estimate` (`minutes`, `plan_minutes`), or `estimate_missing: true` when you named none; `requeued` when a release moved it back; `warnings`; `overridden` when `force` took over or released another session's claim |
+| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`; `estimate` with the `minutes` of the step, or `estimate_missing: true`; `started`, `requeued` and `warnings` as `claim_work_item` gives them; `overridden` when `force` carried another holder's claim through |
+| `apply_work_item_changes` | `applied`, what each group changed, and the findings of its claim, steps and transition: `estimate` or `estimate_missing` as `claim_work_item` gives them, `waits_for_owner` (as `create_work_item` gives it) when the owner decides on one of its writes, `waits_for_sessions` (`action`, `point`, `sessions`, `until`) when a cancel waits for the sessions whose work it ends, `warnings`, and `overridden` with each step's guards when `force` carried one (`person_spoke` among them); `applied.update` the fields sent; `applied.commits` the `attached` and `removed` commits, each `repository` and `hash`, and how many were `unchanged`; `applied.checklist` each step's `item_id`, `text`, `done`; `applied.checklist_add` the same of each step added; `applied.checklist_ticks` each `item_id` and `done`; `applied.comment`, and each entry of `applied.comments`, the comment as below; `applied.questions` each `request_id` and `revision`, or for an entry with `addressees` its `requests`, each `request_id` with its `addressee`; `applied.summary` its `summary_comment_id`; `applied.triage_seen` `{seen_at}`, or `{cleared: true}` when it took the mark away; `applied.transition` the `state`, `released` when the close ended a claim, and, entering review or completing, `conditions_changed` when steps were taken off, reworded or moved to another item |
 | `merge_work_items` | `merged`: for each item, its `reference`, `state` and what it `moved` (`steps`, `comments`, `refs`, `commits`, `links`, `projects`) |
 
 A comment in `applied` has `comment_id`, and `reply_to` and
@@ -268,6 +268,10 @@ Before review, repeat a stale or failed check and attach the new receipt.
 If the project's registered location changes or its worktree is removed, check the
 current checkout and attach the new receipt there. If a check cannot
 run or its client supplied no result, record the reason with `"evidence":{"skip":"…"}`.
+A step another agent, your subagent included, added during the work to a task it did not
+file is ticked only with `evidence`: its receipt, or a `skip` that names the commit, the
+item or the reason that closes it, such as `{"skip":"moved to MAIN-14"}`. A `checklist`
+with that step `done: true` is refused, as it carries no `evidence`; `force` lifts neither.
 Name changed paths in the outcome when they belong to the work. Once a summary is written,
 `verification.unmentioned_paths` lists the changed paths it does not name; before that it is
 empty. A check may report changes from somebody else in the same working tree.
@@ -333,10 +337,10 @@ answer with `answer_work_item_request`: `answers: {"answer": "agree"}`,
 `{"answer": "object", "reason": "…"}`, or `{"answer": "moved_out"}` once `move_out`
 took your task out of what the cancel closes.
 
-`checklist_reason`, up to 500 characters, says why a change of a goal's or stage's
-steps removes or rewrites one. A step sent by its `id` with `clarifies: true` and a
-new text only says the same better: it is written at once, at any setting, and the
-summary of decisions shows it. A removal or rewording that carries out an
+`checklist_reason`, up to 500 characters, says why a change of an item's steps, a
+task's too, removes or rewrites one. A step sent by its `id` with `clarifies: true` and a
+new text only says the same better: it is written at once, at any setting, and on a
+goal or stage the summary of decisions shows it. A removal or rewording that carries out an
 answer the owner already gave names that question in `checklist.following`: an
 answered question of the owner on the item, on a goal or stage over it, or one
 anywhere whose text names the item's reference. It is then written at once with
@@ -437,12 +441,36 @@ recorded done by you with the event a tick writes. A checklist holds at most
 100 steps of at most 1000 characters each. A step sent with the text of one the
 item has is that step and keeps its `item_id`, claim and tick; a new text is a
 new step. `checklist_add` adds steps at the end, or after the step `after`
-names, without the item's being sent. Leaving out a claimed or completed step needs `force`. A step sent as
+names, without the item's being sent. Leaving a step out, or rewording it, needs
+`checklist_reason`; a claimed or completed one left out needs `force` as well. A step sent as
 `{"id": "…", "text": "…"}` with its `item_id` and another text is that step
 reworded, keeping its tick and claim. Each step left out, and the former text of
 each one reworded, is recorded as a `checklist_removed` event, and entering
 review or completing then answers `conditions_changed`: `removed`, those texts,
 and `moved`, each item that took steps along (`{to, count}`).
+
+## Estimates
+
+`estimate_minutes` is a whole number of agent minutes, from 1 to 6000: the time the agents
+will work, yours and your subagents', from now until the task closes. It is not human
+hours, and waiting for a person or a run is not in it. Most tasks take minutes, not days.
+
+- **A task**: `claim_work_item` with `{"id": "MAIN-12", "estimate_minutes": 45}`, or the
+  same field beside `claim: true` in `create_work_item` or `apply_work_item_changes`.
+- **A step**: `claim_work_item_checklist_item` with `{"id": "MAIN-12", "item_id": "…",
+  "estimate_minutes": 15}`: your own minutes until you tick it. The task's estimate stays.
+- **From the queue or a launch**: nobody could estimate the task before reading it, so the
+  answer of `claim_ready_work_item` says `estimate_due: true`. Read it, then name the
+  number in your first write: `{"id": "MAIN-12", "estimate_minutes": 45}` with
+  `apply_work_item_changes`, other groups beside it if you have any.
+- **Anew**: the same call while you hold the task says what is left now. Do it when the
+  work turns out much longer or shorter, not to match the time already spent.
+
+The first estimate named as the task is taken is its plan (`plan_minutes`) and never
+changes. Whoever takes the work over names their own; claiming again what you hold needs
+none. Give a worker the task, not your number: the estimate is theirs. A release names
+none. Where the owner requires an estimate, a claim without one is refused with
+`[estimate]`, `force` or not, and nothing is written.
 
 ### Dated steps
 
@@ -470,13 +498,14 @@ adds comments and replies, records its summary and moves its state.
 | Group | Shape | Does |
 | --- | --- | --- |
 | `claim` | `true` | claims the item as `claim_work_item` does |
+| `estimate_minutes` | `45`, a number from 1 to 6000 | with `claim`, the claim's estimate; alone, a new one of a task you hold ([Estimates](#estimates)) |
 | `subscribe` | `true` or `false` | follows the item's news for this session, or stops |
 | `update` | `{"title": "…", "priority": "high", "parent": "MAIN-3", "labels_add": ["…"]}` | edits the fields a transition does not own |
 | `convert` | `{"to": "stage", "leftover": {"title": "…", "steps": ["…"]}, "force": false}`, not with `transition`, `defer` or `move_out` | turns a task into a goal or stage, or one with nothing under it into a task ([work model](work-model.md#goals-and-stages)) |
 | `checklist` | `["…", {"text": "…", "done": true}]`, or `{"items": [...], "force": true, "following": "<request_id>"}` to carry a refusal through or follow the owner's answer | sets the steps |
 | `checklist_add` | `{"items": ["…", {"text": "…", "done": true}], "after": "<item_id>"}`, or the list alone for the end | adds steps without sending the item's; a text a step has is refused |
-| `checklist_reason` | `"…"`, at most 500 characters, only with `checklist` | says why a goal's or stage's step is removed or rewritten ([Writes that wait for the owner](#writes-that-wait-for-the-owner)) |
-| `checklist_ticks` | `[{"item_id": "…", "done": true, "force": false}]`; a bare `"item_id"` ticks that step | completes or reopens steps |
+| `checklist_reason` | `"…"`, at most 500 characters, only with `checklist` | says why a step is removed or rewritten ([Writes that wait for the owner](#writes-that-wait-for-the-owner)) |
+| `checklist_ticks` | `[{"item_id": "…", "done": true, "force": false, "evidence": {"skip": "…"}}]`; a bare `"item_id"` ticks that step | completes or reopens steps; when `evidence` is needed: [Verification evidence](#verification-evidence) |
 | `refs` | `[{"kind": "memory", "value": "…", "label": "…"}]` | attaches pointers: a `memory` record id or a `url` |
 | `commits` | `[{"repository": "alpha", "hash": "3f2a9c1", "label": "…", "remove": false}]` | attaches commits by hand, or detaches them |
 | `links` | `[{"other": "MAIN-20", "kind": "blocks", "remove": false}]` | adds or removes links |
@@ -809,6 +838,7 @@ match is weak, and an item with no attached commit cannot show.
 | A claim held by a holder `of your own session` | You are a subagent and your session holds the task. Handed one step, take it with `claim_work_item_checklist_item`; handed the whole task, send `force: true`. |
 | `held by …, of your own session, and only its holder may …` | You are a subagent, and the card is your session's or another agent's: its state, fields, summary and the wording of its steps are the holder's. Tick your step and report in a comment. Handed the whole task, claim it with `force: true`, then send the write again. |
 | `workflow_guard` with `[executor]` | Claim the item or a step before moving it to an active state. |
+| `workflow_guard` with `[estimate]` | Send the same call again with `estimate_minutes`; after the queue or a launch, name it in `apply_work_item_changes` or release the task. |
 | `workflow_guard` with `[acceptance]` | Send `acceptance: "assignment"` only on the owner's word; otherwise leave the item to the owner to accept. |
 | `workflow_guard` with `[checklist]` or `[summary]` | Tick what was done, move undone work to an item of its own, record the summary, then close. |
 | `workflow_guard` with `[blocker]` | Give the reason: blocking by hand is for a cause outside Valkama; link `blocks` for work that waits on an item. |
@@ -823,7 +853,8 @@ match is weak, and an item with no attached commit cannot show.
 | `workflow_guard` with `[item_closed]` | An answer to a question or a list on a closed item stands: reopen the item to change it, and change an answer only when the owner asks. |
 | `[participation]` | Another write of that point waits for the owner on the item: wait for the answer, or withdraw that question first. Send `transition.following` only with a cancel, naming an answered question of the owner on the item or above it, and `checklist.following` only with a removal or rewording of a goal's or stage's step, naming one on the item, above it or naming it. |
 | `close_with_waiting` | Close the item after the answer, or send the waiting change in a call of its own. |
-| `[checklist]` naming `checklist_reason` | Say why the change removes or rewrites a step of the goal or stage, or send a step that only says the same better by its `id` with `clarifies: true`. |
+| `[checklist]` naming `checklist_reason` | Say why the change removes or rewrites a step, or send a step that only says the same better by its `id` with `clarifies: true`. |
+| `[checklist]` naming who added the step | Check that the step is met, then tick it in `checklist_ticks` with the `evidence` the refusal shows; not met, leave it open. |
 | `[decision]` | Recommend an answer in every required field, or ask a `question` when there is nothing to recommend. |
 | `[consent]` | Answer `agree`, `object` with a `reason`, or `moved_out` once `move_out` took your task out of what the cancel closes. |
 | `queue_off` | The refusal says `the owner hands out work in MAIN by hand: take the item they named with claim_work_item`: do that. |

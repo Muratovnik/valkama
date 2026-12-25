@@ -63,6 +63,12 @@
       "inherited": "on"
     },
     {
+      "key": "estimate_required",
+      "value": "off",
+      "own": false,
+      "inherited": "off"
+    },
+    {
       "key": "finding",
       "value": "human",
       "own": false,

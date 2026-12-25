@@ -14,7 +14,6 @@ import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 import type { AnalyticsView, TimelineSelection } from '@/shared/api/analyticsAddress.ts'
 import { fetchTimeline, TimelineSelectionRejected } from '@/shared/api/analyticsTimelineApi.ts'
 import type { TimelineRead } from '@/shared/api/analyticsTimelineApi.ts'
-import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import { unnamedAgent } from '@/shared/lib/agentName.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import { sessionNamesInHand, useSessionNames } from '@/shared/lib/sessionNames.ts'
@@ -35,7 +34,6 @@ const props = defineProps<{
 const emit = defineEmits<{ selection: [selection: TimelineSelection | undefined] }>()
 const { locale, n, t, te } = useI18n()
 const moment = useMoment()
-reportAnalyticsUse('timeline_open')
 const resolveReference = useReferenceLinks()
 const { awaited, nameOf } = useSessionNames()
 

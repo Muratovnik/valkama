@@ -721,7 +721,9 @@ class ChecklistTicksGroupTests(BatchCase):
         self.assertEqual(["checklist_claim", "summary"], self.overridden_events())
 
     def test_a_forced_checklist_group_that_discards_a_held_step_records_it(self) -> None:
-        answer = self.apply(checklist={"items": ["replacement"], "force": True})
+        answer = self.apply(
+            checklist={"items": ["replacement"], "force": True}, checklist_reason="Cut anew"
+        )
 
         self.assertEqual(["checklist_discard"], answer["overridden"])
         self.assertEqual(["checklist_discard"], self.overridden_events())
@@ -767,6 +769,7 @@ class OrderTests(BatchCase):
         self.assertEqual(
             (
                 "claim",
+                "estimate_minutes",
                 "subscribe",
                 "update",
                 "convert",
@@ -880,7 +883,7 @@ class OrderTests(BatchCase):
         self.conn.commit()
         answer = self.apply(
             comments=[{"body": "On the step", "checklist_item_id": step}],
-            checklist={"items": [{"id": step, "text": "new name"}]},
+            checklist={"items": [{"id": step, "text": "new name", "clarifies": True}]},
         )
         [written] = answer["applied"]["comments"]
         self.assertEqual("new name", self.stored(written["comment_id"])["checklist_item_text"])
@@ -892,6 +895,7 @@ class OrderTests(BatchCase):
         error = self.refused_batch(
             comments=[{"body": "On the step", "checklist_item_id": gone["id"]}],
             checklist={"items": [{"id": kept["id"], "text": "kept"}]},
+            checklist_reason="Cut anew",
         )
         self.assertEqual({"group": "comments", "index": 0}, error["step"])
         self.assertEqual(before, self.untouched())
@@ -989,8 +993,8 @@ class PublishedSchemaTests(unittest.TestCase):
     def test_the_description_states_the_order(self) -> None:
         tool = next(entry for entry in tools.TOOLS if entry["name"] == BATCH)
         self.assertIn(
-            "claim, subscribe, update, convert, checklist, checklist_add, checklist_ticks, refs,"
-            " commits, links, comment or comments, questions, summary, triage_seen, then one of"
+            "claim, estimate_minutes, subscribe, update, convert, checklist, checklist_add,"
+            " checklist_ticks, refs, commits, links, comment or comments, questions, summary, triage_seen, then one of"
             " transition, defer or move_out, then start",
             tool["description"],
         )

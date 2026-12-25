@@ -8,8 +8,8 @@ earlier build.
 
 ## Migrating an older store
 
-This build opens schema 35. Stores at schema 30 (Valkama 3.1), 33 (preview) or
-34 require `valkama migrate 3.2`. A 3.0 store (schema 25)
+This build opens schema 36. Stores at schema 30 (Valkama 3.1), 33 (preview), 34
+(Valkama 3.2) or 35 require `valkama migrate 3.2`. A 3.0 store (schema 25)
 requires `valkama migrate 3.1`. Opening one of these stores leaves it untouched.
 A store Valkama 2.9 left -- schema 18 with its word index, or
 17 with it from a 2.9 build before schema 18 -- is refused with "run `valkama migrate
@@ -33,7 +33,7 @@ has.
 
 ## Migrating a 3.1 store
 
-The same command upgrades stores at schemas 33 and 34. First try
+The same command upgrades stores at schemas 33, 34 and 35. First try
 `valkama migrate 3.2 --dry-run` to migrate a disposable copy.
 
 On Windows run:
@@ -60,15 +60,14 @@ writes its chosen option carried, builds the table of work item events again, ev
 event kept with its id, so that it takes the four events that record a watch set and how
 it ended and the one that records each write an answer carried out or did not, and adds
 to the table of watches the empty columns of the key and values a watch's outcome is said
-from in the reader's language. Schemas 33 and 34 already have these changes.
+from in the reader's language. Later schemas already have these changes.
 Stores at 30 and 33 gain two indexes for Planning writes and empty tables for check receipts,
 previous descriptions and anonymous read counts. Only a dedicated registration
-marked with `--via-tunnel` can record new reads. Earlier
-counts are preserved when a schema-30 store needs the context counters. Its postconditions are those of the 3.0 store's migration.
+marked with `--via-tunnel` can record new reads. Its postconditions are those of the 3.0 store's migration.
 No usage run is read again.
 
-From every supported starting schema, the last step, `discussion-history`,
-keeps discussion decisions in card history and removes the status columns. It
+Starting before schema 35, the step `discussion-history` keeps discussion
+decisions in card history and removes the status columns. It
 replays changes by event id, preserving previous decisions and withdrawals.
 For each current mark it verifies the root, item, author, call, time and text.
 It restores a missing decision from the matching mark. The event time must
@@ -79,6 +78,19 @@ second is accepted only when both records name the same write call, which proves
 that one transaction wrote them. The event inherits the mark's full precision.
 The report counts `events`, `marks` and `decisions_filled`. After the upgrade,
 search the card's History for a decision.
+
+The last four steps, and `analytics-kinds` before them, bring every store to schema 36.
+`analytics-kinds` builds the table of Analytics openings again, every count kept, so that
+it holds what the name of a counted kind looks like rather than a list of the kinds, and a
+section counted later needs no migration. `named-estimates` creates the
+empty table of the estimates agents name as they take work, and builds the
+events and the owner's participation setting again, every row kept, so that they take
+the event `estimated` and the switch `estimate_required`, which is off until the
+owner turns it on. `closing-indexes` adds two indexes of the history, from which a board
+reads its closed items. `quota-sources` builds the quota samples again so that a sample can
+name `rollout`, a Codex rollout, as its source. A sample an earlier build read from a
+rollout stays `import`. `watch-scripts` creates the empty tables of watches' scripts and
+builds the table of watches again, every row kept, so that a watch can wait on one.
 
 #### When discussion history does not match
 
@@ -100,7 +112,7 @@ To go back, [restore the `pre3.2` snapshot](#restoring-a-snapshot)
 and pin the build that created the original store with
 `launcher install --revision <commit>`. The restored store excludes all changes
 after the migration, including watches and the results of option writes.
-The old build cannot open a store at 35.
+The old build cannot open a store at 36.
 
 ### Stopping the servers
 
@@ -181,7 +193,7 @@ ended. A server started after a reading that ran to the end finds no run waiting
 takes no snapshot.
 
 Each run is read again in a transaction of its own. Ctrl+C or a failure part way stops
-the reading and not the migration: the store stays at 35 and consistent, the runs read
+the reading and not the migration: the store stays at 36 and consistent, the runs read
 so far stay current, the one being read keeps the rows it had, the command says how
 many are left, and the server's background reader reads those at its own pace, about a
 second of work in six, after a `usagerebuild` snapshot of its own. Without the liveness file beside the store no run is read again,
@@ -191,7 +203,7 @@ again, since its copy has no liveness file.
 To go back to Valkama 3.0, [restore the `pre3.1` snapshot](#restoring-a-snapshot)
 and pin the 3.0 release with `launcher install --revision <commit>`.
 The restored store excludes all changes after the migration.
-A 3.0 build refuses a store at 35.
+A 3.0 build refuses a store at 36.
 
 ## Migrating a 2.9 store
 
@@ -287,8 +299,8 @@ format `projects upgrade` wrote, and the downgrade returns the bytes it replaced
 ([Project registry](configuration.md#project-registry)). Only then pin the 2.9
 release with `launcher install --revision <commit>`; everything written since the
 migration, and every registry change since the upgrade, is lost. A 2.9 build
-refuses a store at 35. The work-model migration takes the steps of the 3.0 and 3.1
-stores' migrations as well, so a 2.9 store reaches 35 in one run.
+refuses a store at 36. The work-model migration takes the steps of the 3.0 and 3.1
+stores' migrations as well, so a 2.9 store reaches 36 in one run.
 
 The sections below describe the snapshots the earlier upgrades took and how to go
 back from them.

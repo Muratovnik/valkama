@@ -114,9 +114,9 @@ changed. `url` is described in [The address of a work item](#the-address-of-a-wo
 | Tool | Also carries |
 | --- | --- |
 | `create_work_item` | `title`, `kind`, `priority`; `similar`, up to three open items of the space that read like the new one, each `{reference, title}`, best first and possibly empty; `label_hints` when there are any ([Labels spelled another way](#labels-spelled-another-way)); `applied` when it took `claim`, `links` or `group`, and `waits_for_owner` when a group waits for the owner ([A group of findings](#a-group-of-findings)); `started` and `warnings` from its claim when there are any; `project_roots` when it took `claim` |
-| `claim_work_item` | `claim_ref` is the holder and `claim_state` its lease; `started`, `previous_claim` ([Work an earlier holder left](#work-an-earlier-holder-left)), `requeued`, `warnings` and `overridden` when there are any (see [A claim starts the work](#a-claim-starts-the-work)); `project_roots` unless it released |
-| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `started`, `requeued` and `warnings` when the step's claim or release moved the task; `previous_claim` when nobody held the task; `overridden` when `force` carried another holder's claim through |
-| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started` and `previous_claim` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `label_hints` when its `update` put labels there is something to say of ([Labels spelled another way](#labels-spelled-another-way)); `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
+| `claim_work_item` | `claim_ref` is the holder and `claim_state` its lease; `estimate` or `estimate_missing` ([Estimates agents name](#estimates-agents-name)); `started`, `previous_claim` ([Work an earlier holder left](#work-an-earlier-holder-left)), `requeued`, `warnings` and `overridden` when there are any (see [A claim starts the work](#a-claim-starts-the-work)); `project_roots` unless it released |
+| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `estimate` or `estimate_missing`; `started`, `requeued` and `warnings` when the step's claim or release moved the task; `previous_claim` when nobody held the task; `overridden` when `force` carried another holder's claim through |
+| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `estimate` or `estimate_missing` when it claimed or estimated the item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started` and `previous_claim` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `label_hints` when its `update` put labels there is something to say of ([Labels spelled another way](#labels-spelled-another-way)); `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
 | `merge_work_items` | `merged`, what each item moved (see [Merging items that are one change](#merging-items-that-are-one-change)); `warnings` and `overridden` when there are any |
 
 `project_roots` is the root of each project the claimed task changes, or of its
@@ -487,12 +487,15 @@ the same at any setting. A point of the setting is `agent` or `human`:
 | `finding` | the review of work in `triage`; a finding an agent files lies in `triage` at any setting |
 
 Two switches stand beside them, `queue` (`on`, or `off` where the owner hands out
-work by hand, see [The order of work](#the-order-of-work)) and `triage_reminder`,
-and four numbers: `triage_age_days` (10, from 1 to 365), `triage_count` (100,
+work by hand, see [The order of work](#the-order-of-work)) and `triage_reminder`.
+A third, `estimate_required`, says whether an agent must name an estimate to take
+work ([Estimates agents name](#estimates-agents-name)); it is `off` until the owner
+turns it on, and no set names it. There are
+four numbers: `triage_age_days` (10, from 1 to 365), `triage_count` (100,
 from 1 to 10,000), `lease_quiet_days` (3, from 1 to 60, the
 [lease term](#claims-are-leases)) and `recent_close_minutes` (30, from 1 to
 1,440). The sets `minimal`, `default`, `maximal` and `manual` name a value for
-every point and switch; a store starts at `default`, which is `human` at
+every point and for the first two switches; a store starts at `default`, which is `human` at
 `proposed_goal`, `decision`, `cancel_shared`, `condition` and `finding` and
 `agent` at the rest. A space overrides single values and inherits the others,
 later changes of the common ones included; a rule of a label says whether a task
@@ -616,12 +619,13 @@ work out or ended, or passes to the owner on an objection or at `until`, a day
 after it was asked. A `following` that names no such question, or comes with any
 move but a cancel, is refused with `[participation]`.
 
-A change of a goal's or stage's steps that removes or rewrites one needs
+An agent's change of an item's steps that removes or rewrites one needs
 `checklist_reason` (up to 500 characters; `[checklist]` without it), in the
 `apply_work_item_changes` call and as `reason` of
-`POST /api/planning/work-item/checklist`. A step sent by its `id` with
+`POST /api/planning/work-item/checklist`; a person's needs none. `force` does not
+carry it. A step sent by its `id` with
 `clarifies: true` and a new text only clarifies its wording: it is written at
-once at any setting and marked `condition`. A call whose `transition` closes the
+once at any setting, and on a goal or stage marked `condition`. A call whose `transition` closes the
 item while another of its writes waits is refused whole with
 `close_with_waiting` (409), before any guard of the move, and `force` does not
 carry it.
@@ -630,7 +634,7 @@ carry it.
 | --- | --- | --- |
 | `[participation]` | 400 | another write of the point waits on the item: `[participation] MAIN-12 already waits for the owner on cancel_outside: withdraw that question first`; a `following` that names no answered question of the owner |
 | `close_with_waiting` | 409 | `the checklist change in this call waits for the owner, so the item cannot close in it: close it after the answer, or send the change in another call` |
-| `[checklist]` | 400 | `removing or rewriting a step of a goal or stage needs checklist_reason`; `clarifies` on a step not named by its `id` with a new text |
+| `[checklist]` | 400 | `removing or rewriting a step needs checklist_reason`, with an example; a silent tick of [a step another agent added](#steps-added-during-the-work); `clarifies` on a step not named by its `id` with a new text |
 | `[consent]` | 400 | a consent answer that is not `agree`, `object` with a `reason` or `moved_out`, or `moved_out` while the session's work is still in the list |
 | `owner_only` | 403 | an agent's answer to a question with a purpose but `consent`, or to one a waiting write carries; an agent's write of the setting |
 | `not_asker` | 403 | a withdrawal by another session than the one that asked, or of a question Valkama asked |
@@ -744,6 +748,7 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `steps_asked` | `reference`, `kind`, `title`, `removed` (texts), `rewritten` (`[{from, to}]`), `reason` |
 | `group_asked` | `count`, `title` |
 | `watch_fired` | `reference`, `condition` (the watch's `condition_message`): a watch set to ask the owner fired |
+| `script_asked` | `reference`, `every` (minutes), `timeout` (seconds), `until`, `shown` (the block with the script's whole text), `known` (whether Valkama can tell which file the program runs), `files` (how many it fixes), `contents` (their blocks, `null` when there are none), `before` (`refused`, `revoked` or `null`): a watch waits on a [script](#scripts-of-watches) |
 
 | Key of an option's action | Values |
 | --- | --- |
@@ -774,6 +779,7 @@ key is the condition's own name, `on`:
 | `silence` | `reference` or `question`, the other `null` (both `null` once the item was deleted), `days` |
 | `moment` | `at` (the stored time), `quota` (`true` for a quota window's reset) |
 | `signal` | `signal` (the signal's name) |
+| `script` | `command` (its arguments in a line, shortened), `every` (minutes) |
 
 How a watch ended is composed when it ends and stored with it (`outcome_key` and
 `outcome_values` of `work_item_watches`, schema 33), `null` on a watch that ended before:
@@ -785,6 +791,9 @@ How a watch ended is composed when it ends and stored with it (`outcome_key` and
 | `silent` | `question` (`null` for an item), `days`, `did`: fired, the item or the question stood that long with nothing new |
 | `moment` | `at`, `quota`, `did`: fired, the moment came or the quota window reset |
 | `signal` | `signal`, `did`: fired, the signal came |
+| `script` | `did`: fired, the script exited 0 |
+| `script_broken` | `failure` (`exit`, `timeout` or `start`), `code` (or `null`), `errors` (in a row): expired, the script erred |
+| `script_refused`, `script_revoked` | none: expired, the owner refused the script or took the approval back |
 | `ran_out` | none: expired, its time ran out before the condition came |
 | `deleted` | none: expired, the item it waited on was deleted |
 | `closed` | `reference`, `closed` (the state's key it closed in), `state`: expired, the item closed elsewhere |
@@ -3491,7 +3500,9 @@ counts successful reads by its timeline, waits and context CLI commands and the 
 MCP tool.
 A count is kept per day and kind and holds nothing
 else: no text, no item, no session and no time finer than the day. Nothing is sent
-anywhere. The kinds are a closed list:
+anywhere. The server takes these kinds and no other. The store holds only what the name
+of one looks like, words of small letters joined by underscores, so a new kind changes no
+schema:
 
 | Kind | Counts |
 | --- | --- |
@@ -3499,9 +3510,15 @@ anywhere. The kinds are a closed list:
 | `panel_open` | a task's side panel opened on the page |
 | `mini_open` | an opening of a miniature analytics view |
 | `task_open` | a task opened from any of those |
+| `overview_open` | an opening of the Overview section, which the page opens on |
+| `token_kind_open` | an opening of the Token kinds section |
+| `quota_five_hour_open`, `quota_week_open` | an opening of the quota's five hours or week |
+| `pauses_open` | an opening of the Pauses and lost cache section |
 | `context_open` | an opening of the page's context composition section |
 | `timeline_open` | an opening of the Timeline section |
 | `waits_open` | an opening of the Waits section |
+| `mcp_activity_open` | an opening of the MCP activity section |
+| `by_seat_open`, `by_account_open`, `by_project_open`, `by_work_item_open`, `by_executor_open`, `by_role_open`, `by_launch_class_open`, `by_model_open`, `by_effort_open`, `by_environment_open` | an opening of the section of that dimension |
 | `timeline_cli` | a successful `valkama usage timeline` read |
 | `waits_cli` | a successful `valkama usage waits` read |
 | `context_cli` | a successful `valkama usage context` read |
@@ -3513,10 +3530,9 @@ say so is counted as a person's, an agent's too: one driven by an extension or o
 debugging connection, and a headless one started without automation. The `_cli` and `_mcp`
 kinds count agents' reads as well.
 
-Of the page's sections only Context composition, Timeline and Waits are counted each by
-itself. Overview, Token kinds, the quota's five hours and week, Pauses and lost cache, MCP
-activity and the sections by dimension have no kind of their own; `waits_open` is Waits,
-not Pauses and lost cache.
+A section is opened as it comes on show: the page opened on it, a press on the rail or a
+card's heading, or Back. Read again, filtered or resized it stays the same opening until
+another section was on show. On a narrow page the list of sections counts as none.
 
 To see how the interface is used, read the counts from a running Valkama, here for a week
 on the default port:
@@ -3562,13 +3578,10 @@ refused as above.
 {"interface_version": "valkama-analytics-api",
  "uses": {"from": "2030-03-01", "to": "2030-03-08",
           "total": {"page_open": 3, "panel_open": 0, "mini_open": 0, "task_open": 1,
-                    "context_open": 0, "timeline_open": 0, "waits_open": 0,
-                    "timeline_cli": 0, "waits_cli": 0, "context_cli": 0, "context_mcp": 0},
+                    "overview_open": 3, …, "context_mcp": 0},
           "days": [{"day": "2030-03-04",
                     "counts": {"page_open": 3, "panel_open": 0, "mini_open": 0,
-                               "task_open": 1, "context_open": 0, "timeline_open": 0,
-                               "waits_open": 0, "timeline_cli": 0, "waits_cli": 0,
-                               "context_cli": 0, "context_mcp": 0}}]}}
+                               "task_open": 1, "overview_open": 3, …, "context_mcp": 0}}]}}
 ```
 
 `total` names every kind, `0` for one not counted in the period; `days` lists each day
@@ -3614,8 +3627,8 @@ A sample is one reading of one window of one account. It holds:
 | Field | What it holds |
 | --- | --- |
 | `at` | when the source read it, UTC to the millisecond: `2030-03-04T09:00:00.000Z` |
-| `source` | `statusline`, the Claude Code status line command; `mod`, the Claude Code mod; `poll`, the poll of the usage endpoint; `import`, history imported from a file, the limits Codex writes into its rollouts among it |
-| `organization` | the organization's id, for `poll` and `import` |
+| `source` | `statusline`, the Claude Code status line command; `mod`, the Claude Code mod; `poll`, the poll of the usage endpoint; `import`, history imported from a file; `rollout`, the limits Codex writes into its rollouts, which builds before schema 36 kept as `import` |
+| `organization` | the organization's id, for `poll`, `import` and `rollout` |
 | `session_id` | the session the reading came through, for `statusline` and `mod`. Its organization is not written: it is read when the sample is read, from the session's usage rows at `at` |
 | `account_uuid` | the account's UUID, where the source gave it: the poll, imported history that carries it, and a rollout, whose account is its own organization. `null` otherwise, and always for `statusline` and `mod`, whose readings name no account; such a sample's account is read from its seat |
 | `seat` | `week:` and the week's reset to the nearest ten minutes, `week:2030-03-08T09:00Z`; `null` when the reading showed no week, or imported history named none. It tells the seats of one organization apart within one week. A sample without a seat belongs to no seat's series, and a forecast does not read it |
@@ -4469,6 +4482,80 @@ from the command line and exits 1 on a refusal.
 answers with the watch as it ended: `state: "cancelled"`, `ended_at`, `outcome` and
 `outcome_message`.
 
+#### Scripts of watches
+
+A watch on `script` waits until a script exits 0. The server never runs one: the MCP server
+and the listener do not load the module that does, which an import contract in
+`pyproject.toml` holds. `valkama watch-runner`, a process of its own and one per store,
+passes every minute and runs what is due.
+
+The text of a script is its program's own path, with links and short names followed, the
+digest of the program's file, its arguments, its folder, and the content of every file in that
+folder and in the folder of each file an argument names, however the argument carries the path.
+Its SHA-256 is the `hash` the owner approves, and a row of `watch_scripts` keeps the text and
+the word on it:
+
+- An interpreter Valkama knows is given a file of the project first. A program known to start
+  others or to read a project's settings is refused. About a program on neither list the
+  question says that Valkama cannot tell which files it runs, and about an interpreter that it
+  is known by the name of its file alone.
+- The question shows every file whole, from the stored text. A file that is no UTF-8 text, a
+  compiled one, and a text longer than a question holds are refused when the watch is set.
+  So is a file a program would read in another encoding than it is shown in: one whose first
+  two lines declare an encoding other than UTF-8, or for Ruby the line after any `#!` that
+  names it, and one with a character outside ASCII that is
+  for `tclsh` or `Rscript`, or, without a byte order mark, for Windows PowerShell. For whichever
+  program the watch names, that holds for `.tcl`, `.r`, `.bat`, `.cmd` and `.vbs`, and for
+  `.ps1`, `.psm1` and `.psd1`: the script may start the program that reads them.
+  A `__pycache__` is read as any other folder is. A run writes no compiled files there and
+  looks for them in an empty folder. `⟨...⟩` opens the rest of a line cut to the window's width.
+- An interpreter that may expand an argument against the files on the disk, as a shell or
+  Ruby built with Cygwin or MinGW does, is refused arguments with `*`, `?`, `~`, a quote or a
+  bracket. Python, Node.js and PowerShell are not.
+- An argument, a program or a folder named as a stream inside a file, `check.py:x`, is refused on
+  Windows. Streams of the files fixed are not looked for, and a script that opens one by its
+  name is not stopped: the owner reads the name in its text, and not the stream.
+
+- Setting the watch puts a question to the owner, `script_asked`, that the server writes from
+  the text. Characters that do not print or that reorder a line stand by their codes, and so
+  do the typographic quotes of a PowerShell file, which PowerShell reads as plain ones.
+- Only an answer given in the browser approves. A run needs the approval's call in
+  `execution_events` to be the browser's, so neither an agent's answer, with `force` or
+  without, nor a state written by itself approves anything.
+- Each approval raises a Windows toast that names the script and how to take the approval back,
+  whatever the alert settings and the open pages: an agent that drives the owner's browser
+  answers with the same call as the owner.
+- One text starts at most once in five minutes, however many watches wait on it.
+- The text is read from the disk again at the answer, and again before and after each run.
+  Another hash does not run, and a run it is found after does not count, whatever the script
+  exited with: the watches wait on a question about the new text. Files that cannot be read
+  after a run make it an error, with `failure` `start`.
+- So a script that writes in its own folder asks the owner after every run and never brings its
+  watch. State and output belong in a folder no argument names.
+- `POST /api/planning/work-item/watch/revoke-script` takes the browser's credential and
+  `{"id": "MAIN-20", "watch_id": "…"}`, takes back the approval of that watch's script and
+  ends every watch on it. `script_not_approved` (409) says no approval stands.
+  `valkama watch-runner revoke HASH` does it from a terminal, by the hash or its first 12 signs.
+
+The boundary holds against what an agent asks Valkama to do. It does not hold against a process
+that already runs with the owner's rights, which can write the store. Not fixed are the
+libraries a program loads from elsewhere and the programs it starts.
+
+Nor is the time between the reading before a run and the program's own. A program reads its
+script as it starts and a module when it comes to load it, which can be late in the run: the
+author of a script draws the time out with a `sleep` before an `import`. An agent that may edit
+the script's folder can change a file in that time, though it may run nothing itself, and its
+text then runs once under the approval. The reading after the run meets another hash, counts no
+run and asks about it, but what the text did is done, and a file put back before the run ended
+is not noticed. Where that matters, keep the folder out of what agents may edit.
+
+The item's record carries such a watch's `run`: `hash`, `state` (`asked`, `approved`, `refused`
+or `revoked`), `request_id`, `every_minutes`, `ran_at`, `result` (`code` and `failure`, or
+`null`), `untrusted_output`, `errors`, `runner_passed_at` and `runner_stopped`, which is `true`
+when an approved script waits and the runner has not passed for five minutes. A watch whose
+script broke stays in `watches` until its `expires_at`. `valkama doctor` reports the runner
+only while an approved script waits.
+
 ### Subscriptions
 
 **Since 2.6.** An agent session hears what other sessions write on the items it
@@ -4620,11 +4707,12 @@ records its summary and moves its state. It takes `id`, `author`, `expected_revi
 | Group | Shape | HTTP write of one step |
 | --- | --- | --- |
 | `claim` | `true`; `false` is no change | `/claim`, as `claim_work_item` |
+| `estimate_minutes` | whole minutes, 1 to 6000: with `claim`, the claim's; alone, a new estimate of a task the caller holds | `/claim` takes it too; alone only here, see [Estimates agents name](#estimates-agents-name) |
 | `subscribe` | `true` or `false` | [Subscriptions](#subscriptions); only here |
 | `update` | `{title?, description?, labels?, labels_add?, labels_remove?, priority?, kind?, parent?, source?, mentions?}` | `/update` |
 | `convert` | `{to, leftover?: {title?, steps?}, force?}`; not with `transition`, `defer` or `move_out` | `/convert`, see [Converting a task into a goal or stage](#converting-a-task-into-a-goal-or-stage) |
 | `checklist` | the steps' list, or `{items, force?}`; each step text or `{text, done?}` | `/checklist` |
-| `checklist_ticks` | list of `{item_id, done?, force?}`, `done` true by default | `/checklist/tick` |
+| `checklist_ticks` | list of `{item_id, done?, force?, evidence?}`, `done` true by default | `/checklist/tick` |
 | `refs` | list of `{kind, value, label?}`, `kind` one of `memory`, `session`, `url`; `commit` is refused, naming the `commits` group | `/ref` |
 | `commits` | list of `{repository, hash, label?, remove?}` | only here |
 | `links` | list of `{other, kind, remove?}`, linking from this item | `/link` |
@@ -4663,7 +4751,7 @@ texts match in order. So steps
 are appended by sending the item's steps and then the new ones, and a step is
 renamed by sending `{"id": "…", "text": "…"}`, a shape the published schema
 does not advertise but every write takes. Leaving out a claimed or completed step is refused, naming it, and
-`force` discards it explicitly; a step with neither may be left out freely.
+`force` discards it explicitly; a step with neither needs only an agent's `checklist_reason`.
 A new step gets a new `item_id`, and `applied.checklist` lists every step as
 `{item_id, text, done}`, so `checklist_ticks` in the same call can name only
 steps the item already had. A step that is done when it is set is sent as
@@ -4805,6 +4893,23 @@ of one step stays as it is; the MCP tools that made one step each are gone (see
 **Since 2.5.** The `comment` group takes a parent, and `applied.comment` then
 carries `reply_to` and `reply_to_request` beside
 `comment_id`.
+
+#### Steps added during the work
+
+A step that an agent adds to a task it did not file is often what its change leaves
+undone. Another agent ticks it only with `evidence`, `{"receipt": 12}` or
+`{"skip": "closed by commit 1a2b3c4"}`, which names a commit, an item or a reason;
+without it the tick is refused with `[checklist]`, and `force` does not carry it. A
+`checklist` that sends the step `done: true` is refused the same way, since a list
+takes no `evidence`: tick the step in `checklist_ticks` of the same call. An agent is a
+session with the subagent inside it, so a subagent and the conversation that started it
+are two.
+
+The steps a task was filed with, those its author added, those a person added and those
+with no record of who added them are ticked without it, and so is any step by the agent
+that added it or by a person. Goals and stages are not covered. The record is the
+`checklist_replaced` event, whose detail names such steps by the first eight characters
+of their `item_id` (`5, added 1a2b3c4d 5e6f7a8b`) and whose call says who added them.
 
 ### Creating an item with its claim, steps and links
 
@@ -5523,6 +5628,7 @@ A pass runs its steps in order, each in a transaction of its own:
 | `subscriptions` | removes every [subscription](#subscriptions) and mute whose session lapsed |
 | `returns` | brings back [work put off](#putting-work-off) whose day or time passed, or whose item closed by a path that did not bring it back, one call of `valkama` under the tool `deferral-return` per item |
 | `watches` | ends the [watches](#watches) whose moment came, whose silence lasted its days, whose condition can no longer come, or whose time ran out, one call of `valkama` under the tool `watch` per watch |
+| `scripts` | asks the owner again about a [script](#scripts-of-watches) a waiting watch waits on whose question closed without an answer, under the tool `watch-script` |
 | `commits` | takes the commit records no client hook took within an hour, each decided by its session, and deletes those that change nothing, as the [hook contract](hook-contract.md#taking-the-records) describes; a record it applied is deleted at the next pass |
 | `confirmations` | asks the owner to confirm a goal or stage that awaits confirmation with no live session working there, or unconfirmed a day after its wait began, once in a period of waiting, under the tool `confirmation-question`; and records the wait, with its event, of one a write left unrecorded (see [Completing a goal or stage](#completing-a-goal-or-stage)) |
 
@@ -5614,6 +5720,75 @@ never back to `triage`, so the queue offers it before work nobody has accepted.
 after the claim's move: `{"claim": true, "summary": {…}, "transition": {"state":
 "review", "to_check": "…"}}` moves a task in `triage` with no open step to `dev` and
 then to `review`.
+
+### Estimates agents name
+
+An agent says what work will take as it takes it: `estimate_minutes`, whole minutes from
+1 to 6000, on `claim_work_item`, `claim_work_item_checklist_item` and, with `claim`, on
+`create_work_item` and `apply_work_item_changes`, and on their HTTP writes. The number
+is agent time, the time a card counts, subagents included, left from that moment until
+the task closes; on a step, the agent's own time until it is ticked. Each estimate is
+kept, with the call that named it, and leaves an `estimated` event whose detail is the
+minutes, or `45: <step>`. None is ever changed.
+
+- **The plan** is a task's first estimate, when it was named as an agent first took the
+  task. A task first taken without one has no plan, whatever is named later.
+- **A new estimate** by the holder, in another claim or in `estimate_minutes` of
+  `apply_work_item_changes` alone, says what is left now. Anybody else is refused with
+  `workflow_guard`.
+- **Whoever takes the work over** names their own. The holder who claims again what they
+  hold needs none. A step's estimate changes nothing of the task's.
+
+A claim answers `estimate`, `{minutes, plan_minutes}` with the newest estimate of the
+task and its plan or `null`; a step's claim answers `{minutes}` of the step. An agent's
+claim that rests on no estimate of its own answers `estimate_missing: true`.
+
+Where the owner has `estimate_required` on, such a claim is refused with
+`workflow_guard` (409) and `[estimate]`, after every other refusal and before
+anything is written, so the same call with the number passes. The refusal says how long
+the store's done tasks took once five are measured. `force` does not lift it. A release
+needs no estimate, and neither does a person's claim in the browser.
+
+The queue and a launch give a task its new holder has not read. `claim_ready_work_item`
+answers `estimate_due: true` in its `work_item`. With `estimate_required` on, the holder's
+next write to the item is refused until it names `estimate_minutes` or releases the item;
+with it off, the answer only says so and the write passes. Named there, the estimate is the
+plan; after another write it is not.
+
+`GET /api/planning/work-item/plan-fact` with `id` reads one task's estimates beside its
+agent time, as `plan_fact`:
+
+| Field | What it holds |
+| --- | --- |
+| `reference`, `closed_at` | the task and when it closed, `null` while it is open |
+| `plan_minutes` | the plan, or `null` |
+| `spent_seconds` | the agent time since the first estimate, up to the close or to now |
+| `left_seconds` | what the newest estimate leaves of itself, never below 0; `null` once closed |
+| `forecast_seconds` | the two together: what the task should take in all since its first estimate |
+| `calendar_seconds` | from the first time an agent took the task to its close, or to now |
+| `estimates` | each estimate of the task in order: `minutes`, `named_at`, `session_id`, `agent_id`, `model`, the one that did most of that agent's work on the task, `plan` and `spent_seconds`, the time on the task from it on |
+| `steps` | each estimate of a step: `step_id`, `text`, `minutes`, `named_at`, `session_id`, `agent_id`, `spent_seconds`, that agent's time on the task until it ticked the step or `null`, and `together`, `true` where the agent held another step at the same time, so the time is not the step's alone |
+
+With no estimate of the task the three figures of time but `calendar_seconds` are `null`.
+
+`GET /api/planning/plan-fact` compares them over a scope, given as `volumes` takes it,
+with its filters `kind` and `label` and no period. It reads the completed tasks agents
+took since the store's first estimate, `since`. A pair is a task with a plan and at least
+a minute of agent time after it. `without_plan` counts those with no plan and
+`after_work` those estimated when the work was done. `total`, each row of `by_model`
+(`model` and `effort`, those the agent that named the plan did most of its work with, `null`
+where none is known) and each of `by_project_kind` (named as the
+rows of [Estimates](#estimates)) hold:
+
+| Field | What it holds |
+| --- | --- |
+| `pairs` | how many pairs it adds up |
+| `fact_to_plan` | the median of fact over plan; below 1 the plans were too long |
+| `within_twice` | the share, 0 to 1, whose fact and plan are within two times of each other |
+| `typical_miss` | by how many times the median pair is off, whichever way |
+| `calendar_seconds` | `{median, p85}` from the first claim to the close |
+
+Below `min_pairs` (20) every figure but `pairs` is `null`.
 
 ### A close ends the claims
 

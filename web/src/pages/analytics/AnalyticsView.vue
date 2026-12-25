@@ -79,6 +79,7 @@ import { provideReadWaits } from '@/pages/analytics/composables/useReadWaits.ts'
 import { useRefusal } from '@/pages/analytics/composables/useRefusal.ts'
 import { provideScopeWords } from '@/pages/analytics/composables/useScopeWords.ts'
 import { useSectionFocus } from '@/pages/analytics/composables/useSectionFocus.ts'
+import { useSectionUses } from '@/pages/analytics/composables/useSectionUses.ts'
 import { provideSharedUsage } from '@/pages/analytics/composables/useSharedUsage.ts'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import { useUsageRead } from '@/pages/analytics/composables/useUsageRead.ts'
@@ -315,6 +316,7 @@ function showResizedRow(row: HTMLElement) {
 const sectionOpen = computed(() => view.value.open || retainedForResize.value)
 const showsRail = computed(() => !narrowScreen.value || !sectionOpen.value)
 const showsPanel = computed(() => !narrowScreen.value || sectionOpen.value)
+useSectionUses(() => (showsPanel.value ? view.value.by : null))
 
 watch(
   [rail, showsRail, () => view.value.by],

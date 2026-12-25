@@ -108,6 +108,32 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
     'the question no longer waits for an answer; no silence comes',
     'вопрос больше не ждёт ответа; тишины не будет',
   ],
+  [{ key: 'script', values: { did: null } }, 'the script exited 0', 'скрипт завершился с кодом 0'],
+  [
+    { key: 'script_broken', values: { failure: 'exit', code: 2, errors: 3 } },
+    'the script broke 3 times in a row: it exited 2',
+    'скрипт сломан: 3 ошибки подряд, последняя — код выхода 2',
+  ],
+  [
+    { key: 'script_broken', values: { failure: 'timeout', code: null, errors: 3 } },
+    'the script broke 3 times in a row: it ran past its time',
+    'скрипт сломан: 3 ошибки подряд, последняя — не уложился в своё время',
+  ],
+  [
+    { key: 'script_broken', values: { failure: 'start', code: null, errors: 1 } },
+    'the script broke: it could not start',
+    'скрипт сломан: не удалось запустить',
+  ],
+  [
+    { key: 'script_refused', values: {} },
+    'the owner refused the script',
+    'владелец отклонил скрипт',
+  ],
+  [
+    { key: 'script_revoked', values: {} },
+    'the owner took back the approval of the script',
+    'владелец отозвал одобрение скрипта',
+  ],
   [{ key: 'cancelled', values: { by: 'owner' } }, 'cancelled by the owner', 'снят владельцем'],
   [
     { key: 'cancelled', values: { by: 'session' } },

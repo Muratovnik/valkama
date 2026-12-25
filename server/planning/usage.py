@@ -217,6 +217,33 @@ def _summary(rows: Sequence[sqlite3.Row]) -> dict:
     }
 
 
+def spent_by(total: int, moment: int, started: int, ended: int) -> int:
+    """How much of a stretch's whole count it has spent by this moment, rounded half up.
+
+    Exact: the share of its time is a ratio of whole microseconds, and the rounding is
+    done on integers. A stretch with no length has spent nothing up to its moment and
+    everything after it.
+    """
+
+    if moment <= started:
+        return 0
+    if moment >= ended:
+        return total
+    length = ended - started
+    return (2 * total * (moment - started) + length) // (2 * length)
+
+
+def segment_work_milliseconds(
+    started_at: str, ended_at: str, seconds: float, start: int, end: int
+) -> int:
+    """What one usage row spent from `start` up to `end`, in microseconds since the epoch:
+    the one cut of a row by time, so parts of a row always add up to it."""
+
+    total = whole_units(seconds * 1000)
+    started, ended = stored_micro(started_at), stored_micro(ended_at)
+    return spent_by(total, max(start, end), started, ended) - spent_by(total, start, started, ended)
+
+
 def quality(observed: float, estimated: float) -> str | None:
     """`estimated` time has no liveness record behind it: gaps were only cut at a limit."""
 

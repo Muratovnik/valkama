@@ -104,15 +104,23 @@ def remember_shape(client: str, event: str, differing: list[tuple[str, str]]) ->
     atomic_files.write(path, text.encode("ascii"), mode=0o600, durable=False)
 
 
+def _still_differs(client: str, event: str, sort: str, name: str) -> bool:
+    """Whether a kept difference is one for this build too: an update can have learned a
+    new field, or stopped reading a missing one."""
+
+    if sort == shape.NEW:
+        return name not in shape.FIELDS.get(client, frozenset())
+    return event == STATUS_LINE or name in shape.needed(client, event)
+
+
 def recent_shapes(store: str, client: str, days: int) -> list[tuple[str, str, str]]:
-    """The differences met in the last `days` days that this build still does not know."""
+    """The differences met in the last `days` days that are still ones for this build."""
 
     since = f"{utc.now() - timedelta(days=days):%Y-%m-%d}"
-    known = shape.FIELDS.get(client, frozenset())
     return sorted(
         key
         for key, day in _shape_lines(_shape_path(store, client)).items()
-        if day >= since and not (key[1] == shape.NEW and key[2] in known)
+        if day >= since and _still_differs(client, *key)
     )
 
 

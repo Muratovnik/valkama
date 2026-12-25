@@ -188,10 +188,24 @@ type = "layers"
 layers = [
   "cli",
   "on_demand",
-  "http_surface | mcp_surface | mcp_front",
+  "http_surface | mcp_surface | mcp_front | watch_runner",
   "alerts : analytics : app_shell : atomic_files : documents : executions : federation : file_compression : hooks : housekeeping : memory : ops : planning : platform : processes : projects : quota : refs : released : runner : session_open : sessions : sqlite_snapshot : static_assets : store : store_identity : telemetry : transcripts : ui_state : watchers",
 ]
 containers = ["server"]
+
+# A script a watch waits on runs in the watch runner's own process and nowhere else: no
+# process that serves an agent or the interface reaches the module that starts one. The
+# layers above hold the surfaces and the domain to that; the holder of the port sits above
+# them, so it is named here.
+[[tool.importlinter.contracts]]
+name = "Only the command line reaches the runner of watch scripts"
+type = "forbidden"
+source_modules = [
+  "server.on_demand",
+]
+forbidden_modules = [
+  "server.watch_runner",
+]
 
 # Planning's exact-scope routing and the app shell answer from the module list,
 # the module manifest and the grammar of the route the shell remembers alone
@@ -340,9 +354,11 @@ source_modules = [
   "server.planning.questions",
   "server.planning.read_model",
   "server.planning.standing",
+  "server.planning.step_authors",
   "server.planning.timing",
   "server.planning.transitions",
   "server.planning.triage",
+  "server.planning.watch_scripts",
   "server.planning.watches",
 ]
 forbidden_modules = [
