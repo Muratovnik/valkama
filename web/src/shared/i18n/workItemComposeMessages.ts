@@ -16,7 +16,7 @@ export const workItemComposeMessages = {
         '## Steps to reproduce\n\n\n## What happened\n\n\n## Expected behavior\n\n\n## Related behavior to preserve\n\n',
       noGoal: 'No goal',
       parentsEmpty: 'No parent matches',
-      titleRequired: 'Enter a title.',
+      titleRequired: 'Enter a title to create it.',
       conditions: 'Conditions',
       conditionsHint:
         'What the work closes on, one condition per line. List marks such as “- [ ]” are dropped.',
@@ -59,7 +59,7 @@ export const workItemComposeMessages = {
         '## Как воспроизвести\n\n\n## Что произошло\n\n\n## Ожидаемое поведение\n\n\n## Что должно продолжить работать\n\n',
       noGoal: 'Без цели',
       parentsEmpty: 'Такого родителя нет',
-      titleRequired: 'Укажите название.',
+      titleRequired: 'Чтобы создать, укажите название.',
       conditions: 'Условия',
       conditionsHint:
         'По ним работа закроется: каждая строка — условие. Значки списка вроде «- [ ]» убираются.',

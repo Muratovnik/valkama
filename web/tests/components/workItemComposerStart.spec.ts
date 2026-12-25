@@ -152,14 +152,14 @@ it.each([
     kind: 'Kind',
     priority: 'Priority',
     action: 'Create',
-    instruction: 'Enter a title.',
+    instruction: 'Enter a title to create it.',
   },
   {
     locale: 'ru',
     kind: 'Тип',
     priority: 'Приоритет',
     action: 'Создать',
-    instruction: 'Укажите название.',
+    instruction: 'Чтобы создать, укажите название.',
   },
 ])(
   'names the fields and explains why an empty title prevents creation in $locale',

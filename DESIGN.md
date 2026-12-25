@@ -1146,7 +1146,9 @@ space with no work items offers «Remove space», at the start of the foot, and 
 window before anything goes; where the foot cannot hold all three, the way out and the save
 change lines together. A refused save keeps what was typed and says why, in the reader's
 language, at the end of the form, and while the form is longer than the window at its lower
-edge right above the foot's buttons, so it is seen with nothing scrolled; where both stand,
+edge right above the foot's buttons, so it is seen with nothing scrolled, under a hairline of its
+own, as every dialog's words there: without it «enter a title» stood under another field's label
+and read as that field's. Where both stand,
 what a rename says stands over the refusal, which keeps the place nearest the buttons. A save
 whose space stood while the registry refused its projects says so above the fields and turns
 its button into «Retry binding», which saves the same draft as that space's edit and never

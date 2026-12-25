@@ -432,6 +432,22 @@ function keepClear() {
   padding-block: var(--space-3) var(--space-dialog-inset);
   margin: calc(-1 * var(--space-3)) 0 calc(-1 * var(--space-dialog-inset));
   background: var(--color-surface);
+  container-type: scroll-state;
+
+  /* While it stands over what scrolls, a hairline says so: under a field's label with its field
+     out of sight, «enter a title» read as that field's own words. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 calc(-1 * var(--space-dialog-inset)) auto;
+    border-block-start: 1px solid transparent;
+  }
+}
+
+@container scroll-state(stuck: block-end) {
+  .dialog-frame-said::before {
+    border-color: var(--color-rule);
+  }
 }
 
 .dialog-frame-note {
