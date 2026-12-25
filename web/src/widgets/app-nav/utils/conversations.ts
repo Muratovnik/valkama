@@ -10,6 +10,7 @@
  */
 import type { Executor } from '@/shared/api/executorModel.ts'
 import type { LiveFrame, LiveSession } from '@/shared/api/liveFrameModel.ts'
+import type { NamedSession } from '@/shared/api/sessionNamesApi.ts'
 import type { ShownRow, ShownSpace } from '@/shared/lib/liveWorkRows.ts'
 import { sessionDoing } from '@/shared/lib/sessionDoing.ts'
 import type { DoingState, SessionDoing } from '@/shared/lib/sessionDoing.ts'
@@ -18,9 +19,9 @@ import { holdsTerm } from '@/shared/lib/textFold.ts'
 /**
  * What a row says it is doing: what its session does, or, where that is nothing, `quiet` for a
  * task whose session has long been silent, `idle` for a pinned one nobody works on and `ended`
- * for one the frame dropped.
+ * for one the frame dropped. `past` is one the frame does not carry, which a search found.
  */
-type ConversationState = 'ended' | 'idle' | 'quiet' | DoingState
+type ConversationState = 'ended' | 'idle' | 'past' | 'quiet' | DoingState
 type Doing = Omit<SessionDoing, 'state'> & { state: ConversationState }
 
 export interface Conversation extends Doing {
@@ -147,6 +148,23 @@ export function conversations(
   for (const session of elsewhere) put(session)
   return [...groups.values()].map((group) => conversation(group, turns)).sort(byPlace)
 }
+
+/** The row of a conversation whose client is closed: what is known of it is where it ran and when. */
+export const pastConversation = (session: NamedSession): Conversation => ({
+  agents: 0,
+  client: session.client,
+  folder: session.folder,
+  fresh: session.started_at,
+  key: `session:${session.session_id}`,
+  pinned: [],
+  session: session.session_id,
+  since: session.started_at,
+  space: '',
+  spaceKey: '',
+  state: 'past',
+  tasks: [],
+  title: session.title,
+})
 
 /** Whether the row answers a search: by its name, its tasks, its folder, its space or its id. */
 export function holdsWords(row: Conversation, name: string, query: string): boolean {

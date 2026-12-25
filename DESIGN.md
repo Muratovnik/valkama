@@ -1223,7 +1223,10 @@ a held task whose session is not known has a row of its own. It takes its order 
 on: a conversation that asks a person, then pinned work, then what is under way, then the latest.
 The reader cannot move a row, since the order is the news. The first ten stand in sight with every
 one that asks and the one on show, the rest behind «N more». The search looks through all of them,
-by name, task, reference, space and folder.
+by name, task, reference, space and folder. Under what it finds there stand the conversations whose
+client is closed, found by the server by their name and folder, eight at most, each with the day it
+began: a person looks for a conversation here, not for an open client, and «No matches» was false
+of one the home page named a click away.
 
 A row is a sign, a name and one line. The name is the client's own title for the conversation, the
 same words as on its tab, a card or a question. The list is drawn once the names are known or after

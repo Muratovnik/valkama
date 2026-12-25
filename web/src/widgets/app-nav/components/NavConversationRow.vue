@@ -73,7 +73,7 @@ const line = computed(() => conversationLine(words, props.row, reading.value))
 const sign = computed(() => conversationSign(props.row, reading.value))
 const sentence = computed(() => conversationSentence(words, props.row, reading.value))
 const answered = computed(() => props.row.state === 'turnComplete')
-const muted = computed(() => ['ended', 'idle', 'quiet'].includes(props.row.state))
+const muted = computed(() => ['ended', 'idle', 'past', 'quiet'].includes(props.row.state))
 /** Every task it holds, a line each, for the number that names the first of several. */
 const tasksHint = computed(() =>
   props.row.tasks.map(({ reference, title }) => `${reference} ${title}`).join('\n'),
