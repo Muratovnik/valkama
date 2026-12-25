@@ -192,8 +192,8 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
   ],
   [
     { key: 'block_forgotten', values: { days: 30 } },
-    'nothing new for 30 days while blocked; check whether the reason still holds',
-    'задача 30 дней стояла заблокированной без новостей; проверьте, действует ли причина',
+    'nothing new for 30 days, check the reason',
+    '30 дней ничего нового, проверьте причину',
   ],
   [
     { key: 'put_off_date', values: { until: '2026-12-01' } },

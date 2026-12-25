@@ -163,7 +163,7 @@ export const composedTextMessages = {
           declined: 'the owner declined the question',
         },
         block_forgotten:
-          'nothing new for {n} day while blocked; check whether the reason still holds | nothing new for {n} days while blocked; check whether the reason still holds',
+          'nothing new for {n} day, check the reason | nothing new for {n} days, check the reason',
         put_off_date: 'the day {until} came',
         put_off_comments: '{n} new comment came | {n} new comments came',
         put_off_item: {
@@ -346,7 +346,7 @@ export const composedTextMessages = {
           declined: 'владелец отклонил вопрос',
         },
         block_forgotten:
-          'задача {n} день стояла заблокированной без новостей; проверьте, действует ли причина | задача {n} дня стояла заблокированной без новостей; проверьте, действует ли причина | задача {n} дней стояла заблокированной без новостей; проверьте, действует ли причина',
+          '{n} день ничего нового, проверьте причину | {n} дня ничего нового, проверьте причину | {n} дней ничего нового, проверьте причину',
         put_off_date: 'пришёл срок, {until}',
         put_off_comments:
           'появился {n} новый комментарий | появились {n} новых комментария | появилось {n} новых комментариев',
