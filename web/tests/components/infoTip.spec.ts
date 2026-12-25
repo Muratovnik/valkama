@@ -94,6 +94,41 @@ async function openedPanel() {
   return { control, tab, trigger: wrapper.get('.info-tip-trigger').element, wrapper }
 }
 
+it('opens a panel that holds controls for the pointer, and puts focus in it only on a press', async () => {
+  vi.useFakeTimers()
+  const wrapper = mount(InfoTip, {
+    attachTo: document.body,
+    props: { label: 'About this', interactive: true },
+    slots: { default: '<button class="first">One</button>' },
+  })
+  const panel = () => document.querySelector<HTMLElement>('.info-tip-panel')
+  const trigger = wrapper.get('.info-tip-trigger')
+  const mouse = { pointerType: 'mouse' }
+  await trigger.trigger('pointerenter', mouse)
+  expect(panel()?.getAttribute('role')).toBe('dialog')
+  expect(document.activeElement).toBe(document.body)
+  await trigger.trigger('pointerleave', mouse)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(panel()).toBeNull()
+
+  // A press on what it holds keeps it once the pointer has gone.
+  await trigger.trigger('pointerenter', mouse)
+  panel()?.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }))
+  await trigger.trigger('pointerleave', mouse)
+  await vi.advanceTimersByTimeAsync(1000)
+  expect(panel()?.contains(document.activeElement)).toBe(true)
+  await trigger.trigger('click')
+  expect(panel()).toBeNull()
+
+  // A press on the sign keeps the panel the pointer opened, and puts focus in it.
+  await trigger.trigger('pointerenter', mouse)
+  await trigger.trigger('click')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(document.activeElement?.className).toBe('first')
+  wrapper.unmount()
+  vi.useRealTimers()
+})
+
 // The panel stands at the page's end, where Tab ran off it and round to the page's head. The
 // browser moves a Tab from what has focus once the key is down: the control, not the panel.
 describe('Tab in a panel that holds controls', () => {

@@ -1760,7 +1760,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   What the card adds, controls to press and text to select, is
   its own (A reference's card). A hint is words; anything with a control in it is `InfoTip`. `InfoTip` draws the one «i» of the
   interface, a 16px glyph in a 28px box with no ground of its own: a resting pointer opens it and a
-  press keeps it open. Its box takes the glyph's room in the line alone, so the row's own gap is what is
+  press keeps it open, whether it holds words alone or a control as well. Focus goes into one with a
+  control on the press, never for the pointer; opened by a press alone, the terms of put-off work
+  looked like an «i» that did nothing beside signs that answered at once. Its box takes the glyph's room in the line alone, so the row's own gap is what is
   seen, 8px from the words it explains and from the button it stands before; at the end of a row the box keeps its inset, or the row would reach past its edge. A page that needs an explanation takes this sign rather than a line of text.
   A chart's mark says in its hint what it does not print (Charts). A caveat that
   qualifies a whole section is no element's hint: it is said once, by an «ⓘ» at the
