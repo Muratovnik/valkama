@@ -251,6 +251,32 @@ test('a refused drop leaves the tile where it was and says why', async ({ page }
   await expect(placementNotice(page)).toBeEmpty()
 })
 
+test('a move refused for want of anybody on the work is made by taking the work', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await installBackend(page)
+  const writes = await serve(page, {
+    code: 'workflow_guard',
+    message: '[executor] MAIN-402 has no executor: claim the item',
+  })
+  await openBoard(page)
+  const goal = lane(page, LONG_GOAL)
+  await drag(page, {
+    from: goal.locator('li[data-reference="MAIN-402"]'),
+    to: goal.locator('li[data-reference="MAIN-405"]'),
+    where: 'bottom',
+  })
+  const notice = page.locator('.notice')
+  await expect(notice).toContainText('MAIN-402 was not moved')
+  await expect.poll(() => tiles(cell(goal, 'dev'))).toEqual(['MAIN-405'])
+  await notice.getByRole('button', { name: 'Claim the work', exact: true }).click()
+  await expect.poll(() => tiles(cell(goal, 'dev'))).toContain('MAIN-402')
+  await expect(notice).toHaveCount(0)
+  // The claim starts the work, so nothing is left for a second move to do.
+  expect(writes.map(({ path }) => path.split('/').at(-1))).toEqual(['transition', 'claim'])
+})
+
 test('Alt+Arrow on a focused tile moves nothing and writes nothing', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await installBackend(page)

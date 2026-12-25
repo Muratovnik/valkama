@@ -40,9 +40,12 @@ export const MOVE_CONFLICT = 'The work changed before the move reached it.'
 
 /**
  * A server for one space that answers reads from its list and applies the
- * transitions it is sent, refusing a move while `refuse` is set.
+ * transitions it is sent, refusing a move while `refuse` is set. A claim starts the work it takes.
  */
-export async function serve(page: Page, refuse: { message: string | null } = { message: null }) {
+export async function serve(
+  page: Page,
+  refuse: { message: string | null; code?: string } = { message: null },
+) {
   const fixture = requireBackend(page, 'board serve')
   if (fixture.customSpace) {
     throw new Error('board serve cannot add its fixture to installBackend({ space })')
@@ -66,15 +69,19 @@ export async function serve(page: Page, refuse: { message: string | null } = { m
     const path = new URL(route.request().url()).pathname
     const body = route.request().postDataJSON() as Record<string, unknown>
     writes.push({ path, body })
-    if (refuse.message !== null)
+    const claimed = path.endsWith('/claim')
+    if (refuse.message !== null && !claimed)
       return route.fulfill({
         status: 409,
         contentType: 'application/json',
-        body: JSON.stringify({ error: { code: 'revision_conflict', message: refuse.message } }),
+        body: JSON.stringify({
+          error: { code: refuse.code ?? 'revision_conflict', message: refuse.message },
+        }),
       })
     const at = space.findIndex((item) => item.reference === body.id)
     const [item] = space.splice(at, 1)
-    const state = [BACKLOG, DEV, DONE].find((entry) => entry.key === body.state) ?? item.state
+    const to = claimed ? DEV.key : body.state
+    const state = [BACKLOG, DEV, DONE].find((entry) => entry.key === to) ?? item.state
     const moved = { ...item, state, revision: item.revision + 1 }
     space.splice(endOf(space, state), 0, moved)
     return route.fulfill({
@@ -84,6 +91,7 @@ export async function serve(page: Page, refuse: { message: string | null } = { m
   }
   await page.route('**/api/planning/work-item/update', move)
   await page.route('**/api/planning/work-item/transition', move)
+  await page.route('**/api/planning/work-item/claim', move)
   await page.route('**/api/planning/work-item/chain?*', (route) =>
     route.fulfill({
       contentType: 'application/json',

@@ -6,7 +6,7 @@
  */
 import { afterEach, expect, it, vi } from 'vitest'
 
-import { moveFailure } from '@/pages/planning/utils/moveFailure.ts'
+import { moveWords } from '@/pages/planning/utils/moveWords.ts'
 
 import { transitionWorkItem } from '@/shared/api/planningApi.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
@@ -14,15 +14,17 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 import { withSecurityBootstrap } from './support/request.ts'
 
 const { t } = createAppI18n('en').global
+const words = moveWords(
+  (key, values = {}) => t(key, values),
+  (key) => ({ dev: 'In progress' })[key] ?? key,
+)
 
 /** The words for a move that ends as `answer` does. */
 async function said(answer: () => Promise<Response>) {
   vi.stubGlobal('fetch', withSecurityBootstrap(answer))
   const move = { id: 'MAIN-12', state: 'dev', expected_revision: 3 }
   const failure: unknown = await transitionWorkItem(move).catch((error: unknown) => error)
-  return moveFailure(failure, { reference: 'MAIN-12', state: 'In progress' }, (key, values = {}) =>
-    t(key, values),
-  )
+  return words.failure(failure, { reference: 'MAIN-12', state: 'dev' })
 }
 const refused = (code: string, message: string) => async () =>
   Response.json({ error: { code, message } }, { status: 409 })

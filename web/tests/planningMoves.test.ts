@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { usePlanningMoves } from '@/pages/planning/composables/usePlanningMoves.ts'
 
-import { transitionWorkItem } from '@/shared/api/planningApi.ts'
+import { claimWorkItem, planningRefusal, transitionWorkItem } from '@/shared/api/planningApi.ts'
 import type { PlanningReadModel, WorkItem } from '@/shared/api/planningModel.ts'
 
 import { boardId, boardItem, boardState, boardWorkflow, references } from './fixtures/board.ts'
@@ -16,9 +16,14 @@ import type { BoardStateKey } from './fixtures/board.ts'
 import { deferred, workItemFixture } from './fixtures/workItem.ts'
 
 vi.mock('@/shared/api/planningApi.ts', () => ({
+  claimWorkItem: vi.fn(),
+  planningRefusal: vi.fn(),
   transitionWorkItem: vi.fn(),
 }))
 const transition = vi.mocked(transitionWorkItem)
+const claim = vi.mocked(claimWorkItem)
+const refusal = vi.mocked(planningRefusal)
+const NOBODY = { code: 'workflow_guard', message: '', guards: ['executor'], status: 409 }
 
 function readModel(): PlanningReadModel {
   return {
@@ -38,7 +43,7 @@ function answer(revision: number, state: BoardStateKey = 'backlog'): WorkItem {
 
 function setUp(unwritable: string | null = null) {
   const model = shallowRef(readModel())
-  const notice = vi.fn<(message: string) => void>()
+  const notice = vi.fn<(message: string, take?: () => void) => void>()
   const read = deferred<void>()
   const reload = vi.fn(() => read.promise)
   const space = shallowRef('primary:MAIN')
@@ -50,6 +55,7 @@ function setUp(unwritable: string | null = null) {
     reload,
     requestMove,
     space,
+    takeFailure: (error, reference) => `${reference}: ${String(error)}`,
     unwritable: () => unwritable,
   })
   return { model, moves, notice, read, reload, requestMove, space }
@@ -208,6 +214,51 @@ describe('a move from the board', () => {
     read.resolve()
     await vi.waitFor(() => expect(drawn(moves)).toEqual(['MAIN-1', 'MAIN-2', 'MAIN-3', 'MAIN-10']))
     expect(moves.confirmed.value).toEqual([])
+  })
+
+  // Taking the work starts it, so the move it was refused for is made by that, or is sent after it.
+  it.each([
+    ['the claim makes the move', 'todo', 1],
+    ['another state is asked for after it', 'backlog', 2],
+  ] as const)(
+    'offers to take work nobody holds, and moves it: %s',
+    async (_name, claimed, transitions) => {
+      const answered = { ...answer(2, claimed) }
+      transition.mockRejectedValueOnce(new Error('nobody')).mockResolvedValue(answer(3, 'todo'))
+      claim.mockResolvedValue(answered)
+      refusal.mockReturnValueOnce(NOBODY)
+      const { model, moves, notice, read, reload } = setUp()
+      moves.place({ reference: 'MAIN-1', state: 'todo' })
+      await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+      const take = notice.mock.lastCall?.[1]
+      expect(claim).not.toHaveBeenCalled()
+      model.value = {
+        ...model.value,
+        work_items: [boardItem(1, claimed, { revision: 2 }), ...model.value.work_items.slice(1)],
+      }
+      take?.()
+      await vi.waitFor(() => expect(claim).toHaveBeenCalledExactlyOnceWith({ id: 'MAIN-1' }))
+      read.resolve()
+      await vi.waitFor(() => expect(reload.mock.calls.length).toBeGreaterThan(1))
+      await vi.waitFor(() => expect(transition).toHaveBeenCalledTimes(transitions))
+      expect(notice).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('says why the work was not taken, and offers no press where nobody is not the reason', async () => {
+    transition.mockRejectedValue(new Error('nobody'))
+    claim.mockRejectedValue(new Error('taken'))
+    refusal.mockReturnValueOnce(NOBODY)
+    const { moves, notice, read, reload } = setUp()
+    moves.place({ reference: 'MAIN-1', state: 'todo' })
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    read.resolve()
+    notice.mock.lastCall?.[1]?.()
+    await vi.waitFor(() => expect(notice).toHaveBeenLastCalledWith('MAIN-1: Error: taken'))
+    await vi.waitFor(() => expect(drawn(moves)[0]).toBe('MAIN-1'))
+    moves.place({ reference: 'MAIN-2', state: 'todo' })
+    await vi.waitFor(() => expect(notice).toHaveBeenCalledTimes(3))
+    expect(notice.mock.lastCall).toEqual(['Error: nobody'])
   })
 
   it('is neither drawn nor sent where nothing may be written', () => {

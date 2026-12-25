@@ -6,7 +6,7 @@ import type { BoardMove, ConfirmedBoardMove } from '@/widgets/work-item-views/ut
 
 import { stateMovePrompt } from '@/entities/work-item/utils/stateMovePrompt.ts'
 
-import { transitionWorkItem } from '@/shared/api/planningApi.ts'
+import { claimWorkItem, planningRefusal, transitionWorkItem } from '@/shared/api/planningApi.ts'
 import type { PlanningReadModel } from '@/shared/api/planningModel.ts'
 
 interface Position {
@@ -22,11 +22,16 @@ interface MoveOptions {
   space: Ref<string>
   /** Which move did not go through and why, in the reader's language. */
   failure: (error: unknown, move: BoardMove) => string
-  /** Tell the operator why a move was refused. */
-  notice: (message: string) => void
+  /**
+   * Tell the operator why a move was refused. `take` stands where what it lacks is somebody on
+   * the work: it takes the work and makes the move.
+   */
+  notice: (message: string, take?: () => void) => void
   /** Read the space again; resolves once the read has landed or failed. */
   reload: () => Promise<void>
   requestMove: (move: BoardMove) => void
+  /** Which work could not be taken and why. */
+  takeFailure: (error: unknown, reference: string) => string
   /** Why no move can be sent from here at all, or null when one can. */
   unwritable: () => string | null
 }
@@ -104,8 +109,26 @@ export function usePlanningMoves(options: MoveOptions) {
     } catch (error) {
       if (!pending.value.includes(move)) return
       refused = true
-      options.notice(options.failure(error, move))
+      const said = options.failure(error, move)
+      const untaken = planningRefusal(error)?.guards.includes('executor')
+      if (untaken) options.notice(said, () => void take(move))
+      else options.notice(said)
     }
+  }
+
+  /** Taking the work starts it, which is the move most often asked for; another is made after it. */
+  async function take(move: BoardMove) {
+    const space = options.space.value
+    try {
+      await claimWorkItem({ id: move.reference })
+    } catch (error) {
+      options.notice(options.takeFailure(error, move.reference))
+      return
+    }
+    if (options.space.value !== space) return
+    await options.reload()
+    const taken = options.model.value?.work_items.find((item) => item.reference === move.reference)
+    if (options.space.value === space && taken?.state?.key !== move.state) place(move)
   }
 
   /** Publish only after the overlay clears; another queued move can change the visible order. */

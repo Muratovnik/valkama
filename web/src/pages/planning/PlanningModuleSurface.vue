@@ -59,7 +59,7 @@ import PlanningCardPanel from '@/pages/planning/PlanningCardPanel.vue'
 import type { PlanningCardProps } from '@/pages/planning/PlanningCardPanel.vue'
 import PlanningWorkspace from '@/pages/planning/PlanningWorkspace.vue'
 import type { PlanningViewMode } from '@/pages/planning/PlanningWorkspace.vue'
-import { moveFailure } from '@/pages/planning/utils/moveFailure.ts'
+import { moveWords } from '@/pages/planning/utils/moveWords.ts'
 import { oneReadAtATime } from '@/pages/planning/utils/oneReadAtATime.ts'
 import { readingModel } from '@/pages/planning/utils/readingModel.ts'
 import { withoutUnreadValues } from '@/pages/planning/utils/savedViewReads.ts'
@@ -89,6 +89,7 @@ import {
 } from '@/shared/api/resourceState.ts'
 import { historyEventId } from '@/shared/api/turnResultApi.ts'
 import { failureMessage, typedFailure } from '@/shared/api/typedFailure.ts'
+import { useNotice } from '@/shared/lib/notice.ts'
 import type { NoticeKind } from '@/shared/lib/notice.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
@@ -124,6 +125,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const say = useNotice()
 const nameOf = useStateName()
 
 const {
@@ -496,11 +498,9 @@ function openFromPage(reference: string) {
 const setView = (mode: PlanningViewMode) => emit('state', { ...props.route.state, view: mode })
 
 /**
- * A move on the board changes state according to the workflow.
- * A refused move is reported and the space re-read, so the tile goes
- * back to where the store still says it is rather than lying about the drop.
- * `shownModel` is the space with the moves still on their way drawn in, which is
- * what the views read.
+ * A move on the board changes state according to the workflow. A refused one is reported and the
+ * space read again, so the tile goes back to where the store still says it is.
+ * `shownModel` is the space with the moves on their way drawn in, which is what the views read.
  */
 const {
   confirmed: confirmedBoardMoves,
@@ -508,11 +508,12 @@ const {
   place: placeItem,
 } = usePlanningMoves({
   model,
-  failure: (error, { reference, state: key }) => {
+  notice: (message, take) =>
+    say(message, 'refused', take && { label: t('workItem.refusal.action.executor'), run: take }),
+  ...moveWords(t, (key) => {
     const state = model.value?.workflow?.states.find((target) => target.key === key)
-    return moveFailure(error, { reference, state: state ? nameOf(state) : key }, t)
-  },
-  notice: (message) => emit('notice', message),
+    return state ? nameOf(state) : key
+  }),
   requestMove: (move) => panel.value?.requestMove(move),
   reload: loadPlanning,
   space: viewPlace,
