@@ -7,6 +7,7 @@
  *
  * `waits` says instead why a task at work stands with nobody on it (`useWaitWords`): the same
  * line, its sign without the tone of a hindrance, since a merge or an answer is the way of work.
+ * `came` says what a watch brought to work that stands ready (`useOutcomeWords`), after a check.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -18,6 +19,8 @@ import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   reason: string
+  /** It is what came while nobody held the task: nothing holds it back. */
+  came?: boolean
   /** It keeps to one line rather than two. */
   line?: boolean
   /** It is why a task at work waits, not why one is blocked. */
@@ -26,11 +29,15 @@ const props = defineProps<{
 
 const { t } = useI18n()
 const words = computed(() => plainText(props.reason))
-const part = computed(() => (props.waits ? 'wait-reason' : 'blocked-reason'))
+const part = computed(() => {
+  if (props.came) return 'came-reason'
+  return props.waits ? 'wait-reason' : 'blocked-reason'
+})
+const sign = computed(() => (props.came ? 'check' : 'waiting'))
 const tone = computed(
   () =>
     semanticStatePresentation(
-      props.waits
+      props.waits || props.came
         ? { dimension: 'work-item-state', state: 'waiting' }
         : { dimension: 'work-item-readiness', state: 'blocked' },
     ).tone,
@@ -44,13 +51,13 @@ const tone = computed(
   >
     <VIcon
       class="blocked-reason-sign"
-      name="waiting"
+      :name="sign"
       :data-tone="tone"
       :size="12"
       :stroke-width="2"
     />
     <span
-      v-if="!props.waits"
+      v-if="!props.waits && !props.came"
       class="visually-hidden"
       >{{ `${t('workItem.head.blockReason')} ` }}</span
     >

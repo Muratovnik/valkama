@@ -249,7 +249,7 @@ for (const width of [1680, 1024, 390]) {
     await expect(listed).toHaveCount(2)
     await expect(listed.first()).toContainText(SILENCE.condition)
     await expect(listed.first()).toContainText(
-      'Returns the card to triage and wakes the session that set it and those holding the card',
+      'Returns the card to triage and wakes the session that set it and those holding the card, if they are open',
     )
     await expect(listed.first()).toContainText('waits until Aug 20')
     await expect(listed.first()).toContainText('set by session')
@@ -290,7 +290,7 @@ test('in Russian at 390px the rows say the same in the interface’s words and k
     'по сигналу release-candidate-artifacts-uploaded',
   )
   await expect(listed.first()).toContainText(
-    'Вернёт карточку в разбор и разбудит поставившую сессию и исполнителей карточки',
+    'Вернёт карточку в разбор и разбудит поставившую сессию и исполнителей карточки, если они открыты',
   )
   await expect(listed.first()).toContainText('поставила сессия')
   await expect(listed.nth(1)).toContainText('Спросит владельца и разбудит поставившую сессию')

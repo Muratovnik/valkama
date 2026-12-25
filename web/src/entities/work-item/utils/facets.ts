@@ -76,6 +76,8 @@ export type FacetSubject = Pick<WorkItemBrief, 'kind'> &
 
 /** What a surface knows about an item that the item itself does not carry. */
 export interface FacetContext {
+  /** What a watch brought to a ready task (`useOutcomeWords`); empty or absent for none. */
+  came?: string
   /** The board is grouped by goal, so the lane already names the parent. */
   grouped?: boolean
   /** Whole chips that fit beside the disclosure before it opens. */

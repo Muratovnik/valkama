@@ -8,12 +8,21 @@
  * earlier holder left off the main branch: how many, on which branch and who held the task; which
  * they are, the list of commits in Relations marks (`InspectorCommits`). Neither takes the tone of
  * a hindrance: a merge or an answer is the way of work.
+ *
+ * What the watches that fired brought since the task was last taken stands here too, each on a line
+ * of its own after a check (`useOutcomeWords`), with the reason the task is blocked, or was before
+ * such an outcome put it back in the queue: whoever takes it decides by the two together.
+ *
+ * Each line carries `data-hindrance` with what it is: `manual`, `outcome`, `before`, `waits`,
+ * `unmerged`, `link` or `ancestor`; `data-hindrance-note` is the note of a process beside an
+ * outcome, as written.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { openBlockers } from '@/widgets/work-item-inspector/utils/openBlockers.ts'
 
+import { useOutcomeWords } from '@/entities/work-item/composables/useOutcomeWords.ts'
 import { useWaitWords } from '@/entities/work-item/composables/useWaitWords.ts'
 import { waitOf } from '@/entities/work-item/utils/taskWork.ts'
 
@@ -72,6 +81,8 @@ const ofWork = computed(() =>
     { id: 'unmerged', words: left.value },
   ].filter(({ words }) => words),
 )
+const outcomeWords = useOutcomeWords()
+const outcomes = computed(() => outcomeWords.all(props.item))
 const manual = computed(() => props.item.open && props.item.state?.category === 'blocked')
 /** A blocker as the facet registry words a wait: «Ждёт MAIN-12», then what it is. */
 const blockerTone = semanticStatePresentation({
@@ -82,7 +93,7 @@ const blockerTone = semanticStatePresentation({
 
 <template>
   <ul
-    v-if="manual || ofWork.length || blockers.length || inherited.length"
+    v-if="manual || outcomes.length || ofWork.length || blockers.length || inherited.length"
     class="blockers"
   >
     <li
@@ -110,6 +121,48 @@ const blockerTone = semanticStatePresentation({
           class="blocker-label"
           >{{ t('workItem.head.noBlockReason') }}</span
         >
+      </div>
+    </li>
+    <li
+      v-for="outcome in outcomes"
+      :key="outcome.id"
+      class="blocker"
+      data-hindrance="outcome"
+    >
+      <VIcon
+        class="blocker-glyph"
+        name="check"
+        :size="14"
+        :stroke-width="2"
+      />
+      <div class="blocker-text">
+        <RichText
+          :source="outcome.words"
+          inline
+        />
+        <template v-if="outcome.note">
+          <span class="blocker-label">{{ ` · ${t('workItem.watches.note')} ` }}</span>
+          <span data-hindrance-note>{{ outcome.note }}</span>
+        </template>
+      </div>
+    </li>
+    <li
+      v-if="item.blocked_before"
+      class="blocker"
+      data-hindrance="before"
+    >
+      <VIcon
+        class="blocker-glyph"
+        name="waiting"
+        :size="14"
+        :stroke-width="2"
+      />
+      <div class="blocker-text">
+        <span class="blocker-label">{{ `${t('workItem.watches.before')} ` }}</span>
+        <RichText
+          :source="item.blocked_before"
+          inline
+        />
       </div>
     </li>
     <li

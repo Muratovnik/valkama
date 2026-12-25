@@ -93,14 +93,14 @@ describe('the watches waiting on a card', () => {
     expect(first.attributes('data-watch')).toBe(SILENCE.watch_id)
     expect(first.text()).toContain('when QA-320 stands 2 days with nothing new')
     expect(first.text()).toContain(
-      'Returns the card to triage and wakes the session that set it and those holding the card',
+      'Returns the card to triage and wakes the session that set it and those holding the card, if they are open',
     )
     expect(first.text()).toMatch(/waits until Dec 12, /u)
     expect(first.text()).toContain('set by session')
     expect(first.text()).not.toContain('0f1e2d3c')
 
     expect(second.text()).toContain('on the signal build-done')
-    expect(second.text()).toContain('Wakes the session that set it')
+    expect(second.text()).toContain('Wakes the session that set it, if it is open')
     expect(second.text()).not.toContain('holding the card')
     expect(second.text()).toContain('set by subagent a7f3c19e of session')
     expect(second.text()).not.toContain('0f1e2d3c')

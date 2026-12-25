@@ -48,11 +48,12 @@ export function listUnderTitle({ fit, folded, goal, project, runs, updated }: Un
   const { STEPS, UNDER } = ROW_FACETS
   /**
    * Where a row stands and what it changes, first under its title wherever they folded, and why
-   * a task stands, blocked or at work with nobody on it.
+   * a task stands, blocked or at work with nobody on it, or what came to one that is ready.
    */
   const lead = (item: WorkItemBrief) => {
-    const [path, named, waits] = [goal(item), project(item), runs.context(item).waits]
-    const reason = item.blocked_reason ?? waits
+    const { came, waits } = runs.context(item)
+    const [path, named] = [goal(item), project(item)]
+    const reason = item.blocked_reason ?? (waits || came)
     return [
       path ? pathFact(path) : null,
       named ? fact(named) : null,
@@ -62,6 +63,7 @@ export function listUnderTitle({ fit, folded, goal, project, runs, updated }: Un
             line: true,
             reason,
             waits: !item.blocked_reason,
+            came: !item.blocked_reason && !waits,
           })
         : null,
     ]
