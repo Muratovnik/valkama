@@ -439,12 +439,10 @@ class RefusedWhenSetTests(Scripts):
         (self.two / name).write_bytes(b"")
         os.chmod(self.two / name, 0o700)
         with mock.patch.dict(os.environ, {"PATH": str(self.two)}):
-            planted = [["planted"], str(self.folder)]
-            self.assertEqual(
-                str(self.two / name), watch_scripts.fix(*planted, [str(self.one)]).argv[0]
-            )
+            found = watch_scripts.fix(["planted"], str(self.folder), [str(self.one)])
+            self.assertEqual(str(self.two / name), found.argv[0])
             with self.assertRaisesRegex(model.PlanningError, "lies in the project"):
-                watch_scripts.fix(*planted, [str(self.one), str(self.two)])
+                watch_scripts.fix(["planted"], str(self.folder), [str(self.one), str(self.two)])
 
 
 class BypassTests(Scripts):
