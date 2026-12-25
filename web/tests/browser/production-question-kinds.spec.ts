@@ -242,8 +242,9 @@ for (const width of WIDTHS) {
       'Goals 1',
       'Tasks in goals 2',
     ])
-    const place = section.locator('.request-navigator-now')
-    await expect(place).toHaveText('Question 1 of 4')
+    // By its name, which says all of it where a phone's line draws the numbers alone.
+    const place = section.locator('.request-navigator button').first()
+    await expect(place).toHaveAccessibleName('Question 1 of 4')
 
     await chooseInMenu(section, 'kind', 'Tasks in goals')
     const chip = section.locator('[data-part="kind"]')
@@ -251,7 +252,7 @@ for (const width of WIDTHS) {
     await expect(section.locator('.request-row')).toHaveCount(2)
     await expect(rowOf(section, 'A goal')).toHaveCount(0)
     await firstOnShow(section)
-    await expect(place).toHaveText('Question 1 of 2')
+    await expect(place).toHaveAccessibleName('Question 1 of 2')
 
     // Both are answered in another window: the one on show stays and says so, and with it
     // removed the kind is empty.
@@ -272,7 +273,7 @@ for (const width of WIDTHS) {
     expect(await offeredInMenu(section, 'kind')).toEqual(['All', 'Choice 1', 'Goals 1'])
     await expect(rowOf(section, 'A goal')).toHaveCount(1)
     await firstOnShow(section)
-    await expect(place).toHaveText('Question 1 of 2')
+    await expect(place).toHaveAccessibleName('Question 1 of 2')
   })
 }
 

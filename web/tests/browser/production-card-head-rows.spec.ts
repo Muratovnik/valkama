@@ -14,7 +14,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
 import { bottomOf, box, wordsOf } from './cardHeadPage.ts'
-import { tokenInk } from './contrast.ts'
+import { fillOf, inkOf, tokenInk } from './contrast.ts'
 import {
   finishedCard,
   heldCard,
@@ -107,8 +107,6 @@ async function openHead(page: Page, opened: Opened = {}) {
   await expect(drawer).toHaveCSS('transform', 'none')
   return drawer
 }
-
-const inkOf = (target: Locator) => target.evaluate((node) => getComputedStyle(node).color)
 
 const middle = (bounds: { height: number; y: number }) => bounds.y + bounds.height / 2
 
@@ -375,7 +373,7 @@ test('a holder nobody can press is the same line, and the stale mark stays besid
 })
 
 for (const width of [WIDE, PHONE]) {
-  test(`a claim is a bare action in the text ink, filled only under the pointer, at ${width}px`, async ({
+  test(`«Not assigned» is a value with a menu, on the ground of the state and the priority, at ${width}px`, async ({
     page,
   }) => {
     const drawer = await openHead(page, {
@@ -385,16 +383,21 @@ for (const width of [WIDE, PHONE]) {
     const action = drawer
       .locator('.card-action')
       .getByRole('button', { name: 'Не назначен', exact: true })
-    await expect(action).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    const state = drawer.locator('.card-state .choice-trigger')
+    await page.mouse.move(0, 0)
+    expect(await fillOf(action)).toBe(await fillOf(state))
     expect(await inkOf(action)).toBe(await tokenInk(page, '--color-text'))
     const actionBox = await box(action)
     const owner = await box(row(drawer, 'Исполнитель').value)
     expect(actionBox.x).toBeCloseTo(owner.x, 0)
     expect(actionBox.y).toBeCloseTo(owner.y, 0)
     expect(actionBox.height).toBe(ROW_HEIGHT)
+    const atRest = await fillOf(action)
     await action.hover()
-    await expect(action).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-    expect(await inkOf(action)).toBe(await tokenInk(page, '--color-text'))
+    await expect(action).not.toHaveCSS('background-color', atRest)
+    const under = await fillOf(action)
+    await state.hover()
+    await expect(state).toHaveCSS('background-color', under)
   })
 
   test(`a release is a bare action in the quiet ink, at ${width}px`, async ({ page }) => {

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 import { contrastRatio, relativeLuminance } from '../paletteColors.ts'
 
@@ -138,3 +138,8 @@ export const cssInk = (page: Page, colour: string) =>
  */
 export const tokenInk = (page: Page, name: string) =>
   cssInk(page, name.startsWith('--') ? `var(${name})` : name)
+
+/** The ink and the fill an element is drawn in, as its computed style reports them. */
+export const inkOf = (target: Locator) => target.evaluate((node) => getComputedStyle(node).color)
+export const fillOf = (target: Locator) =>
+  target.evaluate((node) => getComputedStyle(node).backgroundColor)

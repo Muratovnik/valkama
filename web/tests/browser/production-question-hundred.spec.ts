@@ -55,6 +55,9 @@ const blocks = (count: number): InputRequestEntry[] =>
     }),
   )
 
+/** The count over the question on show, by its name: a phone draws its numbers alone. */
+const placeOn = (section: Locator) => section.locator('.request-navigator button').first()
+
 interface Reading {
   thread: number
   wall: number
@@ -238,10 +241,11 @@ for (const { width, locale } of CASES) {
       locale,
     })
     await firstOnShow(section)
-    await expect(section.locator('.request-navigator-now')).toHaveText(words.place(1, 100))
+    const place = placeOn(section)
+    await expect(place).toHaveAccessibleName(words.place(1, 100))
 
     const last = await show('Block 100')
-    await expect(section.locator('.request-navigator-now')).toHaveText(words.place(100, 100))
+    await expect(place).toHaveAccessibleName(words.place(100, 100))
     await last.getByRole('radio', { name: 'Keep the comments', exact: true }).check()
     await last.getByRole('button', { name: words.send, exact: true }).click()
     await expect(rowOf(section, 'Block 100')).toContainText(words.answered)
@@ -256,7 +260,7 @@ for (const { width, locale } of CASES) {
   }) => {
     const { section, requests, show } = await openBlocks(page, blocks(250), { width, locale })
     await firstOnShow(section)
-    await expect(section.locator('.request-navigator-now')).toHaveText(words.place(1, 250))
+    await expect(placeOn(section)).toHaveAccessibleName(words.place(1, 250))
     // Two pages, of the most the server gives at once.
     expect(requests.reads.filter((search) => search.includes('status=pending'))).toEqual(
       expect.arrayContaining([
