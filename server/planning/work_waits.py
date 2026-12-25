@@ -259,8 +259,9 @@ def awaited(
     conn: sqlite3.Connection, *, spaces: Iterable[str] = (), items: Iterable[str] = ()
 ) -> dict[str, Awaited]:
     """The own waits of the items of these spaces and of these items, by item id, in one
-    statement and, where a session was prompted since a watch of its ended, the read of the
-    sessions at work, and where one waits for what is sent, of the sessions gone; a store an earlier build wrote, which kept no such watches, has none."""
+    statement. Two reads more, each only where it is needed: of the sessions at work, where one
+    was prompted since a watch of its ended, and of the sessions gone, where one waits for what
+    is sent. A store an earlier build wrote, which kept no such watches, has none."""
 
     try:
         rows = conn.execute(
