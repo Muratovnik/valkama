@@ -42,9 +42,9 @@
  *   plain words over a preview that starts with code, its first letter stood 4px left of the cut
  *   one, the chip's inset.
  * - Focus a key brings onto a control that cuts several of its own texts lays them whole together,
- *   as one line in reading order, from the first cut one's first letter and in its line's type,
- *   joined by what the control shows between them, as a side panel's link its «›»
- *   (`cutTogetherOf`, `shownBetween`): one surface shows at a time, and the first alone kept the
+ *   in reading order, from the first cut one's first letter and in its line's type,
+ *   joined by what the control shows between them, as a side panel's link its «›», or each from a
+ *   line of its own where they stand one under the other (`cutTogetherOf`, `shownBetween`): one surface shows at a time, and the first alone kept the
  *   rest from the keys. Each is laid as its drawing's copy where it is drawn so, as one alone is.
  *   The pointer still lays each over itself.
  * - Focus a key brings onto a control that holds details or names of its own as well lays its cut
@@ -62,7 +62,7 @@ import type { CSSProperties, Directive } from 'vue'
 
 import { useEventListener, useRafFn, useResizeObserver } from '@vueuse/core'
 
-import { copyDrawings, drawingsOf } from '@/shared/ui/drawnText.ts'
+import { copyDrawings, drawingsOf, LINE_END } from '@/shared/ui/drawnText.ts'
 import {
   cutTogetherOf,
   focusAnchorOf,
@@ -168,7 +168,7 @@ const details = computed<readonly { key: number; note: string; text: string }[]>
  * and the words of the rest, so its code is code here too.
  */
 const drawings = computed<readonly (Element | string)[] | null>(() =>
-  parts.value.some((part) => part.drawings)
+  parts.value.some((part) => part.drawings ?? part.words === LINE_END)
     ? parts.value.flatMap<Element | string>((part) => part.drawings ?? [part.words])
     : null,
 )
