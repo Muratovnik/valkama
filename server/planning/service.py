@@ -3231,6 +3231,14 @@ def _return_now(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
             arrival = condition_state.arrival(kept.when.checked)
             assert arrival is not None  # noqa: S101 - `deferral.due` reads the same key
             due = dataclasses.replace(due, outcome=arrival[0], note=arrival[1])
+        if due.because == deferral.DATE and due.outcome is None and kept and kept.when:
+            when, now = kept.when, leases.utc_now()
+            due = dataclasses.replace(
+                due,
+                outcome=conditions.unlooked(
+                    conn, when.condition, when.read_params(), when.checked, now
+                ),
+            )
         if back.target is None or deferral.came(conn, due.work_item_id):
             return _ask_put_off_came(conn, row, reference, due, item)
         came = deferral.because_text(due, item)

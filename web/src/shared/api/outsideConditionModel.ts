@@ -108,6 +108,8 @@ export const checkedSchema = strictObject({
   error_since: at.nullable(),
   /** The owner switched the scripts of agents off, so this one is not run. */
   off: z.literal(true).optional(),
+  /** When the script last ran, where a run of it is overdue: nobody looks meanwhile. */
+  unrun_since: at.optional(),
 })
 
 /** The keys of the reads, which the tests hold to the service's list. */

@@ -190,7 +190,7 @@ layers = [
   "on_demand",
   "check_command",
   "http_surface | mcp_surface | mcp_front | watch_runner",
-  "alerts : analytics : app_shell : atomic_files : documents : executions : federation : file_compression : hooks : housekeeping : memory : ops : own_command : planning : platform : processes : projects : quota : refs : released : runner : script_files : session_open : sessions : sqlite_snapshot : static_assets : store : store_identity : telemetry : transcripts : ui_state : watchers",
+  "alerts : analytics : app_shell : atomic_files : documents : executions : federation : file_compression : hooks : housekeeping : memory : ops : own_command : planning : platform : processes : projects : quota : refs : released : runner : script_files : session_open : sessions : sqlite_snapshot : static_assets : store : store_identity : telemetry : transcripts : ui_state : watchers : writable_store",
 ]
 containers = ["server"]
 

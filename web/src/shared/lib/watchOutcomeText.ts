@@ -110,6 +110,14 @@ export function watchOutcomeText(
       const names = files.map((path) => path.split(/[\\/]/u).pop()).join(', ')
       return withDid(say(`${O}.script_changed`, { files: names }), did, say)
     }
+    case 'script_idle': {
+      const { did, off, since } = message.values
+      return withDid(
+        say(`${O}.script_idle.${off ? 'off' : 'on'}`, { since: moment(since) }),
+        did,
+        say,
+      )
+    }
     case 'script_never':
     case 'script_gone':
     case 'ran_out':

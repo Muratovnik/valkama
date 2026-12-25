@@ -140,6 +140,7 @@ export const watchOutcomeSchema = z.discriminatedUnion('key', [
   message('script_never', { did: after }),
   message('script_changed', { files: boundedList(written(400), 5), did: after }),
   message('script_gone', { did: after }),
+  message('script_idle', { since: written(64), off: z.boolean(), did: after }),
   ...OUTSIDE_OUTCOMES,
   message('cancelled', { by: z.enum(['owner', 'session']) }),
   message('item_closed', {}),

@@ -32,6 +32,7 @@ from server import (
     mcp_surface,
     store_lock,
     watch_runner,
+    writable_store,
 )
 from server.ops import doctor
 from server.planning import (
@@ -46,7 +47,7 @@ from server.planning import (
 )
 from server.telemetry import liveness
 from tests.test_planning_closing import APPLY, AS_A, AS_B, NOW
-from tests.test_planning_watches import Watches
+from tests.test_planning_watches import Watches, stamp
 
 STARTED = "2026-11-17T09:00:00Z"
 UNTIL = "2027-03-01"
@@ -190,9 +191,24 @@ class AddTests(Scripts):
         self.assertIn("no variable of your shell", said)
         self.assertNotIn("a-secret-value", said)
 
-    def test_a_script_that_writes_beside_itself_is_refused(self) -> None:
-        self.write(f"open({str(self.home / 'state.txt')!r}, 'a').write('x')")
-        self.assertRegex(self.add_refused(), r"the run changed .*state\.txt")
+    def test_a_script_that_writes_code_beside_itself_is_refused(self) -> None:
+        self.write(f"open({str(self.home / 'state.py')!r}, 'a').write('x')")
+        self.assertRegex(self.add_refused(), r"the run changed .*state\.py")
+
+    def test_the_log_it_follows_and_the_state_it_keeps_may_change(self) -> None:
+        log, state = self.base / "build.log", self.home / "state.json"
+        log.write_text("started\n", encoding="utf-8")
+        self.write(f"open({str(state)!r}, 'a').write('x')")
+        command = [sys.executable, str(self.script), str(log)]
+        added = check_command.add(command, str(self.base), every=5, timeout=60)
+        said = added.lines()
+        self.assertIn(f"  {self.script}", said, "the answer names what is fixed")
+        self.assertFalse([line for line in said if "build.log" in line or "state.json" in line])
+        self.waits(added.check_id)
+        log.write_text("started\ndone\n", encoding="utf-8")
+        self.answers(0)
+        self.later(minutes=5)
+        self.assertEqual(["watch_fired"], [action for action, _detail in self.ended()])
 
     def test_bounds_are_held(self) -> None:
         for options in ({"every": 4}, {"every": 1441}, {"timeout": 0}, {"timeout": 121}):
@@ -217,21 +233,45 @@ class AddTests(Scripts):
             conn.execute("PRAGMA query_only = ON")
             return conn
 
-        store_connect = check_command.store.connect
+        store_connect = writable_store.store.connect
         with (
-            mock.patch.object(check_command.store, "connect", closed),
+            mock.patch.object(writable_store.store, "connect", closed),
             mock.patch.object(
-                check_command, "immediate_write", side_effect=read_only("a readonly database")
+                writable_store, "immediate_write", side_effect=read_only("a readonly database")
             ),
         ):
             said = self.add_refused()
         self.assertRegex(said, "sandbox forbids it.*not run.*outside the sandbox")
+        self.assertRegex(said, "github, package or http.*send yourself.*apply_work_item_changes")
         self.assertEqual(0, self.ran())
+
+    def test_a_signal_to_a_closed_store_says_the_same_and_no_traceback(self) -> None:
+        closed = mock.patch.object(
+            writable_store.store, "connect", side_effect=read_only("unable to open database file")
+        )
+        newer = mock.patch.object(
+            writable_store.store,
+            "connect",
+            side_effect=writable_store.store.StoreTooNewError(99, 1),
+        )
+        for how, words in (
+            (closed, "sandbox forbids it.*No signal was sent.*apply_work_item_changes"),
+            (newer, "written by a newer Valkama.*No signal was sent"),
+        ):
+            with (
+                self.subTest(words=words),
+                how,
+                contextlib.redirect_stderr(io.StringIO()) as said,
+                self.assertRaises(SystemExit) as ended,
+            ):
+                cli.signal_main(self.alpha, "built", None)
+            self.assertEqual(1, ended.exception.code)
+            self.assertRegex(said.getvalue(), f"^valkama signal: .*{words}")
 
     def test_a_store_another_process_writes_is_not_called_a_sandbox(self) -> None:
         self.conn.execute("BEGIN IMMEDIATE")
         try:
-            with mock.patch.object(check_command.store, "connect", self.impatient()):
+            with mock.patch.object(writable_store.store, "connect", self.impatient()):
                 with self.assertRaises(check_command.RefusedError) as caught:
                     self.add()
         finally:
@@ -240,7 +280,7 @@ class AddTests(Scripts):
         self.assertNotIn("sandbox", str(caught.exception))
 
     def impatient(self) -> Callable[[], Any]:
-        connect = check_command.store.connect
+        connect = writable_store.store.connect
 
         def opened() -> Any:
             conn = connect()
@@ -492,6 +532,56 @@ class WaitTests(Scripts):
         self.assertEqual(["watch_expired"], [action for action, _detail in self.ended()])
 
 
+class UnrunTests(Scripts):
+    """A wait whose script nobody ran says so, and not that what it waited for did not come."""
+
+    def test_the_card_says_since_when_an_overdue_script_has_not_run(self) -> None:
+        check = self.add()
+        self.waits(check)
+        self.defer(check)
+        self.now += timedelta(minutes=14)
+        self.assertNotIn("unrun_since", self.when()["checked"], "the runner may still come")
+        self.now += timedelta(minutes=2)
+        (shown,) = service.get_work_item(self.conn, self.alpha)["watches"]
+        for checked in (self.when()["checked"], shown["checked"]):
+            self.assertEqual(stamp(NOW), checked["unrun_since"])
+        self.later()
+        self.assertNotIn("unrun_since", self.when()["checked"], "it ran")
+
+    def test_a_machine_that_was_off_is_not_a_script_that_does_not_run(self) -> None:
+        database = str(self.conn.execute("PRAGMA database_list").fetchone()[2])
+        for minute in range(-60, 1, 2):
+            liveness.tick(database, NOW.timestamp() + minute * 60)
+        self.defer(self.add())
+        self.now += timedelta(days=2)
+        self.assertNotIn("unrun_since", self.when()["checked"])
+
+    def nobody_looked(self, off: bool) -> None:
+        check = self.add()
+        self.waits(check, expires_days=1)
+        self.defer(check)
+        if off:
+            self.switch("off")
+        self.sweep(datetime.fromisoformat(f"{UNTIL}T01:00:00+00:00"))
+        self.assertEqual(("script_idle", {"since": stamp(NOW), "off": off}), self.outcome()[:2])
+        [(action, detail)] = self.ended()
+        self.assertEqual("watch_expired", action)
+        self.assertIn(f"has not run since {stamp(NOW)}", detail)
+
+    def test_the_end_of_a_wait_nobody_looked_at_says_so(self) -> None:
+        self.nobody_looked(off=False)
+        self.assertIn("script_idle", composed.NOT_COME)
+
+    def test_so_does_the_end_of_one_the_owner_switched_off(self) -> None:
+        self.nobody_looked(off=True)
+
+    def test_a_script_that_ran_to_the_end_leaves_the_plain_outcome(self) -> None:
+        self.waits(self.add(every=1440), expires_days=1)
+        self.later(days=1)
+        self.sweep(self.now + timedelta(minutes=1))
+        self.assertIn("the time ran out", self.ended()[-1][1])
+
+
 class SwitchTests(Scripts):
     def test_turned_off_nothing_runs_the_card_says_so_and_the_day_still_comes(self) -> None:
         check = self.add()
@@ -509,7 +599,7 @@ class SwitchTests(Scripts):
         _status, code, message = self.refused(lambda: self.waits(check))
         self.assertEqual(("watch_impossible", True), (code, "turned the scripts" in message))
         self.sweep(datetime.fromisoformat(f"{UNTIL}T01:00:00+00:00"))
-        self.assertEqual(("ready", "put_off_date"), (self.category(self.beta), self.outcome()[0]))
+        self.assertEqual(("ready", "script_idle"), (self.category(self.beta), self.outcome()[0]))
 
     def test_whoever_waits_for_a_script_goes_on_by_itself_only_while_scripts_run(self) -> None:
         wait = condition_kind.Wait({}, STARTED)

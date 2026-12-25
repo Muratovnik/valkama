@@ -740,7 +740,8 @@ class TransportTests(FrontTestCase):
             {launcher.LAUNCHER_ENV: "C:/launcher", "PYTHONUTF8": "1"}
         )
 
-        self.assertEqual({"PYTHONUTF8": "1", "VALKAMA_NO_TRAY": "1"}, environment)
+        told = {launcher.COMMAND_ENV: "C:/launcher"}
+        self.assertEqual({"PYTHONUTF8": "1", "VALKAMA_NO_TRAY": "1", **told}, environment)
 
 
 class LiveStdinTests(FrontTestCase):

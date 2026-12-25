@@ -4,6 +4,10 @@ It stands in a directory that is on no shell's PATH unless somebody put it there
 and PowerShell quote a program's path differently: a quoted one is a text to PowerShell. So a
 line names it with forward slashes and no quotes, by its short Windows name where the path has a
 character either shell reads as its own.
+
+Whether there is an installed command, and where, is asked here alone (`directory`). A server
+the stdio front runs, a hook and a listener are each told of it in a way of their own, so code
+that reads one of these takes itself for a checkout's run in the others.
 """
 
 from __future__ import annotations
@@ -13,19 +17,34 @@ import re
 import sys
 
 from . import launcher
+from .hooks import handover
 
 _PLAIN = re.compile(r"[\w:./~+@-]+")
+
+
+def directory() -> str | None:
+    """The folder of the launcher this process belongs to; None for a checkout's own run.
+
+    A front of an earlier release tells its server nothing, so the launcher in the usual place
+    counts too where it names this very release."""
+
+    told = handover.launcher_directory(os.environ) or os.environ.get(launcher.COMMAND_ENV)
+    if told:
+        return told
+    try:
+        usual = str(launcher.default_directory())
+        return usual if launcher.names_this_release(usual) else None
+    except OSError, launcher.LauncherError:
+        return None
 
 
 def line(*arguments: str) -> str:
     """The command with `arguments` by its full path, as a shell takes it; a checkout's own run
     has no installed command and names itself."""
 
-    directory = os.environ.get(launcher.LAUNCHER_ENV)
+    place = directory()
     program = (
-        [os.path.join(directory, launcher.command_name())]
-        if directory
-        else [sys.executable, _script()]
+        [os.path.join(place, launcher.command_name())] if place else [sys.executable, _script()]
     )
     named = [_named(word) for word in program]
     words = [word if _PLAIN.fullmatch(word) else f'"{word}"' for word in named]
@@ -41,10 +60,8 @@ def argv(*arguments: str) -> list[str]:
 
 
 def _script() -> str:
-    directory = os.environ.get(launcher.LAUNCHER_ENV)
-    return (
-        os.path.join(directory, launcher.SHIM_NAME) if directory else str(launcher.source_script())
-    )
+    place = directory()
+    return os.path.join(place, launcher.SHIM_NAME) if place else str(launcher.source_script())
 
 
 def _named(path: str) -> str:

@@ -280,7 +280,67 @@
           },
           {
             "action": "watch_set",
-            "detail": "00000000-0000-4000-8000-000000000160 when `python.exe C:\\fixture\\stuck\\check.py --least 50` exits 0, run every 30 min: wake",
+            "detail": "00000000-0000-4000-8000-000000000160 when `python.exe C:\\fixture\\unrun\\check.py --least 50` exits 0, run every 30 min: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000156",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "script",
+                "values": {
+                  "command": "python.exe C:\\fixture\\unrun\\check.py --least 50",
+                  "every": 30
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "script_idle",
+                "values": {
+                  "off": true,
+                  "since": "2026-01-02T03:04:05Z"
+                }
+              },
+              "note": null
+            }
+          },
+          {
+            "action": "watch_expired",
+            "detail": "00000000-0000-4000-8000-000000000160 the script has not run since 2026-01-01T03:04:05Z: the owner has turned the scripts of agents off, so nobody knows whether it came",
+            "author": "valkama",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "valkama",
+              "session_id": null,
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "script",
+                "values": {
+                  "command": "python.exe C:\\fixture\\unrun\\check.py --least 50",
+                  "every": 30
+                }
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "script_idle",
+                "values": {
+                  "off": true,
+                  "since": "2026-01-02T03:04:05Z"
+                }
+              },
+              "note": null
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000161 when `python.exe C:\\fixture\\stuck\\check.py --least 50` exits 0, run every 30 min: wake",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -349,7 +409,7 @@
             }
           },
           {
-            "watch_id": "00000000-0000-4000-8000-000000000160",
+            "watch_id": "00000000-0000-4000-8000-000000000161",
             "on": "script",
             "condition": "when `python.exe C:\\fixture\\stuck\\check.py --least 50` exits 0, run every 30 min",
             "condition_message": {
@@ -385,7 +445,8 @@
                 }
               },
               "error_since": "2026-01-02T03:04:05Z",
-              "off": true
+              "off": true,
+              "unrun_since": "2026-01-02T03:04:05Z"
             }
           }
         ],
@@ -431,6 +492,21 @@
                 "files": [
                   "C:\\fixture\\changed\\check.py"
                 ]
+              }
+            }
+          },
+          {
+            "event_id": 449,
+            "source": "watch",
+            "condition": "when `python.exe C:\\fixture\\unrun\\check.py --least 50` exits 0, run every 30 min",
+            "state": "expired",
+            "at": "2026-01-02T03:04:05Z",
+            "outcome": "the script has not run since 2026-01-01T03:04:05Z: the owner has turned the scripts of agents off, so nobody knows whether it came",
+            "outcome_message": {
+              "key": "script_idle",
+              "values": {
+                "off": true,
+                "since": "2026-01-02T03:04:05Z"
               }
             }
           }

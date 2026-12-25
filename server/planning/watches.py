@@ -350,10 +350,15 @@ class Unread:
     checked: deferral.Checked
 
 
-def _ran_out(watch: sqlite3.Row) -> composed.Text:
-    """That its time ran out; one that could not be read by then does not say it did not come."""
+def _ran_out(conn: sqlite3.Connection, watch: sqlite3.Row, now: datetime) -> composed.Text:
+    """That its time ran out; one that nobody read by then, or that could not be read, does not
+    say it did not come."""
 
-    unread = condition_state.unread(checked(watch), "the time ran out, and it could not be read")
+    kept = checked(watch)
+    unlooked = conditions.unlooked(conn, str(watch["condition"]), params(watch), kept, now)
+    if unlooked is not None:
+        return unlooked
+    unread = condition_state.unread(kept, "the time ran out, and it could not be read")
     return unread or composed.outcome("ran_out", EXPIRED)
 
 
@@ -497,7 +502,7 @@ def time_due(conn: sqlite3.Connection, limit: int) -> list[Due | Unread]:
         brings = _swept(conn, watch, now)
         over = str(watch["expires_at"]) <= at and not _check_owed(conn, watch, now)
         if over and not isinstance(brings, Due):
-            brings = _unfulfilled(watch) or Due(watch, "expired", _ran_out(watch))
+            brings = _unfulfilled(watch) or Due(watch, "expired", _ran_out(conn, watch, now))
         if brings is not None:
             found.append(brings)
     return found
@@ -889,7 +894,7 @@ def record(conn: sqlite3.Connection, watch: sqlite3.Row) -> dict:
         "expires_at": str(watch["expires_at"]),
         "state": str(watch["state"]),
     }
-    checks = conditions.checks(conn, str(watch["condition"]), checked(watch))
+    checks = conditions.checks(conn, str(watch["condition"]), params(watch), checked(watch))
     if watch["state"] == "waiting":
         shown["wake"] = wakes.of(
             conn, str(watch["session_id"]), str(watch["since"]), str(watch["expires_at"])

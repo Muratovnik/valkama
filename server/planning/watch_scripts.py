@@ -50,6 +50,9 @@ KEPT = timedelta(days=30)
 _NOTED = timedelta(days=1)
 #: How long the machine works, past the end of a wait, for the runner to make a run it owes.
 _OWED_SECONDS = 1800.0
+#: How late a run may be before the script counts as one that does not run: the runner that died
+#: is missed in `STALE`, started again a minute later, and has other scripts to run first.
+_IDLE = timedelta(minutes=15)
 #: What a script answers by its exit code.
 _ANSWERS = {0: CAME, 10: NOT_YET, 20: NEVER}
 #: The signs of an id: no vowel and no sign that reads as another.
@@ -147,6 +150,14 @@ def altered(files: Sequence[str]) -> Answer:
 def gone() -> Answer:
     text = "its script is registered no more; register it again"
     return Answer(NEVER, composed.outcome("script_gone", text))
+
+
+def idle(since: str, off: bool) -> composed.Text:
+    """That the wait is over and its script did not run, so nobody looked whether it came."""
+
+    why = ": the owner has turned the scripts of agents off" if off else ""
+    text = f"the script has not run since {since}{why}, so nobody knows whether it came"
+    return composed.outcome("script_idle", text, since=since, off=off)
 
 
 # -- the rows -----------------------------------------------------------------------------
@@ -361,6 +372,25 @@ def runner(conn: sqlite3.Connection) -> Runner:
     absent = wanted and (passed_at is None or utc.parse(passed_at) < overdue)
     stopped = absent and utc.parse(max(str(since or ""), passed_at or "")) < overdue
     return Runner(passed_at, int(scripts), on, absent, stopped)
+
+
+def unrun_since(
+    conn: sqlite3.Connection, params: Mapping[str, object], due_at: str | None, now: datetime
+) -> str | None:
+    """When the script a wait names was last started, where the run due at `due_at` is overdue
+    by more than the runner takes; None where it is not, or the script is registered no more.
+    Time the machine was off does not count while it is known."""
+
+    if due_at is None:
+        return None
+    late = now - _IDLE
+    if utc.parse(due_at) >= late:
+        return None
+    worked = liveness.observed_since(database_file(conn), now.timestamp(), _IDLE.total_seconds())
+    if worked is not None and worked < utc.parse(due_at).timestamp():
+        return None
+    script = registered(conn, str(params.get("check")))
+    return None if script is None else script.started_at
 
 
 def owed(conn: sqlite3.Connection, ended_at: str, now: datetime) -> bool:

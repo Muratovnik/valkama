@@ -49,6 +49,16 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
     'скрипт больше не зарегистрирован',
   ],
   [
+    { key: 'script_idle', values: { since: AT, off: false } },
+    `its script has not run since <${AT}>, so nobody checked whether it came`,
+    `скрипт не запускался с <${AT}>, поэтому никто не проверил, наступило ли условие`,
+  ],
+  [
+    { key: 'script_idle', values: { since: AT, off: true } },
+    `its script has not run since <${AT}>, because scripts of agents are turned off in Settings`,
+    `скрипт не запускался с <${AT}>: скрипты агентов выключены в настройках`,
+  ],
+  [
     { key: 'came', values: { reference: 'MAIN-12', state: 'review', did: null } },
     'MAIN-12 came to Review',
     'MAIN-12 перешла в «Review»',

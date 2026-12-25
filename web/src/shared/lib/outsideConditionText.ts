@@ -103,12 +103,20 @@ export function outsideOutcomeText(message: OutsideOutcome, say: Say, moment: Mo
 /**
  * How the checks of a waiting condition go, in the order they are read: what stood there and when
  * it was read, then since when it cannot be read and why; first of all, that the owner lets no
- * script run. Plain words: what a site or a script wrote is in them.
+ * script run, or since when the script has not run though it should have. Plain words: what a site or a script wrote is in them.
  */
 export function checkedWords(checked: Checked, say: Say, moment: MomentWords): string[] {
-  const { at, error_message: error, error_since: since, off, seen_message: seen } = checked
+  const {
+    at,
+    error_message: error,
+    error_since: since,
+    off,
+    seen_message: seen,
+    unrun_since: unrun,
+  } = checked
   return [
     off ? say('outside.off') : '',
+    off || unrun === undefined ? '' : say('outside.unrun', { since: moment(unrun) }),
     seen === null ? '' : say('outside.now', { seen: seenText(seen, say) }),
     at === null ? '' : say('outside.checked', { at: moment(at) }),
     error === null || since === null

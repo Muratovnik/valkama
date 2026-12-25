@@ -72,6 +72,7 @@ from . import (
     store_steps,
     transcripts,
     utc,
+    writable_store,
 )
 from .analytics import context as usage_context
 from .analytics import pauses as usage_pauses
@@ -117,10 +118,19 @@ def signal_main(reference: str, name: str, note: str | None) -> None:
     A process outside Valkama says this way that what a watch waits for has happened.
     One write, committed whole; a signal nothing on the item expects, or any other refusal,
     writes nothing and exits 1 with the reason on stderr. The note reaches the session
-    that set the watch as untrusted text.
+    that set the watch as untrusted text. A store closed to writes, as to a client's sandbox,
+    is said in words too.
     """
 
-    with contextlib.closing(connect()) as conn:
+    try:
+        opened = writable_store.connect(
+            "No signal was sent.",
+            "an agent sends it with the signal group of apply_work_item_changes",
+        )
+    except writable_store.ClosedError as error:
+        print(f"valkama signal: {error}", file=sys.stderr)
+        raise SystemExit(1) from error
+    with contextlib.closing(opened) as conn:
         try:
             with planning_calls.bind(SIGNAL_IDENTITY, "signal"):
                 answer = planning_service.send_signal(conn, reference, name, note)

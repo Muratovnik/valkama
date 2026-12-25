@@ -88,7 +88,7 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
-from . import daily_backups, file_compression, launcher, store, store_lock, transcripts
+from . import daily_backups, file_compression, launcher, own_command, store, store_lock, transcripts
 from .alerts import quota as quota_alerts
 from .hooks import ingest, spool
 from .planning import condition_checks, unlanded, watch_scripts
@@ -523,7 +523,7 @@ def start_condition_checks(report: Callable[[str], None]) -> Background:
 
     def runner(conn: sqlite3.Connection) -> None:
         nonlocal tried
-        directory = os.environ.get(launcher.LAUNCHER_ENV)
+        directory = own_command.directory()
         # A checkout's own run has no command that starts one, and is not to start another's.
         if not directory or not watch_scripts.runner(conn).absent:
             return

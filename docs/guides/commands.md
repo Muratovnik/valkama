@@ -68,9 +68,9 @@ valkama check add --every 30 '--' python C:/work/wait-disk/check.py
 ```
 
 The command runs the script at once and registers it only when the script exits with 10, "not yet".
-It prints an id that a watch or a put-off names. Then `valkama watch-runner` runs the script every
+It prints an id that a watch or a put-off names, and the files whose change ends the check. Then `valkama watch-runner` runs the script every
 30 minutes with your rights, at most two minutes a run, until it exits with 0 (it came) or 20 (it
-never will), its files change, or nothing waits for it any more. Valkama starts that process when a script
+never will), its code changes, or nothing waits for it any more. Valkama starts that process when a script
 is waited for and it ends by itself, so there is nothing to turn on. You are not asked about a script. To stop
 all of them, turn off «Scripts of agents» in Settings, under Participation.
 

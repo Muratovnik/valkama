@@ -52,6 +52,7 @@ from . import (
     github_condition,
     item_silence,
     item_tree,
+    leases,
     model,
     other_sessions,
     package_condition,
@@ -921,15 +922,33 @@ def set_now(
 
 
 def checks(
-    conn: sqlite3.Connection, name: str, checked: deferral.Checked
+    conn: sqlite3.Connection, name: str, params: Params, checked: deferral.Checked
 ) -> dict[str, object] | None:
     """How the checks of a waiting condition go, as a reader sees it; one whose script the
-    owner lets run no more says so (`off`)."""
+    owner lets run no more says so (`off`), and one whose script is overdue, since when it has
+    not run (`unrun_since`)."""
 
     found = condition_state.record(checked)
-    if found is not None and name == script_condition.NAME and not watch_scripts.allowed(conn):
+    if found is None or name != script_condition.NAME:
+        return found
+    if not watch_scripts.allowed(conn):
         found["off"] = True
+    since = watch_scripts.unrun_since(conn, params, checked.next_check_at, leases.utc_now())
+    if since is not None:
+        found["unrun_since"] = since
     return found
+
+
+def unlooked(
+    conn: sqlite3.Connection, name: str, params: Params, checked: deferral.Checked, now: datetime
+) -> composed.Text | None:
+    """The outcome of a wait whose time is over while nobody looked whether it came, since the
+    process that runs its script did not; None where somebody did."""
+
+    if name != script_condition.NAME:
+        return None
+    since = watch_scripts.unrun_since(conn, params, checked.next_check_at, now)
+    return None if since is None else watch_scripts.idle(since, not watch_scripts.allowed(conn))
 
 
 def put_off_record(conn: sqlite3.Connection, when: deferral.When | None) -> dict | None:
@@ -943,7 +962,7 @@ def put_off_record(conn: sqlite3.Connection, when: deferral.When | None) -> dict
         "condition": waits_for.text,
         "condition_message": waits_for.message(),
         "since": when.since,
-        "checked": checks(conn, when.condition, when.checked),
+        "checked": checks(conn, when.condition, when.read_params(), when.checked),
     }
 
 
