@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n'
 import AnalyticsMetricGroup from '@/pages/analytics/components/AnalyticsMetricGroup.vue'
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import SectionScope from '@/pages/analytics/components/SectionScope.vue'
+import { useReadAhead } from '@/pages/analytics/composables/useReadTurns.ts'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
 
@@ -94,6 +95,7 @@ watch(
   },
   { immediate: true },
 )
+useReadAhead(() => loading.value && !data.value)
 const state = computed(() => {
   if (!data.value)
     return failed.value ? uiError<boolean>('mcpActivity.failed') : uiLoading<boolean>()

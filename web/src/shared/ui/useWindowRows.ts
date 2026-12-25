@@ -37,8 +37,9 @@ import type { Ref } from 'vue'
 
 import { defaultRangeExtractor, useVirtualizer } from '@tanstack/vue-virtual'
 import type { Range } from '@tanstack/vue-virtual'
-import { useEventListener, useResizeObserver } from '@vueuse/core'
+import { useResizeObserver } from '@vueuse/core'
 
+import { usePrinting } from '@/shared/ui/usePrinting.ts'
 import { useStagedRows } from '@/shared/ui/useStagedRows.ts'
 import { widestRows } from '@/shared/ui/widestRows.ts'
 import type { WidthColumn } from '@/shared/ui/widestRows.ts'
@@ -99,13 +100,7 @@ export function useWindowRows<Row>({
   root,
   rows,
 }: WindowRows<Row>) {
-  const printing = shallowRef(false)
-  useEventListener(globalThis, 'beforeprint', () => {
-    printing.value = true
-  })
-  useEventListener(globalThis, 'afterprint', () => {
-    printing.value = false
-  })
+  const printing = usePrinting()
   const windowed = computed(
     () => !printing.value && (population?.() ?? rows().length) >= WINDOW_FROM,
   )

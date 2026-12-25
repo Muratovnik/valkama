@@ -985,6 +985,12 @@ and only fades the end of a strip that scrolls on past it.
   layout chooses when the edge is let go too (`atEdgeRest`): a section's tables keep their step and
   take the width in it, and a period's bar gives up more only once it runs past its end. Each choice
   laid the page out several times over, 140ms a step where a frame has 16.
+- A module that takes the whole of its frame stands out of the frame's flow (`ModuleFrame`), so
+  its page is laid out once, at the frame's own size. In the flow the frame was measured first
+  with no height and then with its own, and a page that asks how tall its room is had everything
+  in it styled again each time: 60 to 500ms for a change of one button, whatever had changed, and
+  the timeline moved in jerks. `production-analytics-timeline.spec.ts` compares the cost of a
+  small change with that of a new width.
 - What is read stops growing before the panel does, and stands in the panel's middle. A page of
   figures or lists is 1296px wide (`--size-page-column`), the settings 800
   (`--size-form-column`), a card, a conversation and a question 688 (`--size-reading-column`). The
@@ -2205,7 +2211,11 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   zooms out. Its frame has a line of ink between two of the ground, at 3:1 or
   more on the bare ground and on a column, and ringed inside that edge when the keys hold it;
   it says the part shown by the clock, with each end's day where that part crosses midnight.
-  The overview and the axis stay at the top of the page while the rows scroll under them. A
+  The overview and the axis stay at the very top of the panel while the rows scroll under them:
+  the panel's padding over them showed the rows again above the head they had just passed under
+  (`--size-stuck-top`). A lane is drawn as its row comes within a third of a window of what the
+  reader sees (`useNearRows`), so fifty tracks open and zoom at the cost of a windowful; the row
+  itself, its name and its place stand from the start, and the row the keys hold is always drawn. A
   stretch still running reaches now and is hatched, the one sign of a figure not final yet, and a
   pixel it stands in is hatched with it, whichever look won the pixel — a choice that can be
   reversed, for one hatching only the pixel a running stretch wins; one
@@ -2222,7 +2232,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   3:1 or more on the ground: the claim, the state and no work in that quiet neutral, a question
   in the hue of a wait for a person, whole; a forced palette writes them in its ground. The names stand
   beside the lanes while the tracks are 580px wide or more and over them below; a name cut short
-  shows whole in its hint under the pointer and while the keys are on its row. Buttons under
+  shows whole in its hint under the pointer and while the keys are on its row. Buttons over
   the tracks zoom out, in and back to the whole scope at every width. The rows walk as a tree's
   do; → goes into a lane, ← and → walk its stretches, Home and End go to its ends, + and − zoom
   about the stretch, and ← from the first goes back to the row; Ctrl with the wheel zooms about
@@ -5153,6 +5163,12 @@ were typed. The address holds up to 100 distinct references of up to 64 characte
 held to the module's byte limit, which the choice shares with the period and the filters: one that
 does not fit is not taken, and the field says so. Keep the 240-character limit for individual
 address values outside this list.
+
+A section that reads an answer of its own, the timeline, the waits, the pauses and MCP
+activity, reads it before the figures of the rail and the bar (`useReadTurns`): the server
+computes one report at a time, and what the reader opened the page for came last, after some
+fifteen reads beside it. The rest goes once that answer is drawn or refused, and within four
+seconds whatever happens, so a slow answer does not keep the rail empty.
 
 On a narrow screen, «Show results» makes room for a custom period's report by
 hiding the controls. Keep the date range visible, move focus into the report and

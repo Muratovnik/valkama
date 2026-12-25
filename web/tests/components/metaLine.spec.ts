@@ -1,4 +1,5 @@
 import { defineComponent, h } from 'vue'
+import type { VNode } from 'vue'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -17,6 +18,15 @@ const SESSION = '019a2b3c-4d5e-7f00-8a9b-0c1d2e3f4a5b'
 const TITLE = 'Review the export'
 
 afterEach(() => vi.unstubAllGlobals())
+
+/** Several parts of a page at once, drawn by what `setup` returns. */
+async function page(setup: () => () => VNode[]) {
+  const wrapper = mount(defineComponent({ setup }), {
+    global: { plugins: [createAppI18n('en')] },
+  })
+  await flushPromises()
+  return wrapper
+}
 
 async function who(props: { identity?: TranscriptTarget; phrase?: boolean; session?: string }) {
   vi.stubGlobal('fetch', async () => sessionNamesAnswer([namedSession(SESSION, { title: TITLE })]))
@@ -55,20 +65,14 @@ it('names one subagent alike over its words, as a holder and as a link', async (
     ]),
   )
   const identity = { session_id: SESSION, client: 'claude', agent_id: agent }
-  const wrapper = mount(
-    defineComponent({
-      setup() {
-        const { holderName } = useSessionNames()
-        return () => [
-          h(MetaLine, { when: 'now', who: 'worker-b', identity }),
-          h('output', holderName(`claude agent ${agent} (session ${SESSION})`)),
-          h(SessionLink, { agent, client: 'claude', session: SESSION }),
-        ]
-      },
-    }),
-    { global: { plugins: [createAppI18n('en')] } },
-  )
-  await flushPromises()
+  const wrapper = await page(() => {
+    const { holderName } = useSessionNames()
+    return () => [
+      h(MetaLine, { when: 'now', who: 'worker-b', identity }),
+      h('output', holderName(`claude agent ${agent} (session ${SESSION})`)),
+      h(SessionLink, { agent, client: 'claude', session: SESSION }),
+    ]
+  })
   const names = ['.meta-who', 'output', '.session-link'].map((part) => wrapper.get(part).text())
   wrapper.unmount()
   expect(names).toEqual(Array.from({ length: 3 }, () => 'check: export dates'))
@@ -84,21 +88,14 @@ const AUTHOR = { session_id: SESSION, client: 'claude' }
 /** An entry of this page's own store, or of another's, with the reader beside it. */
 async function entry(local: boolean) {
   vi.stubGlobal('fetch', async () => sessionNamesAnswer([namedSession(SESSION, { title: TITLE })]))
-  const wrapper = mount(
-    defineComponent({
-      setup() {
-        const target = openedTranscript()
-        provideTranscriptScope(() => local)
-        return () => [
-          h(MetaLine, { when: 'now', who: 'worker-b', identity: AUTHOR }),
-          h('output', JSON.stringify(target.value)),
-        ]
-      },
-    }),
-    { global: { plugins: [createAppI18n('en')] } },
-  )
-  await flushPromises()
-  return wrapper
+  return page(() => {
+    const target = openedTranscript()
+    provideTranscriptScope(() => local)
+    return () => [
+      h(MetaLine, { when: 'now', who: 'worker-b', identity: AUTHOR }),
+      h('output', JSON.stringify(target.value)),
+    ]
+  })
 }
 
 it('opens the conversation of a confirmed author, in the primary store alone', async () => {

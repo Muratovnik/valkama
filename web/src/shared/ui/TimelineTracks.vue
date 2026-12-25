@@ -20,6 +20,9 @@
  * or with Shift moves along. Buttons above the tracks zoom out, in and back to the whole scope at
  * every width, for a reader with neither keys nor a wheel at hand.
  *
+ * A lane is drawn as its row comes near what the reader sees (`useNearRows`), so a tree of fifty
+ * tracks costs what a windowful of them does, at its opening and at every step of a zoom.
+ *
  * A part zoomed into holds the rows of the tracks that worked in it, once it has stood still, and
  * says how many did not (`tracksInPart`).
  *
@@ -70,6 +73,7 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import { tracksInPart, useStillPart } from '@/shared/ui/tracksInPart.ts'
 import TreeRowLead from '@/shared/ui/TreeRowLead.vue'
 import { useListKeys } from '@/shared/ui/useListKeys.ts'
+import { useNearRows } from '@/shared/ui/useNearRows.ts'
 import WaitStatus from '@/shared/ui/wait/WaitStatus.vue'
 
 const props = withDefaults(
@@ -230,6 +234,8 @@ const still = useStillPart(() => (whole.value ? null : shown.value))
 const selectedTrack = computed(() => props.tracks.find((track) => track.selected)?.id)
 /** The track whose row holds the focus, which no zoom takes from under the keyboard. */
 const heldTrack = ref<string>()
+/** The row that holds the focus, of a track, its calls or the card's strip. */
+const heldRow = ref<string>()
 const inPart = computed(() =>
   tracksInPart(props.tracks, still.value, {
     kept: [selectedTrack.value, heldTrack.value],
@@ -346,12 +352,14 @@ const tree = computed(() =>
 const rows = computed(() => tree.value.rows)
 const placeOf = computed(() => new Map(rows.value.map((row, at) => [row.id, at])))
 
+/** The least height of a row, in pixels: its lane's. */
+const LEAST_ROW = 24
 const table = ref<HTMLElement | null>(null)
 const keys = useListKeys(
   table,
   () => ({
     count: () => rows.value.length,
-    heightAt: () => 24,
+    heightAt: () => LEAST_ROW,
     idAt: (index) => rows.value[index]?.id,
     placeOf: (id) => placeOf.value.get(id) ?? -1,
     reveal: () => false,
@@ -453,10 +461,14 @@ const underlineName = computed(() =>
   provisional.value ? t('analytics.timeline.provisional') : undefined,
 )
 
+/** A lane is drawn as its row comes near the window; the row the keyboard stands on always is. */
+const near = useNearRows(table, () => rows.value.map((row) => row.id), LEAST_ROW)
+
 /** What each row draws: its name, its lane's marks, and what it says to assistive technology. */
 const lines = computed(() =>
   rows.value.map((row) => ({
     depth: row.depth,
+    drawn: () => near(row.id) || row.id === heldRow.value,
     expanded: row.expanded,
     id: row.id,
     lane: row.item.kind === 'track' ? ('states' as const) : row.item.kind,
@@ -483,7 +495,12 @@ function rowAttrs(line: Line) {
 function holdTrack(event: FocusEvent) {
   const row = (event.target as HTMLElement).closest<HTMLElement>('[data-id]')
   const item = itemOf.value.get(row?.dataset.id ?? '')
+  heldRow.value = item?.id
   heldTrack.value = item?.kind === 'strip' ? undefined : item?.track.id
+}
+function letTrack() {
+  heldRow.value = undefined
+  heldTrack.value = undefined
 }
 /** The conversation's name is the row's second stop, only in the row Tab comes to. */
 const nameTabStop = (line: Line) => keys.tabStop(line.id)
@@ -610,7 +627,7 @@ const { height: headHeight } = useElementSize(head)
         v-bind="treeGridAttrs({ rowCount: rows.length, windowed: false })"
         :aria-label="label"
         @focusin="holdTrack"
-        @focusout="heldTrack = undefined"
+        @focusout="letTrack"
         @wheel="wheel"
       >
         <tbody class="timeline-rows-body">
@@ -658,6 +675,7 @@ const { height: headHeight } = useElementSize(head)
               <TimelineLane
                 :ref="(lane) => keepLane(line.id, lane)"
                 :column-hint="hintOfColumn"
+                :drawn="line.drawn"
                 :field="field"
                 :kind="line.lane"
                 :label="line.laneLabel"

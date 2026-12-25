@@ -35,7 +35,8 @@ const asked = (priority?: RequestPriority) =>
     .map(([url]) => new URL(url as string, 'http://127.0.0.1').pathname)
 
 describe('the pauses read', () => {
-  it('is asked ahead of the rail’s tiles, which hold no more than two connections', async () => {
+  it('is asked first, and the rail’s tiles then hold no more than two connections', async () => {
+    vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
     // Nothing is answered, so what is asked is what stands in the browser's queue together.
     stubAnalyticsReads(
       () => 'hold',
@@ -44,9 +45,25 @@ describe('the pauses read', () => {
     )
     await mountAnalytics({ routeState: { by: 'pauses' } })
     expect(asked()).toContain('/api/analytics/pauses')
+    expect([...asked(), ...asked('low')]).not.toContain('/api/analytics/usage')
+    // The rest of the page does not stand still for as long as a slow answer takes.
+    await vi.advanceTimersByTimeAsync(5000)
+    await flushPromises()
     const tiles = asked('low')
     expect(new Set(tiles)).toEqual(new Set(['/api/analytics/usage']))
     expect(tiles.length).toBeLessThanOrEqual(2)
+  })
+
+  it.each([
+    ['answered', () => pausesAnswer(PAUSES)],
+    ['refused', () => ({ status: 500 })],
+  ])('lets the rest of the page read as soon as it is %s', async (_, answer) => {
+    const { held } = stubAnalyticsReads(usage, undefined, () => 'hold')
+    await mountAnalytics({ routeState: { by: 'pauses' } })
+    expect(asked('low')).not.toContain('/api/analytics/usage')
+    held[0]?.release(answer())
+    await flushPromises()
+    expect(asked('low')).toContain('/api/analytics/usage')
   })
 
   it('says a first read failed and reads again on retry', async () => {

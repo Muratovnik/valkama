@@ -7,6 +7,7 @@ import { useElementSize } from '@vueuse/core'
 import PanelLevel from '@/pages/analytics/components/PanelLevel.vue'
 import SectionScope from '@/pages/analytics/components/SectionScope.vue'
 import TimelineScopeSelect from '@/pages/analytics/components/TimelineScopeSelect.vue'
+import { useReadAhead } from '@/pages/analytics/composables/useReadTurns.ts'
 import { useTimelineDetail } from '@/pages/analytics/composables/useTimelineDetail.ts'
 import { useTimelineScope } from '@/pages/analytics/composables/useTimelineScope.ts'
 import { periodBounds } from '@/pages/analytics/utils/analyticsPeriod.ts'
@@ -289,6 +290,7 @@ const about = computed(() => [
 ])
 /** The tracks hold their place from the first moment: while the names are read, then the time. */
 const firstRead = computed(() => !data.value && (reading.value || naming.value))
+useReadAhead(() => firstRead.value)
 const open = (reference: string) =>
   resolveReference({ kind: 'work-item', value: reference })?.open()
 </script>

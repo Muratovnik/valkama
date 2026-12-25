@@ -100,6 +100,7 @@ export function useTimelineScope(options: {
             step: stepOf(view),
           },
           controller.signal,
+          'high',
         )
         settle(
           offeredRows(usage).flatMap(({ group }) => {

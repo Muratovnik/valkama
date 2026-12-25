@@ -22,6 +22,7 @@ function contextReport(by: AnalyticsView['by']) {
     useContextRead({
       now: () => new Date(2026, 10, 11),
       scope: () => ({ projectId: null, space: null }),
+      turn: () => undefined,
       view: () => view.value,
     }),
   )

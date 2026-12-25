@@ -36,6 +36,8 @@ export type ContextRead = ReportRead<{ usage: ContextUsage }>
 export function useContextRead(options: {
   now: () => Date
   scope: () => UsageScope
+  /** When a read of another part than the section on show may be sent (`useReadTurns`). */
+  turn: () => Promise<void> | undefined
   view: () => AnalyticsView
 }) {
   /** The filters the read carries: the page's, and the scope's project over its own. */
@@ -65,6 +67,8 @@ export function useContextRead(options: {
       if (view.by !== CONTEXT_SECTION) {
         const key = asked.value
         await nextTick()
+        const turned = options.turn()
+        if (turned) await turned
         if (signal.aborted || key !== asked.value) return null
       }
       const usage = await fetchContextUsage(
