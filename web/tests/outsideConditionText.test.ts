@@ -8,8 +8,8 @@ import { watchConditionSchema, watchOutcomeSchema } from '@/shared/api/composedT
 import { CHECK_UNIONS } from '@/shared/api/outsideConditionModel.ts'
 import type { Checked, CheckError, Seen } from '@/shared/api/outsideConditionModel.ts'
 import { validatePlanningWorkItemPayload } from '@/shared/api/platformPlanningPayload.ts'
-import { watchConditionText } from '@/shared/lib/composedText.ts'
 import { checkedWords } from '@/shared/lib/outsideConditionText.ts'
+import { watchConditionText } from '@/shared/lib/watchConditionText.ts'
 import { watchOutcomeText } from '@/shared/lib/watchOutcomeText.ts'
 
 import { sayIn, state } from './support/composedQuestions.ts'

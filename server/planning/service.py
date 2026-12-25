@@ -2710,7 +2710,14 @@ def _transition(
     if opened and gives is not None and current["category"] in model.UNACCEPTED_CATEGORIES:
         # The order of bases for what is under it, read with the item now accepted.
         under = "inherited" if item_tree.accepted_chain(conn, identity) else gives
-        warnings += _cascade(conn, identity, read_model.reference(conn, row), under, author)
+        warnings += _cascade(
+            conn,
+            identity,
+            read_model.reference(conn, row),
+            under,
+            author,
+            on_word=named is not None,
+        )
     overridden = record_overrides(conn, identity, [guard for guard, _ in refusals], author)
     answer = read_model.present(conn, read_model.item_by_id(conn, identity), full=True)
     answer["warnings"] = warnings
@@ -4487,7 +4494,13 @@ def _accepting(
 
 
 def _cascade(
-    conn: sqlite3.Connection, identity: str, accepted: str, basis: str, author: str | None
+    conn: sqlite3.Connection,
+    identity: str,
+    accepted: str,
+    basis: str,
+    author: str | None,
+    *,
+    on_word: bool,
 ) -> list[str]:
     """Accept the work waiting in triage under a container accepted in this write.
 
@@ -4503,10 +4516,11 @@ def _cascade(
     a goal or stage left there stops the descent as a deferred one does. A person's
     write takes it along and answers the question with it (`_settled_by_owner`).
 
-    A goal or stage Valkama brings back as its condition comes is no one's word about the
-    work under it: what the owner is asked about stays as it does under an agent's write,
-    and the rest is taken on, goals and stages too, only where the owner's setting
-    `task_in_goal` leaves such work to the agent.
+    A goal or stage Valkama brings back as its condition comes, or an agent opens on no one's
+    word (not `on_word`: neither an assignment nor its own marked decision), says nothing about
+    the work under it: what the owner is asked about stays in triage, and the rest is taken on,
+    goals and stages too, only where the owner's setting `task_in_goal` leaves such work to the
+    agent. Kept for the owner, it stays too, and the answer counts it.
 
     `basis` is the order of bases read once for the whole descent, since every item
     it reaches has the same containers above it that are not accepted with it:
@@ -4515,15 +4529,19 @@ def _cascade(
     """
 
     warnings: list[str] = []
-    if calls.by_valkama():
-        space = str(read_model.item_by_id(conn, identity)["planning_space_id"])
-        if participation.load(conn).mode(space, "task_in_goal") == participation.HUMAN:
-            return warnings
     children = conn.execute(
         "SELECT i.* FROM work_items i JOIN workflow_states s ON s.state_id = i.state_id"
         " WHERE i.parent_id = ? AND s.category = 'triage' ORDER BY i.number",
         (identity,),
     ).fetchall()
+    if children and (calls.by_valkama() or (calls.from_agent() and not on_word)):
+        space = str(children[0]["planning_space_id"])
+        if participation.load(conn).mode(space, "task_in_goal") == participation.HUMAN:
+            stay = "1 item stays" if len(children) == 1 else f"{len(children)} items stay"
+            return [
+                f"{stay} in triage under {read_model.reference(conn, read_model.item_by_id(conn, identity))}:"
+                " nobody accepted them, and opening it does not"
+            ]
     owner_silent = calls.without_the_owner()
     for child in children:
         asked = _asked_itself(conn, child) if owner_silent else None
@@ -4552,7 +4570,7 @@ def _cascade(
             _log(conn, found, "opened", "", author)
             if held_again := _held_again(conn, child, author):
                 warnings.append(held_again)
-            warnings += _cascade(conn, found, accepted, basis, author)
+            warnings += _cascade(conn, found, accepted, basis, author, on_word=on_word)
         else:
             _log(conn, found, "transitioned", f"{target['key']}: accepted with {accepted}", author)
         # Accepted with its goal or stage by a person, it is answered as if taken on alone.

@@ -17,9 +17,9 @@ no stored key.
 The line under an option that says what choosing it does is composed the same way, from
 the action the option carries, and stored beside it (`ACTIONS`).
 
-This module is the one definition of each key: `QUESTIONS`, `DECISIONS`, `WATCHES`, `SEEN`,
-`CHECK_ERRORS`, `OUTCOMES`, `OUTCOME_ACTS` and `ACTIONS` name every key with the values it
-carries, and `question`, `decision`, `watch`, `seen`, `check_error`, `outcome`,
+This module is the one definition of each key: `QUESTIONS`, `DECISIONS`, `WATCHES`, `WAITS`,
+`SEEN`, `CHECK_ERRORS`, `OUTCOMES`, `OUTCOME_ACTS` and `ACTIONS` name every key with the values
+it carries, and `question`, `decision`, `watch`, `wait`, `seen`, `check_error`, `outcome`,
 `outcome_act` and `action` refuse a key not named there or values other than its own. The
 values are what the words need -- references, counts, titles, a state's key, an agent's own reason or summary as it wrote it, lists
 of them -- never a fragment of English already put into words.
@@ -178,6 +178,20 @@ WATCHES: Mapping[str, tuple[str, ...]] = {
     "unknown": ("kind",),
 }
 
+#: What a session that ended its turn waits for, by key, each with its values.
+#:
+#: - `condition`: a watch of its own, whose condition is `condition`, the key and values of
+#:   one of `WATCHES`.
+#: - `owner`: the owner's answer to a question it asked on the item `reference`.
+#: - `session`: another session's answer to a question it asked there.
+#: - `reply`: a reply to a comment it wrote there.
+WAITS: Mapping[str, tuple[str, ...]] = {
+    "condition": ("condition",),
+    "owner": ("reference",),
+    "session": ("reference",),
+    "reply": ("reference",),
+}
+
 #: What a read of the world outside found the last time it could be read, by its own name.
 #: Titles, versions, tags and values are other people's text.
 #:
@@ -232,9 +246,12 @@ CHECK_ERRORS: Mapping[str, tuple[str, ...]] = {
 #:   question it waited on was answered), `silent` (the item, or the question `question` when not
 #:   null, stood `days` days with nothing new), `moment` (the moment `at` came; `quota` says it
 #:   was a quota window's reset), `signal` (the signal `signal` came), `sessions` (`count` other
-#:   sessions finished and `waiting` more wait for a person's answer; `finished` and `asking` name
-#:   the latest heard of each by id) and `script` (the script exited 0). Each carries `did`: what the watch's action did (`OUTCOME_ACTS`), or null for a
-#:   watch that only wakes.
+#:   sessions finished, `waiting` more stand in the middle of a turn for a person's answer and
+#:   `expecting` more ended their turn and wait for others; `finished` and `asking` name the
+#:   latest heard of each by id, and `expected` names them as `{session, on, more}`, `on` being
+#:   the first things it waits for (`WAITS`) and `more` how many it leaves out) and `script` (the
+#:   script exited 0). Each carries `did`: what the watch's action did (`OUTCOME_ACTS`), or null
+#:   for a watch that only wakes.
 #: - Expired: `ran_out` (its time ran out first), `deleted` (the item it waited on was deleted),
 #:   `closed` (the item `reference` closed in the state whose key is `closed`, so `state` will not
 #:   come), `cannot_come` (`reference` is a goal or stage, or a task when `goal` is false, and
@@ -268,7 +285,7 @@ OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "silent": ("question", "days", "did"),
     "moment": ("at", "quota", "did"),
     "signal": ("signal", "did"),
-    "sessions": ("count", "finished", "waiting", "asking", "did"),
+    "sessions": ("count", "finished", "waiting", "asking", "expecting", "expected", "did"),
     "script": ("did",),
     "ran_out": (),
     "deleted": (),
@@ -362,6 +379,7 @@ __all__ = [
     "OUTCOME_ACTS",
     "QUESTIONS",
     "SEEN",
+    "WAITS",
     "WATCHES",
     "Text",
     "acted",
@@ -373,6 +391,7 @@ __all__ = [
     "plain",
     "question",
     "seen",
+    "wait",
     "watch",
 ]
 
@@ -417,6 +436,12 @@ def watch(key: str, text: str, **values: object) -> Text:
     """A watch's condition, `text` in English, said by `key`."""
 
     return _composed(WATCHES, key, text, values)
+
+
+def wait(key: str, text: str, **values: object) -> Text:
+    """What a session waits for, `text` in English, said by `key`."""
+
+    return _composed(WAITS, key, text, values)
 
 
 def outcome(key: str, text: str, **values: object) -> Text:

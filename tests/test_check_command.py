@@ -34,7 +34,16 @@ from server import (
     watch_runner,
 )
 from server.ops import doctor
-from server.planning import composed, deferral, leases, participation, service, watch_scripts
+from server.planning import (
+    composed,
+    condition_kind,
+    conditions,
+    deferral,
+    leases,
+    participation,
+    service,
+    watch_scripts,
+)
 from server.telemetry import liveness
 from tests.test_planning_closing import APPLY, AS_A, AS_B, NOW
 from tests.test_planning_watches import Watches
@@ -501,6 +510,13 @@ class SwitchTests(Scripts):
         self.assertEqual(("watch_impossible", True), (code, "turned the scripts" in message))
         self.sweep(datetime.fromisoformat(f"{UNTIL}T01:00:00+00:00"))
         self.assertEqual(("ready", "put_off_date"), (self.category(self.beta), self.outcome()[0]))
+
+    def test_whoever_waits_for_a_script_goes_on_by_itself_only_while_scripts_run(self) -> None:
+        wait = condition_kind.Wait({}, STARTED)
+        comes = conditions.KINDS["script"].comes
+        self.assertEqual(condition_kind.SOON, comes(self.conn, wait, NOW))
+        self.switch("off")
+        self.assertEqual(condition_kind.BY_OTHERS, comes(self.conn, wait, NOW))
 
     def test_turned_off_it_stops_a_script_that_runs(self) -> None:
         self.waits(self.add())

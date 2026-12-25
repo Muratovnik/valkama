@@ -19,7 +19,7 @@
     "status": "ready",
     "payload": {
       "work_item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000149",
+        "work_item_id": "00000000-0000-4000-8000-000000000150",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-82",
         "number": 82,
@@ -82,13 +82,13 @@
           },
           {
             "action": "watch_set",
-            "detail": "00000000-0000-4000-8000-000000000150 when `python.exe C:\\fixture\\waits\\check.py --least 50` exits 0, run every 30 min: wake",
+            "detail": "00000000-0000-4000-8000-000000000151 when `python.exe C:\\fixture\\waits\\check.py --least 50` exits 0, run every 30 min: wake",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
               "state": "confirmed",
               "source": "claude-hook",
-              "session_id": "00000000-0000-4000-8000-000000000151",
+              "session_id": "00000000-0000-4000-8000-000000000152",
               "agent_id": null
             },
             "watch": {
@@ -106,13 +106,13 @@
           },
           {
             "action": "watch_set",
-            "detail": "00000000-0000-4000-8000-000000000152 when `python.exe C:\\fixture\\came\\check.py --least 50` exits 0, run every 30 min: wake",
+            "detail": "00000000-0000-4000-8000-000000000153 when `python.exe C:\\fixture\\came\\check.py --least 50` exits 0, run every 30 min: wake",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
               "state": "confirmed",
               "source": "claude-hook",
-              "session_id": "00000000-0000-4000-8000-000000000151",
+              "session_id": "00000000-0000-4000-8000-000000000152",
               "agent_id": null
             },
             "watch": {
@@ -135,7 +135,7 @@
           },
           {
             "action": "watch_fired",
-            "detail": "00000000-0000-4000-8000-000000000152 the script exited 0; note (untrusted text): the disk is at 20 %",
+            "detail": "00000000-0000-4000-8000-000000000153 the script exited 0; note (untrusted text): the disk is at 20 %",
             "author": "valkama",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -164,13 +164,13 @@
           },
           {
             "action": "watch_set",
-            "detail": "00000000-0000-4000-8000-000000000153 when `python.exe C:\\fixture\\never\\check.py --least 50` exits 0, run every 30 min: wake",
+            "detail": "00000000-0000-4000-8000-000000000154 when `python.exe C:\\fixture\\never\\check.py --least 50` exits 0, run every 30 min: wake",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
               "state": "confirmed",
               "source": "claude-hook",
-              "session_id": "00000000-0000-4000-8000-000000000151",
+              "session_id": "00000000-0000-4000-8000-000000000152",
               "agent_id": null
             },
             "watch": {
@@ -191,7 +191,7 @@
           },
           {
             "action": "watch_expired",
-            "detail": "00000000-0000-4000-8000-000000000153 the script answered that it will not come (exit code 20); note (untrusted text): the disk was taken out",
+            "detail": "00000000-0000-4000-8000-000000000154 the script answered that it will not come (exit code 20); note (untrusted text): the disk was taken out",
             "author": "valkama",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -218,13 +218,13 @@
           },
           {
             "action": "watch_set",
-            "detail": "00000000-0000-4000-8000-000000000154 when `python.exe C:\\fixture\\changed\\check.py --least 50` exits 0, run every 30 min: wake",
+            "detail": "00000000-0000-4000-8000-000000000155 when `python.exe C:\\fixture\\changed\\check.py --least 50` exits 0, run every 30 min: wake",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
               "state": "confirmed",
               "source": "claude-hook",
-              "session_id": "00000000-0000-4000-8000-000000000151",
+              "session_id": "00000000-0000-4000-8000-000000000152",
               "agent_id": null
             },
             "watch": {
@@ -249,7 +249,7 @@
           },
           {
             "action": "watch_expired",
-            "detail": "00000000-0000-4000-8000-000000000154 its script is not the one registered, so it runs no more: C:\\fixture\\changed\\check.py changed; register it again",
+            "detail": "00000000-0000-4000-8000-000000000155 its script is not the one registered, so it runs no more: C:\\fixture\\changed\\check.py changed; register it again",
             "author": "valkama",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -285,7 +285,7 @@
         "if_put_off": "triage",
         "watches": [
           {
-            "watch_id": "00000000-0000-4000-8000-000000000150",
+            "watch_id": "00000000-0000-4000-8000-000000000151",
             "on": "script",
             "condition": "when `python.exe C:\\fixture\\waits\\check.py --least 50` exits 0, run every 30 min",
             "condition_message": {
@@ -298,7 +298,7 @@
             "action": "wake",
             "wakes": "all",
             "by": {
-              "session_id": "00000000-0000-4000-8000-000000000151",
+              "session_id": "00000000-0000-4000-8000-000000000152",
               "agent_id": null
             },
             "since": "2026-01-02T03:04:05Z",

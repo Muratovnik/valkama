@@ -17,7 +17,9 @@ from datetime import datetime
 from .. import own_command
 from . import composed, model, watch_scripts
 from .condition_kind import (
+    BY_OTHERS,
     DEFER,
+    SOON,
     TAG,
     WAITS,
     WATCH,
@@ -86,6 +88,12 @@ def _said(_conn: sqlite3.Connection, params: Params) -> composed.Text:
     )
 
 
+def _comes(conn: sqlite3.Connection, _wait: Wait, _now: datetime) -> str:
+    """By itself, unless the owner keeps the scripts of agents from running."""
+
+    return SOON if watch_scripts.allowed(conn) else BY_OTHERS
+
+
 def _every(params: Params) -> int:
     return int(str(params["every_minutes"]))
 
@@ -96,6 +104,7 @@ KIND = Kind(
     _parse,
     _read,
     _said,
+    _comes,
     carriers=frozenset({WATCH, DEFER}),
     every=_every,
     first=_first,

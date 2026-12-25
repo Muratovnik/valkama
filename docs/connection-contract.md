@@ -465,9 +465,10 @@ answer, named in `warnings` as `MAIN-12 stays in triage: the owner has not decid
 whether it is to be done (question <id>)`, and a goal or stage left so stops the
 descent as a deferred one does. A person's write takes it along, and that ends
 the question as withdrawn. A goal or stage that comes back [by its
-condition](#putting-work-off) is no one's word on the work under it: it leaves out
-the same items, and accepts the rest, goals and stages too, only where the owner's
-setting `task_in_goal` is `agent`.
+condition](#putting-work-off), or that an agent opens without `acceptance`, is no
+one's word on the work under it: it leaves out the same items, and accepts the rest,
+goals and stages too, only where the owner's setting `task_in_goal` is `agent`. Where
+it is `human` they stay in `triage`, and `warnings` counts them.
 
 A record carries no `container` and no `ready` field: `kind` says which items
 hold others, and `workable` which may be taken.
@@ -828,7 +829,7 @@ and on one that ended by the owner's word on its script, which schema 37 no long
 | `silent` | `question` (`null` for an item), `days`, `did`: fired, the item or the question stood that long with nothing new |
 | `moment` | `at`, `quota`, `did`: fired, the moment came or the quota window reset |
 | `signal` | `signal`, `did`: fired, the signal came |
-| `sessions` | `count`, `finished`, `waiting`, `asking`, `did`: fired, `count` other sessions finished and `waiting` more stand in the middle of a turn for a person's answer; `finished` and `asking` name up to ten of each by id, the latest heard first |
+| `sessions` | `count`, `finished`, `waiting`, `asking`, `expecting`, `expected`, `did`: fired, `count` other sessions finished, `waiting` more stand in the middle of a turn for a person's answer and `expecting` more ended their turn and wait for others; `finished` and `asking` name up to ten of each by id, the latest heard first, and `expected` up to ten as `{session, on, more}`: the first three things it waits for, each a key with its values, and how many more there are |
 | `script` | `did`: fired, the script exited 0 |
 | `script_never` | none: expired, the script answered 20, it never will |
 | `script_changed` | `files` (the first five): expired, they are not what was registered, and the script did not run |
@@ -4693,6 +4694,7 @@ machine has finished. A session has finished when all of this holds at once:
 - its last turn is over, or stands waiting for a person;
 - it has no live subagent, no background command, monitor or background subagent, as the
   usage reader keeps them of its transcript, and no call without a result;
+- nothing it waits for starts it again soon and by itself, as below;
 - nothing was heard of it for 10 minutes, or for 60 where it may go on with work the store
   does not show: a client other than Claude Code, and a turn whose end no hook told.
 
@@ -4700,7 +4702,27 @@ A session that ended needs the silence alone, and so does one known only by its 
 Planning. The session that set the watch, one that had no prompt and wrote nothing, and one last heard before the machine started do not count, and what started
 before then is not taken to run. An attempt Valkama runs counts as a session at work.
 
-A transcript the reader has not read to its end leaves the condition unread: the watch
+A session whose turn is over may wait for something. Whether that is work depends on who
+brings it, which every kind of condition says of itself:
+
+| What brings it | Conditions | The session |
+| --- | --- | --- |
+| something outside or time, soon | `signal`, `script` unless the owner turned the scripts of agents off, the checks of a `github` `commit`, and a `moment`, a quota window's reset or the end of a `silence` at most 6 hours ahead | at work: it goes on by itself |
+| the other sessions or a person | `state`, `answer`, `sessions`; a question it asked and a comment of its with `awaits_reply`, while nobody answered | finished: with the rest finished only a person can bring it, and two sessions that wait for each other do not keep each other at work |
+| something outside or time, far off or at an unknown moment | a `moment` or a `silence` that ends further ahead, `github` `pr`, `issue` and `release`, `package`, `http` | finished |
+
+A session's watches are those it and its subagents set, and a watch that wakes `all` counts
+for whoever holds its item too. The outcome names the finished sessions that still wait, with
+what they wait for: a key of the conditions above under `condition`, or `owner`, `session` and
+`reply`, each with the `reference` it was asked on. What was just written for a session counts
+as work for 10 minutes, the time its client needs to wake it: the end of its watch, a question
+asked of it, an answer or a reply to its own, anything others wrote on an item it holds or on
+what blocks one, and what a person or Valkama wrote on a goal or stage over it or on what it
+follows. Past that nobody took it up, and it no longer counts. A watch of a session that ended
+wakes nobody.
+
+A transcript the reader has not read to its end leaves the condition unread, and so does a
+session that waits on a condition another build of Valkama wrote: the watch
 neither fires nor ends, and waits for the next pass. Agents in a cloud are not in the store,
 so the outcome's text says that they are not seen; nor is a client with no hooks and no calls
 to Valkama. A watch set when the others have finished

@@ -6,9 +6,9 @@
  * an agent wrote or the service stored before keys, is shown as its stored text: this never
  * reads the English.
  */
-import type { PromptMessage, WatchCondition, WhatMessage } from '@/shared/api/composedTextModel.ts'
-import { outsideConditionText } from '@/shared/lib/outsideConditionText.ts'
+import type { PromptMessage, WhatMessage } from '@/shared/api/composedTextModel.ts'
 import { isStartWait } from '@/shared/lib/startWait.ts'
+import { watchConditionText } from '@/shared/lib/watchConditionText.ts'
 import { watchOutcomeText } from '@/shared/lib/watchOutcomeText.ts'
 
 /** The catalogue's words: a message by its key, its values, and a count that picks its form. */
@@ -20,7 +20,6 @@ export type MomentWords = (value: string) => string
 
 const Q = 'composed.question'
 const D = 'composed.decision'
-const W = 'composed.watch'
 const REMOVED = `${Q}.steps_asked.removed`
 /** The end of a sentence an agent wrote: a stop, a question or exclamation mark or an ellipsis. */
 const SENTENCE_END = /[.!?…]["'»”’)\]]*$/u
@@ -120,63 +119,6 @@ function cancelAsked(say: Say, values: Extract<PromptMessage, { key: 'cancel_ask
   if (values.unanswered.length > 0)
     parts.push(say(`${Q}.cancel_asked.unanswered`, { sessions: values.unanswered.join(', ') }))
   return parts.join(' ')
-}
-
-/**
- * The condition a watch waits for, from its key and values: a state by its name in the reader's
- * words, a moment as the reader reads it, a count of days in its plural form.
- */
-export function watchConditionText(
-  message: WatchCondition,
-  say: Say,
-  state: StateWords,
-  moment: MomentWords,
-): string {
-  switch (message.key) {
-    case 'state': {
-      const { reference, state: key } = message.values
-      return reference === null
-        ? say(`${W}.stateGone`, { state: state(key) })
-        : say(`${W}.state`, { reference, state: state(key) })
-    }
-    case 'answer': {
-      return say(`${W}.answer`, message.values)
-    }
-    case 'silence': {
-      const { reference, question, days } = message.values
-      if (question !== null) return say(`${W}.silence.question`, { question, n: days }, days)
-      return reference === null
-        ? say(`${W}.silence.gone`, { n: days }, days)
-        : say(`${W}.silence.card`, { reference, n: days }, days)
-    }
-    case 'moment': {
-      const { at, quota } = message.values
-      return say(`${W}.${quota ? 'quota' : 'moment'}`, { at: moment(at) })
-    }
-    case 'signal': {
-      return say(`${W}.signal`, message.values)
-    }
-    case 'sessions': {
-      return say(`${W}.sessions`)
-    }
-    case 'script': {
-      return say(`${W}.script`, message.values)
-    }
-    case 'github_commit':
-    case 'github_release':
-    case 'github_thread':
-    case 'package':
-    case 'page': {
-      return outsideConditionText(message, say)
-    }
-    case 'unknown': {
-      return say(`${W}.unknown`, message.values)
-    }
-    default: {
-      message satisfies never
-      throw new TypeError('a watch condition with a key the web does not read')
-    }
-  }
 }
 
 /**

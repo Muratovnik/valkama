@@ -217,6 +217,20 @@
       "kind"
     ]
   },
+  "waits": {
+    "condition": [
+      "condition"
+    ],
+    "owner": [
+      "reference"
+    ],
+    "session": [
+      "reference"
+    ],
+    "reply": [
+      "reference"
+    ]
+  },
   "seen": {
     "checks": [
       "done",
@@ -302,6 +316,8 @@
       "finished",
       "waiting",
       "asking",
+      "expecting",
+      "expected",
       "did"
     ],
     "script": [
