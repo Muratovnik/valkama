@@ -4754,23 +4754,6 @@ does not have is one carried over and keeps the state it carries. A list holds
 at most 100 entries. At least one
 group must name a change, and an entry with a field its group does not take is
 refused; both are `invalid_request` before anything is written.
-
-##### Steps added during the work
-
-A step that an agent adds to a task it did not file is often what its change leaves
-undone. Another agent ticks it only with `evidence`, `{"receipt": 12}` or
-`{"skip": "closed by commit 1a2b3c4"}`, which names a commit, an item or a reason;
-without it the tick is refused with `[checklist]`, and `force` does not carry it. A
-`checklist` that sends the step `done: true` is refused the same way, since a list
-takes no `evidence`: tick the step in `checklist_ticks` of the same call. An agent is a
-session with the subagent inside it, so a subagent and the conversation that started it
-are two.
-
-The steps a task was filed with, those its author added, those a person added and those
-with no record of who added them are ticked without it, and so is any step by the agent
-that added it or by a person. Goals and stages are not covered. The record is the
-`checklist_replaced` event, whose detail names such steps by the first eight characters
-of their `item_id` (`5, added 1a2b3c4d 5e6f7a8b`) and whose call says who added them.
 `expected_revision` is checked once, against the item as the call found it.
 It belongs to the call: `update` takes none of its own.
 
@@ -4896,6 +4879,23 @@ of one step stays as it is; the MCP tools that made one step each are gone (see
 **Since 2.5.** The `comment` group takes a parent, and `applied.comment` then
 carries `reply_to` and `reply_to_request` beside
 `comment_id`.
+
+#### Steps added during the work
+
+A step that an agent adds to a task it did not file is often what its change leaves
+undone. Another agent ticks it only with `evidence`, `{"receipt": 12}` or
+`{"skip": "closed by commit 1a2b3c4"}`, which names a commit, an item or a reason;
+without it the tick is refused with `[checklist]`, and `force` does not carry it. A
+`checklist` that sends the step `done: true` is refused the same way, since a list
+takes no `evidence`: tick the step in `checklist_ticks` of the same call. An agent is a
+session with the subagent inside it, so a subagent and the conversation that started it
+are two.
+
+The steps a task was filed with, those its author added, those a person added and those
+with no record of who added them are ticked without it, and so is any step by the agent
+that added it or by a person. Goals and stages are not covered. The record is the
+`checklist_replaced` event, whose detail names such steps by the first eight characters
+of their `item_id` (`5, added 1a2b3c4d 5e6f7a8b`) and whose call says who added them.
 
 ### Creating an item with its claim, steps and links
 
