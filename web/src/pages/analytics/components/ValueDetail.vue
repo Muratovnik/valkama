@@ -394,13 +394,12 @@ const lists = computed(() =>
         :failed="failedAgain"
         @retry="retry"
       >
-        <a
-          v-if="actionsAvailable && card"
-          class="value-card"
+        <ScreenLink
+          v-if="actionsAvailable && card?.href"
           :href="card.href"
           @click="openCard"
           @auxclick="openCard"
-          >{{ t('analytics.detail.card') }}</a
+          >{{ t('analytics.detail.card') }}</ScreenLink
         >
         <SessionLink
           v-if="actionsAvailable && conversation"
@@ -527,19 +526,6 @@ const lists = computed(() =>
 </template>
 
 <style scoped>
-/* A link to the card in the words of the page's links. */
-.value-card {
-  color: var(--color-text);
-  font: var(--font-detail);
-  text-decoration: underline;
-  text-decoration-color: var(--color-rule-strong);
-  text-underline-offset: var(--space-half);
-
-  &:hover {
-    text-decoration-color: currentcolor;
-  }
-}
-
 .value-detail {
   min-width: 0;
 }

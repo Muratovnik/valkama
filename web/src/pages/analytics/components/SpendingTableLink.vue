@@ -32,9 +32,6 @@ defineSlots<{ default: () => unknown }>()
   color: var(--color-text-muted);
   font: var(--font-detail);
   text-align: start;
-  text-decoration: underline;
-  text-decoration-color: var(--row-state-underline, var(--color-rule-strong));
-  text-underline-offset: var(--space-half);
   cursor: pointer;
 }
 </style>
