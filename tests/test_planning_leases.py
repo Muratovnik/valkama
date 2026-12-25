@@ -919,6 +919,7 @@ class StartUpTests(unittest.TestCase):
                 f"planning sweep commits: {later}",
                 f"planning sweep confirmations: {later}",
                 f"planning sweep consent: {later}",
+                f"planning sweep scripts: {later}",
                 "quota retention: no time left; it runs at the next start",
             ],
             report.failures,

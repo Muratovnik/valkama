@@ -249,6 +249,9 @@
     ],
     "value": [
       "value"
+    ],
+    "script": [
+      "said"
     ]
   },
   "check_errors": {
@@ -273,7 +276,17 @@
       "value"
     ],
     "robot": [],
-    "broken": []
+    "broken": [],
+    "script_exit": [
+      "code",
+      "said"
+    ],
+    "script_timeout": [
+      "seconds"
+    ],
+    "script_start": [
+      "reason"
+    ]
   },
   "outcomes": {
     "came": [
@@ -331,6 +344,11 @@
       "code",
       "errors"
     ],
+    "script_never": [],
+    "script_changed": [
+      "files"
+    ],
+    "script_gone": [],
     "checks": [
       "repository",
       "commit",

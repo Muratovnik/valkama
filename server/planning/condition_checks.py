@@ -10,8 +10,8 @@ background process of the store from then on.
   bring one outcome.
 
 What a read that fails does to the wait is `condition_state`'s to say, and what the end of
-the wait does is the service's. A kind with `every` and no `outside` is run by a process of
-its own and never met here.
+the wait does is the service's. A script (`scripts_due`, `settle_script`) is run by a process
+of its own (`server.watch_runner`), which settles what a run found by the same rules.
 
 `housekeeping` runs the pass in every process that runs the planning sweep; the lease
 `condition-checks` lets one of them do it.
@@ -35,6 +35,7 @@ from . import (
     deferral,
     leases,
     model,
+    script_condition,
     service,
     watches,
 )
@@ -47,6 +48,8 @@ _AHEAD_SECONDS = 10.0
 
 #: The tool Valkama's own call that settles a check is recorded under.
 TOOL = "condition-check"
+#: The same, for what a run of a script settles.
+SCRIPT_TOOL = "script-check"
 
 #: The fields of a payload that hold a condition.
 _HOLDERS = frozenset({"watch", "when"})
@@ -172,6 +175,47 @@ def due(conn: sqlite3.Connection, now: datetime) -> list[_Check]:
             found.append(_put_off_check(item, when))
     waiting = [one for one in found if (one.checked.next_check_at or at) <= at]
     return sorted(waiting, key=lambda one: one.checked.next_check_at or "")
+
+
+def scripts_due(conn: sqlite3.Connection, now: datetime) -> dict[str, list[_Check]]:
+    """The conditions waiting for a script, by its id, for every script one of them is due to
+    run by `now`: one run answers them all."""
+
+    found = [_watch_check(watch) for watch in watches.waiting_for_scripts(conn)]
+    found += [
+        _put_off_check(item, when)
+        for item, when in deferral.whens(conn)
+        if when.condition == script_condition.NAME
+        and when.checked.next_check_at is not None
+        and condition_state.arrival(when.checked) is None
+    ]
+    at = utc.seconds(now)
+    waiting: dict[str, list[_Check]] = {}
+    for one in sorted(found, key=lambda one: one.checked.next_check_at or ""):
+        waiting.setdefault(str(json.loads(one.params).get("check")), []).append(one)
+    # The first is the longest overdue, and none is due where it is not.
+    return {
+        name: checks
+        for name, checks in waiting.items()
+        if (checks[0].checked.next_check_at or "") <= at
+    }
+
+
+def settle_script(
+    conn: sqlite3.Connection, checks: list[_Check], answer: conditions.Answer, every: int
+) -> None:
+    """Settle what one run of a script found, each condition in a write of its own. One that
+    could not be settled leaves the others to be, and the first such error is raised then."""
+
+    failed: Exception | None = None
+    for check in checks:
+        try:
+            with immediate_write(conn), calls.bind(calls.valkama(), SCRIPT_TOOL):
+                _settle(conn, check, answer, every)
+        except Exception as error:  # noqa: BLE001 -- raised below, after the others
+            failed = failed or error
+    if failed is not None:
+        raise failed
 
 
 def run_pass(

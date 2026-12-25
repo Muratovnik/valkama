@@ -20,6 +20,7 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { validatePlanningWorkItemPayload } from '@/shared/api/platformPlanningPayload.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
+import cardScripts from '../fixtures/server/card-scripts.json'
 import cardWatched from '../fixtures/server/card-watched.json'
 import cardCarried from '../fixtures/server/card-watches-carried.json'
 import { getButton, workItemFixture } from '../fixtures/workItem.ts'
@@ -262,6 +263,19 @@ describe('a watch’s condition in the reader’s language', () => {
     expect(wrapper.get('[data-watch] button').attributes('aria-label')).toBe(
       `Снять наблюдатель: ${said}`,
     )
+  })
+
+  it('says that the owner switched off the scripts watches wait for, and how each last ran', () => {
+    const wrapper = mountWatches('ru', cardScripts)
+    expect(conditions(wrapper)).toEqual([
+      'когда python.exe C:\\fixture\\waits\\check.py --least 50 завершится с кодом 0, запуск раз в 30\u{A0}мин',
+      'когда python.exe C:\\fixture\\stuck\\check.py --least 50 завершится с кодом 0, запуск раз в 30\u{A0}мин',
+    ])
+    const [waits, stuck] = wrapper.findAll('[data-watch-part="checked"]').map((line) => line.text())
+    const off = 'не запускается: скрипты агентов выключены в настройках'
+    expect(waits).toContain(`${off} · сейчас ещё нет: the disk is at 80 % · проверено `)
+    expect(stuck).toContain(off)
+    expect(stuck).toContain('скрипт не уложился в 60 с')
   })
 
   it('reads the watches an earlier and another build left on the server’s own card', () => {

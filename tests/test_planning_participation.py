@@ -41,7 +41,7 @@ DESIGNED = {
 SET_NAMES = ("minimal", "default", "maximal", "manual")
 SWITCHES = ("queue", "triage_reminder")
 #: The switch no set gives, with its default.
-APART = {"estimate_required": "off"}
+APART = {"estimate_required": "off", "agent_scripts": "on"}
 #: The numbers: the default, the least and the most each takes.
 NUMBERS = {
     "triage_age_days": (10, 1, 365),
@@ -211,7 +211,10 @@ class ScopeTests(Harness):
             {"key": "finding", "value": "agent", "own": True, "inherited": "human"},
             common["finding"],
         )
-        self.assertEqual(list(participation.KEYS), [entry["key"] for entry in read["values"]])
+        self.assertEqual(
+            [key for key in participation.KEYS if key != "agent_scripts"],
+            [entry["key"] for entry in read["values"]],
+        )
         self.assertEqual({name: designed(name) for name in SET_NAMES}, read["sets"])
         # `value: null` lets the space inherit again.
         read = self.person(space="ALPHA", key="decision", value=None)
@@ -279,14 +282,18 @@ class ScopeTests(Harness):
         self.assertEqual("human", settings.mode(self.space, "finding"))
         self.assertEqual(100, settings.number(self.space, "triage_count"))
 
+    def test_the_scripts_of_agents_have_one_switch_for_every_space(self) -> None:
+        self.assertTrue(participation.load(self.conn).on(None, "agent_scripts"))
+        self.person(space=None, key="agent_scripts", value="off")
+        self.assertFalse(participation.load(self.conn).on(None, "agent_scripts"))
+        shown = participation.shown(self.conn, self.space)
+        self.assertNotIn("agent_scripts", [row["key"] for row in shown["values"]])
+        with self.assertRaisesRegex(model.PlanningError, "one switch for every space"):
+            participation.write_value(self.conn, self.space, "agent_scripts", "on")
+
     def test_the_store_takes_a_key_of_the_setting_and_no_other(self) -> None:
-        # `agent_scripts` has its place in the store before anything reads it.
         self.assertEqual({*DESIGNED, *NUMBERS, *APART}, set(participation.KEYS))
-        self.assertEqual(
-            {*participation.KEYS, "agent_scripts"}, set(planning_store.PARTICIPATION_KEYS)
-        )
-        with self.assertRaisesRegex(model.PlanningError, "not a key"):
-            participation.validate("agent_scripts", "on")
+        self.assertEqual(participation.KEYS, planning_store.PARTICIPATION_KEYS)
         with self.assertRaisesRegex(sqlite3.IntegrityError, "CHECK"):
             self.conn.execute(
                 "INSERT INTO participation_settings(key, value, updated_at)"

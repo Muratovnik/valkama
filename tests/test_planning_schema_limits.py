@@ -463,6 +463,7 @@ class SchemaLimitTests(unittest.TestCase):
             "url": {"on": "http"},
             "field": {"on": "http", "url": PAGE, "equals": "x"},
             "contains": {"on": "http", "url": PAGE},
+            "check": {"on": "script"},
         }
         for limited, rest in outside_kinds.items():
             on_the_batch[f"watch.{limited}"] = lambda v, n=limited, r=rest: batch(watch={**r, n: v})

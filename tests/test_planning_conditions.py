@@ -150,17 +150,6 @@ class ConditionTests(Watches):
         self.assertIn("trial", conditions.names(conditions.DEFER))
         self.assertNotIn("trial", conditions.names(conditions.WATCH))
 
-    def test_a_script_is_refused_with_the_signal_to_send_instead(self) -> None:
-        for entry in ({}, {"argv": ["python", "check.py"], "cwd": "C:/work", "every_minutes": 5}):
-            with self.subTest(entry=entry):
-                _status, code, message = self.refused(
-                    lambda entry=entry: self.watch(on="script", **entry)  # type: ignore[misc]
-                )
-                self.assertEqual("invalid_request", code)
-                self.assertIn("`valkama signal <item> <name>`", message)
-        self.assertEqual([], self.conn.execute("SELECT 1 FROM work_item_watches").fetchall())
-        self.assertEqual([], self.conn.execute("SELECT 1 FROM work_item_requests").fetchall())
-
     # -- a kind or an action of another build ------------------------------------------------
 
     def of_another_build(self, **columns: str) -> dict:

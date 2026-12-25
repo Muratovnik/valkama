@@ -282,6 +282,23 @@ class LauncherTests(unittest.TestCase):
         self.assertIn('"hook": ["server", "hooks", "entry.py"]', shim)
         self.assertIn('"git-hook": ["server", "hooks", "git_hook.py"]', shim)
 
+    def test_a_release_closed_to_the_reader_is_told_from_one_that_is_gone(self) -> None:
+        """The folder of a release is its owner's alone, so a client's sandbox cannot read it."""
+
+        shim = launcher._shim_bytes(self.root / "gone" / "valkama.py").decode("utf-8")
+        for refusal, words in (
+            (PermissionError(13, "denied"), "Run this same command outside the sandbox"),
+            (FileNotFoundError(2, "gone"), "source entry point is missing"),
+        ):
+            with (
+                self.subTest(refusal=type(refusal).__name__),
+                mock.patch.object(sys, "argv", [launcher.SHIM_NAME, "check", "add"]),
+                mock.patch.object(os, "stat", side_effect=refusal),
+                self.assertRaises(SystemExit) as ended,
+            ):
+                exec(shim, {"__name__": "__main__", "__file__": launcher.SHIM_NAME})  # noqa: S102
+            self.assertIn(words, str(ended.exception.code))
+
     def test_clients_run_the_committed_tree_not_the_working_tree(self) -> None:
         head = git(self.checkout, "rev-parse", "HEAD")
         self.source.write_text("raise SystemExit('unfinished edit')\n", encoding="utf-8")

@@ -57,6 +57,11 @@ export const participationMessages = {
         on: 'An agent that names no time is refused the work.',
         off: 'An agent may take work without naming a time.',
       },
+      agent_scripts: {
+        label: 'Scripts of agents',
+        on: 'Valkama runs the scripts agents wait for, with your rights and without asking.',
+        off: 'No script runs. Tasks that wait for one come back on their latest day.',
+      },
     },
     numbers: {
       triage_age_days: {
@@ -167,6 +172,11 @@ export const participationMessages = {
         label: 'Требовать оценку, когда агент берёт работу',
         on: 'Без названного времени агент работу не получит.',
         off: 'Агент может взять работу, не называя времени.',
+      },
+      agent_scripts: {
+        label: 'Скрипты агентов',
+        on: 'Valkama запускает скрипты, которых ждут агенты, с вашими правами и без вопросов.',
+        off: 'Скрипты не запускаются. Задачи, которые их ждут, вернутся в запасной срок.',
       },
     },
     numbers: {

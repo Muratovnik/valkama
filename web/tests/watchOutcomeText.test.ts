@@ -28,6 +28,27 @@ const REFUSAL = '[guard] MAIN-12 is held by another session'
 /** Each key of an outcome, its values, and what it says in English and in Russian. */
 const OUTCOMES: [WatchOutcome, string, string][] = [
   [
+    {
+      key: 'script_changed',
+      values: {
+        files: ['C:\\work\\check.py', '/work/helper.py'],
+        did: { key: 'asked', values: {} },
+      },
+    },
+    'the files of its script changed (check.py, helper.py), so it runs no more; the owner was asked',
+    'файлы скрипта изменились (check.py, helper.py), поэтому он больше не запускается; владельцу задан вопрос',
+  ],
+  [
+    { key: 'script_never', values: {} },
+    'the script answered that it will not come',
+    'скрипт ответил, что условие не наступит',
+  ],
+  [
+    { key: 'script_gone', values: {} },
+    'its script is registered no more',
+    'скрипт больше не зарегистрирован',
+  ],
+  [
     { key: 'came', values: { reference: 'MAIN-12', state: 'review', did: null } },
     'MAIN-12 came to Review',
     'MAIN-12 перешла в «Review»',

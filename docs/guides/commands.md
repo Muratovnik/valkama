@@ -21,7 +21,6 @@ python valkama.py <command> [options]
 | `launcher status [--directory DIR]` | verify launcher ownership and hashes, and whether the installed desktop app packs the pinned release's `desktop/` sources (`desktop_app`) |
 | `launcher listener status\|stop [--port 8642] [--directory DIR]` | inspect or stop only the Windows listener proven to run through the managed shim |
 | `launcher autostart enable [--port PORT] [--force] \| disable [--force] \| status` | on Windows, keep an on-demand listener on the port from login; off until enabled. `--port` defaults to `VALKAMA_PORT`, then `8642`; see [`SERVICE.md`](../../SERVICE.md#holding-the-port-from-login) |
-| `launcher watch-runner enable [--force] \| disable [--force] \| status` | on Windows, keep the process that runs scripts for conditions from login; off until enabled, and with nothing to run in this version. See [`watch-runner`](#watch-runner) |
 | `launcher uninstall [--directory DIR] [--force]` | remove only the managed launcher files, this launcher's login entries and Valkama's three Git hooks (see [The Git commit hook](client-hooks.md#the-git-commit-hook)) |
 | `skill install\|status\|uninstall [--client claude\|codex]... [--launcher-directory DIR] [--force]` | install, inspect or remove the Valkama skill where each client finds it; `--force` is for `install` and `uninstall`; see [`SERVICE.md`](../../SERVICE.md#install-the-skill) |
 | `summary [--space KEY]` | a short Planning-space report, meant for session hooks |
@@ -33,7 +32,8 @@ python valkama.py <command> [options]
 | `git-hook install\|status\|uninstall [--json] [--launcher-directory DIR]` | install, inspect or remove Valkama's Git commit hook in the global Git configuration; see [The Git commit hook](client-hooks.md#the-git-commit-hook) |
 | `hook CLIENT EVENT` | record one client hook event from stdin without a running server; see [Client hooks](client-hooks.md) |
 | `statusline [--source=statusline\|mod] [--previous=<base64>]` | Claude Code's status line command: record the quota reading it is given; see [The status line command](client-hooks.md#the-status-line-command) |
-| `watch-runner` | keep the process that runs scripts for conditions; this version gives it none. See [`watch-runner`](#watch-runner) |
+| `check add [--every MINUTES] [--timeout SECONDS] -- PROGRAM [ARGUMENT]...` | run a script once and register it as a condition to wait for; see [`check add`](#check-add) |
+| `watch-runner` | run the registered scripts while a condition waits for one; Valkama starts it by itself. See [`check add`](#check-add) |
 | `runtime` | print this checkout's backend and static identity |
 | `projects list\|add\|update\|remove\|bind\|unbind\|check\|apply\|doctor\|rollback\|upgrade\|downgrade\|import\|map-items` | manage the local project inventory and its projection; `map-items` writes the file the work-model migration gives work items their projects by; see [Project registry](configuration.md#project-registry) |
 | `config [--json]` | every setting, the layer it came from, and the value in use |
@@ -58,20 +58,24 @@ python valkama.py <command> [options]
 | `detach NAME` | drop a scope from every view; the file is untouched. Waits for another attach or detach, and prints a refusal as a message, as `attach` does |
 | `scopes [--json]` | list attached scopes and their Planning spaces. One store is read from one file, X: the main store, else the entry that recorded the store when attached, else the first readable file on the list that carries it. Every other file that carries the store is set aside: it shows `SET ASIDE: carries the same store as 'X', which is read instead; if 'X' is the copy, detach it` in place of `ok` (`SET ASIDE: carries the same store as the main store 'personal', which is read instead` when X is the main store), and none of its spaces are listed. The set-aside file is usually a copy, but not always: a store attached while its file could not be read records none, so a copy attached before that file is back is recorded and read, and the store's own file is set aside; detaching the copy makes the store's own file the one read again. A file is not read in place of a recorded entry even while that entry's file cannot be read. The main store is X only while it can be opened: with the main store unreadable, a file that carries its store is listed as read. A file that now holds another store than the one it recorded shows `SET ASIDE: the file holds another store than the one attached as 'NAME', not read`. With `--json` each scope carries `available`, `reason` (`null`, `store_unreadable`, `store_ambiguous` for a set-aside file or `store_replaced` for a replaced file) and `detail`, the text after `SET ASIDE: ` |
 
-## `watch-runner`
+## `check add`
 
-`watch-runner` is the one process that runs scripts for the conditions agents wait on, with
-your rights. In this version no condition takes a script, so it has none to run, and nothing
-needs it. Valkama reads GitHub, npm, PyPI and public pages itself; an agent that waits for anything else
-has its own process send `valkama signal` ([Scripts of watches](../connection-contract.md#scripts-of-watches)).
-
-If you turned it on for an earlier build, you can turn it off:
+An agent waits for what Valkama cannot read itself with a script of its own. It registers the
+script in its shell, on Windows:
 
 ```powershell
-valkama launcher watch-runner disable
+valkama check add --every 30 '--' python C:/work/wait-disk/check.py
 ```
 
-The login entry goes, and the runner ends within a minute.
+The command runs the script at once and registers it only when the script exits with 10, "not yet".
+It prints an id that a watch or a put-off names. Then `valkama watch-runner` runs the script every
+30 minutes with your rights, at most two minutes a run, until it exits with 0 (it came) or 20 (it
+never will), its files change, or nothing waits for it any more. Valkama starts that process when a script
+is waited for and it ends by itself, so there is nothing to turn on. You are not asked about a script. To stop
+all of them, turn off «Scripts of agents» in Settings, under Participation.
+
+What a script is held to and what is not noticed is in
+[Scripts as conditions](../connection-contract.md#scripts-as-conditions).
 
 ## `item`
 

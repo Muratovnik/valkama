@@ -194,7 +194,7 @@ class SettingTests(Outside):
                     said,
                 )
         _status, _code, said = self.refused(lambda: self.defer({"on": "script"}))
-        self.assertIn("valkama signal", said)
+        self.assertIn("check add --every 30 -- ", said)
         _status, _code, said = self.refused(lambda: self.defer({**PACKAGE, "url": PAGE}))
         self.assertIn("a package when takes registry (npm or pypi), name", said)
 
@@ -867,7 +867,7 @@ class SkillTests(unittest.TestCase):
             rows,
         )
         kinds = {name for name, _usage in conditions.forms(conditions.WATCH)}
-        self.assertEqual({"script"}, set(conditions.names(conditions.WATCH)) - kinds)
+        self.assertEqual(set(conditions.names(conditions.WATCH)), kinds)
 
 
 class AnsweredTests(Outside):

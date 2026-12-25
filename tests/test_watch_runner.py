@@ -1,16 +1,12 @@
-"""The process that runs scripts for conditions: how a run goes, its heartbeat and its lease.
+"""The process that runs scripts for conditions: how one run goes, and its heartbeat.
 
-No condition takes a script in this version, so the runs here are started by hand and the
-conditions that wait for one are written as rows. The scripts are harmless stubs run by the
-interpreter the tests run on.
+What a registered script brings to whoever waits for it is `test_check_command`'s. The scripts
+are harmless stubs run by the interpreter the tests run on.
 """
 
 from __future__ import annotations
 
-import contextlib
-import io
 import os
-import subprocess
 import sys
 import tempfile
 import time
@@ -19,7 +15,7 @@ from datetime import timedelta
 from pathlib import Path
 from unittest import mock
 
-from server import launcher, processes, store_lock, watch_runner
+from server import processes, watch_runner
 from server.ops import doctor
 from server.planning import leases, watch_scripts
 from tests.test_planning_closing import NOW
@@ -58,7 +54,7 @@ class RunTests(unittest.TestCase):
         return watch_runner.execute(
             [sys.executable, "check.py"],
             str(self.base),
-            watch_runner.environment("MAIN-7", cache=str(cache)),
+            watch_runner.environment(cache=str(cache)),
             timeout,
             allowed,  # type: ignore[arg-type]
         )
@@ -109,32 +105,42 @@ class RunTests(unittest.TestCase):
         self.assertLess(time.monotonic() - started, 30)
         self.assertTrue(ended(int(pid.read_text("utf-8"))))
 
-    def test_a_script_learns_the_item_and_no_secret(self) -> None:
+    def test_a_script_gets_no_secret_and_nothing_of_the_shell_that_registered_it(self) -> None:
+        own = {"HOME": "of-the-shell"} if sys.platform == "win32" else {}
         given = {
             "PATH": "p",
-            "Path": "q",
             "VALKAMA_DB": "s",
             "ANTHROPIC_API_KEY": "s",
             "CLAUDE_CODE_SESSION_ID": "s",
             "GITHUB_TOKEN": "s",
             "PYTHONPATH": "s",
+            **own,
         }
-        self.assertEqual(
-            {
-                "PATH": "p",
-                "Path": "q",
-                "WATCH_ITEM": "MAIN-7",
-                "PYTHONDONTWRITEBYTECODE": "1",
-                "PYTHONPYCACHEPREFIX": "empty",
-            },
-            watch_runner.environment("MAIN-7", cache="empty", given=given),
-        )
+        with mock.patch.object(watch_runner, "account_path", lambda: None):
+            self.assertEqual(
+                {
+                    "PATH": "p",
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                    "PYTHONPYCACHEPREFIX": "empty",
+                    "PYTHONIOENCODING": "utf-8",
+                },
+                watch_runner.environment(cache="empty", given=given),
+            )
         with mock.patch.dict(os.environ, {"SOME_TOKEN": "hidden", "VALKAMA_X": "hidden"}):
-            run = self.run_script("print(sorted(os.environ), os.environ['WATCH_ITEM'])")
+            run = self.run_script("print(sorted(os.environ))")
         assert run is not None
-        self.assertIn("MAIN-7", run.output)
+        self.assertIn("PYTHONIOENCODING", run.output)
         self.assertNotIn("TOKEN", run.output)
         self.assertNotIn("VALKAMA", run.output)
+
+    @unittest.skipUnless(sys.platform == "win32", "the account's PATH is read from Windows")
+    def test_the_path_is_the_account_s_whoever_starts_the_script(self) -> None:
+        found = [
+            watch_runner.environment(cache="empty", given={"Path": path})
+            for path in ("C:/one", "C:/two")
+        ]
+        self.assertEqual(found[0], found[1])
+        self.assertIn(r"\system32", found[0]["PATH"].lower())
 
     def test_the_end_of_the_output_is_kept_with_what_does_not_print_by_its_code(self) -> None:
         run = self.run_script("print('x' * 9000 + 'last \\x1b[31mword')")
@@ -191,43 +197,6 @@ class RunnerTests(Watches):
         self.assertIn(passed, check["detail"])
         watch_runner.one_pass(self.conn, STARTED)
         self.assertEqual("ok", doctor._watch_runner_check()[0]["status"])
-
-    def test_one_runner_holds_a_store(self) -> None:
-        with (
-            store_lock.listener_lease(os.environ["VALKAMA_DB"], role="watch-runner") as held,
-            contextlib.redirect_stderr(io.StringIO()) as said,
-        ):
-            self.assertTrue(held)
-            self.assertEqual(0, watch_runner.serve(pause=self.fail))
-        self.assertIn("already", said.getvalue())
-
-    def test_a_runner_started_at_login_ends_when_its_entry_goes(self) -> None:
-        launcher.WATCH_RUNNER_STORE.write("a command")
-        self.addCleanup(launcher.WATCH_RUNNER_STORE.delete)
-        passes = []
-
-        def pause(_seconds: float) -> None:
-            passes.append(1)
-            launcher.WATCH_RUNNER_STORE.delete()
-
-        self.assertEqual(0, watch_runner.serve(at_login=True, pause=pause))
-        self.assertEqual([1], passes)
-
-    def test_no_process_that_serves_can_run_a_script(self) -> None:
-        # The modules a server loads, in a process of their own: this one has the runner.
-        found = subprocess.run(
-            [
-                sys.executable,
-                "-c",
-                "import sys\n"
-                "from server import cli, http_surface, mcp_front, mcp_surface, on_demand\n"
-                "print('server.watch_runner' in sys.modules, 'server.mcp_surface' in sys.modules)",
-            ],
-            cwd=Path(__file__).parents[1],
-            capture_output=True,
-            check=True,
-        )
-        self.assertEqual(b"False True", found.stdout.strip())
 
 
 if __name__ == "__main__":

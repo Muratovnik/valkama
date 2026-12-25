@@ -5,8 +5,9 @@ a finding outside the accepted goal, a goal it proposes, a cancel, a close -- th
 setting says `agent` (it goes ahead) or `human` (it waits for the owner). Two
 switches say whether the queue hands out work and whether the reminder to triage
 shows. A set names a value for every point and these switches; changing one of them
-leaves the set's name behind, as `custom`. Outside the sets stand a third switch,
-whether taking work needs an estimate, and four numbers.
+leaves the set's name behind, as `custom`. Outside the sets stand two more switches,
+whether taking work needs an estimate and whether the scripts agents register run, and four
+numbers. The last switch stops every script of the machine, so it is a common one alone.
 
 There is one common setting, and a space overrides single values of it and inherits
 the rest, later changes of the common ones included. A key with no row takes the
@@ -53,10 +54,13 @@ POINTS = (
     "goal_defer",
 )
 #: The switches of a scope, each `on` or `off`: the queue hands out work, the reminder to
-#: triage shows, and an agent takes work only with its estimate (`service`).
-SWITCHES = ("queue", "triage_reminder", "estimate_required")
+#: triage shows, an agent takes work only with its estimate (`service`), and the scripts agents
+#: registered run (`watch_scripts`).
+SWITCHES = ("queue", "triage_reminder", "estimate_required", "agent_scripts")
 #: The switches no set gives, with their defaults: they say nothing of who decides.
-APART: Mapping[str, str] = {"estimate_required": OFF}
+APART: Mapping[str, str] = {"estimate_required": OFF, "agent_scripts": ON}
+#: The keys only the common setting has: no space shows or sets one.
+COMMON = frozenset({"agent_scripts"})
 #: The numbers beside the points, which no set gives: the default, the least and the
 #: most. The bounds keep a slip of the hand from turning a lease or a reminder off.
 NUMBERS: Mapping[str, tuple[int, int, int]] = {
@@ -65,10 +69,8 @@ NUMBERS: Mapping[str, tuple[int, int, int]] = {
     "lease_quiet_days": (3, 1, 60),
     "recent_close_minutes": (30, 1, 1440),
 }
-#: The keys the store has a place for and nothing reads yet: no scope shows or takes one.
-_UNREAD = frozenset({"agent_scripts"})
 #: Every key, in the order the setting is read out.
-KEYS = tuple(key for key in planning_store.PARTICIPATION_KEYS if key not in _UNREAD)
+KEYS = planning_store.PARTICIPATION_KEYS
 #: The keys a set gives: the points and the switches but those kept apart.
 CHOSEN = tuple(key for key in KEYS if key not in NUMBERS and key not in APART)
 
@@ -318,6 +320,8 @@ def write_value(conn: sqlite3.Connection, space: str | None, key: object, value:
     """Set one value of a scope, or with `value` None let it inherit again."""
 
     name = _key(key)
+    if space is not None and name in COMMON:
+        raise model.PlanningError(f"{name} is one switch for every space: set it with no space")
     _put(conn, space, {name: None if value is None else validate(name, value)})
 
 
@@ -406,6 +410,7 @@ def shown(conn: sqlite3.Connection, space: str | None) -> dict:
                 "inherited": settings.inherited(space, name),
             }
             for name in KEYS
+            if space is None or name not in COMMON
         ],
         "labels": [
             {
@@ -423,6 +428,7 @@ __all__ = [
     "AGENT",
     "APART",
     "CHOSEN",
+    "COMMON",
     "CUSTOM",
     "DEFAULT",
     "HUMAN",

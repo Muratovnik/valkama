@@ -495,7 +495,9 @@ the same at any setting. A point of the setting is `agent` or `human`:
 
 Two switches stand beside them, `queue` (`on`, or `off` where the owner hands out
 work by hand, see [The order of work](#the-order-of-work)) and `triage_reminder`.
-A third, `estimate_required`, says whether an agent must name an estimate to take
+The switch `agent_scripts` says whether the [scripts agents registered](#scripts-as-conditions)
+run; it is `on` until the owner turns it off, no set names it, and only the common setting has
+it: a space neither shows nor takes it. Another, `estimate_required`, says whether an agent must name an estimate to take
 work ([Estimates agents name](#estimates-agents-name)); it is `off` until the owner
 turns it on, and no set names it. There are
 four numbers: `triage_age_days` (10, from 1 to 365), `triage_count` (100,
@@ -809,7 +811,7 @@ row, and its key is the condition's own name, `on`, or for `github` and `http` t
 | `moment` | `at` (the stored time), `quota` (`true` for a quota window's reset) |
 | `signal` | `signal` (the signal's name) |
 | `sessions` | none: every other agent session on this machine has finished |
-| `script` | `command` (its arguments in a line, shortened), `every` (minutes): only on a watch an earlier build set |
+| `script` | `command` (its arguments in a line, shortened), `every` (minutes): a [registered script](#scripts-as-conditions) exits 0 |
 | `github_commit` | `repository`, `commit`: its checks finish |
 | `github_release` | `repository`, `tag`: something newer is released |
 | `github_thread` | `target` (`owner/name#7`), `what` (`pr` or `issue`), `awaits` (`merged`, `closed` or `answered`) |
@@ -829,7 +831,10 @@ and on one that ended by the owner's word on its script, which schema 37 no long
 | `moment` | `at`, `quota`, `did`: fired, the moment came or the quota window reset |
 | `signal` | `signal`, `did`: fired, the signal came |
 | `sessions` | `count`, `finished`, `waiting`, `asking`, `expecting`, `expected`, `did`: fired, `count` other sessions finished, `waiting` more stand in the middle of a turn for a person's answer and `expecting` more ended their turn and wait for others; `finished` and `asking` name up to ten of each by id, the latest heard first, and `expected` up to ten as `{session, on, more}`: the first three things it waits for, each a key with its values, and how many more there are |
-| `script` | `did`: fired, the script exited 0, under an earlier build |
+| `script` | `did`: fired, the script exited 0 |
+| `script_never` | none: expired, the script answered 20, it never will |
+| `script_changed` | `files` (the first five): expired, they are not what was registered, and the script did not run |
+| `script_gone` | none: expired, the script is registered no more |
 | `script_broken` | `failure` (`exit`, `timeout` or `start`), `code` (or `null`), `errors` (in a row): expired, the script erred, under an earlier build |
 | `ran_out` | none: expired, its time ran out before the condition came |
 | `deleted` | none: expired, the item it waited on was deleted |
@@ -873,6 +878,7 @@ How the checks of a condition go is said the same way, in `seen_message` and
 | `version` | `version` |
 | `missing` | `status`: no page yet, 404 or 410 |
 | `page`, `value` | `title`; `value` of the field |
+| `script` | `said`: the script answered 10, not yet; the end of what it wrote |
 
 | Key of why it could not be read | Values |
 | --- | --- |
@@ -880,6 +886,8 @@ How the checks of a condition go is said the same way, in `seen_message` and
 | `timeout`, `network`, `redirects`, `large`, `address`, `limited`, `shape`, `not_json`, `robot`, `broken` | none: too slow, unreachable, redirects that never end, too large, an address that cannot be read, GitHub's limit, another shape, no JSON, a page for robots, a fault of Valkama's own |
 | `private` | `host`: no public address |
 | `no_field`, `no_version` | `field`; `value`, which is no number and no version |
+| `script_exit` | `code`, which is no answer; `said`, the end of what the script wrote |
+| `script_timeout`, `script_start` | `seconds` it was given; `reason` it could not be started |
 
 A key or a value not in these lists is new in a release of the server and the web
 together.
@@ -4615,7 +4623,7 @@ watcher may already have waited when a turn ends. A Codex wait lasts as long as 
 #### Conditions of the world outside
 
 A watch's `on`, and the `on` of a put-off's [`when`](#putting-work-off), takes three kinds
-that Valkama reads over the network: `github`, `package` (npm and PyPI) and `http`, a public
+that Valkama itself reads over the network: `github`, `package` (npm and PyPI) and `http`, a public
 `https` page or its JSON. The [skill's table](../server/skill/valkama/references/watches.md#setting-a-watch)
 gives the fields of each form; a wrong call is answered with the same forms. `every_minutes`,
 5 to 1440, sets how often one is read.
@@ -4631,6 +4639,7 @@ condition, and never again after that. A waiting watch and `deferred.when` carry
 | `at`, `next_at` | when it was last read, and when it is read next |
 | `seen`, `seen_message` | what stood there, in words and by its key and values; `null` before the first read |
 | `error`, `error_message`, `error_since` | why the reads since that moment failed; `null` while they do not |
+| `off` | only on a [script](#scripts-as-conditions), and only as `true`: the owner switched the scripts of agents off, so it is not run |
 
 **While it waits** one process of the store reads what is due, once a minute, on a thread of
 its own (`valkama-condition-checks`) in every process that runs the
@@ -4707,8 +4716,8 @@ Nothing more is stored for it. Each entry has:
 A watch says `state` by its own row. A return has only its event and the row beside it
 (`work_item_return_outcomes`), so its state follows from the outcome's key: the keys that say
 the condition did not come are `ran_out`, `deleted`, `closed`, `cannot_come`, `unanswerable`,
-`not_waiting`, `unreadable`, `github_missed`, `script_broken`, `item_closed`,
-`block_forgotten` and `circle`
+`not_waiting`, `unreadable`, `github_missed`, `script_broken`, `script_never`, `script_changed`,
+`script_gone`, `item_closed`, `block_forgotten` and `circle`
 (`composed.NOT_COME`), and every other key says that it came. A close, a
 cancel or a delete of the item that put-off work waited for ends that wait as its condition
 does, `put_off_item`. An outcome added later that says a condition did not come is named in
@@ -4781,7 +4790,7 @@ brings it, which every kind of condition says of itself:
 
 | What brings it | Conditions | The session |
 | --- | --- | --- |
-| something outside or time, soon | `signal`, `script`, the checks of a `github` `commit`, and a `moment`, a quota window's reset or the end of a `silence` at most 6 hours ahead | at work: it goes on by itself |
+| something outside or time, soon | `signal`, `script` unless the owner turned the scripts of agents off, the checks of a `github` `commit`, and a `moment`, a quota window's reset or the end of a `silence` at most 6 hours ahead | at work: it goes on by itself |
 | the other sessions or a person | `state`, `answer`, `sessions`; a question it asked and a comment of its with `awaits_reply`, while nobody answered | finished: with the rest finished only a person can bring it, and two sessions that wait for each other do not keep each other at work |
 | something outside or time, far off or at an unknown moment | a `moment` or a `silence` that ends further ahead, `github` `pr`, `issue` and `release`, `package`, `http` | finished |
 
@@ -4803,22 +4812,59 @@ to Valkama. A watch set when the others have finished
 already is refused as `watch_impossible`, and the refusal says what the outcome would. Only a
 watch takes this condition.
 
-#### Scripts of watches
+#### Scripts as conditions
 
-No watch and no put-off takes `script` in this version. Setting one is refused as `invalid_request` (400),
-and the message says what to do instead: wait with `{"on": "signal", "signal": "<name>"}` first, then have
-your own process run the command the answer gives in `send` once the condition holds.
+An agent registers a script of its own with a command in its shell, and a condition names it by
+the id the command prints, on a watch or in a put-off's `when`: `{"on": "script", "check": "k7f3"}`.
+Nobody is asked. Whoever can give that command already starts programs with the owner's rights;
+a client without a shell gains none, because no MCP tool and no HTTP address registers a script,
+and a call that sends anything of one is `invalid_request` (400). An import contract in
+`pyproject.toml` keeps the modules that register and run scripts out of every process that serves.
+
+`valkama check add [--every MINUTES] [--timeout SECONDS] -- PROGRAM [ARGUMENT]...` runs the script
+once, in the folder it is given in, and registers it only when it answers "not yet". The exit code is
+the answer: 0, it came; 10, not yet; 20, it never will. Any other code, an error Python did not
+catch (1) among them, a script that cannot start and one stopped by its time say nothing of the
+condition. The command exits 0 with the id, or 1 with nothing written and the reason on stderr:
+a script that has its answer already, one that gives none, one that changed its own files, more
+than 200 files or 16 MB beside it, the owner's switch, a store that cannot be written, as from a
+client's sandbox, and an installation that has no way to start the runner, which is Windows' alone.
+The same command with the same files keeps its id.
+
+**What a script is held to.** The row in `registered_checks` keeps the command, its program by the
+absolute path, and the digest of the program's file, of every file in the folder of the first file
+the arguments name (or, where they name none, in the folder it runs in) and of each other file they
+name. `__pycache__` and `.git` are passed over, and a linked folder is held by where it leads. They
+are read before every run and after it. A difference ends every wait on the script with
+`script_changed` and the script does not run; what a run answered while they changed is dropped.
+Packages, modules of other folders, programs it starts and files it opens by itself are not
+watched.
+
+**A run** starts as a list of arguments with no shell and no window, with the variables Windows gives
+every process of the account and that account's PATH, and with no token. It ends with every
+process it started after `--timeout` seconds (1 to 120, 60 by default), or once nothing waits for it. The end of
+its output, 4096 characters, is the outcome's untrusted note.
+
+**Who runs it.** `valkama watch-runner` is the one process that does, held to one per store by a
+lease. The thread that reads [the world outside](#conditions-of-the-world-outside) starts it, apart from its client, while
+a condition waits for a script and the runner has not passed for five minutes. It looks once a minute, runs each script
+that is due once for all who wait on it and at most once in five minutes, and settles the answer by the
+table above, as a call of `valkama` under the tool `script-check`. It ends by itself once nothing waits or the scripts are off, and when
+the launcher names another release it starts that one's runner in its place. Nothing starts it at login:
+after one the first client or window of Valkama does. A watch whose expiry passed while the machine was off waits up to 30 minutes of its work for the run it is owed.
+
+**The owner's switch**, `agent_scripts` of the [participation setting](#writes-that-wait-for-the-owner), stops every script
+at once, one that runs included. Setting a condition on one is then `watch_impossible`, a waiting one carries
+`checked.off`, and put-off work comes back by its `until`.
+
+A registered script no condition has named for 30 days is deleted by the
+[planning sweep](#the-planning-sweep).
 
 A build at schema 36, which no release carried, ran a script once the owner had approved its
-text. Schema 37 takes that approval away: the question `script_asked`,
-the call `POST /api/planning/work-item/watch/revoke-script`, the commands `valkama watch-runner scripts` and `revoke`, the toast about an approval, the fields
-`argv`, `cwd`, `every_minutes` and `timeout_seconds` of the `watch` group, and `run` on a
-watch of the item's record. A watch an earlier build set on a script stays in the record and
-the history with its command. One still waiting runs nothing and ends when its time runs
-out. One whose script broke stays in `watches` until its `expires_at`.
-
-The process that ran the scripts, `valkama watch-runner`, stays and runs none. The MCP server
-and the listener still do not load it, which an import contract in `pyproject.toml` holds.
+text. Schema 37 took that approval away with everything that served it. A watch such a build set
+on a script stays in the record and the history with its command. One still waiting runs nothing
+and ends when its time runs out. One whose script broke (`script_broken`) stays in `watches` until its
+`expires_at`.
 
 ### Subscriptions
 
@@ -5904,6 +5950,7 @@ A pass runs its steps in order, each in a transaction of its own:
 | `forgotten` | puts a blocked task nobody holds and nobody wrote on for 30 days [back in the queue](#outcomes-nobody-took-up) for its reason to be checked, at most 10 a day, one call of `valkama` under the tool `block-forgotten` per task |
 | `commits` | takes the commit records no client hook took within an hour, each decided by its session, and deletes those that change nothing, as the [hook contract](hook-contract.md#taking-the-records) describes; a record it applied is deleted at the next pass |
 | `confirmations` | asks the owner to confirm a goal or stage that awaits confirmation with no live session working there, or unconfirmed a day after its wait began, once in a period of waiting, under the tool `confirmation-question`; and records the wait, with its event, of one a write left unrecorded (see [Completing a goal or stage](#completing-a-goal-or-stage)) |
+| `scripts` | deletes a [registered script](#scripts-as-conditions) no condition has named for 30 days, and notes once a day those one names |
 
 Every step keeps the same contract:
 

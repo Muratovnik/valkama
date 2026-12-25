@@ -43,6 +43,7 @@ const seenSchema = z.discriminatedUnion('key', [
   message('missing', { status: positiveInt() }),
   message('page', { title: foreign }),
   message('value', { value: foreign }),
+  message('script', { said: foreign }),
 ])
 
 /** Why a condition could not be read. */
@@ -61,6 +62,9 @@ export const checkErrorSchema = z.discriminatedUnion('key', [
   message('no_version', { value: foreign }),
   message('robot', {}),
   message('broken', {}),
+  message('script_exit', { code: z.number().int(), said: foreign }),
+  message('script_timeout', { seconds: positiveInt() }),
+  message('script_start', { reason: named }),
 ])
 
 /** How a wait on the world outside ended. */
@@ -102,6 +106,8 @@ export const checkedSchema = strictObject({
   error: z.string().max(1000).nullable(),
   error_message: checkErrorSchema.nullable(),
   error_since: at.nullable(),
+  /** The owner switched the scripts of agents off, so this one is not run. */
+  off: z.literal(true).optional(),
 })
 
 /** The keys of the reads, which the tests hold to the service's list. */

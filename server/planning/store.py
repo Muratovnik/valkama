@@ -297,9 +297,8 @@ _CLOSING_INDEXES = "".join(f"{statement};\n" for statement in CLOSING_INDEXES)
 
 #: The keys of the owner's participation setting (`planning.participation` says what
 #: each means and which values it takes), in the order it is read out: what the queue
-#: gives and what taking work asks, the points, the reminder, then the numbers. The last,
-#: whether the scripts agents register run, has a place here and no reader yet
-#: (`participation.KEYS` leaves it out).
+#: gives and what taking work asks, the points, the reminder, then the numbers, and last
+#: whether the scripts agents register run.
 PARTICIPATION_KEYS = (
     "queue",
     "estimate_required",

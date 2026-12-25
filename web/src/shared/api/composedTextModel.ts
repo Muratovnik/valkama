@@ -55,7 +55,7 @@ const question = boundedText(UUID, 36)
  * The condition a watch waits for, by the condition's own name: a card coming to a state (`null`
  * once that card was deleted), a question answered, a card or a question standing days with nothing
  * new, a moment or a quota window's reset, a signal, the other sessions' end, a script an
- * earlier build ran, shown shortened, what Valkama reads over the network (`outsideConditionModel.ts`), and `unknown`, a
+ * agent registered, shown shortened, what Valkama reads over the network (`outsideConditionModel.ts`), and `unknown`, a
  * condition this server does not know, by its name.
  */
 export const watchConditionSchema = z.discriminatedUnion('key', [
@@ -137,6 +137,9 @@ export const watchOutcomeSchema = z.discriminatedUnion('key', [
     errors: positiveInt().max(3),
     did: after,
   }),
+  message('script_never', { did: after }),
+  message('script_changed', { files: boundedList(written(400), 5), did: after }),
+  message('script_gone', { did: after }),
   ...OUTSIDE_OUTCOMES,
   message('cancelled', { by: z.enum(['owner', 'session']) }),
   message('item_closed', {}),

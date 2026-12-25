@@ -188,22 +188,24 @@ type = "layers"
 layers = [
   "cli",
   "on_demand",
+  "check_command",
   "http_surface | mcp_surface | mcp_front | watch_runner",
-  "alerts : analytics : app_shell : atomic_files : documents : executions : federation : file_compression : hooks : housekeeping : memory : ops : planning : platform : processes : projects : quota : refs : released : runner : session_open : sessions : sqlite_snapshot : static_assets : store : store_identity : telemetry : transcripts : ui_state : watchers",
+  "alerts : analytics : app_shell : atomic_files : documents : executions : federation : file_compression : hooks : housekeeping : memory : ops : own_command : planning : platform : processes : projects : quota : refs : released : runner : script_files : session_open : sessions : sqlite_snapshot : static_assets : store : store_identity : telemetry : transcripts : ui_state : watchers",
 ]
 containers = ["server"]
 
-# A script a watch waits on runs in the watch runner's own process and nowhere else: no
-# process that serves an agent or the interface reaches the module that starts one. The
-# layers above hold the surfaces and the domain to that; the holder of the port sits above
-# them, so it is named here.
+# A script a condition waits on runs in the watch runner's own process, and once in the shell
+# command that registers it: no process that serves an agent or the interface reaches the
+# modules that start one or register one. The layers above hold the surfaces and the domain to
+# that; the holder of the port sits above them, so it is named here.
 [[tool.importlinter.contracts]]
-name = "Only the command line reaches the runner of watch scripts"
+name = "Only the command line registers a script or runs one"
 type = "forbidden"
 source_modules = [
   "server.on_demand",
 ]
 forbidden_modules = [
+  "server.check_command",
   "server.watch_runner",
 ]
 
@@ -361,6 +363,7 @@ source_modules = [
   "server.planning.put_off_returns",
   "server.planning.questions",
   "server.planning.read_model",
+  "server.planning.script_condition",
   "server.planning.standing",
   "server.planning.step_authors",
   "server.planning.timing",

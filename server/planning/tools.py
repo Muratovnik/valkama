@@ -453,6 +453,7 @@ _UNTIL = _text(
 #: The fields of the conditions of the world outside, by their types alone: the skill's table
 #: and the refusal of a wrong call, both made from the registry, say what each kind takes.
 _OUTSIDE = {
+    "check": _text(conditions.TEXT_LIMIT),
     **dict.fromkeys(("repo", "commit"), _STR),
     "release": _text(github_condition.TAG_LIMIT),
     "registry": {"type": "string", "enum": list(package_condition.REGISTRY_NAMES)},
@@ -1609,8 +1610,8 @@ TOOLS = [
                 " github, package and http are read at once: one that cannot be read, or has come,"
                 " sets nothing, and"
                 " checked.seen in the answer, text from outside, is what stands there now."
-                " script is refused: this version runs none,"
-                " so have your own process send a signal. action: wake (default),"
+                " script: check, the id of a script you registered with `valkama check add` in"
+                " your shell, exits 0; no tool registers one. action: wake (default),"
                 " to_triage (this item back to triage, unless somebody else took, moved or"
                 " accepted it since) or ask (a question to the"
                 " owner). While your watch waits, a task you hold is not let go as idle, and one"
@@ -1761,7 +1762,7 @@ TOOLS = [
                         "type": "object",
                         "description": "A condition that brings the work back before until, a"
                         " day or time, which is then the latest: on and that kind's fields, as"
-                        " watch takes github, package, http and signal. A new until without"
+                        " watch takes github, package, http, script and signal. A new until without"
                         " when drops it.",
                         "properties": {
                             "on": {"type": "string", "enum": conditions.names(conditions.DEFER)},
