@@ -168,9 +168,13 @@ class Deferral(Tree):
         )
         record = service.get_work_item(self.conn, reference)
         [at] = [event["at"] for event in record["events"] if event["action"] == "returned"]
-        item = None if because in ("date", "comments") else detail.partition(" ")[2]
-        said = {"because": because, "item": item, "at": at}
-        self.assertEqual(said if to == "triage" else None, record.get("returned"))
+        [came] = record["wait_outcomes"]
+        self.assertEqual(
+            ("put_off", "fired", detail, at),
+            (came["source"], came["state"], came["outcome"], came["at"]),
+        )
+        said = "put_off_item" if because not in ("date", "comments") else f"put_off_{because}"
+        self.assertEqual(said, came["outcome_message"]["key"])
         self.assertNotIn("deferred", record)
         self.holds()
 
@@ -223,6 +227,7 @@ class PuttingOffTests(Deferral):
                 "since": "2026-11-17T09:30:00Z",
                 "reached_at": None,
                 "then": "work",
+                "when": None,
                 "comes_back": "ready",
             },
             {name: value for name, value in record["deferred"].items() if name != "by"},
@@ -562,6 +567,7 @@ class ReadTests(Deferral):
                 "until_comments": None,
                 "reached_at": None,
                 "then": "work",
+                "when": None,
                 "comes_back": "ready",
             },
             card["deferred"],

@@ -4,18 +4,17 @@ A session that ended its turn with nothing in the background may still go on: it
 that wakes it, or something just written wakes it and its client has not told it yet. `read`
 says both, for whoever asks whether a session still works.
 
-Each kind of condition says by itself how it may come (`conditions.Kind.comes`), so that a
-new kind has to say it too:
+Each kind of condition says by itself how it may come (`condition_kind.Kind.comes`):
 
-- `SOON`: from outside, whatever the sessions here do, and soon: a signal of a process, a
-  script, a commit's checks, a moment within `NEAR`. The session goes on by itself: its wait
-  is work (`Waits.goes_on`).
+- `SOON`, whatever the sessions here do: a signal of a process, a script, a commit's checks,
+  a moment or the end of a silence within `condition_kind.NEAR`. The session goes on by
+  itself: its wait is work (`Waits.goes_on`).
 - `BY_OTHERS`: only the other sessions or a person bring it, such as an item's state, an
   answer or the other sessions' end. Such a wait is not work. Once all the rest have
   finished nobody but a person is left to bring it, and two sessions that wait for each
   other would otherwise each keep the other from ever counting as finished.
-- `FAR`: from outside, at a time nobody here can tell or beyond `NEAR`: a later moment, a
-  release of somebody's package. Not work either: a machine is not kept on for it.
+- `FAR`: a later moment or silence, a release of somebody's package. Not work either: a
+  machine is not kept on for it.
 
 A question the session asked, or a comment of its that awaits a reply, is brought by others
 in the same way. What a session of the last two kinds waits for is told (`Waits.on`), since
@@ -33,30 +32,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable, Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Protocol
 
 from .. import utc
 from ..hooks import notify
 from . import composed, deferral, event_detail
-
-#: How a condition may come (see the module).
-SOON, BY_OTHERS, FAR = "soon", "by_others", "far"
-#: How near a known moment is to be soon.
-NEAR = timedelta(hours=6)
-
-Params = Mapping[str, object]
-
-
-class Kind(Protocol):
-    """What is asked of a kind of condition (`conditions.Kind`)."""
-
-    @property
-    def comes(self) -> Callable[[Params, datetime], str]: ...
-    @property
-    def said(self) -> Callable[[sqlite3.Connection, Params], composed.Text]: ...
+from .condition_kind import SOON, Kind, Wait
 
 
 @dataclass
@@ -76,7 +59,7 @@ class Waits:
 
 
 _WATCHES = (
-    "SELECT session_id, work_item_id, condition, params, wakes FROM work_item_watches"
+    "SELECT session_id, work_item_id, condition, params, since, wakes FROM work_item_watches"
     " WHERE state = 'waiting' ORDER BY since, watch_id"
 )
 #: The questions these sessions asked that nobody answered, with whether a person is asked.
@@ -203,7 +186,7 @@ def _watched(
         for session in ({setter} | others) & set(found):
             if kind is None:
                 found[session].unknown = True
-            elif kind.comes(params, now) == SOON:
+            elif kind.comes(conn, Wait(params, str(row["since"])), now) == SOON:
                 found[session].goes_on = True
             elif session == setter and params.get("question") not in asked:
                 said = kind.said(conn, params)

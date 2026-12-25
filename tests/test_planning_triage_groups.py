@@ -223,6 +223,30 @@ class AgentGroupTests(GroupHarness):
         )
         self.assertEqual([], self.owners_list())
 
+    def test_later_of_the_owner_asks_them_again_and_of_an_agent_does_not(self) -> None:
+        self.at(participation.MINIMAL)
+        for by, then in ((None, "work"), (calls.browser(), "ask")):
+            with self.subTest(then=then):
+                group = {"until": "2026-12-01"}
+                if by is None:
+                    made = self.group(self.findings(2), "later", title=then, group=group)
+                else:
+                    made = self.person(
+                        "/api/planning/work-items",
+                        space="ALPHA",
+                        title=then,
+                        kind="goal",
+                        checklist=CONDITIONS,
+                        group={
+                            "items": self.findings(2),
+                            "answer": "later",
+                            "why": WHY,
+                            **group,
+                        },
+                    )
+                full = service.get_work_item(self.conn, str(made["reference"]))
+                self.assertEqual(then, full["deferred"]["then"])
+
     def test_a_later_group_takes_the_comment_counts_that_putting_off_takes(self) -> None:
         self.at(participation.MINIMAL)
         for title, until in (

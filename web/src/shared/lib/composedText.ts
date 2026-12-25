@@ -6,8 +6,10 @@
  * an agent wrote or the service stored before keys, is shown as its stored text: this never
  * reads the English.
  */
-import type { PromptMessage, WatchCondition, WhatMessage } from '@/shared/api/composedTextModel.ts'
+import type { PromptMessage, WhatMessage } from '@/shared/api/composedTextModel.ts'
 import { isStartWait } from '@/shared/lib/startWait.ts'
+import { watchConditionText } from '@/shared/lib/watchConditionText.ts'
+import { watchOutcomeText } from '@/shared/lib/watchOutcomeText.ts'
 
 /** The catalogue's words: a message by its key, its values, and a count that picks its form. */
 export type Say = (key: string, values?: Record<string, unknown>, count?: number) => string
@@ -18,7 +20,6 @@ export type MomentWords = (value: string) => string
 
 const Q = 'composed.question'
 const D = 'composed.decision'
-const W = 'composed.watch'
 const REMOVED = `${Q}.steps_asked.removed`
 /** The end of a sentence an agent wrote: a stop, a question or exclamation mark or an ellipsis. */
 const SENTENCE_END = /[.!?…]["'»”’)\]]*$/u
@@ -121,56 +122,6 @@ function cancelAsked(say: Say, values: Extract<PromptMessage, { key: 'cancel_ask
 }
 
 /**
- * The condition a watch waits for, from its key and values: a state by its name in the reader's
- * words, a moment as the reader reads it, a count of days in its plural form.
- */
-export function watchConditionText(
-  message: WatchCondition,
-  say: Say,
-  state: StateWords,
-  moment: MomentWords,
-): string {
-  switch (message.key) {
-    case 'state': {
-      const { reference, state: key } = message.values
-      return reference === null
-        ? say(`${W}.stateGone`, { state: state(key) })
-        : say(`${W}.state`, { reference, state: state(key) })
-    }
-    case 'answer': {
-      return say(`${W}.answer`, message.values)
-    }
-    case 'silence': {
-      const { reference, question, days } = message.values
-      if (question !== null) return say(`${W}.silence.question`, { question, n: days }, days)
-      return reference === null
-        ? say(`${W}.silence.gone`, { n: days }, days)
-        : say(`${W}.silence.card`, { reference, n: days }, days)
-    }
-    case 'moment': {
-      const { at, quota } = message.values
-      return say(`${W}.${quota ? 'quota' : 'moment'}`, { at: moment(at) })
-    }
-    case 'signal': {
-      return say(`${W}.signal`, message.values)
-    }
-    case 'sessions': {
-      return say(`${W}.sessions`)
-    }
-    case 'script': {
-      return say(`${W}.script`, message.values)
-    }
-    case 'unknown': {
-      return say(`${W}.unknown`, message.values)
-    }
-    default: {
-      message satisfies never
-      throw new TypeError('a watch condition with a key the web does not read')
-    }
-  }
-}
-
-/**
  * A question's prompt, in markdown, from its key and values. Its own card's number and title stand
  * in the head over it, so the words call that card «this» and leave both values unsaid.
  */
@@ -193,10 +144,18 @@ function promptText(
       const { goal, state: key } = message.values
       return say(`${Q}.task_moved_to`, { goal, state: state(key) })
     }
-    case 'put_off_asked': {
+    case 'put_off_asked':
+    case 'put_off_when_asked': {
       const { kind, reason, then, until, comments } = message.values
+      const named = putOffUntil(say, waited(until, say, moment), comments)
       const said = say(`${Q}.put_off_asked.${kind}`, {
-        until: putOffUntil(say, waited(until, say, moment), comments),
+        until:
+          message.key === 'put_off_asked'
+            ? named
+            : say('composed.until.when', {
+                until: named,
+                condition: watchConditionText(message.values.when, say, state, moment),
+              }),
         reason: sentence(reason),
       })
       return then === 'ask' ? [said, say(`${Q}.put_off_asked.again`)].join(' ') : said
@@ -208,6 +167,15 @@ function promptText(
       return item === null
         ? say(`${Q}.put_off_came.until`, { until })
         : say(`${Q}.put_off_came.item`, { item })
+    }
+    case 'put_off_when_came': {
+      const { note, outcome: ended } = message.values
+      const outcome = watchOutcomeText(ended, say, state, moment)
+      const said = say(`${Q}.put_off_when_came.asked`, { outcome })
+      // What a process or a site wrote is no part of the question: it stands apart, as text.
+      if (!note) return said
+      const beside = say(`${Q}.put_off_when_came.note`, { note: quoted(note) })
+      return `${said}\n\n${beside}`
     }
     case 'cancel_asked': {
       return cancelAsked(say, message.values)
@@ -245,6 +213,13 @@ function promptText(
       const condition = watchConditionText(message.values.condition, say, state, moment)
       return say(`${Q}.watch_fired`, { condition })
     }
+    case 'watch_ended': {
+      const { condition, outcome } = message.values
+      return say(`${Q}.watch_ended`, {
+        condition: watchConditionText(condition, say, state, moment),
+        outcome: watchOutcomeText(outcome, say, state, moment),
+      })
+    }
     default: {
       // The strict schema reads no other key; `satisfies never` stops compiling the day
       // a key is added without its case.
@@ -254,8 +229,11 @@ function promptText(
   }
 }
 
+/** Somebody else's text inside a question's markdown: a code span, which draws no link or mark. */
+const quoted = (text: string) => `\`${text.replaceAll('`', "'").replaceAll(/\s+/gu, ' ').trim()}\``
+
 /** What the summary of agent decisions says was decided, from its key and values. */
-function whatText(message: WhatMessage, say: Say): string {
+function whatText(message: WhatMessage, say: Say, state: StateWords, moment: MomentWords): string {
   switch (message.key) {
     case 'accepted': {
       const { reference, under, label } = message.values
@@ -271,6 +249,14 @@ function whatText(message: WhatMessage, say: Say): string {
     case 'put_off': {
       const { until, comments, ...values } = message.values
       return say(`${D}.put_off`, { ...values, until: putOffUntil(say, until, comments) })
+    }
+    case 'put_off_when': {
+      const { until, comments, reason, reference, when } = message.values
+      const either = say('composed.until.when', {
+        until: putOffUntil(say, until, comments),
+        condition: watchConditionText(when, say, state, moment),
+      })
+      return say(`${D}.put_off`, { reason, reference, until: either })
     }
     case 'cancelled': {
       const { reference, question } = message.values
@@ -337,6 +323,8 @@ export function promptShown(
 export function whatShown(
   decision: { what: string; what_message?: WhatMessage | null },
   say: Say,
+  state: StateWords = (key) => key,
+  moment: MomentWords = (value) => value,
 ): string {
-  return decision.what_message ? whatText(decision.what_message, say) : decision.what
+  return decision.what_message ? whatText(decision.what_message, say, state, moment) : decision.what
 }

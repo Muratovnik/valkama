@@ -6,7 +6,8 @@
  */
 
 import { watchConditionSchema, watchOutcomeSchema } from '@/shared/api/composedTextModel.ts'
-import { boundedText, strictObject, z } from '@/shared/api/contract.ts'
+import { boundedText, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
+import { checkedSchema } from '@/shared/api/outsideConditionModel.ts'
 import { callField, serverText } from '@/shared/api/planningText.ts'
 import { enumField, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 
@@ -34,6 +35,8 @@ export const watchSchema = strictObject({
   since: boundedText(ISO, 96),
   expires_at: boundedText(ISO, 96),
   state: enumField(['waiting', 'fired', 'expired', 'cancelled'] as const),
+  /** How its checks go, on a waiting one Valkama reads over the network. */
+  checked: checkedSchema.optional(),
   ended_at: boundedText(ISO, 96).optional(),
   outcome: serverText().optional(),
   /** How it ended by its key and values; null for one that ended before the store kept them. */
@@ -54,3 +57,20 @@ export const watchEventSchema = strictObject({
 })
 
 export type WatchEvent = z.infer<typeof watchEventSchema>
+
+/**
+ * What a wait of an item brought while nobody took it: a watch that ended, or its return from
+ * being put off. `state` tells a condition that came (`fired`) from a wait that is over without
+ * it (`expired`). `outcome` is the server's line, for an outcome it has no key of; `note` is a
+ * process's text.
+ */
+export const waitOutcomeSchema = strictObject({
+  event_id: positiveInt(),
+  source: enumField(['watch', 'put_off'] as const),
+  condition: serverText().optional(),
+  state: enumField(['fired', 'expired'] as const),
+  at: boundedText(ISO, 96),
+  outcome: serverText(),
+  outcome_message: watchOutcomeSchema.nullable(),
+  note: serverText().optional(),
+})

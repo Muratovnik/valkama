@@ -33,11 +33,26 @@
       "reason",
       "then"
     ],
+    "put_off_when_asked": [
+      "reference",
+      "kind",
+      "title",
+      "until",
+      "comments",
+      "reason",
+      "then",
+      "when"
+    ],
     "put_off_came": [
       "reference",
       "until",
       "item",
       "comments"
+    ],
+    "put_off_when_came": [
+      "reference",
+      "outcome",
+      "note"
     ],
     "cancel_asked": [
       "reference",
@@ -94,6 +109,11 @@
     "watch_fired": [
       "reference",
       "condition"
+    ],
+    "watch_ended": [
+      "reference",
+      "condition",
+      "outcome"
     ]
   },
   "decisions": {
@@ -118,6 +138,13 @@
       "until",
       "comments",
       "reason"
+    ],
+    "put_off_when": [
+      "reference",
+      "until",
+      "comments",
+      "reason",
+      "when"
     ],
     "steps": [
       "changes",
@@ -157,6 +184,31 @@
       "command",
       "every"
     ],
+    "github_commit": [
+      "repository",
+      "commit"
+    ],
+    "github_release": [
+      "repository",
+      "tag"
+    ],
+    "github_thread": [
+      "target",
+      "what",
+      "awaits"
+    ],
+    "package": [
+      "registry",
+      "name",
+      "version",
+      "newer"
+    ],
+    "page": [
+      "url",
+      "test",
+      "field",
+      "value"
+    ],
     "unknown": [
       "kind"
     ]
@@ -174,6 +226,50 @@
     "reply": [
       "reference"
     ]
+  },
+  "seen": {
+    "checks": [
+      "done",
+      "total"
+    ],
+    "open": [],
+    "none": [],
+    "version": [
+      "version"
+    ],
+    "missing": [
+      "status"
+    ],
+    "page": [
+      "title"
+    ],
+    "value": [
+      "value"
+    ]
+  },
+  "check_errors": {
+    "status": [
+      "status"
+    ],
+    "timeout": [],
+    "network": [],
+    "redirects": [],
+    "large": [],
+    "address": [],
+    "private": [
+      "host"
+    ],
+    "limited": [],
+    "shape": [],
+    "not_json": [],
+    "no_field": [
+      "field"
+    ],
+    "no_version": [
+      "value"
+    ],
+    "robot": [],
+    "broken": []
   },
   "outcomes": {
     "came": [
@@ -226,9 +322,63 @@
       "code",
       "errors"
     ],
+    "checks": [
+      "repository",
+      "commit",
+      "result",
+      "failed",
+      "failures",
+      "total",
+      "url",
+      "did"
+    ],
+    "github_ended": [
+      "target",
+      "how",
+      "url",
+      "did"
+    ],
+    "github_answered": [
+      "target",
+      "by",
+      "url",
+      "did"
+    ],
+    "github_missed": [
+      "target",
+      "how",
+      "awaits",
+      "url"
+    ],
+    "released": [
+      "repository",
+      "tag",
+      "url",
+      "did"
+    ],
+    "published": [
+      "registry",
+      "name",
+      "version",
+      "url",
+      "did"
+    ],
+    "page": [
+      "url",
+      "test",
+      "field",
+      "value",
+      "did"
+    ],
+    "unreadable": [
+      "error",
+      "since",
+      "gone"
+    ],
     "cancelled": [
       "by"
     ],
+    "item_closed": [],
     "put_off_date": [
       "until"
     ],
@@ -274,6 +424,14 @@
       "until",
       "reason",
       "then"
+    ],
+    "defer_when": [
+      "reference",
+      "title",
+      "until",
+      "reason",
+      "then",
+      "when"
     ],
     "link": [
       "reference",

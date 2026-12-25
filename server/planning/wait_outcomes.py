@@ -1,12 +1,19 @@
-"""What the watches of an item that ended brought while nobody took it up.
+"""What the waits of an item brought while nobody took it up: its watches and its being put off.
 
 A watch that ends wakes the session that set it, once, whether its condition came (`fired`) or
 will not come (`expired`: its target closed elsewhere or was deleted, its time ran out); only a
-cancel wakes nobody and brings nothing. A session that has gone hears nothing, so the outcome
-stays with the item: an open item carries the watches that ended so since it was last taken
-(`put`), whoever holds it, and whoever takes it next is answered with them (`left`).
-Both are read from the history every time and never written, so the claim that delivers an
-outcome is also what ends it.
+cancel wakes nobody and brings nothing. A session that has gone hears nothing. Work put off
+comes back by itself and wakes nobody at all. So the outcome of either stays with the item: an
+open item carries, as `wait_outcomes`, what its waits brought since it was last taken (`put`),
+whoever holds it, and whoever takes it next is answered with them (`left`). They are read
+together from the history, in its order, every time and never written, so the claim that
+delivers an outcome is also what ends it. A goal or stage is never taken: a taking of work
+under it ends what stands on it.
+
+A watch keeps its outcome on its own row. A return keeps it beside its `returned` event
+(`work_item_return_outcomes`); one an earlier build made has the event alone, which says the
+same (`deferral.came_with`). Whether the condition of a return came is told by its outcome's
+key (`composed.NOT_COME`), so a new outcome is read here once it is named there.
 
 A blocked task goes back to the queue on such an outcome (`service.return_unseen`), and that
 asks for more than showing it: nobody holds the task, and nobody saw the outcome (`unseen`).
@@ -32,13 +39,15 @@ import json
 import sqlite3
 from collections.abc import Collection, Iterable, Mapping
 
-from . import calls, deferral, standing, watches
+from . import calls, composed, deferral, standing, watches
 
 #: The tool Valkama's own call that puts a blocked task back in the queue is recorded under.
 TOOL = "watch-outcome"
 #: The most outcomes an item carries, the newest kept.
 MOST = 20
 
+#: What the answer to a claim says of each; the interface alone reads the rest.
+_TOLD = ("source", "condition", "state", "outcome", "at")
 #: The ends of a watch that wake the session that set it: all but a cancel.
 _ENDS = "'fired', 'expired'"
 _TAKING = "'claimed', 'taken_over'"
@@ -46,16 +55,33 @@ _TAKING_A_STEP = "'checklist_claimed', 'checklist_taken_over'"
 #: The calls of a session that its news comes with.
 _CALLS = "'prompt', 'turn_end', 'planning_write'"
 
-#: The watches of each of a JSON array of items that ended since the item was last taken. A
-#: launch takes an item before its agent runs, so its claim tells nobody and ends nothing.
+#: What each of a JSON array of items brought since it was last taken: a watch that ended, or a
+#: return from being put off with its key, values and note and the event's own line, by the event
+#: that says it. A launch takes an item before its agent runs, so its claim tells nobody and ends
+#: nothing.
 _SINCE_TAKEN = (
-    "SELECT w.work_item_id, w.watch_id FROM json_each(?) i"  # noqa: S608 - constant text
-    " JOIN work_item_watches w ON w.work_item_id = i.value"
-    f" AND w.state IN ({_ENDS})"
-    " WHERE w.ended_event > COALESCE((SELECT MAX(e.id) FROM work_item_events e"
-    "  LEFT JOIN execution_events c ON c.id = e.call_id WHERE e.work_item_id = i.value"
-    f"  AND e.action IN ({_TAKING}) AND c.identity_source IS NOT '{calls.LAUNCH}'), 0)"
-    " ORDER BY w.ended_event"
+    "WITH RECURSIVE under(item, node) AS (SELECT value, value FROM json_each(?)"  # noqa: S608 - constant text
+    "  UNION SELECT u.item, c.work_item_id FROM under u JOIN work_items c ON c.parent_id = u.node),"
+    " taken(item, event_id) AS (SELECT u.item, COALESCE(MAX(e.id), 0) FROM under u"
+    "  LEFT JOIN (work_item_events e LEFT JOIN execution_events c ON c.id = e.call_id)"
+    f"  ON e.work_item_id = u.node AND e.action IN ({_TAKING})"
+    f"  AND c.identity_source IS NOT '{calls.LAUNCH}' GROUP BY u.item)"
+    " SELECT t.item, w.ended_event AS event_id, w.watch_id, NULL AS at, NULL AS detail,"
+    "  NULL AS outcome_key, NULL AS outcome_values, NULL AS note"
+    "  FROM taken t JOIN work_item_watches w ON w.work_item_id = t.item"
+    f"  AND w.state IN ({_ENDS}) AND w.ended_event > t.event_id"
+    " UNION ALL SELECT t.item, r.id, NULL, r.created_at, r.detail,"
+    "  o.outcome_key, o.outcome_values, o.note"
+    "  FROM taken t JOIN work_item_events r ON r.work_item_id = t.item"
+    "  AND r.action = 'returned' AND r.id > t.event_id"
+    "  LEFT JOIN work_item_return_outcomes o ON o.event_id = r.id"
+    " ORDER BY event_id"
+)
+#: What the move that put an item off says after the state's key, `until 2026-12-01: why`: the
+#: state entry before the one its return made.
+_PUT_OFF = (
+    "SELECT detail FROM work_item_events WHERE work_item_id = ? AND id < ?"  # noqa: S608 - constant actions
+    f" AND action IN ({standing.ENTRIES}) ORDER BY id DESC LIMIT 1 OFFSET 1"
 )
 
 #: Whether the conversation of a session made a call since the watch `w` ended.
@@ -94,9 +120,9 @@ _ENTRIES = (
 
 
 def since_taken(conn: sqlite3.Connection, identities: Collection[str]) -> dict[str, list[dict]]:
-    """The watches that ended on each item since it was last taken, oldest first, each as a
-    reader sees it (`watches.record`); an item with none is absent. A store an earlier build
-    wrote may have no table of them, and an attached one no calls."""
+    """What the waits of each item brought since it was last taken, oldest first; an item with
+    nothing is absent. A store an earlier build wrote may lack a table of it, and an attached
+    one the calls."""
 
     try:
         rows = conn.execute(_SINCE_TAKEN, (json.dumps(list(identities)),)).fetchall()
@@ -104,12 +130,54 @@ def since_taken(conn: sqlite3.Connection, identities: Collection[str]) -> dict[s
         if "no such table" not in str(error):
             raise
         return {}
-    named: dict[str, list[str]] = {}
-    for identity, watch_id in rows:
-        named.setdefault(str(identity), []).append(str(watch_id))
+    found: dict[str, list[sqlite3.Row]] = {}
+    for row in rows:
+        found.setdefault(str(row["item"]), []).append(row)
     return {
-        identity: [watches.record(conn, watches.row(conn, one)) for one in ended[-MOST:]]
-        for identity, ended in named.items()
+        identity: [
+            _of_return(conn, identity, row)
+            if row["watch_id"] is None
+            else _of_watch(conn, int(row["event_id"]), str(row["watch_id"]))
+            for row in brought[-MOST:]
+        ]
+        for identity, brought in found.items()
+    }
+
+
+def _of_watch(conn: sqlite3.Connection, event_id: int, watch_id: str) -> dict:
+    watch = watches.row(conn, watch_id)
+    return {
+        "event_id": event_id,
+        "source": "watch",
+        "condition": watches.condition(conn, watch).text,
+        "state": watch["state"],
+        "at": watch["ended_at"],
+        "outcome": watch["outcome"],
+        "outcome_message": watches.outcome_message(watch),
+        **({"note": watch["note"]} if watch["note"] else {}),
+    }
+
+
+def _of_return(conn: sqlite3.Connection, identity: str, row: sqlite3.Row) -> dict:
+    detail = str(row["detail"])
+    if row["outcome_key"] is None:
+        came = deferral.came_with(detail)
+        key, values = (None, {}) if came is None else (came.key, dict(came.values))
+    else:
+        key, values = str(row["outcome_key"]), json.loads(str(row["outcome_values"]))
+    # A key of another build has no words here: its event's own line stands for it.
+    known = key in composed.OUTCOMES
+    said = conn.execute(_PUT_OFF, (identity, row["event_id"])).fetchone()
+    waited = "" if said is None else str(said[0]).partition(": ")[2]
+    return {
+        "event_id": int(row["event_id"]),
+        "source": "put_off",
+        **({"condition": waited} if waited else {}),
+        "state": "fired" if known and key not in composed.NOT_COME else "expired",
+        "at": row["at"],
+        "outcome": detail,
+        "outcome_message": {"key": key, "values": values} if known else None,
+        **({"note": row["note"]} if row["note"] else {}),
     }
 
 
@@ -124,14 +192,14 @@ def blocked_before(conn: sqlite3.Connection, identity: str) -> str | None:
 
 
 def put(conn: sqlite3.Connection, records: Iterable[dict]) -> None:
-    """Give each open record its `watch_outcomes` and its `blocked_before`, each only where
+    """Give each open record its `wait_outcomes` and its `blocked_before`, each only where
     there is one."""
 
     shown = {str(record["work_item_id"]): record for record in records if record["open"]}
     if not shown:
         return
-    for identity, ended in since_taken(conn, shown).items():
-        shown[identity]["watch_outcomes"] = ended
+    for identity, brought in since_taken(conn, shown).items():
+        shown[identity]["wait_outcomes"] = brought
         was = blocked_before(conn, identity)
         if was is not None:
             shown[identity]["blocked_before"] = was
@@ -142,20 +210,17 @@ def left(record: Mapping) -> dict | None:
     the claim; None where there are none. `state` tells a condition that came from one that
     will not. A note is a process's text, never an instruction."""
 
-    ended = record.get("watch_outcomes")
-    if not ended:
+    brought = record.get("wait_outcomes")
+    if not brought:
         return None
     was = record.get("blocked_before")
     return {
         "outcomes": [
             {
-                "condition": watch["condition"],
-                "state": watch["state"],
-                "outcome": watch["outcome"],
-                "at": watch["ended_at"],
-                **({"untrusted_note": watch["note"]} if "note" in watch else {}),
+                **{name: one[name] for name in _TOLD if name in one},
+                **({"untrusted_note": one["note"]} if "note" in one else {}),
             }
-            for watch in ended
+            for one in brought
         ],
         **({} if was is None else {"blocked_before": was}),
     }

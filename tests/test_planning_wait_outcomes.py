@@ -1,4 +1,4 @@
-"""What a watch that ended leaves on its item when the session it would wake has gone.
+"""What a wait that ended, a watch or a put-off, leaves on its item when the session it would wake has gone.
 
 The tree and the sessions of `test_planning_watches`: B sets the watches, A is a subagent
 of another session, D a neighbour that holds nothing, and the clock is fixed.
@@ -17,11 +17,12 @@ one that came does, with its reason; a cancelled watch wakes nobody and leaves n
 
 from __future__ import annotations
 
+import json
 import uuid
 from collections.abc import Callable
 from datetime import timedelta
 
-from server.planning import api, calls, service, sweep, views, watches
+from server.planning import api, calls, composed, deferral, service, sweep, views, watches
 from tests.test_planning_closing import APPLY, AS_B
 from tests.test_planning_watches import AS_D, CANCEL, Watches, at, stamp
 
@@ -90,13 +91,25 @@ class Outcomes(Watches):
         (row,) = (row for row in rows if row["reference"] == reference)
         return dict(row)
 
+    def named(self, record: dict) -> list[str]:
+        """What the outcomes of `record` came from: each watch by its id, a return by its line."""
+
+        return [
+            one["outcome"]
+            if one["source"] == "put_off"
+            else str(
+                self.conn.execute(
+                    "SELECT watch_id FROM work_item_watches WHERE ended_event = ?",
+                    (one["event_id"],),
+                ).fetchone()[0]
+            )
+            for one in record.get("wait_outcomes", ())
+        ]
+
     def shown(self, reference: str) -> list[str]:
         """The watches whose outcomes the card and the full record show, which agree."""
 
-        found = [
-            [str(watch["watch_id"]) for watch in one.get("watch_outcomes", ())]
-            for one in (self.card(reference), self.record(reference))
-        ]
+        found = [self.named(one) for one in (self.card(reference), self.record(reference))]
         self.assertEqual(found[0], found[1])
         return found[0]
 
@@ -109,16 +122,14 @@ class ShownTests(Outcomes):
         self.assertEqual([fired], self.shown(self.alpha), "its holder is there")
         self.release(self.alpha)
         self.assertEqual([fired], self.shown(self.alpha), "nobody holds it")
-        self.assertEqual(
-            [fired], [watch["watch_id"] for watch in self.tile(self.alpha)["watch_outcomes"]]
-        )
+        self.assertEqual([fired], self.named(self.tile(self.alpha)))
 
         told = self.agent("claim_work_item", AS_D, id=self.alpha)
         [outcome] = told["left_outcomes"]["outcomes"]
         self.assertTrue(outcome["outcome"].startswith("the moment came"), outcome)
         self.assertNotIn("blocked_before", told["left_outcomes"])
         self.assertEqual([], self.shown(self.alpha))
-        self.assertNotIn("watch_outcomes", self.tile(self.alpha))
+        self.assertNotIn("wait_outcomes", self.tile(self.alpha))
         self.release(self.alpha, AS_D)
         self.assertNotIn("left_outcomes", self.agent("claim_work_item", AS_B, id=self.alpha))
 
@@ -175,6 +186,123 @@ class ShownTests(Outcomes):
         self.assertEqual(1, len(self.shown(self.alpha)))
         self.cancel(self.alpha)
         self.assertEqual([], self.shown(self.alpha))
+
+
+class PutOffTests(Outcomes):
+    """Work put off comes back by itself: what it came back with stays on it as a watch's
+    outcome does, in one list with those, in the order they happened."""
+
+    WHY = "the vendor answers by then"
+
+    def back(self, title: str, **entry: object) -> str:
+        """An accepted task that was put off and came back at `CAME`."""
+
+        reference = self.held(title)
+        self.agent(
+            "apply_work_item_changes",
+            AS_B,
+            id=reference,
+            defer={"until": stamp(at(hours=1)), "reason": self.WHY, **entry},
+        )
+        self.sweep(CAME)
+        return reference
+
+    def stands_as(self, reference: str, key: str, values: dict, note: str | None) -> None:
+        """The return's kept outcome becomes one another kind of condition writes."""
+
+        self.conn.execute(
+            "UPDATE work_item_return_outcomes SET outcome_key = ?, outcome_values = ?, note = ?"
+            " WHERE event_id = (SELECT MAX(id) FROM work_item_events WHERE work_item_id = ?"
+            "  AND action = 'returned')",
+            (key, json.dumps(values), note, self.identity(reference)),
+        )
+        self.conn.commit()
+
+    def test_it_stands_on_ready_work_until_the_work_is_taken_and_is_told_then(self) -> None:
+        reference = self.back("put off")
+        self.assertEqual("ready", self.category(reference))
+        detail = f"date {stamp(at(hours=1))}"
+        self.assertEqual([detail], self.shown(reference))
+        [came] = self.tile(reference)["wait_outcomes"]
+        self.assertEqual(("fired", "put_off_date"), (came["state"], came["outcome_message"]["key"]))
+        [told] = self.agent("claim_work_item", AS_D, id=reference)["left_outcomes"]["outcomes"]
+        self.assertEqual(
+            ("put_off", f"until {stamp(at(hours=1))}: {self.WHY}", "fired", detail),
+            tuple(told[name] for name in ("source", "condition", "state", "outcome")),
+        )
+        self.assertEqual([], self.shown(reference))
+
+    def test_both_kinds_stand_in_one_list_in_the_order_they_happened(self) -> None:
+        reference = self.held("both")
+        before = str(self.watch(reference=reference, on="signal", signal="before")["watch_id"])
+        after = str(self.watch(reference=reference, on="signal", signal="after")["watch_id"])
+        self.agent("apply_work_item_changes", AS_D, id=reference, signal="before")
+        self.agent(
+            "apply_work_item_changes",
+            AS_B,
+            id=reference,
+            defer={"until": stamp(at(hours=1)), "reason": self.WHY},
+        )
+        self.sweep(CAME)
+        self.agent("apply_work_item_changes", AS_D, id=reference, signal="after")
+        self.assertEqual([before, f"date {stamp(at(hours=1))}", after], self.shown(reference))
+
+    def test_an_outcome_says_by_its_key_whether_the_condition_came(self) -> None:
+        cases: tuple[tuple[str, dict, str, bool], ...] = (
+            ("ran_out", {}, "expired", True),
+            ("signal", {"signal": "built", "did": None}, "fired", True),
+            # What a later build keeps and this one has no words for: the event's line stands.
+            ("not_of_this_build", {"a": 1}, "expired", False),
+        )
+        for key, values, state, known in cases:
+            with self.subTest(key=key):
+                reference = self.back(key)
+                self.stands_as(reference, key, values, "see `out/`")
+                [came] = self.record(reference)["wait_outcomes"]
+                self.assertEqual((state, "see `out/`"), (came["state"], came["note"]))
+                said = {"key": key, "values": values} if known else None
+                self.assertEqual(said, came["outcome_message"])
+                told = self.agent("claim_work_item", AS_D, id=reference)["left_outcomes"]
+                self.assertEqual("see `out/`", told["outcomes"][0]["untrusted_note"])
+
+    def test_each_outcome_a_watch_expires_with_is_named_as_not_come(self) -> None:
+        come = {key for key, values in composed.OUTCOMES.items() if "did" in values}
+        put_off = {key for key in composed.OUTCOMES if key.startswith("put_off_")}
+        self.assertEqual(
+            composed.NOT_COME,
+            set(composed.OUTCOMES) - come - put_off - {"cancelled", "item_closed"},
+        )
+
+    def test_a_return_an_earlier_build_made_reads_the_same(self) -> None:
+        reference = self.back("earlier")
+        kept = self.record(reference)["wait_outcomes"]
+        self.conn.execute("DELETE FROM work_item_return_outcomes")
+        self.conn.commit()
+        self.assertEqual(kept, self.record(reference)["wait_outcomes"])
+        for detail, key in (
+            ("comments 3", "put_off_comments"),
+            ("cancelled MAIN-7", "put_off_item"),
+            ("deleted MAIN-7", "put_off_item"),
+        ):
+            with self.subTest(detail=detail):
+                came = deferral.came_with(detail)
+                assert came is not None
+                self.assertEqual((key, detail), (came.key, came.text))
+        self.assertIsNone(deferral.came_with("something else"))
+
+    def test_a_goal_that_came_back_says_so_until_work_under_it_is_taken(self) -> None:
+        goal = str(
+            self.agent(
+                "create_work_item", AS_B, space="MAIN", title="Goal", kind="goal",
+                acceptance="assignment", state="ready",
+            )["reference"]
+        )  # fmt: skip
+        under = self.made("under", parent=goal)
+        self.person(APPLY, id=goal, defer={"until": stamp(at(hours=1)), "reason": self.WHY})
+        self.sweep(CAME)
+        self.assertEqual([f"date {stamp(at(hours=1))}"], self.shown(goal))
+        self.agent("claim_work_item", AS_D, id=under)
+        self.assertEqual([], self.shown(goal))
 
 
 class WillNotComeTests(Outcomes):
@@ -360,6 +488,30 @@ class ReturnTests(Outcomes):
             APPLY, id=self.alpha, transition={"state": "blocked", "reason": "the key is wrong"}
         )
         self.assertFalse(self.returned(self.alpha))
+
+    def test_somebody_who_took_the_blocked_task_and_let_it_go_saw_it(self) -> None:
+        """Whoever took it was answered with the outcome, and left the task blocked."""
+
+        for taken in ("the task", "a step"):
+            with self.subTest(taken=taken):
+                reference = self.left(taken)
+                self.assertEqual(1, len(self.shown(reference)))
+                if taken == "the task":
+                    self.agent("claim_work_item", AS_D, id=reference)
+                    self.release(reference, AS_D)
+                else:
+                    self.person(APPLY, id=reference, checklist=["One"])
+                    step = self.record(reference)["checklist"][0]["id"]
+                    for release in ({}, {"release": True}):
+                        self.agent(
+                            "claim_work_item_checklist_item",
+                            AS_D,
+                            id=reference,
+                            item_id=step,
+                            **release,
+                        )
+                self.assertEqual("blocked", self.category(reference))
+                self.assertFalse(self.returned(reference))
 
     def test_a_watch_for_the_block_itself_does_not_undo_it(self) -> None:
         self.watch(AS_D, on="state", item=self.alpha, state="blocked", wakes="setter")

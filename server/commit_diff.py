@@ -17,6 +17,10 @@ _MAX_OUTPUT = 192 * 1024
 _MAX_FILES = 250
 
 
+class GitTooSlowError(ValueError):
+    """Git did not answer in time: the same read may succeed when asked again."""
+
+
 # Keep common credential files out of the picker too. This is a guard against
 # accidental disclosure, not a detector for every kind of confidential text.
 _PRIVATE_FILES = frozenset(
@@ -89,7 +93,13 @@ def _show(root: str, revision: str, *options: str, path: str | None = None) -> t
         stderr=subprocess.DEVNULL,
         creationflags=processes.NO_WINDOW,
     ) as child:
-        timer = threading.Timer(REF_RESOLVE_TIMEOUT, child.kill)
+        late = threading.Event()
+
+        def end() -> None:
+            late.set()
+            child.kill()
+
+        timer = threading.Timer(REF_RESOLVE_TIMEOUT, end)
         try:
             timer.start()
             if child.stdout is None:
@@ -97,7 +107,12 @@ def _show(root: str, revision: str, *options: str, path: str | None = None) -> t
             data = child.stdout.read(_MAX_OUTPUT + 1)
             if len(data) > _MAX_OUTPUT:
                 return data[:_MAX_OUTPUT], True
-            if child.wait() != 0:
+            code = child.wait()
+            if late.is_set() and code != 0:
+                raise GitTooSlowError(
+                    f"git did not answer in {REF_RESOLVE_TIMEOUT} seconds; ask again"
+                )
+            if code != 0:
                 raise ValueError("git could not read the attached commit")
             return data, False
         finally:

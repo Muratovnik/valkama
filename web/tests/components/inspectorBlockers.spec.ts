@@ -231,19 +231,19 @@ describe('what a watch brought while nobody took the task', () => {
       ['outcome', 'Условие наступило: пришёл сигнал key-came'],
       ['before', 'До этого была заблокирована: The licence key is late.'],
     ])
-    expect(lines(facts({ ...card, watch_outcomes: undefined, blocked_before: undefined }))).toEqual(
+    expect(lines(facts({ ...card, wait_outcomes: undefined, blocked_before: undefined }))).toEqual(
       [],
     )
   })
 
   it('stands beside the reason of a task blocked still', () => {
-    const { watch_outcomes } = read(cameBack)
-    const blocked = item({ state: BLOCKED, blocked_reason: 'Await the key', watch_outcomes })
+    const { wait_outcomes } = read(cameBack)
+    const blocked = item({ state: BLOCKED, blocked_reason: 'Await the key', wait_outcomes })
     expect(lines(facts(blocked)).map(([line]) => line)).toEqual(['manual', 'outcome'])
   })
 
   it('says of a condition that will not come why, and never that it came', () => {
-    const [outcome] = read(cameBack).watch_outcomes ?? []
+    const [outcome] = read(cameBack).wait_outcomes ?? []
     if (!outcome) throw new Error('the fixture has no outcome')
     const values = { reference: 'MAIN-7', closed: 'cancelled', state: 'completed' }
     const ended = {
@@ -251,7 +251,7 @@ describe('what a watch brought while nobody took the task', () => {
       state: 'expired' as const,
       outcome_message: { key: 'closed' as const, values },
     }
-    const wrapper = facts(item({ watch_outcomes: [outcome, ended] }))
+    const wrapper = facts(item({ wait_outcomes: [outcome, ended] }))
     expect(lines(wrapper)).toEqual([
       ['outcome', 'The condition came: the signal key-came came'],
       ['outcome', 'The wait ended: MAIN-7 closed as Cancelled; Done will not come'],
@@ -262,9 +262,9 @@ describe('what a watch brought while nobody took the task', () => {
   })
 
   it('says a note of a process as it was written, apart from the outcome', () => {
-    const [outcome] = read(cardWatched).watch_outcomes ?? []
+    const [outcome] = read(cardWatched).wait_outcomes ?? []
     const note = 'see `out/` and MAIN-7'
-    const wrapper = facts(item({ watch_outcomes: outcome && [{ ...outcome, note }] }))
+    const wrapper = facts(item({ wait_outcomes: outcome && [{ ...outcome, note }] }))
     const said = wrapper.get('[data-hindrance-note]')
     expect(said.text()).toBe(note)
     expect(said.findAll('*')).toHaveLength(0)

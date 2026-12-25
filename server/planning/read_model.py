@@ -30,6 +30,7 @@ from ..store_identity.metadata import ScopeError, database_file
 from . import (
     acknowledgements,
     calls,
+    conditions,
     deferral,
     event_detail,
     item_projects,
@@ -48,7 +49,7 @@ from . import (
     states,
     subscriptions,
     triage,
-    watch_outcomes,
+    wait_outcomes,
     watches,
 )
 from . import closing as closing_rules
@@ -1028,12 +1029,16 @@ def present(
     if record["container_state"] == closing_rules.AWAITING:
         record["confirmation"] = closing_rules.confirmation(conn, row)
     record.update(_put_off(conn, row, record["state"]))
+    if record["open"] and "deferred" not in record:
+        would = put_off_returns.if_put_off(conn, row, participation.load(conn))
+        if would != put_off_returns.READY:
+            record["if_put_off"] = would
     # The watches waiting on it, only while one does.
     waiting = watches.waiting(conn, identity)
     if waiting:
         record["watches"] = waiting
-    # What the fired ones brought since it was last taken.
-    watch_outcomes.put(conn, [record])
+    # What they and its being put off brought since it was last taken.
+    wait_outcomes.put(conn, [record])
     changed = conditions_changed(conn, identity)
     if changed is not None:
         record["conditions_changed"] = changed
@@ -1119,9 +1124,8 @@ def _returned_from_review(
 
 
 def _put_off(conn: sqlite3.Connection, row: sqlite3.Row, state: Mapping | None) -> dict:
-    """`deferred`, the condition of an item put off, `returned`, why one in triage came
-    back, or `blocked_reason`, what was said as it was blocked; each only while it holds, and
-    none of any other item.
+    """`deferred`, the condition of an item put off, or `blocked_reason`, what was said as it
+    was blocked; each only while it holds, and none of any other item.
 
     Read from the condition's row and the history, so a full record and the card carry
     them, and of the brief records only a space's rows (`views`), `blocked_reason` alone.
@@ -1134,11 +1138,10 @@ def _put_off(conn: sqlite3.Connection, row: sqlite3.Row, state: Mapping | None) 
         found = deferral.record(conn, identity)
         if found is None:
             return {}
+        kept = deferral.held(conn, identity)
+        found["when"] = conditions.put_off_record(conn, None if kept is None else kept.when)
         found["comes_back"] = put_off_returns.comes_back(conn, row, participation.load(conn))
         return {"deferred": found}
-    if category == "triage":
-        came = deferral.returned(conn, identity)
-        return {} if came is None else {"returned": came}
     if category == "blocked" and state is not None:
         said = standing.blocked_reasons(conn, {identity: str(state["key"])}).get(identity)
         return {} if said is None else {"blocked_reason": said}
@@ -1324,9 +1327,8 @@ CARD_FIELDS = (
     "waits_for",
     "cancelled_blockers",
     "deferred",
-    "returned",
     "blocked_reason",
-    "watch_outcomes",
+    "wait_outcomes",
     "blocked_before",
     "workable",
     "withheld",
@@ -1361,7 +1363,8 @@ CARD_STEP_MARKS = ("claimed_by", "done_by", "by_previous_holder")
 CARD_STATE = ("key", "name", "category")
 #: What the full record holds that is neither on the card nor a part: the ids the
 #: card's `reference` and `parent` stand for, the summary's comment, the counts
-#: and marks of a cut history, which the table of contents and the parts carry, and
+#: and marks of a cut history, which the table of contents and the parts carry, where the
+#: item would go were it put off now (`if_put_off`), which the form that puts it off says, and
 #: what became of steps no longer on the item as they were (`conditions_changed`),
 #: which entering review and completing answer with.
 OFF_CARD = (
@@ -1378,6 +1381,7 @@ OFF_CARD = (
     "history_truncated",
     "truncated",
     "mentions_total",
+    "if_put_off",
 )
 #: How many threads and events the comments and events parts carry when no cut is named.
 PART_THREADS = 5
@@ -1443,7 +1447,7 @@ def card(
     waiting = watches.waiting(conn, str(row["work_item_id"]))
     if waiting:
         found["watches"] = waiting
-    watch_outcomes.put(conn, [found])
+    wait_outcomes.put(conn, [found])
     shown = {name: found[name] for name in CARD_FIELDS if name in found}
     _put_verification(conn, row, steps, shown)
     if shown["summary"] is None:

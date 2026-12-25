@@ -196,6 +196,34 @@ class WhereItGoesTests(Returns):
                 self.assertEqual(asked, self.asked(reference))
                 self.holds()
 
+    def test_the_record_says_where_open_work_would_go_were_it_put_off(self) -> None:
+        """What the form says before the write is what the put-off then does: only another place
+        than back to work is said."""
+
+        for mode in ("agent", "human"):
+            self.setting("task_in_goal", "human")
+            self.setting("proposed_goal", "human")
+            proposed = self.not_accepted("A goal nobody accepted", "goal")
+            filed = self.not_accepted("In triage under an accepted goal", parent=self.goal)
+            alone = self.not_accepted("In triage under a goal nobody accepted", parent=proposed)
+            self.setting("task_in_goal", mode)
+            self.setting("proposed_goal", mode)
+            for reference in (
+                self.made("Accepted"),
+                self.made("Accepted under the goal", parent=self.goal),
+                self.made("An accepted goal", "goal"),
+                self.not_accepted("In triage alone"),
+                alone,
+                proposed,
+                filed,
+            ):
+                with self.subTest(mode=mode, item=reference):
+                    record = service.get_work_item(self.conn, reference)
+                    said = str(record.get("if_put_off", "ready"))
+                    self.defer(reference, then="work")
+                    self.assertNotIn("if_put_off", service.get_work_item(self.conn, reference))
+                    self.assertEqual(said, self.comes(reference))
+
     def test_what_it_came_back_with_is_kept_beside_the_event(self) -> None:
         x = self.made("x")
         dated, counted, waiting = self.made("a"), self.made("b"), self.made("c")

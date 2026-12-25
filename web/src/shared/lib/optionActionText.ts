@@ -8,6 +8,7 @@
 import type { OptionActionLine, OptionActionResult } from '@/shared/api/optionActionModel.ts'
 import { untilText } from '@/shared/lib/composedText.ts'
 import type { MomentWords, Say, StateWords } from '@/shared/lib/composedText.ts'
+import { watchConditionText } from '@/shared/lib/watchConditionText.ts'
 
 const A = 'composed.action'
 
@@ -41,6 +42,14 @@ export function actionLine(
       const { reason, then, until } = line.values
       const said = then === 'ask' ? 'defer_ask' : 'defer'
       return say(`${A}.${said}`, { named, until: untilText(until, say, moment), reason })
+    }
+    case 'defer_when': {
+      const { reason, then, until, when } = line.values
+      const either = say('composed.until.when', {
+        until: untilText(until, say, moment),
+        condition: watchConditionText(when, say, state, moment),
+      })
+      return say(`${A}.${then === 'ask' ? 'defer_ask' : 'defer'}`, { named, until: either, reason })
     }
     case 'link':
     case 'unlink': {

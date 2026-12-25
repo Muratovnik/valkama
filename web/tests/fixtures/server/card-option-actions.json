@@ -251,6 +251,7 @@
         "mentions": [],
         "mentions_total": 0,
         "subscribers": [],
+        "if_put_off": "triage",
         "agents": [],
         "last_claim_executor": {
           "session": null,

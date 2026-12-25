@@ -87,7 +87,7 @@ export interface FacetContext {
    * it; absent or null when no session is at it.
    */
   live?: LiveWork | null
-  /** What a watch brought to a ready task (`useOutcomeWords`); absent for none. */
+  /** What a wait brought to a ready task (`useOutcomeWords`); absent for none. */
   outcome?: { how: OutcomeKind; words: string }
   /**
    * The parent's kind, from the same record the reference comes from: any item may hold

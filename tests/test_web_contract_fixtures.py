@@ -60,6 +60,7 @@ from tests.open_plan_fixtures import temporary_drive
 from tests.registry_fixtures import project_entry, registry_bytes
 from tests.test_planning_questions import BOOLEAN, CHOICE, MULTI, TEXT
 from tests.web_fixture_closed import closed_in_period
+from tests.web_fixture_outside import outside_reads_of
 from tests.web_fixture_reads import plain_reads
 from tests.web_fixture_references import reference_reads
 from tests.web_fixture_work import work_reads
@@ -452,6 +453,7 @@ class _Scenario:
                                     "do": "defer",
                                     "until": "2099-01-01",
                                     "reason": "Waits for the owner to ask again.",
+                                    "when": {"on": "signal", "signal": "vendor-replied"},
                                     "then": "ask",
                                 }
                             ],
@@ -1928,6 +1930,8 @@ class _Scenario:
                 "decisions": {key: list(names) for key, names in composed.DECISIONS.items()},
                 "watches": {key: list(names) for key, names in composed.WATCHES.items()},
                 "waits": {key: list(names) for key, names in composed.WAITS.items()},
+                "seen": {key: list(names) for key, names in composed.SEEN.items()},
+                "check_errors": {key: list(names) for key, names in composed.CHECK_ERRORS.items()},
                 "outcomes": {key: list(names) for key, names in composed.OUTCOMES.items()},
                 "outcome_acts": {key: list(names) for key, names in composed.OUTCOME_ACTS.items()},
                 "actions": {key: list(names) for key, names in composed.ACTIONS.items()},
@@ -1963,6 +1967,8 @@ class _Scenario:
             **self.unblocked(),
             # It sets the space's participation, which every read above reads.
             **self.put_off_asked(),
+            # Under what that set, and with every number above taken.
+            **outside_reads_of(self.http, self.tool, self.scope()),
             # A card of its own, which nothing after it reads.
             **self.others_finished(),
         }

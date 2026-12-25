@@ -42,6 +42,7 @@ from datetime import UTC, datetime, timedelta
 
 from .. import processes, utc
 from . import background_work, composed, leases, live_work, participation, session_waits
+from .condition_kind import Kind
 
 #: How long a finished session has been silent. The reader of transcripts is a minute or two
 #: behind, and a session answers a notice within seconds.
@@ -109,7 +110,7 @@ def read(
     conn: sqlite3.Connection,
     asker: str,
     now: datetime,
-    kinds: Mapping[str, session_waits.Kind],
+    kinds: Mapping[str, Kind],
 ) -> Others:
     """What every session but `asker` is doing at `now`; `kinds` are the conditions a watch of
     theirs may wait on (`conditions.KINDS`)."""

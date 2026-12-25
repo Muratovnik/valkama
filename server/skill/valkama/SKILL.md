@@ -96,7 +96,7 @@ Hold as many tasks as you hand out; name each first in its subagent's packet and
 [`work`](references/tools.md#who-works-on-a-task) says who works on a task and what it
 `waits` for; `merged`, `not_started` or `idle` for a day, it goes back to the queue.
 `lapsed_claim` names whose claim lapsed, why and when; `unmerged_work` and a claim's
-`previous_claim`, the commits left off the main branch: start from their branches. `left_outcomes` is what the task's [watches](references/watches.md#when-the-session-has-gone) brought since it was last taken, told once.
+`previous_claim`, the commits left off the main branch: start from their branches. `left_outcomes` is what the task's [watches and being put off](references/watches.md#when-the-session-has-gone) brought since it was last taken, told once.
 `release: true` gives an item back and returns it from the active state to a
 ready one, unless a checklist step of it is still claimed; a blocked one stays, until a watch on it ends unseen.
 With no ready state to return to, the release is refused: move the item first.
@@ -306,7 +306,7 @@ says, and only with news for the work there.
 a yes or no — ask it with `addressees`, as [the tool reference](references/tools.md#asking-another-session)
 says. To talk a question over with another session and settle it together, follow [the discussion protocol](references/discussion.md).
 
-**Waiting for something.** To be woken once when an item reaches a state, a question is answered, a day comes or a process signals, set a `watch`: see [watches](references/watches.md). It wakes only a session whose client is open; the outcome stays on the item for whoever takes it next.
+**Waiting for something.** To be woken once when an item reaches a state, a question is answered, a day comes, a process signals, or something outside ends (checks of a commit, a pull request, a release, a package version, a page), set a `watch`: see [watches](references/watches.md). It wakes only a session whose client is open; the outcome stays on the item for whoever takes it next. When the wait may outlast a day or your session, `defer` the item with that condition in `when` and the latest day in `until`: it comes back to work by itself. A blocked item does not.
 
 **Links.** The batch's `links` take `kind`:
 

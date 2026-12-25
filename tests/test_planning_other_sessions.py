@@ -407,7 +407,7 @@ class WaitTests(Machine):
         )
         self.conn.commit()
 
-    def waits(self, who: Player, on: str, **params: object) -> None:
+    def waits(self, who: Player, on: str, *, since: float | None = None, **params: object) -> None:
         """The session waits on a condition, as its row says it."""
 
         self.conn.execute(
@@ -419,7 +419,7 @@ class WaitTests(Machine):
                 on,
                 json.dumps(params),
                 who.name,
-                stamp(60 + self.conn.total_changes),
+                stamp(60 + self.conn.total_changes if since is None else since * 60),
                 stamp(30 * 24 * 3600),
             ),
         )
@@ -452,7 +452,15 @@ class WaitTests(Machine):
         self.assertEqual([AT_WORK, FINISHED], [self.found(minute) for minute in (314, 315)])
 
     def test_each_kind_says_whether_it_starts_a_session_by_itself(self) -> None:
-        """Asked at minute 20: six hours from then is 15:20."""
+        """Asked at minute 20: six hours from then is 15:20, and a day before that is minute
+        -1060."""
+
+        def outside(on: str, **entry: object) -> dict[str, object]:
+            """The parameters a call that names these fields leaves in the row."""
+
+            read = conditions.KINDS[on].outside
+            assert read is not None
+            return read.parse(entry)
 
         near, far = "2030-03-04T15:20:00Z", "2030-03-04T15:20:01Z"
         cases: list[tuple[str, dict[str, object], str | None]] = [
@@ -467,10 +475,37 @@ class WaitTests(Machine):
                 f"when {self.reference} comes to done",
             ),
             ("answer", {"question": QUESTION}, f"when the question {QUESTION} is answered"),
+            ("silence", {"item": self.identity, "quiet_days": 1, "since": -1060}, None),
             (
                 "silence",
-                {"item": self.identity, "quiet_days": 2},
-                f"when {self.reference} stands 2 days with nothing new",
+                {"item": self.identity, "quiet_days": 1, "since": -1059},
+                f"when {self.reference} stands 1 days with nothing new",
+            ),
+            ("github", outside("github", repo="octo/hello", commit="a1b2c3d"), None),
+            (
+                "github",
+                outside("github", repo="octo/hello", pr=7),
+                "when the pull request octo/hello#7 is merged",
+            ),
+            (
+                "github",
+                outside("github", repo="octo/hello", issue=7),
+                "when the issue octo/hello#7 is closed",
+            ),
+            (
+                "github",
+                outside("github", repo="octo/hello", release="v2"),
+                "when octo/hello releases something newer than v2",
+            ),
+            (
+                "package",
+                outside("package", registry="npm", name="left-pad", at_least="2.0.0"),
+                "when npm has left-pad 2.0.0 or newer",
+            ),
+            (
+                "http",
+                outside("http", url="https://example.com/"),
+                "when https://example.com/ is there",
             ),
             (
                 "sessions",
@@ -482,7 +517,7 @@ class WaitTests(Machine):
         for on, params, said in cases:
             with self.subTest(on, **params):
                 self.conn.execute("DELETE FROM work_item_watches")
-                self.waits(self.one, on, **params)
+                self.waits(self.one, on, **params)  # type: ignore[arg-type]
                 expected = (AT_WORK, {}) if said is None else (FINISHED, {"cl-one": [said]})
                 self.assertEqual(expected, self.expected(20))
 
@@ -834,7 +869,7 @@ class WatchTests(Watches):
         )
 
     def test_only_a_watch_takes_it_and_it_takes_no_field(self) -> None:
-        with self.assertRaisesRegex(Exception, "defer.on"):
+        with self.assertRaisesRegex(Exception, "when.on"):
             conditions.named(conditions.DEFER, {"on": "sessions"}, own=frozenset())
         _status, code, message = self.refused(lambda: self.watch(on="sessions", item=self.beta))
         self.assertEqual("invalid_request", code)

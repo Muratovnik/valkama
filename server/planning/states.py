@@ -119,7 +119,9 @@ def _unknown(text: str, states: list[sqlite3.Row]) -> str:
 STARTABLE = frozenset({"triage", "deferred", "ready"})
 
 
-def reachable(conn: sqlite3.Connection, row: sqlite3.Row, category: str) -> sqlite3.Row | None:
+def reachable(
+    conn: sqlite3.Connection, row: Mapping[str, object] | sqlite3.Row, category: str
+) -> sqlite3.Row | None:
     """The state of `category` the server puts this item in, or None when it has none.
 
     The first state of that category in workflow order that the workflow lets the

@@ -84,3 +84,8 @@ _.NAMES_ONLY  # unused variable (tests\commit_fixtures.py)
 # The first field of the waits kept for a group's longest, read by order alone:
 # the rows are compared as tuples, so that a person's waits go first.
 _.not_for_person  # unused variable (server\analytics\waits.py)
+
+# `html.parser.HTMLParser` calls these by name as it reads a page.
+_.handle_starttag  # unused method (server\planning\page_condition.py)
+_.handle_endtag  # unused method (server\planning\page_condition.py)
+_.handle_data  # unused method (server\planning\page_condition.py)

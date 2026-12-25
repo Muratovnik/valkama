@@ -29,6 +29,7 @@ from . import (
     calls,
     chain,
     commits,
+    condition_checks,
     conditions,
     decisions,
     description_versions,
@@ -995,10 +996,13 @@ def handle_post(
     # session, in the same transaction as the act (`waiting.after_person`), which
     # the end of the write's marks leaves before a container that stopped awaiting
     # its confirmation drops its words.
+    # What the call waits for outside is read before its write begins, so that no site holds
+    # the store for as long as it takes to answer.
+    looked = condition_checks.look_ahead(conn, payload)
     before = waiting.place(conn) if calls.by_person() else None
     # One write, however many of the service's writes it takes: the goals and stages it
     # changed the work under come to await confirmation, or stop, once, at its end.
-    with service.marking(conn, person=before) as entered:
+    with conditions.ahead(looked), service.marking(conn, person=before) as entered:
         answer = writer(conn, payload)
         # Every write call has its row, including one that logged nothing — an edit,
         # a claim that found itself already held, a take-next with nothing to take.
@@ -1228,6 +1232,7 @@ def _defer(conn: sqlite3.Connection, payload: Mapping[str, object]) -> dict:
         until=payload.get("until"),
         reason=payload.get("reason"),
         then=payload.get("then"),
+        when=payload.get("when"),
         force=_flag(payload, "force"),
         expected_revision=_optional_int(payload, "expected_revision"),
         author=_author(payload),
@@ -1822,7 +1827,7 @@ APPLY_GROUPS: tuple[tuple[str, frozenset[str]], ...] = (
         "transition",
         frozenset({"state", "reason", "force", "acceptance", "to_check", "cancels", "following"}),
     ),
-    ("defer", frozenset({"until", "reason", "then", "force"})),
+    ("defer", frozenset({"until", "reason", "then", "when", "force"})),
     ("move_out", frozenset({"reason", "force"})),
     # Last: a goal accepted by this call's transition may be held by it as well.
     ("start", frozenset({"when", "words"})),
@@ -2147,6 +2152,8 @@ def _apply_step(
     moved = {"state": answer["state"]["key"] if answer["state"] is not None else None}
     if answer["container_state"] is not None:
         moved["container_state"] = answer["container_state"]
+    if calls.from_agent() and answer["state"] and answer["state"]["category"] == "blocked":
+        moved["checkable"] = _CHECKABLE
     # What the move closed and let go: the work a cancel took with it, the claims it
     # ended, the work it left with nothing open blocking it and the put-off work it
     # brought back.
@@ -2161,6 +2168,14 @@ def _apply_step(
     return found, moved
 
 
+#: What a move into a blocked state reminds an agent of: a blocked task stays where it is
+#: until somebody moves it, and nobody may.
+_CHECKABLE = (
+    "nothing brings a blocked task back by itself. If a machine can tell when the cause is"
+    " over, put the task off instead, with defer: until the latest day, and when, a condition"
+    f" ({', '.join(dict(conditions.forms(conditions.DEFER)))})"
+    " that brings it back. To keep it with you, set a watch on it"
+)
 #: The states whose entry answers with `conditions_changed`, by category.
 _NAMES_CHANGED_CONDITIONS = frozenset({"review", "completed"})
 

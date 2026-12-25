@@ -153,7 +153,8 @@ hand in a new task under it: the same holder, every claimed step with its
 claim, the steps `leftover.steps` names, started as it was and with its
 projects, and each holder's top-level session follows the new goal or stage.
 A goal or stage with nothing under it becomes a task again with `to: task`.
-An agent does not convert an item while a question to the owner on it is open.
+An agent does not convert an item while a question to the owner on it is open, and nobody
+converts a goal or stage the owner has not said to start, put off or not: ask them.
 
 A task of which only a part is to go elsewhere, later or to another holder,
 splits that part off: `create_work_item` with `split_from` and the `steps` it
@@ -178,7 +179,8 @@ one keeps it and hears that it was put off and that it came back. When the day
 comes, the count is reached (as the write of the comment that reaches it ends), or that
 item completes, is cancelled or deleted, the work comes back by itself: accepted work
 to ready on the acceptance it had, a goal or stage open again, and work never
-accepted to triage (the record's `returned` says why there). An item merged away
+accepted to triage. What it came back with stands in its `wait_outcomes` until somebody
+takes it, and the claim that does says it in `left_outcomes`. An item merged away
 passes the wait to the one it merged into. The record's `comes_back` says beforehand
 which it will be: `ready`, `triage` or `question`.
 
@@ -202,6 +204,24 @@ it. Until they answer, you can neither claim it nor move it anywhere but cancell
 deferred, ends the wait, and so does merging it into work that is not put off; a
 comment sent in the same call as that claim, move or a new `defer` brings nothing
 back.
+
+### Putting work off until something happens
+
+When a machine can tell that the wait is over, say it in `when`, beside the latest day in
+`until`: whichever comes first brings the work back, saying what came.
+
+```json
+{"id": "MAIN-12", "defer": {"until": "2027-03-01", "reason": "needs the stable 27",
+  "when": {"on": "package", "registry": "npm", "name": "electron-builder", "at_least": "27.0.0"}}}
+```
+
+`when` takes `github`, `package`, `http` and `signal`, with the fields of
+[a watch](watches.md#setting-a-watch); for another item, a day or comments name them in
+`until`. It is read as you set it, `deferred.when.checked` says what stands there, and no
+limit of a session counts it. It also ends when what you wait for will never come or can no
+longer be read, and the work then comes back with that reason instead of waiting for the
+day. A new `until` without `when` takes the condition away; a new `when` replaces it. Choose
+the day as the date to look yourself if nothing has come.
 
 ### A goal that waits for the owner's word
 

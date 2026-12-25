@@ -49,8 +49,7 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
   'backgroundApi.ts': {
     iconSchema: ['*'],
   },
-  'composedTextModel.ts': {
-    listed: ['*'],
+  'composedMessage.ts': {
     message: [
       'answer',
       'at',
@@ -59,7 +58,6 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
       'closed',
       'goal',
       'hidden',
-      'how',
       'labels',
       'moved_out',
       'objections',
@@ -69,11 +67,13 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
       'removed',
       'rewritten',
       'sessions_asked',
-      'status',
       'steps',
       'summary',
       'unanswered',
     ],
+  },
+  'composedTextModel.ts': {
+    listed: ['*'],
     promptMessageSchema: ['*'],
     whatMessageSchema: ['*'],
   },

@@ -640,6 +640,7 @@ def mcp_main(*, via_tunnel: bool = False) -> None:
         housekeeping.start_transcript_sweep(conn, _report)
         loops.append(housekeeping.start_pulse(_report))
         loops.append(housekeeping.start_planning_sweep(_report))
+        loops.append(housekeeping.start_condition_checks(_report))
         source_watch = static_assets.SourceWatch(
             static_assets.SOURCE_ROOT, launched_from=launcher.pinned_source_reader()
         )

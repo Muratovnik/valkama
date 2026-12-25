@@ -38,6 +38,7 @@ from . import (
     calls,
     closing,
     composed,
+    conditions,
     consent,
     decisions,
     deferral,
@@ -1759,13 +1760,11 @@ def _returned(
         )
     identity = str(row["work_item_id"])
     item = read_model.item_by_id(conn, identity)
-    reference = read_model.reference(conn, item)
     if given == request_model.RETURN_LATER:
         service.defer_again(conn, identity, answers.get(request_model.RETURN_UNTIL))
         return "deferred"
     if given == request_model.RETURN_DO:
-        key = _first_state(conn, item, "ready")
-        service.transition_work_item(conn, reference, key, reason=_said(note, key), author=author)
+        _take_up(conn, item, note, author)
         start_word.follow_answer(conn, identity, answers, str(row["author"]))
         return "ready"
     _drop(
@@ -1778,6 +1777,26 @@ def _returned(
         then=DROPPED_NEXT,
     )
     return "cancelled"
+
+
+def _take_up(conn: sqlite3.Connection, item: sqlite3.Row, note: str, author: str | None) -> None:
+    """Move the item the owner answered `do` about to its workflow's first ready state.
+
+    The question offers `do` wherever the item stands, and one a workflow lets go nowhere is
+    asked about for that very reason, so a missing transition does not stand in the way of
+    the answer: the move is recorded as `overridden` then.
+    """
+
+    key = _first_state(conn, item, "ready")
+    category = "ready" if item["kind"] != model.CONTAINER_KIND else model.SERVICE_CATEGORY
+    service.transition_work_item(
+        conn,
+        read_model.reference(conn, item),
+        key,
+        reason=_said(note, key),
+        force=states.reachable(conn, item, category) is None,
+        author=author,
+    )
 
 
 def _drop(
@@ -1843,8 +1862,7 @@ def _goal(
     reference = read_model.reference(conn, item)
     given = answers.get(request_model.REVIEW_ANSWER)
     if given == request_model.RETURN_DO:
-        key = _first_state(conn, item, "ready")
-        service.transition_work_item(conn, reference, key, reason=_said(note, key), author=author)
+        _take_up(conn, item, note, author)
         start_word.follow_answer(conn, action.work_item_id, answers, str(row["author"]))
     elif given == request_model.RETURN_LATER:
         service.defer_work_item(
@@ -1924,8 +1942,7 @@ def _task(
             author=author,
         )
     elif given == request_model.RETURN_DO and not moving:
-        key = _first_state(conn, item, "ready")
-        service.transition_work_item(conn, reference, key, reason=_said(note, key), author=author)
+        _take_up(conn, item, note, author)
     elif given == request_model.RETURN_LATER:
         service.defer_work_item(
             conn,
@@ -2118,12 +2135,17 @@ def _put_off(
     item = read_model.item_by_id(conn, action.work_item_id)
     reference = read_model.reference(conn, item)
     if given == request_model.RETURN_LATER:
+        named = answers.get(request_model.RETURN_UNTIL)
         service.defer_work_item(
             conn,
             reference,
-            until=answers.get(request_model.RETURN_UNTIL) or action.params["until"],
+            until=named or action.params["until"],
             reason=action.params["reason"],
             then=action.params.get("then"),
+            # It stands with the agent's until: an until of the owner's own replaces both.
+            when=None
+            if named not in (None, action.params["until"])
+            else conditions.Stated.of(action.params.get("when")),
             author=author,
         )
         return

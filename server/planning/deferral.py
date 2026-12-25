@@ -23,7 +23,8 @@ the row in the same write.
 - **The row.** `put` sets it, `clear` takes it away with the move out of the deferred
   state, `held` and `restore` keep it across a failed launch's put-back, and `repoint`
   sends the waiting of a merged item to the item it merged into.
-- **Beside it** the row may hold one condition of the registry (`When`), what is done once
+- **Beside it** the row may hold one condition of the registry (`When`), whose coming, or
+  the certainty that it will not, brings the work back before `until` does, what is done once
   the work comes back (`Then`) and the acceptance the item had as it was put off (`Accepted`).
   `put_off_returns` reads the last two and says where the work goes. This module carries
   the three across `held` and `restore` with the rest.
@@ -32,9 +33,10 @@ the row in the same write.
   condition that came for an item the owner is asked about instead
   (`questions.acceptance_asked` finds that question).
 - **What it came back with.** `returned_with` keeps, beside the `returned` event, the key and
-  the values its words are made of, as a watch's own row does (`composed.OUTCOMES`).
-- **Reading.** `record` is the item's `deferred` field, `card` its short form on the
-  card, and `returned` the field of an item that came back to triage.
+  the values its words are made of, as a watch's own row does (`composed.OUTCOMES`);
+  `wait_outcomes` shows it on the item, and `came_with` reads an event that has none.
+- **Reading.** `record` is the item's `deferred` field and `card` its short form on the
+  card.
 
 A read writes nothing: a condition whose day has come still stands until the sweep's
 `returns` step, the take-next path or a write brings the item back.
@@ -45,6 +47,7 @@ neither (`pyproject.toml` holds the direction), and nothing else reads the row.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 import sqlite3
@@ -69,10 +72,13 @@ RETURN = "return"
 RETURN_TOOL = "deferral-return"
 #: Who that call names as its author: Valkama, as the lease expiry does.
 AUTHOR = leases.EXPIRY_AUTHOR
-#: Why work came back, as the `returned` event and field say it.
+#: Why work came back, as the `returned` event says it: the last three name an item.
 DATE = "date"
 COMMENTS = "comments"
 DELETED = "deleted"
+#: The condition of the registry it waited for came, or never will.
+WHEN = "condition"
+CLOSES = ("completed", "cancelled", DELETED)
 #: The most new comments a condition counts to; the store's CHECK holds the same.
 COMMENTS_MOST = 999
 
@@ -108,14 +114,6 @@ _RECORD = (
     " LEFT JOIN planning_spaces p ON p.planning_space_id = w.planning_space_id"
     " LEFT JOIN execution_events c ON c.id = d.call_id WHERE d.work_item_id = ?"
 )
-#: The newest `returned` of an item, and whether the newest move was its call's.
-_RETURNED = (
-    "SELECT r.detail, r.created_at, r.call_id = (SELECT t.call_id FROM work_item_events t"
-    " WHERE t.work_item_id = r.work_item_id AND t.action = 'transitioned'"
-    " ORDER BY t.id DESC LIMIT 1)"
-    " FROM work_item_events r WHERE r.work_item_id = ? AND r.action = 'returned'"
-    " ORDER BY r.id DESC LIMIT 1"
-)
 #: The items waiting on any of the items named, as one JSON array, by space and number.
 _WAITING = (
     "SELECT d.work_item_id, d.until_item_id FROM work_item_deferrals d"
@@ -133,18 +131,20 @@ _DEPENDENTS = (
     " WHERE d.until_item_id IN (SELECT value FROM json_each(?))"
 )
 #: The conditions that came and were not yet acted on: a moment that passed, a count of
-#: comments reached, or an item that closed by a path that did not bring its waiting back.
+#: comments reached, a condition of the registry that came before the row was set back, or an
+#: item that closed by a path that did not bring its waiting back.
 _DUE = (
-    "SELECT work_item_id, until_at, until_item_id, until_comments, category FROM ("
+    "SELECT work_item_id, until_at, until_item_id, until_comments, category, arrived FROM ("
     " SELECT d.work_item_id, d.until_at, d.until_item_id, d.until_comments, d.reached_at,"
     " s.category, s.is_terminal, i.planning_space_id, i.number,"
+    " json_type(d.seen, '$.came') IS NOT NULL AS arrived,"
     " (SELECT COUNT(*) FROM work_item_comments c WHERE c.work_item_id = d.work_item_id"
     "  AND c.id > d.comments_after) AS counted"
     " FROM work_item_deferrals d JOIN work_items i ON i.work_item_id = d.work_item_id"
     " LEFT JOIN work_items w ON w.work_item_id = d.until_item_id"
     " LEFT JOIN workflow_states s ON s.state_id = w.state_id)"
     " WHERE reached_at IS NULL"
-    " AND (until_at <= ? OR is_terminal = 1 OR counted >= until_comments)"
+    " AND (until_at <= ? OR is_terminal = 1 OR counted >= until_comments OR arrived)"
     " AND (? IS NULL OR planning_space_id = ?) AND (? IS NULL OR work_item_id = ?)"
     " ORDER BY planning_space_id, number LIMIT ?"
 )
@@ -172,6 +172,10 @@ class When:
     params: str
     since: str
     checked: Checked = field(default_factory=Checked)
+
+    def read_params(self) -> dict[str, object]:
+        found: dict[str, object] = json.loads(self.params)
+        return found
 
 
 @dataclass(frozen=True)
@@ -209,13 +213,16 @@ class Held:
 @dataclass(frozen=True)
 class Due:
     """A condition that came: the item put off, why it comes back, and the item it waited
-    on, the moment or the count of comments."""
+    on, the moment or the count of comments. One of the registry (`WHEN`) says its `outcome`
+    and the untrusted `note` that came with it; None there where the row kept them."""
 
     work_item_id: str
     because: str
     until_item_id: str | None
     until_at: str | None
     until_comments: int | None = None
+    outcome: composed.Text | None = None
+    note: str | None = None
 
 
 @dataclass(frozen=True)
@@ -414,6 +421,12 @@ def put(
     )
 
 
+def to_work(accepted: Accepted | None) -> Held:
+    """A condition that sends work back by itself, on `accepted`, as one written now would."""
+
+    return Held(None, None, None, None, "", None, "", then=Then(WORK, None), accepted=accepted)
+
+
 def chosen_by_owner(conn: sqlite3.Connection, then: Then | None) -> bool:
     """Whether a person chose what is done once the work comes back: in the form, or by the
     answer that put it off."""
@@ -430,12 +443,7 @@ def _when(when: When | None) -> tuple[object, ...]:
     checked = Checked() if when is None else when.checked
     return (
         *((None, None, None) if when is None else (when.condition, when.params, when.since)),
-        checked.seen,
-        checked.checked_at,
-        checked.next_check_at,
-        checked.error,
-        checked.error_since,
-        checked.failures,
+        *dataclasses.astuple(checked),
     )
 
 
@@ -490,6 +498,34 @@ def restore(conn: sqlite3.Connection, work_item_id: str, kept: Held) -> None:
         when=kept.when,
         then=kept.then,
         accepted=kept.accepted,
+    )
+
+
+def follow_ask(
+    conn: sqlite3.Connection, merged: str, survivor: str, *, asked: bool, call_id: int | None
+) -> None:
+    """Have the put-off item `survivor` ask the owner first where `merged`, folded into it, was
+    to, or where they are `asked` about it now, chosen then by the call `call_id`.
+
+    A choice moves with the call that made it, so the owner's stays theirs
+    (`chosen_by_owner`); a survivor that asks already keeps its own choice, unless only the
+    merged item's is the owner's.
+    """
+
+    kept, standing = held(conn, merged), held(conn, survivor)
+    if kept is None or standing is None:
+        return
+    chosen = kept.then if kept.then is not None and kept.then.action == ASK else None
+    if chosen is None and asked:
+        chosen = Then(ASK, call_id)
+    if chosen is None:
+        return
+    asks = standing.then is not None and standing.then.action == ASK
+    if asks and (chosen_by_owner(conn, standing.then) or not chosen_by_owner(conn, chosen)):
+        return
+    conn.execute(
+        "UPDATE work_item_deferrals SET then_action = ?, then_call = ? WHERE work_item_id = ?",
+        (chosen.action, chosen.call_id, survivor),
     )
 
 
@@ -565,8 +601,10 @@ def due(
             raise
         return []
     found = []
-    for identity, until_at, until_item, counted, category in rows:
-        if until_at is not None and until_at <= at:
+    for identity, until_at, until_item, counted, category, arrived in rows:
+        if arrived:
+            because = WHEN
+        elif until_at is not None and until_at <= at:
             because = DATE
         elif until_item is None:
             because = COMMENTS
@@ -643,10 +681,13 @@ def record(conn: sqlite3.Connection, work_item_id: str) -> dict | None:
     }
 
 
-#: The fields of `deferred` the card carries: when or on what it comes back, whether
+#: The fields of `deferred` the card carries: when or on what it comes back (`when`, the
+#: condition of the registry beside its `until`, added by the read model), whether
 #: that came, what was chosen to be done then and what will be. Why, and who put it off, are
 #: read with the events part.
-CARD_DEFERRED = ("until", "until_item", "until_comments", "reached_at", "then", "comes_back")
+CARD_DEFERRED = (
+    *("until", "until_item", "until_comments", "when", "reached_at", "then", "comes_back"),
+)
 
 
 def card(found: dict) -> dict:
@@ -655,28 +696,27 @@ def card(found: dict) -> dict:
     return {name: found[name] for name in CARD_DEFERRED}
 
 
-def returned(conn: sqlite3.Connection, work_item_id: str) -> dict | None:
-    """The `returned` field of an item that came back: why, the item, and when.
+def came_with(detail: str) -> composed.Text | None:
+    """What a `returned` event of a build that kept no key beside it says, from its own line;
+    None for a line of another form."""
 
-    It stands while the item's newest move is the one its return made, in the same
-    call as its newest `returned`; the caller asks it only of an item in triage.
-    """
-
-    found = conn.execute(_RETURNED, (work_item_id,)).fetchone()
-    if found is None or not found[2]:
-        return None
-    because, _space, rest = str(found[0]).partition(" ")
-    return {
-        "because": because,
-        "item": None if because in (DATE, COMMENTS) else rest,
-        "at": found[1],
-    }
+    because, _space, rest = detail.partition(" ")
+    if because == DATE and rest:
+        return composed.outcome("put_off_date", detail, until=rest)
+    if because == COMMENTS and rest.isdigit():
+        return composed.outcome("put_off_comments", detail, comments=int(rest))
+    if because in CLOSES and rest:
+        return composed.outcome("put_off_item", detail, reference=rest, how=because)
+    return None
 
 
 def because_text(due: Due, item: str | None) -> composed.Text:
     """Why work came back: as its `returned` event says it, `date 2026-12-01`, `comments 3`
-    or `completed MAIN-12`, with the key and values the interface says it from."""
+    or `completed MAIN-12`, with the key and values the interface says it from. A condition of
+    the registry says its own outcome, whose key is that kind's."""
 
+    if due.outcome is not None:
+        return due.outcome
     if due.because == DATE:
         moment = said(str(due.until_at))
         return composed.outcome("put_off_date", f"{DATE} {moment}", until=moment)
@@ -688,13 +728,38 @@ def because_text(due: Due, item: str | None) -> composed.Text:
     )
 
 
-def returned_with(conn: sqlite3.Connection, event_id: int, came: composed.Text) -> None:
-    """Keep what the work came back with beside `event_id`, its `returned` event."""
+def returned_with(
+    conn: sqlite3.Connection, event_id: int, came: composed.Text, note: str | None = None
+) -> None:
+    """Keep what the work came back with beside `event_id`, its `returned` event, and the
+    untrusted text that came with it."""
 
     conn.execute(
-        "INSERT INTO work_item_return_outcomes(event_id, outcome_key, outcome_values)"
-        " VALUES (?, ?, ?)",
-        (event_id, came.key, model.dumps(dict(came.values))),
+        "INSERT INTO work_item_return_outcomes(event_id, outcome_key, outcome_values, note)"
+        " VALUES (?, ?, ?, ?)",
+        (event_id, came.key, model.dumps(dict(came.values)), note),
+    )
+
+
+def whens(conn: sqlite3.Connection) -> list[tuple[str, When]]:
+    """The put-off work that waits for a condition of the registry the owner was not asked
+    about yet, by its item, the longest waiting first."""
+
+    rows = conn.execute(
+        "SELECT work_item_id FROM work_item_deferrals WHERE condition IS NOT NULL"
+        " AND reached_at IS NULL ORDER BY condition_since, work_item_id"
+    ).fetchall()
+    found = ((str(row[0]), held(conn, str(row[0]))) for row in rows)
+    return [(item, one.when) for item, one in found if one is not None and one.when is not None]
+
+
+def note_check(conn: sqlite3.Connection, work_item_id: str, checked: Checked) -> None:
+    """Keep how a check of the item's condition went."""
+
+    conn.execute(
+        "UPDATE work_item_deferrals SET seen = ?, checked_at = ?, next_check_at = ?,"
+        " check_error = ?, check_error_since = ?, check_failures = ? WHERE work_item_id = ?",
+        (*dataclasses.astuple(checked), work_item_id),
     )
 
 
