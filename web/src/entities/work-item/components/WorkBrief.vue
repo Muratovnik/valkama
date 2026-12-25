@@ -14,19 +14,25 @@ import VTextInput from '@/shared/ui/VTextInput.vue'
 const props = defineProps<{ item: WorkItem; target?: PlanningTarget }>()
 const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
-const { clear, copy, note } = useCopyNote()
+const { clear, copy, failed, note } = useCopyNote()
 const draft = ref('')
+/** The words the draft holds nothing over: as they were composed, or as they were last copied. */
+const kept = ref('')
 const revision = ref(0)
 function prepare() {
   draft.value = workBrief(props.item, location.origin, t, props.target)
+  kept.value = draft.value
   revision.value = props.item.revision
   clear()
 }
 prepare()
-function copyDraft() {
+async function copyDraft() {
   if (!draft.value.trim() || revision.value !== props.item.revision) return
-  void copy(draft.value, t('workBrief.copied'), t('workBrief.refused'))
+  const text = draft.value
+  await copy(text, t('workBrief.copied'), t('workBrief.refused'))
+  if (!failed.value) kept.value = text
 }
+const edited = computed(() => draft.value !== kept.value)
 const emptyDraft = computed(() => !draft.value.trim())
 </script>
 
@@ -35,6 +41,7 @@ const emptyDraft = computed(() => !draft.value.trim())
     :open="true"
     :title="t('workBrief.title')"
     :close-label="t('drawer.close')"
+    :unsaved="edited"
     @close="emit('close')"
   >
     <div class="work-brief">

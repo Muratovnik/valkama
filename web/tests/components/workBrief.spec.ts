@@ -7,6 +7,7 @@ import WorkBrief from '@/entities/work-item/components/WorkBrief.vue'
 import { workBrief } from '@/entities/work-item/utils/workBrief.ts'
 
 import { messages } from '@/shared/i18n/index.ts'
+import DialogFrame from '@/shared/ui/DialogFrame.vue'
 
 import { workItemFixture } from '../fixtures/workItem.ts'
 import { present } from '../support/present.ts'
@@ -89,10 +90,15 @@ describe('local work brief', () => {
     })
     expect(panel.text()).toContain('Prepare handoff text')
     expect(writeText).not.toHaveBeenCalled()
+    const lost = () => panel.getComponent(DialogFrame).props('unsaved')
+    expect(lost()).toBe(false)
     await panel.get('textarea').setValue('QA-320 · redacted')
+    expect(lost()).toBe(true)
     await present(panel.findAll('button').at(-1), 'copy preview').trigger('click')
     await flushPromises()
     expect(writeText).toHaveBeenCalledWith('QA-320 · redacted')
+    // Copied, the words are on the clipboard, and the window may go.
+    expect(lost()).toBe(false)
     await panel.setProps({ item: { ...item, revision: 8 } })
     expect(panel.text()).toContain('The task changed')
     panel.unmount()
