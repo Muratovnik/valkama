@@ -27,7 +27,8 @@
  * from that.
  *
  * The keyboard: `/` anywhere outside a text field comes here and opens the menu;
- * ↓ opens it and moves through it; Enter takes the highlighted row; Escape
+ * ↓ opens it and moves through it; Enter takes the highlighted row, and with none, where the
+ * text itself is the answer, closes the menu, which stood over the count of what was found; Escape
  * closes the menu, then clears the text, then leaves the field — one step per
  * press; ← or Backspace from the start of the text steps from a facet's values
  * back to the facets, and from there ← reaches the chips and Backspace takes
@@ -354,9 +355,10 @@ function menuKey(event: KeyboardEvent): boolean {
     move(-1)
     return true
   }
+  if (event.key !== 'Enter') return false
   const entry = entries.value[highlight.value]
-  if (event.key !== 'Enter' || !entry) return false
-  choose(entry.key)
+  if (entry) choose(entry.key)
+  else closeMenu()
   return true
 }
 

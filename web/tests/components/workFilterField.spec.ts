@@ -226,6 +226,16 @@ describe('the Work filter field', () => {
     expect(inside.emitted('find')).toEqual([['ui']])
   })
 
+  it('closes the menu on Enter with nothing highlighted: the text filters already', async () => {
+    const wrapper = field()
+    await input(wrapper).setValue('login form')
+    expect(input(wrapper).attributes('aria-expanded')).toBe('true')
+    await input(wrapper).trigger('keydown', { key: 'Enter' })
+    expect(input(wrapper).attributes('aria-expanded')).toBe('false')
+    expect(lastFilter(wrapper)).toEqual({ text: 'login form' })
+    expect(wrapper.emitted('find')).toBeUndefined()
+  })
+
   it('says the menu’s rows in Russian', async () => {
     const wrapper = field(EMPTY_WORK_FILTER, 'ru')
     expect(input(wrapper).attributes('placeholder')).toBe('Поиск по номеру или названию')
