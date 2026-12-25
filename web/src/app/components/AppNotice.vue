@@ -13,13 +13,23 @@
  *
  * How long it stays is `useNoticeCountdown`'s, and going by itself is the same as being
  * put away, for its region too.
+ *
+ * A way back is taken by Ctrl+Z from anywhere but a field of text, which has an undo of its own:
+ * the notice stands last in the page, dozens of Tabs from the press it answers.
  */
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { useEventListener } from '@vueuse/core'
+
 import { useNoticeCountdown } from '@/app/composables/useNoticeCountdown.ts'
+import { undoes } from '@/app/composables/useShellNotice.ts'
 import type { ShellNotice } from '@/app/composables/useShellNotice.ts'
 
+import { WORK_COMMANDS } from '@/entities/work-item/utils/workCommands.ts'
+
+import { typesText } from '@/shared/ui/controlParts.ts'
+import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -30,6 +40,26 @@ const { focused, hovered } = useNoticeCountdown(
   () => props.notice,
   () => emit('dismiss'),
 )
+
+const undoKeys = computed(() =>
+  undoes(props.notice) ? { said: WORK_COMMANDS.undo.keys[0], pressed: 'Control+Z' } : null,
+)
+useEventListener(window, 'keydown', (event) => {
+  if (
+    !undoKeys.value ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.repeat ||
+    event.altKey ||
+    event.shiftKey ||
+    !(event.ctrlKey || event.metaKey) ||
+    event.code !== 'KeyZ' ||
+    typesText(event.target)
+  )
+    return
+  event.preventDefault()
+  emit('act')
+})
 /**
  * Long enough for a screen reader to take the empty region as a change. NVDA and
  * JAWS read an identical sentence a second time only after a clear and a pause;
@@ -73,8 +103,10 @@ watch(
     >
     <VButton
       v-if="notice.action"
+      v-tooltip.detail="undoKeys?.said"
       class="notice-action"
       size="inline"
+      :aria-keyshortcuts="undoKeys?.pressed"
       @click="emit('act')"
       >{{ notice.action.label }}</VButton
     >

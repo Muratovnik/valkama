@@ -12,6 +12,8 @@ interface ShellKeys {
   rail: boolean
   /** The tab on show is a card, a conversation or a document, not a section. */
   reader: boolean
+  /** A notice at the window's corner offers to take back what a press did. */
+  undo: boolean
 }
 </script>
 
@@ -86,6 +88,7 @@ const SHELL: readonly (readonly [WorkCommandId, (keys: ShellKeys) => boolean])[]
   ['referenceCard', ({ reader }) => reader],
   ['readerClose', ({ reader }) => reader],
   ['panes', ({ panes }) => panes],
+  ['undo', ({ undo }) => undo],
 ]
 
 const symbols: Record<string, string> = {

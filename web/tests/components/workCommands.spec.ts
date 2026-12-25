@@ -69,6 +69,7 @@ describe('task commands', () => {
       panes: false,
       rail: false,
       reader: false,
+      undo: false,
     }
     const guide = mount(PlanningKeyHelp, {
       props: { open: true, writable: true, shell: nothing },
@@ -90,6 +91,9 @@ describe('task commands', () => {
     expect(guide.text()).toContain('Поиск по беседе')
     await guide.setProps({ shell: { ...nothing, closable: true, panes: true, reader: true } })
     expect(shell()).toEqual([order, 'Delete', 'Alt+↓', 'Esc', 'F6 / Shift+F6'])
+    await guide.setProps({ shell: { ...nothing, undo: true } })
+    expect(shell()).toEqual([order, 'Ctrl+Z / ⌘Z'])
+    await guide.setProps({ shell: { ...nothing, panes: true } })
     // The search of a board's guide reaches this group too.
     await guide.setProps({ view: 'kanban' })
     await guide.get('input').setValue('F6')

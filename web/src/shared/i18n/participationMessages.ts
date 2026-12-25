@@ -105,6 +105,7 @@ export const participationMessages = {
       remove: 'Remove rule',
       removeName: 'Remove the rule of {label}',
       removed: 'The rule of {label} is removed',
+      sharedAgain: '{label} follows the shared rule again',
     },
     launch: {
       title: 'Agent launch',
@@ -223,6 +224,7 @@ export const participationMessages = {
       remove: 'Убрать правило',
       removeName: 'Убрать правило метки {label}',
       removed: 'Правило метки {label} убрано',
+      sharedAgain: 'У метки {label} снова общее правило',
     },
     launch: {
       title: 'Запуск агентов',

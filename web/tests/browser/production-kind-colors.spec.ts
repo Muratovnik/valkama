@@ -283,6 +283,13 @@ test('a row resets to its default, every row resets at once, and a poor colour i
   await expect(page.locator('[data-kind="task"]').first()).toHaveCSS('color', 'rgb(16, 32, 48)')
   await expect(page.getByText(hint)).toHaveCount(1)
 
+  // One colour taken back is as much of a press as all of them, and comes back by the keyboard
+  // from the colour's own field, where Ctrl+Z has nothing else to take back.
+  await expect(picker(page, 'Goal and stage')).toBeFocused()
+  await page.keyboard.press('Control+z')
+  await expect(picker(page, 'Goal and stage')).toHaveValue('#a335ee')
+  await expect(page.getByRole('button', { name: 'Undo', exact: true })).toHaveCount(0)
+
   await resetAll.click()
   await expect(page.locator('[data-kind="task"]').first()).toHaveCSS('color', DEFAULTS.task)
   await expect(page.getByText(hint)).toHaveCount(0)

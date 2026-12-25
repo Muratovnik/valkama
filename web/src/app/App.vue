@@ -28,7 +28,7 @@ import { usePlatformReadModels } from '@/app/composables/usePlatformReadModels.t
 import { useRequestsSection } from '@/app/composables/useRequestsSection.ts'
 import { useSessionOpening } from '@/app/composables/useSessionOpening.ts'
 import { useShellKeys } from '@/app/composables/useShellKeys.ts'
-import { useShellNotice } from '@/app/composables/useShellNotice.ts'
+import { undoes, useShellNotice } from '@/app/composables/useShellNotice.ts'
 import { useShellPlace } from '@/app/composables/useShellPlace.ts'
 import { useShellSpaceWindow } from '@/app/composables/useShellSpaceWindow.ts'
 import { provideTranscriptShell } from '@/app/composables/useTranscriptLinks.ts'
@@ -549,7 +549,7 @@ const { resumeScope } = usePlatformEntryRestore({
         <PlanningKeyHelp
           :open="open"
           :view="keyView"
-          :shell="{ ...shellKeys, rail }"
+          :shell="{ ...shellKeys, rail, undo: undoes(currentNotice) }"
           :writable="Boolean(moduleStage?.createPlace)"
           @close="closeHelp"
         />
