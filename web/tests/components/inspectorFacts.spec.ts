@@ -295,7 +295,7 @@ describe('the priority as the menu that changes it', () => {
   })
 })
 
-const inState = (category: 'blocked' | 'deferred') => {
+const inState = (category: 'blocked' | 'deferred', links: Link[] = []) => {
   const state = {
     state_id: `state-${category}`,
     key: category,
@@ -303,7 +303,7 @@ const inState = (category: 'blocked' | 'deferred') => {
     category,
     is_terminal: false,
   }
-  return facts(item({ state, labels: ['platform'] }))
+  return facts(item({ state, labels: ['platform'], links }))
 }
 
 describe('each fact in a row that says what it is', () => {
@@ -341,6 +341,9 @@ describe('each fact in a row that says what it is', () => {
   it('keeps that order on put-off work, and says the state first only where work is stopped', () => {
     expect(rowLabels(inState('deferred'))).toEqual(['Priority', 'State', 'Labels', 'Held by'])
     expect(rowLabels(inState('blocked'))).toEqual(['State', 'Held by', 'Priority', 'Labels'])
+    // Unfinished work in its way does not stop what is put off anyway.
+    const waiting = inState('deferred', [blockedBy('MAIN-12', false)])
+    expect(rowLabels(waiting)).toEqual(['Priority', 'State', 'Labels', 'Held by'])
   })
 
   it('has no labels row where there are none and none can be attached', () => {

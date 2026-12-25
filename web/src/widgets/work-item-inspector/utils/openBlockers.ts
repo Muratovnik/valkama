@@ -30,6 +30,11 @@ export function canClaim(item: WorkItem): boolean {
   return item.open && !WORK_ITEM_TREE.isContainer(item) && !item.claim_ref && !waitsOnWork(item)
 }
 
+/**
+ * Work that would go on but for something else. Put-off work is not waiting to go on, whatever
+ * still stands in its way: its card keeps the order of every other.
+ */
 export function isBlocked(item: WorkItem): boolean {
-  return item.open && (item.state?.category === 'blocked' || waitsOnWork(item))
+  const category = item.state?.category
+  return item.open && category !== 'deferred' && (category === 'blocked' || waitsOnWork(item))
 }
