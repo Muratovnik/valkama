@@ -165,7 +165,7 @@ describe('a task’s estimates on its card', () => {
     expect(plan).not.toContain('Build the export')
     expect(again).toMatch(/^Estimated again, left 30 min.*Build the export.*: 20 min$/u)
     expect(step).toMatch(
-      /^Condition Write the test 10 min.*Build the export.*with other conditions/u,
+      /^Condition: Write the test 10 min.*Build the export.*with other conditions/u,
     )
   })
 
