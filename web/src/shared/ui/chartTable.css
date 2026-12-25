@@ -105,6 +105,7 @@
    the table a sliver past its frame, the headings at theirs give it (`chartTableGive.ts`). */
 .chart-heading[data-numeric='true'] {
   min-inline-size: calc(8em - var(--chart-table-give, 0px));
+  text-wrap: balance;
   white-space: normal;
 }
 
