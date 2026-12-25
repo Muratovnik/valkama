@@ -1029,6 +1029,24 @@ class RunTests(Scripts):
             ).fetchone()[0],
         )
 
+    def test_a_run_whose_files_changed_meanwhile_does_not_count(self) -> None:
+        # The script changes them here; an agent that edits files does it as well.
+        watch = self.approved("0", before="open('state.txt', 'a').write('planted')")
+        self.assertEqual(1, self.runs())
+        self.assertEqual([], self.ended(), "an exit of 0 of a text not approved")
+        run = self.card(watch)["run"]
+        self.assertEqual(("asked", None), (run["state"], run["result"]))
+        self.assertEqual(2, self.asked())
+        self.assertIn("planted", self.question()["prompt"])
+
+    def test_a_run_whose_files_cannot_be_read_after_it_is_an_error(self) -> None:
+        watch = self.approved("0", before="os.remove('check.py')")
+        self.assertEqual(1, self.runs())
+        self.assertEqual([], self.ended())
+        run = self.card(watch)["run"]
+        self.assertEqual(({"code": None, "failure": "start"}, 1), (run["result"], run["errors"]))
+        self.assertIn("after the run", run["untrusted_output"])
+
     def test_an_expired_watch_runs_no_script(self) -> None:
         self.approved("1", expires_days=1)
         self.later(days=1)

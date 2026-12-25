@@ -9,7 +9,7 @@ its own, does, and only a text this module says is approved (`approved`).
   folder and beside each file an argument names: an interpreter loads the neighbours of a
   script, and the folder a program runs in offers it modules, settings and programs. Its hash
   is what the owner approves. `fix` reads it from the disk, when the watch is set and again
-  before every run, and refuses what the owner could not read whole in the question.
+  before and after every run, and refuses what the owner could not read whole in the question.
 - **What runs.** An interpreter it knows (`_INTERPRETERS`) is given a file of the project
   first, never code or a module's name in an argument; a program known to start others or to
   read a project's settings (`_LAUNCHERS`) is refused. Neither list can be whole, so about a

@@ -11,16 +11,19 @@ its not running:
   text is read from the disk again and must give the approved hash, and the approval is
   read once more right before the start. Anything else on the disk is a new text, which
   the owner is asked about, or an error of the run.
+- The text is read once more when the run is over, and counts the run only when it still gives
+  the approved hash. A script that writes in its own folder therefore never counts.
 - It starts as a list of arguments with no shell, by the program's absolute path, with an
   environment of named variables only (`environment`): no token, nothing of Valkama's or a
   client's, and of the work the item's number alone.
 - Its whole tree ends with it (`processes.contained`), at its time limit, when the owner
   takes the approval back or the watch ends, and on Windows when this process dies.
 
-What is left open is the time between the last reading of the files and the program's own,
-which for a module loaded late lasts as long as the run. Whoever can write to the folder in
-that time, be it an agent let to edit files and to run nothing, puts a text of its own into
-this one run. A run from a copy of the files read would close it for the script and the
+What is left open is the time between the reading before the run and the program's own, which
+for a module loaded late lasts as long as the run, and the script's author can draw it out.
+Whoever can write to the folder in that time, be it an agent let to edit files and to run
+nothing, puts a text of its own into this one run, and the reading after it meets nothing when
+the file was put back. A run from a copy of the files read would close it for the script and the
 modules beside it, and break every script that finds the project from its own path.
 
 The store is opened for each pass and closed after it, so a migration waits for no idle
@@ -195,21 +198,27 @@ def _beat(conn: sqlite3.Connection, started_at: str) -> None:
             watch_scripts.passed(conn, os.getpid(), started_at)
 
 
+def _on_disk(conn: sqlite3.Connection, job: watch_scripts.Job) -> watch_scripts.Text | str:
+    """The text of a run as the disk holds it now, or why it cannot be read."""
+
+    try:
+        return service.script_now(conn, job.work_item_id, job.text)
+    except (model.PlanningError, OSError) as error:
+        return str(error)
+
+
 def _run(conn: sqlite3.Connection, watch_id: str) -> bool:
+    """Run a watch's script and keep how it went; whether it ran or could not. The files are
+    read before it and after it, and either reading that finds another text asks about that one
+    and counts no run."""
+
     with _write(conn):
         job = watch_scripts.start(conn, watch_id)
     if job is None:
         return False
-    run: watch_scripts.Run | None
-    try:
-        now = service.script_now(conn, job.work_item_id, job.text)
-    except (model.PlanningError, OSError) as error:
-        run = watch_scripts.Run(None, "start", _said(str(error)))
-    else:
-        if now.hash != job.text.hash:
-            with _write(conn):
-                service.script_changed(conn, watch_id, now)
-            return False
+    run: watch_scripts.Run | None = None
+    now = _on_disk(conn, job)
+    if now == job.text:
         with tempfile.TemporaryDirectory(
             prefix="valkama-watch-", ignore_cleanup_errors=True
         ) as cache:
@@ -220,11 +229,19 @@ def _run(conn: sqlite3.Connection, watch_id: str) -> bool:
                 job.timeout_seconds,
                 lambda: watch_scripts.runnable(conn, watch_id) == job.text,
             )
-    if run is None:
-        return False
+        if run is None:
+            return False
+        now = _on_disk(conn, job)
+        if isinstance(now, str):
+            now = f"after the run its files could not be read: {now}"
+    if isinstance(now, str):
+        run = watch_scripts.Run(None, "start", _said(now))
     with _write(conn):
-        service.script_ran(conn, watch_id, run)
-    return True
+        if isinstance(now, watch_scripts.Text) and now != job.text:
+            service.script_changed(conn, watch_id, now)
+        elif run is not None:
+            service.script_ran(conn, watch_id, run)
+    return run is not None
 
 
 def _superseded(current: Callable[[], str | None] | None) -> bool:

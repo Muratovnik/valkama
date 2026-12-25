@@ -4524,8 +4524,12 @@ the word on it:
   whatever the alert settings and the open pages: an agent that drives the owner's browser
   answers with the same call as the owner.
 - One text starts at most once in five minutes, however many watches wait on it.
-- The text is read from the disk again at the answer, and again before each run. Another
-  hash does not run; its watches wait on a question about the new text.
+- The text is read from the disk again at the answer, and again before and after each run.
+  Another hash does not run, and a run it is found after does not count, whatever the script
+  exited with: the watches wait on a question about the new text. Files that cannot be read
+  after a run make it an error, with `failure` `start`.
+- So a script that writes in its own folder asks the owner after every run and never brings its
+  watch. State and output belong in a folder no argument names.
 - `POST /api/planning/work-item/watch/revoke-script` takes the browser's credential and
   `{"id": "MAIN-20", "watch_id": "…"}`, takes back the approval of that watch's script and
   ends every watch on it. `script_not_approved` (409) says no approval stands.
@@ -4535,12 +4539,13 @@ The boundary holds against what an agent asks Valkama to do. It does not hold ag
 that already runs with the owner's rights, which can write the store. Not fixed are the
 libraries a program loads from elsewhere and the programs it starts.
 
-Nor is the time between the last reading of the files and the program's own. A program reads its
-script as it starts and a module when it comes to load it, which can be late in the run. An
-agent that may edit the script's folder can change a file in that time, though it may run
-nothing itself, and its text then runs once under the approval. The next reading meets another
-hash and asks about it, unless the file was put back. Where that matters, keep the folder out of
-what agents may edit.
+Nor is the time between the reading before a run and the program's own. A program reads its
+script as it starts and a module when it comes to load it, which can be late in the run: the
+author of a script draws the time out with a `sleep` before an `import`. An agent that may edit
+the script's folder can change a file in that time, though it may run nothing itself, and its
+text then runs once under the approval. The reading after the run meets another hash, counts no
+run and asks about it, but what the text did is done, and a file put back before the run ended
+is not noticed. Where that matters, keep the folder out of what agents may edit.
 
 The item's record carries such a watch's `run`: `hash`, `state` (`asked`, `approved`, `refused`
 or `revoked`), `request_id`, `every_minutes`, `ran_at`, `result` (`code` and `failure`, or

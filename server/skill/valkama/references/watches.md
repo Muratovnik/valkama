@@ -56,8 +56,9 @@ signal. Each new script costs the owner a reading, and it runs with the owner's 
 - `cwd` is a folder in a project the item changes. Give the script a small folder of its own
   and run it there: the approval fixes the program's file and every file in `cwd` and in the
   folder of each file you name. The owner reads them all in the question, which holds about
-  7,000 characters, so they are short UTF-8 text. Any change asks the owner again: keep state
-  and output elsewhere.
+  7,000 characters, so they are short UTF-8 text. A change found before or after a run asks the
+  owner again, and a run it is found after does not count. So a script that writes in these
+  folders never fires its watch: keep state and output elsewhere.
 - `every_minutes` is 5 to 1440, 10 by default; `timeout_seconds` is 1 to 120, 60 by default.
   One text starts at most once in 5 minutes, however many watches wait on it.
 - Exit 0 when the condition holds, 1 when it does not yet, anything else on an error. An
