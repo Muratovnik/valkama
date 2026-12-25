@@ -139,7 +139,7 @@ const PROPOSED = {
     do: 'Do',
     otherDay: 'Another date',
     dropNow: 'Don’t do (3)',
-    waits: /: the goal waits with the ticked findings until February 1, 2099\.$/u,
+    waits: /^The goal waits with the ticked findings until February 1, 2099\.$/u,
   },
   ru: {
     later: 'Одобрить: отложить до 1 февраля 2099',
@@ -147,7 +147,7 @@ const PROPOSED = {
     do: 'Делать',
     otherDay: 'Другой срок',
     dropNow: 'Не делать (3)',
-    waits: /: цель с отмеченными находками будет ждать до 1 февраля 2099\.$/u,
+    waits: /^Цель с отмеченными находками будет ждать до 1 февраля 2099\.$/u,
   },
 } as const
 

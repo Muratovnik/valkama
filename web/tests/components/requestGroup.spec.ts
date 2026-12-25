@@ -183,9 +183,7 @@ describe('a group of findings', () => {
   it('ends the line of a far day with one full stop', async () => {
     vi.useFakeTimers({ now: new Date(2020, 0, 1, 12), toFake: ['Date'] })
     const wrapper = await list(putOffProposed(), 'ru')
-    expect(await firstEffect(wrapper)).toBe(
-      '«Отложить до 2 января 2026»: цель с отмеченными находками будет ждать до 2 января 2026.',
-    )
+    expect(firstEffect(wrapper)).toBe('Цель с отмеченными находками будет ждать до 2 января 2026.')
   })
 
   it('approves in one press the putting off an agent proposed, the day left to the server', async () => {

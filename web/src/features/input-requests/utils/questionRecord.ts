@@ -76,11 +76,7 @@ export interface KindAnswer {
    */
   main?: true
   /** It takes work on, and the person may leave its start to their own word (`startOnWord`). */
-  start?: {
-    onWord: boolean
-    /** What comes of it with the start the other way, whose room the line over the answers holds. */
-    otherwise: string
-  }
+  start?: { onWord: boolean }
   /** It sends what is ticked in this field of ticks (`ticked`). */
   ticks?: Ticks
   /**

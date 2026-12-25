@@ -150,10 +150,8 @@ function blocksOf(option: string, { ticking, ticks, toFix, words }: Offer, day: 
 }
 
 /** When the work an answer takes on starts, where the question asks it. */
-const startOf = (option: string, { onWord, words }: Offer) =>
-  option === DO && onWord !== null
-    ? { start: { onWord, otherwise: words.effect(option, { onWord: !onWord }) } }
-    : {}
+const startOf = (option: string, { onWord }: Offer) =>
+  option === DO && onWord !== null ? { start: { onWord } } : {}
 
 /** One option as the answer its button gives, `day` being the agent's day it puts off to. */
 function answerOf(option: string, label: string, offer: Offer, day = ''): KindAnswer {

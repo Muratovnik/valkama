@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
  * The answers of a question of a kind other than a choice: a row of buttons
- * (`data-request-answers`), one press each, and before it a sign that says what comes of each
- * (`data-request-effects`), which a button resting under the pointer says of itself too.
+ * (`data-request-answers`), one press each. What comes of an answer its own button says under the
+ * pointer or the keyboard, and one that cannot be taken back says before it is taken.
  *
  * What the agent proposes is the row's main button and stands first, but for while a day of the
  * person's own is being chosen: then Put off is, or a press meant for that day went with the
@@ -49,7 +49,6 @@ import type { KindAnswer } from '@/features/input-requests/utils/questionRecord.
 import { dependentCount } from '@/entities/work-item/utils/cancelImpact.ts'
 
 import type { CancelList } from '@/shared/api/inputRequestAction.ts'
-import InfoTip from '@/shared/ui/InfoTip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
@@ -105,11 +104,6 @@ const askingOf = ({ effect, word }: KindAnswer) =>
   effect
     ? t('requests.record.asked', { deed: word, effect: goingOn(effect) })
     : t('requests.record.askedBare', { deed: word })
-/** What comes of an answer, which is named since the sign speaks of all of them. */
-const tellsOf = ({ effect, word }: KindAnswer) =>
-  effect && t('requests.kinds.tells', { deed: word, effect: goingOn(effect) })
-/** What comes of each answer, for the sign beside them. */
-const effects = computed(() => props.answers.map((answer) => tellsOf(answer)).filter(Boolean))
 const askedWords = computed(() => (asked.value ? impact.value || askingOf(asked.value) : ''))
 /** Why an answer cannot be sent yet, under the answers; empty while each can. */
 const blockedBy = computed(() => props.answers.find((answer) => answer.blocked))
@@ -221,19 +215,6 @@ defineExpose({ focusWayOut })
       :sending="sending"
       data-request-answers
     >
-      <InfoTip
-        v-if="effects.length"
-        :label="t('requests.kinds.whatComes')"
-        data-request-effects
-      >
-        <p
-          v-for="words in effects"
-          :key="words"
-          class="request-effect"
-        >
-          {{ words }}
-        </p>
-      </InfoTip>
       <div
         v-for="(box, at) in boxes"
         :key="at"
@@ -301,14 +282,6 @@ defineExpose({ focusWayOut })
   justify-content: flex-end;
   align-items: center;
   scroll-margin-block: var(--size-ring-room);
-}
-
-.request-effect {
-  margin: 0;
-
-  & + & {
-    margin-block-start: var(--space-2);
-  }
 }
 
 /* The start of the buttons' line; empty, it takes nothing of it. */

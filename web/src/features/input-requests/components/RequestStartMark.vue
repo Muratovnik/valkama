@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * The mark that leaves the start of the work an answer takes on to the person's own word. The line
- * over the answers says what comes of it either way, so the mark says only what it does.
+ * The mark that leaves the start of the work an answer takes on to the person's own word. The
+ * answer's own button says in its hint what comes of it either way.
  */
 import { useI18n } from 'vue-i18n'
 
