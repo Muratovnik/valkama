@@ -4620,7 +4620,8 @@ client closed later wakes nobody. The answer to the batch's `watch` adds `text`,
 for the agent, which names `defer` where nobody is woken or the watch may outlast `until`, and
 says to a subagent that its session's main conversation is the one woken. Beside `wake` that answer
 carries `gives_back`, `{"will": false, "text": "…"}`, when the item stands blocked or put off by
-somebody else's decision, so that [what the watch brings leaves it there](#outcomes-nobody-took-up). A
+somebody else's decision, so that [what the watch brings leaves it there](#outcomes-nobody-took-up).
+Where a person made that decision, neither text names `defer`: they tell the agent to ask. A
 move into a blocked state says the same in `warnings` when only watches of other sessions wait on
 the task.
 

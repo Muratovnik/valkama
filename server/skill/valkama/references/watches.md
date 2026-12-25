@@ -301,7 +301,8 @@ of a turn of yours in Codex, with no prompt before it, is no such call: nothing 
 Only the watch the task was blocked for gives it back: yours, where you blocked the task, or held
 it as you set the watch, and nobody else moved or accepted it since. The outcome of any other
 watch stays on the card and moves nothing: where that holds of the watch you set, the answer says so
-in `gives_back`, and `warnings` when you block a task that only somebody else's watch waits on. The
+in `gives_back` (what a person stopped, ask them about: do not put it off to get round them), and
+`warnings` when you block a task that only somebody else's watch waits on. The
 owner's answer to any question open on it gives the task back in the same way, and gives back a
 person's block only when it was asked since. Put-off work follows the same rule
 and comes back as its day would bring it; work put off with `then: "ask"` stays until its day. A

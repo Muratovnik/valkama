@@ -55,10 +55,18 @@ def of(
     return _of_claude(store, session_id, since, setting=setting)
 
 
+def put_off(*, can_defer: bool) -> str:
+    """The way to have work come back by itself, for a watch that will not bring it back."""
+
+    way = "with the same condition in when" if can_defer else "until a day or an item's close"
+    return f"To have the work come back by itself, put it off instead: defer, {way}"
+
+
 def told(
-    conn: sqlite3.Connection, watch: dict, *, agent_id: str | None, can_defer: bool
+    conn: sqlite3.Connection, watch: dict, *, agent_id: str | None, instead: str | None
 ) -> dict[str, object]:
-    """What the answer to a watch being set says of the wake, with its words for the agent."""
+    """What the answer to a watch being set says of the wake, with its words for the agent, and
+    `instead` where the watch may wake nobody."""
 
     session = str(watch["by"]["session_id"])
     expires = str(watch["expires_at"])
@@ -75,11 +83,7 @@ def told(
         if agent_id:
             said += ". It would wake the main conversation of your session, not you"
     if short:
-        way = "with the same condition in when" if can_defer else "until a day or an item's close"
-        said += (
-            f". The outcome stays on the item. To have the work come back by itself, put it off"
-            f" instead: defer, {way}"
-        )
+        said += ". The outcome stays on the item" + (f". {instead}" if instead else "")
     return {**wake, "text": said}
 
 

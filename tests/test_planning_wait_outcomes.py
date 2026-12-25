@@ -852,13 +852,24 @@ class PutOffReturnTests(Outcomes):
         self.assertEqual(("ready", "blocked"), (self.category(looked), self.category(blocked_anew)))
 
     def test_an_agent_is_told_that_a_watch_will_not_give_the_work_back(self) -> None:
-        """Where somebody else blocked it, and where only somebody else's watch waits on it."""
+        """Where somebody else blocked it, and where only somebody else's watch waits on it. What
+        a person stopped, an agent is not told to put off: that would bring it back."""
 
         signal = {"on": "signal", "signal": "built"}
-        owners = self.made("the owner's")
+        owners, theirs = self.made("the owner's"), self.held("another agent's")
         transition = {"state": "blocked", "reason": "not before the contract"}
         self.person(APPLY, id=owners, transition=transition)
-        self.assertIn("put it off", self.watch(reference=owners, **signal)["gives_back"]["text"])
+        self.release(theirs)
+        self.agent("claim_work_item", AS_D, id=theirs)
+        self.block(theirs, AS_D)
+        told = [self.watch(reference=one, **signal) for one in (owners, theirs)]
+        self.assertEqual(
+            [False, True], ["put it off instead" in one["gives_back"]["text"] for one in told]
+        )
+        self.assertIn("ask them", told[0]["gives_back"]["text"])
+        self.assertEqual(
+            [False, True], ["put it off instead" in one["wake"]["text"] for one in told]
+        )
         mine = self.held("mine")
         self.assertNotIn("gives_back", self.watch(reference=mine, **signal))
         warned = []

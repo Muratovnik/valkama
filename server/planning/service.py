@@ -3412,23 +3412,26 @@ def set_watch(
         record = watches.put(conn, row, spec, author=author)
         if spec.condition == "state":
             wait_circles.refuse_watch(conn, str(row["work_item_id"]))
+    stands = _stopped_by_another(conn, row, str(record["watch_id"]))
+    by_person = stands is not None and stands.by_person
+    instead = wakes.put_off(can_defer=spec.condition in conditions.names(conditions.DEFER))
     record["wake"] = wakes.told(
         conn,
         record,
         agent_id=record["by"]["agent_id"],
-        can_defer=spec.condition in conditions.names(conditions.DEFER),
+        instead=None if by_person else instead,
     )
-    if spec.action == "wake" and _stands_for_another(conn, row, str(record["watch_id"])):
-        way = (
-            "with the same condition in when"
-            if spec.condition in conditions.names(conditions.DEFER)
-            else "until a day or an item's close"
+    if spec.action == "wake" and stands is not None:
+        who = "a person" if by_person else "somebody else"
+        advice = (
+            "Do not start it or put it off yourself unless they told you to: ask them on the item"
+            if by_person
+            else instead
         )
         record["gives_back"] = {
             "will": False,
-            "text": f"{read_model.reference(conn, row)} stands where somebody else put it, so what"
-            " this watch brings will not give it back. To have the work come back by itself, put"
-            f" it off: defer, {way}",
+            "text": f"{read_model.reference(conn, row)} stands where {who} put it, so what this"
+            f" watch brings will not give it back. {advice}",
         }
     if spec.condition == "signal":
         record["send"] = signal_command.of(
@@ -3437,13 +3440,17 @@ def set_watch(
     return record if spec.preview is None else {**record, "untrusted_preview": spec.preview}
 
 
-def _stands_for_another(conn: sqlite3.Connection, row: sqlite3.Row, watch_id: str) -> bool:
-    """Whether the item is blocked or put off, and not for this watch just set on it."""
+def _stopped_by_another(
+    conn: sqlite3.Connection, row: sqlite3.Row, watch_id: str
+) -> work_waits.Standing | None:
+    """How the item stands where it is blocked or put off, and not for this watch just set on
+    it; else nothing."""
 
     category = read_model.state_by_id(conn, str(row["state_id"]))["category"]
-    return (
-        category in ("blocked", "deferred") and not work_waits.standing_of(conn, watch_id).decided
-    )
+    if category not in ("blocked", "deferred"):
+        return None
+    stands = work_waits.standing_of(conn, watch_id)
+    return None if stands.decided else stands
 
 
 def _request_row(conn: sqlite3.Connection, named: object) -> sqlite3.Row:
