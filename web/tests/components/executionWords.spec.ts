@@ -41,7 +41,7 @@ describe('efforts and environments in charts, table labels and filters', () => {
     ['low', 'low', 'низкое'],
     ['medium', 'medium', 'среднее'],
     ['high', 'high', 'высокое'],
-    ['xhigh', 'Very high effort (xhigh)', 'Очень высокое усилие (xhigh)'],
+    ['xhigh', 'very high (xhigh)', 'очень высокое (xhigh)'],
     ['max', 'maximum', 'максимальное'],
     ['persistent', 'persistent', 'постоянное'],
     ['ultracode', 'UltraCode', 'UltraCode'],

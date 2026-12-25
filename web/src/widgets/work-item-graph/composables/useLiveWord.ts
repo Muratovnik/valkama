@@ -10,25 +10,18 @@ import { useI18n } from 'vue-i18n'
 import type { LiveWork } from '@/widgets/work-item-graph/utils/graphGeometry.ts'
 import { signOf } from '@/widgets/work-item-graph/utils/graphLiveWork.ts'
 
-import { noticeTimeFormat } from '@/shared/lib/liveSign.ts'
-
-/**
- * «Silent since» names the day alone: a session is called silent only after a
- * day without a sign, so the hour adds nothing a reader acts on, and it made
- * the word too long to stand beside a holder's name on a card.
- */
-const QUIET_DAY = { month: 'short', day: '2-digit' } as const
-
 export function useLiveWord() {
   const { d, t } = useI18n()
   return (live: LiveWork, detailed = false): string => {
+    // The day alone: a session is called silent only after a day without a sign, so the hour adds
+    // nothing a reader acts on, and it made the word too long to stand beside a holder's name.
     if (live.state === 'quiet')
-      return t('graph.live.quiet', { since: d(new Date(live.quiet_since), QUIET_DAY) })
+      return t('graph.live.quiet', { since: d(new Date(live.quiet_since), 'monthDay') })
     if (live.state === 'waiting' && live.asks && live.wait_reason) {
       if (!detailed) return t(`liveWork.waitShort.${live.wait_reason}`)
       const state = t(`liveWork.waitReason.${live.wait_reason}`)
       return live.asked_at
-        ? t('liveWork.noticeAt', { state, time: d(new Date(live.asked_at), noticeTimeFormat) })
+        ? t('liveWork.noticeAt', { state, time: d(new Date(live.asked_at), 'day') })
         : state
     }
     return t(`graph.live.${signOf(live)}`)

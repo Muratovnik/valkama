@@ -12,7 +12,7 @@ import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 
 /** The catalog's words through a component's own `t` and `d`, handed in so this stays pure. */
 interface Words {
-  d: (value: Date, format: Record<string, string>) => string
+  d: (value: Date, format: 'monthDay') => string
   /** A task's workflow state as the owner names it (`useStateName`). */
   stateName: (row: Conversation['tasks'][number]) => string
   t: (key: string, values?: Record<string, unknown>, plural?: number) => string
@@ -25,8 +25,6 @@ interface Reading {
   /** The stream is lost: what was doing what is not known any more. */
   stale: boolean
 }
-
-const QUIET_DAY = { month: 'short', day: '2-digit' } as const
 
 const atWork = (state: Conversation['state']) => state === 'working' || state === 'agents'
 
@@ -63,7 +61,7 @@ function stateWords({ d, stateName, t }: Words, row: Conversation, reading: Read
     }
     case 'quiet': {
       return row.since
-        ? t('liveWork.quiet', { since: d(new Date(row.since), QUIET_DAY) })
+        ? t('liveWork.quiet', { since: d(new Date(row.since), 'monthDay') })
         : t('liveWork.doing.quiet')
     }
     case 'turnComplete': {

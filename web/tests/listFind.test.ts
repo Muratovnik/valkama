@@ -5,13 +5,9 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import {
-  firstFrom,
-  keptMatch,
-  listMatches,
-  occurrences,
-  stepMatch,
-} from '@/widgets/work-item-views/utils/listFind.ts'
+import { firstFrom, keptMatch, listMatches } from '@/widgets/work-item-views/utils/listFind.ts'
+
+import { occurrences, stepMatch } from '@/shared/lib/findMatches.ts'
 
 describe('the occurrences of a folded term', () => {
   it('start again only after the end of the last match', () => {

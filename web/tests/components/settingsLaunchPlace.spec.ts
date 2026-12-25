@@ -33,9 +33,9 @@ describe('the launch place', () => {
       },
     })
     await flushPromises()
-    await radio(wrapper, 'launch', 'From the card’s project').trigger('click')
+    await radio(wrapper, 'launch', 'From the task’s project').trigger('click')
     await flushPromises()
-    expect(checked(wrapper, 'launch')).toEqual(['From the card’s project'])
+    expect(checked(wrapper, 'launch')).toEqual(['From the task’s project'])
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(launches).toHaveLength(1)
   })
@@ -86,16 +86,16 @@ describe('the launch place', () => {
     expect(wrapper.text()).toContain('Agent launch')
     expect(row(wrapper, 'launch').text()).toContain('Working folder')
     expect(checked(wrapper, 'launch')).toEqual(['From the space'])
-    await radio(wrapper, 'launch', 'From the card’s project').trigger('click')
+    await radio(wrapper, 'launch', 'From the task’s project').trigger('click')
     await flushPromises()
     expect(launches).toEqual([{ author: 'user', space: SPACE, launch_place: 'item_project' }])
-    expect(checked(wrapper, 'launch')).toEqual(['From the card’s project'])
+    expect(checked(wrapper, 'launch')).toEqual(['From the task’s project'])
 
     refusing.now = true
     await radio(wrapper, 'decision', 'Agent').trigger('click')
     await radio(wrapper, 'launch', 'From the space').trigger('click')
     await flushPromises()
-    expect(checked(wrapper, 'launch')).toEqual(['From the card’s project'])
+    expect(checked(wrapper, 'launch')).toEqual(['From the task’s project'])
     expect(row(wrapper, 'launch').get('[role="alert"]').text()).toBe(
       'Not saved: The service refused this action',
     )

@@ -155,14 +155,14 @@ for (const width of WIDTHS) {
     const putOff = day.getByRole('button', { name: 'Put off', exact: true })
     await expect(putOff).toBeDisabled()
     await expect(putOff).toHaveAccessibleDescription(
-      'Choose a day, a number of new comments, or a card whose closing brings it back.',
+      'Choose a day, a number of new comments, or a task whose closing brings it back.',
     )
     await day.getByLabel('Until a day').fill('2099-03-01')
     await putOff.click()
 
     const card = await show('Put off by a card')
     await card.getByRole('button', { name: 'Put off', exact: true }).click()
-    const combo = card.getByRole('combobox', { name: 'Until a card closes' })
+    const combo = card.getByRole('combobox', { name: 'Until a task closes' })
     await combo.click()
     await combo.pressSequentially('tray')
     // Only the open card of the question's space is offered; a closed one is not.

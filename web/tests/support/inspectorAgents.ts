@@ -25,8 +25,8 @@ export function agent(overrides: Partial<WorkItemAgent> = {}): WorkItemAgent {
 
 const utcFormats = {
   clock: { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'UTC' },
-  day: { month: 'short', day: '2-digit', timeZone: 'UTC' },
-  activity: { year: 'numeric', month: 'short', day: '2-digit', timeZone: 'UTC' },
+  day: { month: 'short', day: 'numeric', timeZone: 'UTC' },
+  activity: { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' },
 } as const
 const datetimeFormats = { en: utcFormats, ru: utcFormats }
 

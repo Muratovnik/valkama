@@ -111,7 +111,7 @@ test('finding a saved task writes nothing, and a failed link retries only the li
   expect(links).toHaveLength(0)
   await dialog.getByRole('button', { name: 'Link', exact: true }).click()
   await expect(dialog).toContainText('The server refused the link')
-  await expect(dialog).toContainText('The card changed. Reopen it before trying again.')
+  await expect(dialog).toContainText('The task changed. Reopen it before trying again.')
   await revisit()
   const retry = dialog.getByRole('button', { name: 'Retry link', exact: true })
   await retry.click()

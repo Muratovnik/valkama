@@ -93,9 +93,9 @@ describe('the watches waiting on a card', () => {
     expect(first.attributes('data-watch')).toBe(SILENCE.watch_id)
     expect(first.text()).toContain('when QA-320 stands 2 days with nothing new')
     expect(first.text()).toContain(
-      'Returns the card to triage and wakes the session that set it and those holding the card, if they are open',
+      'Returns the task to triage and wakes the session that set it and those holding the task, if they are open',
     )
-    expect(first.text()).toMatch(/waits until Dec 12, /u)
+    expect(first.text()).toMatch(/Waits until Dec 12, /u)
     expect(first.text()).toContain('set by session')
     expect(first.text()).not.toContain('0f1e2d3c')
 
@@ -248,7 +248,7 @@ describe('a watch’s condition in the reader’s language', () => {
 
   it('reads the watches an earlier and another build left on the server’s own card', () => {
     const wrapper = mountWatches('ru', cardCarried)
-    const script = 'когда one.exe --check завершится с кодом 0, запуск раз в 15 мин'
+    const script = 'когда one.exe --check завершится с кодом 0, запуск раз в 15\u{A0}мин'
     expect(conditions(wrapper)).toEqual([
       script,
       script,

@@ -13,6 +13,7 @@ import { goalRow, volumesAnswer } from '../support/volumesDouble.ts'
 import { pageAt, serve, TASK_REPORT } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
+import { drawEveryRow } from './everyRow.ts'
 import { inSightClear } from './heldWrite.ts'
 import { spaceScope, workItem } from './planningFixtures.ts'
 import { TASKS } from './served/analyticsOneScroll.ts'
@@ -44,8 +45,9 @@ test.describe('A short report', () => {
       await page.goto(
         serializePlatformRoute({ module_id: 'volumes', scope: spaceScope, state: {} }),
       )
-      const rows = page.locator('.volumes-goals tbody tr[data-reference]')
-      await expect(rows).toHaveCount(40)
+      const goals = page.locator('.volumes-goals')
+      const rows = goals.locator('tbody tr[data-reference]')
+      await drawEveryRow(goals, rows, 40)
       await page.setViewportSize({ width, height })
       const first = rows.first()
       const last = rows.last()
@@ -74,8 +76,7 @@ test('sort headings follow the panel after opening the tree in a short pane', as
   await page.setViewportSize({ width: 568, height: 320 })
   await page.goto(serializePlatformRoute({ module_id: 'volumes', scope: spaceScope, state: {} }))
   const tree = page.locator('.volumes-goals')
-  const rows = tree.locator('tbody tr[data-reference]')
-  await expect(rows).toHaveCount(40)
+  await drawEveryRow(tree, tree.locator('tbody tr[data-reference]'), 40)
   await page.getByRole('radio', { name: 'All sections', exact: true }).click()
   const frame = tree.locator('[data-region="table-frame"]')
   await expect.poll(() => frame.evaluate((box) => box.scrollHeight - box.clientHeight)).toBe(0)
@@ -133,8 +134,9 @@ async function lowerReport(page: Page) {
   const filter = page.getByRole('combobox', { name: 'Filter work' })
   await filter.fill(workItem.reference)
   await page.locator('.nav-item.module-volumes').click()
-  const rows = page.locator('.volumes-goals tbody tr[data-reference]')
-  await expect(rows).toHaveCount(40)
+  const goals = page.locator('.volumes-goals')
+  const rows = goals.locator('tbody tr[data-reference]')
+  await drawEveryRow(goals, rows, 40)
   await page.getByRole('button', { name: 'Arrange the selected tab' }).press('Enter')
   await page.getByRole('menuitem', { name: 'Place below' }).press('Enter')
   const divider = page.getByRole('separator', { name: /Top pane height/u })
@@ -223,8 +225,9 @@ test('a short panel exposes both ends of a sortable report', async ({ page }) =>
   await page.goto(
     serializePlatformRoute({ module_id: 'decisions', scope: spaceScope, state: { group: 'all' } }),
   )
-  const rows = page.locator('.decisions-table tbody tr[data-event]')
-  await expect(rows).toHaveCount(40)
+  const table = page.locator('.decisions-table')
+  const rows = table.locator('tbody tr[data-event]')
+  await drawEveryRow(table, rows, 40)
   // The table stands as blocks here, and one choice orders it in the headings' place.
   const sort = page.locator('.decisions-table thead').getByRole('combobox', { name: 'Sort by' })
   await sort.click()

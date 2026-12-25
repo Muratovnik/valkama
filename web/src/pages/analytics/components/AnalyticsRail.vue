@@ -35,7 +35,7 @@ import { isQuotaSection, OVERVIEW } from '@/shared/api/analyticsAddress.ts'
 import type { AnalyticsSection } from '@/shared/api/analyticsAddress.ts'
 import { listOrder, mergeOrder, orderStorage } from '@/shared/lib/listOrder.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
-import { listOrderActions } from '@/shared/ui/listOrderActions.ts'
+import { listOrderActions, ORDER_KEYS, orderStep } from '@/shared/ui/listOrderActions.ts'
 import OrderGrip from '@/shared/ui/OrderGrip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -108,6 +108,7 @@ function actionsAt(index: number) {
   return listOrderActions(index, sectionOrder.value.length, {
     up: t('analytics.rail.earlier'),
     down: t('analytics.rail.later'),
+    note: t('liveWork.orderKeys'),
     reset: t('analytics.rail.reset'),
     resetIcon: 'reopen',
     canReset: fullOrder.value.some((value, at) => props.sections[at]?.value !== value),
@@ -126,6 +127,15 @@ function move(index: number, to: number) {
   if (to < 0 || to >= sectionOrder.value.length) return
   moveArrayElement(sectionOrder, index, to)
   void nextTick(() => announce(to))
+}
+
+/** Moves the section in focus by the keys every ordered list takes, and keeps focus on it. */
+function moveByKey(index: number, event: KeyboardEvent) {
+  const step = orderStep(event)
+  if (!step) return
+  const from = event.currentTarget
+  move(index, index + step)
+  if (from instanceof HTMLElement) void nextTick(() => placeFocus(from))
 }
 
 /**
@@ -202,7 +212,9 @@ defineExpose({ focusSelected, revealSelected })
           :data-section="section.value"
           :aria-labelledby="section.nameId"
           :aria-describedby="section.tileId"
+          :aria-keyshortcuts="ORDER_KEYS"
           v-bind="mark(section.value)"
+          @keydown="moveByKey(index, $event)"
           @click="emit('choose', section.value)"
         >
           <span class="analytics-rail-head">
@@ -256,6 +268,7 @@ defineExpose({ focusSelected, revealSelected })
           :drag="dragAt(index)"
           :entries="actionsAt(index)"
           :label="t('analytics.rail.move', { name: section.label })"
+          keyed
         />
       </li>
     </ul>

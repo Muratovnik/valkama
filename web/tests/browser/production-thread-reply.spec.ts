@@ -193,7 +193,7 @@ test('the exact change opens beside the comment without leaving its thread', asy
   })
   await page.reload()
   const thread = opened.drawer.getByRole('article').filter({ hasText: 'Who wrote this?' })
-  const event = thread.getByRole('button', { name: 'State changed to “Deferred” · #71' })
+  const event = thread.getByRole('button', { name: 'State changed to “Deferred”' })
   await expect(event).toBeVisible()
   await event.press('Enter')
   const detail = thread.getByText('until 3 new comments — Waiting for notes', { exact: true })

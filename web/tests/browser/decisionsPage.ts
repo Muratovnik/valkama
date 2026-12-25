@@ -15,7 +15,8 @@ import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 
 export const WORDS = {
   en: {
-    count: (count: number) => `${count} decisions`,
+    all: 'Show all 1,000',
+    count: (count: number) => `${count.toLocaleString('en')} decisions`,
     mark: 'Agent’s own decision · Goal closed',
     empty: 'No decisions match these filters',
     events: 'History',
@@ -29,12 +30,13 @@ export const WORDS = {
     pointWord: 'Goal closed',
     weeks4: 'Past 4 weeks',
     when: 'When',
-    item: 'Card',
+    item: 'Task',
     session: 'Session',
     ascending: 'Sort ascending',
   },
   ru: {
-    count: (count: number) => `${count} решений`,
+    all: /^Показать все 1\s000$/u,
+    count: (count: number) => `${count.toLocaleString('ru')} решений`,
     mark: 'Решение агента · Закрытие цели',
     empty: 'По этим условиям решений нет',
     events: 'История',
@@ -48,7 +50,7 @@ export const WORDS = {
     pointWord: 'Закрытие цели',
     weeks4: '4 недели',
     when: 'Когда',
-    item: 'Карточка',
+    item: 'Задача',
     session: 'Сессия',
     ascending: 'Сортировать по возрастанию',
   },

@@ -593,6 +593,7 @@ const { resumeScope } = usePlatformEntryRestore({
           <AppRouteRecovery
             v-else
             :pending="workspacePending"
+            :modules="modules"
             :failure="routeRecoveryFailure"
             :unavailable="routeUnavailable"
             @home="goHome"

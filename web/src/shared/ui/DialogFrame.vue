@@ -385,13 +385,15 @@ function keepClear() {
   --size-stuck-top: calc(-1 * var(--space-dialog-inset));
   --size-stuck-bottom: calc(-1 * var(--space-dialog-inset));
   --size-said-room: 0px;
+  --space-body-end: var(--space-dialog-inset);
 
   position: relative;
   display: grid;
   gap: var(--space-6);
   align-content: start;
   min-height: 0;
-  padding: var(--space-dialog-inset);
+  padding: var(--space-dialog-inset) var(--space-body-end) var(--space-dialog-inset)
+    var(--space-dialog-inset);
   overflow-y: auto;
   scroll-padding-block: var(--size-ring-room) calc(var(--size-said-room) + var(--size-ring-room));
 
@@ -405,7 +407,8 @@ function keepClear() {
 /* Paid for out of the end inset, so the words end where they would with no scrollbar. One that
    arrived later narrowed all of it by its width, and every line broke somewhere else. */
 .dialog-frame-body.is-steady {
-  padding-inline-end: calc(var(--space-dialog-inset) - var(--size-scrollbar));
+  --space-body-end: calc(var(--space-dialog-inset) - var(--size-scrollbar));
+
   scrollbar-gutter: stable;
 }
 
@@ -432,6 +435,22 @@ function keepClear() {
   padding-block: var(--space-3) var(--space-dialog-inset);
   margin: calc(-1 * var(--space-3)) 0 calc(-1 * var(--space-dialog-inset));
   background: var(--color-surface);
+  container-type: scroll-state;
+
+  /* While it stands over what scrolls, a hairline says so: under a field's label with its field
+     out of sight, «enter a title» read as that field's own words. */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 calc(-1 * var(--space-body-end)) auto calc(-1 * var(--space-dialog-inset));
+    border-block-start: 1px solid transparent;
+  }
+}
+
+@container scroll-state(stuck: block-end) {
+  .dialog-frame-said::before {
+    border-color: var(--color-rule);
+  }
 }
 
 .dialog-frame-note {

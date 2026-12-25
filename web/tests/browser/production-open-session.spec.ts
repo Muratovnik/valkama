@@ -41,7 +41,7 @@ import { test } from './test.ts'
 
 const DESKTOP_LINK = 'claude://code/continue?session=local_1'
 
-test('the keyboard goes from a name through its card and on, in reading order', async ({
+test('Tab goes from a name to the next one, and Alt+Down through its card and on from there', async ({
   page,
 }) => {
   await openCard(page)
@@ -60,6 +60,9 @@ test('the keyboard goes from a name through its card and on, in reading order', 
   await page.keyboard.press('Shift+Tab')
   await expect(nameIn(parent)).toBeFocused()
   await page.keyboard.press('Tab')
+  await expect(child).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Alt+ArrowDown')
   await page.keyboard.press('Tab')
   await expect(opening).toBeFocused()
   await page.keyboard.press('Shift+Tab')
@@ -203,7 +206,7 @@ test('with "always open in" on, the card says where and that the setting chose i
 test('on finished work whoever last held it is the way back to the session', async ({ page }) => {
   await openCard(page, { closed: true })
   const past = page.locator('.drawer .card-holder')
-  await expect(past).toContainText('Previously responsible')
+  await expect(past).toContainText('Held by')
   await expect(nameIn(past)).toHaveText('First draft')
   const card = await restOn(past, IN_DESKTOP)
   await card.locator('button.open-action').click()
@@ -306,7 +309,7 @@ for (const { locale, panel } of conversations)
     test(`finished work reads whole at ${width}px in ${locale}`, async ({ page }, info) => {
       await openCard(page, { closed: true, locale, width })
       await expect(page.locator('.drawer .card-holder')).toContainText(
-        locale === 'en' ? 'Previously responsible' : 'Ранее отвечал',
+        locale === 'en' ? 'Held by' : 'Исполнитель',
       )
       await expectNoSilentClipping(page, `finished at ${width}px in ${locale}`)
       await page.screenshot(shot(info, `finished-${locale}-${width}.png`))

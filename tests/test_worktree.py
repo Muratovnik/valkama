@@ -587,6 +587,29 @@ class KeepRecordsTests(WorktreeCase):
         self.assertIn(f"kept tmp/gates-{self.head} as ", out)
         self.assertIn(f"kept tmp/gates/{self.head} as ", out)
 
+    def test_records_laid_by_commit_and_step_are_kept_under_both_names(self) -> None:
+        records = self.path / "tmp" / "records"
+        for step in ("web", "browser"):
+            self.record(records / self.head / step, self.head)
+        self.record(records / self.head / "tried", self.head, dirty=True)
+
+        code, out, err = self.run_tool("remove", str(self.path))
+
+        self.assertEqual(0, code, err)
+        self.assertEqual({f"{self.head}-web", f"{self.head}-browser"}, self.kept())
+        self.assertIn("run records left to go: 1,", out)
+
+    def test_a_file_beside_a_deep_record_is_still_named(self) -> None:
+        deep = self.path / "tmp" / "records" / self.head
+        self.record(deep / "web", self.head)
+        (deep / "notes.log").write_text("needed", encoding="utf-8")
+
+        code, _, err = self.run_tool("remove", str(self.path))
+
+        self.assertNotEqual(0, code)
+        self.assertIn(f"tmp/records/{self.head}/notes.log", err)
+        self.assertNotIn(f"tmp/records/{self.head}/web", err)
+
     def test_a_record_reached_through_a_link_is_not_followed(self) -> None:
         outside = self.base / "outside"
         self.record(outside, self.head)

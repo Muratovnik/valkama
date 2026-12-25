@@ -4,7 +4,8 @@
  * The server sends facts rather than sentences: a client id, an ISO time, an
  * enumerated state. Filled into a catalog sentence raw, they read as
  * `claude 2026-11-05T09:12:00Z` or `enabled` in the middle of Russian text, so
- * each kind becomes words here, once, before the catalog fills its placeholders.
+ * each kind becomes words here, once, before the catalog fills its placeholders. A count gets its
+ * thousands apart, but a port, which is a name written in digits.
  */
 import type { DoctorCheck } from '@/shared/api/doctorApi.ts'
 import { ISO } from '@/shared/api/platformApiGuards.ts'
@@ -12,6 +13,8 @@ import { ISO } from '@/shared/api/platformApiGuards.ts'
 interface Words {
   /** A server time as every place writes one (`useMoment`); text that is no time stays as it is. */
   moment: (value: string) => string
+  /** A count as every place writes one, its thousands apart. */
+  n: (value: number) => string
   t: (key: string) => string
   te: (key: string) => boolean
 }
@@ -55,12 +58,12 @@ function shownList(name: string, entries: readonly Record<string, Scalar>[], wor
         return [
           word('writeState', entry.state),
           word('writeSource', entry.source),
-          String(entry.count ?? ''),
+          typeof entry.count === 'number' ? words.n(entry.count) : '',
         ].join(' · ')
       }
       const title = String(entry.title ?? entry.client ?? '') || words.t('doctorView.unnamedClient')
       const at = typeof entry.at === 'string' ? words.moment(entry.at) : ''
-      if (typeof entry.count === 'number') return `${title}\u{A0}\u{2014} ${String(entry.count)}`
+      if (typeof entry.count === 'number') return `${title}\u{A0}\u{2014} ${words.n(entry.count)}`
       return at ? `${title}: ${at}` : title
     })
     .join('; ')
@@ -71,7 +74,7 @@ export function findingParameters(check: Pick<DoctorCheck, 'presentation'>, word
   for (const [name, value] of Object.entries(check.presentation.parameters)) {
     if (Array.isArray(value)) shown[name] = shownList(name, value, words)
     else if (typeof value === 'string') shown[name] = shownText(check, name, value, words)
-    else shown[name] = value
+    else shown[name] = typeof value === 'number' && name !== 'port' ? words.n(value) : value
   }
   return shown
 }

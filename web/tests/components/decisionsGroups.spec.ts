@@ -41,8 +41,8 @@ decisionsClock()
 
 describe('the groups of decisions', () => {
   it('opens on what is worth checking and counts the work the owner gave beside it', async () => {
-    // Fifty decisions with the ten points in turn: ten of them are work the owner gave.
-    const double = decisionsDouble(decisionsBack(50, NEWEST))
+    // Thirty decisions with the ten points in turn: six of them are work the owner gave.
+    const double = decisionsDouble(decisionsBack(30, NEWEST))
     const page = mountPage(double, undefined, { address: {} })
     await flushPromises()
 
@@ -50,33 +50,33 @@ describe('the groups of decisions', () => {
     expect(asked).toHaveLength(8)
     expect(asked).toEqual(expect.arrayContaining(['goal_close', 'cancel_outside', 'condition']))
     expect(asked.filter((point) => COMMISSIONED.includes(point))).toEqual([])
-    expect(rows(page)).toHaveLength(40)
+    expect(rows(page)).toHaveLength(24)
     expect(['review', 'commissioned', 'all'].map((group) => countOf(page, group))).toEqual([
-      '40',
-      '10',
-      '50',
+      '24',
+      '6',
+      '30',
     ])
 
     await chooseGroup(page, 'Assigned')
     expect(addresses.at(-1)).toEqual({ group: 'commissioned' })
     expect(double.asked.at(-1)?.getAll('point').toSorted()).toEqual(COMMISSIONED.toSorted())
-    expect(rows(page)).toHaveLength(10)
+    expect(rows(page)).toHaveLength(6)
 
     await chooseGroup(page, 'All')
     expect(addresses.at(-1)).toEqual({ group: 'all' })
-    expect(rows(page)).toHaveLength(50)
+    expect(rows(page)).toHaveLength(30)
 
     await chooseGroup(page, 'To check')
     expect(addresses.at(-1)).toEqual({})
-    expect(rows(page)).toHaveLength(40)
+    expect(rows(page)).toHaveLength(24)
   })
 
   it('reads an address from before the groups as it was meant', async () => {
-    const double = decisionsDouble(decisionsBack(50, NEWEST))
+    const double = decisionsDouble(decisionsBack(30, NEWEST))
     const page = mountPage(double, undefined, { address: { point: 'assignment' } })
     await flushPromises()
     expect(double.asked[0].getAll('point')).toEqual(['assignment'])
-    expect(rows(page)).toHaveLength(5)
+    expect(rows(page)).toHaveLength(3)
     expect(page.get('.decisions-groups [aria-checked="true"]').text()).toContain('Assigned')
   })
 

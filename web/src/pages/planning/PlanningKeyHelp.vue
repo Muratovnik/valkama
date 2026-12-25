@@ -4,6 +4,8 @@ interface ShellKeys {
   /** Two tabs or more stand in one strip. */
   beside: boolean
   closable: boolean
+  /** The tab on show is a conversation, which has a find of its own. */
+  conversation: boolean
   /** Two groups of tabs are on show. */
   panes: boolean
   /** The navigation stands at the side, where its edge can be moved. */
@@ -80,6 +82,8 @@ const SHELL: readonly (readonly [WorkCommandId, (keys: ShellKeys) => boolean])[]
   ['tabWalk', ({ beside }) => beside],
   ['tabMove', ({ beside }) => beside],
   ['tabClose', ({ closable }) => closable],
+  ['findInConversation', ({ conversation }) => conversation],
+  ['referenceCard', ({ reader }) => reader],
   ['readerClose', ({ reader }) => reader],
   ['panes', ({ panes }) => panes],
 ]

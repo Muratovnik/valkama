@@ -288,7 +288,7 @@ describe("a goal's cancel as the real server refuses it", () => {
       wrapper.findAll('[data-reference]').map((row) => row.attributes('data-reference')),
     ).toEqual(['MAIN-32', 'MAIN-33'])
     expect(wrapper.text()).toContain('waits on MAIN-32')
-    expect(wrapper.get('button[type="submit"]').text()).toBe('Cancel 1 card')
+    expect(wrapper.get('button[type="submit"]').text()).toBe('Cancel 1 task')
 
     await wrapper.get('textarea').setValue('The plan changed')
     await wrapper.get('form').trigger('submit')
@@ -342,7 +342,7 @@ it('submits the revision shown before asking why an empty goal is cancelled', as
     },
   })
   expect(wrapper.get('[role="alert"]').text()).toBe(
-    'The card changed. Reopen it before trying again.',
+    'The task changed. Reopen it before trying again.',
   )
   expect(wrapper.emitted('done')).toBeUndefined()
 })

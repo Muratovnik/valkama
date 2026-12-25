@@ -256,8 +256,8 @@ describe("a goal's cancel", () => {
       expect.stringContaining('QA-9'),
     ])
     expect(wrapper.text()).toContain('waits on QA-2')
-    expect(wrapper.getComponent(dialogStub).props('note')).toBe('Dependent cards: 1')
-    expect(submitButton(wrapper).text()).toBe('Cancel 2 cards')
+    expect(wrapper.getComponent(dialogStub).props('note')).toBe('Dependent tasks: 1')
+    expect(submitButton(wrapper).text()).toBe('Cancel 2 tasks')
     expect(wrapper.find('.cancel-changed').exists()).toBe(false)
   })
 
@@ -304,7 +304,7 @@ describe("a goal's cancel", () => {
         .map((li) => [li.attributes('data-reference'), li.attributes('data-change') ?? null]),
     )
     expect(marks).toMatchObject({ 'QA-2': null, 'QA-3': 'changed', 'QA-4': 'new' })
-    expect(submitButton(wrapper).text()).toBe('Cancel 3 cards')
+    expect(submitButton(wrapper).text()).toBe('Cancel 3 tasks')
 
     await press(wrapper)
     await flushPromises()
@@ -318,8 +318,8 @@ describe("a goal's cancel", () => {
     )
     const wrapper = cancelGoal('ru')
     await flushPromises()
-    expect(wrapper.getComponent(dialogStub).props('note')).toBe('Зависимых карточек: 1')
-    expect(submitButton(wrapper).text()).toBe('Отменить 5 карточек')
+    expect(wrapper.getComponent(dialogStub).props('note')).toBe('Зависимых задач: 1')
+    expect(submitButton(wrapper).text()).toBe('Отменить 5 задач')
   })
 })
 
@@ -408,7 +408,7 @@ describe("confirming a goal's close", () => {
     await press(wrapper)
     await flushPromises()
     expect(confirmWorkItemClose).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('Review the updated card')
+    expect(wrapper.text()).toContain('Review the updated task')
     expect(wrapper.get('[role="checkbox"]').attributes('aria-checked')).toBe('false')
     await wrapper.setProps({ open: false } as never)
     await wrapper.setProps({ open: true } as never)

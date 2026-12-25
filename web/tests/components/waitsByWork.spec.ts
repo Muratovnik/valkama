@@ -5,6 +5,8 @@
  * wait for a person was, what it was for and when it stood. The rows stand by the time they waited for a person in all, and by any other
  * column when its heading is pressed; a long list opens on the first twenty of that order.
  */
+import { nextTick } from 'vue'
+
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -69,6 +71,8 @@ const said = (row: ReturnType<typeof rows>[number]) => [
   ...row.findAll('td:last-child :is(a, .chart-detail)').map((part) => part.text()),
 ]
 
+const total = (page: ReturnType<typeof mountWaits>) => page.find('[data-part="waits-total"]')
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -115,6 +119,21 @@ describe('the waits by task and session', () => {
     expect(said(row).slice(1, 4)).toEqual([...figures])
   })
 
+  it('are summed over the rows in one sentence, parted where they are of both kinds', () => {
+    const both = mountWaits([
+      waits(task(1, 'Asked'), [600, 60, 700], 'human.question'),
+      waits(task(2, 'Left overnight'), [0, 9000, 9000], 'human.prompt'),
+      waits(noTask, [0, 0, 90], 'subagent'),
+    ])
+    expect(total(both).text()).toBe(
+      'Together the sessions waited for you 9660 s: 600 s on questions, 9060 s after their turns.',
+    )
+    const one = mountWaits([waits(task(2, 'Left overnight'), [0, 9000, 9000], 'human.prompt')])
+    expect(total(one).text()).toBe('Together the sessions waited for you 9000 s.')
+    // Where nothing waited for a person there is nothing to sum.
+    expect(total(mountWaits([waits(noTask, [0, 0, 90], 'subagent')])).exists()).toBe(false)
+  })
+
   it('stand by the whole wait for a person, and by the column whose heading is pressed', async () => {
     const page = mountWaits([
       waits(task(1, 'Asked'), [600, 0, 600], 'human.question'),
@@ -142,8 +161,12 @@ describe('the waits by task and session', () => {
     expect(rows(page)[19]?.text()).toContain('MAIN-20 ')
     const more = page.get('.waits-by-work > :last-child')
     expect(more.text()).toBe('Show all 25')
+    document.body.append(page.element)
     await more.trigger('click')
+    await nextTick()
     expect(rows(page)).toHaveLength(25)
+    // The press is gone, so the focus goes on to the first row that came.
+    expect(document.activeElement).toBe(rows(page)[20]?.element)
     expect(page.text()).not.toContain('Show all')
   })
 })

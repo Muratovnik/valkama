@@ -1,9 +1,13 @@
-/** Reveal work once, without moving focus or reclaiming a manual scroll. */
+/**
+ * What brings a column in: work revealed once, without moving focus or reclaiming a manual scroll,
+ * and an arrow to a column past the board's edge.
+ */
 import type { Page } from '@playwright/test'
 import { expect } from '@playwright/test'
 
 import { installBackend } from './backend.ts'
-import { openBoard } from './boardPage.ts'
+import { boardRoute, openBoard } from './boardPage.ts'
+import { serve } from './columnFoldFixture.ts'
 import { brief, serveSpace, stateOf, stillFrames } from './longSpace.ts'
 import { test } from './test.ts'
 
@@ -63,4 +67,30 @@ test('a populated first column stays in view on a phone', async ({ page }) => {
   await expect(page.locator('.work-item-board li[data-reference="MAIN-141"]')).toBeInViewport({
     ratio: 0.9,
   })
+})
+
+// Several columns fit here, and a rest at the nearest column's start took the board back from
+// where the arrow had brought it: the focused tile stood cut at the edge.
+test('a walk along a board of several columns brings each column in whole', async ({ page }) => {
+  await serve(page, 'en', 1000)
+  await page.goto(boardRoute())
+  const board = page.locator('.work-item-board')
+  await board.locator('.tile-open').first().focus()
+  const walked = await board.evaluate((node) => node.scrollWidth > node.clientWidth)
+  expect(walked, 'the board is wider than its room').toBe(true)
+  const reached = new Set<string>()
+  for (let step = 0; step < 6; step += 1) {
+    const column = await board.evaluate((node) => {
+      const track = document.activeElement?.closest<HTMLElement>('[data-column-track]')
+      const [room, own] = [node.getBoundingClientRect(), track?.getBoundingClientRect()]
+      return {
+        state: track?.dataset.state ?? '',
+        cut: Math.max(room.left - (own?.left ?? 0), (own?.right ?? 0) - room.right),
+      }
+    })
+    expect(column.cut, `${column.state} past the board's edge`).toBeLessThanOrEqual(1)
+    reached.add(column.state)
+    await page.keyboard.press('ArrowRight')
+  }
+  expect(reached.size).toBeGreaterThan(2)
 })

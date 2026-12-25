@@ -1,7 +1,7 @@
 /**
  * The closed cards whose code is not on the main branch: their number on the Volumes page, read
  * apart from the page's own read, and the list it opens. The rule is the owner's: one more number
- * beside «Commits on no card», whose press lists each card, its commits and the branch they are on.
+ * beside «Commits with no task», whose press lists each card, its commits and the branch they are on.
  * The number counts the cards closed in the last thirty days; the older ones stand apart, folded.
  */
 import { flushPromises } from '@vue/test-utils'
@@ -108,8 +108,8 @@ describe('closed cards whose code is not merged on the Volumes page', () => {
         .findAll('[data-reason]')
         .map((line) => line.text()),
     ).toEqual([
-      '3 cards: their commits are no longer in the repository.',
-      '1 card: its repository names no main branch.',
+      '3 tasks: their commits are no longer in the repository.',
+      '1 task: its repository names no main branch.',
     ])
   })
 
@@ -143,7 +143,7 @@ describe('closed cards whose code is not merged on the Volumes page', () => {
     await flushPromises()
     expect(number(page, 'unlanded').get('[data-part="figure"]').text()).toBe('—')
     await openList(page)
-    expect(list(page).text()).toContain('Could not compare the commits of the closed cards.')
+    expect(list(page).text()).toContain('Could not compare the commits of the closed tasks.')
     const retry = list(page)
       .findAll('button')
       .find((button) => button.text() === 'Retry')
@@ -160,7 +160,7 @@ describe('closed cards whose code is not merged on the Volumes page', () => {
     await openList(page)
     expect(list(page).text()).toContain('Весь сверенный код слит')
     expect(list(page).get('[data-reason="gone"]').text()).toBe(
-      '5 карточек: их коммитов больше нет в репозитории.',
+      '5 задач: их коммитов больше нет в репозитории.',
     )
     expect(list(page).find('[data-unlanded]').exists()).toBe(false)
     expect(list(page).find(OLDER).exists()).toBe(false)
@@ -174,7 +174,7 @@ describe('closed cards whose code is not merged on the Volumes page', () => {
       'Closed in the last 30\u{A0}days',
     )
     await openList(page)
-    expect(list(page).text()).toContain('Last 30\u{A0}days: 1 card.')
+    expect(list(page).text()).toContain('Last 30\u{A0}days: 1 task.')
     const older = list(page).get(OLDER)
     const inOlder = older.findAll('[data-unlanded]').map((card) => card.attributes('data-unlanded'))
     expect(inOlder).toEqual(['MAIN-5'])
@@ -193,7 +193,7 @@ describe('closed cards whose code is not merged on the Volumes page', () => {
     await openList(page)
     const empty = list(page).get('[data-region="table-empty"]')
     expect(empty.text()).toContain('За последние 30\u{A0}дней весь сверенный код слит')
-    expect(empty.text()).toContain('Карточки, закрытые раньше, — ниже.')
+    expect(empty.text()).toContain('Задачи, закрытые раньше, — ниже.')
     expect(list(page).get(OLDER).get('h3 button').text()).toBe('Закрыты раньше: 2')
     expect(list(page).get(OLDER).findAll('[data-unlanded]')).toHaveLength(2)
   })

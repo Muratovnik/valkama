@@ -83,7 +83,7 @@ describe('linked transitions', () => {
     }
     const wrapper = mountInspector(item, { workflow })
     await flushPromises()
-    await getButton(wrapper, 'State changed to “Приёмка” · #619').trigger('click')
+    await getButton(wrapper, 'State changed to “Приёмка”').trigger('click')
     await getButton(wrapper, 'Show in history').trigger('click')
     const page = wrapper.getComponent(InspectorActivity)
     expect(page.findAll('li')).toHaveLength(1)

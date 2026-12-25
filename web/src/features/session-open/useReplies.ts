@@ -3,7 +3,7 @@ import type { Ref } from 'vue'
 
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 
-import { firstVisible } from '@/features/session-open/visibleRows.ts'
+import { entryPlace, visibleEdges } from '@/features/session-open/visibleRows.ts'
 
 import { conversationReplies } from '@/shared/api/sessionTranscriptApi.ts'
 import type {
@@ -21,12 +21,6 @@ export interface ReplyMark extends TranscriptReply {
 /** With one reply there is nowhere to go. */
 const LEAST = 2
 const MOST = 60
-
-/** Where an entry stands in the journal: the server names it by its line's byte and its part. */
-function placeOf(id: string) {
-  const [line, part] = id.split('.').map(Number)
-  return line * 1000 + part
-}
 
 /** A rail of a great many replies keeps its ends and drops evenly between them. */
 function thinned(replies: readonly TranscriptReply[]) {
@@ -83,20 +77,9 @@ export function useReplies(
 
   /** The first and the last entry on screen, or the runs they are folded in. */
   const edges = shallowRef<readonly [string, string] | null>(null)
-  const idOf = ({ dataset }: HTMLElement) => dataset.transcriptEntry ?? dataset.transcriptGroup
   function measure() {
-    const box = view.feed.value
-    const rows = view.list.value?.children
-    if (!box?.clientHeight || !rows?.length) return
-    const { top, bottom } = box.getBoundingClientRect()
-    const end = rows[rows.length - 1] as HTMLElement
-    const first = firstVisible(rows, top) ?? end
-    let last = firstVisible(rows, bottom) ?? end
-    if (last !== first && last.getBoundingClientRect().top >= bottom)
-      last = (last.previousElementSibling as HTMLElement | null) ?? last
-    const seen = [idOf(first), idOf(last)] as const
-    if (!seen[0] || !seen[1]) return
-    if (seen[0] !== edges.value?.[0] || seen[1] !== edges.value[1]) edges.value = [seen[0], seen[1]]
+    const seen = visibleEdges(view.feed.value, view.list.value)
+    if (seen && (seen[0] !== edges.value?.[0] || seen[1] !== edges.value[1])) edges.value = seen
   }
   useEventListener(view.feed, 'scroll', measure, { passive: true })
   useResizeObserver([view.feed, view.list], measure)
@@ -105,12 +88,12 @@ export function useReplies(
   return computed<ReplyMark[]>(() => {
     if (replies.value.length < LEAST) return []
     const shown = thinned(replies.value)
-    const [first, last] = edges.value?.map((id) => placeOf(id)) ?? [0, -1]
+    const [first, last] = edges.value?.map((id) => entryPlace(id)) ?? [0, -1]
     return shown.map((reply, index) => {
       const next = shown[index + 1]
       return {
         ...reply,
-        lit: placeOf(reply.id) <= last && (!next || placeOf(next.id) > first),
+        lit: entryPlace(reply.id) <= last && (!next || entryPlace(next.id) > first),
       }
     })
   })

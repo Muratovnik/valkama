@@ -18,6 +18,7 @@ const { t } = useI18n()
 const OUTCOMES = {
   error: 'transcript.error',
   waiting: 'transcript.waiting',
+  asks: 'transcript.asks',
   unknown: 'transcript.noResult',
 } as const
 const outcomeHint = computed(() =>

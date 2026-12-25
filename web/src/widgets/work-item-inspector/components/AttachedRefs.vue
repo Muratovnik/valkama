@@ -11,10 +11,10 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import { actorName } from '@/shared/lib/actor.ts'
 import { useReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import { parseRichInline, safeHref, unlinked } from '@/shared/lib/richText.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { wholeReference } from '@/shared/lib/textReferences.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import RichInlines from '@/shared/ui/RichInlines.vue'
@@ -26,6 +26,7 @@ const props = withDefaults(defineProps<{ refs: readonly Ref[]; kind?: string }>(
   kind: undefined,
 })
 const { t } = useI18n()
+const { holderName } = useSessionNames()
 const when = useMoment()
 const resolve = useReferenceLinks()
 
@@ -57,7 +58,7 @@ const rows = computed(() =>
     key: `${entry.kind}-${entry.value}-${entry.at}`,
     nodes: entry.kind === 'memory' ? recordNodes(entry) : addressNodes(entry),
     id: idOf(entry),
-    attached: t('workItem.refAttached', { author: actorName(entry.author), at: when(entry.at) }),
+    attached: t('workItem.refAttached', { author: holderName(entry.author), at: when(entry.at) }),
   })),
 )
 </script>

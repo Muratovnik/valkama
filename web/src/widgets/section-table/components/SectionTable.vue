@@ -50,6 +50,10 @@
  * and 760. Such a table may leave its rows to the scroll of the page around it (`flow`), as the
  * waits of Analytics do, whose first rows are few: its headings, or the order's choice over the
  * blocks, then stay at the top of that scroll instead of a frame's.
+ *
+ * A page of many rows gives the table the first of them (`useFirstRows`) and says how many there
+ * are (`more`): the way to the rest stands after the last row. A table lays every row out at each
+ * step of a panel's edge, seen or not, and two hundred of them took three frames a step.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -61,6 +65,7 @@ import type { TableFitRule } from '@/widgets/section-table/composables/useTableF
 import { useVisibleHead } from '@/widgets/section-table/composables/useVisibleHead.ts'
 
 import ChartTable from '@/shared/ui/ChartTable.vue'
+import ShowAllRows from '@/shared/ui/ShowAllRows.vue'
 import SortChoice from '@/shared/ui/SortChoice.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -98,6 +103,8 @@ const props = withDefaults(
      * what the page lets give way gives it (`close`), and only then it scrolls.
      */
     least?: boolean
+    /** How many there are in all, while the page gives only the first rows (`useFirstRows`). */
+    more?: number
     /** Which columns take the width the others leave: the names' first column, or the figures'. */
     rest?: 'figures' | 'names'
     /**
@@ -119,6 +126,7 @@ const props = withDefaults(
     held: false,
     holds: () => [],
     least: true,
+    more: undefined,
     rest: 'names',
     slack: false,
     stack: false,
@@ -126,8 +134,12 @@ const props = withDefaults(
     wrap: false,
   },
 )
-/** A column's heading pressed to sort by it. */
-const emit = defineEmits<{ sort: [column: string] }>()
+const emit = defineEmits<{
+  /** The rest of the rows asked for. */
+  more: []
+  /** A column's heading pressed to sort by it. */
+  sort: [column: string]
+}>()
 defineSlots<{
   /** The notes between the heading and the frame. */
   default?: () => unknown
@@ -268,6 +280,14 @@ defineExpose({ reveal })
         <slot name="rows" />
       </tbody>
       <slot name="foot" />
+      <template #after>
+        <ShowAllRows
+          v-if="more"
+          class="section-table-more"
+          :count="more"
+          @press="emit('more')"
+        />
+      </template>
     </ChartTable>
   </section>
 </template>
@@ -347,6 +367,13 @@ defineExpose({ reveal })
 .section-table[data-tree='true'][data-fit='least'] .section-table-frame {
   --space-tree-step: var(--space-4);
   --chart-table-padding-reduced: var(--space-2);
+}
+
+/* The way to the rest of the rows, after the last one in the frame's scroll, at the names' edge. */
+.section-table-more {
+  position: sticky;
+  inset-inline-start: calc(var(--space-3) - var(--space-2));
+  margin-block: var(--space-2);
 }
 
 /* The heading row over the rows, the names' corner over both. */

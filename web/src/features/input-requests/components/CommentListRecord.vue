@@ -15,7 +15,7 @@ import RequestSavedOptions from '@/features/input-requests/components/RequestSav
 import RequestUnsent from '@/features/input-requests/components/RequestUnsent.vue'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
-import { actorName } from '@/shared/lib/actor.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { unbroken } from '@/shared/lib/unbroken.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import RichText from '@/shared/ui/RichText.vue'
@@ -37,6 +37,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ amend: [] }>()
 const { t } = useI18n()
+const { holderName } = useSessionNames()
 const moment = useMoment()
 
 const field = computed(() => props.request.fields[0])
@@ -57,7 +58,7 @@ const outcome = computed(() => {
   const counted = { n: sent.value.length, total: options.value.length }
   const said = person
     ? t('requests.list.youTicked', counted)
-    : [t('requests.list.ticked', counted), by ? actorName(by) : ''].filter(Boolean).join(' · ')
+    : [t('requests.list.ticked', counted), by ? holderName(by) : ''].filter(Boolean).join(' · ')
   return [said, at ? unbroken(moment(at)) : ''].filter(Boolean).join(' · ')
 })
 </script>

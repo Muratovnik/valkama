@@ -43,7 +43,7 @@ export type MenuEntry =
   | {
       key: string
       kind: 'choice'
-      /** The caption over the values, which names what they choose. */
+      /** Names what the values choose: a caption over them, unless they are all the menu holds. */
       label: string
       options: readonly { label: string; value: string; icon?: string }[]
       value: string

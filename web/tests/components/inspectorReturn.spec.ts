@@ -84,7 +84,7 @@ describe('a card reopened by Back', () => {
     const task = workItemFixture('Planning rethink', 1)
     const first = await open(undefined, task)
     await showChain(first)
-    await getButton(first, 'Show all · 107').trigger('click')
+    await getButton(first, 'Show all 107').trigger('click')
     const reference = rows(first, 'Triage')[20].get('.chain-row-reference').text()
     first.unmount()
 

@@ -199,8 +199,8 @@ describe('a term in the bar', () => {
       { row: 'MAIN-4', text: 'login' },
       { row: 'MAIN-1', text: 'login' },
     ])
-    expect(painted.get('list-find-current')?.priority).toBeGreaterThan(
-      painted.get('list-find')?.priority ?? 0,
+    expect(painted.get('find-current')?.priority).toBeGreaterThan(
+      painted.get('find-match')?.priority ?? 0,
     )
   })
 

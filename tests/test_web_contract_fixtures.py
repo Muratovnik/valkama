@@ -37,6 +37,7 @@ from unittest import mock
 from urllib.parse import urlencode
 
 from server import http_surface, mcp_surface, session_open, sessions, store, utc
+from server.alerts import settings as alert_settings
 from server.analytics import quota as analytics_quota
 from server.hooks import ingest, normalize
 from server.ops import doctor, git_hook, url_schemes
@@ -1956,6 +1957,10 @@ def _everything_but_cursor() -> url_schemes.Installed:
 _KEPT_MOMENTS = {"closed-in-period": frozenset({"closed_at", "day"})}
 
 
+#: Windows display languages, as LANGIDs.
+RUSSIAN, ENGLISH = 0x0419, 0x0409
+
+
 def generate() -> dict[str, str]:
     """Every fixture as the server answers now, by file name, as the file's text."""
 
@@ -1974,6 +1979,9 @@ def generate() -> dict[str, str]:
             mock.patch.dict(os.environ, environment),
             mock.patch.object(project_registry, "_read_registry_bytes", registry.read_bytes),
             mock.patch.object(url_schemes, "detect", _everything_but_cursor),
+            # The language of whoever runs this decides the words of an alert nobody set.
+            mock.patch.object(alert_settings, "_windows_ui_language", return_value=RUSSIAN),
+            mock.patch.object(alert_settings.locale, "getlocale", return_value=("ru_RU", "UTF-8")),
             temporary_drive(root),
         ):
             scenario = _Scenario(root)
@@ -2023,8 +2031,10 @@ class ServerFixtureTests(unittest.TestCase):
                     " python -m tests.test_web_contract_fixtures --write",
                 )
 
-    def test_generating_twice_gives_the_same_text(self) -> None:
-        self.assertEqual(generate(), generate())
+    def test_generating_twice_gives_the_same_text_whatever_the_machine_speaks(self) -> None:
+        with mock.patch.object(alert_settings, "_windows_ui_language", return_value=ENGLISH):
+            on_another_machine = generate()
+        self.assertEqual(on_another_machine, generate())
 
     def test_the_analytics_answer_has_the_shape_its_page_reads(self) -> None:
         # The page's strict schema reads this fixture too (`web/tests/serverFixtures.test.ts`);

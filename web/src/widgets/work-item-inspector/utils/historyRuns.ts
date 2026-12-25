@@ -20,7 +20,8 @@ export interface HistoryRun {
   rows: HistoryRow[]
 }
 
-const maker = ({ agent, author, session }: ActivityEntry) =>
+/** Who made an entry: the session and its agent where they are proved, else the signature. */
+export const makerOf = ({ agent, author, session }: ActivityEntry) =>
   session ? `${session} ${agent}` : author
 
 export function historyRuns(
@@ -31,7 +32,7 @@ export function historyRuns(
   for (const entry of entries) {
     const run = runs.at(-1)
     const before = run?.rows.at(-1)?.entry
-    if (!run || !before || maker(before) !== maker(entry)) {
+    if (!run || !before || makerOf(before) !== makerOf(entry)) {
       runs.push({ entry, key: entry.key, rows: [{ entry, named: true, timed: true }] })
       continue
     }

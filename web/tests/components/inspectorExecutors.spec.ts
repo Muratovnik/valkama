@@ -129,7 +129,7 @@ describe('the holder in the head', () => {
       }),
     )
     await flushPromises()
-    expect(wrapper.get('.card-holder-label').text()).toBe('Previously responsible')
+    expect(wrapper.get('.card-holder-label').text()).toBe('Held by')
     expect(wrapper.getComponent(SessionLink).props()).toMatchObject({
       live: false,
       session: SESSION,
@@ -145,7 +145,7 @@ describe('the holder in the head', () => {
       }),
     )
     expect(wrapper.findComponent(SessionLink).exists()).toBe(false)
-    expect(wrapper.get('.card-holder-label').text()).toBe('Previously responsible')
+    expect(wrapper.get('.card-holder-label').text()).toBe('Held by')
     expect(wrapper.get('.card-holder-name').text()).toBe('the owner')
   })
 })

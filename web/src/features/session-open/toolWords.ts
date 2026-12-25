@@ -1,4 +1,4 @@
-export type ToolKind = 'agent' | 'command' | 'edit' | 'other' | 'read' | 'search' | 'web'
+export type ToolKind = 'agent' | 'ask' | 'command' | 'edit' | 'other' | 'read' | 'search' | 'web'
 
 const TOOLS: Record<Exclude<ToolKind, 'other'>, readonly string[]> = {
   edit: ['edit', 'write', 'multiedit', 'notebookedit', 'apply_patch', 'write_file'],
@@ -7,6 +7,7 @@ const TOOLS: Record<Exclude<ToolKind, 'other'>, readonly string[]> = {
   search: ['grep', 'glob', 'search', 'websearch', 'web_search', 'toolsearch', 'codebase_search'],
   web: ['webfetch', 'web_fetch', 'fetch', 'open_page'],
   agent: ['agent', 'task', 'spawn_agent'],
+  ask: ['askuserquestion', 'exitplanmode', 'request_user_input'],
 }
 const KINDS = new Map(
   Object.entries(TOOLS).flatMap(([kind, names]) => names.map((name) => [name, kind as ToolKind])),

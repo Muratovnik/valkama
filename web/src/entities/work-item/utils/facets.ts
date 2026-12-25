@@ -518,8 +518,8 @@ function readinessMark(value: string, rule: FacetRule, context: FacetContext): F
 }
 
 /**
- * Nobody is said in words. Whoever held finished work held it before: said as a holder, the name read as
- * somebody still on it.
+ * Nobody is said in words. Whoever held finished work is named with the fact's own name, as a
+ * card's row has it: a bare name read as somebody still on it.
  */
 function holderText(item: FacetSubject, rule: FacetRule, executor: Executor | null): FacetText {
   const holder = holderRef(item)

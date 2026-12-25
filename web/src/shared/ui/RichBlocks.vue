@@ -13,7 +13,7 @@
  * `under` stands under the reader's title, and `own` is under the file's first heading, which
  * the page made its title, so every section moves up a rank. The drawing is the same in each.
  */
-import { useId } from 'vue'
+import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { keyScroll } from '@/shared/lib/keyScroll.ts'
@@ -67,6 +67,16 @@ function cellClass(align: RichAlign, cell: RichInline[]) {
     single: !/\s/u.test(inlineWords(cell)),
   }
 }
+/**
+ * A paragraph that is bold from end to end and has text after it is a heading written without
+ * its mark, as agents write many of them, so it takes a heading's room and not its rank.
+ */
+const isTitle = (block: RichBlock, index: number) =>
+  block.kind === 'paragraph' &&
+  index < props.blocks.length - 1 &&
+  block.children.length === 1 &&
+  block.children[0]?.kind === 'strong'
+const titled = computed(() => props.blocks.map((block, index) => isTitle(block, index)))
 type Heading = Extract<RichBlock, { kind: 'heading' }>
 function headingTag({ level }: Heading) {
   if (!props.outline) return 'p'
@@ -86,6 +96,7 @@ function headingTag({ level }: Heading) {
       <p
         v-if="block.kind === 'paragraph'"
         class="rich-paragraph"
+        :class="{ 'rich-title': titled[index] }"
       >
         <RichInlines :nodes="block.children" />
       </p>
@@ -380,11 +391,11 @@ function headingTag({ level }: Heading) {
   margin-block-start: var(--space-text-item);
 }
 
-.rich-blocks > * + .rich-heading {
+.rich-blocks > * + :is(.rich-heading, .rich-title) {
   margin-block-start: var(--space-text-heading);
 }
 
-.rich-blocks > .rich-heading + * {
+.rich-blocks > :is(.rich-heading, .rich-title) + * {
   margin-block-start: var(--space-text-headed);
 }
 </style>

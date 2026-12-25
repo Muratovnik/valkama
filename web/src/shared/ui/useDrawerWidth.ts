@@ -2,6 +2,7 @@ import { computed, readonly, ref } from 'vue'
 
 import { useEventListener } from '@vueuse/core'
 
+import { useMovingEdge } from '@/shared/lib/movingEdge.ts'
 import {
   DRAWER_NARROW_BREAKPOINT,
   DRAWER_VIEWPORT_GUTTER,
@@ -35,6 +36,7 @@ export function useDrawerWidth(options: {
   const preferredDrawerWidth = ref(options.defaultWidth())
   const viewportWidth = ref(typeof window === 'undefined' ? 1440 : window.innerWidth)
   const resizing = ref(false)
+  useMovingEdge(() => resizing.value)
   const collapsed = ref(false)
   /** +1 when moving the edge right widens, -1 when moving it left does. */
   const outward = computed(() => {

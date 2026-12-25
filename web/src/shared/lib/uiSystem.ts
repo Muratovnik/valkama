@@ -183,6 +183,8 @@ export const STATE_PRESENTATION = {
     ok: { tone: 'success', emphasis: 'quiet' },
     error: { tone: 'danger', emphasis: 'strong' },
     waiting: { tone: 'neutral', emphasis: 'quiet' },
+    // The call waits on the reader, as a session's sign says of the whole session.
+    asks: { tone: 'warning', emphasis: 'strong' },
     unknown: { tone: 'neutral', emphasis: 'quiet' },
   },
   // What a session is doing, as its sign draws it (`liveSign`, `SessionSign`). A session

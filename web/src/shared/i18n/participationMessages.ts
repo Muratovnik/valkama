@@ -32,7 +32,7 @@ export const participationMessages = {
       proposed_goal: 'A goal the agent proposed itself',
       task_in_goal: 'A task inside an accepted goal',
       decision: 'Choosing how to solve accepted work',
-      cancel_outside: 'Cancelling a card filed outside the current work',
+      cancel_outside: 'Cancelling a task filed outside the current work',
       cancel_shared: 'Cancelling a goal, stage or task others work on',
       condition: 'Taking off or rewriting a condition of a goal or stage',
       goal_close: 'Closing a goal',
@@ -60,13 +60,13 @@ export const participationMessages = {
     },
     numbers: {
       triage_age_days: {
-        label: 'The oldest card waits for triage',
+        label: 'The oldest task waits for triage',
         unit: 'day | days',
         words: '{count} day | {count} days',
       },
       triage_count: {
-        label: 'Cards wait for triage',
-        unit: 'card | cards',
+        label: 'Tasks wait for triage',
+        unit: 'task | tasks',
         words: '{count}',
       },
       lease_quiet_days: {
@@ -103,11 +103,11 @@ export const participationMessages = {
       title: 'Agent launch',
       label: 'Working folder',
       loadFailed: 'Could not read the space’s launch place.',
-      places: { space: 'From the space', item_project: 'From the card’s project' },
+      places: { space: 'From the space', item_project: 'From the task’s project' },
       hints: {
         space: 'A launch runs in the folder of the space’s default project.',
         item_project:
-          'A launch runs in the folder of the card’s one project; with none or several, in the space’s.',
+          'A launch runs in the folder of the task’s one project; with none or several, in the space’s.',
       },
     },
   },
@@ -143,7 +143,7 @@ export const participationMessages = {
       proposed_goal: 'Цель, которую агент предложил сам',
       task_in_goal: 'Задача внутри принятой цели',
       decision: 'Выбор варианта решения',
-      cancel_outside: 'Отмена карточки не из текущей работы',
+      cancel_outside: 'Отмена задачи не из текущей работы',
       cancel_shared: 'Отмена цели, этапа или задачи, над которыми работают другие',
       condition: 'Снять или переписать условие цели и этапа',
       goal_close: 'Закрытие цели',
@@ -171,13 +171,13 @@ export const participationMessages = {
     },
     numbers: {
       triage_age_days: {
-        label: 'Самая старая карточка ждёт разбора',
+        label: 'Самая старая задача ждёт разбора',
         unit: 'день | дня | дней',
         words: '{count} дн.',
       },
       triage_count: {
         label: 'Всего ждёт разбора',
-        unit: 'карточка | карточки | карточек',
+        unit: 'задача | задачи | задач',
         words: '{count}',
       },
       lease_quiet_days: {
@@ -214,11 +214,11 @@ export const participationMessages = {
       title: 'Запуск агентов',
       label: 'Рабочая папка',
       loadFailed: 'Не удалось прочитать место запуска пространства.',
-      places: { space: 'Из пространства', item_project: 'Из проекта карточки' },
+      places: { space: 'Из пространства', item_project: 'Из проекта задачи' },
       hints: {
         space: 'Запуск идёт в папке проекта пространства по умолчанию.',
         item_project:
-          'Запуск идёт в папке единственного проекта карточки; без проекта или с несколькими — в папке пространства.',
+          'Запуск идёт в папке единственного проекта задачи; без проекта или с несколькими — в папке пространства.',
       },
     },
   },

@@ -63,7 +63,7 @@ export const rowButton = (wrapper: List, reference: string) =>
   wrapper.get<HTMLButtonElement>(`tbody .list-open[data-reference="${reference}"]`).element
 export const bar = () => document.querySelector<HTMLElement>('[role="search"]')
 export const field = () => bar()?.querySelector('input') ?? null
-export const count = () => bar()?.querySelector('.list-find-now')?.textContent?.trim()
+export const count = () => bar()?.querySelector('.find-bar-now')?.textContent?.trim()
 
 export function key(target: EventTarget, init: KeyboardEventInit) {
   const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
@@ -102,5 +102,5 @@ function markOf(range: AbstractRange) {
   return { row: row?.dataset.reference, text: (range as Range).toString() }
 }
 const marksIn = (name: string) => [...(painted.get(name) ?? [])].map((range) => markOf(range))
-export const current = () => marksIn('list-find-current')
-export const others = () => marksIn('list-find')
+export const current = () => marksIn('find-current')
+export const others = () => marksIn('find-match')

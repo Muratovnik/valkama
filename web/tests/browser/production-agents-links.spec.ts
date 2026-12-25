@@ -63,16 +63,21 @@ async function read(page: Page, opener: Locator, session: string, agent: string 
 
 /** Use the painted text, not the box of the last fact: it may have a trailing margin. */
 async function wrapBoundary(page: Page, row: Locator, width: number) {
-  await page.setViewportSize({ width, height: 900 })
-  await expect(row).toBeVisible()
-  const { height, fit } = await row.evaluate(async (line) => {
-    await document.fonts.ready
-    const box = line.getBoundingClientRect()
-    const range = document.createRange()
-    range.selectNodeContents(line)
-    const text = range.getBoundingClientRect()
-    return { height: box.height, fit: Math.ceil(innerWidth - box.width + text.width) }
-  })
+  const fitAt = async (at: number) => {
+    await page.setViewportSize({ width: at, height: 900 })
+    await expect(row).toBeVisible()
+    return row.evaluate(async (line) => {
+      await document.fonts.ready
+      const box = line.getBoundingClientRect()
+      const range = document.createRange()
+      range.selectNodeContents(line)
+      const text = range.getBoundingClientRect()
+      return { height: box.height, fit: Math.ceil(innerWidth - box.width + text.width) }
+    })
+  }
+  const { height, fit: first } = await fitAt(width)
+  // The card's inset is smaller in a narrower window, so the fit is read at the fit once more.
+  const { fit } = await fitAt(first)
   expect(fit).toBeGreaterThan(320)
   expect(fit).toBeLessThan(width)
   const heightAt = async (target: number) => {
@@ -192,7 +197,7 @@ for (const locale of ['ru', 'en'] as const) {
       ).toBeVisible()
       const moments = named.locator('.agent-times time')
       await expect(moments.first()).toHaveText(/13.*\d:\d{2}/u)
-      await expect(moments.nth(1)).toHaveText(/^\d{1,2}:\d{2}(?:\s?[AP]M)?$/u)
+      await expect(moments.nth(1)).toHaveText(/^\d{2}:\d{2}$/u)
       await expect(named.locator('.agent-times')).toContainText(
         ru
           ? 'С запуска прошло 8 ч 40 мин с учётом пауз'

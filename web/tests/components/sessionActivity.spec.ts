@@ -104,6 +104,14 @@ it('only describes a fresh tool in a confirmed turn and clears the action on a w
     await vi.advanceTimersByTimeAsync(3000)
     expect(status().text()).toBe('Using a tool')
     expect(activity()).not.toContain('private-name')
+    // A question put to the person reads as asked before the client's notice of it comes.
+    entries = [{ ...call, id: 'ask', name: 'AskUserQuestion', at: '2026-11-01T09:00:04Z' }]
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(status().text()).toBe('awaiting an answer')
+    expect(status().attributes('data-session-activity')).toBe('asks')
+    entries = [{ ...call, id: 'after', name: 'private-name', at: '2026-11-01T09:00:07Z' }]
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(status().text()).toBe('Using a tool')
     await vi.advanceTimersByTimeAsync(60_000)
     expect(status().text()).toBe('Working on the request')
     expect(activity()).not.toContain(call.text)

@@ -96,7 +96,8 @@ class TrayFollowTests(unittest.TestCase):
 
     def spawn(self, script: str, icon: str, session_mutex: str) -> FakeTray:
         self.assertEqual(os.path.dirname(script), os.path.dirname(icon))
-        self.events.append(("spawn", os.path.relpath(script, os.path.dirname(self.old))))
+        # By its own last parts: the checkout and the temporary directory may be on two drives.
+        self.events.append(("spawn", os.path.join(*Path(script).parts[-3:])))
         self.spawned_mutex = session_mutex
         started = FakeTray()
         self.started.put(started)

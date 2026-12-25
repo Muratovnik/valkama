@@ -30,14 +30,14 @@ interface ClosingHost {
 }
 
 export interface InspectorClosing {
-  /** The cancelled state a task's cancel in place moves to, while its reason is asked. */
+  /** The cancelled state a cancel moves to, while its reason is asked in the state's row. */
   asking: Ref<ClosingState | null>
   /** The dividing action started, its window or its question, if any. */
   dividing: Ref<DividingAction | null>
   /** The state the open window's write moves to. */
   goal: Ref<ClosingState | null>
   host: ClosingHost
-  /** Whether a question stands in the band under the bar: a cancel's or a dividing one's. */
+  /** Whether a dividing action's question stands in the band under the bar. */
   inPlace: ComputedRef<boolean>
   /** The reason a cancel asked in place carried into the window its list opened. */
   reason: Ref<string>
@@ -58,7 +58,7 @@ const WINDOWED: ReadonlySet<DividingAction> = new Set(['move-in', 'split'])
 const CLOSING: InjectionKey<InspectorClosing> = Symbol('inspector-closing')
 
 /**
- * Where a card's closing writes start and what each opens. The state menu, the facts and the
+ * Where a card's closing writes start and what each opens. The state's row and the
  * band under the bar each start or show one; the card owns which is open, so a second does not
  * open over the first.
  *
@@ -121,9 +121,7 @@ export function provideInspectorClosing(host: ClosingHost): InspectorClosing {
   const closing: InspectorClosing = {
     asking,
     dividing,
-    inPlace: computed(
-      () => Boolean(asking.value) || (dividing.value !== null && !WINDOWED.has(dividing.value)),
-    ),
+    inPlace: computed(() => dividing.value !== null && !WINDOWED.has(dividing.value)),
     goal,
     host,
     reason,

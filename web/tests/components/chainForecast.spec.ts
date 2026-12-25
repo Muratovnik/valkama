@@ -112,6 +112,16 @@ describe('the forecast of a chain', () => {
     })
   })
 
+  it('writes a large pace with its thousands apart', async () => {
+    const busy = chainWith(90, { ...BEFORE, 5: [594, 1041] })
+    expect(await read(busy, 'en')).toMatchObject({
+      pace: 'Last 7 days: +594 added, −1,041 done',
+    })
+    expect(await read(busy, 'ru')).toMatchObject({
+      pace: 'За 7 дней: +594 добавлено, −1 041 выполнено',
+    })
+  })
+
   it('gives a range, in weeks and days of the month, when the pace came in bursts', async () => {
     // 6 to 26 days (see the arithmetic's own test): one to four weeks.
     const bursts = chainWith(90, { ...BEFORE, 6: [0, 30], 3: [0, 30], 0: [0, 3] })

@@ -5,7 +5,11 @@
  * fitted without it, and it is taken back once the line fits wherever the line still fits with it.
  * The line is laid out with no other part given up first and given up part by part until it fits,
  * whenever its room or what it holds changes, so a part comes back as soon as there is room for it.
- * That happens between two frames, so no frame shows a line that runs past its end.
+ * That happens between two frames, so no frame shows a line that runs past its end. A width that
+ * can change nothing, a wider line that gave nothing up or a narrower one that still fits, lays
+ * nothing out again: under a panel's edge being dragged, each step laid the page out twice more.
+ * There the line gives up more only once it runs past its end, and is fitted anew once the edge
+ * is let go.
  *
  * The last thing given up is the one line itself: a line that runs past its end with every part
  * given up becomes two rows (`rows`), as a bar too narrow for one line always is (`narrow`), and
@@ -26,6 +30,8 @@ import type { Ref, WatchSource } from 'vue'
 import { computed, nextTick, ref, watch } from 'vue'
 
 import { useResizeObserver } from '@vueuse/core'
+
+import { atEdgeRest, edgeMoves } from '@/shared/lib/movingEdge.ts'
 
 export function useBarRoom(options: {
   /** What else changes what the line holds, read again once it has been drawn. */
@@ -103,18 +109,59 @@ export function useBarRoom(options: {
     return run === asked && overruns()
   }
 
+  /** The width the line was last fitted at, none until it was. */
+  let fitted: number | null = null
+
   /** Fits the line on one row while that can hold it, and on two once it cannot. */
   async function fit() {
     const run = (asked += 1)
+    const width = options.line.value?.clientWidth ?? null
+    fitted = null
     holding.value = true
     if (options.narrow() || (await giveWay(run, false))) await giveWay(run, true)
-    if (run === asked) holding.value = false
+    if (run !== asked) return
+    holding.value = false
+    fitted = width
+  }
+
+  const fitAtRest = atEdgeRest(() => void fit())
+
+  /**
+   * Whether the line stands as it was fitted at a width of its own that changed alone. A wider
+   * line has something to take back only where it gave something up. A narrower one needs what it
+   * needed, so it is asked only whether it still fits, with the news it may come to say in its room.
+   */
+  async function stands() {
+    const width = options.line.value?.clientWidth ?? 0
+    if (fitted === null) return false
+    if (edgeMoves.value) {
+      fitAtRest()
+      return !overruns()
+    }
+    if (width === fitted || options.narrow() !== rows.value) return false
+    if (width > fitted) {
+      if (rows.value || yielded.value.size > 0) return false
+      fitted = width
+      return true
+    }
+    const run = (asked += 1)
+    holding.value = true
+    await nextTick()
+    if (run !== asked) return true
+    if (overruns()) return false
+    holding.value = false
+    fitted = width
+    return true
+  }
+
+  async function resized(box: HTMLElement | null) {
+    if (box !== options.line.value || !(await stands())) await fit()
   }
 
   // Before the first frame, which the observers answer after: a line that takes two rows there
   // moved the whole page under it, 0.36 of the window at 1024px.
   watch(options.line, () => void fit(), { flush: 'post' })
-  for (const box of options.observed) useResizeObserver(box, () => void fit())
+  for (const box of options.observed) useResizeObserver(box, () => void resized(box.value))
   watch([...options.holds, options.order], () => void fit(), { flush: 'post' })
 
   return {

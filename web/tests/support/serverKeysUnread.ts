@@ -212,6 +212,7 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
     child: ['*'],
     detail: ['*'],
     entry: ['*'],
+    found: ['*'],
     lastSign: ['*'],
     page: ['*'],
     progress: ['*'],

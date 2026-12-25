@@ -139,6 +139,36 @@ it('opens an agent in the pane and goes back a step onto the row it was opened f
   }
 })
 
+/** Presses Escape where the reader stands and says whether it was taken. */
+async function escape() {
+  const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+  document.activeElement?.dispatchEvent(event)
+  await flushPromises()
+  return event.defaultPrevented
+}
+
+it('takes Escape a step back and closes on it from the list, never leaving it to the workspace', async () => {
+  const { wrapper, pane, press, open } = await reader()
+  const left = vi.fn()
+  window.addEventListener('keydown', left)
+  try {
+    const button = await press(AGENTS)
+    const row = await open('Review the menu')
+    expect(await escape()).toBe(true)
+    expect(pane().get('h3').text()).toBe('Agents')
+    expect(document.activeElement).toBe(row)
+    expect(await escape()).toBe(true)
+    expect(wrapper.find('[data-agents-pane]').exists()).toBe(false)
+    expect(document.activeElement).toBe(button)
+    // Outside the pane the key stays the workspace's, which closes the conversation.
+    expect(await escape()).toBe(false)
+    expect(left).toHaveBeenCalledTimes(3)
+  } finally {
+    window.removeEventListener('keydown', left)
+    wrapper.unmount()
+  }
+})
+
 it('opens an agent from its line in the journal and closes onto that line', async () => {
   const { wrapper, press, shown } = await reader()
   try {

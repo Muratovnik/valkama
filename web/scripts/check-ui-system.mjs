@@ -35,6 +35,7 @@ import {
   scanTooltipSides,
   SIDED_TOOLTIPS,
 } from './ui-system/native-titles.mjs'
+import { scanNestedScope } from './ui-system/nested-scope.mjs'
 import { ONE_LINE_COPIES, scanOneLineCopies } from './ui-system/one-line.mjs'
 import { RAW_TEXTS, scanRawTexts } from './ui-system/raw-text.mjs'
 import { scanRevealCopies } from './ui-system/reveal.mjs'
@@ -104,6 +105,7 @@ export function scanUiTree(root = defaultSourceRoot) {
     ...scanScrollers(sources),
     ...scanColumns(sources),
     ...scanScopeEscapes(sources),
+    ...scanNestedScope(sources),
     ...scanFloatingPartScopes(sources),
   ]
 }

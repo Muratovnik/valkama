@@ -10,7 +10,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CallWords from '@/features/session-open/CallWords.vue'
-import { toolName } from '@/features/session-open/toolWords.ts'
+import { toolKind, toolName } from '@/features/session-open/toolWords.ts'
 import TranscriptDetail from '@/features/session-open/TranscriptDetail.vue'
 import type { ConversationRow } from '@/features/session-open/transcriptRows.ts'
 import { callOutcome } from '@/features/session-open/transcriptRun.ts'
@@ -46,7 +46,12 @@ const time = computed(() => {
   const at = new Date(entry.value.at ?? '')
   return Number.isNaN(at.valueOf()) ? '' : d(at, { key: 'clock', second: '2-digit' })
 })
-const name = computed(() => toolName(entry.value.name) || t(`transcript.${entry.value.kind}`))
+/** A question asked of the reader is named as one, not by the client's name for the tool. */
+const name = computed(() =>
+  toolKind(entry.value.name) === 'ask'
+    ? t('transcript.ask')
+    : toolName(entry.value.name) || t(`transcript.${entry.value.kind}`),
+)
 const said = computed(() => (entry.value.kind === 'tool' ? entry.value.text?.trim() : ''))
 /** Calls with no words of their own are told apart by their time. */
 const beside = computed(() => {

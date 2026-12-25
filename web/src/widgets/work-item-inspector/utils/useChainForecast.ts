@@ -19,8 +19,8 @@ function utcToday(): string {
 }
 
 /** A count with the sign of what it did to the open part, and zero with none. */
-function signed(count: number, sign: '+' | '−'): string {
-  return count === 0 ? '0' : `${sign}${count}`
+function signed(count: number, sign: '+' | '−', shown: string): string {
+  return count === 0 ? '0' : `${sign}${shown}`
 }
 
 /** What a pace is read from: a chain's, or the same shape the Volumes read gives for its scope. */
@@ -125,8 +125,8 @@ export function useChainForecast(
         : t('workItem.chain.forecast.window', { days })
     const facts = t(factsKey, {
       period,
-      created: signed(created, '+'),
-      closed: signed(closed, '−'),
+      created: signed(created, '+', n(created)),
+      closed: signed(closed, '−', n(closed)),
     })
     return forecastChain(current, day).kind === 'young'
       ? t('workItem.chain.forecast.line', {

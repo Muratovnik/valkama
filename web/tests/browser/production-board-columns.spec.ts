@@ -224,8 +224,8 @@ async function press(page: Page, control: ReturnType<Page['getByRole']>, how: 'p
 
 for (const locale of ['en', 'ru'] as const)
   for (const [width, along] of [
-    // The narrow board leaves 40 px for the strip plus an 8 px gap.
-    [390, { end: 48 }],
+    // The narrow board leaves 40 px for the strip, an 8 px gap and the panel's inset of 12.
+    [390, { end: 60 }],
     [1280, { across: 0 }],
   ] as const)
     for (const how of ['pointer', 'key'] as const)
@@ -323,12 +323,14 @@ test('a drop in its own column asks nothing, and a phone shows one column at a t
 }) => {
   const moves = await serve(page, 'en', 390)
   await dropHome(page, moves)
-  // No second column stands on screen beside the tile's own to drop it on.
+  // No second column stands on screen beside the tile's own to drop it on: what goes on past it
+  // shows in the panel's inset alone.
   const shown = await board(page).evaluate((node) => {
     const box = node.getBoundingClientRect()
+    const inset = Number.parseFloat(getComputedStyle(node).paddingLeft)
     return [...node.querySelectorAll('.work-item-column')].filter((column) => {
       const { left, right } = column.getBoundingClientRect()
-      return right > box.left + 1 && left < box.right - 1
+      return right > box.left + inset && left < box.right - inset
     }).length
   })
   expect(shown).toBe(1)

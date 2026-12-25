@@ -91,13 +91,44 @@ export function untilWords(
     /^until ((?:\S+ or )?\d+ comments?|\S+)(?:: ([\s\S]*))?$/u.exec(note) ?? []
   if (!until) return null
   const said = putOffWords(namedCondition(until), t, day)
-  return why.trim() ? t('history.event.why', { until: said, why: why.trim() }) : said
+  const because = why.trim()
+  return because
+    ? t('history.event.why', { until: said, why: serviceNoteWords(because, t) ?? because })
+    : said
 }
 
+/** The service's own notes of a move, whole, by the words each has. */
+const MOVE_NOTES = new Map([
+  ['claimed', 'claimed'],
+  ['claim-idle', 'claimIdle'],
+  ['group withdrawn', 'groupWithdrawn'],
+  ['launch_failed', 'launchFailed'],
+  ['owner: not needed', 'notNeeded'],
+  ['lease-expired', 'leaseExpired'],
+  ['released', 'released'],
+  ['review withdrawn', 'reviewWithdrawn'],
+  ['session-ended', 'sessionEnded'],
+  ['session-missing', 'sessionMissing'],
+  ['step completed', 'stepCompleted'],
+  ['steps replaced', 'stepsReplaced'],
+  ['steps split off', 'stepsSplitOff'],
+  ['the owner moved it out when asked whether to take it on', 'ownerMovedOut'],
+  ['the owner put it off when asked whether to take it on', 'ownerPutOff'],
+])
+/** And those that name the item the move followed. */
+const WITH_REFERENCE = new Map([
+  ['accepted with', 'acceptedWith'],
+  ['cancelled with', 'cancelledWith'],
+  ['duplicate of', 'duplicateOf'],
+  ['moved under', 'placedUnder'],
+])
+const BY_REFERENCE = /^([a-z]+ (?:of|under|with)) (\S+)$/u
+
 /**
- * A note the service writes for a move or an opening it makes itself: a claim, a failed launch,
- * an acceptance with the goal above, a merge into a survivor, a change of kind, a move out of a
- * goal and a move back to triage a watch made, and who asked for it. Null for a note of another
+ * A note the service writes for a move or an opening it makes itself: a claim and its end, a failed
+ * launch, an acceptance or a cancel with the goal above, a merge into a survivor, a change of kind,
+ * a move under a goal or out of it, a withdrawn review or group and a move back to triage a watch
+ * made, and who asked for it. Null for a note of another
  * shape, which is a writer's own.
  */
 export function serviceNoteWords(note: string, t: CountedTranslate): string | null {
@@ -108,22 +139,19 @@ export function serviceNoteWords(note: string, t: CountedTranslate): string | nu
 }
 
 function moveWords(note: string, t: CountedTranslate): string | null {
-  if (note === 'claimed') return t('history.event.claimed')
-  if (note === 'launch_failed') return t('history.event.launchFailed')
+  const own = MOVE_NOTES.get(note)
+  if (own) return t(`history.event.${own}`)
   const [, how] = WATCH_NOTE.exec(note) ?? []
   if (how) return t(how === 'fired' ? 'history.event.watchFired' : 'history.event.watchEnded')
   const [, kind = ''] = /^converted from an? ([a-z]+)$/u.exec(note) ?? []
   if (KINDS.has(kind)) return t('history.event.convertedFrom', { kind: t(`workItem.kind.${kind}`) })
-  const [, said = '', reference = ''] = /^(accepted with|duplicate of) (\S+)$/u.exec(note) ?? []
-  if (REFERENCE.test(reference))
-    return t(
-      said === 'accepted with' ? 'history.event.acceptedWith' : 'history.event.duplicateOf',
-      {
-        reference,
-      },
-    )
+  const [, said = '', reference = ''] = BY_REFERENCE.exec(note) ?? []
+  const by = WITH_REFERENCE.get(said)
+  if (by && REFERENCE.test(reference)) return t(`history.event.${by}`, { reference })
   const [, left = '', why = ''] = /^moved out of (\S+): ([\s\S]+)$/u.exec(note) ?? []
-  return REFERENCE.test(left) ? t('history.event.movedOut', { reference: left, why }) : null
+  return REFERENCE.test(left)
+    ? t('history.event.movedOut', { reference: left, why: moveWords(why, t) ?? why })
+    : null
 }
 
 /**

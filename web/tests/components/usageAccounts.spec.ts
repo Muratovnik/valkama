@@ -77,7 +77,7 @@ function mountAccounts(usage: ItemUsage) {
       en: {
         day: {
           month: 'short',
-          day: '2-digit',
+          day: 'numeric',
           hour: '2-digit',
           minute: '2-digit',
           hour12: false,
@@ -206,8 +206,8 @@ describe('the organizations an item ran under', () => {
     // Read without the hue: the start and each change name the stretches in the strip's order.
     expect(changes(wrapper)).toEqual([
       'From the start 3fa1b2c4',
-      '1 Mar 04, 14:32 9c0d77e1',
-      '2 Mar 05, 08:10 3fa1b2c4',
+      '1 Mar 4, 14:32 9c0d77e1',
+      '2 Mar 5, 08:10 3fa1b2c4',
     ])
     // The id is printed by its start and given whole in its hint.
     expect(wrapper.findAll('.account-name').map((name) => hintOf(name))).toEqual([ORG_A, ORG_B])
@@ -276,6 +276,6 @@ describe('the organizations an item ran under', () => {
     // The second starts after half an hour and ten minutes, of an hour in all.
     expectClose(placed(wrapper.findAll('.account-mark'), 'inset-inline-start'), [(40 / 60) * 100])
     expect(wrapper.findAll('.chart-tick').map((tick) => words(tick.text()))).toEqual(['1'])
-    expect(changes(wrapper)).toEqual(['From the start 3fa1b2c4', '1 Mar 04, 11:45 9c0d77e1'])
+    expect(changes(wrapper)).toEqual(['From the start 3fa1b2c4', '1 Mar 4, 11:45 9c0d77e1'])
   })
 })

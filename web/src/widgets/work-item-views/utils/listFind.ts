@@ -5,20 +5,13 @@
  * A long list keeps only its window in the page (`useWindowRows.ts`), so the
  * browser's find reached the rows drawn and nothing else. This find reads the
  * words every row of the list prints, as it prints them, whether it is drawn or
- * not; the page is only where its matches are marked (`listFindRanges.ts`).
+ * not; the page is only where its matches are marked (`findRanges.ts`).
  *
  * A term matches as every search of the interface matches, by the text
  * `shared/lib/textFold.ts` folds.
  */
 
-/** Where a folded `term` starts in a folded text, each match after the last one's end. */
-export function occurrences(text: string, term: string): number[] {
-  const found: number[] = []
-  if (!term) return found
-  for (let at = text.indexOf(term); at >= 0; at = text.indexOf(term, at + term.length))
-    found.push(at)
-  return found
-}
+import { occurrences } from '@/shared/lib/findMatches.ts'
 
 /** One match: the row it is in, by id and place in the list, and which of the row's it is. */
 export interface ListMatch {
@@ -73,11 +66,4 @@ export function keptMatch(
     }
   }
   return firstFrom(matches, from)
-}
-
-/** The match `by` steps from `at`, round past either end. */
-export function stepMatch(count: number, at: number, by: 1 | -1): number {
-  if (!count) return -1
-  if (at < 0) return by > 0 ? 0 : count - 1
-  return (at + by + count) % count
 }

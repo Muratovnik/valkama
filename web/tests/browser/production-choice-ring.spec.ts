@@ -120,6 +120,9 @@ test('a first press on a phone chooses the view and rings nothing', async ({ pag
   await view.click()
   const modes = page.locator('[data-choice="mode"]').getByRole('menuitemradio')
   await expect(modes.first()).toBeChecked()
+  // The button has named what is chosen, so nothing over the views says it again.
+  await expect(page.getByRole('menu').getByRole('group', { name: 'View' })).toBeVisible()
+  await expect(page.getByRole('menu')).toHaveText(/^\s*Kanban\s*List\s*Graph\s*$/u)
   for (const index of [1, 0]) {
     await modes.nth(index).hover()
     await expect(modes.nth(index)).toBeFocused()

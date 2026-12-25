@@ -7,6 +7,7 @@ import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import { goalRow, spentOf, volumesAnswer } from '../support/volumesDouble.ts'
 import { installBackend } from './backend.ts'
 import { shot } from './boardPage.ts'
+import { drawEveryRow } from './everyRow.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { insetRingMissing } from './ringSides.ts'
 import { test } from './test.ts'
@@ -52,8 +53,9 @@ async function open(page: Page, width: number) {
   )
   await page.setViewportSize({ width, height: 800 })
   await page.goto(serializePlatformRoute({ module_id: 'volumes', scope: spaceScope, state: {} }))
-  const frame = page.locator('.volumes-goals [data-region="table-frame"]')
-  await expect(frame.locator('tbody tr')).toHaveCount(COUNT * (1 + STAGES))
+  const table = page.locator('.volumes-goals')
+  const frame = table.locator('[data-region="table-frame"]')
+  await drawEveryRow(table, frame.locator('tbody tr'), COUNT * (1 + STAGES))
   await page.evaluate(() => document.fonts.ready)
   await frame.scrollIntoViewIfNeeded()
   return frame

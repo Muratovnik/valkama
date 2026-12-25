@@ -36,7 +36,7 @@ describe('the Participation tab', () => {
     expect(owned(wrapper, 'goal_close')).toBe(true)
     expect(checked(wrapper, 'goal_close')).toEqual(['Person'])
     expect((days().element as HTMLInputElement).value).toBe('3')
-    expect(checked(wrapper, 'launch')).toEqual(['From the card’s project'])
+    expect(checked(wrapper, 'launch')).toEqual(['From the task’s project'])
     expect(wrapper.get('[role="status"]').text()).toContain('read-only')
 
     await giveBack(wrapper, 'goal_close').trigger('click')

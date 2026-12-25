@@ -9,7 +9,8 @@
   list-style: none;
 }
 
-/* The way to the rest stands under the rows it goes on from. */
+/* The way to the rest stands under the rows it goes on from, its words under theirs. */
 .home-more {
   justify-self: start;
+  margin-inline-start: var(--space-1);
 }

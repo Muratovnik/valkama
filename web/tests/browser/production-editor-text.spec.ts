@@ -131,7 +131,7 @@ test('a card whose description is past what the service stores is refused, not c
 /**
  * A real press on Edit description, and what it has to leave in view: the frame starting
  * under the tabs that pin over the card's scroller, with its toolbar and first line
- * showing. Where the card stood must not matter, so it is pressed from where the card
+ * showing. Where the task stood must not matter, so it is pressed from where the card
  * opens and with the button scrolled up to just under the tabs.
  */
 async function pressEdit(

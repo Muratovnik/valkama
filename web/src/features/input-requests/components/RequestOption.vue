@@ -204,6 +204,12 @@ const describedBy = computed(() => {
   translate: 0 calc((1lh - var(--space-4)) / 2);
 }
 
+/* The keys lay the option's cut excerpt whole under its label. At the window's foot there was no
+   room for it there, and it lay over the label it belongs to. */
+:slotted(.request-option-input:focus-visible) {
+  scroll-margin-block-end: min(17rem, 40dvh);
+}
+
 /* The label's first line and the press that ends it meet (`LineEnd`): the row aligns the two by
    their first baselines, and the words lend the line theirs, ahead of the control beside them. */
 .request-option-line,

@@ -487,10 +487,13 @@ defineExpose({ focusField, panelOpen })
 }
 
 /* The field and the action share the first row and the view, the filters and the icons
-   (`PlanningViewMenu`) the next one: beside them the field had no room for a reference. */
+   (`PlanningViewMenu`) the next one: beside them the field had no room for a reference. Tab
+   walks the two rows as they stand (`reading-flow`): in the order of the markup it went from
+   the second row up to the field, back down and up again to the action. */
 @container workspace (width <= 624px) {
   .workspace-tools {
     display: grid;
+    reading-flow: grid-rows;
     grid-template-areas:
       'search search search action'
       'view filters arrange arrange';

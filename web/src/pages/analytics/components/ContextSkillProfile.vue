@@ -151,6 +151,10 @@ watch([open, () => props.project, refreshes], async ([show, project], _, onClean
   align-items: center;
 }
 
+.profile-scope {
+  column-gap: var(--space-2);
+}
+
 .profile-controls {
   flex-wrap: wrap;
   align-items: flex-end;

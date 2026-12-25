@@ -14,20 +14,20 @@ export const workItemWatchMessages = {
       before: 'Was blocked before that:',
       action: {
         wake: {
-          all: 'Wakes the session that set it and those holding the card, if they are open',
+          all: 'Wakes the session that set it and those holding the task, if they are open',
           setter: 'Wakes the session that set it, if it is open',
         },
         to_triage: {
-          all: 'Returns the card to triage and wakes the session that set it and those holding the card, if they are open',
-          setter: 'Returns the card to triage and wakes the session that set it, if it is open',
+          all: 'Returns the task to triage and wakes the session that set it and those holding the task, if they are open',
+          setter: 'Returns the task to triage and wakes the session that set it, if it is open',
         },
         ask: {
-          all: 'Asks the owner and wakes the session that set it and those holding the card, if they are open',
+          all: 'Asks the owner and wakes the session that set it and those holding the task, if they are open',
           setter: 'Asks the owner and wakes the session that set it, if it is open',
         },
         unknown: 'Does nothing: this version of Valkama does not know its action, {action}',
       },
-      until: 'waits until {date}',
+      until: 'Waits until {date}',
       bySession: 'set by session',
       byAgent: 'set by subagent {agent} of session',
       cancel: 'Cancel the watch',
@@ -47,20 +47,20 @@ export const workItemWatchMessages = {
       before: 'До этого была заблокирована:',
       action: {
         wake: {
-          all: 'Разбудит поставившую сессию и исполнителей карточки, если они открыты',
+          all: 'Разбудит поставившую сессию и исполнителей задачи, если они открыты',
           setter: 'Разбудит поставившую сессию, если она открыта',
         },
         to_triage: {
-          all: 'Вернёт карточку в разбор и разбудит поставившую сессию и исполнителей карточки, если они открыты',
-          setter: 'Вернёт карточку в разбор и разбудит поставившую сессию, если она открыта',
+          all: 'Вернёт задачу в разбор и разбудит поставившую сессию и исполнителей задачи, если они открыты',
+          setter: 'Вернёт задачу в разбор и разбудит поставившую сессию, если она открыта',
         },
         ask: {
-          all: 'Спросит владельца и разбудит поставившую сессию и исполнителей карточки, если они открыты',
+          all: 'Спросит владельца и разбудит поставившую сессию и исполнителей задачи, если они открыты',
           setter: 'Спросит владельца и разбудит поставившую сессию, если она открыта',
         },
         unknown: 'Ничего не сделает: эта версия Valkama не знает его действия {action}',
       },
-      until: 'ждёт до {date}',
+      until: 'Ждёт до {date}',
       bySession: 'поставила сессия',
       byAgent: 'поставил субагент {agent} сессии',
       cancel: 'Снять наблюдатель',

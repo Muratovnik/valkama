@@ -62,7 +62,14 @@ describe('task commands', () => {
   })
 
   it('lists a key of the panel and the tabs only while it has something to act on', async () => {
-    const nothing = { beside: false, closable: false, panes: false, rail: false, reader: false }
+    const nothing = {
+      beside: false,
+      closable: false,
+      conversation: false,
+      panes: false,
+      rail: false,
+      reader: false,
+    }
     const guide = mount(PlanningKeyHelp, {
       props: { open: true, writable: true, shell: nothing },
       global: {
@@ -78,8 +85,11 @@ describe('task commands', () => {
     expect(shell()).toEqual([order, '← / →', 'Enter'])
     await guide.setProps({ shell: { ...nothing, beside: true, closable: true } })
     expect(shell()).toEqual([order, '← / →', 'Alt+Shift+← / Alt+Shift+→', 'Delete'])
+    await guide.setProps({ shell: { ...nothing, conversation: true } })
+    expect(shell()).toEqual([order, 'Ctrl+F / ⌘F'])
+    expect(guide.text()).toContain('Поиск по беседе')
     await guide.setProps({ shell: { ...nothing, closable: true, panes: true, reader: true } })
-    expect(shell()).toEqual([order, 'Delete', 'Esc', 'F6 / Shift+F6'])
+    expect(shell()).toEqual([order, 'Delete', 'Alt+↓', 'Esc', 'F6 / Shift+F6'])
     // The search of a board's guide reaches this group too.
     await guide.setProps({ view: 'kanban' })
     await guide.get('input').setValue('F6')

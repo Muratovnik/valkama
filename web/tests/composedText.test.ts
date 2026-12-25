@@ -120,8 +120,8 @@ const QUESTION_ID = '6f1c2a8e-0000-4000-8000-0000000000b1'
 const WATCHES: [WatchCondition, string, string][] = [
   [
     { key: 'script', values: { command: 'python.exe check.py', every: 10 } },
-    'when `python.exe check.py` exits 0, run every 10 min',
-    'когда `python.exe check.py` завершится с кодом 0, запуск раз в 10 мин',
+    'when `python.exe check.py` exits 0, run every 10\u{A0}min',
+    'когда `python.exe check.py` завершится с кодом 0, запуск раз в 10\u{A0}мин',
   ],
   [
     { key: 'state', values: { reference: 'MAIN-12', state: 'review' } },
@@ -130,8 +130,8 @@ const WATCHES: [WatchCondition, string, string][] = [
   ],
   [
     { key: 'state', values: { reference: null, state: 'done' } },
-    'when a deleted card comes to done',
-    'когда удалённая карточка перейдёт в «done»',
+    'when a deleted task comes to done',
+    'когда удалённая задача перейдёт в «done»',
   ],
   [
     { key: 'answer', values: { question: QUESTION_ID } },
@@ -155,8 +155,8 @@ const WATCHES: [WatchCondition, string, string][] = [
   ],
   [
     { key: 'silence', values: { reference: null, question: null, days: 2 } },
-    'when a deleted card stands 2 days with nothing new',
-    'когда в удалённой карточке 2 дня не будет ничего нового',
+    'when a deleted task stands 2 days with nothing new',
+    'когда в удалённой задаче 2 дня не будет ничего нового',
   ],
   [
     { key: 'moment', values: { at: '2026-12-01T09:00:00Z', quota: false } },

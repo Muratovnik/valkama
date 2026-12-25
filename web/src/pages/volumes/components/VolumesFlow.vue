@@ -78,7 +78,7 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
     :aria-label="t('volumes.flow.label')"
   >
     <h2 class="volumes-heading">{{ t('volumes.flow.label') }}</h2>
-    <h3 class="volumes-subheading">
+    <h3 class="volumes-part-heading">
       {{ selectedPeriod }}
     </h3>
     <dl class="volumes-flow-totals">
@@ -97,7 +97,7 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
       class="volumes-flow-recent"
       data-region="pace"
     >
-      <h3 class="volumes-subheading">{{ t('volumes.flow.recentPace') }}</h3>
+      <h3 class="volumes-part-heading">{{ t('volumes.flow.recentPace') }}</h3>
       <p
         v-if="pace"
         class="volumes-flow-pace"
@@ -225,7 +225,7 @@ const emptyWords = computed(() => ({ empty: t('volumes.flow.empty') }))
 .volumes-flow-track {
   position: absolute;
   inset-block-end: 0;
-  inset-inline: var(--space-2);
+  inset-inline: var(--space-2) max(var(--space-2), var(--chart-table-padding-reduced));
   display: flex;
   justify-content: flex-end;
   height: var(--space-1);

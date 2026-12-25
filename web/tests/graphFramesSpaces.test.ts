@@ -131,6 +131,21 @@ function withSpaces() {
 }
 
 describe('another space’s work', () => {
+  it('keeps the reason a far end is blocked by, which its card says as any card does', () => {
+    const end = {
+      work_item_id: 'b1',
+      reference: 'BETA-4',
+      title: 'Elsewhere',
+      kind: 'task',
+      state: { key: 'blocked', name: 'Blocked', category: 'blocked', is_terminal: false },
+      space: BETA,
+    } as const
+    expect(
+      otherSpaceEndBrief({ ...end, blocked_reason: 'The licence is not signed' }).blocked_reason,
+    ).toBe('The licence is not signed')
+    expect(otherSpaceEndBrief(end)).not.toHaveProperty('blocked_reason')
+  })
+
   it('stands in a frame of its space, one a space, after this space’s frames, the spaces by key', () => {
     const projected = project(withSpaces())
     expect(projected.frames.map((frame) => [frame.id, frame.space?.key ?? null])).toEqual([

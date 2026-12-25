@@ -270,7 +270,8 @@ def other_space_ends(conn: sqlite3.Connection, identities: Iterable[str]) -> lis
     Each names what a reader draws it by: its `work_item_id`, which the link's
     `from` or `to` names, `reference`, `title`, `kind`, `state` and the `space`
     it lies in as `{key, name}`. `state` is null where the item stands in no state
-    of its own, an accepted open goal or stage, or the store cannot resolve it.
+    of its own, an accepted open goal or stage, or the store cannot resolve it. A blocked
+    one says why in `blocked_reason`, as an item the read holds does.
     """
 
     wanted = sorted(set(identities))
@@ -287,17 +288,26 @@ def other_space_ends(conn: sqlite3.Connection, identities: Iterable[str]) -> lis
         " ORDER BY p.key, w.number",
         (json.dumps(wanted),),
     ).fetchall()
-    return [
-        {
-            "work_item_id": str(row["work_item_id"]),
-            "reference": model.human_id(str(row["space_key"]), int(row["number"])),
-            "title": row["title"],
-            "kind": model.outward_kind(row["kind"], row["parent_id"]),
-            "state": states.public_state(row) if row["category"] is not None else None,
-            "space": {"key": row["space_key"], "name": row["space_name"]},
-        }
-        for row in rows
-    ]
+    blocked = {
+        str(row["work_item_id"]): str(row["key"]) for row in rows if row["category"] == "blocked"
+    }
+    reasons = standing.blocked_reasons(conn, blocked) if blocked else {}
+    ends = []
+    for row in rows:
+        identity = str(row["work_item_id"])
+        said = reasons.get(identity)
+        ends.append(
+            {
+                "work_item_id": identity,
+                "reference": model.human_id(str(row["space_key"]), int(row["number"])),
+                "title": row["title"],
+                "kind": model.outward_kind(row["kind"], row["parent_id"]),
+                "state": states.public_state(row) if row["category"] is not None else None,
+                "space": {"key": row["space_key"], "name": row["space_name"]},
+                **({} if said is None else {"blocked_reason": said}),
+            }
+        )
+    return ends
 
 
 def blocked(conn: sqlite3.Connection, work_item_id: str) -> bool:

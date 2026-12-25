@@ -127,7 +127,7 @@ test.describe('a day of one session', () => {
     await expect(hint).toContainText('Ожидание субагента')
     await expect(hint).toContainText('10:05–10:18')
     await expect(hint).toContainText('13 мин')
-    await expect(hint).toContainText('Карточка MAIN-41')
+    await expect(hint).toContainText('Задача MAIN-41')
     const { lane: calls } = await laneOf(page, 'main:calls')
     const pytest = stretch(calls, 3)
     await expect(pytest).toHaveAccessibleName(/Держал 34\s+мин, Шёл 34\s+мин$/u)
@@ -149,7 +149,7 @@ test.describe('a day of one session', () => {
     await expect(lane.locator('rect[data-muted]')).toHaveCount(1)
     await expect(stretch(lane, 9)).toHaveAttribute('data-muted', '')
     await stretch(lane, 9).hover()
-    await expect(page.getByRole('tooltip')).toContainText('На другой карточке: MAIN-57')
+    await expect(page.getByRole('tooltip')).toContainText('В другой задаче: MAIN-57')
   })
 
   test('the legend matches each lane’s name, tone and shape', async ({ page }) => {
@@ -437,7 +437,7 @@ test.describe('states', () => {
     await expect(openCall).toHaveAccessibleName(/Держал 10\s+мин, Шёл идёт$/u)
     await expect(page.locator('.timeline-legend [data-mark="hatch"]')).toHaveText('идёт')
     await expect(page.locator('.timeline-legend [data-mark="underline"]')).toHaveText(
-      'Карточка ещё может смениться',
+      'Задача ещё может смениться',
     )
     await running.hover()
     await expect(page.getByRole('tooltip')).toContainText('22:40 – сейчас')

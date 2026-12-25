@@ -172,7 +172,7 @@ describe('the chain section of a card', () => {
     // A group that mixes states is headed by its category, and each row names its own.
     const several = await open(TASK)
     expect(group(several, 'Triage')?.get('.chain-group-title').text()).toBe('Triage · 107')
-    await getButton(several, 'Show all · 107').trigger('click')
+    await getButton(several, 'Show all 107').trigger('click')
     const backlog = details(several, 'Triage') ?? []
     expect(new Set(backlog)).toEqual(new Set(['Triage', 'Icebox']))
     expect(backlog.filter((name) => name === 'Icebox')).toHaveLength(3)
@@ -190,7 +190,7 @@ describe('the chain section of a card', () => {
         .findAll('section.chain-group')
         .find((group) => group.attributes('aria-label') === 'Triage')
     expect(backlog()?.findAll('.chain-row')).toHaveLength(8)
-    await getButton(wrapper, 'Show all · 107').trigger('click')
+    await getButton(wrapper, 'Show all 107').trigger('click')
     expect(backlog()?.findAll('.chain-row')).toHaveLength(107)
 
     await getButton(wrapper, 'Done · 483').trigger('click')
@@ -204,7 +204,7 @@ describe('the chain section of a card', () => {
     const toggle = () => backlog()?.get('.chain-more')
     const list = backlog()?.get('ul')
     // Closed: it says how many the group holds, and which list it opens.
-    expect(toggle()?.text()).toBe('Show all · 107')
+    expect(toggle()?.text()).toBe('Show all 107')
     expect(toggle()?.attributes('aria-expanded')).toBe('false')
     expect(toggle()?.attributes('aria-controls')).toBe(list?.attributes('id'))
     expect(list?.attributes('id')).toBeTruthy()
@@ -226,7 +226,7 @@ describe('the chain section of a card', () => {
     await flushPromises()
     expect(backlog()?.findAll('.chain-row')).toHaveLength(8)
     expect(document.activeElement).toBe(toggle()?.element)
-    expect(toggle()?.text()).toBe('Show all · 107')
+    expect(toggle()?.text()).toBe('Show all 107')
     expect(toggle()?.attributes('aria-expanded')).toBe('false')
   })
 

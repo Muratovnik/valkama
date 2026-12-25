@@ -204,7 +204,7 @@ export interface VolumesInput {
   spaces?: InSpace[]
   /** Labels of the counted tasks, including any under goals. */
   taskLabels?: string[]
-  /** Commits on no card; null where their list cannot be read. */
+  /** Commits with no task; null where their list cannot be read. */
   unattached?: number | null
   /** The cards in triage no review has marked; none by default. */
   unreviewed?: number

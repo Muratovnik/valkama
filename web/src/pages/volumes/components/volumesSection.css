@@ -21,6 +21,13 @@
   font: var(--font-detail);
 }
 
+/* A part's name, over its line of words and its table. */
+.volumes-part-heading {
+  margin: 0;
+  font: var(--font-name);
+}
+
+/* What a section or a part says of itself, in a line under its name. */
 .volumes-subheading {
   margin: 0;
   color: var(--color-text-muted);
@@ -30,6 +37,13 @@
 .volumes-figure {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* Where headings at 8em leave a column of figures past the frame (`useTableFit`'s `least`), they
+   and the names come down to their longest words, never broken: at 1280 in Russian the tables of
+   work outside goals stood 8 and 15px past a frame of 948. */
+.volumes-figures[data-fit='least'] :is(.chart-heading[data-numeric='true'], .chart-name) {
+  min-inline-size: 0;
 }
 
 /* Where a section's columns do not fit its frame (`useTableFit`'s `stack`, `data-fit` on the

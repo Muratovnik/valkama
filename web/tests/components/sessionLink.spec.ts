@@ -74,10 +74,10 @@ it('goes by its title and opens the conversation', async () => {
 })
 
 it.each([
-  ['en', 'orchard', 'claude', 'orchard · Jan 05, 2024, 06:40 PM'],
-  ['ru', 'orchard', 'claude', 'orchard · 05 янв. 2024 г., 18:40'],
+  ['en', 'orchard', 'claude', 'orchard · Jan 5, 2024, 18:40'],
+  ['ru', 'orchard', 'claude', 'orchard · 5 янв. 2024 г., 18:40'],
   // A record that names no folder is told by its client.
-  ['en', '', 'codex', 'Codex · Jan 05, 2024, 06:40 PM'],
+  ['en', '', 'codex', 'Codex · Jan 5, 2024, 18:40'],
 ] as const)(
   'with no title goes by where it ran and when it began, never by its id: %s, "%s"',
   async (locale, folder, client, name) => {

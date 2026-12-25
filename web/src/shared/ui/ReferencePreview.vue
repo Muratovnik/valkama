@@ -11,7 +11,7 @@
  * The surface is the library's hover-card content on a root whose `open` is held, placed through
  * its documented `reference` prop, as the hint's is (`TooltipHost`). Nothing here reaches into the
  * library's internal context. Its content takes the card's controls out of the page's tab order as
- * it mounts, and the Tab below reaches them on its own, so that changes nothing.
+ * it mounts, which is where they belong (below).
  *
  * What the manager does not decide is decided here:
  * - A press inside the card leaves focus where it was: focus leaving an overlay's surface would let
@@ -26,9 +26,10 @@
  *   wherever the pointer goes, and once made it stays until the reader's own press elsewhere,
  *   Escape or a scroll: a card closing under a pointer on its way to nothing would take the
  *   selection with it. A press that selected nothing and ended off the card closes it.
- * - Tab goes from the reference through the card's controls and on from the reference, since the
- *   card is portalled away from it and the document's own order would never reach them. Focus in
- *   the card keeps it, and focus the card had when it closes goes back to its reference.
+ * - Tab on a reference goes on past it, and Alt+↓ goes into the card it shows, whose controls Tab
+ *   then walks and leaves from the reference. As stops of every reference they took two of each
+ *   three presses on the way through a text full of numbers. Focus in the card keeps it, and focus
+ *   the card had when it closes goes back to its reference.
  * - The reference is described by the card's words while the card shows. They are kept apart
  *   from the card, out of sight and out of reading order, so the card holds its words once and
  *   a reader going through it does not meet them again after its controls.
@@ -102,9 +103,8 @@ let reading: AbortController | null = null
 let answered: (() => void) | null = null
 /** Where focus stood before a press on the card's text took it away. */
 let focusBefore: HTMLElement | null = null
-// The number and its address are Tab stops even while the portal is mounting.
-const COPY_STOPS = 2
-let pendingControl = -1
+/** Alt+↓ came before the card it goes into was mounted. */
+let entering = false
 
 const cardElement = () => document.querySelector<HTMLElement>('.reference-preview')
 const inCard = (target: EventTarget | null) =>
@@ -173,7 +173,7 @@ function closed(anchor: HTMLElement | undefined) {
 }
 
 watch(mine, (now, before) => {
-  pendingControl = -1
+  entering = false
   if (!now) {
     closed(before?.anchor)
     return
@@ -189,13 +189,22 @@ watch(pointedPart, () => {
 
 function enterMountedCard() {
   const anchor = mine.value?.anchor
-  const index = pendingControl
-  pendingControl = -1
-  if (index >= 0 && document.activeElement === anchor && drawn.value?.element === anchor)
-    placeFocus(cardElement()?.querySelectorAll('button')[index], { preventScroll: true })
+  const enters = entering
+  entering = false
+  if (enters && document.activeElement === anchor && drawn.value?.element === anchor)
+    placeFocus(cardElement()?.querySelector('button'), { preventScroll: true })
 }
 
-/** From the reference into the card's controls, and out of them from the reference again. */
+/** From the reference that shows its card to the first control in it. */
+function enterCard(event: KeyboardEvent) {
+  if (document.activeElement !== mine.value?.anchor || mine.value?.by !== 'focus') return
+  event.preventDefault()
+  const first = cardElement()?.querySelector('button')
+  if (first) placeFocus(first)
+  else entering = true
+}
+
+/** Through the card's controls, and out of them from the reference again. */
 function tabThroughCard(event: KeyboardEvent) {
   const anchor = mine.value?.anchor
   const controls = [...(cardElement()?.querySelectorAll<HTMLElement>('button') ?? [])]
@@ -205,18 +214,11 @@ function tabThroughCard(event: KeyboardEvent) {
     giveFocusBack()
     return
   }
-  if (at < 0 && (document.activeElement !== anchor || mine.value?.by !== 'focus')) return
-  const next = (at < 0 ? pendingControl : at) + step
-  pendingControl = -1
-  if (next >= 0 && next < (controls.length || COPY_STOPS)) {
+  if (at < 0) return
+  const next = controls[at + step]
+  if (next) {
     event.preventDefault()
-    if (controls[next]) placeFocus(controls[next])
-    else pendingControl = next
-    return
-  }
-  if (at < 0) {
-    // Shift+Tab from the pending first stop returns to the still-focused reference.
-    if (next === -1) event.preventDefault()
+    placeFocus(next)
     return
   }
   // Back on the reference: Shift+Tab stops there, and Tab goes on from it as the browser moves it.
@@ -282,6 +284,7 @@ useEventListener(
   'keydown',
   (event: KeyboardEvent) => {
     if (event.key === 'Tab') tabThroughCard(event)
+    else if (event.key === 'ArrowDown' && event.altKey) enterCard(event)
   },
   { capture: true },
 )
@@ -297,8 +300,11 @@ onBeforeUnmount(() => {
 
 /** A reference is described by its card's text while the card shows. */
 watch([drawn, open], ([shown, isOpen], [before]) => {
-  before?.element.removeAttribute('aria-describedby')
-  if (isOpen && shown) shown.element.setAttribute('aria-describedby', copyId)
+  for (const mark of ['aria-describedby', 'aria-keyshortcuts'])
+    before?.element.removeAttribute(mark)
+  if (!isOpen || !shown) return
+  shown.element.setAttribute('aria-describedby', copyId)
+  shown.element.setAttribute('aria-keyshortcuts', 'Alt+ArrowDown')
 })
 </script>
 

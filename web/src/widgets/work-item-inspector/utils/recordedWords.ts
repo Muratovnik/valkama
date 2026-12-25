@@ -29,20 +29,28 @@ const CHECKS = new Set([
   'summary',
 ])
 
+/** Names a holder by what its record was signed with: by its conversation, where it is known. */
+export type HolderNamer = (raw: string) => string
+
 /** Whose claim ended: nothing where its own holder gave it back, which the row says already. */
 export function releasedWords(
   detail: string,
   by: { author?: string; session?: string },
   t: CountedTranslate,
+  nameHolder: HolderNamer = actorName,
 ) {
   const [, reason, holder] = EXPIRED.exec(detail) ?? []
-  if (reason && holder) return t(`history.event.expired.${reason}`, { who: actorName(holder) })
+  if (reason && holder) return t(`history.event.expired.${reason}`, { who: nameHolder(holder) })
   const own = detail === by.author || (Boolean(by.session) && actorSession(detail) === by.session)
-  return !detail || own ? '' : t('history.event.heldBy', { who: actorName(detail) })
+  return !detail || own ? '' : t('history.event.heldBy', { who: nameHolder(detail) })
 }
 
-export function takenOverWords(detail: string, t: CountedTranslate) {
-  return detail ? t('history.event.heldBy', { who: actorName(detail) }) : ''
+export function takenOverWords(
+  detail: string,
+  t: CountedTranslate,
+  nameHolder: HolderNamer = actorName,
+) {
+  return detail ? t('history.event.heldBy', { who: nameHolder(detail) }) : ''
 }
 
 /** A condition as recorded: its first words, an ellipsis where the server cut them. */

@@ -15,6 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useTableFit } from '@/widgets/section-table/composables/useTableFit.ts'
 import type { TableFit, TableFitRule } from '@/widgets/section-table/composables/useTableFit.ts'
 
+import { draggedEdge } from './draggedEdge.ts'
+
 /** What a frame's scrollbar takes: its whole width less what it shows. */
 const BAR = 15
 const HEADING_FLOOR = 80
@@ -186,17 +188,32 @@ describe('how a table stands in its frame', () => {
   })
 
   it('lays a step out again only once what the table holds changes', async () => {
-    const { holds, width, fit } = mountBox(FIGURES, [{ one: 1074, two: 990, least: 881 }], 938)
+    const needs = [{ one: 1074, two: 990, least: 881 }]
+    const { wrapper, holds, width, fit } = mountBox(FIGURES, needs, 938)
     await nextTick()
     expect(laidOut).toEqual(['one', 'two', 'least'])
 
-    // Narrower, the steps known to run past even its whole width are not laid out again.
+    // Narrower, the steps known to run past even its whole width are not laid out again, and the
+    // one that still fits is read as it stands: nothing of the table is written.
     laidOut = []
+    const written = vi.spyOn(
+      wrapper.get<HTMLElement>('.chart-table-frame').element.style,
+      'removeProperty',
+    )
     width.value = 920
     await nextTick()
     for (const report of resized) report()
     expect(laidOut).toEqual(['least'])
+    expect(written).not.toHaveBeenCalled()
     expect(fit()).toBe('least')
+
+    // Narrower than that step, it takes the page's answer.
+    width.value = 850
+    await nextTick()
+    for (const report of resized) report()
+    await nextTick()
+    expect(written).toHaveBeenCalled()
+    expect(fit()).toBe('two')
 
     // What it holds changed: every step is read again.
     laidOut = []
@@ -204,6 +221,26 @@ describe('how a table stands in its frame', () => {
     await nextTick()
     await nextTick()
     expect(laidOut).toEqual(['one', 'two', 'least'])
+  })
+
+  it('keeps its step under a dragged edge and chooses once, when the edge is let go', async () => {
+    const { width, fit } = mountBox(FIGURES, [{ one: 900, two: 800, least: 700 }], 950)
+    await nextTick()
+    expect(fit()).toBe('one')
+    const edge = draggedEdge()
+    await edge.hold(true)
+    laidOut = []
+    for (const at of [880, 820, 760]) {
+      width.value = at
+      await nextTick()
+      for (const report of resized) report()
+    }
+    expect(laidOut).toEqual([])
+    expect(fit()).toBe('one')
+    await edge.hold(false)
+    await nextTick()
+    expect(fit()).toBe('least')
+    edge.remove()
   })
 
   it("puts the headings on two lines before the page's cells wrap, and wraps them only past that", async () => {

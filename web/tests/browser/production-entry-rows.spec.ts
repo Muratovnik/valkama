@@ -3,7 +3,7 @@
  * where the room runs short. The two answers of a question are one pair and wrap together, as
  * Cancel and Save do while an answer is changed; a form's buttons, Cancel and then its primary,
  * stand at its end on whichever line they take; and a time inside a sentence breaks around itself and
- * never inside, «05 нояб. 2026 г.,» at the end of one line and «23:47» starting the next.
+ * never inside, «5 нояб. 2026 г.,» at the end of one line and «23:47» starting the next.
  */
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'

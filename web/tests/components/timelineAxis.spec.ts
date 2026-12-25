@@ -11,8 +11,8 @@ afterEach(() => {
 })
 
 it('reconsiders axis words when their rendered font makes them overlap', async () => {
-  const first = '03 нояб., 12:00'
-  const second = '04 нояб., 12:00'
+  const first = '3 нояб., 12:00'
+  const second = '4 нояб., 12:00'
   const observed = new Set<string>()
   const resize = vi.fn<() => void>()
   class Observer {

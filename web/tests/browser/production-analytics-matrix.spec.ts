@@ -6,7 +6,7 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page, TestInfo } from '@playwright/test'
 
-import { WORST_NAMES, WORST_USAGE, worstQuota } from '../fixtures/analyticsWorst.ts'
+import { LONG_TABLE, WORST_NAMES, WORST_USAGE, worstQuota } from '../fixtures/analyticsWorst.ts'
 import matrixFile from './analytics-measurement-matrix.json' with { type: 'json' }
 import { NOW, openPanel, pageAt, record, serve, serveQuota, shortfalls } from './analyticsPage.ts'
 import { drawnName, expectOneBaseline, letters, rowNamed } from './tableNames.ts'
@@ -132,7 +132,7 @@ async function dense(page: Page, info: TestInfo) {
   const table = scope.getByRole('table')
   const rows = table.locator('tbody').getByRole('row')
   await expect(dialog).toHaveCSS('transform', 'none')
-  await expect(rows).toHaveCount(1000)
+  await expect(rows).toHaveCount(LONG_TABLE)
   const frame = await scope.locator('[data-region="table-frame"]').evaluate((node) => {
     const css = getComputedStyle(node)
     return {
@@ -147,7 +147,7 @@ async function dense(page: Page, info: TestInfo) {
   })
   const long = await drawnName(rowNamed(table, WORST_NAMES.long))
   const short = await drawnName(rowNamed(table, WORST_NAMES.short))
-  await record(info, 'thousand-task-rows', { frame, long, short })
+  await record(info, 'long-table-rows', { frame, long, short })
   expect(frame.scrollHeight).toBeGreaterThan(frame.height)
   expect(frame.gutter, 'the vertical scrollbar takes room inside the table frame').toBeGreaterThan(
     0,
@@ -170,7 +170,7 @@ async function dense(page: Page, info: TestInfo) {
   await expect(rows.getByRole('rowheader')).toHaveText(WORST_NAMES.last)
   await expect(rows.getByRole('cell').first()).toContainText(/^1\s?мин/u)
   await search.clear()
-  await expect(rows).toHaveCount(1000)
+  await expect(rows).toHaveCount(LONG_TABLE)
 }
 
 async function detail(page: Page, info: TestInfo) {

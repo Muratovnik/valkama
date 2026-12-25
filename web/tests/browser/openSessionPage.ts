@@ -55,13 +55,13 @@ export async function tabTo(page: Page, control: Locator, limit = 60) {
   throw new Error('the control was not reached from the keyboard')
 }
 
-/** From the name in `row` through its card to the way into the session's own client, by keys. */
+/** From the name in `row` into its card (Alt+Down) and to the way into the session's own client. */
 export async function keysToOpening(row: Locator, session: string) {
   const page = row.page()
   await tabTo(page, nameIn(row))
   const card = cardOf(page, session)
   await expect(card).toBeVisible()
-  await page.keyboard.press('Tab')
+  await page.keyboard.press('Alt+ArrowDown')
   await expect(card.locator('.session-copy')).toBeFocused()
   await page.keyboard.press('Tab')
   const opening = card.locator('button.open-action')

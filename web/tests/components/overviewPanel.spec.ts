@@ -99,6 +99,8 @@ const changed = (page: VueWrapper, dimension: string) =>
       ...['name', 'amount'].map((part) => words(line.find(`.overview-changes-${part}`).text())),
     ])
 
+const changedBy = (page: VueWrapper) =>
+  page.findAll('[data-changed]').map((one) => one.attributes('data-changed'))
 /** A value two hours up and one an hour down, the way the week moved first. */
 const upAndDown = (up: string, down: string) => [
   ['up', up, '+ 2 h'],
@@ -180,19 +182,17 @@ describe('the overview on the page', () => {
     // Read by project all the same, for the chart and the outline behind it, both of the one
     // project (`overviewChart.spec.ts`); what changed has no column of it.
     expect(reads.grouped('project')).toHaveLength(2)
-    const columns = page.findAll('[data-changed]').map((one) => one.attributes('data-changed'))
-    expect(columns).toEqual(['model', 'work_item'])
+    expect(changedBy(page)).toEqual(['model', 'work_item'])
   })
 
   it('explains the change by project, model and task, each adding up to the whole', async () => {
     stubAnalyticsReads((query) => serveUsage(WORLD, query))
     const page = await mountAnalytics()
-    // Three hours against two. The sign stands a thin space from the amount, as the figures' own
-    // spacing has it.
-    expect(words(page.get('.overview-changes [data-part="whole"]').text())).toBe('+ 1 h')
-    expect(page.get('.overview-changes-head').text()).toContain('Agent time: change against')
-    const columns = page.findAll('[data-changed]').map((one) => one.attributes('data-changed'))
-    expect(columns).toEqual(['project', 'model', 'work_item'])
+    // Three hours against two. The amount stands before the period, or its days read as one more
+    // term of a sum.
+    const head = words(page.get('.overview-changes-head').text())
+    expect(head).toMatch(/^Agent time: \+ 1 h against /u)
+    expect(changedBy(page)).toEqual(['project', 'model', 'work_item'])
     expect(changed(page, 'project')).toEqual(upAndDown('beta', 'alpha'))
     expect(changed(page, 'model')).toEqual(upAndDown('model-b', 'model-a'))
     expect(changed(page, 'work_item')).toEqual(upAndDown('MAIN-2 Two', 'MAIN-1 One'))

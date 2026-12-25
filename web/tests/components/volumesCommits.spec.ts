@@ -1,5 +1,5 @@
 /**
- * «Commits on no card» on the Volumes page, mounted whole against doubles of the server: the
+ * «Commits with no task» on the Volumes page, mounted whole against doubles of the server: the
  * number opens the list as a dialog; a row reads the commit (its subject, repository, short hash
  * and session); a card found by its words, closed or of another space at the top, takes the
  * commit through the person's attach, which sends the card, the repository and the hash and
@@ -51,19 +51,19 @@ describe('commits on no card on the Volumes page', () => {
     expect(first.get('th').text()).toBe('abcdef01')
     // The row's action stands under its subject, in the columns read first.
     expect(first.findAll('td').map((cell) => cell.text())).toEqual([
-      'Fix the parser Attach to a card',
+      'Fix the parser Attach to a task',
       'Alpha',
       'Repair the parser',
-      expect.stringMatching(/^[A-Z][a-z]{2} \d{2}, .*\d{2}:\d{2}/u),
+      expect.stringMatching(/^[A-Z][a-z]{2} \d{1,2}, \d{2}:\d{2}$/u),
     ])
-    expect(first.get('td .volumes-commit-attach').text()).toBe('Attach to a card')
+    expect(first.get('td .volumes-commit-attach').text()).toBe('Attach to a task')
     const second = page.get('[data-commit="1234567890"]')
     expect(
       second
         .findAll('td')
         .slice(0, 2)
         .map((cell) => cell.text()),
-    ).toEqual(['no subject Attach to a card', 'no repository'])
+    ).toEqual(['no subject Attach to a task', 'no repository'])
 
     expect(page.get('[role="dialog"]').attributes('aria-modal')).toBe('true')
     expect(page.get('[aria-label="Show sections"]').isVisible()).toBe(true)
@@ -323,7 +323,7 @@ describe('commits on no card on the Volumes page', () => {
       await flushPromises()
       expect(attachStatus(page).text()).toContain('Could not confirm')
       expect(page.text()).toContain(
-        failed ? 'Could not read the commits on no card.' : 'All commits are attached',
+        failed ? 'Could not read the commits with no task.' : 'All commits are attached',
       )
       server.items.push(...later)
       await page.get('button[aria-label="Refresh"]').trigger('click')
@@ -371,7 +371,7 @@ describe('commits on no card on the Volumes page', () => {
       expect(list.get('[role="status"]').text()).toBe('abcdef01 attached to MAIN-41')
       expect(list.text()).not.toContain('Not attached:')
       if (failed) {
-        expect(list.text()).toContain('Could not read the commits on no card.')
+        expect(list.text()).toContain('Could not read the commits with no task.')
         expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('—')
         await retryRead(page)
       }
@@ -428,7 +428,7 @@ describe('commits on no card on the Volumes page', () => {
       const { page } = pageOf(server)
       await openList(page)
       expect(page.get('.volumes-commits').text()).toContain(
-        'Could not read the commits on no card.',
+        'Could not read the commits with no task.',
       )
       expect(commitsNumber(page).get('[data-part="figure"]').text()).toBe('—')
       await retryRead(page)

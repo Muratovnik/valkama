@@ -4,10 +4,12 @@
  * cancel's, or a move out of a goal's. The caret starts in the field, there to be typed in;
  * Escape there, or the way back, answers no.
  *
- * The way on sends nothing without a reason: it says `missing` under the strip and puts the
- * caret back in the field, and the words go once one is typed. Where what stands in the slot
+ * The way on sends nothing without a reason: it says `missing` under the field and puts the
+ * caret back in it, and the words go once one is typed. Under the strip, past what the slot
+ * holds, they stood 190px below the empty field. Where what stands in the slot
  * already says why (`said`), the field may stay empty. What the host's write said when
- * it failed stands there too (`failure`); the host keeps the reason as it was.
+ * it failed stands under the strip, by the press it answers (`failure`); the host keeps the
+ * reason as it was.
  */
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
 
@@ -26,7 +28,7 @@ const props = withDefaults(
     /** The field's label. */
     label: string
     message: string
-    /** What the strip says while the way on was pressed with no reason. */
+    /** What the field says while the way on was pressed with no reason. */
     missing: string
     busy?: boolean
     /** Why the host's write did not go through; empty while nothing failed. */
@@ -43,7 +45,7 @@ const reason = defineModel<string>({ default: '' })
 /** A missing reason is said once the press asked for it, and only while it is still missing. */
 const asked = ref(false)
 const lacking = computed(() => !props.said && !reason.value.trim())
-const error = computed(() => (asked.value && lacking.value ? props.missing : props.failure))
+const missed = computed(() => (asked.value && lacking.value ? props.missing : ''))
 const field = useTemplateRef<{ control: () => HTMLInputElement | null }>('field')
 
 onMounted(() => takeFocus())
@@ -72,6 +74,7 @@ defineExpose({ takeFocus })
       :rows="2"
       :maxlength="TEXT_LIMITS.reason"
       :disabled="busy"
+      :error="missed"
       @keydown.esc.stop.prevent="emit('cancel')"
     />
     <slot />
@@ -84,15 +87,15 @@ defineExpose({ takeFocus })
       @cancel="emit('cancel')"
     />
     <p
-      v-if="error"
+      v-if="failure && !missed"
       class="reason-strip-error"
       role="alert"
     >
-      {{ failureSentence(error) }}
+      {{ failureSentence(failure) }}
     </p>
     <FailureAnswer
-      v-if="error"
-      :failure="error"
+      v-if="failure && !missed"
+      :failure="failure"
     />
   </div>
 </template>

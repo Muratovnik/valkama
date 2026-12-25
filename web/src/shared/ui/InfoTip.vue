@@ -259,7 +259,10 @@ defineExpose({ close })
 }
 
 /* A glyph beside words, in a box no taller than their line needs: no ground of its own, at rest
-   or under the pointer, since what answers it is the explanation. */
+   or under the pointer, since what answers it is the explanation. The box takes the glyph's own
+   room in the line, so the gap a row gives is the gap seen: with the box's inset added to it the
+   glyph stood 10 to 14px from its words, by the row. At the end of a row the inset stays: the box
+   stood past the row's edge without it, and what the row lies in scrolled sideways by that much. */
 .info-tip-trigger {
   display: inline-grid;
   place-items: center;
@@ -268,11 +271,16 @@ defineExpose({ close })
   block-size: var(--size-control-inline);
   min-block-size: 0;
   padding: 0;
+  margin-inline: calc(-1 * var(--space-1) - var(--space-half));
   border: 0;
   color: var(--color-text-muted);
   background: none;
   border-radius: var(--radius-control);
   cursor: help;
+
+  .info-tip:last-child > & {
+    margin-inline-end: 0;
+  }
 }
 
 .info-tip-panel {

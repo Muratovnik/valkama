@@ -287,7 +287,7 @@ describe('responsibility and impediments at the top of a card', () => {
         .findAll('.card-row-label')
         .slice(0, 3)
         .map((label) => label.text()),
-    ).toEqual(['State', 'Task owner', 'Priority'])
+    ).toEqual(['State', 'Held by', 'Priority'])
     const notice = wrapper.get('[data-hindrance="manual"]')
     expect(notice.text()).toContain('Blocking reason Await export access: dataset B')
     expect(wrapper.get('[data-fact="holder"]').text()).toContain('reader')

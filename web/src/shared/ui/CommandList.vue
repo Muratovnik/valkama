@@ -259,14 +259,15 @@ defineExpose({ focusInput })
 }
 
 /* Results share their columns, so every reference and title starts where the
-   one above it does. Reserve room for a short title even when one row has a
-   long detail. */
+   one above it does. The list is the one part that scrolls: it leaves the rest of a dialog at the
+   window's top (86dvh, `OverlayHost`) its room, or in a low window the dialog scrolled too and
+   cut its last line, the keys. */
 .command-results {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(12ch, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-1) var(--space-3);
-  max-height: min(45dvh, 440px);
+  max-height: max(10rem, min(45dvh, 440px, 86dvh - 23rem));
   overflow-y: auto;
   overscroll-behavior: contain;
   container-type: inline-size;
@@ -276,10 +277,15 @@ defineExpose({ focusInput })
   }
 }
 
-/* One line: the marks and the reference, the title, the detail at the end. */
+/* The marks and the reference, the title beside them, and the detail under the title from its
+   edge, its words wrapping rather than cut. Beside the title, the state and the project of every
+   row took a third of the list, the titles kept 195px of 590 and most were cut; before the title,
+   the detail read first, as a state label in a card's head does. */
 .command-result {
   display: grid;
-  grid-template-areas: 'head title detail';
+  grid-template-areas:
+    'head title'
+    '. detail';
   grid-template-columns: subgrid;
   grid-column: 1 / -1;
   gap: var(--space-1) var(--space-3);
@@ -299,23 +305,15 @@ defineExpose({ focusInput })
   }
 }
 
-/* Too narrow for one line, the row keeps its order and its look: the title stays beside the
-   reference, and the detail goes under the title, from its edge, its words wrapping rather than
-   cut. Beside the reference the detail read before the title, as a state label in a card's head
-   does, and in a third of the row it was cut, and its whole words laid over it. */
-@container (width < 560px) {
-  .command-results {
-    grid-template-columns: auto minmax(0, 1fr);
-  }
+/* A command has no reference, and what it says besides its name is a word or two: they stand at
+   the row's end, and a command stays one line. */
+@container (width >= 560px) {
+  .command-results:not(:has(.command-reference)) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
 
-  .command-result {
-    grid-template-areas:
-      'head title'
-      '. detail';
-  }
-
-  .command-detail {
-    white-space: normal;
+    .command-result {
+      grid-template-areas: 'head title detail';
+    }
   }
 }
 
@@ -351,6 +349,7 @@ defineExpose({ focusInput })
   color: var(--color-text-muted);
   font: var(--font-detail);
   overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .command-reference {

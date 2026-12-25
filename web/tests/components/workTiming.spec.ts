@@ -61,7 +61,7 @@ describe('waiting in a state', () => {
       vi.useFakeTimers({ now: new Date('2026-06-01T10:00:00Z'), toFake: ['Date'] })
       const i18n = createAppI18n(locale)
       const [activityDate, stateDate] =
-        locale === 'en' ? ['Apr 04, ', 'Mar 08, '] : ['04 апр., ', '08 мар., ']
+        locale === 'en' ? ['Apr 4, ', 'Mar 8, '] : ['4 апр., ', '8 мар., ']
       const line = mount(WorkItemTiming, {
         props: { timing: oldest.timing },
         global: { plugins: [i18n] },
@@ -96,7 +96,7 @@ describe('waiting in a state', () => {
       const age = line.get('button')
       expect(age.attributes('aria-label')).toContain('Last activity')
       await age.trigger('click')
-      expect(panel()?.textContent).toMatch(/Last activity at Apr 04, /u)
+      expect(panel()?.textContent).toMatch(/Last activity at Apr 4, /u)
       await line.setProps({ standalone: false })
       expect(panel()).toBeNull()
       expect(line.get('button').attributes('aria-expanded')).toBe('false')
@@ -106,8 +106,8 @@ describe('waiting in a state', () => {
   })
 
   it.each([
-    ['en', 'Last activity in MAIN-7 ', 'Last activity in MAIN-7 at Apr 04, '],
-    ['ru', 'Последнее событие в MAIN-7 ', 'Последнее событие в MAIN-7 — 04 апр., '],
+    ['en', 'Last activity in MAIN-7 ', 'Last activity in MAIN-7 at Apr 4, '],
+    ['ru', 'Последнее событие в MAIN-7 ', 'Последнее событие в MAIN-7 — 4 апр., '],
   ] as const)('names the task a goal was last moved by (%s)', async (locale, short, exact) => {
     const timing = { ...derived.timing, last_activity_of: 'MAIN-7' }
     const line = mount(WorkItemTiming, {

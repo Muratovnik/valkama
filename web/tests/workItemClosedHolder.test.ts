@@ -4,7 +4,7 @@
  * The server ends an item's claim in the write that closes it and names the
  * holder at that moment as `last_claim_ref`. The holder facet reads that for a
  * finished item, and the claim itself for open work, so a closed item still
- * says «Ранее отвечал» and an item an older build closed with its claim still
+ * says «Исполнитель» and an item an older build closed with its claim still
  * on it reads the same.
  */
 import assert from 'node:assert/strict'

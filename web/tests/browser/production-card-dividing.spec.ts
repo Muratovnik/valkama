@@ -17,6 +17,7 @@ import { installBackend } from './backend.ts'
 import type { BackendOptions } from './backend.ts'
 import { motionsEnded } from './frames.ts'
 import { spaceScope, workItem, workItemRef } from './planningFixtures.ts'
+import { expectMissedReason } from './reasonField.ts'
 import {
   CONDITIONS,
   GOAL,
@@ -224,17 +225,15 @@ for (const width of [1280, 390]) {
     const strip = drawer.locator('[data-dividing="move-out"]')
     await expect(strip.getByRole('textbox')).toBeFocused()
     await expect(strip).toContainText(
-      `Move ${workItemRef.reference} out of ${GOAL.reference}? The card goes to the top level, to «Backlog».`,
+      `Move ${workItemRef.reference} out of ${GOAL.reference}? It goes to the top level, to «Backlog».`,
     )
     const press = strip.getByRole('button', { name: 'Move out', exact: true })
     await press.click()
-    await expect(strip.getByRole('alert')).toHaveText(
-      `Say why it leaves: ${GOAL.reference} keeps the reason.`,
-    )
+    await expectMissedReason(strip, `Say why it leaves: ${GOAL.reference} keeps the reason.`)
     expect(sent).toEqual([])
 
     await strip.getByRole('textbox').fill('It belongs to the release, not to the alerts')
-    await expect(strip.getByRole('alert')).toBeHidden()
+    await expect(strip.locator('.field-error')).toHaveCount(0)
     await fitsWindow(page, strip)
     await drawer.screenshot(shot(info.outputPath(`confirm-${width}-move-out.png`)))
     await press.click()

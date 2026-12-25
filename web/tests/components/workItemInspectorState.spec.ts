@@ -337,7 +337,7 @@ describe('WorkItemInspector resource state', () => {
       // of the head is named, finished work that nobody held among them.
       expect(holderFact.find('.visually-hidden').exists()).toBe(false)
       const label = holderFact.get('.card-holder-label')
-      expect(label.text()).toBe(terminal ? 'Previously responsible' : 'Held by')
+      expect(label.text()).toBe('Held by')
       expect(wrapper.text().split(claimed ? holder : 'Unassigned')).toHaveLength(2)
       const actions = head.findAll('.write-actions button').map((button) => button.text())
       expect(actions).toEqual(action)

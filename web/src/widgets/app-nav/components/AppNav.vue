@@ -502,6 +502,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                     :drag="controls.drag"
                     :label="moveLabel"
                     :entries="controls.actions"
+                    keyed
                   />
                 </template>
               </NavSpaces>
@@ -525,6 +526,7 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
                     :drag="controls.drag"
                     :label="moveLabel"
                     :entries="controls.actions"
+                    keyed
                   />
                 </template>
               </NavConversations>

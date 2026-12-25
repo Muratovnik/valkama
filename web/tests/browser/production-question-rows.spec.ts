@@ -383,3 +383,21 @@ for (const width of WIDTHS) {
     expectNear(await topOf(section), top, 'the section')
   })
 }
+
+test('at the window’s foot an option the keys reach keeps its label over the words laid whole', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 600, height: 600 })
+  // The fields after it give the option something to scroll up over.
+  const { card } = await openQuestion(page, [asked({ fields: [mixedField, routeField] })])
+  await card.getByRole('radio', { name: 'With a line', exact: true }).focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(card.getByRole('radio', { name: 'With a text', exact: true })).toBeFocused()
+  const laid = page.locator('.whole-text')
+  await expect(laid).toContainText('The opening paragraph')
+  const [words, label] = await Promise.all([
+    laid.boundingBox(),
+    card.locator('.request-option-label', { hasText: 'With a text' }).boundingBox(),
+  ])
+  expect(words?.y ?? 0).toBeGreaterThanOrEqual((label?.y ?? 0) + (label?.height ?? 0) - 4)
+})

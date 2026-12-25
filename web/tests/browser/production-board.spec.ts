@@ -70,7 +70,7 @@ for (const [width, oneRow] of [
       'MAIN-405',
     ])
     await expect(lanes.nth(0).locator('.lane-cell[data-state="done"] .lane-more')).toHaveText(
-      'Show all · 1',
+      'Show all 1',
     )
     await expect(page.locator('.work-item-board [data-reference="MAIN-401"]')).toHaveCount(0)
 
@@ -169,7 +169,7 @@ test('a lane shows its goal’s chain on the board, in every view, and the chip 
   await expect(page.locator('.board-lane')).toHaveCount(1)
   // The finished member is counted in the Done cell, not drawn.
   await expect(tiles(page.locator('.work-item-board'))).resolves.toHaveLength(4)
-  await expect(page.locator('.lane-cell[data-state="done"] .lane-more')).toHaveText('Show all · 1')
+  await expect(page.locator('.lane-cell[data-state="done"] .lane-more')).toHaveText('Show all 1')
   await page.screenshot(shot(info, 'w-board-chain-1440.png'))
 
   // Ungrouped, the root goal is no tile, as no goal under way is: its members are; the chain

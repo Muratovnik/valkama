@@ -4,7 +4,8 @@
  * the card, what was decided and why, under its participation point, and the session that decided,
  * newest first.
  * Its frame holds the rest of the window under the bar and scrolls inside itself, so a long
- * period of a thousand decisions is read in the table while the bar stays above it. Each
+ * period of a thousand decisions is read in the table while the bar stays above it. It begins
+ * with the first thirty of its order (`FIRST`), the rest a press away after them. Each
  * column's heading sorts by it: the moment newest first, words A to Z first.
  *
  * Where its columns do not fit the frame, at any width, a decision stands as a block of its own
@@ -23,7 +24,7 @@
  * A press with a modifier or the middle button is the browser's, as for any link. Each row carries
  * its event's id (`data-event`), the hook a reader of the page selects a row by.
  */
-import { computed } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { MOST } from '@/pages/decisions/composables/useDecisionsRead.ts'
@@ -44,6 +45,7 @@ import { parseRichInline } from '@/shared/lib/richText.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
+import { useFirstRows } from '@/shared/lib/useFirstRows.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 import SessionLink from '@/shared/ui/SessionLink.vue'
@@ -62,13 +64,16 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ go: [route: PlatformRoute] }>()
 
-const { locale, t } = useI18n()
+const { locale, n, t } = useI18n()
 
 const moment = useMoment()
 const { holderName } = useSessionNames()
 const resolve = useReferenceLinks()
 /** What was decided in the reader's language, from the key it was composed of. */
 const composed = useComposedText()
+
+/** How many decisions stand before the rest are asked for: some three screens of them. */
+const FIRST = 30
 
 const COLUMNS = ['at', 'item', 'what', 'session'] as const
 type Column = (typeof COLUMNS)[number]
@@ -134,9 +139,17 @@ function decisionText(nodes: RichInline[], overview?: string): RichInline[] {
   })
 }
 
+const root = useTemplateRef<InstanceType<typeof SectionTable>>('root')
+const { folded, showAll, shown } = useFirstRows(
+  () => lines.value,
+  () => FIRST,
+  (at) => root.value?.$el.querySelectorAll('[data-event]')[at],
+)
+const more = computed(() => (folded.value ? lines.value.length : undefined))
+
 /** Each row as it is drawn: the moment, the point, the card's link, the session. */
 const rows = computed(() =>
-  lines.value.map((decision) => {
+  shown.value.map((decision) => {
     const eventRoute = props.eventRoute?.(decision)
     const link = resolve({ kind: 'work-item', value: decision.item.reference })
     return {
@@ -157,10 +170,10 @@ const rows = computed(() =>
 const counts = computed(() => {
   const shown = props.items.length
   if (props.reading)
-    return t('decisions.table.reading', { count: props.received, total: props.total })
-  const count = t('decisions.table.count', { count: props.total }, props.total)
+    return t('decisions.table.reading', { count: n(props.received), total: n(props.total) })
+  const count = t('decisions.table.count', { count: n(props.total) }, props.total)
   return props.total > shown
-    ? `${count} · ${t('decisions.table.most', { count: Math.min(shown, MOST), total: props.total })}`
+    ? `${count} · ${t('decisions.table.most', { count: n(Math.min(shown, MOST)), total: n(props.total) })}`
     : count
 })
 
@@ -183,6 +196,7 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
 
 <template>
   <SectionTable
+    ref="root"
     class="decisions-table"
     :columns="columns"
     :empty="!items.length"
@@ -190,8 +204,10 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
     :holds="holds"
     :label="t('decisions.table.label')"
     :marks="marks"
+    :more="more"
     :sort-words="sortWords"
     stack
+    @more="showAll"
     @sort="sortBy"
   >
     <template #head>
@@ -208,6 +224,7 @@ function followEvent(route: PlatformRoute | null | undefined, event: MouseEvent)
         v-for="row in rows"
         :key="row.decision.event_id"
         class="row-state tabular cells"
+        tabindex="-1"
         :class="{ chronological }"
         :data-event="row.decision.event_id"
       >

@@ -47,17 +47,22 @@
  * font arrives and when the box changes size.
  * A table of seven hundred rows took some 40 ms to lay out again, so a failed step's width is
  * cached. A step is retried once a wider frame brings the cached overflow within reach of the
- * headings. Each step applies the table's give before checking its core.
+ * headings. Each step applies the table's give before checking its core. A frame's new width that
+ * leaves the step as it is lays nothing out, and while a panel's edge is dragged the table keeps
+ * its step and chooses again once the edge is let go: a page's edge dragged past a long table laid
+ * it out three times at each step of the pointer.
  */
 import { ref, watch } from 'vue'
 import type { Ref, WatchSource } from 'vue'
 
 import { useResizeObserver } from '@vueuse/core'
 
+import { atEdgeRest } from '@/shared/lib/movingEdge.ts'
 import { useFontRevision } from '@/shared/lib/useFontRevision.ts'
 import {
   CHART_TABLE_LEAST_SCROLL,
   chartHeadings,
+  chartTableGave,
   fitChartTables,
 } from '@/shared/ui/chartTableGive.ts'
 
@@ -149,14 +154,32 @@ export function useTableFit(
     for (const { table } of tables) table.style.setProperty(NAMES, shared)
   }
 
+  const tablesOf = (frames: readonly HTMLElement[]): Framed[] =>
+    frames.flatMap((frame) => {
+      const table = frame.querySelector('table')
+      return table ? [{ frame, table }] : []
+    })
+
+  /**
+   * Whether the table keeps its step at its frame's new width, read off the table as it stands:
+   * it is inside its frame with nothing given, and each wider step is known to run past. Tables
+   * on one set of columns share a width that follows the frame's, so they are laid out again.
+   */
+  function keeps(tables: readonly Framed[]) {
+    const [only, ...others] = tables
+    const at = rule().steps.indexOf(fit.value)
+    if (!only || others.length > 0 || at < 0 || chartTableGave(only.frame)) return false
+    if (coreWidth(only.table) > only.frame.clientWidth) return false
+    return rule()
+      .steps.slice(0, at)
+      .every((step) => past(tables, step))
+  }
+
   function measure() {
     const section = box.value
     if (!section) return
     const frames = framesOf(section)
-    const tables = frames.flatMap((frame) => {
-      const table = frame.querySelector('table')
-      return table ? [{ frame, table }] : []
-    })
+    const tables = tablesOf(frames)
     if (!tables.length) return
     const figures =
       section.dataset.tree === 'true' ? tables.flatMap(({ table }) => treeFigures(table)) : []
@@ -188,12 +211,20 @@ export function useTableFit(
    */
   function resized() {
     const section = box.value
-    if (section && widths !== null && widthsOf(framesOf(section)) === widths) return
+    if (section && widths !== null) {
+      const frames = framesOf(section)
+      const now = widthsOf(frames)
+      if (now === widths) return
+      if (keeps(tablesOf(frames))) {
+        widths = now
+        return
+      }
+    }
     measure()
   }
 
   watch(box, remeasure, { flush: 'post' })
-  useResizeObserver(box, resized)
+  useResizeObserver(box, atEdgeRest(resized))
   watch(useFontRevision(), remeasure, { flush: 'post' })
   watch([...holds], remeasure, { flush: 'post' })
 

@@ -2,18 +2,17 @@
 /**
  * What the card asks or reports before the reader goes on: a refused write in the
  * server's words, a write that failed for another reason, and the questions before a
- * takeover or a lost draft, and the reason a cancel asks in place. Each stands under the bar at full width and stays in view
+ * takeover or a lost draft. Each stands under the bar at full width and stays in view
  * while the card scrolls, because a refusal of a tick far down the card has to be seen
  * however far down it was made, and the action a question is about may have been
- * pressed in the bar, which has no room for it. The cancel stands here because it is asked
- * where the state is changed, under the bar the card scrolls under.
+ * pressed in the bar, which has no room for it. What a change of a fact leads to stands in the
+ * fact's own row, not here: here it came over the title and moved the row it was pressed in.
  *
  * The questions before converting work or moving it out of its goal stand here for the same
  * reason: they are chosen in the bar's «…» menu.
  *
- * The host owns every answer; this only words and places them. The cancel's strip and the
- * dividing ones are the card's closing writes' (`provideInspectorClosing`), which own whether
- * one is asked.
+ * The host owns every answer; this only words and places them. The dividing strips are the card's
+ * closing writes' (`provideInspectorClosing`), which own whether one is asked.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -22,12 +21,10 @@ import InspectorRefusal from '@/widgets/work-item-inspector/components/Inspector
 import { injectInspectorClosing } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
 import type { RefusalNotice } from '@/widgets/work-item-inspector/utils/useInspectorWrites.ts'
 
-import CancelReasonStrip from '@/features/work-item-closing/CancelReasonStrip.vue'
 import DividingStrip from '@/features/work-item-dividing/DividingStrip.vue'
 
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import VButton from '@/shared/ui/VButton.vue'
-import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = defineProps<{
   /** Whether the draft question is open. */
@@ -42,29 +39,21 @@ const props = defineProps<{
   unsaved: readonly string[]
   recoverable?: boolean
   storageError?: boolean
-  undoLabel?: string
 }>()
 
 const emit = defineEmits<{
   'discard': []
   'dismiss': []
   'force': []
-  'forget-undo': []
   'guard': [guard: string]
   'keep': []
   'keep-holder': []
   'stash': []
   'take-over': []
-  'undo': []
 }>()
 
 const { t } = useI18n()
 const closing = injectInspectorClosing()
-const cancelling = computed(() => {
-  const item = closing?.host.item.value
-  const state = closing?.asking.value
-  return item && state ? { item, state } : null
-})
 /** The question before a dividing write the «…» menu chose; a split and a move in are windows. */
 const dividing = computed(() => {
   const item = closing?.host.item.value
@@ -80,7 +69,6 @@ const triage = computed(() => {
 })
 const keepWork = () => closing?.dismiss()
 const done = () => closing?.done()
-const showList = (reason: string) => closing?.list(reason)
 
 const draftMessage: Partial<Record<(typeof props.unsaved)[number], string>> = {
   answer: 'requests.answerDraft',
@@ -97,25 +85,6 @@ const discardQuestion = computed(() =>
 
 <template>
   <div class="head-stack">
-    <div
-      v-if="undoLabel && !asking && !takeover"
-      class="fact-undo"
-    >
-      <VButton
-        size="compact"
-        :disabled="busy"
-        @click="emit('undo')"
-        >{{ undoLabel }}</VButton
-      >
-      <VButton
-        size="compact"
-        variant="ghost"
-        :aria-label="t('workItem.refusal.dismiss')"
-        icon
-        @click="emit('forget-undo')"
-        ><VIcon name="close"
-      /></VButton>
-    </div>
     <InspectorRefusal
       v-if="notice"
       :notice="notice"
@@ -162,14 +131,6 @@ const discardQuestion = computed(() =>
     >
       {{ t('workItem.versions.storageError') }}
     </p>
-    <CancelReasonStrip
-      v-if="cancelling"
-      :item="cancelling.item"
-      :state="cancelling.state"
-      @close="keepWork"
-      @done="done"
-      @list="showList"
-    />
     <DividingStrip
       v-if="dividing"
       :key="dividing.action"
@@ -188,13 +149,6 @@ const discardQuestion = computed(() =>
   flex: 1 1 100%;
   gap: var(--space-2);
   min-width: 0;
-}
-
-.fact-undo {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  align-items: center;
 }
 
 .head-error {

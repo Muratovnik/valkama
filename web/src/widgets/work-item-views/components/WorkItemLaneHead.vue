@@ -239,7 +239,7 @@ const rightLead = computed(() => `${t('workItem.lanes.offRight')} `)
   &::before {
     content: '';
     position: absolute;
-    inset: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0;
+    inset: calc(-1 * var(--space-1)) calc(-1 * var(--size-page-inset)) 0;
     z-index: -1;
     background: var(--color-canvas);
   }
@@ -283,8 +283,13 @@ const rightLead = computed(() => `${t('workItem.lanes.offRight')} `)
   min-width: 0;
   margin-block-start: calc(-1 * var(--space-1));
 
-  > :not(.lane-room, .lane-break) {
+  > * {
     margin-block-start: var(--space-1);
+  }
+
+  > .lane-room,
+  > .lane-break {
+    margin-block-start: 0;
   }
 
   .lane-head:is(.away, :not(.acting)) & {

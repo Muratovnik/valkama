@@ -20,6 +20,7 @@ import { doctorQuotaMessages } from '@/shared/i18n/doctorQuotaMessages.ts'
 import { doctorSkillMessages } from '@/shared/i18n/doctorSkillMessages.ts'
 import { doctorUsageMessages } from '@/shared/i18n/doctorUsageMessages.ts'
 import { doctorViewMessages } from '@/shared/i18n/doctorViewMessages.ts'
+import { findMessages } from '@/shared/i18n/findMessages.ts'
 import { globalFinderMessages } from '@/shared/i18n/globalFinderMessages.ts'
 import { graphEdgeLabelMessages } from '@/shared/i18n/graphEdgeLabelMessages.ts'
 import { graphFrameMessages } from '@/shared/i18n/graphFrameMessages.ts'
@@ -28,7 +29,6 @@ import { graphZoomMessages } from '@/shared/i18n/graphZoomMessages.ts'
 import { homeMessages } from '@/shared/i18n/homeMessages.ts'
 import { inputRequestMessages } from '@/shared/i18n/inputRequestMessages.ts'
 import { limitsMessages } from '@/shared/i18n/limitsMessages.ts'
-import { listFindMessages } from '@/shared/i18n/listFindMessages.ts'
 import { liveWorkMessages } from '@/shared/i18n/liveWorkMessages.ts'
 import { mcpActivityMessages } from '@/shared/i18n/mcpActivityMessages.ts'
 import { memoryMessages } from '@/shared/i18n/memoryMessages.ts'
@@ -99,7 +99,7 @@ export const ru = {
   workTiming: workItemFactMessages.ru.workTiming,
   triageReview: {
     keep: 'Оставить в «{state}»',
-    ended: 'Разбор закончен: в этом виде больше нет неразобранных карточек.',
+    ended: 'Разбор закончен: неразобранных задач в этом виде больше нет.',
     position: '{reference} · {position} из {total}',
     failed: 'Не удалось поставить отметку разбора.',
   },
@@ -112,6 +112,7 @@ export const ru = {
     tabWalk: 'Перейти на соседнюю вкладку, когда вкладка в фокусе',
     tabMove: 'Передвинуть вкладку в фокусе',
     tabClose: 'Закрыть вкладку в фокусе',
+    referenceCard: 'С номера задачи в тексте перейти в её краткий вид',
     readerClose: 'Закрыть открытую карточку, беседу или документ',
     railMove: 'Передвинуть раздел, пространство или беседу в фокусе',
     railWidth: 'Изменить ширину панели, когда её край в фокусе',
@@ -150,6 +151,7 @@ export const ru = {
   mentions: mentionMessages.ru.mentions,
   commentSteps: commentStepsMessages.ru.commentSteps,
   finder: globalFinderMessages.ru.finder,
+  find: findMessages.ru.find,
   spaceWindow: spaceWindowMessages.ru.spaceWindow,
   requests: inputRequestMessages.ru.requests,
   editor: richTextMessages.ru.editor,
@@ -211,7 +213,6 @@ export const ru = {
       'Контекст рабочего пространства обновлён. Не удалось обновить отчёт. Чтобы повторить, нажмите «Обновить» в отчёте.',
   },
   graph: {
-    claimedBy: 'Закреплено за',
     layoutLoading: 'Строим граф…',
     layoutFailed: 'Не удалось построить граф.',
     title: 'Граф работ',
@@ -264,7 +265,7 @@ export const ru = {
     chainStale: 'Не удалось обновить цепочку {reference}. Показана последняя загруженная версия.',
     chainDismiss: 'Закрыть',
     closed: 'Закрытые · {count}',
-    closedToggle: 'Показывать закрытые карточки цепочки',
+    closedToggle: 'Показывать закрытые задачи цепочки',
     frame: graphFrameMessages.ru.frame,
     edgeLabel: graphEdgeLabelMessages.ru.edgeLabel,
     live: {
@@ -593,7 +594,7 @@ export const ru = {
       title: 'Название задачи',
       createLink: 'Создать и связать',
       retryLink: 'Повторить связывание',
-      found: 'Задача {reference} уже создана. Добавьте связь с этой карточкой.',
+      found: 'Задача {reference} уже создана. Свяжите её с этой.',
       linking: 'Задача {reference} создана. Устанавливаем связь…',
       partial:
         'Задача {reference} создана. Сервер отклонил связь. Попробуйте связать задачу ещё раз.',
@@ -646,8 +647,7 @@ export const ru = {
     kindLabel: 'Тип',
     state: 'Состояние',
     priority: 'Приоритет',
-    previousOwner: 'Ранее отвечал',
-    previousHolder: 'Ранее отвечал: {holder}',
+    previousHolder: 'Исполнитель: {holder}',
     claim: 'Взять на себя',
     release: 'Отпустить',
     takeOver: 'Забрать себе',
@@ -661,7 +661,7 @@ export const ru = {
       unconfirmed: 'Не подтверждён',
       liveDetail: 'до {date}, если сессия не подаст признаков жизни',
       staleDetail: 'сессии, которая его взяла, больше нет',
-      unconfirmedDetail: 'снимается после 3 дней без событий на карточке',
+      unconfirmedDetail: 'снимается после 3 дней без событий в задаче',
       mark: 'Захват устарел',
       takeOver: 'Забрать себе',
     },
@@ -756,7 +756,7 @@ export const ru = {
     summaryFriction: 'Трение процесса',
     links: 'Связанная работа',
     noLinks: 'С этой работой ничего не связано.',
-    linkOther: 'Единица работы',
+    linkOther: 'Номер задачи',
     linkAdd: 'Связать',
     unlink: 'Убрать связь',
     link: {
@@ -807,7 +807,7 @@ export const ru = {
       sortOther: 'Порядок',
       sortAscending: 'Сортировать по возрастанию',
       sortDescending: 'Сортировать по убыванию',
-      ...listFindMessages.ru,
+      find: { region: 'Поиск по списку', placeholder: 'Найти в списке' },
     },
   },
 

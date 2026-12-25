@@ -62,8 +62,8 @@ test('Russian relations keep one hierarchy, aligned controls, and narrow content
   const drawer = page.locator('.drawer')
   // The holder is named once, among the facts in the head, and the body holds
   // no fact grid that says it again (a step's own holder is the step's).
-  await expect(drawer.locator('.card-holder')).toContainText(/Ответственный\s*codex/u)
-  await expect(drawer.locator('.drawer-frame-content')).not.toContainText(/Ответственный\s*codex/u)
+  await expect(drawer.locator('.card-holder')).toContainText(/Исполнитель\s*codex/u)
+  await expect(drawer.locator('.drawer-frame-content')).not.toContainText(/Исполнитель\s*codex/u)
   const result = drawer.getByRole('textbox', { name: 'Комментарий', exact: true })
   const emptyHeight = await heightOf(result)
   const longDraft =
@@ -384,7 +384,7 @@ for (const width of [1440, 390]) {
     const section = await openChain(page, width)
     const group = section.locator('section.chain-group[aria-label="Triage"]')
     const toggle = group.locator('.chain-more')
-    await expect(toggle).toHaveText('Show all · 107')
+    await expect(toggle).toHaveText('Show all 107')
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     const list = await toggle.getAttribute('aria-controls')
     await expect(group.locator('ul')).toHaveAttribute('id', list ?? '')

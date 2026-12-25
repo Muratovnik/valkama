@@ -50,6 +50,9 @@ function quieted(root: Element) {
       if (OWN.test(name)) element.removeAttribute(name)
 }
 
+/** A part that ends the line between two texts laid whole together, one under the other. */
+export const LINE_END = '\n'
+
 /**
  * Draws in `target` a copy of what `parts` draw, in order, in the type and look their own markup
  * gives it: a host's drawing copied, and words given as such laid as they are, as what a control
@@ -61,7 +64,9 @@ function quieted(root: Element) {
 export function copyDrawings(target: HTMLElement, parts: readonly (Element | string)[]) {
   target.replaceChildren(
     ...parts.flatMap<Node | string>((part) =>
-      typeof part === 'string' ? [part] : [...part.childNodes].map((node) => node.cloneNode(true)),
+      typeof part === 'string'
+        ? [part === LINE_END ? document.createElement('br') : part]
+        : [...part.childNodes].map((node) => node.cloneNode(true)),
     ),
   )
   quieted(target)

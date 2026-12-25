@@ -27,6 +27,7 @@ export function useShellKeys({ compact, current, layout, ready, tabs }: Workspac
     return {
       beside: count > 1 && (compact.value || groups.some(({ keys }) => keys.length > 1)),
       closable: count > 1 || reader,
+      conversation: count > 0 && current.value?.kind === 'conversation',
       panes: count > 0 && groups.filter(({ selected }) => selected).length > 1,
       reader,
     }

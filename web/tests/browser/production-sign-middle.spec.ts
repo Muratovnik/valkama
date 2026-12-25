@@ -136,7 +136,7 @@ for (const locale of ['ru', 'en'] as const) {
       await expect(holder(495).locator('.facet-word-hidden')).toHaveText(
         locale === 'ru'
           ? 'Держит claude · по задаче нужно разрешение или ответ'
-          : 'Held by claude · permission or an answer requested on this card',
+          : 'Held by claude · permission or an answer requested on this task',
       )
       // A claim no session proved, with no session at work on it, is no executor.
       await expect(holder(493)).toHaveCount(0)

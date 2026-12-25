@@ -109,8 +109,8 @@ for (const words of languages) {
     await expect(tab).toBeFocused()
     await page.keyboard.press('Tab')
     await wholeRing(drawer, first)
-    // The name's card stands between it and what follows it.
-    await page.keyboard.press('Tab')
+    // Into the name's card and back.
+    await page.keyboard.press('Alt+ArrowDown')
     await expect(cardOf(page, IN_VSCODE).locator('.session-copy')).toBeFocused()
     await page.keyboard.press('Shift+Tab')
     await wholeRing(drawer, first)

@@ -191,8 +191,12 @@ defineExpose({ focusWayOut })
 }
 
 /* As narrow as a phone, it is the line above the buttons, and the comment's press, first in the
-   row, stays on theirs. */
+   row, stays on theirs. Tab takes the lines as they stand. */
 @container (width <= 30rem) {
+  .request-actions {
+    reading-flow: flex-visual;
+  }
+
   .request-lead {
     flex-basis: 100%;
     order: -1;

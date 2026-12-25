@@ -126,7 +126,7 @@ const fit = useTableFit(root, [parts, olderOpen], () => ({ steps: ['one'], other
           data-region="still-open"
           :aria-label="t('volumes.unlanded.stillOpen.label')"
         >
-          <h3 class="volumes-unlanded-heading">
+          <h3 class="volumes-part-heading">
             {{ t('volumes.unlanded.stillOpen.count', { count: n(parts.stillOpen.total) }) }}
           </h3>
           <p class="volumes-subheading">{{ stillOpenWords }}</p>
@@ -161,7 +161,7 @@ const fit = useTableFit(root, [parts, olderOpen], () => ({ steps: ['one'], other
         v-if="unchecked.length"
         class="volumes-unlanded-unchecked"
       >
-        <h3 class="volumes-subheading">{{ t('volumes.unlanded.unchecked.label') }}</h3>
+        <h3 class="volumes-part-heading">{{ t('volumes.unlanded.unchecked.label') }}</h3>
         <ul class="volumes-unlanded-reasons">
           <li
             v-for="line in unchecked"
@@ -206,11 +206,6 @@ const fit = useTableFit(root, [parts, olderOpen], () => ({ steps: ['one'], other
   display: grid;
   gap: var(--space-2);
   min-width: 0;
-}
-
-.volumes-unlanded-heading {
-  margin: 0;
-  font: var(--font-label);
 }
 
 .volumes-unlanded-unchecked {

@@ -8,10 +8,12 @@
  *
  * Each row carries `data-level`: `total`, `model` or `project_kind`.
  */
-import { computed } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useVolumesWords } from '@/pages/volumes/composables/useVolumesWords.ts'
+
+import { useTableFit } from '@/widgets/section-table/composables/useTableFit.ts'
 
 import { CLOSED_SHARE } from '@/shared/api/planFactApi.ts'
 import type { PlanFactComparison, PlanFactFigures } from '@/shared/api/planFactApi.ts'
@@ -58,10 +60,6 @@ const line = (level: string, name: string, row: PlanFactFigures) => ({
   pairs: n(row.pairs),
   figures: figuresOf(row),
 })
-const kindName = (row: PlanFactComparison['by_project_kind'][number]) =>
-  [words.projectName(row.project, row.space?.key ?? null), t(`workItem.kind.${row.kind}`)].join(
-    ' · ',
-  )
 
 const groups = computed(() => {
   const shown = read.value
@@ -80,7 +78,7 @@ const groups = computed(() => {
     {
       key: 'project_kind',
       label: t('volumes.planFact.byKind'),
-      rows: shown.by_project_kind.map((row) => line('project_kind', kindName(row), row)),
+      rows: shown.by_project_kind.map((row) => line('project_kind', words.groupName(row), row)),
     },
   ]
 })
@@ -106,6 +104,13 @@ const leftOut = computed(() => {
     .join(' ')
 })
 
+const root = useTemplateRef<HTMLElement>('root')
+/** Its headings at their longest words where that brings every column into the frame. */
+const fit = useTableFit(root, [() => groups.value], () => ({
+  steps: ['one', 'least'],
+  otherwise: 'one',
+}))
+
 const emptyWords = computed(() => ({
   empty: t(read.value?.since === null ? 'volumes.planFact.none' : 'volumes.planFact.noneClosed'),
   emptyDescription: t('volumes.planFact.noneWhy'),
@@ -114,10 +119,12 @@ const emptyWords = computed(() => ({
 
 <template>
   <section
-    class="volumes-plan-fact"
+    ref="root"
+    class="volumes-plan-fact volumes-figures"
     :aria-label="t('volumes.planFact.label')"
+    :data-fit="fit"
   >
-    <h3 class="volumes-plan-fact-heading">{{ t('volumes.planFact.label') }}</h3>
+    <h3 class="volumes-part-heading">{{ t('volumes.planFact.label') }}</h3>
     <PlatformStatePanel
       outline="rows"
       :state="state"
@@ -230,11 +237,6 @@ const emptyWords = computed(() => ({
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
-}
-
-.volumes-plan-fact-heading {
-  margin: 0;
-  font: var(--font-name);
 }
 
 .volumes-plan-fact-verdict {

@@ -11,6 +11,7 @@ export const analyticsOverviewMessages = {
     changes: {
       title: 'Changes',
       against: '{measure}: change against {period}',
+      moved: '{measure}: {whole} against {period}',
       label: 'Changes compared with {period}',
       still: 'Nothing moved',
       unknown: 'No comparable data',
@@ -36,6 +37,7 @@ export const analyticsOverviewMessages = {
     changes: {
       title: 'Изменения',
       against: '{measure}: изменение к периоду {period}',
+      moved: '{measure}: {whole} к периоду {period}',
       label: 'Изменения по сравнению с периодом {period}',
       still: 'Без изменений',
       unknown: 'Нет сопоставимых данных',
