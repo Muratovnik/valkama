@@ -103,7 +103,7 @@ class Scripts(Watches):
     # -- the carriers ---------------------------------------------------------------------------
 
     def waits(self, check: str, **more: object) -> dict:
-        return self.watch(on="script", check=check, **more)
+        return self.put({"on": "script", "check": check, **more})
 
     def defer(self, check: str) -> dict:
         entry = {"until": UNTIL, "reason": "wait", "when": {"on": "script", "check": check}}
@@ -123,9 +123,6 @@ class Scripts(Watches):
 
     def when(self) -> dict:
         return dict(service.get_work_item(self.conn, self.beta)["deferred"]["when"])
-
-    def category(self) -> str:
-        return str(service.get_work_item(self.conn, self.beta)["state"]["category"])
 
     def switch(self, value: str) -> None:
         self.person("/api/planning/participation", space=None, key="agent_scripts", value=value)
@@ -343,7 +340,7 @@ class WaitTests(Scripts):
     def test_not_yet_waits_and_shows_what_it_said_and_then_the_work_comes_back(self) -> None:
         self.defer(self.add())
         self.assertTrue(self.later(minutes=5))
-        self.assertEqual((2, "deferred"), (self.ran(), self.category()))
+        self.assertEqual((2, "deferred"), (self.ran(), self.category(self.beta)))
         checked = self.when()["checked"]
         self.assertEqual(
             {"key": "script", "values": {"said": "stands at 10"}}, checked["seen_message"]
@@ -353,7 +350,7 @@ class WaitTests(Scripts):
         self.assertEqual(2, self.ran(), "it is not due")
         self.answers(0)
         self.assertFalse(self.later(minutes=5), "nothing waits any more")
-        self.assertEqual("ready", self.category())
+        self.assertEqual("ready", self.category(self.beta))
         self.assertEqual(("script", {"did": None}, "stands at 0"), self.outcome())
         self.assertEqual(0, self.asked())
 
@@ -378,7 +375,7 @@ class WaitTests(Scripts):
         self.defer(self.add())
         self.answers(7)
         database = str(self.conn.execute("PRAGMA database_list").fetchone()[2])
-        while self.category() == "deferred" and self.now < NOW + timedelta(days=2):
+        while self.category(self.beta) == "deferred" and self.now < NOW + timedelta(days=2):
             for minute in range(0, 60, 2):
                 liveness.tick(database, self.now.timestamp() + minute * 60)
             self.later(hours=1)
@@ -397,7 +394,7 @@ class WaitTests(Scripts):
         self.assertEqual(before, self.ran())
         key, values, _note = self.outcome()
         self.assertEqual(("script_changed", [str(self.script)]), (key, values["files"]))
-        self.assertEqual("ready", self.category())
+        self.assertEqual("ready", self.category(self.beta))
         ((action, detail),) = self.ended()
         self.assertEqual("watch_expired", action, "the end of a watch wakes its setter")
         self.assertIn("register it again", detail)
@@ -444,7 +441,7 @@ class WaitTests(Scripts):
         self.assertEqual(2, self.ran())
         self.answers(0)
         self.later(minutes=5)
-        self.assertEqual((3, "ready"), (self.ran(), self.category()))
+        self.assertEqual((3, "ready"), (self.ran(), self.category(self.beta)))
         self.assertEqual(["watch_fired"], [action for action, _detail in self.ended()])
 
     def test_a_run_ends_with_the_last_wait_on_it(self) -> None:
@@ -503,7 +500,7 @@ class SwitchTests(Scripts):
         _status, code, message = self.refused(lambda: self.waits(check))
         self.assertEqual(("watch_impossible", True), (code, "turned the scripts" in message))
         self.sweep(datetime.fromisoformat(f"{UNTIL}T01:00:00+00:00"))
-        self.assertEqual(("ready", "put_off_date"), (self.category(), self.outcome()[0]))
+        self.assertEqual(("ready", "put_off_date"), (self.category(self.beta), self.outcome()[0]))
 
     def test_turned_off_it_stops_a_script_that_runs(self) -> None:
         self.waits(self.add())

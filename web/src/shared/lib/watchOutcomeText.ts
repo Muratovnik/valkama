@@ -72,6 +72,14 @@ export function watchOutcomeText(
       const { code, did, errors, failure } = message.values
       return withDid(say(`${O}.script_broken.${failure}`, { code, n: errors }, errors), did, say)
     }
+    case 'script_changed': {
+      const { did, files } = message.values
+      // By its name alone: a path is long, and the agent that registers it again has it.
+      const names = files.map((path) => path.split(/[\\/]/u).pop()).join(', ')
+      return withDid(say(`${O}.script_changed`, { files: names }), did, say)
+    }
+    case 'script_never':
+    case 'script_gone':
     case 'ran_out':
     case 'deleted':
     case 'not_waiting': {

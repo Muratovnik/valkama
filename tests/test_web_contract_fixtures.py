@@ -64,6 +64,7 @@ from tests.web_fixture_closed import closed_in_period
 from tests.web_fixture_outside import outside_reads_of
 from tests.web_fixture_reads import plain_reads
 from tests.web_fixture_references import reference_reads
+from tests.web_fixture_scripts import script_reads
 from tests.web_fixture_work import work_reads
 
 FIXTURES = Path(__file__).resolve().parents[1] / "web" / "tests" / "fixtures" / "server"
@@ -1980,6 +1981,7 @@ class _Scenario:
             # Cards of their own, which nothing after them reads.
             **self.others_finished(),
             **self.circled(),
+            **script_reads(self.http, self.tool, self.scope()),
         }
 
     def at_work(self) -> dict[str, dict]:

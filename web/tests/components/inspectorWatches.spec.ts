@@ -20,6 +20,7 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { validatePlanningWorkItemPayload } from '@/shared/api/platformPlanningPayload.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
+import cardScripts from '../fixtures/server/card-scripts.json'
 import cardWatched from '../fixtures/server/card-watched.json'
 import cardCarried from '../fixtures/server/card-watches-carried.json'
 import { getButton, workItemFixture } from '../fixtures/workItem.ts'
@@ -243,6 +244,17 @@ describe('a watch’s condition in the reader’s language', () => {
     expect(conditions(wrapper)).toEqual([said])
     expect(wrapper.get('[data-watch] button').attributes('aria-label')).toBe(
       `Снять наблюдатель: ${said}`,
+    )
+  })
+
+  it('says that the owner switched off the script a watch waits for, and what it said last', () => {
+    const wrapper = mountWatches('ru', cardScripts)
+    expect(conditions(wrapper)).toEqual([
+      'когда python.exe C:\\fixture\\waits\\check.py --least 50 завершится с кодом 0, запуск раз в 30\u{A0}мин',
+    ])
+    const checked = wrapper.get('[data-watch-part="checked"]').text()
+    expect(checked).toMatch(
+      /^не запускается: скрипты агентов выключены в настройках · сейчас ещё нет: the disk is at 80 % · проверено /u,
     )
   })
 

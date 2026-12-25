@@ -724,7 +724,7 @@ def named(carrier: str, entry: Mapping[str, object], *, own: frozenset[str]) -> 
         )
         raise model.PlanningError(
             f"{TAG} a {kind.name} {_FIELD[carrier]} takes {takes}; not {', '.join(extra)}"
-            + (f". {kind.first}" if kind.first else "")
+            + (f". {kind.first()}" if kind.first is not None else "")
         )
     return kind
 

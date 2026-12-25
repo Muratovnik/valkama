@@ -137,6 +137,9 @@ export const composedTextMessages = {
           cloud: 'agents in a cloud are not seen',
         },
         script: 'the script exited 0',
+        script_never: 'the script answered that it will not come',
+        script_changed: 'the files of its script changed ({files}), so it runs no more',
+        script_gone: 'its script is registered no more',
         script_broken: {
           exit: 'the script broke: it exited {code} | the script broke {n} times in a row: it exited {code}',
           timeout:
@@ -317,6 +320,9 @@ export const composedTextMessages = {
           cloud: 'агентов в облаке не видно',
         },
         script: 'скрипт завершился с кодом 0',
+        script_never: 'скрипт ответил, что условие не наступит',
+        script_changed: 'файлы скрипта изменились ({files}), поэтому он больше не запускается',
+        script_gone: 'скрипт больше не зарегистрирован',
         script_broken: {
           exit: 'скрипт сломан: код выхода {code} | скрипт сломан: {n} ошибки подряд, последняя — код выхода {code} | скрипт сломан: {n} ошибок подряд, последняя — код выхода {code}',
           timeout:

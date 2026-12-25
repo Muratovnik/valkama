@@ -30,6 +30,7 @@ export const outsideConditionMessages = {
         changed: 'when {page} is no longer «{value}»',
       },
     },
+    off: 'not run: scripts of agents are turned off in Settings',
     now: 'now {seen}',
     checked: 'checked {at}',
     failing: 'cannot be read since {since}: {error}',
@@ -42,6 +43,8 @@ export const outsideConditionMessages = {
       missing: 'no page yet ({status})',
       page: 'the page answers: {title}',
       value: '«{value}»',
+      notYet: 'not yet',
+      script: 'not yet: {said}',
     },
     error: {
       status: 'it answered {status}',
@@ -58,6 +61,9 @@ export const outsideConditionMessages = {
       no_version: '«{value}» is no number and no version',
       robot: 'the site showed a page for robots instead',
       broken: 'Valkama failed to read it',
+      script_exit: 'the script ended with exit code {code}',
+      script_timeout: 'the script did not end in {seconds} s',
+      script_start: 'the script did not start: {reason}',
     },
     outcome: {
       checks: {
@@ -128,6 +134,7 @@ export const outsideConditionMessages = {
         changed: 'когда {page} перестанет быть «{value}»',
       },
     },
+    off: 'не запускается: скрипты агентов выключены в настройках',
     now: 'сейчас {seen}',
     checked: 'проверено {at}',
     failing: 'не читается с {since}: {error}',
@@ -140,6 +147,8 @@ export const outsideConditionMessages = {
       missing: 'страницы ещё нет ({status})',
       page: 'страница отвечает: {title}',
       value: '«{value}»',
+      notYet: 'ещё нет',
+      script: 'ещё нет: {said}',
     },
     error: {
       status: 'ответ {status}',
@@ -156,6 +165,9 @@ export const outsideConditionMessages = {
       no_version: '«{value}» — не число и не версия',
       robot: 'сайт показал страницу для роботов',
       broken: 'сбой в самой Valkama',
+      script_exit: 'скрипт завершился с кодом {code}',
+      script_timeout: 'скрипт не уложился в {seconds} с',
+      script_start: 'скрипт не запустился: {reason}',
     },
     outcome: {
       checks: {

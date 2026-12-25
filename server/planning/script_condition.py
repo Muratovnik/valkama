@@ -14,6 +14,7 @@ import sqlite3
 from collections.abc import Mapping
 from datetime import datetime
 
+from .. import own_command
 from . import composed, model, watch_scripts
 from .condition_kind import (
     DEFER,
@@ -33,14 +34,18 @@ from .condition_kind import (
 NAME = "script"
 #: The most characters of a script's command a card shows.
 _COMMAND_LIMIT = 160
-#: What registers a script, as a refusal and the skill give it.
-REGISTER = "valkama check add --every 30 -- python C:/path/check.py"
-_FIRST = f"Register the script in your shell first: `{REGISTER}` prints the id to name"
+
+
+def _first() -> str:
+    """What registers a script, as a refusal gives it."""
+
+    command = own_command.line("check", "add", "--every", "30", "--", "python", "C:/path/check.py")
+    return f"Register the script in your shell first: `{command}` prints the id to name"
 
 
 def _parse(asked: Asked, entry: Mapping[str, object]) -> dict[str, object]:
     if "check" not in entry:
-        raise model.PlanningError(f"{TAG} check names a registered script. {_FIRST}")
+        raise model.PlanningError(f"{TAG} check names a registered script. {_first()}")
     check_id = text(entry, "check")
     if not watch_scripts.allowed(asked.conn):
         raise impossible(
@@ -49,7 +54,9 @@ def _parse(asked: Asked, entry: Mapping[str, object]) -> dict[str, object]:
         )
     found = watch_scripts.registered(asked.conn, check_id)
     if found is None:
-        raise model.PlanningError(f"{TAG} no script is registered as {check_id} in check. {_FIRST}")
+        raise model.PlanningError(
+            f"{TAG} no script is registered as {check_id} in check. {_first()}"
+        )
     return {
         "check": found.check_id,
         "argv": list(found.argv),
@@ -91,7 +98,7 @@ KIND = Kind(
     _said,
     carriers=frozenset({WATCH, DEFER}),
     every=_every,
-    first=_FIRST,
+    first=_first,
     usage=(
         Usage(
             "`check`",

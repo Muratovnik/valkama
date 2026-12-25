@@ -215,9 +215,10 @@ When a machine can tell that the wait is over, say it in `when`, beside the late
   "when": {"on": "package", "registry": "npm", "name": "electron-builder", "at_least": "27.0.0"}}}
 ```
 
-`when` takes `github`, `package`, `http` and `signal`, with the fields of
+`when` takes `github`, `package`, `http`, `signal` and
+[a script of your own](watches.md#waiting-for-a-script-of-your-own), with the fields of
 [a watch](watches.md#setting-a-watch); for another item, a day or comments name them in
-`until`. It is read as you set it, `deferred.when.checked` says what stands there, and no
+`until`. One of the first three is read as you set it, `deferred.when.checked` says what stands there, and no
 limit of a session counts it. It also ends when what you wait for will never come or can no
 longer be read, and the work then comes back with that reason instead of waiting for the
 day. A new `until` without `when` takes the condition away; a new `when` replaces it. Choose

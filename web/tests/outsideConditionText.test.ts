@@ -43,8 +43,25 @@ const SEEN: [Seen, string, string][] = [
   [{ key: 'missing', values: { status: 404 } }, 'no page yet (404)', 'страницы ещё нет (404)'],
   [{ key: 'page', values: { title: 'Shop' } }, 'the page answers: Shop', 'страница отвечает: Shop'],
   [{ key: 'value', values: { value: 'x' } }, '«x»', '«x»'],
+  [{ key: 'script', values: { said: '' } }, 'not yet', 'ещё нет'],
+  [{ key: 'script', values: { said: 'at 80%' } }, 'not yet: at 80%', 'ещё нет: at 80%'],
 ]
 const ERRORS: [CheckError, string, string][] = [
+  [
+    { key: 'script_exit', values: { code: 1, said: 'no host' } },
+    'the script ended with exit code 1',
+    'скрипт завершился с кодом 1',
+  ],
+  [
+    { key: 'script_timeout', values: { seconds: 60 } },
+    'the script did not end in 60 s',
+    'скрипт не уложился в 60 с',
+  ],
+  [
+    { key: 'script_start', values: { reason: 'no program' } },
+    'the script did not start: no program',
+    'скрипт не запустился: no program',
+  ],
   [{ key: 'status', values: { status: 503 } }, 'it answered 503', 'ответ 503'],
   [{ key: 'timeout', values: {} }, 'no answer came in time', 'ответ не пришёл вовремя'],
   [{ key: 'network', values: {} }, 'it could not be reached', 'адрес недоступен'],

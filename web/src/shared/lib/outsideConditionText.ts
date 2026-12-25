@@ -55,9 +55,9 @@ function checkErrorText(error: CheckError, say: Say): string {
 }
 
 function seenText(seen: Seen, say: Say): string {
-  return seen.key === 'checks' && seen.values.total === 0
-    ? say('outside.seen.noChecks')
-    : say(`outside.seen.${seen.key}`, seen.values)
+  if (seen.key === 'checks' && seen.values.total === 0) return say('outside.seen.noChecks')
+  if (seen.key === 'script' && !seen.values.said) return say('outside.seen.notYet')
+  return say(`outside.seen.${seen.key}`, seen.values)
 }
 
 /** How a wait ended, without what the watch's action then did. */
@@ -102,12 +102,13 @@ export function outsideOutcomeText(message: OutsideOutcome, say: Say, moment: Mo
 
 /**
  * How the checks of a waiting condition go, in the order they are read: what stood there and when
- * it was read, then since when it cannot be read and why. Plain words: what a site wrote is in
- * them.
+ * it was read, then since when it cannot be read and why; first of all, that the owner lets no
+ * script run. Plain words: what a site or a script wrote is in them.
  */
 export function checkedWords(checked: Checked, say: Say, moment: MomentWords): string[] {
-  const { at, error_message: error, error_since: since, seen_message: seen } = checked
+  const { at, error_message: error, error_since: since, off, seen_message: seen } = checked
   return [
+    off ? say('outside.off') : '',
     seen === null ? '' : say('outside.now', { seen: seenText(seen, say) }),
     at === null ? '' : say('outside.checked', { at: moment(at) }),
     error === null || since === null

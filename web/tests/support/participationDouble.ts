@@ -33,7 +33,10 @@ const KEYS = [
   'triage_count',
   'lease_quiet_days',
   'recent_close_minutes',
+  'agent_scripts',
 ]
+/** The keys only the shared values hold. */
+const SHARED_ONLY = new Set(['agent_scripts'])
 /** What no set names, with its default. */
 const APART: Values = {
   estimate_required: 'off',
@@ -41,6 +44,7 @@ const APART: Values = {
   triage_count: 100,
   lease_quiet_days: 3,
   recent_close_minutes: 30,
+  agent_scripts: 'on',
 }
 const BOUNDS: Record<string, [number, number]> = {
   triage_age_days: [1, 365],
@@ -123,7 +127,7 @@ export function participationDouble(
       scope: space,
       set,
       sets: structuredClone(SETS),
-      values: KEYS.map((key) => ({
+      values: KEYS.filter((key) => space === null || !SHARED_ONLY.has(key)).map((key) => ({
         key,
         value: value(scope, key),
         own: ownOf(scope, key) !== undefined,

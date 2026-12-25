@@ -174,7 +174,7 @@ class Kind:
     #: What put-off work names instead, for a kind it does not take.
     instead: str = ""
     #: What is done before a call can name it, which a refusal of its fields adds.
-    first: str = ""
+    first: Callable[[], str] | None = None
 
 
 #: The least and the most minutes between two reads of the world outside.

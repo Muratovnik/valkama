@@ -25,8 +25,6 @@ from .planning import calls, composed, watch_scripts
 from .planning.condition_kind import CAME, LEAST_MINUTES, MOST_MINUTES, NEVER, NOT_YET
 from .sqlite_snapshot import immediate_write
 
-#: How often a script runs unless told, in minutes.
-DEFAULT_MINUTES = 30
 #: The tool the write is recorded under, and who a command line is: nobody proved it.
 TOOL = "check add"
 _IDENTITY = calls.Identity(state=calls.UNCONFIRMED, source=calls.CLI, client=calls.CLI)
