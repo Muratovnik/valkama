@@ -406,6 +406,111 @@ class StandingTests(HoldHarness):
         self.assertFalse(any("start_on_word" in item for item in listed))
 
 
+class LeavingTests(HoldHarness):
+    """The ways out from under a goal or stage that waits for the owner's word: an agent opens
+    none of them to the queue or a claim, and tidying the work up goes on."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.goal, self.stage, self.task = self.held()
+        self.other = self.filed("Another goal", kind="goal", by=calls.browser())
+
+    def change(self, on: str, by: calls.Identity = AGENT, **groups: object) -> functools.partial:
+        return functools.partial(self.tool, "apply_work_item_changes", by=by, id=on, **groups)
+
+    def test_nothing_under_it_moves_to_a_goal_that_does_not_wait_for_that_word(self) -> None:
+        waits_too = self.filed("Waits for a word of its own", kind="goal", by=calls.browser())
+        self.start(waits_too, "word")
+        for item in (self.task, self.stage):
+            for to in (self.other, waits_too):
+                with self.subTest(item=item, to=to):
+                    text = self.refused(self.change(item, update={"parent": to}))
+                    self.assertIn(self.goal, text)
+        self.change(self.task, update={"parent": self.goal})()
+        self.assertIsNone(self.given())
+
+    def test_the_word_of_the_stage_is_not_lost_by_moving_up_to_its_goal(self) -> None:
+        self.start(self.stage, "word")
+        text = self.refused(self.change(self.task, update={"parent": self.goal}))
+        self.assertIn(self.stage, text)
+
+    def test_nothing_under_it_is_moved_out_to_be_taken_on_an_assignment(self) -> None:
+        for item in (self.task, self.stage):
+            with self.subTest(item=item):
+                self.refused(self.change(item, move_out={"reason": "not of it"}))
+
+    def test_whoever_holds_work_under_it_does_not_move_it_either(self) -> None:
+        self.start(self.goal, "now", GO)
+        self.tool("claim_work_item", id=self.task)
+        self.start(self.goal, "word")
+        self.refused(self.change(self.task, update={"parent": self.other}))
+        self.refused(self.change(self.task, move_out={"reason": "not of it"}))
+
+    def test_it_waits_on_once_the_goal_is_put_off(self) -> None:
+        self.change(self.goal, defer={"until": UNTIL, "reason": "Later"})()
+        self.refused(self.change(self.task, update={"parent": self.other}))
+        self.refused(self.change(self.task, move_out={"reason": "not of it"}))
+
+    def test_work_reopened_under_a_goal_that_closed_unstarted_is_not_taken(self) -> None:
+        summary = {"done": "Nothing", "next": "Nothing"}
+        for one in (self.task, self.stage, self.goal):
+            self.change(one, summary=summary, transition={"state": "cancelled"})()
+        self.change(self.task, transition={"state": "ready"})()
+        self.refused(functools.partial(self.tool, "claim_work_item", id=self.task))
+        self.refused(self.change(self.task, update={"parent": self.other}))
+        self.assertIsNone(self.given())
+
+    def test_a_part_split_off_and_a_task_made_a_stage_wait_as_well(self) -> None:
+        part = str(
+            self.tool("create_work_item", split_from=self.task, title="A part of it")["reference"]
+        )
+        self.change(self.task, convert={"to": "stage", "leftover": {"title": "The rest"}})()
+        rest = str(
+            self.conn.execute("SELECT number FROM work_items WHERE title = 'The rest'").fetchone()[
+                0
+            ]
+        )
+        for one in (part, f"ALPHA-{rest}"):
+            self.refused(functools.partial(self.tool, "claim_work_item", id=one))
+        self.assertIsNone(self.given())
+
+    def merging(self, survivor: str, merged: str) -> functools.partial:
+        return functools.partial(self.tool, "merge_work_items", id=survivor, items=[merged])
+
+    def test_a_duplicate_is_merged_into_accepted_work_and_the_answer_says_what_waited(self) -> None:
+        accepted = self.filed("The same", parent=self.other, by=calls.browser())
+        [said] = [
+            line
+            for line in self.merging(accepted, self.task)()["warnings"]
+            if "the owner's word" in line
+        ]
+        self.assertIn(self.task, said)
+        self.assertIn(self.goal, said)
+
+    def test_it_is_not_merged_into_work_nobody_accepted_but_takes_that_in(self) -> None:
+        finding = self.filed("The same, found again")
+        self.assertIn(f"merge {finding} into {self.task}", self.refused(
+            self.merging(finding, self.task)
+        ))  # fmt: skip
+        self.assertNotIn("the owner's word", str(self.merging(self.task, finding)()))
+        self.refused(functools.partial(self.tool, "claim_work_item", id=self.task))
+
+    def test_work_under_it_is_cancelled_and_a_person_moves_it(self) -> None:
+        second = self.filed("Another task", parent=self.stage, by=calls.browser())
+        self.change(
+            second,
+            summary={"done": "Nothing", "next": "Nothing"},
+            transition={"state": "cancelled"},
+        )()
+        self.change(self.task, by=calls.browser(), update={"parent": self.other})()
+        self.tool("claim_work_item", id=self.task)
+
+    def test_once_the_owner_says_start_it_moves(self) -> None:
+        self.start(self.goal, "now", GO)
+        self.change(self.task, update={"parent": self.other})()
+        self.change(self.task, move_out={"reason": "not of it"})()
+
+
 class NoQuestionTests(HoldHarness):
     def test_nothing_that_reads_the_owners_questions_sees_it(self) -> None:
         with mock.patch.object(emit, "_question", side_effect=AssertionError("an alert")):

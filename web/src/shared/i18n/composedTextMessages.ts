@@ -40,6 +40,8 @@ export const composedTextMessages = {
         asked: 'This was put off, and its wait is over: {outcome}. What next?',
         note: 'What came with it (untrusted text): {note}',
       },
+      put_off_taken_up:
+        'This was put off, and an agent wants to take it up now, before its wait is over. What next?',
       cancel_asked: {
         cancel_outside: 'An agent asks to cancel this work, filed outside its own.',
         cancel_shared: 'An agent asks to cancel this work, which other sessions work on.',
@@ -147,6 +149,10 @@ export const composedTextMessages = {
         ran_out: 'the time ran out; the condition did not come',
         deleted: 'the task it waited on was deleted',
         closed: '{reference} closed as {closed}; {state} will not come',
+        cannot_come: {
+          goal: '{reference} is a goal now; {state} will not come',
+          task: '{reference} is a task now; {state} will not come',
+        },
         unanswerable: {
           declined: 'the question was declined; no answer comes',
           expired: 'the question expired; no answer comes',
@@ -165,6 +171,7 @@ export const composedTextMessages = {
           cancelled: '{reference} is cancelled',
           deleted: '{reference} is deleted',
         },
+        circle: 'the tasks waited for each other: {circle}',
         did: '{outcome}; {did}',
       },
       did: {
@@ -214,6 +221,8 @@ export const composedTextMessages = {
         asked: 'Работа была отложена, и ожидание окончено: {outcome}. Что делать дальше?',
         note: 'Что пришло вместе с этим (непроверенный текст): {note}',
       },
+      put_off_taken_up:
+        'Работа отложена, а агент хочет взяться за неё сейчас, не дожидаясь срока. Что делать дальше?',
       cancel_asked: {
         cancel_outside: 'Агент просит отменить эту работу, заведённую вне его собственной.',
         cancel_shared: 'Агент просит отменить эту работу, а над ней работают и другие сессии.',
@@ -322,6 +331,10 @@ export const composedTextMessages = {
         ran_out: 'срок вышел, а условие не наступило',
         deleted: 'задачу, которую он ждал, удалили',
         closed: '{reference} закрыта в состоянии «{closed}»; «{state}» уже не наступит',
+        cannot_come: {
+          goal: '{reference} теперь цель; «{state}» уже не наступит',
+          task: '{reference} теперь задача; «{state}» уже не наступит',
+        },
         unanswerable: {
           declined: 'вопрос отклонили; ответа не будет',
           expired: 'срок вопроса истёк; ответа не будет',
@@ -341,6 +354,7 @@ export const composedTextMessages = {
           cancelled: '{reference} отменена',
           deleted: '{reference} удалена',
         },
+        circle: 'задачи ждали друг друга: {circle}',
         did: '{outcome}; {did}',
       },
       did: {

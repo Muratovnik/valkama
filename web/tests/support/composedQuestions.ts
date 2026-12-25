@@ -172,6 +172,11 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
     'This was put off, and its wait is over: the signal built came. What next?',
     'Работа была отложена, и ожидание окончено: пришёл сигнал built. Что делать дальше?',
   ],
+  [
+    { key: 'put_off_taken_up', values: { reference: 'MAIN-3', title: 'Exports' } },
+    'This was put off, and an agent wants to take it up now, before its wait is over. What next?',
+    'Работа отложена, а агент хочет взяться за неё сейчас, не дожидаясь срока. Что делать дальше?',
+  ],
   // A process wrote the note: it is quoted as code, which draws neither its link nor its marks.
   [
     {

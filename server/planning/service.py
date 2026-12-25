@@ -27,6 +27,7 @@ from .. import utc, utc_time
 from ..sqlite_snapshot import read_snapshot, savepoint, write_lock
 from . import agents as planning_agents
 from . import (
+    apart,
     baselines,
     calls,
     closing,
@@ -59,6 +60,7 @@ from . import (
     transitions,
     triage,
     volumes,
+    wait_circles,
     wait_outcomes,
     waiting,
     wakes,
@@ -908,7 +910,8 @@ def _parent_row(
 
     Creating and reparenting answer to the same rules, so both call this. The
     parent exists, lives in the same space, is a goal or stage, is open, and is
-    neither the item nor anything under it. The last is read by climbing from the
+    neither the item nor anything under it, nor one the item would then wait for while it
+    waits for the item (`wait_circles`). The last but one is read by climbing from the
     parent to its root (`item_tree.above`), inside the write lock the caller took,
     so two crossing moves cannot both pass it. `item` is given only when an
     existing item is reparented: a new item cannot yet name itself or have children,
@@ -943,6 +946,10 @@ def _parent_row(
             f"{read_model.reference(conn, parent_row)} stands under this item, or is it:"
             " a parent there would close a cycle"
         )
+    wait_circles.refuse(
+        conn,
+        wait_circles.Change(str(item["work_item_id"]), parent=str(parent_row["work_item_id"])),
+    )
     category = read_model.state_by_id(conn, str(item["state_id"]))["category"]
     accepted_open = _stands_accepted(conn, item) and category not in model.TERMINAL_CATEGORIES
     if accepted_open and any(
@@ -1514,7 +1521,9 @@ def update_work_item(
     owner's setting `task_in_goal`, as one filed there does: left to the agent, the
     move accepts it from triage as `inherited`, marked in the summary of decisions;
     kept for the owner, the task stays where it was, the rest of the edit is made, and
-    the answer's `waits_for_owner` names the question `task` about the move. A label
+    the answer's `waits_for_owner` names the question `task` about the move. An agent moves
+    nothing out from under a goal or stage that waits for the owner's word to start
+    (`start_word.leaving_refusal`). A label
     the edit puts on a task in triage under no accepted chain may accept it on its
     rule (`_accept_by_label`).
     """
@@ -1565,6 +1574,9 @@ def update_work_item(
             )
         parent_row = _parent_row(conn, str(row["planning_space_id"]), parent, item=row)
         moved_to = None if parent_row is None else str(parent_row["work_item_id"])
+        unkept = start_word.leaving_refusal(conn, row, read_model.reference(conn, row), moved_to)
+        if unkept:
+            raise model.WorkflowGuardError(f"[{start_word.TAG}] {unkept}")
         in_goal = _moved_into_goal(conn, row, moved_to)
         if in_goal == participation.HUMAN:
             # The owner decides on a task moved into accepted work: it stays where it was.
@@ -1662,8 +1674,7 @@ def _moved_into_goal(
 
 @dataclasses.dataclass(frozen=True)
 class _Gate:
-    """The point of the owner's setting an agent's move out of triage into accepted work
-    meets, and who decides there by it: `agent` or `human`."""
+    """The point of the owner's setting an agent's move into accepted work meets, and who decides there by it: `agent` or `human`."""
 
     point: str
     mode: str
@@ -1676,8 +1687,9 @@ def _gate(
     target: sqlite3.Row,
     named: str | None,
 ) -> _Gate | None:
-    """The point an agent's move of the item out of triage into accepted work meets on no
-    one's word; None for any other move, which meets none.
+    """The point an agent's move into accepted work of an item nobody accepted meets on no
+    one's word; None for any other move, which meets none. A goal meets it out of triage, a
+    task wherever it stands: put off, or dropped, before anybody accepted it as well.
 
     It is read before the move's refusals, the `acceptance` one among them. A goal with
     no parent has no chain to take a basis from: `proposed_goal` decides on it, as on one
@@ -1687,13 +1699,13 @@ def _gate(
     owner's word and passes; a claim by number meets no gate.
     """
 
-    if named is not None or not calls.from_agent() or row["acceptance"] is not None:
+    if named is not None or not calls.from_agent() or _stands_accepted(conn, row):
         return None
-    if current["category"] != "triage" or target["category"] not in model.ACCEPTED_CATEGORIES:
+    if target["category"] not in model.ACCEPTED_CATEGORIES:
         return None
     parent = None if row["parent_id"] is None else str(row["parent_id"])
     if row["kind"] == model.CONTAINER_KIND:
-        point = "proposed_goal" if parent is None else None
+        point = "proposed_goal" if parent is None and current["category"] == "triage" else None
     else:
         point = "task_in_goal" if item_tree.accepted_chain(conn, parent) else None
     if point is None:
@@ -1740,6 +1752,53 @@ def _ask_about_move(
     answer = read_model.present(conn, read_model.item_by_id(conn, identity), full=True)
     answer["warnings"] = warnings
     answer["waits_for_owner"] = waits.answer()
+    return answer
+
+
+def _ask_about_taking_up(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    gate: _Gate,
+    warnings: list[str],
+) -> dict:
+    """The answer of an agent's move out of deferred of a task nobody accepted, which `gate`
+    keeps for the owner: it stays put off, and they are asked now what they are asked once its
+    condition comes, whether to do it, put it off again or drop it.
+
+    Valkama asks (`deferral.RETURN`), so the question stands for the condition too, which asks
+    nothing more, and no agent takes it back. No write waits on it: `do` moves the task to
+    ready, whatever state the agent named."""
+
+    identity = str(row["work_item_id"])
+    reference = read_model.reference(conn, row)
+    asking = subscriptions.agent_session(calls.current())
+    if asking is not None:
+        subscriptions.follow(conn, identity, asking)
+    with calls.bind(calls.valkama(), deferral.RETURN_TOOL):
+        question = questions.ask(
+            conn,
+            identity,
+            kind="question",
+            prompt=composed.question(
+                "put_off_taken_up",
+                f"An agent takes {reference} up before what it was put off until has come:"
+                f" {model.sentence(row['title'])} Do it, put it off again, or drop it.",
+                reference=reference,
+                title=str(row["title"]),
+            ),
+            fields=request_model.fields(request_model.return_fields(container=False)),
+            author=deferral.AUTHOR,
+            purpose=deferral.RETURN,
+        )
+    goal = read_model.reference(conn, read_model.item_by_id(conn, str(row["parent_id"])))
+    answer = read_model.present(conn, read_model.item_by_id(conn, identity), full=True)
+    answer["warnings"] = warnings
+    answer["waits_for_owner"] = {
+        "action": None,
+        "point": gate.point,
+        "question": question,
+        "what": composed.plain(_under_what("accepted", reference, goal)),
+    }
     return answer
 
 
@@ -2296,8 +2355,8 @@ def transition_work_item(
     an agent's move out of triage into accepted work on no one's word (`_gate`): of a
     goal with no parent where `proposed_goal` says `human`, which the question `goal`
     asks about, and of a task under goals and stages all accepted and open where
-    `task_in_goal` says `human`, which the question `task` asks about; either stays in
-    triage, and a task's move to a state other than ready waits as that move, which the
+    `task_in_goal` says `human`, which the question `task` asks about, or for one put off the
+    question of its return (`_ask_about_taking_up`); either stays where it is, and a task's move to a state other than ready waits as that move, which the
     owner's answer `do` makes. Left to the agent, the goal is accepted on the basis
     `agent`, and either acceptance is marked in the summary of decisions, as is an
     assignment an agent names. An agent's completion of a goal, which confirms it, is
@@ -2511,6 +2570,11 @@ def _transition(
         # The setting gives the goal its basis before the `acceptance` refusal reads it,
         # so a move that waits for the owner is checked as it would be made now.
         gives = model.AGENT_BASIS
+    if accept_gate is not None and accept_gate.mode == participation.HUMAN:
+        if current["is_terminal"]:
+            # A question to the owner ends with its item, so a closed one is asked about once
+            # it lies in triage again: until then the move has no basis, and is refused so.
+            gives = None
     settings = participation.load(conn)
     refusals, warnings = transitions.findings(
         conn,
@@ -2545,7 +2609,9 @@ def _transition(
         return _ask_about_close(conn, row, target, note, author, warnings)
     if accept_gate is not None and accept_gate.mode == participation.HUMAN:
         # Checked as the move would be made now, taking the goal or the task on is the
-        # owner's: it stays in triage and waits for the answer.
+        # owner's: it stays where it is and waits for the answer.
+        if current["category"] == "deferred":
+            return _ask_about_taking_up(conn, row, accept_gate, warnings)
         move = None if target["category"] == "ready" else _HeldMove(str(target["key"]), note, check)
         return _ask_about_move(conn, row, accept_gate, author, warnings, move)
     updates = ["state_id = ?"]
@@ -2630,6 +2696,12 @@ def _transition(
     elif opened and (held_again := _held_again(conn, row, author)):
         warnings.append(held_again)
     if current["category"] == "deferred" and target["category"] != "deferred":
+        awaited = _awaits_the_owner(conn, row, current)
+        if awaited and calls.from_agent() and target["category"] in model.ACCEPTED_CATEGORIES:
+            warnings.append(
+                f"{read_model.reference(conn, row)} was put off until the owner says to do it:"
+                f" {model.sentence(awaited.reason)} Nobody asks them any more: ask before it is started"
+            )
         _put_off_ends(conn, identity, author)
     if target["is_terminal"] and not current["is_terminal"]:
         # What was put off until this item comes back in the same transaction.
@@ -2902,6 +2974,79 @@ def return_due(
     return len(found)
 
 
+#: The tool Valkama's own call that breaks a circle of waits is recorded under.
+CIRCLE_TOOL = "wait-circle"
+
+
+def break_circles(conn: sqlite3.Connection, *, limit: int) -> int:
+    """Break every circle of waits that stands in the store (`wait_circles`), at most
+    `limit`; how many. A write that would close one is refused, so this finds what a store of
+    an earlier build holds, what a reopened item closed again and what a released task did."""
+
+    broken = 0
+    last: wait_circles.Circle | None = None
+    while broken < limit:
+        circle = wait_circles.first(conn)
+        if circle is None or circle == last:
+            break
+        last = circle
+        with apart.apart(conn) as tried, calls.bind(calls.valkama(), CIRCLE_TOOL):
+            _break_circle(conn, circle)
+        if tried.error is not None:
+            break
+        broken += 1
+    return broken
+
+
+def _break_circle(conn: sqlite3.Connection, circle: wait_circles.Circle) -> None:
+    """End one wait of the circle, the last one set, and say why where it stood.
+
+    A put-off goes before a `blocks` link, since its work comes back to an agent with the
+    reason (`deferral.CIRCLE`), and one that goes back by itself before one the owner is
+    asked about first. With links alone, the newest is taken off, and a comment on the item
+    it blocked says so."""
+
+    said = wait_circles.said(conn, circle)
+    put_off = [
+        (step.item, held)
+        for step in circle
+        if step.why == wait_circles.PUT_OFF and (held := deferral.held(conn, step.item)) is not None
+    ]
+    if put_off:
+        item, _held = max(
+            put_off,
+            key=lambda one: (
+                one[1].then is None or one[1].then.action != deferral.ASK,
+                one[1].since,
+                one[1].call_id or 0,
+            ),
+        )
+        while circle[0].item != item:
+            circle = (*circle[1:], circle[0])
+        said = wait_circles.said(conn, circle)
+        references = wait_circles.references(conn, circle)
+        outcome = composed.outcome(
+            "circle", f"it waited for itself: {said}", circle=references[: wait_circles.MOST_SAID]
+        )
+        _return_now(conn, deferral.Due(item, deferral.CIRCLE, None, None, outcome=outcome))
+        return
+    links = [
+        (stored_link(conn, step.other, step.item, "blocks") or 0, step)
+        for step in circle
+        if step.why == wait_circles.BLOCKED
+    ]
+    _newest, step = max(links, key=lambda one: one[0])
+    link_work_items(conn, step.other, step.item, "blocks", remove=True, author=deferral.AUTHOR)
+    blocker = deferral.reference(conn, step.other)
+    comment_work_item(
+        conn,
+        step.item,
+        f"Valkama took off the link that {blocker} blocks this item: the work waited for"
+        f" itself and nobody would have been given it. {said}.",
+        author=deferral.AUTHOR,
+    )
+
+
 def _return_counted(conn: sqlite3.Connection, identity: str) -> None:
     """Bring the item back when a comment just written on it brought its condition: the
     count it waits for, or a moment that passed before it, which came first.
@@ -2945,6 +3090,34 @@ _RETURN_NOTE = 440
 
 
 def return_deferred(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
+    """Bring one put-off item back, its condition having come; its reference (`_return_now`).
+
+    It stands alone: the write that brought the condition, another item's close or a comment,
+    is kept whatever happens here. A fault undoes the return, and the row keeps why with when
+    it is tried again, which the sweep does; after a day of the machine's work the item goes
+    to triage with what failed, as one whose condition cannot be read.
+    """
+
+    back = None
+    with apart.apart(conn) as tried:
+        back = _return_now(conn, due)
+    if tried.error is None:
+        return back
+    now = leases.utc_now()
+    back = None
+    with apart.apart(conn):
+        if due.because == deferral.DELETED:
+            # The row names the item that goes; the moment its going came stands in its place.
+            deferral.let_go(conn, due.work_item_id, deferral.stamp(now))
+        over = condition_state.not_returned(conn, due, tried.error, now)
+        if over is not None:
+            back = _return_now(
+                conn, deferral.Due(due.work_item_id, deferral.BROKEN, None, None, outcome=over)
+            )
+    return back
+
+
+def _return_now(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
     """Bring one put-off item back, its condition having come; its reference.
 
     The return is Valkama's own call (`deferral.RETURN_TOOL`), so the history names
@@ -2961,6 +3134,9 @@ def return_deferred(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
     came before was asked about then: the item it waits on closing again or going
     asks nothing new, and the answer is None. So it is while their question whether to take
     the work up is open for another reason: a merge moved it here.
+
+    Work that comes back because its wait closed on itself or its return kept failing
+    (`deferral.FOR_AGENTS`) goes to triage for an agent to look at, and asks the owner nothing.
     """
 
     row = read_model.item_by_id(conn, due.work_item_id)
@@ -2978,6 +3154,8 @@ def return_deferred(conn: sqlite3.Connection, due: deferral.Due) -> str | None:
             return None
         kept = deferral.held(conn, due.work_item_id)
         back = put_off_returns.decide(conn, row, kept, participation.load(conn))
+        if due.because in deferral.FOR_AGENTS:
+            back = put_off_returns.to_agents(conn, row, back)
         if due.because == deferral.WHEN and due.outcome is None and kept and kept.when:
             # It came before the row was set back, and the row kept with what.
             arrival = condition_state.arrival(kept.when.checked)
@@ -3229,24 +3407,45 @@ def _put_off_until_signal(conn: sqlite3.Connection, identity: str, name: str) ->
     )
 
 
-def end_watches(conn: sqlite3.Connection, dues: Sequence[watches.Due]) -> list[str]:
+def end_watches(
+    conn: sqlite3.Connection, dues: Sequence[watches.Due | watches.Unread]
+) -> list[str]:
     """End each watch as its `Due` says, as Valkama's own call (`watches.TOOL`); the ids
     of those it ended. One that fired or expired does what it was set to do in the same
     write, since its wait is over either way, and what that writes brings no other watch
-    (`watches.quiet`)."""
+    (`watches.quiet`). Each stands alone: a fault in one undoes that one, which keeps what
+    came and is ended by a later pass (`watches.unfulfilled`), and neither the others nor the
+    write that brought it hear of it. One whose condition could not be read keeps why."""
 
     ended: list[str] = []
     for due in dues:
         with calls.bind(calls.valkama(), watches.TOOL), watches.quiet(conn):
-            act = None
-            if due.state != "cancelled":
-
-                def act(due: watches.Due = due) -> composed.Text | None:
-                    return _watch_acts(conn, due)
-
-            if watches.end(conn, due, act=act) is not None:
+            if _end_watch(conn, due):
                 ended.append(str(due.watch["watch_id"]))
     return ended
+
+
+def _end_watch(conn: sqlite3.Connection, due: watches.Due | watches.Unread) -> bool:
+    """One of `end_watches`; whether the watch ended."""
+
+    watch_id = str(due.watch["watch_id"])
+    if isinstance(due, watches.Unread):
+        watches.note_check(conn, watch_id, due.checked)
+        return False
+    act = None if due.state == "cancelled" else functools.partial(_watch_acts, conn, due)
+    ended = None
+    with apart.apart(conn) as tried:
+        ended = watches.end(conn, due, act=act)
+    if tried.error is None:
+        return ended is not None
+    ended = None
+    with apart.apart(conn):
+        if not watches.unfulfilled(conn, due, tried.error):
+            # A day of tries is over: whoever set it hears what came, and what was not done.
+            why = f"{type(tried.error).__name__}: {tried.error}"
+            undone = composed.outcome_act("refused", f"nothing was done: {why}", refusal=why)
+            ended = watches.end(conn, due, act=lambda: undone)
+    return ended is not None
 
 
 def sweep_watches(conn: sqlite3.Connection, *, limit: int) -> int:
@@ -3360,7 +3559,7 @@ def return_unseen(
 
     returned = 0
     for row, target, watch in list(unseen_outcomes(conn, space_id=space_id))[:limit]:
-        with calls.bind(calls.valkama(), wait_outcomes.TOOL):
+        with calls.bind(calls.valkama(), wait_outcomes.TOOL), apart.apart(conn) as tried:
             _transition(
                 conn,
                 str(row["work_item_id"]),
@@ -3368,7 +3567,7 @@ def return_unseen(
                 reason=wait_outcomes.reason(watch, str(watch["state"])),
                 author=watches.AUTHOR,
             )
-        returned += 1
+        returned += tried.error is None
     return returned
 
 
@@ -4881,6 +5080,8 @@ class _Start:
     gives: str | None = None
     #: The task had a closing summary before this claim (`queue.left_with_summary`).
     summarized: bool = False
+    #: The condition of a task put off until the owner says to do it (`deferral.ASK`).
+    awaited: deferral.Held | None = None
 
 
 def _starting(
@@ -4934,7 +5135,20 @@ def _starting(
     updates = ["state_id = ?", *_accepting(row, target, gives, parameters)]
     # Nobody holds it: a claim that starts a task finds it unheld.
     summarized = queue.left_with_summary(row, str(current["category"]), held=False)
-    return _Start(updates, parameters, current, target, gives, summarized)
+    awaited = _awaits_the_owner(conn, row, current)
+    return _Start(updates, parameters, current, target, gives, summarized, awaited)
+
+
+def _awaits_the_owner(
+    conn: sqlite3.Connection, row: sqlite3.Row, current: sqlite3.Row
+) -> deferral.Held | None:
+    """The condition of an item put off until the owner says to do it (`deferral.ASK`), or None."""
+
+    if current["category"] != "deferred":
+        return None
+    kept = deferral.held(conn, str(row["work_item_id"]))
+    asks = kept is not None and kept.then is not None and kept.then.action == deferral.ASK
+    return kept if asks else None
 
 
 def _started(
@@ -4974,7 +5188,9 @@ def _say_started(
     """Name in a claim's answer where it started the item from and went, and its warnings.
 
     `left_with_summary` beside them says the task had a closing summary already, which
-    whoever took it reads before doing the work again.
+    whoever took it reads before doing the work again. `ask_owner_first` tells an agent that
+    the task was put off until the owner says to do it, why and since when: its claim ended
+    that wait, and nobody asks them any more.
     """
 
     if start.target is None or start.current is None:
@@ -4982,6 +5198,11 @@ def _say_started(
     answer["started"] = {"from": str(start.current["key"]), "to": str(start.target["key"])}
     if start.summarized:
         answer["started"]["left_with_summary"] = True
+    if start.awaited is not None and calls.from_agent():
+        answer["ask_owner_first"] = {
+            "reason": start.awaited.reason,
+            "since": start.awaited.since,
+        }
     row = read_model.item_by_id(conn, str(answer["work_item_id"]))
     warning = transitions.lease_warning(conn, row, str(answer["reference"]), settings=settings)
     if warning:
@@ -5081,6 +5302,11 @@ def marking(conn: sqlite3.Connection, person: waiting.Place | None = None) -> It
             end_watches(conn, watches.event_due(conn, write))
             # What the close itself brought has fired: the rest waits on a closed item.
             end_watches(conn, watches.left_on_closed(conn))
+    if write is not None and settled.entered:
+        # The wait for a confirmation is recorded as the frame settles, after the events
+        # were read: those that wait for it fire in a write of their own.
+        with marking(conn):
+            end_watches(conn, watches.event_due(conn, write))
     baselines.settle(conn, settled.marked)
     if person is not None:
         waiting.after_person(conn, person)
@@ -5223,11 +5449,13 @@ def expire_leases(
     for row, claim, steps in lapsed_holds(conn, settings=settings, space_id=space_id):
         if limit is not None and expired >= limit:
             break
-        try:
-            _expire(conn, row, claim, steps)
-        except model.RevisionConflictError:
-            continue
-        expired += 1
+        # One task's fault leaves the others their release.
+        with apart.apart(conn):
+            try:
+                _expire(conn, row, claim, steps)
+            except model.RevisionConflictError:
+                continue
+            expired += 1
     return expired
 
 
@@ -6399,7 +6627,8 @@ def link_work_items(
     A `relates-to` link is one record whichever end wrote it, so it is found and
     removed from either end; the directed kinds are only the record written.
     A link already there, or a removed one already gone, changes nothing and
-    says nothing.
+    says nothing. A `blocks` link that would have its item wait for itself is refused
+    (`wait_circles`).
     """
 
     from_row = read_model.item_row(conn, source)
@@ -6409,6 +6638,8 @@ def link_work_items(
         raise model.PlanningError("a work item cannot be linked to itself")
     link = model.link_kind(kind)
     stored = stored_link(conn, from_id, to_id, link)
+    if link == "blocks" and stored is None and not remove:
+        wait_circles.refuse(conn, wait_circles.Change(to_id, blocker=from_id))
     if remove:
         changed = stored is not None
         if changed:
@@ -6524,6 +6755,7 @@ def merge_work_items(
     )
     if unkept:
         raise model.WorkflowGuardError(f"[{start_word.TAG}] {unkept}")
+    away = _merged_from_wait(conn, survivor, merged)
     with savepoint(conn):
         answer = _fold(
             conn,
@@ -6537,8 +6769,40 @@ def merge_work_items(
             author=author,
             review=review,
         )
+    if away:
+        answer["warnings"] = [*answer.get("warnings", []), *away]
     words.bring_current(conn)
     return answer
+
+
+def _merged_from_wait(
+    conn: sqlite3.Connection, survivor: sqlite3.Row, merged: list[sqlite3.Row]
+) -> list[str]:
+    """What an agent's merge says of the tasks it takes out from under a goal or stage that
+    waits for the owner's word, into one that does not wait for it.
+
+    A merge says that both are one work, so a survivor somebody accepted was to be done
+    already. Into one nobody accepted it is refused: the wait would be lost, and an assignment
+    would start the work."""
+
+    said = []
+    into = read_model.reference(conn, survivor)
+    for row in merged:
+        waits = start_word.merged_away(conn, row, survivor)
+        if not waits:
+            continue
+        reference = read_model.reference(conn, row)
+        if not _stands_accepted(conn, survivor):
+            raise model.WorkflowGuardError(
+                f"[{start_word.TAG}] {reference} waits for the owner's word to start {waits}, and"
+                f" {into} is not accepted, so that wait would be lost: merge {into} into"
+                f" {reference} instead"
+            )
+        said.append(
+            f"{reference} waited for the owner's word to start {waits}, and {into} does not:"
+            " what only that task asked for is not to be started before they say so"
+        )
+    return said
 
 
 def _merged_rows(
@@ -6824,6 +7088,8 @@ def _fold(
                 "moved": moved,
             }
         )
+    # It took over what the merged items waited for and who waited for them.
+    wait_circles.refuse(conn, wait_circles.Change(survivor_id))
     if review is not None:
         # The survivor's own question asked about its work alone: it ends, as history, and
         # one question asks about the merged work, as entering review asks it.

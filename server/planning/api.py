@@ -2012,6 +2012,7 @@ _CLAIM_ANSWER = (
     "started",
     "previous_claim",
     "left_outcomes",
+    "ask_owner_first",
     "warnings",
     "estimate",
     "estimate_missing",

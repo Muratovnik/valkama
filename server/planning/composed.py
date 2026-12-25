@@ -49,6 +49,8 @@ from dataclasses import dataclass
 #:   `outcome` as `OUTCOMES` composes it, `{key, values}`, and the untrusted `note`, or null.
 #: - `put_off_came`: what `reference` was put off until has come: the moment `until`,
 #:   `comments` new comments, or the close of the item `item`; the other two are null.
+#: - `put_off_taken_up`: an agent moves the task `reference`, put off and accepted by nobody,
+#:   into accepted work before what it was put off until has come.
 #: - `cancel_asked`: an agent cancels `reference` at `point` (`cancel_outside` or
 #:   `cancel_shared`), with its `reason` or null; `sessions_asked` says the sessions at
 #:   work were asked as well; when a round of consent passed it to the owner,
@@ -79,6 +81,7 @@ QUESTIONS: Mapping[str, tuple[str, ...]] = {
     ),
     "put_off_came": ("reference", "until", "item", "comments"),
     "put_off_when_came": ("reference", "outcome", "note"),
+    "put_off_taken_up": ("reference", "title"),
     "cancel_asked": (
         "reference",
         "point",
@@ -227,7 +230,8 @@ CHECK_ERRORS: Mapping[str, tuple[str, ...]] = {
 #:   watch that only wakes.
 #: - Expired: `ran_out` (its time ran out first), `deleted` (the item it waited on was deleted),
 #:   `closed` (the item `reference` closed in the state whose key is `closed`, so `state` will not
-#:   come), `unanswerable` (the question it waited on is `status`: `declined`, `expired` or
+#:   come), `cannot_come` (`reference` is a goal or stage, or a task when `goal` is false, and
+#:   none comes to `state`), `unanswerable` (the question it waited on is `status`: `declined`, `expired` or
 #:   `deleted`) and `not_waiting` (the question whose silence it waited for is no longer waiting),
 #:   `unreadable` (what it waited for could not be read, last for `error`, `{key, values}` of
 #:   `CHECK_ERRORS`, since `since`: for a day of the machine's work, or at once where it is
@@ -245,7 +249,9 @@ CHECK_ERRORS: Mapping[str, tuple[str, ...]] = {
 #:   item it stood on closed.
 #: - Put-off work came back: `put_off_date` (the day or time `until` came),
 #:   `put_off_comments` (`comments` new comments were written) and `put_off_item` (the item
-#:   `reference` it waited on went, `how` being `completed`, `cancelled` or `deleted`).
+#:   `reference` it waited on went, `how` being `completed`, `cancelled` or `deleted`), and
+#:   `circle`: its wait closed on itself, through the items `circle` names in order, each
+#:   waiting for the next and the last for the first.
 OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "came": ("reference", "state", "did"),
     "answered": ("did",),
@@ -257,6 +263,7 @@ OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "ran_out": (),
     "deleted": (),
     "closed": ("reference", "closed", "state"),
+    "cannot_come": ("reference", "state", "goal"),
     "unanswerable": ("status",),
     "not_waiting": (),
     "script_broken": ("failure", "code", "errors"),
@@ -273,6 +280,7 @@ OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "put_off_date": ("until",),
     "put_off_comments": ("comments",),
     "put_off_item": ("reference", "how"),
+    "circle": ("circle",),
 }
 
 #: The outcomes that say the condition did not come, by key: the wait is over, and what it waited
@@ -284,11 +292,13 @@ NOT_COME: frozenset[str] = frozenset(
         "ran_out",
         "deleted",
         "closed",
+        "cannot_come",
         "unanswerable",
         "not_waiting",
         "unreadable",
         "github_missed",
         "script_broken",
+        "circle",
     }
 )
 

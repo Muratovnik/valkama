@@ -84,6 +84,19 @@ def decide(
     return Return(TRIAGE, target, asks_goal=asks)
 
 
+def to_agents(
+    conn: sqlite3.Connection, row: Mapping[str, object] | sqlite3.Row, found: Return
+) -> Return:
+    """The same for work whose condition did not come: where the owner was to be asked, an agent
+    decides in triage instead, since what they were to be asked on is not there. An item
+    whose workflow has no triage to go to asks them all the same."""
+
+    if found.target is not None and not found.asks_goal:
+        return found
+    target = states.reachable(conn, row, "triage")
+    return found if target is None else Return(TRIAGE, target)
+
+
 def if_put_off(conn: sqlite3.Connection, row: sqlite3.Row, settings: participation.Settings) -> str:
     """Where the open item `row` would go once a condition came, were it put off now to go back
     by itself, in the words of `comes_back`: what the form says before the write."""
@@ -110,4 +123,13 @@ def comes_back(conn: sqlite3.Connection, row: sqlite3.Row, settings: participati
     return QUESTION if found.asks_goal else found.place
 
 
-__all__ = ["QUESTION", "READY", "TRIAGE", "Return", "comes_back", "decide", "if_put_off"]
+__all__ = [
+    "QUESTION",
+    "READY",
+    "TRIAGE",
+    "Return",
+    "comes_back",
+    "decide",
+    "if_put_off",
+    "to_agents",
+]

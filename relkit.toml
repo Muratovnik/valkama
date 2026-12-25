@@ -82,3 +82,37 @@ smoke = [["{python}", "windows/release.py", "smoke", "--assets", "{assets}", "--
 smoke_platforms = ["win32"]
 command_timeout = 7200
 require_provenance = false
+
+# What `windows/release.py check` reads besides the commit: Release Kit does not run it
+# again while these answer as they did when it passed. A new outside input of a stage
+# goes here in the same change. `inputs` covers the project's own variables by prefix.
+[release.reuse]
+tools = [
+  ["{python}", "windows/release.py", "inputs"],
+  ["{python}", "windows/release.py", "scope"],
+  ["{python}", "windows/release.py", "prices"],
+]
+# The npm packages come from the lockfiles, which `check` installs itself.
+dependencies = [["{python}", "windows/release.py", "packages"]]
+environment = [
+  "CLAUDE_CONFIG_DIR",
+  "CODEX_HOME",
+  "COVERAGE_FILE",
+  "LANG",
+  "LC_ALL",
+  "LOCALAPPDATA",
+  "NODE_ENV",
+  "NODE_OPTIONS",
+  "PATH",
+  "PYTHONHOME",
+  "PYTHONOPTIMIZE",
+  "PYTHONPATH",
+  "PYTHONUSERBASE",
+  "PYTHONUTF8",
+  "PYTHONWARNINGS",
+  "SEMGREP_RULES",
+  "SEMGREP_URL",
+  "TZ",
+  "XDG_BIN_HOME",
+  "XDG_DATA_HOME",
+]
