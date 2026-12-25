@@ -94,6 +94,7 @@ describe('the description editor', () => {
     choose(wrapper, 'Description', 'MAIN-7')
     await wrapper.get('textarea').setValue('Ask MAIN-7')
     await getButton(wrapper, 'Cancel').trigger('click')
+    await getButton(wrapper, 'Discard').trigger('click')
     // Opened again, only what is chosen this time is told.
     await getButton(wrapper, 'Edit description').trigger('click')
     choose(wrapper, 'Description', 'MAIN-9')

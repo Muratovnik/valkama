@@ -234,6 +234,7 @@ it('waits for a description picture and cancels its insertion when that editor c
   await wrapper.get('form').trigger('submit')
   expect(updateWorkItemDescription).not.toHaveBeenCalled()
   await getButton(wrapper, 'Cancel').trigger('click')
+  await getButton(wrapper, 'Discard').trigger('click')
   await complete()
   await wrapper.get('button[aria-label="Add description"]').trigger('click')
   expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('')
