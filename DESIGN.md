@@ -3467,11 +3467,14 @@ blue on a column head, in a list row and on the graph. A chain view's legend nam
 holds, so no key — least of all the emphatic «Blocked» — stands for nothing. Chain
 views name a single state as the board's
 column does and a group of states by the group's own word, never by a
-workflow key. The graph's key opens from the «i» beside the count in the bar («Обозначения на
+workflow key. The graph's key opens from the «i» after the camera's controls («Обозначения на
 графе»): a reader who knows the marks sees the field alone, and one who does not gets each mark drawn as the
 field draws it beside its word. Two rows of it over the field had stood there for good. It names
 only what the field draws now, and says last when the counts take in items of other spaces. The
-strip below groups «Zoom in», «Zoom out» and «Fit whole graph» on one line
+bar over the field holds what the field shows and how much of it, «Open» and «All» with their
+counts, and no other number: how much of it can start now stood there too, which each such card
+says itself and the filter finds. The
+strip below groups «Zoom in», «Zoom out», «Fit whole graph» and the key on one line
 at the same height, and at its end says that the graph is being laid out, that it could not be,
 or which links were not read, so nothing said there moves the field. The strip sits outside the flow, so no framing and no pan
 puts a node under it, and the field is as
@@ -3485,8 +3488,7 @@ the bar and the strips beside the field show that target between them, the large
 least half of it. The view's own scrollbar then takes its room from the page's inset, so the
 bar and the field still end on the edge of the workspace's head. A finger on the field moves the camera, not the view; on the bar or a
 strip it scrolls the view. A view under one target tall leaves the field no floor. In a
-phone-wide workspace the count and its «i» take a line of their own under the filter or the chip,
-and the camera controls
+phone-wide workspace the camera controls and the key's «i»
 keep one row, so the field keeps most of the screen and no camera control falls
 outside it. The field opens with its drawing in view: whole where it reads at
 reading size, else from its first node at the top-left at reading size; a chain
@@ -3585,7 +3587,10 @@ that opens it: the right button opens it at the pointer at any zoom, Shift+F10 a
 key under the card, a finger held still at the finger, and near enough to read a «…» stands
 at the corner of the card a mouse is over or the keyboard stands on, and of a goal's
 header under a mouse. The empty field keeps
-the browser's own menu. It names the item, whose number a far card cuts, then opens it, shows a
+the browser's own menu. It names the item as the card's own head does, by its kind's sign, its
+number and its state's mark and word, with its title under them, since a far card cuts its number;
+number and state joined by a dot into one line of text read as a code nobody uses elsewhere. Then
+it opens it, shows a
 chain it is in — its own, those of the goals and stages over it, and those of the tasks it
 was found in — links it, pins it, folds a goal, and copies its number and link. All of it stands in the
 card too; what does nothing here is left out, and a change of state is among the left out, since

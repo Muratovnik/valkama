@@ -507,24 +507,10 @@ function toggleFrame(frameId: string) {
       :branch="branchChip"
       :open-total="openTotal"
       :hidden-done="hiddenDone"
-      :ready-count="ready.length"
-      :keyed="keyed"
       @update:show-done="changeShownWork"
       @exit-chain="emit('exit-chain')"
       @exit-branch="emit('exit-branch')"
-    >
-      <template #key>
-        <GraphLegend
-          :groups="legend.groups"
-          :names="legend.names"
-          :has-edges="hasEdges"
-          :holds="holds"
-          :moving="anyMoving"
-          :shared="includesOtherSpaces"
-          :signs="signs"
-        />
-      </template>
-    </GraphBar>
+    />
 
     <GraphEmptyState
       v-if="emptyKind"
@@ -631,9 +617,21 @@ function toggleFrame(frameId: string) {
         :flow-id="flowId"
         :partial="fitted && fitPartial"
         :overview="fitted && fitSmallText"
+        :keyed="keyed"
         @fit="fitWhole"
         @read-node="goToReadableNode"
       >
+        <template #key>
+          <GraphLegend
+            :groups="legend.groups"
+            :names="legend.names"
+            :has-edges="hasEdges"
+            :holds="holds"
+            :moving="anyMoving"
+            :shared="includesOtherSpaces"
+            :signs="signs"
+          />
+        </template>
         <GraphLayoutStatus
           :drawn="drawn"
           :failed="failed"

@@ -96,6 +96,9 @@ test('the right button opens a card’s menu, and the empty field keeps the brow
   const box = await menu.boundingBox()
   expect(Math.abs((box?.x ?? 0) - point.x)).toBeLessThanOrEqual(12)
   await expect(menu).toContainText('Open the card')
+  // The item is named as its card names it: its state is the mark every surface draws.
+  await expect(menu.locator('.semantic-state')).toHaveText('Backlog')
+  await expect(menu).not.toContainText(`${FOUND} · `)
   // The field stands still under it, and Escape gives the card the focus.
   const before = await camera(page)
   await page.mouse.wheel(0, 300)

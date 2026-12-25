@@ -1,10 +1,10 @@
-/** The graph's key, which opens from the «i» beside the count in its bar and stands over the page. */
+/** The graph's key, which opens from the «i» after the camera's controls and stands over the page. */
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
 /** Open the key by a press on its sign, called `name` in the page's language. */
 export async function openKey(page: Page, name = 'Marks on the graph') {
-  await page.locator('.graph-bar').getByRole('button', { name, exact: true }).click()
+  await page.locator('.graph-camera-actions').getByRole('button', { name, exact: true }).click()
   const key = page.locator('.graph-legend')
   await expect(key).toBeVisible()
   return key

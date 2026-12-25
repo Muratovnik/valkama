@@ -131,13 +131,13 @@ export async function drawn(graph: ReturnType<typeof openGraph>) {
 }
 
 /**
- * The key behind the bar's «i», opened where it is not open. A new layout can take the sign away
+ * The key behind the «i» after the camera's controls, opened where it is not open. A new layout can take the sign away
  * and the open key with it, so a test asks for the key again after each change of the field.
  */
 export async function openKey(graph: ReturnType<typeof openGraph>) {
   if (!graph.findComponent(GraphLegend).exists())
     await graph
-      .get('.graph-frontier-count button[aria-label="Marks on the graph"]')
+      .get('.graph-camera-actions button[aria-label="Marks on the graph"]')
       .trigger('click')
   return graph.getComponent(GraphLegend)
 }

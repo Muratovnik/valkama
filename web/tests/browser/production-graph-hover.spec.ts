@@ -83,9 +83,8 @@ test('resting the pointer on a card and moving to its neighbour dims nothing', a
 
 test('the keyboard still lights the lineage of the card it stands on', async ({ page }) => {
   await openChain(page)
-  // From the chip, Tab passes the closed switch and the key's sign and lands on the field's stop.
+  // From the chip, Tab passes the closed switch and lands on the field's stop.
   await page.locator('.graph-chip').focus()
-  await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
   await page.keyboard.press('Tab')
   await expect(card(page, 'MAIN-264')).toBeFocused()

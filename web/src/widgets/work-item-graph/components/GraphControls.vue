@@ -15,6 +15,9 @@
  * named for it, «Go to graph start», and takes the camera back there after a pan; «Zoom out»
  * turns off there as at any limit. A readable destination is available here and in the overview.
  *
+ * What the marks on the field mean opens from the «i» after them (`GraphLegend`, the `key` slot),
+ * so a reader who knows them sees the field alone.
+ *
  * What the field has to say of itself, that it is being laid out or what it could not read,
  * stands at the strip's end (the slot), so nothing said there moves the field.
  *
@@ -26,10 +29,13 @@ import { useI18n } from 'vue-i18n'
 import { ControlButton } from '@vue-flow/controls'
 import { useVueFlow } from '@vue-flow/core'
 
+import InfoTip from '@/shared/ui/InfoTip.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
-const { flowId, overview, partial } = defineProps<{
+const { flowId, keyed, overview, partial } = defineProps<{
   flowId: string
+  /** There is a mark on the field to explain. */
+  keyed: boolean
   overview: boolean
   partial: boolean
 }>()
@@ -88,6 +94,12 @@ const fitLabel = computed(() => t(partial ? 'graph.zoomStart' : 'graph.zoomReset
         @click="emit('read-node')"
         >{{ t('graph.readNode') }}</VButton
       >
+      <InfoTip
+        v-if="keyed"
+        :label="t('graph.key')"
+      >
+        <slot name="key" />
+      </InfoTip>
     </div>
     <slot />
   </div>

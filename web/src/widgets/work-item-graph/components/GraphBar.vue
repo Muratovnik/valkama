@@ -3,10 +3,8 @@
  * What the field is showing, and how much of it.
  *
  * The two filter buttons carry their own counts, so the choice states its
- * consequence rather than making the operator switch to find out. The frontier
- * count on the right is the one number worth the accent: it is the work that could
- * start now. What the marks on the field mean opens from the «i» beside it
- * (`GraphLegend`, the `key` slot), so a reader who knows them sees the field alone.
+ * consequence rather than making the operator switch to find out. How much of the work can
+ * start now is no count here: each such card says so itself, and the filter finds them all.
  *
  * Scoped to a chain, the filter gives way to a chip naming the chain — the way
  * back to the whole space. The chip counts the whole chain; the field draws its
@@ -22,7 +20,6 @@ import { useI18n } from 'vue-i18n'
 import ChainScopeChip from '@/entities/work-item/components/ChainScopeChip.vue'
 
 import type { ChainScope } from '@/shared/api/planningChainApi.ts'
-import InfoTip from '@/shared/ui/InfoTip.vue'
 import ScopeChip from '@/shared/ui/ScopeChip.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
@@ -32,10 +29,7 @@ const props = defineProps<{
   branch: string | null
   chain: { reference: string; scope: ChainScope; total: number } | null
   hiddenDone: number
-  /** There is a mark on the field to explain. */
-  keyed: boolean
   openTotal: number
-  readyCount: number
   showDone: boolean
 }>()
 
@@ -99,15 +93,6 @@ const switchShown = computed(() => props.chain !== null && props.hiddenDone > 0)
       :off-label="t('graph.closed', { count: hiddenDone })"
       @update:model-value="(value) => emit('update:showDone', value)"
     />
-    <span class="graph-frontier-count">
-      {{ t('graph.frontier', { count: readyCount }) }}
-      <InfoTip
-        v-if="keyed"
-        :label="t('graph.key')"
-      >
-        <slot name="key" />
-      </InfoTip>
-    </span>
   </div>
 </template>
 
@@ -121,24 +106,10 @@ const switchShown = computed(() => props.chain !== null && props.hiddenDone > 0)
   padding: var(--space-1) 0 var(--space-3);
 }
 
-.graph-frontier-count {
-  display: inline-flex;
-  gap: var(--space-2);
-  align-items: center;
-  margin-inline-start: auto;
-  color: var(--color-action-primary);
-  font: var(--font-line);
-}
-
 @container workspace (width <= 586px) {
   .graph-bar {
     gap: var(--space-2);
     padding-block-end: var(--space-1);
-  }
-
-  /* A finger's target reaches past the key's sign, and the field's edge is no place for it. */
-  .graph-frontier-count {
-    padding-inline-end: var(--space-2);
   }
 }
 </style>

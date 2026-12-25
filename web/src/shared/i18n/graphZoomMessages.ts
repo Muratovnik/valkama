@@ -17,6 +17,6 @@ export const graphZoomMessages = {
     zoomOut: 'Отдалить',
     zoomReset: 'Весь граф',
     zoomStart: 'К началу графа',
-    readNode: 'Масштаб для чтения',
+    readNode: 'Крупный план',
   },
 } as const

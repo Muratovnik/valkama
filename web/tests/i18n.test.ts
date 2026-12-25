@@ -174,7 +174,7 @@ test('English and Russian catalogs translate checklist actors, activity, source 
     'graph.zoomIn',
     'platform.coreWrites.primaryOwnerRequired',
   ]
-  const counted = { 'graph.frontier': 2, 'graph.openOnly': 14, 'graph.showDone': 105 }
+  const counted = { 'graph.openOnly': 14, 'graph.showDone': 105 }
   // English carries a letter and no Cyrillic one; Russian carries Cyrillic.
   const language = { en: /^(?!.*\p{Script=Cyrillic}).*\p{L}/su, ru: /\p{Script=Cyrillic}/u }
   for (const locale of ['en', 'ru'] as const) {
@@ -228,7 +228,7 @@ test('a counted Russian message takes the form its number asks for, and English 
 
 test('readiness has one label in each language, wherever it is printed', () => {
   // It had three: «Готово к работе» in the queue, which also reads as done,
-  // «можно брать» on a tile and «Можно брать сейчас» on the graph. «Готово к работе»
+  // «можно брать» on a tile and «Можно брать сейчас» on the graph, whose count is gone. «Готово к работе»
   // is the name of a category now, and readiness keeps a word apart from it.
   const values = (catalog: unknown): string[] =>
     catalog && typeof catalog === 'object'
@@ -237,7 +237,6 @@ test('readiness has one label in each language, wherever it is printed', () => {
   for (const locale of ['en', 'ru'] as const) {
     const catalog = messages[locale]
     const label = catalog.workItem.facet.ready
-    assert.equal(catalog.graph.frontier, `${label} · {count}`, locale)
     assert.notEqual(label, catalog.workItem.category.ready, locale)
     for (const retired of ['Можно брать сейчас', 'Workable now', 'Ready to work'])
       assert.ok(!values(catalog).some((value) => value.includes(retired)), `${locale}: ${retired}`)

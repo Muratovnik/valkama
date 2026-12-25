@@ -353,7 +353,7 @@ function keepOnMove(event: PointerEvent) {
               :id="noteId"
               class="menu-note"
             >
-              {{ entry.label }}
+              <slot name="note">{{ entry.label }}</slot>
               <span
                 v-if="entry.detail"
                 class="menu-note-detail"
