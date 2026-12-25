@@ -45,6 +45,7 @@ import { readNotes } from '@/entities/work-item/utils/reviewNotes.ts'
 import { endedByClose } from '@/shared/api/inputRequestModel.ts'
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
+import { actorName } from '@/shared/lib/actor.ts'
 import { failureSentence } from '@/shared/lib/failureWords.ts'
 import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
@@ -117,15 +118,16 @@ const answerTime = computed(() =>
 /**
  * "You" is the server's word about the call that closed this, and so is "agent": a name is only
  * what it signed. With no call behind the answer, as before calls were recorded, it is a name.
+ * A script that signs itself as this window does is still an agent, never «you».
  */
-const { holderInLine, nameOf } = useSessionNames()
+const { nameOf } = useSessionNames()
 const answerIdentity = computed(() =>
   props.target?.writable && !props.request.by_person ? props.request.answer_session : null,
 )
 /** Who a record names: the conversation, where one call answered from it, else as it signed. */
 function actorOf(by: string) {
   const answered = answerIdentity.value
-  return (answered && !answered.agent_id && nameOf(answered.session_id)) || holderInLine(by)
+  return (answered && !answered.agent_id && nameOf(answered.session_id)) || actorName(by)
 }
 const replier = computed(() => {
   const { answered_by: by, by_person: person } = props.request
