@@ -2,7 +2,7 @@
 export const workItemEvidenceMessages = {
   en: {
     checked: '{n} of {total} checked by a run',
-    skipped: 'no check: {reason}',
+    skipped: 'Basis: {reason}',
     mark: {
       current: 'Checked by a run',
       failed: 'The check failed',
@@ -21,7 +21,7 @@ export const workItemEvidenceMessages = {
   },
   ru: {
     checked: 'Проверено запуском {n} из {total}',
-    skipped: 'без проверки: {reason}',
+    skipped: 'Основание: {reason}',
     mark: {
       current: 'Проверено запуском',
       failed: 'Проверка не прошла',

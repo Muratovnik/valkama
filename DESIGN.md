@@ -4233,11 +4233,14 @@ is answered by it. Closed, it shows its first paragraph with no caption, the hea
 saying there is more: run on into the next one, a finished sentence ended in dots. The answers
 are not pinned to the window's edge: a press always in reach invites accepting without reading.
 A condition is its mark and its words, and under them one quiet line: who holds it or did it, and
-the check behind it where one is recorded. A done condition is in the muted ink with no line
+the check behind it where one is recorded. Under a done one the name stands where it changes, down
+the list from whoever the card names as holding the task, now or last: one conversation ticks most
+lists, and ten conditions under one name were ten copies of it. A done condition is in the muted ink with no line
 through it: it is still read, by whoever answers a review most of all. A recorded check is a word,
 «Проверено запуском» («Checked by a run»), «Проверка не прошла», «Проверка устарела» or «Итог
 проверки неизвестен», and the word opens its command, when it ran, on which revision and how it
-ended; a condition with a reason instead of a check says «без проверки» and the reason. A tick
+ended; a condition with a reason instead of a check says it, «Основание: …» («Basis: …»): called
+«no check», a reason that names a passed test contradicted itself. A tick
 with no check says nothing of it, since that is the ordinary one. How many of the ticks a run checked
 is said once, in the heading's row, «Проверено запуском 0 из 3», at none too: «3/3 done» over
 no check at all read as proof. The conditions were listed once more under themselves to say it.

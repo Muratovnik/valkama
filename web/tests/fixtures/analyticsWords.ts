@@ -164,7 +164,8 @@ export const ANALYTICS_WORDS: Record<string, WordKind> = {
  * section, which says what an executor is before the caveats of the figures every dimension's says;
  * `context` is the context composition's.
  */
-export type CaveatSection = 'context' | 'executor' | 'kinds' | 'pauses' | 'quota' | 'spending'
+export type CaveatSection =
+  'context' | 'executor' | 'kinds' | 'launch' | 'pauses' | 'quota' | 'spending'
 
 /**
  * Where each caveat is said: the sections whose «ⓘ» holds it — `spending` is the overview and a
@@ -172,11 +173,15 @@ export type CaveatSection = 'context' | 'executor' | 'kinds' | 'pauses' | 'quota
  * by the minute.
  */
 export const CAVEATS: Record<string, { sections: readonly CaveatSection[]; minutes?: boolean }> = {
-  'analytics.figures.costNote': { sections: ['spending', 'executor'] },
-  'analytics.figures.timeNote': { sections: ['spending', 'executor'] },
-  'analytics.panel.table.kinds.note': { sections: ['spending', 'executor', 'kinds'] },
-  'analytics.time.estimate': { sections: ['spending', 'executor', 'kinds'], minutes: true },
+  'analytics.figures.costNote': { sections: ['spending', 'executor', 'launch'] },
+  'analytics.figures.timeNote': { sections: ['spending', 'executor', 'launch'] },
+  'analytics.panel.table.kinds.note': { sections: ['spending', 'executor', 'launch', 'kinds'] },
+  'analytics.time.estimate': {
+    sections: ['spending', 'executor', 'launch', 'kinds'],
+    minutes: true,
+  },
   'analytics.dimensionNotes.executor': { sections: ['executor'] },
+  'analytics.dimensionNotes.launch_class': { sections: ['launch'] },
   'analytics.quota.panel.intro': { sections: ['quota'] },
   'analytics.quota.panel.account': { sections: ['quota'] },
   'analytics.quota.spent.basis': { sections: ['quota'] },

@@ -14,8 +14,11 @@ import { useI18n } from 'vue-i18n'
 
 import type { Usage, UsageDimension } from '@/shared/api/analyticsApi.ts'
 
-/** The dimensions whose name a section's «ⓘ» explains first: the executor, a session of an agent. */
-const NOTED: ReadonlySet<UsageDimension> = new Set(['executor'])
+/**
+ * The dimensions whose name a section's «ⓘ» explains first: the executor, a session of an agent,
+ * and the launch class, whose values are words the reader's own instructions chose.
+ */
+const NOTED: ReadonlySet<UsageDimension> = new Set(['executor', 'launch_class'])
 
 export function useSectionCaveats() {
   const { t } = useI18n()
@@ -37,8 +40,8 @@ export function useSectionCaveats() {
     spending,
     /**
      * A dimension's section: first what its name means where the name alone does not say it — an
-     * executor is the session of an agent, which planning calls by the same word — then the
-     * spending caveats.
+     * executor is the session of an agent, which planning calls by the same word, a launch class
+     * the word a launch was labelled with — then the spending caveats.
      */
     dimension: (by: UsageDimension, usage: Usage) => [
       ...(NOTED.has(by) ? [t(`analytics.dimensionNotes.${by}`)] : []),

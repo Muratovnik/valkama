@@ -215,11 +215,11 @@ const seat = (tail: string, weeklyReset: string | null, shared = false) => {
 const UUID = 'a1a1a1a1-2222-4333-8444-555566667777'
 
 it.each([
-  ['en', 'Implementation run (build)', 'Unknown'],
-  ['ru', 'Запуск на реализацию (build)', 'Неизвестно'],
-] as const)('explains launch codes in %s', (locale, launch, unknown) => {
+  ['en', 'Unknown'],
+  ['ru', 'Неизвестно'],
+] as const)('names every launch class as its owner wrote it, in %s', (locale, unknown) => {
   const words = wordsIn(locale)
-  expect(words.valueLabel('launch_class', { id: 'build', unknown: false })).toBe(launch)
+  expect(words.valueLabel('launch_class', { id: 'build', unknown: false })).toBe('build')
   expect(words.valueLabel('launch_class', { id: 'custom', unknown: false })).toBe('custom')
   expect(words.valueLabel('effort', { id: null, unknown: true })).toBe(unknown)
 })

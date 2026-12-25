@@ -36,7 +36,7 @@ it('says what each agent at work does now and stops asking once it is done', asy
     const first = new URL(url, 'https://example.test').searchParams.get('agent_id') === 'one'
     return Response.json({
       state: 'ready',
-      tools: [{ name: 'Search', description: first ? 'Scan labels' : 'Find dates' }],
+      tools: [{ name: 'mcp__shelf__find_book', description: first ? 'Scan labels' : 'Find dates' }],
     })
   })
   vi.stubGlobal('fetch', fetcher)
@@ -57,6 +57,8 @@ it('says what each agent at work does now and stops asking once it is done', asy
     const rows = shelf('Running · 3').findAll('button')
     expect(rows).toHaveLength(3)
     expect(rows[0].text()).toContain('Scan labels')
+    // Named as the conversation's own rows name a call, not as the client writes it.
+    expect(rows[0].text()).toContain('shelf · find_book')
     expect(rows[1].text()).not.toContain('Scan labels')
     expect(rows[2].text()).toContain('Find dates')
     expect(shelf('Finished · 2').text()).not.toMatch(/Scan labels|Find dates/u)

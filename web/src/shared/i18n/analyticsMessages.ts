@@ -57,6 +57,8 @@ export const analyticsMessages = {
       /** What a dimension's own name means, where the name alone does not say it. */
       dimensionNotes: {
         executor: 'An agent session with the subagents it started.',
+        launch_class:
+          'The class a launch of a subagent named: the word before the colon in its label. The words are your own.',
       },
       roles: {
         main: 'Main agent',
@@ -224,6 +226,8 @@ export const analyticsMessages = {
       },
       dimensionNotes: {
         executor: 'Сессия агента вместе с субагентами, которых она запустила.',
+        launch_class:
+          'Класс, названный при запуске субагента: слово до двоеточия в названии запуска. Слова ваши собственные.',
       },
       roles: {
         main: 'Основной агент',

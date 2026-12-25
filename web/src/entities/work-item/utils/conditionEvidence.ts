@@ -32,6 +32,23 @@ export function evidenceOf(item: Checked, step: Step): Evidence {
   return actorName(step.done_by) === PERSON ? 'person' : 'word'
 }
 
+/**
+ * Whether the name under a done condition tells anything: it stands where it changes, down the
+ * list from whoever the card names as holding the task, now or last. One conversation ticks most
+ * lists, and its name under every condition told the ten apart no better than under none.
+ */
+export function namesAnother(
+  item: Pick<WorkItem, 'checklist' | 'claim_ref' | 'last_claim_ref'>,
+  step: Step,
+): boolean {
+  let above = item.claim_ref || item.last_claim_ref
+  for (const other of item.checklist) {
+    if (other.id === step.id) break
+    if (other.done) above = other.done_by
+  }
+  return step.done_by !== above
+}
+
 /** How many of the ticked conditions a run checked as the work is now, of how many are ticked. */
 export function checkedByRun(item: Checked): { n: number; total: number } {
   const ticked = item.checklist.filter((step) => step.done)
