@@ -4515,7 +4515,8 @@ the word on it:
   name is not stopped: the owner reads the name in its text, and not the stream.
 
 - Setting the watch puts a question to the owner, `script_asked`, that the server writes from
-  the text. Characters that do not print or that reorder a line stand by their codes.
+  the text. Characters that do not print or that reorder a line stand by their codes, and so
+  do the typographic quotes of a PowerShell file, which PowerShell reads as plain ones.
 - Only an answer given in the browser approves. A run needs the approval's call in
   `execution_events` to be the browser's, so neither an agent's answer, with `force` or
   without, nor a state written by itself approves anything.

@@ -228,6 +228,11 @@ _RUBY_LINE = re.compile(r"^\ufeff?#!.*?ruby(.*)\n?(.*)", re.MULTILINE)
 _RUBY_SWITCH = re.compile(r"\s-\w*K(?![Uu])")
 #: Characters that take room and show nothing, though Unicode counts them as printable.
 _BLANK = frozenset("\u115f\u1160\u2800\u3164\uffa0")
+#: The quotes of typography, which PowerShell reads as `"` and `'`: one that looks like a part
+#: of a string ends it.
+_POWERSHELL_QUOTES = str.maketrans(
+    {one: f"\u27e8U+{ord(one):04X}\u27e9" for one in "\u201c\u201d\u201e\u2018\u2019\u201a\u201b"}
+)
 #: The columns a line of the question takes before it goes on in the next one, and between
 #: the stops of a tab, as a browser sets them.
 _LINE, _TAB = 88, 8
@@ -756,11 +761,12 @@ def contents(text: Text) -> str:
     and never from the disk, which may hold something else by the time the owner reads."""
 
     said = []
+    powershell = _name(text.argv[0]) in _POWERSHELLS
     for path, content in text.files:
-        written = content.replace("\r\n", "\n")
-        body = "\n".join(
-            part for line in visible(written, lines=True).split("\n") for part in _cut(line)
-        )
+        written = visible(content.replace("\r\n", "\n"), lines=True)
+        if powershell or path.lower().endswith(_POWERSHELL_FILES):
+            written = written.translate(_POWERSHELL_QUOTES)
+        body = "\n".join(part for line in written.split("\n") for part in _cut(line))
         fence = "```"
         while fence in body:
             fence += "`"

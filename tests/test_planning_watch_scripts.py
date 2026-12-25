@@ -843,6 +843,18 @@ class QuestionTests(Scripts):
                 self.assertEqual(shown, watch_scripts.visible(given))
         self.assertEqual("⟨U+0627⟩ путь", watch_scripts.visible("\u0627 путь", lines=True))
 
+    def test_quotes_powershell_reads_as_its_own_are_shown_by_their_codes(self) -> None:
+        quotes = "\u201c\u201d\u201e\u2018\u2019\u201a\u201b"
+        codes = "".join(f"⟨U+{ord(one):04X}⟩" for one in quotes)
+        (self.folder / "a.Ps1").write_text(f"\ufeff{quotes}«»", encoding="utf-8")
+        (self.folder / "note.txt").write_text(quotes, encoding="utf-8")
+        text = watch_scripts.fix([PYTHON, "check.py"], str(self.folder), [str(self.one)])
+        shown = watch_scripts.contents(text)
+        self.assertIn(f"{codes}«»", shown)
+        self.assertEqual(1, shown.count(quotes), "a file of no PowerShell keeps its quotes")
+        alone = watch_scripts.Text(("C:/pwsh.exe", "-File", "a"), "C:/", "", (("a", quotes),))
+        self.assertIn(codes, watch_scripts.contents(alone), "whatever the file is called")
+
     def test_no_argument_closes_the_block_or_leaves_the_window(self) -> None:
         self.set(argv=[PYTHON, "check.py", "```", "x" * 300])
         prompt = self.question()["prompt"]
