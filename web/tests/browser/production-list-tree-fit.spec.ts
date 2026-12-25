@@ -7,7 +7,7 @@
  * its head on two lines and ran 24px past the list's frame. At 390px, with the cells' inset
  * of a wider list, the title kept 16 characters and «Переосмысление» broke inside; a narrow
  * list's cells take its head's half inset, so the title's heading starts where its titles do.
- * An urgent row's priority stands after its reference where its column has folded, and the
+ * A row's priority stands after its reference where its column has folded, and the
  * first column counts it: counted as nothing, the glyph of one five levels deep stood 6px past
  * its cell, over the title's inset, and counted with a narrow indent stepping to the third
  * level, the table ran 9px past its frame. The indent steps to the second, and a row deeper
@@ -257,8 +257,8 @@ for (const locale of ['en', 'ru'] as const) {
     expect(seen.titles, said).toBe(13)
     expect(seen.brokenAny, said).toEqual([])
     expect(Math.abs(seen.edge[0] - seen.edge[1]), said).toBeLessThanOrEqual(1)
-    // Every urgent row's glyph inside its cell, the deepest's too.
-    expect(seen.glyphs, said).toHaveLength(4)
+    // Every row's priority inside its cell, the deepest's too.
+    expect(seen.glyphs, said).toHaveLength(13)
     expect(Math.max(...seen.glyphs), said).toBeLessThanOrEqual(0)
     // Two levels a step apart, and every row past them naming its parent.
     const [goal, stage] = seen.levels

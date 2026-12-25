@@ -18,7 +18,8 @@ import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { planningReadFor } from './planningReadFixture.ts'
 
 /** Run on after every title of the broad space, so the field's cards cut their titles. */
-const LONGER = ': a title that runs on past the two lines a card on the field gives it'
+const LONGER =
+  ': a title that runs on past the two lines a card on the field gives it, whatever its width is'
 
 /** The planning space's read as `reshape` leaves it, and the page opened at `url` in this window. */
 async function openRead(
