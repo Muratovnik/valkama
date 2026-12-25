@@ -119,7 +119,8 @@ describe('a checklist step’s text', () => {
     wrapper.unmount()
     const read = overview(false)
     expect(read.findAll('[role="checkbox"]')).toHaveLength(1)
-    expect(read.findAll('button:not([role])')).toHaveLength(0)
+    // Its heading still folds the list, which writes nothing.
+    expect(read.findAll('button:not([role], [aria-expanded])')).toHaveLength(0)
     read.unmount()
   })
 

@@ -146,7 +146,7 @@ describe('Planning semantic presentation', () => {
     expect(wrapper.find('[data-part="blocked-reason"]').exists()).toBe(false)
   })
 
-  it('prints kind and priority as glyphs around the reference, only when they differ from the norm', async () => {
+  it('prints kind and priority as glyphs around the reference, and leaves a plain task without one', async () => {
     const wrapper = mount(WorkItemTile, {
       attachTo: document.body,
       props: { item: workItem({ priority: 'urgent', kind: 'improvement' }) },
@@ -177,11 +177,13 @@ describe('Planning semantic presentation', () => {
     expect(wrapper.get('[data-facet="priority"]').attributes('data-tone')).toBe('warning')
     expect(wrapper.find('[data-facet="kind"]').exists()).toBe(false)
 
-    // Medium and a plain task are the norm: nothing on the line but the reference.
+    // Medium is the norm and has a mark of its own in the quiet ink: with none a tile reads as one
+    // whose priority nobody set. A plain task has none, and the line's words are the reference.
     await wrapper.setProps({ item: workItem({ priority: 'medium' }) })
-    expect(wrapper.find('.tile-lead [data-facet]').exists()).toBe(false)
-    expect(wrapper.get('.tile-lead').attributes('id')).toBeUndefined()
-    expect(wrapper.get('.tile-line').text()).toBe('QA-340')
+    const marks = wrapper.findAll('.tile-lead [data-facet]')
+    expect(marks.map((mark) => mark.attributes('data-facet'))).toEqual(['priority'])
+    expect(marks[0].attributes('data-tone')).toBe('neutral')
+    expect(wrapper.get('.tile-line .tile-reference').text()).toBe('QA-340')
     wrapper.unmount()
   })
 
