@@ -58,7 +58,9 @@ const confirmed = (entry: InputRequestEntry) =>
   answersOf(entry, 'ru').flatMap(({ twoStep, word }) => (twoStep ? [word] : []))
 const labels = (...given: Parameters<typeof answersOf>) =>
   answersOf(...given).map(({ label }) => label)
-const mainOf = (answers: readonly KindAnswer[]) => answers.filter(({ approves }) => approves)
+const mainOf = (answers: readonly KindAnswer[]) => answers.filter(({ main }) => main)
+/** The questions nobody proposes an answer to that have a main one: they are about finished work. */
+const FINISHED = new Set(['a review', 'a stage Valkama asks to close'])
 
 describe('the kind of a question', () => {
   it('is its purpose', () => {
@@ -179,11 +181,12 @@ describe('the answers of a question', () => {
   })
 
   it.each(Object.entries(TABLE))(
-    'about %s mark as main the agent’s proposal, first, and nothing where nobody proposes',
+    'about %s mark as main the first one where the agent proposes it or the work is finished, else none',
     (about, words) => {
       const answers = answersOf(EVERY[about as keyof typeof EVERY]())
       const proposes = words.en[0]?.startsWith('Approve') ?? false
-      expect(mainOf(answers)).toEqual(proposes ? [answers[0]] : [])
+      expect(mainOf(answers)).toEqual(proposes || FINISHED.has(about) ? [answers[0]] : [])
+      expect(answers.filter(({ approves }) => approves)).toEqual(proposes ? [answers[0]] : [])
     },
   )
 

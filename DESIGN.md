@@ -4424,8 +4424,10 @@ off until February 1», «Approve: don't do (6)». The day goes as the agent's o
 come, by the server's clock, the button is unavailable and the reason stands under the answers. The other answers are
 ordinary buttons beside it, so deciding otherwise takes one press too. With «Do» first and the
 main one whatever the agent had proposed, a press meant as agreement took on work it had asked to
-drop. A question nobody proposes an answer to has no main button and nowhere says «Approve». The
-row holds three buttons, and an answer past them stands in the menu after them («More answers»):
+drop. A question nobody proposes an answer to nowhere says «Approve». Where it is about finished
+work, a result to accept or a goal Valkama asks to close, taking the work is its main button: two
+equal buttons there made the owner read both to find the way on. Work whose time has come has no
+main button, since none of its answers is the expected one. The row holds three buttons, and an answer past them stands in the menu after them («More answers»):
 a fourth button went to a line of its own. Where the row wraps, the menu goes with the last
 answer, never to a line alone. While the question is longer than the panel, the row keeps to the
 panel's lower edge, so the answers are at hand wherever the reader is. What an answer opens over

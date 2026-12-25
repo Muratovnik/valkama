@@ -80,6 +80,12 @@ const ANSWERS: Record<Exclude<QuestionKind, 'choice'>, readonly string[]> = {
 /** The answers that cannot be taken back: each cancels work, so its first press only asks. */
 const ASKS_FIRST = new Set(['cancel', 'drop'])
 
+/**
+ * The answers that take finished work: a review's and a close's. The question stands because the
+ * work is said to be done, so taking it is the way on even where nobody proposes an answer.
+ */
+const TAKES_FINISHED = new Set(['accept', 'confirm'])
+
 /** The answer of a review that returns the work, which says what to fix. */
 const RETURN = 'return'
 
@@ -181,6 +187,7 @@ function answerOf(option: string, label: string, offer: Offer, day = ''): KindAn
     ...saying(n),
     ...(counts ? { widest: saying(ticks.total) } : {}),
     ...(approves ? { approves: true as const } : {}),
+    ...(approves || (!proposal && TAKES_FINISHED.has(option)) ? { main: true as const } : {}),
     ...(cancels ? { cancels: { field: CANCELS_FIELD } } : {}),
     ...starts,
     ...(ticks ? { ticks } : {}),
