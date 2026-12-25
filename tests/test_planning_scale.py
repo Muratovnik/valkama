@@ -169,7 +169,7 @@ class PlanningScaleTests(unittest.TestCase):
             self.assertEqual(few_cost, many_cost)
 
     def test_a_brief_read_costs_the_same_however_long_the_history(self) -> None:
-        """The preview's read: at most 15 statements and one size for 2 or 200 comments.
+        """The preview's read: at most 16 statements and one size for 2 or 200 comments.
 
         Counted on the whole exact-scope answer, binding included, for each shape
         that asks one more statement: open and startable (its blockers), held by a
@@ -270,4 +270,4 @@ class PlanningScaleTests(unittest.TestCase):
                     with self.subTest(shape=shape):
                         few, many = read(items[2]), read(items[200])
                         self.assertEqual(few, many)
-                        self.assertLessEqual(few[0], 15)
+                        self.assertLessEqual(few[0], 16)

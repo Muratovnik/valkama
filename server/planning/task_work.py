@@ -22,6 +22,7 @@ Otherwise `waits` says why nobody works on it, the first that holds:
 |---|---|
 | `question` | the owner's answer to a question on it |
 | `blocked` | the open tasks linked to block it, which the record names in `waits_for` |
+| `watch` | what a watch waits for that a session which holds it set (`work_waits`) |
 | `unmerged` | its commits that the main branch lacks, `commits` of them, to be merged |
 | `merged` | to be closed: the main branch has its code |
 | `not_started` | its holder, which took it and did nothing on it yet |
@@ -38,8 +39,8 @@ judged: nothing would show its work, so its task reads `working`, with no times.
 no work for `REQUEUE_AFTER` of the time this machine was seen running (`liveness`): a
 computer that was off gave nobody a chance to work, and with no such record nothing goes
 back. The day runs from the last sign of work, and starts again when a wait ends: a question
-settled or lapsed, a blocker closed, the commits first seen merged, the task moved, another
-one merged into it. What is not known to have begun has not run out.
+settled or lapsed, a blocker closed, a watch on it ended, the commits first seen merged, the
+task moved, another one merged into it. What is not known to have begun has not run out.
 """
 
 from __future__ import annotations
@@ -68,6 +69,7 @@ from . import (
     request_model,
     standing,
     states,
+    work_waits,
 )
 
 #: How long after the last sign of work a task still reads as worked on. A running turn may
@@ -79,6 +81,7 @@ REQUEUE_AFTER = timedelta(hours=24)
 
 QUESTION = "question"
 BLOCKED = "blocked"
+WATCH = "watch"
 UNMERGED = "unmerged"
 MERGED = "merged"
 NOT_STARTED = "not_started"
@@ -87,8 +90,7 @@ IDLE = "idle"
 _LEFT = frozenset({MERGED, NOT_STARTED, IDLE})
 
 _SECOND = 19
-_TAKING_A_STEP = "'checklist_claimed', 'checklist_taken_over'"
-_TAKING = f"'claimed', 'taken_over', {_TAKING_A_STEP}"
+_TAKING = f"{work_waits.TAKING}, {work_waits.TAKING_A_STEP}"
 
 #: Since when each session holds each item, and the call that began it: its first taking
 #: after the last release and after another session's claim, or, for a session that holds
@@ -153,7 +155,8 @@ _RESUMED = (
     "SELECT t.value, MAX("  # noqa: S608 - constant text
     " COALESCE((SELECT MAX(h.created_at) FROM work_item_events h WHERE h.work_item_id = t.value"
     "  AND h.action IN ('transitioned', 'request_answered', 'request_changed',"
-    "  'request_declined', 'request_expired', 'unlinked')), ''),"
+    "  'request_declined', 'request_expired', 'unlinked',"
+    "  'watch_fired', 'watch_expired', 'watch_cancelled')), ''),"
     f" COALESCE((SELECT MAX({standing.ENTERED_AT}) FROM work_item_links l"
     "  JOIN work_items i ON i.work_item_id = l.from_id"
     "  JOIN workflow_states s ON s.state_id = i.state_id"
@@ -306,6 +309,7 @@ def read(
     now = leases.utc_now()
     recent = (now - RECENT).strftime(utc_time.PREFIX)
     answers = landings.known(conn) if commits else {}
+    awaited = work_waits.awaited(conn, items=waits_for)
     for identity, task in found.items():
         holders = held[identity]
         if not holders and task.working:
@@ -321,12 +325,23 @@ def read(
         task.compared = all(landings.settled(one) for one in said)
         task.begun = all(one.taken_at for one in holders.values())
         if not task.working:
-            _say_wait(task, identity in asked, bool(waits_for[identity]), said)
+            _say_wait(
+                task,
+                said,
+                asked=identity in asked,
+                blocked=bool(waits_for[identity]),
+                watched=identity in awaited,
+            )
     return found
 
 
 def _say_wait(
-    task: TaskWork, asked: bool, blocked: bool, said: Sequence[landings.Landing | None]
+    task: TaskWork,
+    said: Sequence[landings.Landing | None],
+    *,
+    asked: bool,
+    blocked: bool,
+    watched: bool,
 ) -> None:
     """Why nobody works on the task, by the order of the module's table."""
 
@@ -337,6 +352,8 @@ def _say_wait(
         task.waits = QUESTION
     elif blocked:
         task.waits = BLOCKED
+    elif watched:
+        task.waits = WATCH
     elif missing:
         task.waits, task.commits = UNMERGED, missing
     elif changing == {landings.LANDED}:

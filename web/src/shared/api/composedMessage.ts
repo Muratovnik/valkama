@@ -11,6 +11,8 @@ export const outcomeActSchema = z.discriminatedUnion('key', [
   message('to_triage', {}),
   message('in_triage', {}),
   message('closed', {}),
+  message('held', {}),
+  message('overtaken', {}),
   message('no_triage', {}),
   /** The refusal is the service's, as written. */
   message('refused', { refusal: z.string().min(1).max(4000) }),

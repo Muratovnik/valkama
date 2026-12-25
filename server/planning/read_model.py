@@ -1255,6 +1255,10 @@ def _record(
     cancelled_blockers = facts.cancelled_blockers(identity)
     if cancelled_blockers:
         record["cancelled_blockers"] = cancelled_blockers
+    # What it waits for itself, on whichever side of a claim it stands (`work_waits`).
+    awaited = facts.awaited(identity) if facts.waited is not None else None
+    if awaited is not None:
+        record["awaited"] = watches.awaited(conn, awaited.watches)
     # The take-next queue's own rule (`queue.withheld`): the queue gives exactly
     # what reads workable, and the codes say why anything else is not given.
     record["withheld"] = queue.withheld(
@@ -1326,6 +1330,7 @@ CARD_FIELDS = (
     "started_at",
     "waits_for",
     "cancelled_blockers",
+    "awaited",
     "deferred",
     "blocked_reason",
     "wait_outcomes",

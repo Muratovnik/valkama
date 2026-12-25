@@ -110,6 +110,13 @@ class TaskWorkCase(LiveWorkCase):
             for reference in references:
                 self.claim(reference, self.session, agent)
 
+    def watch(self, hour: float, reference: str, session: str, **entry: object) -> None:
+        """A watch `session` sets on the task, on a signal unless `entry` says otherwise."""
+
+        condition = {} if "on" in entry else {"on": "signal", "signal": "built"}
+        with self.at(hour), calls.bind(confirmed(session), "apply_work_item_changes"):
+            service.set_watch(self.conn, reference, {**condition, **entry})
+
     def note(self, hour: float, reference: str, agent: str | None = None) -> None:
         with self.at(hour):
             self.comment(reference, self.session, agent)
@@ -394,6 +401,8 @@ class ReasonTests(TaskWorkCase):
         said.append(self.waits(2, task))
         self.committed(1, task, MISSING)
         said.append(self.waits(2, task))
+        self.watch(1, task, self.session)
+        said.append(self.waits(2, task))
         service.link_work_items(self.conn, blocker, task, "blocks")
         said.append(self.waits(2, task))
         requests.create(self.conn, task, kind="question", prompt="Which?", fields=[FIELD])
@@ -401,7 +410,16 @@ class ReasonTests(TaskWorkCase):
         self.launch(2, "a1", f"Build {task}")
         said.append(self.waits(2, task))
         self.assertEqual(
-            ["not_started", "idle", "merged", "unmerged", "blocked", "question", "working"],
+            [
+                "not_started",
+                "idle",
+                "merged",
+                "unmerged",
+                "watch",
+                "blocked",
+                "question",
+                "working",
+            ],
             [reason for (reason,) in said],
         )
 
@@ -527,7 +545,13 @@ class RequeueTests(TaskWorkCase):
             commit = self.committed(1, task, MISSING)
             return lambda: self.said(40, commit, LANDED)
 
-        for build in (question, blocker, unmerged):
+        def watched(task: str) -> Callable[[], object]:
+            self.watch(1, task, self.session)
+            return lambda: self.call(
+                "apply_work_item_changes", str(uuid.uuid4()), id=task, signal="built"
+            )
+
+        for build in (question, blocker, unmerged, watched):
             with self.subTest(build.__name__):
                 self.session = self.opened()
                 task = self.item()
@@ -541,6 +565,53 @@ class RequeueTests(TaskWorkCase):
                 self.assertEqual(holder(self.session), self.claim_of(task))
                 self.assertEqual(1, self.sweep(64.5))
                 self.assertEqual("", self.claim_of(task))
+
+    def test_a_watch_keeps_the_task_only_for_the_session_that_waits(self) -> None:
+        """The holder of a step waits as the holder of the task does. Another session's watch
+        is that session's wait, and one for a state of the task itself waits for its work."""
+
+        stepped, watched, own_state = self.item(["one"]), self.item(), self.item()
+        with self.at(0):
+            self.hold_step(stepped, self.session)
+        self.take(0, watched, own_state)
+        self.watch(1, stepped, self.session)
+        self.watch(1, watched, self.opened())
+        self.watch(1, own_state, self.session, on="state", item=own_state, state="review")
+        self.ends(1)
+        tasks = (stepped, watched, own_state)
+        self.assertEqual(["watch", "not_started", "idle"], self.waits(20, *tasks))
+        self.assertEqual(2, self.sweep(30))
+        self.assertEqual(
+            ["dev", "ready", "ready"],
+            [service.get_work_item(self.conn, one)["state"]["key"] for one in tasks],
+        )
+
+    def test_a_watch_that_ran_out_leaves_its_holder_a_day(self) -> None:
+        task = self.item()
+        self.take(0, task)
+        self.watch(1, task, self.session, expires_days=1)
+        self.ends(1)
+        with self.at(25.5):
+            service.sweep_watches(self.conn, limit=10)
+        self.assertEqual(0, self.sweep(49))
+        self.assertEqual(1, self.sweep(50))
+
+    def test_a_watch_does_not_keep_the_hold_of_a_session_that_went(self) -> None:
+        """The lease is stronger: the task goes back, and the queue holds it for the watch."""
+
+        task = self.item()
+        self.take(0, task)
+        self.watch(1, task, self.session, expires_days=30)
+        self.ends(1)
+        self.assertEqual(0, self.sweep(71))
+        self.assertEqual(1, self.sweep(74), "silent for three days")
+        [record] = [
+            one
+            for one in views.planning_payload(self.conn, space=SPACE)["work_items"]
+            if one["reference"] == task
+        ]
+        self.assertEqual(("", "ready"), (record["claim_ref"], record["state"]["key"]))
+        self.assertEqual((False, ["watch"]), (record["workable"], record["withheld"]))
 
     def test_the_day_is_counted_in_hours_the_machine_ran(self) -> None:
         cases: dict[str, tuple[tuple[tuple[float, float], ...], float, int]] = {

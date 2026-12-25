@@ -406,6 +406,13 @@
       "by"
     ],
     "item_closed": [],
+    "owner_answered": [
+      "question",
+      "status"
+    ],
+    "block_forgotten": [
+      "days"
+    ],
     "put_off_date": [
       "until"
     ],
@@ -425,6 +432,8 @@
     "to_triage": [],
     "in_triage": [],
     "closed": [],
+    "held": [],
+    "overtaken": [],
     "no_triage": [],
     "refused": [
       "refusal"

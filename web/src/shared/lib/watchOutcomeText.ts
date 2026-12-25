@@ -147,6 +147,13 @@ export function watchOutcomeText(
     case 'unreadable': {
       return withDid(outsideOutcomeText(message, say, moment), message.values.did, say)
     }
+    case 'owner_answered': {
+      return say(`${O}.owner_answered.${message.values.status}`)
+    }
+    case 'block_forgotten': {
+      const { days } = message.values
+      return say(`${O}.block_forgotten`, { n: days }, days)
+    }
     case 'put_off_date': {
       return say(`${O}.put_off_date`, { until: moment(message.values.until) })
     }

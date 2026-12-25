@@ -181,7 +181,7 @@ item completes, is cancelled or deleted, the work comes back by itself: accepted
 to ready on the acceptance it had, a goal or stage open again, and work never
 accepted to triage. What it came back with stands in its `wait_outcomes` until somebody
 takes it, and the claim that does says it in `left_outcomes`. An item merged away
-passes the wait to the one it merged into. The record's `comes_back` says beforehand
+passes the wait to the one it merged into, as it does a watch. The record's `comes_back` says beforehand
 which it will be: `ready`, `triage` or `question`.
 
 `then` decides whether the owner is asked first:

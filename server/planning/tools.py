@@ -808,9 +808,9 @@ TOOLS = [
         "get_work_item",
         "Read a work item",
         "One item. By default its card: reference, title, kind, priority, state, open,"
-        " container_state, acceptance, started_at, waits_for, cancelled_blockers (the"
-        " cancelled items still linked to block it, only when there are any), blocked_reason (why"
-        " it stands blocked, when that was said), wait_outcomes (what its watches and its being put off brought since it"
+        " container_state, acceptance, started_at, waits_for, cancelled_blockers (cancelled"
+        " items still linked to block it), blocked_reason (why it stands blocked), awaited (what the watches its holder set"
+        " still wait for), wait_outcomes (what its waits brought since it"
         " was last taken), blocked_before (why it was blocked before such an outcome put it back"
         " in the queue), workable,"
         " withheld, left_with_summary (only on an open task nobody holds that already has a"
@@ -849,7 +849,8 @@ TOOLS = [
         " open goal or stage shows state null and container_state: not_started,"
         " in_progress or awaiting_confirmation. workable says whether its space's queue may"
         " give it now and withheld why not: goal_or_stage, not_ready, held, waits,"
-        " question, start_on_word, no_start, ancestor_triage, ancestor_deferred,"
+        " question, watch, start_on_word,"
+        " no_start, ancestor_triage, ancestor_deferred,"
         " ancestor_start_on_word, ancestor_cancelling,"
         " ancestor_waits, ancestor_closed or queue_off. On a goal or stage start_on_word"
         " says since when it waits for the owner's word to start, null when it does not:"
@@ -861,7 +862,7 @@ TOOLS = [
         " names the holder whose claim the sweep released, why and when, until the next"
         " claim. work, on a task at work, says whether anybody works on it now or did in the"
         " last half hour, since when nobody has, and what it waits for: question, blocked,"
-        " unmerged, merged, not_started or idle. The last three with no work for a day go"
+        " watch, unmerged, merged, not_started or idle. The last three with no work for a day go"
         " back to the queue. unmerged_work, on a task nobody holds, names the commits an"
         " earlier holder left off the main branch and who that was.",
         READ_ONLY,
@@ -1086,7 +1087,9 @@ TOOLS = [
         " previous_claim in the answer names the session that held it before and the commits"
         " it left off the main branch: look at its branches before doing the work again."
         " left_outcomes there says what the task's watches and its being put off brought since it was last taken, told"
-        " once, with blocked_before when that put a blocked task back in the queue."
+        " once, with blocked_before when that put a blocked task back in the queue, and"
+        " left_waits the conditions its watches still wait for: what you would begin may be"
+        " waiting for them."
         " ask_owner_first there says the task was put off until the owner says to do it, and why:"
         " ask them before you start, since your claim ended that wait."
         " A subagent is refused what its own session, or another running agent of it, holds:"
@@ -1104,8 +1107,9 @@ TOOLS = [
         " is still claimed by other than a stopped subagent; with no ready state to reach the"
         " release is refused, since"
         " nothing at work stands unheld, and so is taking over a stale claim there. A"
-        " released blocked task stays blocked, held by nobody, until a watch on it fires"
-        " or expires with nobody to see it. A transition to any state"
+        " released blocked task stays blocked, held by nobody, until a watch on it ends or the"
+        " owner answers with nobody to see it, or nobody writes on it for 30 days. A"
+        " released task whose watch of yours still waits is not given by the queue until then. A transition to any state"
         " but an active or blocked one releases the item already: no release follows it."
         " The answer names the root of each project the task changes in project_roots:"
         " read each one's instructions before editing it. A valkama-files block in the task"
@@ -1140,8 +1144,8 @@ TOOLS = [
         "claim_ready_work_item",
         "Claim the next ready work item",
         "Choose and claim in one step the next task the queue gives: a task in a ready"
-        " state, unheld, with nothing unfinished blocking it and no open question to the"
-        " owner, under no goal or stage that is in triage, deferred, closed, blocked or"
+        " state, unheld, with nothing unfinished blocking it, no open question to the"
+        " owner and no watch its last holder left waiting, under no goal or stage that is in triage, deferred, closed, blocked or"
         " waiting for the owner's word to start."
         " Order: urgent first, then a task with repeats, then work already started, then tasks of a goal or stage"
         " already under way, then by priority, oldest first. The queue is one space's:"
@@ -1155,7 +1159,7 @@ TOOLS = [
         " each project the task changes in project_roots: read each one's instructions"
         " before editing it. started.left_with_summary in work_item says the task already had a"
         " closing summary: read its summary before doing the work again."
-        " left_outcomes is what claim_work_item says."
+        " left_outcomes and left_waits are what claim_work_item says."
         " Answers with nothing when no task is workable; a record's"
         " withheld says why an item is not given."
         " The answer carries waiting when a person's words on a goal or stage above the"
@@ -1230,7 +1234,8 @@ TOOLS = [
         " holds unless force; refused with person_spoke, as a close is, for a merged"
         " item a person acted on that you have not been told of, unless force. The"
         " answer lists what each item moved. An item put off until a merged item waits"
-        " for the survivor instead.",
+        " for the survivor instead, and so does a watch; the watches waiting on a merged item"
+        " wait on the survivor.",
         WRITES,
         {
             "id": {
@@ -1607,8 +1612,10 @@ TOOLS = [
                 " checked.seen in the answer, text from outside, is what stands there now."
                 " script: check, the id of a script you registered with `valkama check add` in"
                 " your shell, exits 0; no tool registers one. action: wake (default),"
-                " to_triage (this item back to triage) or ask (a question to the"
-                " owner). It expires after expires_days (default 7, at most 30) and"
+                " to_triage (this item back to triage, unless somebody else took, moved or"
+                " accepted it since) or ask (a question to the"
+                " owner). While your watch waits, a task you hold is not let go as idle, and one"
+                " you release is not given by the queue. It expires after expires_days (default 7, at most 30) and"
                 " you hear that too. Refused when the condition cannot come or has"
                 " come (watch_impossible), and past 10 waiting per session"
                 " (watch_session_limit) or 20 per item (watch_item_limit).",
@@ -1809,7 +1816,8 @@ TOOLS = [
     _tool(
         "delete_work_item",
         "Delete a work item",
-        "Removes the item and its trail. Refuses while it still has children. Items put"
+        "Removes the item and its trail. Refuses while it still has children, and while a"
+        " watch of another session waits on it: close it as cancelled then. Items put"
         " off until it return as if it closed.",
         DESTRUCTIVE,
         {"id": WORK_ITEM_REFERENCE},
