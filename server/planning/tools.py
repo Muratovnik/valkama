@@ -1086,6 +1086,8 @@ TOOLS = [
         " it left off the main branch: look at its branches before doing the work again."
         " left_outcomes there says what the task's watches and its being put off brought since it was last taken, told"
         " once, with blocked_before when that put a blocked task back in the queue."
+        " ask_owner_first there says the task was put off until the owner says to do it, and why:"
+        " ask them before you start, since your claim ended that wait."
         " A subagent is refused what its own session, or another running agent of it, holds:"
         " handed one step, take that step; handed the whole task, send force."
         " Only a task is held: a goal or stage is refused, a task in review too (the"
@@ -1767,7 +1769,8 @@ TOOLS = [
                 "description": "Take the item out of its goal or stage, with the reason, which"
                 " that goal or stage records: it goes to the top level and to"
                 " triage, keeps that it started, and loses its claims and its"
-                " basis. The one way to clear a parent. Refused for an item another"
+                " basis. The one way to clear a parent. Refused under a goal or stage that"
+                " waits for the owner's word to start (start_on_word), and for an item another"
                 " session holds unless force; not with transition, defer or"
                 " convert.",
                 "properties": {"reason": _STR, "force": _FORCE},

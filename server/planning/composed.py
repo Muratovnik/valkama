@@ -49,6 +49,8 @@ from dataclasses import dataclass
 #:   `outcome` as `OUTCOMES` composes it, `{key, values}`, and the untrusted `note`, or null.
 #: - `put_off_came`: what `reference` was put off until has come: the moment `until`,
 #:   `comments` new comments, or the close of the item `item`; the other two are null.
+#: - `put_off_taken_up`: an agent moves the task `reference`, put off and accepted by nobody,
+#:   into accepted work before what it was put off until has come.
 #: - `cancel_asked`: an agent cancels `reference` at `point` (`cancel_outside` or
 #:   `cancel_shared`), with its `reason` or null; `sessions_asked` says the sessions at
 #:   work were asked as well; when a round of consent passed it to the owner,
@@ -79,6 +81,7 @@ QUESTIONS: Mapping[str, tuple[str, ...]] = {
     ),
     "put_off_came": ("reference", "until", "item", "comments"),
     "put_off_when_came": ("reference", "outcome", "note"),
+    "put_off_taken_up": ("reference", "title"),
     "cancel_asked": (
         "reference",
         "point",

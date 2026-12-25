@@ -226,6 +226,9 @@ function promptText(
         ? say(`${Q}.put_off_came.until`, { until })
         : say(`${Q}.put_off_came.item`, { item })
     }
+    case 'put_off_taken_up': {
+      return say(`${Q}.put_off_taken_up`)
+    }
     case 'put_off_when_came': {
       const { note, outcome: ended } = message.values
       const outcome = watchOutcomeText(ended, say, state, moment)
