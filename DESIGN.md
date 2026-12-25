@@ -1046,7 +1046,8 @@ which the panel beside it already shows.
 - «Latest events» answers a reader who comes back, from the main store, as one of three lists.
   - «Outcomes» are the ends of work by the day: a task done, cancelled, blocked or handed over for
     a check, and a goal filed. A day's heading carries its totals, and under it stand the five
-    goals that moved most. What ended under a goal is told in the goal's row, «Under it: 6 done,
+    goals that moved most, the newest end first: each row says its time, and an order the times
+    contradict reads as no order. What ended under a goal is told in the goal's row, «Under it: 6 done,
     1 to review»; a task of no goal has a row of its own. Each task counts once, on the day of its
     newest end. The block opens on the last two days with an end in them, «4 more» opens a day
     whole in place, and «Show the day before» adds one, up to seven. The list used to hold the

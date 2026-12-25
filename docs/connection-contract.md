@@ -5254,8 +5254,8 @@ Each of `days`, the newest first, has its date (`day`), how many items came to e
 rows it did not give (`left`). A row stands for the top goal of the tasks that ended under it, or
 for a task under no goal or alone of its goal that day: its `reference`, `title` and
 `goal_or_stage`, the end it came to itself (`came_to`, or `null`), how many came to each end
-`under` it, and when the newest did (`at`). The rows with the most ends come first. `more` says
-whether an earlier day saw an end.
+`under` it, and when the newest did (`at`). The rows given are the ones with the most ends,
+and they stand by `at`, the newest first. `more` says whether an earlier day saw an end.
 
 ### Claims are leases
 

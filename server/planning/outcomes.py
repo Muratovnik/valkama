@@ -3,8 +3,9 @@
 A person who was away asks what changed meanwhile. The ends of work alone, one row each, answer
 with the last hour of a busy day, so a day is told as its totals and as rows of what belongs
 together: the top goal a task stands under, with how many ended under it, and a task under no
-goal, or alone of its goal that day, by itself. The rows with the most ends come first and the
-newest of equals, since a day is read for what moved in it, not for its last minute.
+goal, or alone of its goal that day, by itself. A day too long to give whole gives the rows with
+the most ends, since it is read for what moved in it, not for its last minute; the rows it gives
+stand by their newest end, the newest first, as the days do.
 
 An item is told once, on the day of its newest end: a transition into a review, a completed, a
 cancelled or a blocked state. A goal or stage filed is an outcome too, `filed`.
@@ -112,7 +113,7 @@ def read(
     whole: Collection[str] = (),
     space: str | None = None,
 ) -> dict:
-    """The newest `days` days with an end, each with its totals and its first `rows` rows.
+    """The newest `days` days with an end, each with its totals and its `rows` rows of most ends.
 
     A day named in `whole` gives every row it has. `left` says how many it did not give.
     """
@@ -130,15 +131,16 @@ def read(
         for row in ended:
             top = tops.of(row)
             together.setdefault(top["work_item_id"], (top, []))[1].append(row)
-        # A stable sort: of equals the newest stays first, as the history gave them.
-        ordered = sorted(together.values(), key=lambda pair: -len(pair[1]))
-        shown = ordered[: WHOLE_DAY if day in whole else rows]
+        # The history gave the newest first; a stable sort keeps that order among equals.
+        most = sorted(together, key=lambda top: -len(together[top][1]))
+        given = set(most[: WHOLE_DAY if day in whole else rows])
+        shown = [pair for top, pair in together.items() if top in given]
         answer.append(
             {
                 "day": day,
                 "ended": _counts(ended),
                 "rows": [_row(top, under) for top, under in shown],
-                "left": len(ordered) - len(shown),
+                "left": len(together) - len(shown),
             }
         )
     return {"days": answer, "more": more}
