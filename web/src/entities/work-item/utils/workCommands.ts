@@ -14,6 +14,7 @@ export const WORK_COMMANDS = {
   },
   tabClose: { label: 'workCommands.tabClose', keys: ['Delete'] },
   readerClose: { label: 'workCommands.readerClose', keys: ['Esc'] },
+  referenceCard: { label: 'workCommands.referenceCard', keys: ['Alt+ArrowDown'] },
   railMove: {
     label: 'workCommands.railMove',
     keys: ['Alt+Shift+ArrowUp', 'Alt+Shift+ArrowDown'],

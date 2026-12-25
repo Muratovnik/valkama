@@ -135,6 +135,7 @@ function currentState(module: ModuleManifest) {
         :size="actionSize"
         :label="moveLabel"
         :entries="controls.actions"
+        keyed
       />
     </div>
     <span

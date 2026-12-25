@@ -1167,7 +1167,10 @@ icon strip and the phone menu, as one list without group headings: over one to t
 heading said what the entries say. The reader can move a destination
 with Alt+Shift+Up and Alt+Shift+Down. Beside each visible name, offer
 the same moves and a reset in a separate menu. Keep focus on the moved control
-and save the order on this device. The controls lie over the end of the row, whose ground runs
+and save the order on this device. The sections of Analytics move the same way. The grip that
+opens the menu is the pointer's and no Tab stop: the row itself opens the menu with the right
+button, the menu key or Shift+F10. With a stop at every grip, Tab took two presses for each of the
+nineteen sections of Analytics on its way to what they show. The controls lie over the end of the row, whose ground runs
 from edge to edge. Settings stays in the footer.
 
 Drag a grip to move a destination, either section or a space
@@ -2611,8 +2614,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   half a second after the pointer rests on it, at once while a hint or a card is up or has just
   gone, at once on Tab. It shows number and state on a line, the title, the holder and the
   steps. Its number copies itself and the icon beside it copies the item's address, as in a
-  card's head and with the head's note; Tab goes from the reference through those two and on
-  from the reference. Its text can be selected: focus goes back to where it stood when the
+  card's head and with the head's note; Alt+↓ goes from the reference into the card, whose two
+  controls Tab then walks and leaves from the reference, and Tab on the reference passes the card
+  by: with the two as stops of every number, they took two of each three presses on the way through
+  a text full of numbers. Its text can be selected: focus goes back to where it stood when the
   press ends with nothing selected and otherwise at the next Tab, and a selection holds the
   card up until a press elsewhere, Escape or a scroll. The pointer on the card keeps it
   whatever reference lies under it. A press on the reference still
@@ -2998,14 +3003,14 @@ The title opens the tile. The time control opens its details separately.
 Each list or stack keeps one current row or tile in the Tab order, along
 with its time control when shown. Tab also reaches the labels once focus
 enters that row or tile.
+An arrow to a column past the board's edge brings the whole column in. A swipe rests at a column's
+start only where about one column fits the board: on a wider one that rest took the board back from
+where the arrow had brought it, and the focused tile stood cut.
 Expanding with the keyboard focuses the first newly shown label. Escape
 collapses the set and returns focus to the disclosure.
 The priority and kind glyphs on a tile are read, not pressed, as on a
 graph node: each spends its 14px and no 28px pointer box, keeps the line's own
 small gap from the reference, and the list, the card and the filter's menu filter by
-An arrow to a column past the board's edge brings the whole column in. A swipe rests at a column's
-start only where about one column fits the board: on a wider one that rest took the board back from
-where the arrow had brought it, and the focused tile stood cut.
 them. The reference is set in the line's own figures, not tabular ones: no
 column of digits lines up on a tile. So urgent, an improvement, a four-digit
 reference and «⛔» with another hold whole in a desktop column when the space's
@@ -5284,6 +5289,9 @@ Only a unique call and result with the same full pair id across the loaded
 pages can supply each other's information. A missing or ambiguous match leaves
 the outcome unknown. While the session is live and its end is loaded, a call made after the
 last message waits for its result. A result can arrive without a known success or failure.
+A call that asks the person is named as a question to you rather than by the client's name for the
+tool, waits for your answer, and the line of state under the conversation says so from the call
+on, before the client's own notice of it comes.
 Show the request and filenames for a recognised attachment list. Keep the original
 message available and show unfamiliar formats in full. An activity indicator follows
 the last entry in a short conversation and stays in view while a long one scrolls.
@@ -5294,9 +5302,6 @@ state, in quiet ink. A failed refresh has its own recovery action. The session h
 copy button for the full id.
 
 How long a run waited for its own background work after its turn ended is «Background» («Фон»):
-A call that asks the person is named as a question to you rather than by the client's name for the
-tool, waits for your answer, and the line of state under the conversation says so from the call
-on, before the client's own notice of it comes.
 not work, so no figure of work, total or share counts it, and it stands beside work under that
 word wherever a session's work is said whole. A session's row in the card's Analytics tab
 has it on a row of its own right under the session's, its figure in the column of the session's

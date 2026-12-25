@@ -111,6 +111,7 @@ export const en = {
     tabWalk: 'Go to the next tab while a tab has focus',
     tabMove: 'Move the focused tab',
     tabClose: 'Close the focused tab',
+    referenceCard: 'From a task’s number in a text, go into its preview',
     readerClose: 'Close the open card, conversation or document',
     railMove: 'Move the focused section, space or conversation',
     railWidth: 'Resize the panel while its edge has focus',

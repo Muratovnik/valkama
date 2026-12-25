@@ -168,7 +168,9 @@ for (const locale of ['en', 'ru'] as const) {
   }
 }
 
-test('the keyboard reaches both controls from the reference, and goes on from there', async ({
+// As stops of every reference, the two controls took two of each three presses of Tab on the way
+// through a text full of numbers: they are entered from the reference with a key of their own.
+test('Tab passes a reference by, and Alt+Down goes into its card and on from there', async ({
   page,
 }) => {
   const { entry } = await openReported(page)
@@ -184,7 +186,9 @@ test('the keyboard reaches both controls from the reference, and goes on from th
   const copy = page.getByRole('button', { name: WORDS.en.copy, exact: true })
   const address = page.getByRole('button', { name: WORDS.en.link, exact: true })
 
-  await page.keyboard.press('Tab')
+  await expect(card(page)).toBeVisible()
+  await expect(link).toHaveAttribute('aria-keyshortcuts', 'Alt+ArrowDown')
+  await page.keyboard.press('Alt+ArrowDown')
   await expect(copy).toBeFocused()
   await page.keyboard.press('Enter')
   await expect.poll(() => lastCopiedText(page)).toBe('MAIN-12')
@@ -198,13 +202,11 @@ test('the keyboard reaches both controls from the reference, and goes on from th
   await expect(card(page)).toBeVisible()
 
   await page.keyboard.press('Tab')
-  await page.keyboard.press('Tab')
-  await page.keyboard.press('Tab')
   await expect(reference(entry, 'MAIN-13')).toBeFocused()
   await expect(card(page)).toContainText('MAIN-13')
 
   // Escape from inside closes the card alone, and focus stands on the reference again.
-  await page.keyboard.press('Tab')
+  await page.keyboard.press('Alt+ArrowDown')
   await page.keyboard.press('Escape')
   await expect(card(page)).toHaveCount(0)
   await expect(reference(entry, 'MAIN-13')).toBeFocused()
