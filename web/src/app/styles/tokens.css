@@ -527,11 +527,12 @@
      saw, and the same text had one in a comment and none in a description. */
   --color-well: var(--color-surface-recess);
 
-  /* Lexical roles in an explicitly opened command, independent of its exit status. An option is
+  /* Lexical roles in code wherever it stands: a block of a text, a command, what it printed.
+     They say nothing of how the command ended. A name, as of an option or a field of JSON, is
      the grey-blue beside the blue of work under way, which says nothing else (`--color-info`). */
-  --color-command-option: var(--color-steel-300);
-  --color-command-string: var(--color-teal-500);
-  --color-command-operator: var(--color-violet-300);
+  --color-code-name: var(--color-steel-300);
+  --color-code-string: var(--color-teal-500);
+  --color-code-mark: var(--color-violet-300);
 
   /* The fill of the panel that says a read failed, which lies one step above whatever
      it stands on. Most of its hosts are a drawer, a document or a group on the ground,

@@ -58,11 +58,9 @@ export const settingsMessages = {
       participation: participationMessages.en,
       noOptions: 'No matching options',
       diagnostics: {
-        needsAttention: 'Needs attention',
         openQuota: 'Open quota poll settings',
         openPrices: 'Open model prices',
         returnCheck: 'Return to diagnostics and check again',
-        passed: 'Passed checks',
       },
     },
   },
@@ -116,11 +114,9 @@ export const settingsMessages = {
       participation: participationMessages.ru,
       noOptions: 'Подходящих вариантов нет',
       diagnostics: {
-        needsAttention: 'Требует внимания',
         openQuota: 'Открыть настройку опроса квоты',
         openPrices: 'Открыть цены моделей',
         returnCheck: 'Вернуться в диагностику и проверить снова',
-        passed: 'Успешные проверки',
       },
     },
   },

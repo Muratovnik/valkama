@@ -1,7 +1,8 @@
 export const doctorSkillMessages = {
   en: {
     'skill-installed': {
-      title: 'Skill for {title} — Current',
+      title: 'Skill for {title}',
+      answer: 'Current',
       detail: 'The skill matches the release the launcher pins.',
     },
     'skill-missing': {
@@ -31,13 +32,15 @@ export const doctorSkillMessages = {
       fix: 'Replace it with the command below.',
     },
     'skill-no-client': {
-      title: 'Valkama skill — No client',
+      title: 'Valkama skill',
+      answer: 'No client',
       detail: 'Neither Claude Code nor Codex is set up for this user.',
     },
   },
   ru: {
     'skill-installed': {
-      title: 'Навык для {title} — Актуален',
+      title: 'Навык для {title}',
+      answer: 'Актуален',
       detail: 'Навык совпадает с релизом, закреплённым лаунчером.',
     },
     'skill-missing': {
@@ -67,7 +70,8 @@ export const doctorSkillMessages = {
       fix: 'Замените его командой ниже.',
     },
     'skill-no-client': {
-      title: 'Навык Valkama — Нет клиентов',
+      title: 'Навык Valkama',
+      answer: 'Нет клиентов',
       detail: 'Ни Claude Code, ни Codex не настроены для этого пользователя.',
     },
   },

@@ -2,7 +2,8 @@
 export const doctorArchiveMessages = {
   en: {
     'transcript-archive': {
-      title: 'Transcript archive — {archived} saved',
+      title: 'Transcript archive',
+      answer: '{archived} saved',
       detail: 'Waiting to be copied — {pending}.',
     },
     'transcript-archive-attention': {
@@ -22,7 +23,8 @@ export const doctorArchiveMessages = {
       fix: 'Check again.',
     },
     'backups-none-yet': {
-      title: 'Backups — None yet',
+      title: 'Backups',
+      answer: 'None yet',
       detail: 'Valkama takes the first snapshot before it upgrades the store schema.',
     },
     'backups-history-unknown': {
@@ -60,14 +62,16 @@ export const doctorArchiveMessages = {
       fix: 'Restart the session that changed the tasks. If the finding comes back, the technical details give the cause.',
     },
     'planning-write-other-clients': {
-      title: 'Task changes — Some from other programs',
+      title: 'Task changes',
+      answer: 'Some from other programs',
       detail:
         'In the last {hours} hours these changed tasks without a session: {clients}. The latest change was at {at}.',
     },
   },
   ru: {
     'transcript-archive': {
-      title: 'Архив сессий — Копий: {archived}',
+      title: 'Архив сессий',
+      answer: 'Копий: {archived}',
       detail: 'Ждут копирования — {pending}.',
     },
     'transcript-archive-attention': {
@@ -87,7 +91,8 @@ export const doctorArchiveMessages = {
       fix: 'Повторите проверку.',
     },
     'backups-none-yet': {
-      title: 'Резервные копии — Ещё нет',
+      title: 'Резервные копии',
+      answer: 'Ещё нет',
       detail: 'Valkama сделает первый снимок перед обновлением схемы хранилища.',
     },
     'backups-history-unknown': {
@@ -122,7 +127,8 @@ export const doctorArchiveMessages = {
       fix: 'Перезапустите сессию, которая меняла задачи. Если замечание вернётся, причина — в технических деталях.',
     },
     'planning-write-other-clients': {
-      title: 'Изменения задач — Есть от других программ',
+      title: 'Изменения задач',
+      answer: 'Есть от других программ',
       detail: 'За {hours} ч. задачи меняли без сессии: {clients}. Последнее изменение {at}.',
     },
   },

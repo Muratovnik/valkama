@@ -5,11 +5,12 @@ import { findingParameters } from '@/pages/settings/utils/doctorParameters.ts'
 import type { DoctorCheck, DoctorFact } from '@/shared/api/doctorApi.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 
-type Part = 'title' | 'detail' | 'fix'
+type Part = 'title' | 'answer' | 'detail' | 'fix'
 
 /**
- * What a line of the installation report says in the reader's language: `title` what it found,
- * `detail` what follows from it, `fix` the one thing to do, empty where there is nothing to do.
+ * What a line of the installation report says in the reader's language: `title` what it found, or
+ * what was asked about, whose `answer` stands apart from it; `detail` what follows from it, `fix`
+ * the one thing to do. `answer` and `fix` are empty where there is none.
  */
 export function useDoctorWords() {
   const i18n = useI18n()
@@ -38,6 +39,7 @@ export function useDoctorWords() {
         `health.finding.${code}.${part}`,
         findingParameters(check, { moment, n: (value) => n(value), t, te }),
       )
+    if (part === 'answer') return ''
     // A code this build has words for and no advice asks for nothing.
     if (part === 'fix' && (te(`health.finding.${code}.title`) || !('fix' in check) || !check.fix))
       return ''

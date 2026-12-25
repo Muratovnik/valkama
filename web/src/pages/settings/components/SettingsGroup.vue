@@ -5,17 +5,18 @@
  * its words do not is its own hint, a field's hint or a `detail` on the control.
  *
  * Its heading is an `h2`, the first rank under the module's name: the tabs over the page are
- * no heading, so a group stands right under the name in the outline.
+ * no heading, so a group stands right under the name in the outline. The diagnostics' groups stand
+ * under their verdict, so they are an `h3`; the size is the same, since a rank says nesting only.
  */
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 
-defineProps<{ title: string }>()
+withDefaults(defineProps<{ title: string; as?: 'h2' | 'h3' }>(), { as: 'h2' })
 </script>
 
 <template>
   <section class="settings-group">
     <header class="settings-group-head">
-      <SectionHeading as="h2">{{ title }}</SectionHeading>
+      <SectionHeading :as="as">{{ title }}</SectionHeading>
       <slot name="note" />
     </header>
     <slot />

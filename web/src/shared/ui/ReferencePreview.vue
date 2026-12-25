@@ -344,7 +344,7 @@ watch([drawn, open], ([shown, isOpen], [before]) => {
 .reference-preview {
   z-index: 120;
   inline-size: min(22rem, var(--reka-hover-card-content-available-width));
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3);
   border: 1px solid var(--color-tooltip-border);
   background: var(--color-tooltip-surface);
   border-radius: var(--radius-control);

@@ -4,9 +4,13 @@
  * server knows; each family sets only where it goes when that place is unknown or
  * cannot be opened, and may replace the rule with one place or the owner's own
  * command. Files and folders open in one editor.
+ *
+ * Every choice is a row of its own, as anywhere in Settings: a family's rule, and under it, set
+ * in, what the rule leaves to say, the fallback or the command. With both choices stacked in one
+ * row's control column, each under a caption of its own, they read as fields of another page.
  */
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SettingsGroup from '@/pages/settings/components/SettingsGroup.vue'
@@ -30,6 +34,7 @@ import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const { t } = useI18n()
 const { settings } = storeToRefs(useSettingsStore())
+const id = useId()
 
 /** What this machine can open, as a plan reads it; until it is known, every place is offered. */
 const installed = ref<OpenPlaces | null>(null)
@@ -110,6 +115,15 @@ function alwaysNote(family: SessionFamily): string {
   })
 }
 
+/** What the row says under the family: what its choice comes to now, or whose sessions these are. */
+function ruleHint(family: SessionFamily): string {
+  return (
+    missingNote(settings.value.sessions[family].always) ||
+    alwaysNote(family) ||
+    t(`open.settings.familyHint.${family}`)
+  )
+}
+
 /**
  * A choice is saved the moment it is made, the command with it, so "your own command"
  * with no command yet is what holds: a press then opens nothing and says why. The row
@@ -168,73 +182,64 @@ function selectEditor(value: string) {
         {{ t('open.settings.placesUnknown') }}
       </p>
     </template>
-    <SettingsRow
+    <template
       v-for="family in SESSION_FAMILIES"
       :key="family"
-      :label="t(`open.settings.family.${family}`)"
-      :hint="t(`open.settings.familyHint.${family}`)"
-      stack
     >
-      <span class="settings-opening-lanes">
-        <span class="settings-opening-lane">
-          <small class="settings-opening-lane-label">{{ t('open.settings.always') }}</small>
-          <SelectionControl
-            class="settings-opening-control"
-            mode="combobox"
-            :model-value="settings.sessions[family].always"
-            :options="alwaysOptions(family)"
-            :label="`${t(`open.settings.family.${family}`)}: ${t('open.settings.always')}`"
-            @update:model-value="selectAlways(family, $event)"
-          />
-          <small
-            v-if="missingNote(settings.sessions[family].always)"
-            class="settings-opening-note"
-            >{{ missingNote(settings.sessions[family].always) }}</small
-          >
-        </span>
-        <p
-          v-if="alwaysNote(family)"
-          class="settings-opening-note"
-        >
-          {{ alwaysNote(family) }}
-        </p>
-        <span
-          v-if="placesFor(family).length && settings.sessions[family].always === ''"
-          class="settings-opening-lane"
-        >
-          <small class="settings-opening-lane-label">{{ t('open.settings.fallback') }}</small>
-          <SelectionControl
-            class="settings-opening-control"
-            mode="combobox"
-            :model-value="settings.sessions[family].fallback"
-            :options="fallbackOptions(family)"
-            :label="`${t(`open.settings.family.${family}`)}: ${t('open.settings.fallback')}`"
-            @update:model-value="selectFallback(family, $event)"
-          />
-          <small class="settings-opening-fallback">{{ t('open.settings.lastPlaceHint') }}</small>
-          <small
-            v-if="missingNote(settings.sessions[family].fallback)"
-            class="settings-opening-note"
-            >{{ missingNote(settings.sessions[family].fallback) }}</small
-          >
-        </span>
+      <SettingsRow
+        :label="t(`open.settings.family.${family}`)"
+        :hint="ruleHint(family)"
+        :data-opening="family"
+      >
+        <SelectionControl
+          class="settings-opening-control"
+          mode="combobox"
+          :model-value="settings.sessions[family].always"
+          :options="alwaysOptions(family)"
+          :label="`${t(`open.settings.family.${family}`)}: ${t('open.settings.always')}`"
+          @update:model-value="selectAlways(family, $event)"
+        />
+      </SettingsRow>
+      <SettingsRow
+        v-if="placesFor(family).length && settings.sessions[family].always === ''"
+        :label="t('open.settings.fallback')"
+        :hint="missingNote(settings.sessions[family].fallback) || t('open.settings.lastPlaceHint')"
+        :data-opening-fallback="family"
+        set-in
+      >
+        <SelectionControl
+          class="settings-opening-control"
+          mode="combobox"
+          :model-value="settings.sessions[family].fallback"
+          :options="fallbackOptions(family)"
+          :label="`${t(`open.settings.family.${family}`)}: ${t('open.settings.fallback')}`"
+          @update:model-value="selectFallback(family, $event)"
+        />
+      </SettingsRow>
+      <SettingsRow
+        v-if="settings.sessions[family].always === 'custom'"
+        :label="t('open.settings.command')"
+        :hint="t('open.settings.commandHint')"
+        :hint-id="`${id}-${family}-command`"
+        set-in
+      >
         <VTextInput
-          v-if="settings.sessions[family].always === 'custom'"
           class="settings-opening-control"
           autocomplete="off"
           :model-value="settings.sessions[family].command"
           :label="t('open.settings.command')"
-          :hint="t('open.settings.commandHint')"
+          :describedby="`${id}-${family}-command`"
           :placeholder="t('open.settings.commandPlaceholder')"
           :error="commandError(family)"
+          hide-label
           @focusout="leaveCommand(family)"
           @update:model-value="editCommand(family, $event)"
         />
-      </span>
-    </SettingsRow>
+      </SettingsRow>
+    </template>
     <SettingsRow
       :label="t('open.settings.editor')"
-      :hint="t('open.settings.editorHint')"
+      :hint="missingNote(settings.editor) || t('open.settings.editorHint')"
       :default-value="editorDefault"
     >
       <SelectionControl
@@ -245,33 +250,11 @@ function selectEditor(value: string) {
         :label="t('open.settings.editor')"
         @update:model-value="selectEditor"
       />
-      <small
-        v-if="missingNote(settings.editor)"
-        class="settings-opening-note"
-        >{{ missingNote(settings.editor) }}</small
-      >
     </SettingsRow>
   </SettingsGroup>
 </template>
 
 <style scoped>
-.settings-opening-lanes {
-  display: grid;
-  gap: var(--space-3);
-  min-width: 0;
-}
-
-.settings-opening-lane {
-  display: grid;
-  gap: var(--space-label-value);
-  min-width: 0;
-}
-
-.settings-opening-lane-label {
-  color: var(--color-text-tertiary);
-  font: var(--font-detail);
-}
-
 .settings-opening-control {
   width: 100%;
   min-width: 0;
@@ -281,14 +264,6 @@ function selectEditor(value: string) {
   max-width: 72ch;
   margin: 0;
   color: var(--color-warning);
-  font: var(--font-detail);
-}
-
-.settings-opening-note,
-.settings-opening-fallback {
-  max-width: 60ch;
-  margin: 0;
-  color: var(--color-text-muted);
   font: var(--font-detail);
 }
 </style>

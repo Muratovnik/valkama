@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** A setting as the screen reads it: what it is on the left, its control on the right. */
+/**
+ * A setting as the screen reads it: what it is on the left, its control on the right. The
+ * diagnostics' lines are the same row, with the answer of a check in the control's place.
+ */
 import { useI18n } from 'vue-i18n'
 
 import { failureSentence } from '@/shared/lib/failureWords.ts'
@@ -31,15 +34,31 @@ defineProps<{
    */
   stack?: boolean
 }>()
+defineSlots<{
+  /** What stands in the control's column. */
+  default?: () => unknown
+  /** The hint, where it is more than text. */
+  hint?: () => unknown
+  /** The label, where it is more than text. */
+  label?: () => unknown
+  /** A mark before the name; the hint starts under the name, not under the mark. */
+  lead?: () => unknown
+  /** What opens on request: under the name, and after the control where the row is stacked. */
+  more?: () => unknown
+}>()
 const { t } = useI18n()
 </script>
 
 <template>
   <div
     class="settings-row"
-    :class="{ stack, 'set-in': setIn }"
+    :class="{ stack, 'set-in': setIn, 'with-more': $slots.more }"
   >
-    <span class="settings-row-identity">
+    <span
+      class="settings-row-identity"
+      :class="{ led: $slots.lead }"
+    >
+      <slot name="lead" />
       <strong
         :id="labelId"
         class="settings-row-label"
@@ -69,6 +88,12 @@ const { t } = useI18n()
         :failure="failure"
       />
     </div>
+    <div
+      v-if="$slots.more"
+      class="settings-row-more"
+    >
+      <slot name="more" />
+    </div>
   </div>
 </template>
 
@@ -94,6 +119,16 @@ const { t } = useI18n()
     align-items: baseline;
   }
 
+  /* The control spans both lines, so a tall one leaves no gap between the name and what opens. */
+  &.with-more {
+    grid-template-rows: auto 1fr;
+    row-gap: var(--space-2);
+
+    .settings-row-control {
+      grid-area: 1 / 2 / span 2 / 2;
+    }
+  }
+
   /* Only the name and hint are set in, as a list's item is: the control keeps its column. The
      name keeps the width it had when the row's own padding set it in, which took half the set-in
      from each column, by reaching that half into the gutter: taken from the name alone, an
@@ -110,6 +145,19 @@ const { t } = useI18n()
   gap: var(--space-label-value);
   min-width: 0;
   overflow-wrap: anywhere;
+
+  /* The mark has the first column to itself, and every line of words the second. */
+  &.led {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--space-2);
+    align-items: baseline;
+
+    .settings-row-label,
+    .settings-row-default,
+    .settings-row-hint {
+      grid-column: 2;
+    }
+  }
 
   .settings-row-label {
     font: var(--font-label);
@@ -131,6 +179,10 @@ const { t } = useI18n()
   min-width: 0;
 }
 
+.settings-row-more {
+  min-width: 0;
+}
+
 /* Move the whole column at once. A choice that needs more room wraps inside its own control. */
 @container workspace (width <= 768px) {
   .settings-row,
@@ -138,6 +190,10 @@ const { t } = useI18n()
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-3);
     align-items: start;
+  }
+
+  .settings-row.with-more .settings-row-control {
+    grid-area: auto;
   }
 
   /* With no column to keep, the control goes in with the name it stands under. */

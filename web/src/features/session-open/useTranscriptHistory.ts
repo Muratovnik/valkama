@@ -4,6 +4,7 @@ import type { Ref } from 'vue'
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 
 import { openCall } from '@/features/session-open/transcriptRun.ts'
+import { useOpeningFill } from '@/features/session-open/useOpeningFill.ts'
 import { useReadingPlace } from '@/features/session-open/useReadingPlace.ts'
 
 import { transcriptPage } from '@/shared/api/sessionTranscriptApi.ts'
@@ -46,6 +47,7 @@ export function useTranscriptHistory(
   /** Opened at its end with more before it: what is read of it stands at the foot of its room. */
   const fromEnd = ref(false)
   const prepending = ref(false)
+  const fill = useOpeningFill(feed)
   /** The room above is still not filled after as many pages as are read unasked. */
   const paused = ref(false)
   /** Opened at an earlier place: what follows is loaded as the reader comes to it. */
@@ -312,7 +314,9 @@ export function useTranscriptHistory(
     busy.value = false
     prepending.value = false
     if (direction === 'earlier') inARow++
-    if (readAhead()) return
+    const reads = readAhead()
+    fill.next(reads)
+    if (reads) return
     // At the live edge another tail read supplies a valid backwards cursor for a fresh window.
     if (
       direction === 'newer' &&
@@ -330,7 +334,10 @@ export function useTranscriptHistory(
     failed.value = null
     // A retry can be interrupted by the details dialog or a hidden tab. Resume
     // the first page on return, even when the preceding attempt failed.
-    if (direction === 'latest' && state.value !== 'ready') state.value = 'loading'
+    if (direction === 'latest' && state.value !== 'ready') {
+      state.value = 'loading'
+      fill.start()
+    }
     const request = new AbortController()
     controller = request
     busy.value = true
@@ -418,6 +425,7 @@ export function useTranscriptHistory(
     state,
     verifiedOnly,
     prepending,
+    filling: fill.filling,
     paused,
     detached,
     openAt,

@@ -7,7 +7,8 @@
 export const doctorCommitMessages = {
   en: {
     'commit-hook-installed': {
-      title: 'Commit hook — Installed',
+      title: 'Commit hook',
+      answer: 'Installed',
       detail: 'Git runs {names} for commits.',
     },
     'commit-hook-missing': {
@@ -34,7 +35,8 @@ export const doctorCommitMessages = {
       fix: 'Update Git to a version that runs hooks from its configuration.',
     },
     'commit-records-current': {
-      title: 'Commit records — Processed',
+      title: 'Commit records',
+      answer: 'Processed',
       detail: '{waiting} commit records are waiting; none has waited for over an hour.',
     },
     'commit-records-waiting': {
@@ -57,7 +59,8 @@ export const doctorCommitMessages = {
   },
   ru: {
     'commit-hook-installed': {
-      title: 'Хук коммитов — Установлен',
+      title: 'Хук коммитов',
+      answer: 'Установлен',
       detail: 'При записи коммита Git запускает {names}.',
     },
     'commit-hook-missing': {
@@ -82,7 +85,8 @@ export const doctorCommitMessages = {
       fix: 'Обновите Git до версии, которая запускает хуки из своей конфигурации.',
     },
     'commit-records-current': {
-      title: 'Записи о коммитах — Обработаны',
+      title: 'Записи о коммитах',
+      answer: 'Обработаны',
       detail: 'Записей о коммитах ждут: {waiting}; ни одна не ждёт дольше часа.',
     },
     'commit-records-waiting': {

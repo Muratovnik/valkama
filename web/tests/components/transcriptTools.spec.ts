@@ -118,7 +118,7 @@ it('keeps an adjacent call and its failed output together and reads only on dema
   }
 })
 
-it('names the tool beside the words of a call, and its time once it is open', async () => {
+it('keeps the words, the tool and the time of a call apart, and its frame names the tool', async () => {
   const { wrapper, load, row } = await conversation([
     {
       id: 'a',
@@ -131,11 +131,78 @@ it('names the tool beside the words of a call, and its time once it is open', as
   ])
   try {
     expect(row('a').get('[data-transcript-call]').text()).toBe('Look for the menu')
-    expect(row('a').text()).toContain('catalog · find_page')
-    expect(row('a').text()).not.toContain(':54')
+    expect(row('a').get('.call-tool').text()).toBe('catalog · find_page')
+    expect(row('a').get('time').text()).toContain(':54')
     await row('a').get('button').trigger('click')
-    expect(row('a').get('button').text()).toContain(':54')
+    expect(row('a').get('.call-tool').classes()).toContain('visually-hidden')
+    expect(row('a').get('.call-head').text()).toBe('catalog · find_page')
     expect(load).toHaveBeenCalledTimes(2)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('reads the words of a call without their marks, and a pattern as it was given', async () => {
+  const { wrapper, row } = await conversation([
+    { id: 'words', kind: 'tool', name: 'Agent', text: 'Review the **export** of `dates`' },
+    { id: 'pattern', kind: 'tool', name: 'Glob', text: 'src/**/*.ts and __init__' },
+  ])
+  try {
+    const words = (id: string) => row(id).get('[data-transcript-call]').text()
+    expect(words('words')).toBe('Review the export of dates')
+    expect(words('pattern')).toBe('src/**/*.ts and __init__')
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it.each([
+  ['2026-07-14T08:32:00.400Z', 'Bash'],
+  ['2026-07-14T08:32:41Z', 'BashTook 41\u{A0}s'],
+  ['2026-07-14T08:34:05Z', 'BashTook 2\u{A0}min'],
+])('says how long a call took once it is a second or more: answered at %s', async (at, head) => {
+  const pair = 'ab'.repeat(12)
+  const { wrapper, row } = await conversation([
+    {
+      id: 'a',
+      kind: 'tool',
+      name: 'Bash',
+      text: 'Run the checks',
+      at: '2026-07-14T08:32:00Z',
+      pair_id: pair,
+      detail_token: 'a',
+    },
+    { id: 'b', kind: 'result', at, pair_id: pair },
+  ])
+  try {
+    await row('a').get('button').trigger('click')
+    expect(row('a').get('.call-head').text()).toBe(head)
+  } finally {
+    wrapper.unmount()
+  }
+})
+
+it('lays out what a tool gave back as JSON and copies it as it was given', async () => {
+  const writeText = vi.fn(async () => {})
+  vi.stubGlobal('navigator', { clipboard: { writeText } })
+  const source = '{"pages":[1,2],"note":"first\\nsecond"}'
+  const { wrapper } = await conversation(
+    [{ id: 'one', kind: 'result', name: 'mcp__catalog__find_page', detail_token: 'out' }],
+    source,
+  )
+  try {
+    await wrapper.get('button[aria-expanded]').trigger('click')
+    await flushPromises()
+    const log = wrapper.get('pre')
+    expect(log.element.textContent).toBe(
+      '{\n  "pages": [\n    1,\n    2\n  ],\n  "note": "first\n    second"\n}',
+    )
+    expect(log.findAll('[data-syntax="name"]').map((part) => part.text())).toEqual([
+      '"pages"',
+      '"note"',
+    ])
+    await wrapper.get('button[aria-label="Copy tool output"]').trigger('click')
+    expect(writeText).toHaveBeenCalledWith(source)
   } finally {
     wrapper.unmount()
   }

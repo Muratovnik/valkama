@@ -60,6 +60,7 @@ import {
   FileText,
   Filter,
   Flag,
+  Globe,
   GripVertical,
   Hand,
   House,
@@ -254,6 +255,9 @@ const ICONS: Record<string, Component> = {
   'skills': LibraryBig,
   'settings': Settings,
   'terminal': Terminal,
+  // What a call of a conversation used: a tool of a server, and a page of the web.
+  'tool': Wrench,
+  'web': Globe,
   // VS Code's icon in Microsoft's white variant, `vscode-alt.svg` of visual-studio-code-icons.zip
   // (version 2021-06-21, from code.visualstudio.com/brand, retrieved 2026-12-24).
   // Microsoft asks for the blue icon and the white one "only when there isn't enough contrast

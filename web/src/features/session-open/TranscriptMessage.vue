@@ -3,9 +3,10 @@
  * What somebody said: the person, the agent, or a subagent by its name.
  *
  * The person's words stand in a bubble at the line's end and the agent's run down the column, so
- * which is which needs no caption; a screen reader is told. The time stands under what the person
- * said and under the answer that ended a turn. Under anything else it comes up with the pointer,
- * in the room already between two entries, so nothing moves.
+ * which is which needs no caption; a screen reader is told. The bubble holds its time, after the
+ * last word where the line has room for it. What an agent said has no frame to hold one, and a
+ * line of its own under some messages alone broke the step between them, so its time comes up with
+ * the pointer in the room already between two entries.
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -102,7 +103,6 @@ const time = computed(() => {
   const today = at.toDateString() === new Date().toDateString()
   return today || props.row.sameDay ? d(at, 'clock') : moment(at)
 })
-const timeStands = computed(() => userMessage.value || Boolean(entry.value.final))
 const childLabel = computed(() => `${t('transcript.child')} · ${speaker.value}`)
 function openChild(event: MouseEvent) {
   if (!entry.value.child || !(event.currentTarget instanceof HTMLElement)) return
@@ -192,6 +192,7 @@ function openChild(event: MouseEvent) {
         >
         <VButton
           v-else-if="entry.continuation"
+          class="message-more"
           size="inline"
           variant="text"
           :aria-expanded="showingRest"
@@ -204,11 +205,16 @@ function openChild(event: MouseEvent) {
           t('transcript.messageLimit')
         }}</small>
       </template>
+      <time
+        v-if="time && userMessage"
+        class="message-time"
+        :datetime="entry.at"
+        >{{ time }}</time
+      >
     </div>
     <time
-      v-if="time && !agent"
-      class="message-time"
-      :class="{ 'message-time-over reveal': !timeStands }"
+      v-if="time && !agent && !userMessage"
+      class="message-time message-time-over reveal"
       :datetime="entry.at"
       >{{ time }}</time
     >
@@ -239,23 +245,40 @@ function openChild(event: MouseEvent) {
   justify-self: end;
   max-width: 80%;
 
+  /* The time follows the last word on its line, or stands at the end of one more line. */
   & .message-body {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+    justify-content: end;
     justify-self: end;
+    align-items: end;
     padding: var(--space-3);
     background: var(--color-surface-sheet);
     border-radius: var(--radius-card);
+
+    & > :not(.message-text, .message-time) {
+      flex: 1 1 100%;
+      justify-content: start;
+    }
   }
 }
 
 .message-text {
   --rich-table-reach: var(--transcript-table-reach);
 
+  flex: 1 1 auto;
+  min-width: 0;
   font: var(--font-reading);
 
   /* What the person said stands on a sheet of its own, which a table does not leave. */
   .user-message & {
     --rich-table-reach: 0px;
   }
+}
+
+.message-more {
+  justify-self: start;
 }
 
 .message-speaker {

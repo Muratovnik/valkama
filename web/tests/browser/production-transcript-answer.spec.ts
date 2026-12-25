@@ -209,7 +209,7 @@ test('calls made together fold into one line that counts them and the failed, a 
 
 const said = (id: string, kind: string) => ({ id, kind, text: `Text of ${id}.` })
 
-test('a turn stands 32px from the next, what was said 20px from what was done, two lines of the log 8px apart', async ({
+test('a turn stands 32px from the next, what was said 24px from what was done, two lines of the log 8px apart', async ({
   page,
 }) => {
   const { panel } = await open(
@@ -239,7 +239,7 @@ test('a turn stands 32px from the next, what was said 20px from what was done, t
             row.getBoundingClientRect().top - rows[index].getBoundingClientRect().bottom,
         ),
     )
-  await expect.poll(gaps).toEqual([32, 20, 8, 32])
+  await expect.poll(gaps).toEqual([32, 24, 8, 32])
 })
 
 const ask = { id: 'ask', kind: 'user', text: 'Sort the findings.' }

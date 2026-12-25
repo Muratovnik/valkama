@@ -3,11 +3,13 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { commandParts, isCommand } from '@/features/session-open/commandParts.ts'
+import { commandLanguage } from '@/features/session-open/commandLanguage.ts'
 
 import { transcriptDetail } from '@/shared/api/sessionTranscriptApi.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import { useCopyNote } from '@/shared/lib/copyNote.ts'
+import { jsonLines } from '@/shared/lib/jsonLines.ts'
+import CodeText from '@/shared/ui/CodeText.vue'
 import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -24,10 +26,16 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const detail = shallowRef<Awaited<ReturnType<typeof transcriptDetail>> | null>(null)
-const parts = computed(() =>
-  commandParts(detail.value?.text ?? '', props.input ? props.command : undefined),
-)
-const prompted = computed(() => props.input && isCommand(props.command))
+const PATCH = /^(?:diff --git |--- [^\n]+\n\+\+\+ |@@ -\d)/mu
+/** What is drawn: a command by its shell, and what a call gave back as JSON or a patch if it is one. */
+const shown = computed<{ text: string; language?: string }>(() => {
+  const { text = '', truncated = false } = detail.value ?? {}
+  if (props.input) return { text, language: commandLanguage(props.command, text) ?? undefined }
+  const json = jsonLines(text, truncated)
+  if (json) return { text: json, language: 'json' }
+  return { text, language: PATCH.test(text) ? 'diff' : undefined }
+})
+const prompted = computed(() => props.input && Boolean(commandLanguage(props.command)))
 const { copy, clear, failed: copyFailed, note } = useCopyNote()
 const copyLabel = computed(() => t(props.input ? 'transcript.copyInput' : 'transcript.copyOutput'))
 const icon = computed(() => {
@@ -72,11 +80,10 @@ watch(
         v-if="prompted"
         class="transcript-prompt"
         aria-hidden="true"
-      >$ </span><span
-        v-for="(part, index) in parts"
-        :key="index"
-        :data-syntax="part.kind"
-      >{{ part.text }}</span></pre>
+      >$ </span><CodeText
+        :text="shown.text"
+        :language="shown.language"
+      /></pre>
       <VButton
         v-if="detail"
         v-tooltip.name="note || copyLabel"
@@ -138,33 +145,6 @@ watch(
 
   &:first-child {
     padding-block-start: var(--space-2);
-  }
-}
-
-[data-syntax='option'] {
-  color: var(--color-command-option);
-}
-
-[data-syntax='string'] {
-  color: var(--color-command-string);
-}
-
-[data-syntax='operator'] {
-  color: var(--color-command-operator);
-  font-weight: 600;
-}
-
-[data-syntax='comment'] {
-  color: var(--color-text-muted);
-}
-
-@media (forced-colors: active) {
-  [data-syntax='option'] {
-    text-decoration: underline;
-  }
-
-  [data-syntax='string'] {
-    font-style: italic;
   }
 }
 

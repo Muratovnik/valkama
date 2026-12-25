@@ -3,8 +3,9 @@
  * One call of a tool: a line of the log that opens to the command and its output in one frame.
  *
  * The line says what was done in the agent's own words, or by the tool's name where there are
- * none, and then only what is out of the ordinary: that it failed, waits or has no result.
- * Opening it asks the server for its input and its output, and for a result that comes later.
+ * none, then what is out of the ordinary, that it failed, waits or has no result, and when it was
+ * made (`CallWords`). The frame's head names the tool and says how long it took. Opening it asks
+ * the server for its input and its output, and for a result that comes later.
  */
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -16,11 +17,13 @@ import type { ConversationRow } from '@/features/session-open/transcriptRows.ts'
 import { callOutcome } from '@/features/session-open/transcriptRun.ts'
 
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
+import { MINUTE, spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
 const props = defineProps<{ row: ConversationRow; target: TranscriptTarget }>()
 const emit = defineEmits<{ inspect: [] }>()
 const { t, d } = useI18n()
+const SECOND = 1000
 const opened = ref(false)
 watch(opened, (show) => {
   if (show) emit('inspect')
@@ -53,10 +56,17 @@ const name = computed(() =>
     : toolName(entry.value.name) || t(`transcript.${entry.value.kind}`),
 )
 const said = computed(() => (entry.value.kind === 'tool' ? entry.value.text?.trim() : ''))
-/** Calls with no words of their own are told apart by their time. */
-const beside = computed(() => {
-  if (!said.value) return time.value
-  return opened.value && time.value ? `${name.value} · ${time.value}` : name.value
+/** From the call to its result, where both are known: a second is the least that is said. */
+const took = computed(() => {
+  const span = Date.parse(props.row.result?.at ?? '') - Date.parse(entry.value.at ?? '')
+  if (Number.isNaN(span) || span < SECOND) return ''
+  if (span >= MINUTE) return spanWords(span, spanWordsOf(t))
+  return t('time.seconds', { count: Math.floor(span / SECOND) })
+})
+/** The line has said the name of a tool with no words of its own, so its frame says what it is. */
+const frameName = computed(() => {
+  if (said.value) return name.value
+  return t(parts.value[0]?.input ? 'transcript.command' : 'transcript.output')
 })
 const outcome = computed(() => callOutcome(props.row))
 /** A call the journal keeps nothing more about is a line: a chevron would open an empty frame. */
@@ -75,19 +85,27 @@ const opens = computed(() => opened.value || props.row.waiting || parts.value.le
       v-if="opens"
       v-model:open="opened"
       class="call"
+      trailing
     >
       <template #summary>
         <CallWords
           :said="said"
           :name="name"
-          :beside="beside"
+          :tool="entry.name"
+          :at="entry.at"
+          :time="time"
           :outcome="outcome"
+          :opened="opened"
         />
       </template>
       <div
         v-if="opened"
         class="call-frame"
       >
+        <p class="call-head">
+          <span>{{ frameName }}</span>
+          <span v-if="took">{{ t('transcript.took', { time: took }) }}</span>
+        </p>
         <TranscriptDetail
           v-for="part in parts"
           :key="part.token"
@@ -114,7 +132,9 @@ const opens = computed(() => opened.value || props.row.waiting || parts.value.le
       <CallWords
         :said="said"
         :name="name"
-        :beside="beside"
+        :tool="entry.name"
+        :at="entry.at"
+        :time="time"
         :outcome="outcome"
       />
     </div>
@@ -129,22 +149,23 @@ const opens = computed(() => opened.value || props.row.waiting || parts.value.le
   overflow-wrap: anywhere;
 }
 
+/* The fill under the pointer reaches past the line by its inset at either end, so the glyph and
+   the chevron stand on the edges of the text round them. */
 .call {
   --font-disclosure: var(--font-detail);
-  --space-disclosure-gap: var(--space-2);
+  --space-disclosure-gap: var(--space-1);
 
   grid-template-columns: minmax(0, 1fr);
-  margin-inline-start: calc(-1 * var(--space-fill-inset));
+  margin-inline: calc(-1 * var(--space-fill-inset));
 }
 
-/* As a disclosure's own line stands: the room of its inset, its chevron and the step to its words. */
+/* As the line of a call that opens stands, less its chevron, whose room it keeps: the times of
+   both are one column. */
 .call-line {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
   align-items: center;
   min-block-size: var(--size-control-inline);
-  padding-inline-start: calc(var(--size-call-chevron) + var(--space-1));
+  padding-inline-end: calc(var(--size-call-chevron) + var(--space-1));
   color: var(--color-text-muted);
   font: var(--font-detail);
 }
@@ -154,10 +175,20 @@ const opens = computed(() => opened.value || props.row.waiting || parts.value.le
 .call-frame {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  margin-block-end: var(--space-2);
-  margin-inline-start: var(--space-fill-inset);
+  margin-block-end: var(--space-3);
+  margin-inline: var(--space-fill-inset);
   background: var(--color-well);
   border-radius: var(--radius-card);
+}
+
+.call-head {
+  display: flex;
+  gap: var(--space-3);
+  justify-content: space-between;
+  padding: var(--space-2) var(--space-3) 0;
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
 }
 
 .call-part + .call-part {
@@ -165,7 +196,7 @@ const opens = computed(() => opened.value || props.row.waiting || parts.value.le
 }
 
 .call-empty {
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-3);
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);

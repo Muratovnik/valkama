@@ -329,7 +329,8 @@ for (const setup of conversations.flatMap((labels) =>
     await expect(paired.locator('[data-dimension="transcript-result"]')).toHaveCount(0)
     const arrow = await settledBox(details.locator('.disclosure-chevron'))
     const text = await settledBox(details.getByText(toolName, { exact: true }))
-    expect(arrow.x + arrow.width).toBeLessThanOrEqual(text.x)
+    // The call's words start its line, and the mark that opens it stands at the line's end.
+    expect(arrow.x).toBeGreaterThanOrEqual(text.x + text.width)
     expect(calls.filter((query) => query.has('detail'))).toHaveLength(0)
     await expect(details).toHaveAttribute('aria-expanded', 'false')
     await page.clock.fastForward(3100)

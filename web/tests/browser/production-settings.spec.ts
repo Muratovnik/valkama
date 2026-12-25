@@ -239,18 +239,16 @@ test('Settings reads the installation in levels, each problem with its fix', asy
   // reaches a cause before its symptoms.
   const findings = health.locator('.health-attention .health-finding')
   await expect(findings).toHaveCount(2)
-  await expect(findings.locator('.health-finding-title')).toHaveText([
+  await expect(findings.locator('.settings-row-label')).toHaveText([
     'The project list cannot be read',
     'The server runs another build',
   ])
   await expect(findings.nth(1)).toContainText('Install this build')
   await expect(findings.nth(0)).toContainText('valkama projects check')
-  const counts = health.locator('.health-countline')
-  await expect(counts.nth(0)).toHaveText(/Needs attention\s*2/)
-  await expect(counts.nth(1)).toHaveText(/Passed checks\s*1/)
-  await expect(
-    health.locator('.health-passed-row').getByText('Store schema — Supported', { exact: true }),
-  ).toBeVisible()
+  const passed = health.locator('.health-passed-row')
+  await expect(passed).toHaveCount(1)
+  await expect(passed.getByText('Store schema', { exact: true })).toBeVisible()
+  await expect(passed.getByText('Supported', { exact: true })).toBeVisible()
   await expect(health.locator('.health-passed button')).toHaveCount(0)
   await expect(page.locator('[data-scope-choice]')).toHaveCount(0)
   await openSettingsSection(page, 'Participation')
@@ -270,8 +268,8 @@ test('Settings diagnostic actions stay readable at working widths', async ({ pag
     const finding = page.locator('.health-finding').first()
     await expect(finding.locator('.health-action')).toBeVisible()
     const spacing = await finding.evaluate((element) => {
-      const title = element.querySelector('.health-finding-state')?.getBoundingClientRect()
-      const detail = element.querySelector('.health-detail')?.getBoundingClientRect()
+      const title = element.querySelector('.settings-row-label')?.getBoundingClientRect()
+      const detail = element.querySelector('.settings-row-hint')?.getBoundingClientRect()
       const action = element.querySelector('.health-action')?.getBoundingClientRect()
       if (!title || !detail || !action) throw new Error('Expected a complete diagnostic finding')
       const beside = action.left >= detail.right
@@ -306,7 +304,6 @@ test('Russian diagnostic findings and expanded details fit within the card', asy
       .getByText('Локальный журнал диагностики длительных сессий разработки', { exact: false })
       .first(),
   ).toBeVisible()
-  await health.locator('.health-optional button').first().click()
   await health.locator('[data-check="long-source"] .health-technical button').click()
   for (const width of [1280, 816, 390, 360]) {
     await page.setViewportSize({ width, height: 900 })
@@ -374,13 +371,7 @@ test('a setting is named at the top of a stack and beside a single control', asy
   await expect(page.getByRole('switch', { name: 'Show Valkama notifications' })).toBeVisible()
   rows.push(...(await namedRows(page)))
   const stacks = rows.filter(({ stack }) => stack)
-  expect(stacks.map(({ label }) => label)).toEqual([
-    'Claude Code',
-    'Codex',
-    'Other clients',
-    'Events',
-    'What to show',
-  ])
+  expect(stacks.map(({ label }) => label)).toEqual(['Events', 'What to show'])
   expect(stacks.filter(({ fromFirstLine }) => Math.abs(fromFirstLine) > 3)).toEqual([])
   const single = rows.filter(({ stack }) => !stack)
   expect(single.filter(({ fromMiddle }) => Math.abs(fromMiddle) > 2)).toEqual([])

@@ -3,12 +3,12 @@
  * A work item as the card a reference in text shows while the pointer rests on
  * it: what the item is and where it stands, without opening it.
  *
- * Its head as every surface reads an item: a kind that is not the ordinary one,
- * the reference, a priority that is not the ordinary one, and its state, with
- * what it waits on if anything does (`MarkHead`);
+ * A line answers one question: which item it is and where it stands, at the two ends of its head;
  * the whole title, wrapped wherever it has to be but never inside a reference it names,
- * its code drawn as code (`vWorkItemTitle`); who holds it and how far its steps are; and when it last changed
- * or closed, after the space it comes from when that is not the open one. Each fact
+ * its code drawn as code (`vWorkItemTitle`); what it is, a kind and a priority that are not the
+ * ordinary ones and what it waits on; who holds it and how far its steps are; and, under a rule,
+ * the space it comes from when that is not the open one and when it last changed or closed. In
+ * one run the marks fell where the width put them, and each card had an order of its own. Each fact
  * is the facet registry's (`surface: 'preview'`), drawn as a tile draws its own, so a
  * stale claim reads the same here as on the board. A line of facts breaks between words
  * alone, so an id, a session's start or a space's name is never cut across two lines
@@ -25,7 +25,7 @@
  * hidden from assistive technology, which hears them as the reference's description
  * (`useWorkItemPreviewWords().describe`), and only the two controls and what they did are read.
  *
- * Each line carries `data-preview-part`: `head`, `title`, `facts`, `when`, or `note` for the line
+ * Each line carries `data-preview-part`: `head`, `title`, `about`, `facts`, `when`, or `note` for the line
  * a card without an item prints.
  */
 import { computed } from 'vue'
@@ -65,6 +65,7 @@ const presence = useLoadingPresence(() => !props.item && !props.failure, {
 /** The item as the card draws it: none while the wait is held. */
 const drawn = computed(() => (presence.held.value ? null : props.item))
 const head = computed(() => (drawn.value ? preview.headMarks(props, drawn.value) : []))
+const about = computed(() => (drawn.value ? preview.aboutMarks(props, drawn.value) : []))
 const facts = computed(() => (drawn.value ? preview.factMarks(drawn.value) : []))
 const stale = computed(() => (drawn.value ? preview.staleClaim(drawn.value) : false))
 const when = computed(() => (drawn.value ? preview.when(drawn.value) : null))
@@ -114,6 +115,14 @@ const copied = useWorkItemCopy(
         aria-hidden="true"
       />
       <p
+        v-if="about.length"
+        class="preview-facts"
+        data-preview-part="about"
+        aria-hidden="true"
+      >
+        <component :is="drawMarks(about, { surface: 'preview', words: preview.words })" />
+      </p>
+      <p
         v-if="facts.length || stale"
         class="preview-facts"
         data-preview-part="facts"
@@ -137,14 +146,16 @@ const copied = useWorkItemCopy(
         data-preview-part="when"
         aria-hidden="true"
       >
-        <template v-if="space"
-          ><span
-            v-whole-words="space"
-            class="preview-space"
-          />
-          ·
-        </template>
-        <time :datetime="when.iso">{{ when.text }}</time>
+        <span
+          v-if="space"
+          v-whole-words="space"
+          class="preview-space"
+        />
+        <time
+          class="preview-time"
+          :datetime="when.iso"
+          >{{ when.text }}</time
+        >
       </p>
     </template>
     <p
@@ -170,7 +181,7 @@ const copied = useWorkItemCopy(
    uses for its reference would not. */
 .work-item-preview {
   display: grid;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
@@ -194,9 +205,11 @@ const copied = useWorkItemCopy(
   min-block-size: 1lh;
 }
 
+/* What stands after it, the state, goes to the line's other end. */
 .preview-reference {
   display: inline-flex;
   align-items: center;
+  margin-inline-end: auto;
   white-space: nowrap;
 }
 
@@ -221,12 +234,26 @@ const copied = useWorkItemCopy(
   overflow-wrap: anywhere;
 }
 
+.preview-when {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  justify-content: space-between;
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--color-rule-strong);
+}
+
+.preview-time {
+  white-space: nowrap;
+}
+
 /* A line tall before a wait's word arrives, so the word moves nothing when it does. */
 .preview-note {
   min-block-size: 1lh;
 }
 
 .preview-space {
+  min-width: 0;
   overflow-wrap: anywhere;
 }
 </style>

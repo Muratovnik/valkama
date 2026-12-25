@@ -258,13 +258,13 @@ test('Settings and its Diagnostics step down from a section', async ({ page }) =
     .getByRole('tab', { name: 'Диагностика' })
     .click()
   await expect(page.locator('.health-finding').first()).toBeVisible()
-  await expect(page.locator('.health-passed-title').first()).toBeVisible()
+  await expect(page.locator('.health-passed .section-heading').first()).toBeVisible()
   await expectScale(page, 'Diagnostics', [
     ['the diagnostics', '.installation-health .health-head .section-heading', 'section'],
-    ['what needs attention', '.health-attention > .section-heading', 'group'],
-    ['the passed checks', '.health-passed > .section-heading', 'group'],
-    ['a passed level', '.health-passed-title', 'block'],
-    ['a finding', '.health-finding-title', 'block'],
+    ['what needs attention', '.health-attention .section-heading', 'section'],
+    ['a passed level', '.health-passed .section-heading', 'section'],
+    ['a finding', '.health-finding .settings-row-label', 'group'],
+    ['a passed check', '.health-passed-row .settings-row-label', 'group'],
   ])
 })
 
@@ -314,7 +314,7 @@ test('Settings ranks its headings by their nesting, under the module name', asyn
     .getByRole('tab', { name: 'Диагностика' })
     .click()
   await expect(page.locator('.health-finding').first()).toBeVisible()
-  await expect(page.locator('.health-passed-title').first()).toBeVisible()
+  await expect(page.locator('.health-passed .section-heading').first()).toBeVisible()
   const diagnostics = await outline(page)
   await info.attach('outline', {
     body: JSON.stringify({ general, diagnostics }, null, 2),
@@ -327,8 +327,8 @@ test('Settings ranks its headings by their nesting, under the module name', asyn
   expect(verdict).not.toBe('')
   expect.soft(under(verdict)).toBe('Настройки')
   expect.soft(under('Требует внимания')).toBe(verdict)
-  // A passed level stands under the passed checks, not under what needs attention.
-  const passed = await page.locator('.health-passed-title').allTextContents()
+  // A passed level stands under the verdict, beside what needs attention and not under it.
+  const passed = await page.locator('.health-passed .section-heading').allTextContents()
   expect(passed.length).toBeGreaterThan(0)
-  for (const level of passed) expect.soft(under(level.trim()), level).toMatch(/^Успешные проверки/u)
+  for (const level of passed) expect.soft(under(level.trim()), level).toBe(verdict)
 })

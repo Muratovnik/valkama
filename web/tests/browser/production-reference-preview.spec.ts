@@ -82,7 +82,7 @@ test('a reference at rest shows its card after half a second, on the tooltip sur
   })
   expect(surface.background[0]).toBe(surface.background[1])
   expect(surface.border[0]).toBe(surface.border[1])
-  expect(surface.paddings).toEqual(['8px', '12px'])
+  expect(surface.paddings).toEqual(['12px', '12px'])
   expect(surface.width.drawn).toBeGreaterThan(0)
   expect(surface.width.drawn).toBeLessThanOrEqual(surface.width.most)
   expect(surface.zIndex).toBe('120')
