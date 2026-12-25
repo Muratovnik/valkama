@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 
+from server import transcript_window
 from server.executions.drivers.contract import ExecutionDriver
 from server.transcript_window import MAX_LINE, PAGE_BLOCKS, WINDOW, Source, StaleError, Window
 
@@ -143,6 +144,17 @@ class WindowTests(unittest.TestCase):
             if not before:
                 break
         self.assertEqual(list(range(1201)), reverse)
+
+    def test_what_is_cut_fills_the_wire_limit_whatever_it_is_written_in(self) -> None:
+        for text in ("a" * 500, '"' * 500, 'say "x" ' * 80, "\x01" * 500, "я" * 500, '"я' * 300):
+            with self.subTest(text=text[:8]):
+                said, cut = transcript_window._short(text, 240)
+                wire = len(json.dumps(said, ensure_ascii=False).encode()) - 2
+                self.assertTrue(cut)
+                self.assertLessEqual(wire, 240)
+                self.assertGreater(wire, 240 - 6)
+                self.assertTrue(text.startswith(said))
+        self.assertEqual(('say "x"', False), transcript_window._short('say "x"', 240))
 
     def test_control_characters_and_invalid_unicode_fit_the_wire_limit(self) -> None:
         text = "\ud800" + "\x01" * 3500

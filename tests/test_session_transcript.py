@@ -611,10 +611,11 @@ class TranscriptTests(unittest.TestCase):
         for command, begins in (
             ("ls  -la", "ls -la"),
             ('cd "C:/a b" && npm test', "npm test"),
-            ("cd /work/product; cd web && git log\ngit status", "git log …"),
+            ("cd /work/product; cd web && git log\n\n  git status", "git log ↵ git status"),
             ("cd /work/product", "cd /work/product"),
             (["bash", "-lc", "cd /work && rg gauge"], "rg gauge"),
             (["git", "status"], "git status"),
+            ('say "' + "a" * 200 + '" "b"', 'say "' + "a" * 200 + '" "b"'),
             (long, long[:240] + "…"),
         ):
             with self.subTest(command=command):
