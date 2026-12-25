@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unittest
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -685,6 +686,24 @@ class BypassTests(Scripts):
                             watch_scripts.fix(*given)
                     else:
                         watch_scripts.fix(*given)
+
+    @unittest.skipUnless(sys.platform == "win32", "only NTFS keeps streams in a file")
+    def test_a_name_of_a_stream_in_a_file_is_refused(self) -> None:
+        (self.folder / "data").mkdir()
+        for argument in ("check.py:x", "--at=check.py:x", "check.py::$DATA", "data:x"):
+            with self.subTest(argument=argument):
+                said = self.refusal(argv=[PYTHON, "check.py", argument])
+                self.assertIn("names a stream inside a file", said)
+        self.assertIn("names a stream", self.refusal(argv=[PYTHON, "check.py:x"]))
+        program = str(self.program())
+        Path(f"{program}:x.exe").write_bytes(b"MZ")
+        with mock.patch.dict(os.environ, {"PATH": str(self.two)}):
+            for name in (f"{program}:x.exe", f"{os.path.basename(program)}:x.exe"):
+                self.assertIn("names a stream", self.refusal(argv=[name]))
+        drive = str(self.folder / "check.py")
+        for argument in (drive, f"--at={drive}", "https://example.org/x", "new:x"):
+            with self.subTest(argument=argument):
+                watch_scripts.fix([program, argument], str(self.folder), [str(self.one)])
 
     def test_the_question_is_written_from_what_was_read_when_the_watch_was_set(self) -> None:
         text = watch_scripts.fix([PYTHON, "check.py"], str(self.folder), [str(self.one)])

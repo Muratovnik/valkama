@@ -452,15 +452,25 @@ def _real(path: str, what: str) -> str:
     if not os.path.isabs(path):
         raise _refused(f"{what} is an absolute path")
     written = os.path.normpath(path)
+    _refuse_stream(written, what)
     try:
         real = os.path.realpath(written, strict=True)
     except OSError as error:
         raise _refused(f"{what} cannot be read: {visible(path)}") from error
     if os.path.normcase(real) != os.path.normcase(written):
         raise _refused(f"{what} goes through a link: name {visible(real)} itself")
-    if sys.platform == "win32" and ":" in os.path.splitdrive(real)[1]:
-        raise _refused(f"{what} names a stream inside a file")
     return real
+
+
+def _refuse_stream(path: str, what: str) -> None:
+    """Refuse `file:name`, a stream NTFS keeps inside a file or a folder: no list of a folder
+    shows one, so nothing would fix it. The colon of a drive names none, nor does one after what
+    is on the disk under no such name, as in an address."""
+
+    drive, rest = os.path.splitdrive(path)
+    file, colon, _stream = rest.partition(":")
+    if sys.platform == "win32" and colon and os.path.lexists(drive + file):
+        raise _refused(f"{what} names a stream inside a file")
 
 
 def _program(name: str, folder: str, projects: Iterable[str]) -> str:
@@ -487,6 +497,7 @@ def _program(name: str, folder: str, projects: Iterable[str]) -> str:
     if found is None or not os.path.isfile(found):
         raise _refused(f"there is no program {visible(name)}")
     found = os.path.normpath(found)
+    _refuse_stream(found, "the program")
     base = os.path.basename(found).lower()
     if base in _SHELLS or base.endswith(_SHELL_SUFFIXES):
         raise _refused(
@@ -532,6 +543,7 @@ def _named(value: str, folder: str, root: str) -> str | None:
     if value.startswith(("\\\\", "//")):
         raise _refused(f"the argument {visible(value)} is a network or device path")
     path = os.path.normpath(os.path.join(folder, value))
+    _refuse_stream(path, f"the argument {visible(value)}")
     if not os.path.lexists(path):
         return None
     found = _real(path, f"the argument {visible(value)}")

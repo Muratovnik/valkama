@@ -4510,6 +4510,9 @@ the word on it:
 - An interpreter that may expand an argument against the files on the disk, as a shell or
   Ruby built with Cygwin or MinGW does, is refused arguments with `*`, `?`, `~`, a quote or a
   bracket. Python, Node.js and PowerShell are not.
+- An argument, a program or a folder named as a stream inside a file, `check.py:x`, is refused on
+  Windows. Streams of the files fixed are not looked for, and a script that opens one by its
+  name is not stopped: the owner reads the name in its text, and not the stream.
 
 - Setting the watch puts a question to the owner, `script_asked`, that the server writes from
   the text. Characters that do not print or that reorder a line stand by their codes.
