@@ -139,13 +139,6 @@ async function submit() {
         :first-day="firstDay"
         :disabled="busy"
       />
-      <VTextInput
-        v-model="reason"
-        class="defer-reason"
-        :label="t('workItem.closeActions.defer.reason')"
-        :maxlength="TEXT_LIMITS.reason"
-        :disabled="busy"
-      />
       <VField
         as="div"
         :label="t('workItem.closeActions.defer.then')"
@@ -156,6 +149,13 @@ async function submit() {
           :options="thenChoices"
         />
       </VField>
+      <VTextInput
+        v-model="reason"
+        class="defer-reason"
+        :label="t('workItem.closeActions.defer.reason')"
+        :maxlength="TEXT_LIMITS.reason"
+        :disabled="busy"
+      />
       <UntilReason
         :id="hintId"
         :reason="blocked"

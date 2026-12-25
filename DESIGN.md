@@ -4108,7 +4108,8 @@ field stands across it; where the card is beside them, it ends the fields, so th
 move as it appears. Under the card it read as a word about the card.
 «Когда наступит» under them says what is done then, in two segments: «Вернуть
 в работу», which stands chosen, or «Спросить меня»; for a card nobody accepted, under no goal, the
-first reads «Вернуть в разбор», where such a card goes. A put-off card says the same in its state's
+first reads «Вернуть в разбор», where such a card goes. «Почему ждёт» stands last, so a refusal
+stands right under it. A put-off card says the same in its state's
 line, after the terms and before the reason: «Отложено до 18 ноября · затем в работу — ждём
 поставщика», by where the server says it will go, not by what was chosen. Once it came and the
 question stands on the card, the line leaves that out. «Отложить» is unavailable,
