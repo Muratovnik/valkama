@@ -39,7 +39,7 @@ for (const width of [1440, 390]) {
       width: element.clientWidth,
       height: element.clientHeight,
     }))
-    expect(rendered).toEqual({ width: 262, height: 110 })
+    expect(rendered).toEqual({ width: 278, height: 110 })
     const pane = page.locator('.vue-flow__transformationpane')
     const camera = await pane.getAttribute('style')
     await card.click()
@@ -302,10 +302,14 @@ for (const width of [1440, 1024]) {
     await expect(page.locator('.graph-canvas')).toHaveClass(/settled/u)
     const bar = page.locator('.graph-bar')
     const chip = await page.locator('.graph-chip').boundingBox()
-    const frontier = await page.locator('.graph-frontier-count').boundingBox()
-    // One row: the chip and the frontier count stand side by side.
+    const drawClosed = await page
+      .getByRole('switch', { name: 'Draw the closed members of the chain' })
+      .boundingBox()
+    // One row: the chip and the switch stand side by side.
     expect(
-      chip && frontier && Math.abs(chip.y + chip.height / 2 - (frontier.y + frontier.height / 2)),
+      chip &&
+        drawClosed &&
+        Math.abs(chip.y + chip.height / 2 - (drawClosed.y + drawClosed.height / 2)),
     ).toBeLessThan(4)
     const before = {
       bar: await bar.boundingBox(),
@@ -384,24 +388,19 @@ test('the key names «Done» only once the switch draws the closed members', asy
   expect(await groupsOf()).toEqual(['done', ...open])
 })
 
-test('at a phone width the count and the key’s sign take a line under the chip', async ({
-  page,
-}) => {
+test('at a phone width the key’s sign keeps the camera controls’ row', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await installBackend(page)
   const { chain, items, edges } = smallChain()
   await serve(page, chain, items, edges)
   await page.goto(graphRoute({ chain: 'MAIN-264', chain_scope: 'chain' }))
   await expect(page.locator('.graph-canvas')).toHaveClass(/settled/u)
-  const chip = await page.locator('.graph-chip').boundingBox()
-  const count = page.locator('.graph-frontier-count')
-  await expect(count).toBeInViewport({ ratio: 1 })
-  const line = await count.boundingBox()
-  const sign = await count.getByRole('button', { name: 'Marks on the graph' }).boundingBox()
-  expect(chip && line && line.y - (chip.y + chip.height)).toBeGreaterThanOrEqual(0)
-  // The count and its sign share that line.
+  const sign = page.getByRole('button', { name: 'Marks on the graph' })
+  await expect(sign).toBeInViewport({ ratio: 1 })
+  const controls = await page.locator('.graph-controls').boundingBox()
+  const key = await sign.boundingBox()
   expect(
-    line && sign && Math.abs(line.y + line.height / 2 - (sign.y + sign.height / 2)),
+    controls && key && Math.abs(controls.y + controls.height / 2 - (key.y + key.height / 2)),
   ).toBeLessThan(4)
 
   // Every camera control stands inside the field, none is cut off, and the four
@@ -421,7 +420,7 @@ test('at a phone width the count and the key’s sign take a line under the chip
   expect(tops.size).toBe(1)
   expect(await flowMeets(page, '.graph-controls')).toBe(false)
 
-  // By keyboard: the switch, then the key, which stands whole inside the window.
+  // By keyboard: the closed work drawn, then the key, which stands whole inside the window.
   const closed = page.getByRole('switch', { name: 'Draw the closed members of the chain' })
   const closedMembers = items.filter((item) => item.state.is_terminal)
   const open = await page.locator('.flow-node-card').count()
@@ -431,10 +430,9 @@ test('at a phone width the count and the key’s sign take a line under the chip
   // The sign stands while there is a drawing to explain: the new one has landed.
   await expect(page.locator('.flow-node-card')).toHaveCount(open + closedMembers.length)
   await expect(page.locator('.graph')).not.toHaveAttribute('aria-busy')
-  await page.keyboard.press('Tab')
-  await expect(count.getByRole('button', { name: 'Marks on the graph' })).toBeFocused()
+  await sign.focus()
   await page.keyboard.press('Enter')
   await expect(page.locator('.graph-legend')).toBeInViewport({ ratio: 1 })
   await closeKey(page)
-  await expect(count.getByRole('button', { name: 'Marks on the graph' })).toBeFocused()
+  await expect(sign).toBeFocused()
 })

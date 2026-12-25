@@ -172,7 +172,6 @@ defineExpose({ drawTo })
         @click="emit('fold')"
       >
         <VIcon
-          class="column-fold-sign"
           name="chevron-left"
           :size="16"
         />
@@ -237,6 +236,9 @@ defineExpose({ drawTo })
 .work-item-column {
   --space-stack: var(--space-3);
 
+  /* From the lane's edge to its sheets' end: the lane's inset and the stack's own. */
+  --space-head-end: calc(var(--space-3) + var(--space-half));
+
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -261,9 +263,10 @@ defineExpose({ drawTo })
     flex: 0 0 auto;
     gap: var(--space-2);
     align-items: center;
-    padding: 0 0 var(--space-2);
 
-    /* To the lane's own edge, over the scrollbar's strip. */
+    /* The head's end is the lane's own edge, which the fold's press comes to as the lane folds,
+       and at rest it ends where the sheets under it do. */
+    padding: 0 var(--space-head-end) var(--space-2) 0;
     margin-inline-end: calc(var(--size-scrollbar) - var(--space-3));
   }
 
@@ -273,31 +276,12 @@ defineExpose({ drawTo })
     margin: 0;
   }
 
-  /* The sign stands over the thumb of the lane's scrollbar, the two on one middle 7px from
-     the lane's edge. So close to the edge a press's ground would be cut by it, and the press
-     answers with the sign's ink alone, as a folded lane's strip does; its box and what a finger
-     presses reach in from the edge. The sign's own box is wider than its ink and passes the
-     lane's edge by a pixel. */
+  /* The press ends where the sheets do, so its sign stands over what they say at their own end.
+     Over the scrollbar's strip, 7px from the lane's edge, it read as nailed to that edge, and its
+     ground had no room to show. */
   .column-fold-button {
     flex-shrink: 0;
-    justify-content: flex-end;
     margin-inline-start: auto;
-
-    &:hover:not(:disabled) {
-      --color-button-fill-hover: transparent;
-    }
-
-    &:focus-visible {
-      outline-offset: calc(-1 * var(--size-focus-ring));
-    }
-
-    &::before {
-      inset-inline: min(0px, 100% - var(--size-control-target)) 0;
-    }
-  }
-
-  .column-fold-sign {
-    margin-inline-end: calc(-1 * var(--space-hair));
   }
 
   &.moving {
@@ -306,19 +290,22 @@ defineExpose({ drawTo })
     .column-head {
       position: relative;
       min-block-size: calc(var(--size-control-inline) + var(--space-2));
-      padding-inline-end: min(100%, var(--size-control-inline) + var(--space-2));
+      padding-inline-end: min(
+        100%,
+        var(--space-head-end) + var(--size-control-inline) + var(--space-2)
+      );
     }
 
     .column-title {
       overflow: clip;
     }
 
-    /* Over the last of the way the sign moves from over the scrollbar to the middle of the
+    /* Over the last of the way the sign moves from over the sheets' end to the middle of the
        strip, where the folded lane draws its own. */
     .column-fold-button {
       position: absolute;
       inset-block-start: 0;
-      inset-inline-end: max(0px, 13px - (var(--board-fold-width) - 40px) / 4);
+      inset-inline-end: min(var(--space-head-end), 6px + (var(--board-fold-width) - 40px) / 4);
     }
   }
 }

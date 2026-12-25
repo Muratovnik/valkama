@@ -65,10 +65,10 @@ describe('the whole-space graph and the items no link touches', () => {
     expect(graph.find('.flow-node-root').exists()).toBe(false)
   })
 
-  it('keeps its key behind one sign beside the count, closed until asked', async () => {
+  it('keeps its key behind one sign after the camera controls, closed until asked', async () => {
     const graph = openGraph()
     await drawn(graph)
-    const sign = graph.get('.graph-frontier-count button')
+    const sign = graph.get('.graph-camera-actions button[aria-label="Marks on the graph"]')
     expect(sign.attributes()).toMatchObject({
       'aria-expanded': 'false',
       'aria-label': 'Marks on the graph',

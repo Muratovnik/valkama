@@ -19,12 +19,15 @@ import type { ChainHolder } from '@/widgets/work-item-graph/utils/chainHolders.t
 import { useOpenNotice } from '@/features/session-open/openNotice.ts'
 import { useWorkPin } from '@/features/work-item-pin/useWorkPin.ts'
 
+import FacetMarks from '@/entities/work-item/components/FacetMarks.vue'
 import { useWorkItemCopy } from '@/entities/work-item/composables/useWorkItemCopy.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
+import { standingOf } from '@/shared/lib/standing.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
 import type { MenuAction, MenuEntry, MenuPlace } from '@/shared/ui/menuEntries.ts'
+import SemanticState from '@/shared/ui/SemanticState.vue'
 import VMenu from '@/shared/ui/VMenu.vue'
 
 const props = defineProps<{
@@ -117,7 +120,7 @@ const entries = computed<MenuEntry[]>(() => [
   {
     key: 'item',
     kind: 'note',
-    label: `${reference.value} · ${stateName(props.item)}`,
+    label: reference.value,
     detail: props.item.title,
   },
   {
@@ -164,5 +167,31 @@ const entries = computed<MenuEntry[]>(() => [
     :label="t('graph.menu.of', { reference })"
     :open="true"
     @close="emit('close')"
-  />
+  >
+    <!-- As the card's own head says it: the kind, the number, the state. -->
+    <template #note>
+      <span class="graph-menu-head">
+        <FacetMarks
+          surface="graph"
+          :item="item"
+          :facets="['kind']"
+        >
+          <span>{{ reference }}</span>
+        </FacetMarks>
+        <SemanticState
+          dimension="work-item-state"
+          :state="standingOf(item)"
+          :label="stateName(item)"
+        />
+      </span>
+    </template>
+  </VMenu>
 </template>
+
+<style scoped>
+.graph-menu-head {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+</style>

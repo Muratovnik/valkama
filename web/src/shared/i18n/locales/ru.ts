@@ -220,7 +220,6 @@ export const ru = {
     title: 'Граф работ',
     openOnly: 'Открытые · {count}',
     all: 'Все · {count}',
-    frontier: 'Можно брать · {count}',
     countPopulation: 'В итогах графа учтены задачи из других пространств.',
     rootMark: 'корень',
     rootLabel: 'корень цепочки',

@@ -220,7 +220,6 @@ export const en = {
     title: 'Work graph',
     openOnly: 'Open · {count}',
     all: 'All · {count}',
-    frontier: 'Workable · {count}',
     countPopulation: 'Graph totals include items from other spaces.',
     rootMark: 'root',
     rootLabel: 'chain root',

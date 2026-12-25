@@ -378,7 +378,7 @@ test('every column folds to its count and reopens from the keyboard', async ({ p
 })
 
 for (const width of [1920, 1440, 390])
-  test(`a tile keeps 4px from the scrollbar, and the fold sign stands over the bar at ${width}px`, async ({
+  test(`a tile keeps 4px from the scrollbar, and the fold's press ends where the tiles do at ${width}px`, async ({
     page,
   }) => {
     await serve(page, 'en', width, { done: 40 })
@@ -389,8 +389,8 @@ for (const width of [1920, 1440, 390])
     const drawn = await done.evaluate((lane) => {
       const box = lane.querySelector<HTMLElement>('[data-column-scroll]')
       const tile = lane.querySelector('[data-board-tile]')?.getBoundingClientRect()
-      const sign = lane.querySelector('[data-column-fold] svg')?.getBoundingClientRect()
-      if (!box || !tile || !sign) throw new Error('The lane lost a part')
+      const fold = lane.querySelector('[data-column-fold]')?.getBoundingClientRect()
+      if (!box || !tile || !fold) throw new Error('The lane lost a part')
       const bar = box.offsetWidth - box.clientWidth
       // The thumb is drawn inside its bar by a clear border of its own.
       const inside = Number.parseFloat(
@@ -401,18 +401,17 @@ for (const width of [1920, 1440, 390])
         bar,
         gap: end - bar + inside - tile.right,
         overflows: box.scrollHeight > box.clientHeight,
-        off: sign.left + sign.width / 2 - (end - bar / 2),
+        off: fold.right - tile.right,
       }
     })
     expect(drawn.overflows).toBe(true)
     expect(drawn.bar).toBeGreaterThan(0)
     expect(drawn.gap).toBeCloseTo(4, 0)
     expect(Math.abs(drawn.off)).toBeLessThanOrEqual(0.5)
-    // So near the edge a ground under the pointer would stand beside the sign and be cut.
     const fold = done.locator('[data-column-fold]')
     await fold.hover()
     await expect(fold).toHaveCSS('color', await tokenInk(page, '--color-text'))
-    await expect(fold).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(fold).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   })
 
 test('fast scrolling reaches the entire Done archive without leaving the end between pages', async ({

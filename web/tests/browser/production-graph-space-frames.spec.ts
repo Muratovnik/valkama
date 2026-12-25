@@ -100,7 +100,6 @@ const russianWords = {
   filter: 'Фильтр работы',
   open: 'Открытые',
   all: 'Все',
-  workable: 'Можно брать',
   graphPopulation: 'В итогах графа учтены задачи из других пространств.',
 }
 
@@ -134,7 +133,6 @@ for (const { width, locale, fit, words } of [
       filter: 'Filter work',
       open: 'Open',
       all: 'All',
-      workable: 'Workable',
       graphPopulation: 'Graph totals include items from other spaces.',
     },
   },
@@ -272,11 +270,12 @@ for (const { width, locale, fit, words } of [
       await expect(counts).toContainText(words.local)
       await expect(counts).toContainText(words.elsewhere)
       const totals = page.locator('.graph-filter [role="radio"]')
-      const ready = page.getByText(`${words.workable} ·`).filter({ visible: true })
+      const ready = page.locator('.flow-node-card.ready')
       // Only ALPHA-41 is eligible. MAIN-1010 has the same state but a blocker.
       // BETA-7 is a link end, never another card in the population.
       await expect(totals).toHaveText([`${words.open} · 10`, `${words.all} · 11`])
-      await expect(ready).toHaveText(`${words.workable} · 1`)
+      await expect(ready).toHaveCount(1)
+      await expect(ready).toHaveAttribute('data-walk-target', identity(41))
       const shared = await openKey(page, words.key)
       await expect(shared.getByText(words.graphPopulation, { exact: true })).toBeVisible()
       await shoot(page, info, `graph-${width}-counts-elsewhere-${locale}`)
@@ -285,7 +284,7 @@ for (const { width, locale, fit, words } of [
       await openField(page, width, { elsewhere: '%-other' })
       await expect(counts).not.toContainText(words.elsewhere)
       await expect(totals).toHaveText([`${words.open} · 8`, `${words.all} · 9`])
-      await expect(ready).toHaveText(`${words.workable} · 0`)
+      await expect(ready).toHaveCount(0)
       const local = await openKey(page, words.key)
       await expect(local.locator('.graph-legend-state').first()).toBeVisible()
       await expect(local.getByText(words.graphPopulation, { exact: true })).toHaveCount(0)

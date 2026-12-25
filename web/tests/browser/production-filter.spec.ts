@@ -117,8 +117,9 @@ test('the board says nothing of goals and other spaces unasked, and gives the li
     // The row of controls is all the bar draws, so the board starts one step under it.
     expect(await between(), `at ${width}px`).toBe(20)
   }
-  // A filter moves the board no lower: its first match is in sight on the board itself.
-  await field(page).fill('board')
+  // A filter that finds nothing outside the columns moves the board no lower: its first match is
+  // in sight on the board itself.
+  await field(page).fill('MAIN-405')
   await field(page).press('Escape')
   await expect(page.locator('.work-item-tile').first()).toBeInViewport()
   expect(await between()).toBe(20)

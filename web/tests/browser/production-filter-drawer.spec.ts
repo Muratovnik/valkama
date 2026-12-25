@@ -5,17 +5,20 @@ import { deferred } from '../fixtures/workItem.ts'
 import { pageAt } from './analyticsPage.ts'
 import {
   addressState,
+  boxOf,
   checkFilterLists,
   expectFilters,
   facetOf,
   field,
   filtersButton,
+  openPanel,
   openSpace,
 } from './filterPage.ts'
 import { serveLive } from './liveDouble.ts'
 import { DAYS } from './served/analyticsBar.ts'
 import { longFilterSpace, realSpace, workflowOf } from './served/filter.ts'
 import { test } from './test.ts'
+import { openBeside } from './workspacePlacement.ts'
 
 function controls(page: Page) {
   const button = page.getByRole('button', { name: 'Filters', exact: true })
@@ -103,6 +106,23 @@ test('opened while the space is read, the panel moves no facet as the work arriv
   expect(await places()).toEqual(before)
   await heads.last().click()
   await expect(panel.getByRole('button', { name: /^label-/u }).first()).toBeVisible()
+})
+
+test('the panel is as tall as the window, and beside another group as tall as its own', async ({
+  page,
+}) => {
+  await openSpace(page, { width: 1280, height: 768 })
+  const alone = await boxOf(await openPanel(page))
+  expect([alone.y, alone.height]).toEqual([0, 768])
+
+  const { left } = await openBeside(page)
+  const tabs = page.locator('[data-workspace-tabs]')
+  await expect(tabs).toHaveCount(2)
+  const [strip, pane] = [await boxOf(tabs.first()), await boxOf(left)]
+  const beside = await boxOf(await openPanel(page))
+  expect(beside.y).toBeCloseTo(strip.y, 0)
+  expect(beside.y + beside.height).toBeCloseTo(pane.y + pane.height, 0)
+  expect(beside.x + beside.width).toBeCloseTo(pane.x + pane.width, 0)
 })
 
 test('analytics project choices survive Escape until Cancel or Apply', async ({ page }) => {

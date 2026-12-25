@@ -17,20 +17,22 @@ const emit = defineEmits<{ apply: []; cancel: []; reset: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 
-// The teleported surface must not cover an adjacent group's work.
+/*
+ * The panel is as tall as the window, as every drawer is. Beside another group of tabs it takes
+ * the box of its own group, tabs and all, so it covers nothing of the other's work. Under the tabs
+ * alone, with the scrim over them, its top read as cut off.
+ */
 const origin = ref<HTMLElement | null>(null)
 const pane = computed(() => origin.value?.closest<HTMLElement>('[data-workspace-panel]'))
 const bounds = useElementBounding(pane, { windowScroll: false })
-const placement = computed(() =>
-  bounds.width.value && bounds.height.value
-    ? {
-        width: bounds.width.value,
-        height: bounds.height.value,
-        top: bounds.top.value,
-        right: bounds.right.value,
-      }
-    : 'center',
-)
+const placement = computed(() => {
+  const { bottom, right, width } = bounds
+  const groups = open.value ? [...document.querySelectorAll('[data-workspace-tabs]')] : []
+  const own = groups.find((group) => group.matches(`[data-group="${pane.value?.dataset.group}"]`))
+  if (!own || groups.length === 1 || !width.value) return 'center'
+  const { top } = own.getBoundingClientRect()
+  return { width: width.value, height: bottom.value - top, top, right: right.value }
+})
 </script>
 <template>
   <span

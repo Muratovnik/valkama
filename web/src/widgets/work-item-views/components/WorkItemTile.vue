@@ -4,8 +4,8 @@
  * change what a reader would do next.
  *
  * The first line is the item's head and what stops it: a kind glyph when it is
- * not a plain task, the reference, a priority glyph when the priority is not the
- * ordinary medium — the order every surface reads an item in (`drawHead`) — and
+ * not a plain task, the reference, the priority's glyph — the order every surface reads an item
+ * in (`drawHead`) — and
  * on the right only what to know before taking it: an outcome already written on a task
  * nobody holds, «⚑ Есть итог», an open blocker, «⛔ MAIN-12», or, on a tile that stands ready and
  * that the queue would still not give, a sign and a word for why, «✋ ждёт ответа», the

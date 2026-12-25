@@ -30,7 +30,7 @@ const Pane = defineComponent({
           nodes: [],
           settled: true,
         }),
-        h(GraphControls, { flowId: props.flowId, partial: false, overview: false }),
+        h(GraphControls, { flowId: props.flowId, keyed: false, partial: false, overview: false }),
       ])
   },
 })

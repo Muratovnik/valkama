@@ -56,6 +56,7 @@ import {
   createLucideIcon,
   Database,
   Ellipsis,
+  Equal,
   ExternalLink,
   FileText,
   Filter,
@@ -92,6 +93,7 @@ import {
   Search,
   Settings,
   Shapes,
+  SquareCheck,
   SquareKanban,
   SquarePen,
   TableProperties,
@@ -266,14 +268,16 @@ const ICONS: Record<string, Component> = {
   // (WCAG 1.4.11); #007ACC falls short on the last two as well.
   'vscode': vendorFile('vscode', vscodeWhite),
   'table': TableProperties,
-  // A work item's facets. A plain task and a medium priority have no glyph:
-  // the norm is not drawn.
+  // A work item's facets. A priority is one of a row of marks, two chevrons up, one, the two bars
+  // of a middle, one down, so any of them is told from its neighbour without its word.
   'kind-bug': Bug,
   'kind-container': Layers,
   'kind-improvement': TrendingUp,
+  'kind-task': SquareCheck,
   'priority-urgent': ChevronsUp,
   'priority-high': ChevronUp,
-  'priority-low': ArrowDown,
+  'priority-medium': Equal,
+  'priority-low': ChevronDown,
   'state-cancelled': CircleSlash,
   'waiting': Ban,
   'withheld': Hand,

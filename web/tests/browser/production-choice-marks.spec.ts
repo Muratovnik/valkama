@@ -27,23 +27,12 @@ const CARD = serializePlatformRoute({
   entity: planningWorkItemEntity(workItemRef),
 })
 
-/** The priorities most pressing first; medium is the norm and has no glyph. */
-const PRIORITIES = [
-  { word: 'Urgent', glyph: true },
-  { word: 'High', glyph: true },
-  { word: 'Medium', glyph: false },
-  { word: 'Low', glyph: true },
-]
-/** What holds work first, then the work itself; a plain task has no glyph. */
-const KINDS = [
-  { word: 'Goal', glyph: true },
-  { word: 'Stage', glyph: true },
-  { word: 'Task', glyph: false },
-  { word: 'Bug', glyph: true },
-  { word: 'Improvement', glyph: true },
-]
+/** The priorities most pressing first. */
+const PRIORITIES = ['Urgent', 'High', 'Medium', 'Low']
+/** What holds work first, then the work itself. */
+const KINDS = ['Goal', 'Stage', 'Task', 'Bug', 'Improvement']
 /** No stage of its own: a goal chosen with a parent is the stage, and the dialog names it so. */
-const NEW_KINDS = KINDS.filter((kind) => kind.word !== 'Stage')
+const NEW_KINDS = KINDS.filter((kind) => kind !== 'Stage')
 
 interface Drawn {
   /** The state's dot, by the tone it is drawn in. */
@@ -70,10 +59,13 @@ function drawn(boxes: Locator): Promise<Drawn[]> {
   )
 }
 
-/** The rows say the expected words, a glyph on exactly the values that have one. */
-function expectGlyphs(rows: Drawn[], expected: typeof PRIORITIES) {
-  expect(rows.map((row) => row.word)).toEqual(expected.map((value) => value.word))
-  expect(rows.map((row) => row.glyph !== null)).toEqual(expected.map((value) => value.glyph))
+/** The rows say the expected words, each with a glyph; a goal and a stage share one. */
+function expectGlyphs(rows: Drawn[], expected: readonly string[]) {
+  expect(rows.map((row) => row.word)).toEqual(expected)
+  const glyphs = rows.map((row) => row.glyph)
+  expect(glyphs).not.toContain(null)
+  const shared = expected.includes('Goal') && expected.includes('Stage') ? 1 : 0
+  expect(new Set(glyphs).size).toBe(expected.length - shared)
 }
 
 async function openCard(page: Page) {
@@ -99,7 +91,7 @@ test('the card’s priority menu draws each priority as its button draws the cho
   // The button's glyph is the same drawing as the chosen row's.
   expect(rows[1].glyph).toBe(chosen.glyph)
   // Each level is its one line: no meaning stands under it, so an option says its word alone.
-  await expect(options).toHaveText(PRIORITIES.map(({ word }) => word))
+  await expect(options).toHaveText(PRIORITIES)
 })
 
 test('the card’s state menu draws each state with its dot, as the chip draws the state', async ({

@@ -44,10 +44,10 @@ const only = (marks: ReturnType<typeof facetMarks>) => {
 }
 
 describe('kind', () => {
-  test('a plain task is the norm: only the card names it, in words and without a glyph', () => {
+  test('a plain task is the norm: only the card marks it, with its sign and its word', () => {
     assert.deepEqual(printedOn('kind', item({ kind: 'task' })), ['card'])
     const card = only(facetMarks('kind', 'card', item({ kind: 'task' })))
-    assert.equal(card.glyph, null)
+    assert.equal(card.glyph, 'kind-task')
     assert.equal(card.form, 'glyph-word')
     assert.deepEqual(card.text, { key: 'workItem.kind.task' })
   })
@@ -82,18 +82,11 @@ describe('kind', () => {
 })
 
 describe('priority', () => {
-  test('a tile marks every priority but the default', () => {
+  test('a tile marks every priority alike, each by a glyph of its own', () => {
     for (const priority of PRIORITIES) {
-      assert.equal(
-        printsFacet('priority', 'tile', item({ priority })),
-        priority !== 'medium',
-        priority,
-      )
+      const mark = only(facetMarks('priority', 'tile', item({ priority })))
+      assert.deepEqual([mark.form, mark.glyph], ['glyph', `priority-${priority}`])
     }
-    assert.equal(
-      only(facetMarks('priority', 'tile', item({ priority: 'low' }))).glyph,
-      'priority-low',
-    )
   })
 
   test('the graph and the finder mark only what asks for attention', () => {
@@ -373,15 +366,15 @@ const lead = (surface: FacetSurface, subject: WorkItemBrief) =>
   (['kind', 'priority'] as const).flatMap((facet) => leadMarks(facet, surface, subject))
 
 describe('the glyphs that lead a reference', () => {
-  test('the list leads with every priority but the default, and says it in its column in words', () => {
+  test('the list leads with every priority, and says it in its column in words', () => {
     for (const priority of PRIORITIES) {
       const marks = lead('list', item({ priority }))
       assert.deepEqual(
         marks.map((mark) => [mark.form, mark.glyph]),
-        priority === 'medium' ? [] : [['glyph', `priority-${priority}`]],
+        [['glyph', `priority-${priority}`]],
         priority,
       )
-      // The column still says it, the default included, as a word.
+      // The column still says it, as a word.
       assert.equal(printsFacet('priority', 'list', item({ priority })), true)
       assert.equal(only(facetMarks('priority', 'list', item({ priority }))).form, 'word')
     }
@@ -396,7 +389,10 @@ describe('the glyphs that lead a reference', () => {
         ['priority', 'priority-urgent', { facet: 'priority', value: 'urgent' }],
       ],
     )
-    assert.deepEqual(lead('list', item({ kind: 'task' })), [])
+    assert.deepEqual(
+      lead('list', item({ kind: 'task' })).map((mark) => mark.facet),
+      ['priority'],
+    )
   })
 
   test('a surface that prints a facet as a glyph leads with exactly that glyph; the card with none', () => {

@@ -86,10 +86,11 @@ describe('FacetMarks', () => {
     expect(wrapper.get('[data-facet="priority"]').attributes('data-kind')).toBeUndefined()
   })
 
-  it('prints nothing on a tile for an ordinary workable task', () => {
+  it('prints on a tile of an ordinary workable task its priority alone', () => {
     const wrapper = marks({ item: boardItem(1, 'backlog') })
-    expect(wrapper.text()).toBe('')
-    expect(wrapper.findAll('.facet-mark')).toHaveLength(0)
+    expect(wrapper.findAll('.facet-mark').map((mark) => mark.attributes('data-facet'))).toEqual([
+      'priority',
+    ])
   })
 
   it('names what an item waits on, in both languages', () => {

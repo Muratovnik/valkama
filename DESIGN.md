@@ -533,8 +533,12 @@ and only fades the end of a strip that scrolls on past it.
   line is none, and the mark of a pasted list («-», «- [ ]», «1.») is dropped, so the hint under
   the field says how many conditions the text makes. A field in a dialog scrolls with its hint:
   while the two fit, neither the foot nor the words over it cover the hint, and it stays in sight
-  as the field grows (`DialogFrame`). The outline for a bug is offered on the description's label
-  line, where it takes no row of the form. The server's limits, 100 conditions of 1000
+  as the field grows (`DialogFrame`). An outline the description can start from, one for each kind
+  of work, is chosen in the menu «Шаблон» on the description's label line, where it takes no row of
+  the form (`ComposerTemplates`), as GitLab offers its description templates over the field. It goes
+  under what is already written, never in its place; one nobody has written in gives way to
+  another, and «Без шаблона» takes it out. One bare line of bold words, «Вставить заготовку для
+  ошибки», stood there before: nothing said it could be pressed, and it served one kind of four. The server's limits, 100 conditions of 1000
   characters, are said over the dialog's foot while the text breaks one, naming the line and by
   how much, and the create button waits; the text is never cut (`conditionLines`).
 - **Keep the whole label.** In the new item, on the card and in participation settings, a
@@ -2885,7 +2889,9 @@ while the space is still read, the states every workflow begins with stand for i
 filled from the work waits folded, so nothing moves under a press as the work arrives. «Reset filters» stands at the
 foot's start, apart from «Cancel» and «Apply» but in one row with them, on a phone too, and changes
 the draft alone. No line in the panel explains how filters work: a control that needs one is
-redrawn instead.
+redrawn instead. The panel is as tall as the window, as every drawer is, and beside another group
+of tabs it takes the box of its own group, tabs and all (`FilterDrawer`): under the tabs alone, with
+the scrim over them, its top read as cut off.
 The button that opens the panel is one everywhere: the funnel, «Filters» where the bar has room for
 the word, the number of filters on, and a cross beside it that takes them all out and leaves the
 text. Nothing else on the page repeats the filters in force.
@@ -2985,8 +2991,9 @@ from the state (`taskWork.ts`): the list and a hover card say «Ждёт» in th
 card says why in the holder's, and a frame counts «2 в работе» and «49 ждут». A column's tiles
 stand 12px apart, as far as from the column's edge, and a lane's 8px, by the same rule: closer to each
 other than to the edge, they read as one block. A column is never under 268px, which keeps
-four of them beside the rail at 1440px. A tile keeps 4px from the scrollbar's thumb, and the sign
-that folds the column stands over the scrollbar, on its middle.
+four of them beside the rail at 1440px. A tile keeps 4px from the scrollbar's thumb, and the press
+that folds the column ends where its tiles do, so its sign stands over what they say at their own
+end. Over the scrollbar's strip, 7px from the column's edge, it read as nailed to that edge.
 A goal's progress, lane state, and active work share the same semantic palette.
 Aggregate activity under a goal belongs to its lane's head, including its compact state,
 and to its frame on the graph, where it is the one sign of work moving
@@ -3010,8 +3017,7 @@ title's sort needed 158, so the choice took a second line of the head. Only a ti
 even for the bare choice lets its heading wrap, since that level gives way to none.
 Cards do not reserve empty tag or source regions.
 A board tile prints exceptions, not defaults. Its first line is a kind glyph
-when the item is not a plain task, the reference, a priority glyph when the
-priority is not medium, and at its end only what to know before taking the work — the open
+when the item is not a plain task, the reference, the priority's glyph, and at its end only what to know before taking the work — the open
 blocker it waits on, drawn as its glyph and its reference («⛔ MAIN-12», named
 «Ждёт MAIN-12»); the line never wraps, and an exception short of room keeps
 its glyph and says its words on hover. A tile that stands ready and that the take-next
@@ -3033,7 +3039,10 @@ the same words under the title, beside an open blocker. Work under way or in rev
 outcome is the ordinary course and says nothing; the server decides which tasks these are.
 Use the kind glyph and the priority's with a name hint and an accessible name, including
 when there is room for the word: a low priority alone in words beside a high one that is a
-glyph read as the louder of the two. The shaft of low's arrow distinguishes it from a menu chevron.
+glyph read as the louder of the two. The four priorities are one row of marks: two chevrons up, one
+up, the two bars «=» of medium, one down. An arrow for low among chevrons read as a sign of
+something else, and medium with no mark read as a priority nobody had set, so every tile carries
+one, medium's in the quiet ink.
 The title follows, at most three lines,
 its whole words laid over them while they cut it (Hints), while the pointer rests
 on its lines rather than anywhere on the sheet, and on the focus a key brings it.
@@ -3339,7 +3348,7 @@ row leads its reference with the kind (but a task) in one fixed glyph slot, so
 references align whether or not a row has a glyph, and the reference's heading
 starts where the slot does; the priority column says every priority as its word
 alone, in its tone, and medium quietly, and only where that column has folded away
-for want of room does the priority (but medium) follow the reference as its
+for want of room does the priority follow the reference as its
 glyph, because a blank cell in a sortable column
 reads as unknown. No column names the holder: most rows had nobody, and the column drew a line of
 dashes. The state is followed by the glyph of the client whose session is on the work, as on a
@@ -3461,11 +3470,14 @@ blue on a column head, in a list row and on the graph. A chain view's legend nam
 holds, so no key — least of all the emphatic «Blocked» — stands for nothing. Chain
 views name a single state as the board's
 column does and a group of states by the group's own word, never by a
-workflow key. The graph's key opens from the «i» beside the count in the bar («Обозначения на
+workflow key. The graph's key opens from the «i» after the camera's controls («Обозначения на
 графе»): a reader who knows the marks sees the field alone, and one who does not gets each mark drawn as the
 field draws it beside its word. Two rows of it over the field had stood there for good. It names
 only what the field draws now, and says last when the counts take in items of other spaces. The
-strip below groups «Zoom in», «Zoom out» and «Fit whole graph» on one line
+bar over the field holds what the field shows and how much of it, «Open» and «All» with their
+counts, and no other number: how much of it can start now stood there too, which each such card
+says itself and the filter finds. The
+strip below groups «Zoom in», «Zoom out», «Fit whole graph» and the key on one line
 at the same height, and at its end says that the graph is being laid out, that it could not be,
 or which links were not read, so nothing said there moves the field. The strip sits outside the flow, so no framing and no pan
 puts a node under it, and the field is as
@@ -3479,8 +3491,7 @@ the bar and the strips beside the field show that target between them, the large
 least half of it. The view's own scrollbar then takes its room from the page's inset, so the
 bar and the field still end on the edge of the workspace's head. A finger on the field moves the camera, not the view; on the bar or a
 strip it scrolls the view. A view under one target tall leaves the field no floor. In a
-phone-wide workspace the count and its «i» take a line of their own under the filter or the chip,
-and the camera controls
+phone-wide workspace the camera controls and the key's «i»
 keep one row, so the field keeps most of the screen and no camera control falls
 outside it. The field opens with its drawing in view: whole where it reads at
 reading size, else from its first node at the top-left at reading size; a chain
@@ -3579,7 +3590,10 @@ that opens it: the right button opens it at the pointer at any zoom, Shift+F10 a
 key under the card, a finger held still at the finger, and near enough to read a «…» stands
 at the corner of the card a mouse is over or the keyboard stands on, and of a goal's
 header under a mouse. The empty field keeps
-the browser's own menu. It names the item, whose number a far card cuts, then opens it, shows a
+the browser's own menu. It names the item as the card's own head does, by its kind's sign, its
+number and its state's mark and word, with its title under them, since a far card cuts its number;
+number and state joined by a dot into one line of text read as a code nobody uses elsewhere. Then
+it opens it, shows a
 chain it is in — its own, those of the goals and stages over it, and those of the tasks it
 was found in — links it, pins it, folds a goal, and copies its number and link. All of it stands in the
 card too; what does nothing here is left out, and a change of state is among the left out, since
@@ -4102,7 +4116,7 @@ after them in their own row, until the item changes again: a line for it over th
 every row down 52px under the pointer that had pressed one. On an item the client cannot change both are plain marks.
 The parent is named «Родитель», since a goal and a stage both hold others, and drawn by
 its own kind's sign in that kind's ink, as a tile of it draws it: the container's sign for a
-goal or a stage, a bug's for a bug, and for a plain task, which has no sign, the generic parent's. Every
+goal or a stage, a bug's for a bug, a task's for a task. Every
 parent was once called by the one container word under its sign, a task holding others too. Its reference is
 an item link, the same link a number in text is: a press opens the parent through the card's
 departure, its draft guard and Back, and resting on it shows its hover card; its number is
@@ -6373,7 +6387,7 @@ available when at least one colour is customized. A colour under 3:1 on the hove
 card is said beside its field in a quiet line and stays
 chosen. A goal and a stage share one row, «Цель и этап» («Goal and stage»), as they share
 one sign and one colour; a colour stored for a kind this build does not have is not read,
-so that row starts from the default. A plain task has no glyph anywhere, so its row is its word.
+so that row starts from the default.
 
 The language of notifications follows the app's. Its row stands only when the server did not take
 the change: it says which language notifications stayed in and offers to try again. A row that

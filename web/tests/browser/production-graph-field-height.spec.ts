@@ -359,7 +359,8 @@ test.describe('under a finger', () => {
     await showGraphSection(page)
 
     const bar = await drawnBox(page, '.graph-bar')
-    await drag(page, bar.x + bar.width - 16, bar.y + bar.height - 8, -80)
+    // From the bar's middle: Chromium takes a finger that lands a few pixels off the field for it.
+    await drag(page, bar.x + bar.width - 16, bar.y + bar.height / 2, -80)
     await expect.poll(() => sectionScroll(page), 'the bar scrolled the section').toBeGreaterThan(0)
     const scrolled = await settledScroll(page)
 

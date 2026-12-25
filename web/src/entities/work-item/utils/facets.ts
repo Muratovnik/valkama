@@ -129,12 +129,10 @@ export interface FacetRule {
   /** Not on the grouped board, whose lane says it. */
   flatOnly?: boolean
   /**
-   * These values lead the reference as a glyph, apart from where the surface
-   * prints the facet itself: the list marks the priority before the
-   * reference, where the eye runs down the list, and its column says the word
-   * in its tone, so a row draws the glyph once.
+   * The facet can stand by the reference as its glyph, apart from where the surface prints
+   * it: the list does so once the facet's column has folded away for want of room.
    */
-  lead?: readonly string[]
+  lead?: true
   /** Chips before the rest fold into «+N». */
   limit?: number
   /** Below this container width the facet does not print. */
@@ -161,7 +159,7 @@ export interface FacetRule {
   terse?: boolean
 }
 
-/** The kinds a surface marks with a glyph: a plain task is the norm and has none. */
+/** The kinds a surface marks apart from the norm, a plain task. */
 const GLYPH_KINDS = ['bug', 'goal', 'stage', 'improvement']
 /** The categories that say work has moved; a goal derives two more of its own. */
 const MOVED_STATES = ['active', 'review', 'blocked', 'completed', 'cancelled']
@@ -172,8 +170,8 @@ const MOVED_STATES = ['active', 'review', 'blocked', 'completed', 'cancelled']
  * §3.2, cell for cell.
  */
 const FACET_RULES: Readonly<Record<FacetId, Partial<Record<FacetSurface, FacetRule>>>> = {
-  // Kind carries no tone, only its own ink. A plain task is the norm, so it has
-  // no glyph and only the card names it in words.
+  // Kind carries no tone, only its own ink. A plain task is the norm, so only the card and a
+  // choice of kinds mark it.
   kind: {
     tile: { form: 'glyph', only: GLYPH_KINDS, plain: true },
     list: { form: 'glyph', only: GLYPH_KINDS },
@@ -182,13 +180,13 @@ const FACET_RULES: Readonly<Record<FacetId, Partial<Record<FacetSurface, FacetRu
     finder: { form: 'glyph', only: GLYPH_KINDS },
     preview: { form: 'glyph-word', only: GLYPH_KINDS },
   },
-  // Medium is the default and is not news on a tile, a node or a finder row.
-  // The list keeps it as a quiet word, because a blank cell in a sortable
-  // column reads as unknown, and leads the reference with the others' glyphs;
-  // the column says the word alone, since the glyph already leads the row.
+  // A tile says every priority by its mark: with medium left out, a card with none read as one
+  // whose priority nobody set. The list's column says the word, in its tone, and where it has
+  // folded away the mark follows the reference (`lead`). A node and a finder row are read for
+  // something else and keep to what presses.
   priority: {
-    tile: { form: 'glyph', only: ['low', 'high', 'urgent'], plain: true },
-    list: { form: 'word', always: true, lead: ['low', 'high', 'urgent'] },
+    tile: { form: 'glyph', plain: true },
+    list: { form: 'word', always: true, lead: true },
     graph: { form: 'glyph', only: ['high', 'urgent'], plain: true },
     card: { form: 'glyph-word', always: true },
     finder: { form: 'glyph', only: ['high', 'urgent'] },
@@ -336,23 +334,23 @@ export interface FacetMark {
 /** A facet that carries no meaning colour, as the state owner says it. */
 const PLAIN: SemanticStatePair = { dimension: 'work-item-facet', state: 'plain' }
 
-const KIND_GLYPHS: Record<WorkItemBrief['kind'], IconName | null> = {
-  task: null,
+const KIND_GLYPHS: Record<WorkItemBrief['kind'], IconName> = {
+  task: 'kind-task',
   bug: 'kind-bug',
   goal: 'kind-container',
   stage: 'kind-container',
   improvement: 'kind-improvement',
 }
 
-/** The glyph of a kind wherever one is named apart from a mark; a plain task has none. */
-export function kindGlyph(kind: WorkItemBrief['kind']): IconName | null {
+/** The glyph of a kind wherever one is named apart from a mark. */
+export function kindGlyph(kind: WorkItemBrief['kind']): IconName {
   return KIND_GLYPHS[kind]
 }
 
-const PRIORITY_GLYPHS: Record<WorkItemBrief['priority'], IconName | null> = {
+const PRIORITY_GLYPHS: Record<WorkItemBrief['priority'], IconName> = {
   urgent: 'priority-urgent',
   high: 'priority-high',
-  medium: null,
+  medium: 'priority-medium',
   low: 'priority-low',
 }
 
@@ -475,11 +473,10 @@ function parentMark(surface: FacetSurface, form: FacetForm, context: FacetContex
   const value = context.parentReference ?? ''
   const mark = { facet: 'parent', value, form, tone: PLAIN, filter: null, quiet: false } as const
   if (surface !== 'card') return { ...mark, glyph: 'parent', text: { literal: value } }
-  // A parent the card cannot place is still a parent, never a goal it may not be; a plain
-  // task has no sign of its own and takes the generic parent's, in the task's ink.
+  // A parent the card cannot place is still a parent, never a goal it may not be.
   const kind = context.parentKind ?? undefined
   const text = { key: kind ? `workItem.kind.${kind}` : 'workItem.parent' }
-  return { ...mark, glyph: (kind && KIND_GLYPHS[kind]) ?? 'parent', text, ink: kind }
+  return { ...mark, glyph: kind ? KIND_GLYPHS[kind] : 'parent', text, ink: kind }
 }
 
 export function priorityMark(
@@ -600,9 +597,8 @@ export function facetMarks(
 }
 
 /**
- * The glyph a facet leads the reference with on a surface: its own mark where
- * the surface prints the facet as a glyph, else the glyph its `lead` rule names.
- * A value with no glyph leads with nothing.
+ * The glyph a facet stands by the reference with on a surface: its own mark where the surface
+ * prints the facet as a glyph, else the same value as a glyph where its rule lets it (`lead`).
  */
 export function leadMarks(
   facet: FacetId,
@@ -614,9 +610,7 @@ export function leadMarks(
   if (!rule) return []
   const marks = facetMarks(facet, surface, item, context)
   if (!rule.lead) return rule.form === 'glyph' ? marks : []
-  return marks
-    .filter((mark) => rule.lead?.includes(mark.value))
-    .map((mark) => ({ ...mark, form: 'glyph' }))
+  return marks.map((mark) => ({ ...mark, form: 'glyph' }))
 }
 
 /**
