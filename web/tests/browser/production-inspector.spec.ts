@@ -384,7 +384,7 @@ for (const width of [1440, 390]) {
     const section = await openChain(page, width)
     const group = section.locator('section.chain-group[aria-label="Triage"]')
     const toggle = group.locator('.chain-more')
-    await expect(toggle).toHaveText('Show all · 107')
+    await expect(toggle).toHaveText('Show all 107')
     await expect(toggle).toHaveAttribute('aria-expanded', 'false')
     const list = await toggle.getAttribute('aria-controls')
     await expect(group.locator('ul')).toHaveAttribute('id', list ?? '')

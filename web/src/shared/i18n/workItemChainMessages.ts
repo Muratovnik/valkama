@@ -76,7 +76,7 @@ export const workItemChainMessages = {
         done: 'Done',
       },
       groupCount: '{group} · {count}',
-      showAll: 'Show all · {count}',
+      showAll: 'Show all {count}',
       showFewer: 'Show fewer',
       forecast: {
         window: 'Last {days}\u{A0}days',
@@ -176,7 +176,7 @@ export const workItemChainMessages = {
         done: 'Выполнено',
       },
       groupCount: '{group} · {count}',
-      showAll: 'Показать все · {count}',
+      showAll: 'Показать все {count}',
       showFewer: 'Свернуть',
       forecast: {
         window: 'За {days}\u{A0}дней',

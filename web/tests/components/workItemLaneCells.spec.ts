@@ -28,7 +28,7 @@ describe('a lane cell', () => {
     expect(backlog(wrapper)).toHaveLength(3)
     expect(backlog(wrapper)[0]).toContain('MAIN-30')
     const more = wrapper.get<HTMLElement>('.lane-cell[data-state="backlog"] .lane-more')
-    expect(more.text()).toBe('Show all · 5')
+    expect(more.text()).toBe('Show all 5')
     // A cell that holds no more than it draws offers nothing.
     expect(wrapper.find('.lane-cell[data-state="todo"] .lane-more').exists()).toBe(false)
     await more.trigger('click')
@@ -58,7 +58,7 @@ describe('a lane cell', () => {
     await more.trigger('click')
     await flushPromises()
     expect(backlog(wrapper)).toHaveLength(3)
-    expect(more.text()).toBe('Show all · 5')
+    expect(more.text()).toBe('Show all 5')
     expect(more.attributes('aria-expanded')).toBe('false')
     expect(document.activeElement).toBe(more.element)
   })
@@ -174,7 +174,7 @@ describe('a terminal cell of the board grouped by goal', () => {
   it('draws none of its tiles, offers them by their count, and draws them on demand', async () => {
     const wrapper = finishedBoard()
     expect(doneCell(wrapper).findAll('[data-reference]')).toHaveLength(0)
-    expect(doneCell(wrapper).get('.lane-more').text()).toBe('Show all · 4')
+    expect(doneCell(wrapper).get('.lane-more').text()).toBe('Show all 4')
     const more = doneCell(wrapper).get('.lane-more')
     await more.trigger('click')
     await flushPromises()
