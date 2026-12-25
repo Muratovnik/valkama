@@ -134,6 +134,26 @@ describe("a goal's cancel", () => {
     expect(wrapper.emitted('done')).toHaveLength(1)
   })
 
+  it('says of a task at work with nobody on it that it waits, the list read again included', async () => {
+    const still = { working: false, waits: 'idle' as const }
+    vi.mocked(fetchCancelPreview).mockResolvedValue(
+      listOf('t1', [{ ...row(2), work: still }, { ...row(3), work: still }, row(4)]),
+    )
+    // A refusal's list says nothing of it: only the row that stands as it stood is still known.
+    vi.mocked(cancelWorkItem).mockRejectedValueOnce(
+      new CancelListError(listOf('t2', [row(2), row(3, ['worker-b']), row(4)])),
+    )
+    const wrapper = cancelGoal()
+    await flushPromises()
+    const states = () =>
+      wrapper.findAll('.cancel-row .semantic-state').map((mark) => mark.attributes('data-state'))
+    expect(states()).toEqual(['waiting', 'waiting', 'active'])
+    await wrapper.get('.cancel-reason textarea').setValue('The plan changed')
+    await press(wrapper)
+    await flushPromises()
+    expect(states()).toEqual(['waiting', 'active', 'active'])
+  })
+
   it('names the count in each Russian form', async () => {
     vi.mocked(fetchCancelPreview).mockResolvedValue(
       listOf('t1', [row(2), row(3), row(4), row(5), row(6)]),

@@ -81,6 +81,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'analytics-usage-account.json': validateUsageAnswer,
   'analytics-waits.json': validateWaitsAnswer,
   'cancel-preview.json': (value) => cancelListSchema.parse(value),
+  'cancel-preview-at-work.json': (value) => cancelListSchema.parse(value),
   'card.json': (value) => validatePlanningWorkItemPayload(value),
   // A space's board and its Volumes read over one period (`workFilterClosed.test.ts`).
   'closed-in-period.json': (value) => {

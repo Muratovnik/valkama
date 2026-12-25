@@ -100,15 +100,31 @@ def item_row(conn: sqlite3.Connection, reference: object) -> sqlite3.Row:
 
 
 def cancel_preview(conn: sqlite3.Connection, reference: str) -> dict:
-    """The list a browser can review before deciding whether to cancel a container."""
+    """The list a browser can review before deciding whether to cancel a container.
+
+    Each task at work says whether anybody works on it (`work`), as every read that names tasks
+    does: under its state alone work nobody is on read here as under way. The token does not
+    take it in, so a session falling silent does not turn the list stale.
+    """
+
+    from . import task_work
 
     row = item_row(conn, reference)
     state = state_by_id(conn, str(row["state_id"]))
     if row["kind"] != model.CONTAINER_KIND or state["is_terminal"]:
         raise model.WorkflowGuardError("a cancel preview requires an open goal or stage")
     listing = closing_rules.cancel_list(conn, row) or closing_rules.empty_cancel_list(conn, row)
+    named = {
+        str(entry["work_item_id"]): model.human_id(str(entry["space_key"]), int(entry["number"]))
+        for entry in listing.rows
+    }
+    said = task_work.of(conn, named, settings=participation.load(conn))
+    works = {named[identity]: work for identity, work in said.items()}
     return {
-        "cancels": listing.cancels,
+        "cancels": [
+            {**entry, "work": works[entry["reference"]]} if entry["reference"] in works else entry
+            for entry in listing.cancels
+        ],
         "dependents": listing.dependents,
         "list_token": listing.token,
     }

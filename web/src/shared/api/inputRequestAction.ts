@@ -6,10 +6,16 @@
  */
 
 import { boundedList, boundedText, strictObject, z } from '@/shared/api/contract.ts'
-import { summarySchema, TITLE, WORK_ITEM_REFERENCE } from '@/shared/api/planningModel.ts'
+import {
+  CONTAINER_STATES,
+  summarySchema,
+  TITLE,
+  WORK_ITEM_REFERENCE,
+} from '@/shared/api/planningModel.ts'
 import { refusedStep } from '@/shared/api/planningRefusal.ts'
 import { holderField, serverText } from '@/shared/api/planningText.ts'
-import { ISO, UUID } from '@/shared/api/platformApiGuards.ts'
+import { enumField, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
+import { taskWorkField } from '@/shared/api/taskWorkModel.ts'
 
 /** The points a write waits for the owner at, as the store's CHECK holds them. */
 const ACTION_POINTS = [
@@ -41,8 +47,10 @@ const cancelSchema = strictObject({
     name: z.string().min(1).max(200),
     category: z.string().min(1).max(64),
   }).nullable(),
-  container_state: z.string().min(1).max(64).nullable(),
+  container_state: enumField(CONTAINER_STATES).nullable(),
   holder: boundedList(holderField()),
+  /** On a task at work in a card's preview: whether anybody works on it. A refusal says none. */
+  work: taskWorkField().optional(),
 })
 
 /** One open item outside the cancel that waits on an item of it. */

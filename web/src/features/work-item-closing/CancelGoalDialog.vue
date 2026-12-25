@@ -35,9 +35,10 @@ import { failureSentence } from '@/shared/lib/failureWords.ts'
 import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
+import { standingOf } from '@/shared/lib/standing.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import { useDialogWrite } from '@/shared/lib/useDialogWrite.ts'
-import { useStateName } from '@/shared/lib/useStateName.ts'
+import { useStandingName } from '@/shared/lib/useStateName.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
@@ -93,6 +94,19 @@ const changedNotice = useTemplateRef<HTMLParagraphElement>('changedNotice')
 const said = (row: Row) =>
   JSON.stringify([row.state?.key ?? row.container_state, [...row.holder].sort()])
 
+/** A refusal's list says of no task whether anybody works on it: a row that did not change keeps
+ *  what the list before it said. */
+function withKnownWork(next: CancelList, last: CancelList): CancelList {
+  const known = new Map(last.cancels.map((row) => [row.reference, row]))
+  return {
+    ...next,
+    cancels: next.cancels.map((row) => {
+      const was = known.get(row.reference)
+      return was && said(was) === said(row) ? { ...row, work: was.work } : row
+    }),
+  }
+}
+
 let readSequence = 0
 
 async function readList() {
@@ -126,7 +140,7 @@ async function confirm(current: CancelList, why: string) {
     (error_) => {
       if (error_ instanceof CancelListError) {
         before.value = new Map(current.cancels.map((row) => [row.reference, said(row)]))
-        list.value = error_.list
+        list.value = withKnownWork(error_.list, current)
         void nextTick(() => {
           if (sequence === readSequence) placeFocus(changedNotice.value)
         })
@@ -161,12 +175,7 @@ function change(row: Row): 'new' | 'changed' | undefined {
   if (was === undefined) return 'new'
   return was === said(row) ? undefined : 'changed'
 }
-const stateName = useStateName()
-const stateWord = (row: Row) => {
-  if (row.state) return stateName(row.state)
-  return row.container_state ? t(`workItem.containerState.${row.container_state}`) : ''
-}
-const stateMark = (row: Row) => row.state?.category ?? row.container_state ?? ''
+const standingName = useStandingName()
 const holders = (row: Row) =>
   row.holder.length
     ? t('workItem.closeActions.cancelGoal.holder', {
@@ -300,8 +309,8 @@ function submit() {
               <span class="cancel-facts">
                 <SemanticState
                   dimension="work-item-state"
-                  :state="stateMark(row)"
-                  :label="stateWord(row)"
+                  :state="standingOf(row)"
+                  :label="standingName(row)"
                 />
                 <span class="cancel-holder">{{ holders(row) }}</span>
                 <span
