@@ -223,7 +223,6 @@ defineExpose({ focusWayOut })
     >
       <InfoTip
         v-if="effects.length"
-        class="request-sign"
         :label="t('requests.kinds.whatComes')"
         data-request-effects
       >
@@ -302,11 +301,6 @@ defineExpose({ focusWayOut })
   justify-content: flex-end;
   align-items: center;
   scroll-margin-block: var(--size-ring-room);
-}
-
-/* As close to the button it stands before as a glyph's own inset lets it look. */
-.request-sign {
-  margin-inline-end: calc(-1 * var(--space-1));
 }
 
 .request-effect {

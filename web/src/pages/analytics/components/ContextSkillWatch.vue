@@ -296,6 +296,7 @@ function figure(key: (typeof measures)[number], skill: ObservedSkill) {
 
 .skill-watch-intro {
   flex-wrap: nowrap;
+  column-gap: var(--space-2);
   align-items: center;
 }
 

@@ -1667,7 +1667,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   What the card adds, controls to press and text to select, is
   its own (A reference's card). A hint is words; anything with a control in it is `InfoTip`. `InfoTip` draws the one «i» of the
   interface, a 16px glyph in a 28px box with no ground of its own: a resting pointer opens it and a
-  press keeps it open. A page that needs an explanation takes this sign rather than a line of text.
+  press keeps it open. Its box takes the glyph's room in the line alone, so the row's own gap is what is
+  seen, 8px from the words it explains and from the button it stands before. A page that needs an explanation takes this sign rather than a line of text.
   A chart's mark says in its hint what it does not print (Charts). A caveat that
   qualifies a whole section is no element's hint: it is said once, by an «ⓘ» at the
   section's heading that opens on a press as well, as `InfoTip` does, since a hint
@@ -4999,10 +5000,13 @@ goals. Subagents keep their own tracks. The work-item strip shows workflow state
 and time held without activity by the holder. A short coverage summary says when
 some runs have no stored timeline. The session id has a separate copy action.
 The Waits section opens on the waits by task and session, what waited for a person first: a row
-names its task, a link to its card, over its session, and says apart how long the session stood
+names its task, a link to its card, over its session, a link to its conversation, and says apart how long the session stood
 until a person answered it, until a person wrote after its turn, and on anything else. The order
 is by whole minutes of the first, then by the second, then by all of it, and the heading over the
-rows names it: «Which sessions waited longest for your answer». «Longest wait for you» is the longest
+rows names it: «Which sessions waited longest for your answer». One sentence over the rows adds
+them up, «Together the sessions waited for you 2 d 12 h: 9 h on questions, 2 d 2 h after their
+turns», since how long the work stood waiting for the reader is what they came to ask, and the
+rows alone left it to be added by hand. «Longest wait for you» is the longest
 of a row's two waits for a person: how long it was, a link to its exact moment on the Timeline
 within the current Analytics view, and under it, each on its line, what it was for, a question, a
 permission or the end of a turn, and from when to when it stood, «12 Nov, 14:05–14:28». Beside the
