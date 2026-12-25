@@ -174,6 +174,7 @@ class LeaseStepTests(PassTestCase):
                     sweep.COMMITS,
                     sweep.CONFIRMATIONS,
                     sweep.CONSENT,
+                    sweep.SCRIPTS,
                 ],
                 {},
             ),

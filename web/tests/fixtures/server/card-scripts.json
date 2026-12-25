@@ -277,6 +277,30 @@
               },
               "note": null
             }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000156 when `python.exe C:\\fixture\\stuck\\check.py --least 50` exits 0, run every 30 min: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000152",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "script",
+                "values": {
+                  "command": "python.exe C:\\fixture\\stuck\\check.py --least 50",
+                  "every": 30
+                }
+              },
+              "action": "wake",
+              "outcome": null,
+              "note": null
+            }
           }
         ],
         "mentions": [],
@@ -317,6 +341,42 @@
               "error": null,
               "error_message": null,
               "error_since": null,
+              "off": true
+            }
+          },
+          {
+            "watch_id": "00000000-0000-4000-8000-000000000156",
+            "on": "script",
+            "condition": "when `python.exe C:\\fixture\\stuck\\check.py --least 50` exits 0, run every 30 min",
+            "condition_message": {
+              "key": "script",
+              "values": {
+                "command": "python.exe C:\\fixture\\stuck\\check.py --least 50",
+                "every": 30
+              }
+            },
+            "action": "wake",
+            "wakes": "all",
+            "by": {
+              "session_id": "00000000-0000-4000-8000-000000000152",
+              "agent_id": null
+            },
+            "since": "2026-01-02T03:04:05Z",
+            "expires_at": "2026-01-02T03:04:05Z",
+            "state": "waiting",
+            "checked": {
+              "at": null,
+              "next_at": "2026-01-02T03:04:05Z",
+              "seen": null,
+              "seen_message": null,
+              "error": "the script did not end in 60 s and was stopped",
+              "error_message": {
+                "key": "script_timeout",
+                "values": {
+                  "seconds": 60
+                }
+              },
+              "error_since": "2026-01-02T03:04:05Z",
               "off": true
             }
           }

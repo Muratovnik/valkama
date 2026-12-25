@@ -1,5 +1,6 @@
 """The server's reads of what waits for scripts agents registered, for the web's fixtures: a
-card with one watch still waiting on a script the owner switched off, and three that ended."""
+card with two watches still waiting on scripts the owner switched off, the last of which ran out
+of time, and three that ended."""
 
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ _RUNS = (
     ("came", watch_scripts.Run(0, None, "the disk is at 20 %")),
     ("never", watch_scripts.Run(20, None, "the disk was taken out")),
     ("changed", None),
+    ("stuck", watch_scripts.Run(None, "timeout", "asking the disk")),
 )
 
 
