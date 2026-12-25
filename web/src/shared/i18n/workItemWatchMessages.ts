@@ -9,15 +9,15 @@ export const workItemWatchMessages = {
       title: 'Watches',
       action: {
         wake: {
-          all: 'Wakes the session that set it and those holding the card',
+          all: 'Wakes the session that set it and those holding the task',
           setter: 'Wakes the session that set it',
         },
         to_triage: {
-          all: 'Returns the card to triage and wakes the session that set it and those holding the card',
-          setter: 'Returns the card to triage and wakes the session that set it',
+          all: 'Returns the task to triage and wakes the session that set it and those holding the task',
+          setter: 'Returns the task to triage and wakes the session that set it',
         },
         ask: {
-          all: 'Asks the owner and wakes the session that set it and those holding the card',
+          all: 'Asks the owner and wakes the session that set it and those holding the task',
           setter: 'Asks the owner and wakes the session that set it',
         },
       },
@@ -37,15 +37,15 @@ export const workItemWatchMessages = {
       title: 'Наблюдатели',
       action: {
         wake: {
-          all: 'Разбудит поставившую сессию и исполнителей карточки',
+          all: 'Разбудит поставившую сессию и исполнителей задачи',
           setter: 'Разбудит поставившую сессию',
         },
         to_triage: {
-          all: 'Вернёт карточку в разбор и разбудит поставившую сессию и исполнителей карточки',
-          setter: 'Вернёт карточку в разбор и разбудит поставившую сессию',
+          all: 'Вернёт задачу в разбор и разбудит поставившую сессию и исполнителей задачи',
+          setter: 'Вернёт задачу в разбор и разбудит поставившую сессию',
         },
         ask: {
-          all: 'Спросит владельца и разбудит поставившую сессию и исполнителей карточки',
+          all: 'Спросит владельца и разбудит поставившую сессию и исполнителей задачи',
           setter: 'Спросит владельца и разбудит поставившую сессию',
         },
       },

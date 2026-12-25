@@ -15,7 +15,7 @@ import type { Page, Route } from './volumesPageHost.ts'
 export const attachStatus = (page: Page) =>
   page.get('[role="dialog"] .volumes-commits [role="status"]')
 export const closeList = (page: Page) =>
-  page.get('button[aria-label="Hide the commits on no card"]').trigger('click')
+  page.get('button[aria-label="Hide the commits with no task"]').trigger('click')
 
 export const commitsNumber = (page: Page) => page.get('[data-number="commits"]')
 

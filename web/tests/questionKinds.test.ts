@@ -416,17 +416,17 @@ describe('what comes of an answer', () => {
   })
 
   it('of a close follows who asks for it and what stands under it', () => {
-    const CLOSES = 'Карточка закроется как выполненная.'
-    const NEXT = 'Карточка останется открытой, её сможет закрыть следующая сессия.'
+    const CLOSES = 'Работа закроется как выполненная.'
+    const NEXT = 'Работа останется открытой, её сможет закрыть следующая сессия.'
     // Valkama's own question ticks what stands open; an agent's close ticks nothing.
     expect(closed(null, 'confirm_asked')).toEqual([
-      'Карточка закроется как выполненная, оставшиеся условия будут отмечены.',
+      'Работа закроется как выполненная, оставшиеся условия будут отмечены.',
       NEXT,
     ])
     expect(closed('goal_close', 'confirm_asked')).toEqual([CLOSES, NEXT])
     expect(closed('goal_close', 'confirm_agent_empty')).toEqual([
       CLOSES,
-      'Карточка останется открытой.',
+      'Работа останется открытой.',
     ])
   })
 

@@ -186,7 +186,7 @@ describe('the reason a cancel asks in place', () => {
     const item = { ...task(), summary: { done: 'Half the tray', next: 'The rest' } }
     const wrapper = strip(item)
     expect(document.activeElement).toBe(wrapper.get('textarea').element)
-    expect(wrapper.text()).toContain('Cancel QA-320? The card closes as «Dropped».')
+    expect(wrapper.text()).toContain('Cancel QA-320? It closes as «Dropped».')
     await wrapper.get('button.confirm-go').trigger('click')
     expect(cancelWorkItem).not.toHaveBeenCalled()
     expect(wrapper.get('[role="alert"]').text()).toBe('Say why it is cancelled.')

@@ -9,8 +9,8 @@ import type { Locator, Page } from '@playwright/test'
 
 /** The labels of the choice's fields, in each language. */
 export const UNTIL_WORDS = {
-  en: { day: 'Until a day', count: 'New comments', card: 'Until a card closes' },
-  ru: { day: 'До даты', count: 'Новых комментариев', card: 'До закрытия карточки' },
+  en: { day: 'Until a day', count: 'New comments', card: 'Until a task closes' },
+  ru: { day: 'До даты', count: 'Новых комментариев', card: 'До закрытия задачи' },
 } as const
 type Words = (typeof UNTIL_WORDS)[keyof typeof UNTIL_WORDS]
 type Box = { bottom: number; left: number; right: number; top: number }

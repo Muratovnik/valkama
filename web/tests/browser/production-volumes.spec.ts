@@ -6,7 +6,7 @@
  * goal's volume and what it has left are read on its row of the goals' tree, a goal of five
  * levels among them; an open category's number opens the board narrowed to it; a space without
  * goals says so and counts its work outside goals; and the page's states — spending not counted,
- * no work, a refresh that failed — say so in its words. «Commits on no card» opens their list,
+ * no work, a refresh that failed — say so in its words. «Commits with no task» opens their list,
  * where a commit is attached to a card found by its words; it leaves the list and the number
  * drops. A long tree's frame is held to the panel's height, so the table never runs past the
  * window, whatever the bar's rows. Each run prints what it measured and keeps a picture of each
@@ -41,7 +41,7 @@ const WORDS = {
     flow: 'Flow',
     unknown: 'Not counted: its tasks began before usage was counted.',
     outside: '3 tasks',
-    attach: 'Attach to a card',
+    attach: 'Attach to a task',
     send: 'Attach',
     attached: 'abcdef01 attached to MAIN-41',
   },
@@ -59,7 +59,7 @@ const WORDS = {
     flow: 'Поток',
     unknown: 'Не посчитано: её задачи начаты до начала учёта расхода.',
     outside: '3 задачи',
-    attach: 'Прикрепить к карточке',
+    attach: 'Прикрепить к задаче',
     send: 'Прикрепить',
     attached: 'abcdef01 прикреплён к MAIN-41',
   },

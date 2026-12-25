@@ -130,7 +130,7 @@ for (const width of [1280, 390])
     const drawer = visibleCard(page)
     await expect(drawer.getByRole('heading', { name: workItem.title })).toBeVisible()
     await expect(drawer.locator('.description-copy')).toHaveText(workItem.description)
-    expect(late.answered, 'the card stood only once the space had answered').toBe(false)
+    expect(late.answered, 'the task stood only once the space had answered').toBe(false)
 
     // The parent is named and the state's menu offers the workflow's moves, the space unread.
     await expect(drawer).toHaveCSS('transform', 'none')

@@ -190,7 +190,7 @@ describe('planning write ownership', () => {
     const wrapper = await render(primary.data_scope_id, attached)
     expect(createButtons(wrapper)).toHaveLength(0)
     expect(wrapper.findAll('[data-state="unavailable"]')).toHaveLength(1)
-    expect(wrapper.text()).toContain('attached data stores remain read-only')
+    expect(wrapper.text()).toContain('an attached store is open for reading only')
     // Read-only is not a lesser view: every view still reads the whole space.
     expect(wrapper.text()).toContain('MAIN-264')
   })

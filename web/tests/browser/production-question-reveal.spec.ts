@@ -357,7 +357,7 @@ test.describe('a question that no longer waits', () => {
     })
   }
 
-  test('answered elsewhere while the card stood open: nothing moves, not even for a frame', async ({
+  test('answered elsewhere while the task stood open: nothing moves, not even for a frame', async ({
     page,
   }) => {
     const app = await asDesktop(page)

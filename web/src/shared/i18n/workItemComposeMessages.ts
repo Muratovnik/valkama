@@ -43,7 +43,7 @@ export const workItemComposeMessages = {
       triage: 'Into “{state}”',
       createAction: 'Create',
       savedEarlier:
-        'An earlier version was saved. Your latest changes are still in this form. Copy them to the existing card before closing.',
+        'An earlier version was saved. Your latest changes are still in this form. Copy them to the existing task before closing.',
       refused: 'The work was not created: {reason}',
     },
   },
@@ -77,7 +77,7 @@ export const workItemComposeMessages = {
         stage: 'Новый этап',
       },
       newInSpace: '{heading} в {key}',
-      created: 'Создана карточка {reference}.',
+      created: 'Создана задача {reference}.',
       destination: 'Будет создано в {space}, состояние «{state}».',
       destinationUnreadable:
         'Не удалось прочитать процесс пространства. Создание станет доступно, когда будет известно начальное состояние.',
@@ -86,7 +86,7 @@ export const workItemComposeMessages = {
       triage: 'В «{state}»',
       createAction: 'Создать',
       savedEarlier:
-        'Предыдущая версия уже сохранена. Последние правки остались в форме. Скопируйте их перед закрытием и перенесите в созданную карточку.',
+        'Предыдущая версия уже сохранена. Последние правки остались в форме. Скопируйте их перед закрытием и перенесите в созданную задачу.',
       refused: 'Работа не создана: {reason}',
     },
   },

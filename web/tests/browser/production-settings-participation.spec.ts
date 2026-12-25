@@ -123,8 +123,8 @@ for (const width of WIDTHS) {
 
     const launch = row(page, 'launch')
     await expect(checked(launch)).toHaveText('From the space')
-    await launch.getByRole('radio', { name: 'From the card’s project' }).click()
-    await expect(checked(launch)).toHaveText('From the card’s project')
+    await launch.getByRole('radio', { name: 'From the task’s project' }).click()
+    await expect(checked(launch)).toHaveText('From the task’s project')
     await expect(launch).toContainText('the card’s one project')
     await expect
       .poll(() => launches)

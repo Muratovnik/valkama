@@ -96,13 +96,13 @@ export const composedTextMessages = {
     },
     watch: {
       state: 'when {reference} comes to {state}',
-      stateGone: 'when a deleted card comes to {state}',
+      stateGone: 'when a deleted task comes to {state}',
       answer: 'when the question {question} is answered',
       silence: {
         card: 'when {reference} stands {n} day with nothing new | when {reference} stands {n} days with nothing new',
         question:
           'when the question {question} stands {n} day with nothing new | when the question {question} stands {n} days with nothing new',
-        gone: 'when a deleted card stands {n} day with nothing new | when a deleted card stands {n} days with nothing new',
+        gone: 'when a deleted task stands {n} day with nothing new | when a deleted task stands {n} days with nothing new',
       },
       moment: 'at {at}',
       quota: 'at {at} (the quota window’s reset)',
@@ -111,7 +111,7 @@ export const composedTextMessages = {
         came: '{reference} came to {state}',
         answered: 'the question was answered',
         silent: {
-          item: 'the card stood {n} day with nothing new | the card stood {n} days with nothing new',
+          item: 'the task stood {n} day with nothing new | the task stood {n} days with nothing new',
           question:
             'the question stood {n} day with nothing new | the question stood {n} days with nothing new',
         },
@@ -119,7 +119,7 @@ export const composedTextMessages = {
         quota: 'the quota window reset: {at}',
         signal: 'the signal {signal} came',
         ran_out: 'the time ran out; the condition did not come',
-        deleted: 'the card it waited on was deleted',
+        deleted: 'the task it waited on was deleted',
         closed: '{reference} closed as {closed}; {state} will not come',
         unanswerable: {
           declined: 'the question was declined; no answer comes',
@@ -135,11 +135,11 @@ export const composedTextMessages = {
       },
       did: {
         asked: 'the owner was asked',
-        to_triage: 'the card went back to triage',
-        in_triage: 'the card stood in triage already',
-        closed: 'the card is closed and stays so',
-        no_triage: 'its workflow leads to no triage from where the card stands; it stays',
-        refused: 'the card stays where it stood: {refusal}',
+        to_triage: 'the task went back to triage',
+        in_triage: 'the task stood in triage already',
+        closed: 'the task is closed and stays so',
+        no_triage: 'its workflow leads to no triage from where the task stands; it stays',
+        refused: 'the task stays where it stood: {refusal}',
       },
     },
     action: {
@@ -188,7 +188,7 @@ export const composedTextMessages = {
         ask: 'Ответьте agree, возразите с причиной или вынесите свою работу через move_out и ответьте moved_out.',
       },
       confirm: {
-        asked: 'Вся работа внутри закрыта. Закрыть и саму карточку?',
+        asked: 'Всё внутри закрыто. Можно закрывать?',
         agent: 'Агент предлагает закрыть: вся работа внутри закрыта',
         agent_empty: 'Агент предлагает закрыть, хотя внутри нет работы',
         summary: ', итог агента: {summary}',
@@ -206,7 +206,7 @@ export const composedTextMessages = {
         reason: 'Причина: {reason}',
       },
       group_asked: 'Группа находок ({n})',
-      watch_fired: 'Сработал наблюдатель на этой карточке: {condition}. Что делать дальше?',
+      watch_fired: 'Сработал наблюдатель этой задачи: {condition}. Что делать дальше?',
       start_on_word: 'Работа принята, начать её нужно по вашему слову.',
     },
     decision: {
@@ -235,13 +235,13 @@ export const composedTextMessages = {
     },
     watch: {
       state: 'когда {reference} перейдёт в «{state}»',
-      stateGone: 'когда удалённая карточка перейдёт в «{state}»',
+      stateGone: 'когда удалённая задача перейдёт в «{state}»',
       answer: 'когда на вопрос {question} ответят',
       silence: {
         card: 'когда в {reference} {n} день не будет ничего нового | когда в {reference} {n} дня не будет ничего нового | когда в {reference} {n} дней не будет ничего нового',
         question:
           'когда вопрос {question} {n} день останется без ответа | когда вопрос {question} {n} дня останется без ответа | когда вопрос {question} {n} дней останется без ответа',
-        gone: 'когда в удалённой карточке {n} день не будет ничего нового | когда в удалённой карточке {n} дня не будет ничего нового | когда в удалённой карточке {n} дней не будет ничего нового',
+        gone: 'когда в удалённой задаче {n} день не будет ничего нового | когда в удалённой задаче {n} дня не будет ничего нового | когда в удалённой задаче {n} дней не будет ничего нового',
       },
       moment: 'когда наступит {at}',
       quota: 'при сбросе окна квоты, {at}',
@@ -250,7 +250,7 @@ export const composedTextMessages = {
         came: '{reference} перешла в «{state}»',
         answered: 'на вопрос ответили',
         silent: {
-          item: 'в карточке {n} день не было ничего нового | в карточке {n} дня не было ничего нового | в карточке {n} дней не было ничего нового',
+          item: 'в задаче {n} день не было ничего нового | в задаче {n} дня не было ничего нового | в задаче {n} дней не было ничего нового',
           question:
             'вопрос {n} день оставался без ответа | вопрос {n} дня оставался без ответа | вопрос {n} дней оставался без ответа',
         },
@@ -258,7 +258,7 @@ export const composedTextMessages = {
         quota: 'окно квоты сбросилось: {at}',
         signal: 'пришёл сигнал {signal}',
         ran_out: 'срок вышел, а условие не наступило',
-        deleted: 'карточку, которую он ждал, удалили',
+        deleted: 'задачу, которую он ждал, удалили',
         closed: '{reference} закрыта в состоянии «{closed}»; «{state}» уже не наступит',
         unanswerable: {
           declined: 'вопрос отклонили; ответа не будет',
@@ -274,11 +274,11 @@ export const composedTextMessages = {
       },
       did: {
         asked: 'владельцу задан вопрос',
-        to_triage: 'карточка вернулась в разбор',
-        in_triage: 'карточка уже была в разборе',
-        closed: 'карточка закрыта и остаётся закрытой',
-        no_triage: 'из её состояния процесс не ведёт в разбор; карточка осталась на месте',
-        refused: 'карточка осталась на месте: {refusal}',
+        to_triage: 'задача вернулась в разбор',
+        in_triage: 'задача уже была в разборе',
+        closed: 'задача закрыта и остаётся закрытой',
+        no_triage: 'из её состояния процесс не ведёт в разбор; задача осталась на месте',
+        refused: 'задача осталась на месте: {refusal}',
       },
     },
     action: {

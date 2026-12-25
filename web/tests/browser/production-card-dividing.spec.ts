@@ -224,7 +224,7 @@ for (const width of [1280, 390]) {
     const strip = drawer.locator('[data-dividing="move-out"]')
     await expect(strip.getByRole('textbox')).toBeFocused()
     await expect(strip).toContainText(
-      `Move ${workItemRef.reference} out of ${GOAL.reference}? The card goes to the top level, to «Backlog».`,
+      `Move ${workItemRef.reference} out of ${GOAL.reference}? It goes to the top level, to «Backlog».`,
     )
     const press = strip.getByRole('button', { name: 'Move out', exact: true })
     await press.click()

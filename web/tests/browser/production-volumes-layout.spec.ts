@@ -4,7 +4,7 @@
  * of four figures, ages of months, a goal six levels deep under titles of a sentence and a half,
  * and commits whose subjects and repositories run long. The oracle is DESIGN.md: the figures of a
  * row of numbers stand at one height (System rules, «A KPI figure»); a row's action stands in the
- * columns read first, so «Attach to a card» is in the commits' frame, and a table stands by whether
+ * columns read first, so «Attach to a task» is in the commits' frame, and a table stands by whether
  * its columns fit its frame (Rows and tables): at 1280 every column of the goals stands in it, and
  * the commits, stacked where their columns do not fit, never scroll sideways or cut a word; a
  * goal's title keeps a width of its own whatever its indent while the table has room for it, and
@@ -34,8 +34,8 @@ const WIDTHS = [1280, 1024, 760, 620, 390, 320] as const
 
 const WORDS = {
   en: {
-    commits: 'Commits on no card',
-    attach: 'Attach to a card',
+    commits: 'Commits with no task',
+    attach: 'Attach to a task',
     period: 'Period',
     all: 'All sections',
     goals: 'Goals',
@@ -43,8 +43,8 @@ const WORDS = {
     blocked: 'Blocked',
   },
   ru: {
-    commits: 'Коммиты без карточки',
-    attach: 'Прикрепить к карточке',
+    commits: 'Коммиты без задачи',
+    attach: 'Прикрепить к задаче',
     period: 'Период',
     all: 'Все разделы',
     goals: 'Цели',
@@ -212,7 +212,7 @@ for (const lang of ['en', 'ru'] as const)
         const bands = await bandsAroundVerdict(page)
         for (const band of bands) expect.soft(band).toBeLessThanOrEqual(BAND + 0.5)
 
-        // «Attach to a card» in the commits' frame before any sideways scroll.
+        // «Attach to a task» in the commits' frame before any sideways scroll.
         await page.locator('[data-number="commits"]').click()
         const commits = page.getByRole('region', { name: words.commits })
         await expect(commits.locator('[data-commit]')).toHaveCount(3)

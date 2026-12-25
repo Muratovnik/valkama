@@ -204,7 +204,7 @@ describe('splitting a part off', () => {
       'Condition 3',
     ])
     expect(submit(wrapper).attributes('disabled')).toBeDefined()
-    expect(wrapper.text()).toContain('Name the new card.')
+    expect(wrapper.text()).toContain('Name the new task.')
 
     await wrapper.get('input').setValue('Switches: saving')
     expect(wrapper.text()).toContain('Choose a condition: a part takes at least one.')
@@ -357,7 +357,7 @@ describe('moving out of the goal asked in place', () => {
     const sent = serve(() => json({}))
     const wrapper = strip('move-out', task())
     expect(wrapper.text()).toContain(
-      'Move QA-320 out of QA-301? The card goes to the top level, to «Triage».',
+      'Move QA-320 out of QA-301? It goes to the top level, to «Triage».',
     )
     expect(document.activeElement).toBe(wrapper.get('textarea').element)
     await go(wrapper, 'Move out')

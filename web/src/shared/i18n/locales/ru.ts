@@ -98,7 +98,7 @@ export const ru = {
   workTiming: workItemFactMessages.ru.workTiming,
   triageReview: {
     keep: 'Оставить в «{state}»',
-    ended: 'Разбор закончен: в этом виде больше нет неразобранных карточек.',
+    ended: 'Разбор закончен: неразобранных задач в этом виде больше нет.',
     position: '{reference} · {position} из {total}',
     failed: 'Не удалось поставить отметку разбора.',
   },
@@ -263,7 +263,7 @@ export const ru = {
     chainStale: 'Не удалось обновить цепочку {reference}. Показана последняя загруженная версия.',
     chainDismiss: 'Закрыть',
     closed: 'Закрытые · {count}',
-    closedToggle: 'Показывать закрытые карточки цепочки',
+    closedToggle: 'Показывать закрытые задачи цепочки',
     frame: graphFrameMessages.ru.frame,
     edgeLabel: graphEdgeLabelMessages.ru.edgeLabel,
     live: {
@@ -591,7 +591,7 @@ export const ru = {
       title: 'Название задачи',
       createLink: 'Создать и связать',
       retryLink: 'Повторить связывание',
-      found: 'Задача {reference} уже создана. Добавьте связь с этой карточкой.',
+      found: 'Задача {reference} уже создана. Свяжите её с этой.',
       linking: 'Задача {reference} создана. Устанавливаем связь…',
       partial:
         'Задача {reference} создана. Сервер отклонил связь. Попробуйте связать задачу ещё раз.',
@@ -659,7 +659,7 @@ export const ru = {
       unconfirmed: 'Не подтверждён',
       liveDetail: 'до {date}, если сессия не подаст признаков жизни',
       staleDetail: 'сессии, которая его взяла, больше нет',
-      unconfirmedDetail: 'снимается после 3 дней без событий на карточке',
+      unconfirmedDetail: 'снимается после 3 дней без событий в задаче',
       mark: 'Захват устарел',
       takeOver: 'Забрать себе',
     },

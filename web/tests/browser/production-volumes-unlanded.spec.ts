@@ -30,13 +30,13 @@ const WORDS = {
   en: {
     more: 'and 7 more',
     noBranch: 'on no branch',
-    gone: '12 cards',
+    gone: '12 tasks',
     open: 'Open, code merged: 1',
   },
   ru: {
     more: 'и ещё 7',
     noBranch: 'ни на одной ветке',
-    gone: '12 карточек',
+    gone: '12 задач',
     open: 'Открыты, код слит: 1',
   },
 } as const

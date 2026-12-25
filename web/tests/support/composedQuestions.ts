@@ -181,7 +181,7 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
   [
     { key: 'confirm_asked', values: confirmation },
     `All work under it is closed. Can it be closed too?\n\n${under}`,
-    `Вся работа внутри закрыта. Закрыть и саму карточку?\n\n${underRu}`,
+    `Всё внутри закрыто. Можно закрывать?\n\n${underRu}`,
   ],
   [
     { key: 'confirm_agent', values: { ...confirmation, summary: 'All exported' } },
@@ -207,7 +207,7 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
   [
     { key: 'confirm_asked', values: { ...confirmation, moved_out: [], steps: [], hidden: 3 } },
     'All work under it is closed. Can it be closed too?\n\nCancelled:\n- MAIN-4: not needed\n(3 more lines not shown: see the card)',
-    'Вся работа внутри закрыта. Закрыть и саму карточку?\n\nОтменено:\n- MAIN-4: not needed\n(не показаны ещё 3 строки: см. карточку)',
+    'Всё внутри закрыто. Можно закрывать?\n\nОтменено:\n- MAIN-4: not needed\n(не показаны ещё 3 строки: см. карточку)',
   ],
   [
     {
@@ -240,6 +240,6 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
       values: { reference: 'MAIN-12', condition: { key: 'signal', values: { signal: 'built' } } },
     },
     'A watch on this fired: on the signal built. What should happen next?',
-    'Сработал наблюдатель на этой карточке: по сигналу built. Что делать дальше?',
+    'Сработал наблюдатель этой задачи: по сигналу built. Что делать дальше?',
   ],
 ]

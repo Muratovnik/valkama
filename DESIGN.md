@@ -168,6 +168,11 @@ and only fades the end of a strip that scrolls on past it.
   disclosure, not from tiny type or cramped targets; taking it from the gaps
   instead is what made the shell read as crowded — rows whose parts touch are
   read as one blur rather than scanned.
+- One thing has one word. Work is a task in every sentence, count, column and button,
+  a goal or a stage where the sentence is about one. «Card» names only what is drawn of it on the
+  screen: the panel an open task stands in and its tile («Open the card», «Refresh the card»).
+  Volumes counted open tasks and, a line below, commits on no card, and a reader looked for the
+  difference between the two.
 - The tab names a section, a board included, and nothing in the section says that name again: a
   heading of the first level carries it for a screen reader alone. The rail, the tab and then a
   title in a bar of its own said «Analytics» three times and took a row of the screen for it.
@@ -1362,7 +1367,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   whole row is the disclosure target when it opens a detail surface. A row's
   action stands under the words that name the row, in the columns read first,
   never in a column of its own at the row's end: a table wider than its frame
-  scrolls that column out of sight, and «Attach to a card» stood past the frame
+  scrolls that column out of sight, and «Attach to a task» stood past the frame
   at 1280px and three frames' width away on a phone. Whether a table's columns
   fit its frame decides how it stands, never the window's width
   (`useTableFit`): it is laid out at each step in turn and stands at the first
@@ -5961,7 +5966,7 @@ For a space in an attached store, explain where to see the combined counts befor
 requesting any data for that space. Every space at the top is every space that choice offers, those of
 attached stores too: the eight categories and «Needs my answer» count them all. What only this service writes — what work spent, the
 owner's decisions and the commits — is counted in its own store alone, so the goals, the work
-outside goals, the flow, the estimates and «Commits on no card» are that store's, as Analytics
+outside goals, the flow, the estimates and «Commits with no task» are that store's, as Analytics
 and Agent decisions read it. While a store attached beside it holds work, which the numbers count
 and those sections do not, one line over the goals says so, nearer the goals than the numbers:
 «Goals, work outside goals, the flow and the estimates count the main store's spaces only.»; with
@@ -5997,7 +6002,7 @@ only.» while an attached store holds work the numbers count.
 
 At the top, «Сейчас» («Now») groups the open categories in the order work moves through them. The
 second group names its date range, the year only where it is not this one, and shows Done and
-Cancelled. What asks for an action of its own, «Needs my answer», «Commits on no card» and
+Cancelled. What asks for an action of its own, «Needs my answer», «Commits with no task» and
 «Closed, code not merged», is no state of work and stands on a line under both, «Требует
 внимания» («Needs attention»): eleven tiles in one row left a hundred pixels to each, and a name
 of three lines made all of them tall. The figures align at the top of each row. An age below a category or question count is how long its oldest
@@ -6036,13 +6041,13 @@ space's, with no chip. The rail's count stays every space's while the list is na
 opens it on every space's. At the top a category has no board of its own to open, the home standing
 there: a press opens the spaces its cards lie in, each with how many, and one of them opens that
 space's place; where they all lie in one space the press opens it at once. A number that opens
-nothing is a figure, not a control. «Commits on no card» is «—» where their list cannot be read for
+nothing is a figure, not a control. «Commits with no task» is «—» where their list cannot be read for
 the scope.
 
-«Commits on no card» opens a scrollable dialog over the report. Closing it returns to the same
+«Commits with no task» opens a scrollable dialog over the report. Closing it returns to the same
 report section and scroll position. A row is a commit, the newest first: its short hash at the start, its
 subject, the repository, the session as its short form with the whole one in the hint, and when
-it was committed. «Attach to a card» stands under the subject, and the repository's name wraps
+it was committed. «Attach to a task» stands under the subject, and the repository's name wraps
 between its words. Where its columns do not fit the frame, a commit is a block of its own (Rows
 and tables): the hash and the subject on its first line, the action under the subject, then the
 repository, and the session and the time on the last; as columns scrolling sideways, a phone's

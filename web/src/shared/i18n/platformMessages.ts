@@ -5,12 +5,9 @@ export const platformMessages = {
   en: {
     modules: {
       planning: 'Home',
-      sessions: 'Sessions',
       analytics: 'Analytics',
       decisions: 'Agent decisions',
       volumes: 'Volumes',
-      improvements: 'Improvements',
-      skills: 'Skills',
       memory: 'Memory',
       settings: 'Settings',
     },
@@ -58,7 +55,7 @@ export const platformMessages = {
     },
     route: {
       unknown: 'Section “{module}” not found. Choose a section in the navigation.',
-      unavailable: 'The “{module}” module cannot open this address in the current scope.',
+      unavailable: 'The “{module}” section cannot open this address in the chosen space.',
       notFound: 'Section not found: there is nothing at this address in Valkama.',
       lostTitle: 'Section not found',
       stateDropped:
@@ -69,19 +66,16 @@ export const platformMessages = {
     planning: shellScopeMessages.en.planning,
     coreWrites: {
       primaryOwnerRequired:
-        'Core card changes are unavailable here. They are enabled only when this exact board is confirmed as the writable primary store; attached data stores remain read-only.',
+        'Tasks are read-only here. They can be changed in the primary store; an attached store is open for reading only.',
     },
     integrations: platformIntegrationMessages.en.integrations,
   },
   ru: {
     modules: {
       planning: 'Главная',
-      sessions: 'Сессии',
       analytics: 'Аналитика',
       decisions: 'Решения агентов',
       volumes: 'Объёмы',
-      improvements: 'Улучшения',
-      skills: 'Навыки',
       memory: 'Память',
       settings: 'Настройки',
     },
@@ -129,7 +123,7 @@ export const platformMessages = {
     },
     route: {
       unknown: 'Раздел «{module}» не найден. Выберите раздел в навигации.',
-      unavailable: 'Раздел «{module}» не может открыть этот адрес в текущей рабочей области.',
+      unavailable: 'Раздел «{module}» не открывает этот адрес в выбранном пространстве.',
       notFound: 'Раздел не найден: по этому адресу в Valkama ничего нет.',
       lostTitle: 'Раздел не найден',
       stateDropped: 'Настройки вида в адресе не прочитаны и сброшены — раздел открыт как обычно.',
@@ -138,7 +132,7 @@ export const platformMessages = {
     planning: shellScopeMessages.ru.planning,
     coreWrites: {
       primaryOwnerRequired:
-        'Изменения карточек ядра здесь недоступны. Они включаются, только когда эта точная доска подтверждена как основное хранилище с правом записи; подключённые хранилища остаются только для чтения.',
+        'Здесь задачи можно только читать. Менять их можно в основном хранилище, подключённое открыто только для чтения.',
     },
     integrations: platformIntegrationMessages.ru.integrations,
   },

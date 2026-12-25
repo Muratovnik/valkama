@@ -125,8 +125,8 @@ const WATCHES: [WatchCondition, string, string][] = [
   ],
   [
     { key: 'state', values: { reference: null, state: 'done' } },
-    'when a deleted card comes to done',
-    'когда удалённая карточка перейдёт в «done»',
+    'when a deleted task comes to done',
+    'когда удалённая задача перейдёт в «done»',
   ],
   [
     { key: 'answer', values: { question: QUESTION_ID } },
@@ -150,8 +150,8 @@ const WATCHES: [WatchCondition, string, string][] = [
   ],
   [
     { key: 'silence', values: { reference: null, question: null, days: 2 } },
-    'when a deleted card stands 2 days with nothing new',
-    'когда в удалённой карточке 2 дня не будет ничего нового',
+    'when a deleted task stands 2 days with nothing new',
+    'когда в удалённой задаче 2 дня не будет ничего нового',
   ],
   [
     { key: 'moment', values: { at: '2026-12-01T09:00:00Z', quota: false } },

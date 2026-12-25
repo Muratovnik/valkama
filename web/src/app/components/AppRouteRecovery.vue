@@ -20,7 +20,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { ModuleId } from '@/shared/api/platformModuleContract.ts'
+import type { ModuleId, ModuleManifest } from '@/shared/api/platformModuleContract.ts'
 import type { PlatformRouteUnavailable } from '@/shared/api/platformRoute.ts'
 import { uiEmpty, uiUnavailable } from '@/shared/api/platformUiState.ts'
 import { failureMessage } from '@/shared/api/typedFailure.ts'
@@ -33,12 +33,19 @@ import WaitStatus from '@/shared/ui/wait/WaitStatus.vue'
 
 const props = defineProps<{
   failure: string | TypedFailure | null
+  /** The sections as the navigation has them, which name each one here as it does. */
+  modules: readonly Pick<ModuleManifest, 'module_id' | 'title_key'>[]
   pending: boolean
   unavailable: PlatformRouteUnavailable | null
 }>()
 
 const emit = defineEmits<{ 'choose': [moduleId: ModuleId]; 'choose-space': []; 'home': [] }>()
-const { t } = useI18n()
+const { t, te } = useI18n()
+/** A section's name in the navigation; one the navigation does not have goes as the address wrote it. */
+function sectionName(id: string) {
+  const key = props.modules.find((module) => module.module_id === id)?.title_key ?? ''
+  return te(key) ? t(key) : id
+}
 const { shown } = useLoadingPresence(() => props.pending)
 const failureReason = computed(() => {
   if (typeof props.failure === 'string') return props.failure
@@ -64,7 +71,7 @@ const lost = computed(
     props.unavailable?.reason === 'unknown-module',
 )
 const unavailableMessage = computed(() => {
-  const module = props.unavailable?.input_module_id ?? ''
+  const module = sectionName(props.unavailable?.input_module_id ?? '')
   const reason = props.unavailable?.reason ?? ''
   if (reason === 'retired-scope') return t('platform.scope.retired')
   return t(CANNOT_OPEN_HERE.has(reason) ? 'platform.route.unavailable' : 'platform.route.unknown', {
@@ -135,7 +142,7 @@ const unavailableState = computed(() =>
             :key="module"
             class="recovery-choice"
             @click="emit('choose', module)"
-            >{{ t(`platform.modules.${module}`) }}</VButton
+            >{{ sectionName(module) }}</VButton
           >
         </div>
       </template>

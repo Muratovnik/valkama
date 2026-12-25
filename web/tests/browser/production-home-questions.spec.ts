@@ -39,7 +39,7 @@ test.describe('space ownership across a shared project', () => {
       theme: 'dark',
       space: 'Разработка и сопровождение клиентских приложений',
       own: 'Вопросы в пространстве «Разработка и сопровождение клиентских приложений»',
-      only: 'Только карточки этого пространства',
+      only: 'Только задачи этого пространства',
       back: /Показать вопросы всех пространств/u,
     },
     {
@@ -49,7 +49,7 @@ test.describe('space ownership across a shared project', () => {
       theme: 'light',
       space: 'Development and maintenance of customer applications',
       own: 'Questions in Development and maintenance of customer applications',
-      only: 'Only this space’s own cards',
+      only: 'Only this space’s own tasks',
       back: /Show every space’s questions/u,
     },
   ] as const) {

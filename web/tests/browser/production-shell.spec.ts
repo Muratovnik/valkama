@@ -292,7 +292,7 @@ test('an attached same-key space stays readable but never reaches primary-only p
   await expect(page.locator('.work-item-list')).toBeVisible()
   await expect(page.getByRole('button', { name: /New task/i })).toHaveCount(0)
   await expect(page.locator('.workspace-note')).toContainText(
-    'attached data stores remain read-only',
+    'an attached store is open for reading only',
   )
   await expect(page.locator('.work-item-list')).toContainText('Attached:')
   expect(platformReads.find((entry) => entry.startsWith('/api/planning?'))).toContain(

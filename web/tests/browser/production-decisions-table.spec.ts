@@ -38,7 +38,7 @@ test('stacked, one choice of a tap’s height orders the table and turns it over
   await choice.click()
   await expect(page.getByRole('option')).toHaveText([
     'When',
-    'Card',
+    'Task',
     'Decision and reason',
     'Session',
     'Sort ascending',

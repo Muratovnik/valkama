@@ -37,8 +37,8 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
   ],
   [
     { key: 'silent', values: { question: null, days: 2, did: null } },
-    'the card stood 2 days with nothing new',
-    'в карточке 2 дня не было ничего нового',
+    'the task stood 2 days with nothing new',
+    'в задаче 2 дня не было ничего нового',
   ],
   [
     { key: 'silent', values: { question: QUESTION, days: 5, did: null } },
@@ -47,31 +47,31 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
   ],
   [
     { key: 'moment', values: { at: AT, quota: false, did: { key: 'to_triage', values: {} } } },
-    `the moment came: <${AT}>; the card went back to triage`,
-    `наступил момент: <${AT}>; карточка вернулась в разбор`,
+    `the moment came: <${AT}>; the task went back to triage`,
+    `наступил момент: <${AT}>; задача вернулась в разбор`,
   ],
   [
     { key: 'moment', values: { at: AT, quota: true, did: { key: 'in_triage', values: {} } } },
-    `the quota window reset: <${AT}>; the card stood in triage already`,
-    `окно квоты сбросилось: <${AT}>; карточка уже была в разборе`,
+    `the quota window reset: <${AT}>; the task stood in triage already`,
+    `окно квоты сбросилось: <${AT}>; задача уже была в разборе`,
   ],
   [
     { key: 'signal', values: { signal: 'built', did: { key: 'closed', values: {} } } },
-    'the signal built came; the card is closed and stays so',
-    'пришёл сигнал built; карточка закрыта и остаётся закрытой',
+    'the signal built came; the task is closed and stays so',
+    'пришёл сигнал built; задача закрыта и остаётся закрытой',
   ],
   [
     { key: 'signal', values: { signal: 'built', did: { key: 'no_triage', values: {} } } },
-    'the signal built came; its workflow leads to no triage from where the card stands; it stays',
-    'пришёл сигнал built; из её состояния процесс не ведёт в разбор; карточка осталась на месте',
+    'the signal built came; its workflow leads to no triage from where the task stands; it stays',
+    'пришёл сигнал built; из её состояния процесс не ведёт в разбор; задача осталась на месте',
   ],
   [
     {
       key: 'signal',
       values: { signal: 'built', did: { key: 'refused', values: { refusal: REFUSAL } } },
     },
-    `the signal built came; the card stays where it stood: ${REFUSAL}`,
-    `пришёл сигнал built; карточка осталась на месте: ${REFUSAL}`,
+    `the signal built came; the task stays where it stood: ${REFUSAL}`,
+    `пришёл сигнал built; задача осталась на месте: ${REFUSAL}`,
   ],
   [
     { key: 'ran_out', values: {} },
@@ -80,8 +80,8 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
   ],
   [
     { key: 'deleted', values: {} },
-    'the card it waited on was deleted',
-    'карточку, которую он ждал, удалили',
+    'the task it waited on was deleted',
+    'задачу, которую он ждал, удалили',
   ],
   [
     { key: 'closed', values: { reference: 'MAIN-12', closed: 'cancelled', state: 'review' } },

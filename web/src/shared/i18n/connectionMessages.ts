@@ -16,7 +16,7 @@ export const connectionMessages = {
     },
     attachedStore: {
       schemaMismatch:
-        'This space is in an attached store written by another version of Valkama. An attached store is never upgraded, so its cards cannot be read here. They open once the store and this Valkama are on the same version.',
+        'This space is in an attached store written by another version of Valkama. An attached store is never upgraded, so its tasks cannot be read here. They open once the store and this Valkama are on the same version.',
     },
   },
   ru: {
@@ -26,7 +26,7 @@ export const connectionMessages = {
     },
     attachedStore: {
       schemaMismatch:
-        'Это пространство лежит в подключённом хранилище, которое записала другая версия Valkama. Подключённое хранилище не обновляется, поэтому его карточки здесь не читаются. Они откроются, когда хранилище и Valkama будут одной версии.',
+        'Это пространство лежит в подключённом хранилище, которое записала другая версия Valkama. Подключённое хранилище не обновляется, поэтому его задачи здесь не читаются. Они откроются, когда хранилище и Valkama будут одной версии.',
     },
   },
 } as const

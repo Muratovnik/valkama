@@ -68,8 +68,8 @@ for (const size of SIZES) {
   const tag = `${size.lang} ${size.width}`
   const defaultHint =
     size.lang === 'ru'
-      ? 'Новые задачи без фильтра получают основной проект. У существующих задач проекты сохраняются. Для следующего запуска любой задачи режим «Из пространства» предлагает папку нового основного проекта. Режим «Из проекта карточки» предлагает папку единственного проекта задачи. Если проектов нет или их несколько, берётся папка пространства.'
-      : 'New tasks use the default project unless filtered by project. Existing tasks keep their projects. For the next launch, “From the space” suggests the new default project’s folder for every task. “From the card’s project” uses the folder of the task’s sole project. With no project or several, it uses the space’s folder.'
+      ? 'Новые задачи без фильтра получают основной проект. У существующих задач проекты сохраняются. Для следующего запуска любой задачи режим «Из пространства» предлагает папку нового основного проекта. Режим «Из проекта задачи» предлагает папку единственного проекта задачи. Если проектов нет или их несколько, берётся папка пространства.'
+      : 'New tasks use the default project unless filtered by project. Existing tasks keep their projects. For the next launch, “From the space” suggests the new default project’s folder for every task. “From the task’s project” uses the folder of the task’s sole project. With no project or several, it uses the space’s folder.'
 
   const exclude = size.lang === 'ru' ? 'Исключить' : 'Exclude'
   const keep = size.lang === 'ru' ? 'Оставить' : 'Keep'
