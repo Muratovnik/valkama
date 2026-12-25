@@ -1,7 +1,7 @@
 """Which files a registered script is held to, and what counts as a change of them.
 
-The expectations are the plan's: a script whose own file, or a neighbour it may load, was
-changed, removed or moved stops; what the script only looks at does not stop it.
+The expectations: a script whose own file, or a neighbour it may load, was changed, removed or
+moved stops; what the script looks at or keeps does not stop it, nor does its program's update.
 """
 
 from __future__ import annotations
@@ -50,13 +50,88 @@ class FixedTests(unittest.TestCase):
         self.home.rename(self.base / "elsewhere")
         self.assertIn("check.py", self.changed(fixed))
 
-    def test_another_program_behind_the_same_name_is_a_change(self) -> None:
-        program = self.base / "tool.exe"
-        program.write_bytes(b"one")
-        program.chmod(0o755)
-        fixed = script_files.fix([str(program), "check/check.py"], str(self.base))
-        program.write_bytes(b"two")
-        self.assertEqual(["tool.exe"], self.changed(fixed))
+    def program(self, folder: str, name: str = "tool") -> Path:
+        path = self.base / folder / (f"{name}.exe" if sys.platform == "win32" else name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(folder.encode())
+        path.chmod(0o755)
+        return path
+
+    def test_a_program_outlives_its_own_update(self) -> None:
+        program = self.program("bin", "python3")
+        with mock.patch.dict(os.environ, {"PATH": str(program.parent)}):
+            by_name = script_files.fix(["python3", "check/check.py"], str(self.base))
+        by_path = script_files.fix([str(program), "check/check.py"], str(self.base))
+        self.assertEqual(("python3", str(program)), (by_name.argv[0], by_path.argv[0]))
+        program.write_bytes(b"the next version")
+        for fixed in (by_name, by_path):
+            self.assertEqual([], self.changed(fixed))
+        moved = self.program("elsewhere", "python3")
+        found = script_files.started(by_name.argv, str(moved.parent))
+        self.assertEqual(os.path.normcase(moved), os.path.normcase(found[0]))
+
+    def test_the_folder_of_one_version_is_never_kept(self) -> None:
+        """A program of Microsoft Store puts its versioned folder first on PATH."""
+
+        versioned = self.program("WindowsApps/Maker.Tool_7.7.1.0_x64__8wekyb3d8bbwe")
+        alias = self.program("Microsoft/WindowsApps")
+        with mock.patch.dict(os.environ, {"PATH": str(versioned.parent)}):
+            for name in ("tool", str(versioned)):
+                with self.subTest(name=name):
+                    fixed = script_files.fix(
+                        [name, "check/check.py"], str(self.base), str(alias.parent)
+                    )
+                    self.assertEqual("tool", os.path.splitext(fixed.argv[0])[0])
+                    versioned.unlink()
+                    found = script_files.started(fixed.argv, str(alias.parent))
+                    self.assertEqual(os.path.normcase(alias), os.path.normcase(found[0]))
+                    versioned.write_bytes(b"")
+                    versioned.chmod(0o755)
+            with self.assertRaisesRegex(script_files.UnfitError, "app execution alias"):
+                script_files.fix(["tool", "check/check.py"], str(self.base), str(self.home))
+
+    def test_the_shell_s_own_program_is_kept_by_its_path(self) -> None:
+        ours, account = self.program("env"), self.program("account")
+        with mock.patch.dict(os.environ, {"PATH": str(ours.parent)}):
+            fixed = script_files.fix(["tool"], str(self.base), str(account.parent))
+        self.assertEqual(os.path.normcase(ours), os.path.normcase(fixed.argv[0]))
+
+    def test_the_script_is_told_from_the_data_it_is_given(self) -> None:
+        log, source, bare = (self.base / name for name in ("build.log", "app.py", "bare"))
+        for path in (log, source, bare):
+            path.write_text("a", encoding="utf-8")
+        script = str(self.script)
+        shell = self.home / "run.sh"
+        shell.write_text("exit 10", encoding="utf-8")
+        cases: list[tuple[str, list[str], str | None]] = [
+            ("python", [script, str(log), str(source)], script),
+            ("python", ["-u", str(bare), str(log)], str(bare)),
+            ("python", [script, "-c", str(source)], script),
+            ("python", ["-c", "print(1)", str(source)], None),
+            ("node", [f"--env-file={log}", script], script),
+            ("bash", ["-lc", str(shell)], str(shell)),
+            ("bash", ["-c", f"grep done {log}", str(log)], None),
+            ("runner", ["run", script], script),
+            ("git", ["log", "--", str(source)], None),
+            ("gh", ["pr", "checks", "7"], None),
+        ]
+        for name, given, expected in cases:
+            with self.subTest(name=name, given=given):
+                fixed = script_files.fix([str(self.program("any", name)), *given], str(self.base))
+                named = fixed.named()
+                if expected is None:
+                    self.assertEqual([], named)
+                else:
+                    self.assertEqual(expected, named[0])
+                self.assertNotIn(str(log), named)
+
+    def test_a_script_started_by_its_own_path_is_fixed(self) -> None:
+        name = "check.cmd" if sys.platform == "win32" else "check.sh"
+        (self.home / name).write_text("exit 10", encoding="utf-8")
+        (self.home / name).chmod(0o755)
+        fixed = script_files.fix([f"check/{name}"], str(self.base))
+        (self.home / name).write_text("exit 0", encoding="utf-8")
+        self.assertEqual([name], self.changed(fixed))
 
     def test_what_the_script_looks_at_and_compiled_files_do_not_stop_it(self) -> None:
         looked = self.base / "project"
@@ -66,18 +141,8 @@ class FixedTests(unittest.TestCase):
         (self.base / "later.txt").write_text("a", encoding="utf-8")
         for passed_over in ("__pycache__", ".git"):
             (self.home / passed_over).mkdir()
-            (self.home / passed_over / "x").write_text("a", encoding="utf-8")
+            (self.home / passed_over / "x.py").write_text("a", encoding="utf-8")
         self.assertEqual([], self.changed(fixed))
-
-    def test_a_file_named_as_an_option_s_value_is_held_alone(self) -> None:
-        data = self.base / "data"
-        data.mkdir()
-        (data / "list.json").write_text("[]", encoding="utf-8")
-        fixed = self.fix("check/check.py", f"--list={data / 'list.json'}")
-        (data / "other.json").write_text("[]", encoding="utf-8")
-        self.assertEqual([], self.changed(fixed))
-        (data / "list.json").write_text("[1]", encoding="utf-8")
-        self.assertEqual(["list.json"], self.changed(fixed))
 
     def test_a_module_named_with_m_is_held_by_the_folder_it_runs_in(self) -> None:
         fixed = self.fix("-m", "check", cwd=self.home)
@@ -86,11 +151,11 @@ class FixedTests(unittest.TestCase):
 
     def test_a_folder_of_too_much_is_refused_with_what_to_do(self) -> None:
         with (
-            mock.patch.object(script_files, "MOST_FILES", 3),
+            mock.patch.object(script_files, "MOST_FILES", 2),
             self.assertRaisesRegex(script_files.UnfitError, "folder of their own"),
         ):
             self.fix("-m", "check")
-            (self.home / "one.txt").write_text("", encoding="utf-8")
+            (self.home / "one.py").write_text("", encoding="utf-8")
             self.fix("check/check.py")
 
     @unittest.skipUnless(sys.platform == "win32", "a junction is a Windows link")
@@ -121,7 +186,8 @@ class FixedTests(unittest.TestCase):
             (folder / name).chmod(0o755)
         with mock.patch.dict(os.environ, {"PATH": str(self.home)}):
             fixed = script_files.fix(["madeup"], str(self.base))
-        self.assertEqual(str(self.home / name).lower(), fixed.argv[0].lower())
+            started = script_files.started(fixed.argv)
+        self.assertEqual(str(self.home / name).lower(), started[0].lower())
         with (
             mock.patch.dict(os.environ, {"PATH": ""}),
             self.assertRaisesRegex(script_files.UnfitError, "no program madeup"),

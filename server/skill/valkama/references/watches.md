@@ -195,20 +195,22 @@ says why. It prints an id, which you name in a watch or in the `when` of a `defe
   "when": {"on": "script", "check": "k7f3"}}}
 ```
 
-- **Give the script a folder of its own**, with what it loads, that nothing else writes to.
-  A change, removal or move of a file fixed with it ends every wait on it with that reason,
-  unrun: read the change and register the script again. Fixed are the program itself, the
-  script with all that is in its folder, and each other file an argument names. With
-  `python -m` it is the folder you run the command in.
+- **Give the script a folder of its own**, with the modules it loads. Fixed are the script and
+  the files of code in its folder, told by their extension, and the command lists them; with
+  `python -m` it is the code of the folder you run the command in. A change, removal or move of
+  one, or a new one, ends every wait on it with that reason, unrun: read the change and register
+  the script again.
+- **Data may change**: a log or a folder the script looks at, in its arguments too, and the state
+  it keeps beside itself. The program may be updated, `python` and `pwsh` included.
 - **What is not noticed**: a change in installed packages, in modules it imports from other
-  folders, in programs it starts and in files it opens by itself. A folder in its arguments is
-  not watched.
+  folders, in programs it starts and in settings it reads from a data file. A command that names
+  no script has nothing fixed, which the command says.
 - **It runs without your shell**: with the PATH of the Windows account, no variable you set and
   no token, so `gh` works when it is signed in and `$GH_TOKEN` does not. The first run is under
   the same rules, so what is missing shows at once. Put no secret in the arguments: the card
   shows them.
 - **It only looks.** It may run many times, and once more than you expect. Let it write, if it
-  must, outside its folder. A run and all it started are stopped after `--timeout` seconds, 60
+  must, no file of code in its folder. A run and all it started are stopped after `--timeout` seconds, 60
   unless told and at most 120. `--every` is 5 to 1440 minutes, 30 unless told.
 - The end of what it wrote, up to 4 KB, comes with the outcome as untrusted text, and its last
   words stand on the card.
@@ -216,6 +218,8 @@ says why. It prints an id, which you name in a watch or in the `when` of a `defe
   runs the script: run the same command outside the sandbox, the way your client asks for that.
 - The owner may switch the scripts of agents off. Then none runs, `checked.off` says so, and
   put-off work comes back on its day in `until`.
+- `checked.unrun_since` says since when an overdue script has not run. An end that says the
+  script has not run since then means that nobody looked: check the condition yourself.
 - One script may serve several waits. It stays registered for 30 days after the last one.
 
 Where the command refuses because nothing there can run a script, have a process of your own

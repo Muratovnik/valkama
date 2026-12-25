@@ -162,9 +162,15 @@ def backend_environment(base: Mapping[str, str]) -> dict[str, str]:
     not warn about a pin the front is following for it. With `VALKAMA_NO_TRAY`
     the icon stays with the front, which moves it once a switch has succeeded, so
     a release that fails to start does not make it flicker.
+
+    Where the installed command stands it is told under a name of its own, since what
+    it answers with and starts by itself goes through that command (`own_command`).
     """
 
-    environment = {name: value for name, value in base.items() if name != launcher.LAUNCHER_ENV}
+    told = (launcher.LAUNCHER_ENV, launcher.COMMAND_ENV)
+    environment = {name: value for name, value in base.items() if name not in told}
+    if directory := base.get(launcher.LAUNCHER_ENV):
+        environment[launcher.COMMAND_ENV] = directory
     environment["VALKAMA_NO_TRAY"] = "1"
     return environment
 

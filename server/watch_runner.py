@@ -36,7 +36,7 @@ import time
 from collections.abc import Callable, Mapping, Sequence
 from typing import IO
 
-from . import launcher, processes, script_files, store, store_lock, utc
+from . import launcher, own_command, processes, script_files, store, store_lock, utc
 from .planning import condition_checks, conditions, leases, watch_scripts
 from .sqlite_snapshot import immediate_write
 
@@ -125,8 +125,12 @@ def environment(*, cache: str, given: Mapping[str, str] | None = None) -> dict[s
 def run(
     argv: Sequence[str], cwd: str, timeout: float, allowed: Callable[[], bool]
 ) -> watch_scripts.Run | None:
-    """`execute` in the environment every script gets."""
+    """`execute` in the environment every script gets, its program found anew (`started`)."""
 
+    try:
+        argv = script_files.started(argv, account_path())
+    except script_files.UnfitError as error:
+        return watch_scripts.Run(None, "start", str(error))
     with tempfile.TemporaryDirectory(prefix="valkama-check-", ignore_cleanup_errors=True) as cache:
         return execute(argv, cwd, environment(cache=cache), timeout, allowed)
 
@@ -286,7 +290,7 @@ def serve(*, pause: Callable[[float], None] = time.sleep) -> int:
     if replaced:
         # The lease is free by now, so the runner of the new release takes it.
         try:
-            launcher.start_watch_runner(os.environ.get(launcher.LAUNCHER_ENV))
+            launcher.start_watch_runner(own_command.directory())
         except (launcher.LauncherError, OSError) as error:
             _tell(f"the runner of the new release did not start: {error}")
     return 1 if failed >= MOST_FAILED else 0

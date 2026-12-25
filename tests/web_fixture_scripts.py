@@ -1,6 +1,6 @@
 """The server's reads of what waits for scripts agents registered, for the web's fixtures: a
 card with two watches still waiting on scripts the owner switched off, the last of which ran out
-of time, and three that ended."""
+of time, and four that ended."""
 
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from typing import Any
 
 from server import store
 from server.planning import calls, condition_checks, leases, participation, service, watch_scripts
+from server.planning.condition_kind import NEVER, Answer
 
 _SETTER = calls.Identity(
     state=calls.CONFIRMED,
@@ -23,6 +24,7 @@ _RUNS = (
     ("came", watch_scripts.Run(0, None, "the disk is at 20 %")),
     ("never", watch_scripts.Run(20, None, "the disk was taken out")),
     ("changed", None),
+    ("unrun", watch_scripts.idle("2026-01-01T03:04:05Z", off=True)),
     ("stuck", watch_scripts.Run(None, "timeout", "asking the disk")),
 )
 
@@ -37,10 +39,18 @@ def script_reads(http: Callable[..., dict], tool: Callable[..., Any], scope: str
             service.set_watch(conn, ref, {"on": "script", "check": check})
             conn.commit()
             [checks] = condition_checks.scripts_due(conn, leases.utc_now()).values()
-            found = (
-                watch_scripts.altered([script]) if run is None else watch_scripts.answer(run, 60)
-            )
+            if run is None:
+                found = watch_scripts.altered([script])
+            elif isinstance(run, watch_scripts.Run):
+                found = watch_scripts.answer(run, 60)
+            else:
+                found = Answer(NEVER, run)
             condition_checks.settle_script(conn, checks, found, 30)
+        # The last of them is long overdue.
+        conn.execute(
+            "UPDATE work_item_watches SET next_check_at = '2020-01-01T00:00:00Z'"
+            " WHERE state = 'waiting' AND check_failures > 0 AND condition = 'script'"
+        )
         participation.write_value(conn, None, watch_scripts.SWITCH, participation.OFF)
         conn.commit()
         card = http(f"/api/modules/planning/work-item?{scope}&reference={ref}")

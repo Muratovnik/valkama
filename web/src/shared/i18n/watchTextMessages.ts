@@ -49,6 +49,10 @@ export const watchTextMessages = {
       script_never: 'the script answered that it will not come',
       script_changed: 'the files of its script changed ({files}), so it runs no more',
       script_gone: 'its script is registered no more',
+      script_idle: {
+        on: 'its script has not run since {since}, so nobody checked whether it came',
+        off: 'its script has not run since {since}, because scripts of agents are turned off in Settings',
+      },
       script_broken: {
         exit: 'the script broke: it exited {code} | the script broke {n} times in a row: it exited {code}',
         timeout:
@@ -148,6 +152,10 @@ export const watchTextMessages = {
       script_never: 'скрипт ответил, что условие не наступит',
       script_changed: 'файлы скрипта изменились ({files}), поэтому он больше не запускается',
       script_gone: 'скрипт больше не зарегистрирован',
+      script_idle: {
+        on: 'скрипт не запускался с {since}, поэтому никто не проверил, наступило ли условие',
+        off: 'скрипт не запускался с {since}: скрипты агентов выключены в настройках',
+      },
       script_broken: {
         exit: 'скрипт сломан: код выхода {code} | скрипт сломан: {n} ошибки подряд, последняя — код выхода {code} | скрипт сломан: {n} ошибок подряд, последняя — код выхода {code}',
         timeout:

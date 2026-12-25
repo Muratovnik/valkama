@@ -132,6 +132,19 @@ describe('how its checks go', () => {
     expect(checkedWords(failing, sayIn('ru'), said)).toEqual([`не читается с <${AT}>: ${ru}`])
   })
 
+  it('says since when an overdue script has not run, and only why where they are turned off', () => {
+    const read = checked({ at: null, unrun_since: AT })
+    expect(checkedWords(read, sayIn('en'), said)).toEqual([
+      `not run since <${AT}>, though it was due`,
+    ])
+    expect(checkedWords(read, sayIn('ru'), said)).toEqual([
+      `не запускался с <${AT}>, хотя должен был`,
+    ])
+    expect(checkedWords({ ...read, off: true }, sayIn('ru'), said)).toEqual([
+      'не запускается: скрипты агентов выключены в настройках',
+    ])
+  })
+
   it('reads the keys and values the service defines, no more and no fewer', () => {
     const defined = readServerFixture('composed-texts.json') as Record<
       'check_errors' | 'seen',

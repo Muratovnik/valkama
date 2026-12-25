@@ -46,6 +46,9 @@ RELEASE_SCHEMA_VERSION = 1
 #: Set by the shim for the process it starts, so that process can tell when the
 #: launcher has since been pinned to another release.
 LAUNCHER_ENV = "VALKAMA_LAUNCHER_DIR"
+#: The same folder, told to a server the stdio front runs, which must not take itself for what
+#: the launcher started (`mcp_front.backend_environment`). `own_command.directory` reads both.
+COMMAND_ENV = "VALKAMA_COMMAND_DIR"
 #: The command-line word that makes a `serve` an on-demand listener (`on_demand.py`).
 ON_DEMAND_FLAG = "--on-demand"
 #: The word beside it that loads the server at once, so usage and quota are collected all day.
@@ -213,7 +216,8 @@ def _shim_bytes(script: Path) -> bytes:
         "    raise SystemExit(\n"
         '        f"Valkama cannot be read from here ({SOURCE}), most likely because your client\'s"\n'
         '        " sandbox forbids it. Nothing was run and nothing was written. Run this same"\n'
-        '        " command outside the sandbox, the way your client asks for that."\n'
+        '        " command outside the sandbox, the way your client asks for that. If it cannot,"\n'
+        '        " use your client\'s Valkama tools, which need no command."\n'
         "    ) from None\n"
         "except OSError:\n"
         "    pass\n"
@@ -440,17 +444,24 @@ def pinned_source_reader() -> Callable[[], str | None] | None:
     directory = os.environ.get(LAUNCHER_ENV)
     if not directory:
         return None
-    manifest = Path(directory) / MANIFEST_NAME
 
     def current() -> str | None:
-        document, _ = _read_manifest(manifest)
-        value = document.get("source_script") if document else None
-        return value if isinstance(value, str) else None
+        return _named_source(Path(directory))
 
-    started = current()
-    if started is None or Path(started).resolve() != source_script():
-        return None
-    return current
+    return current if names_this_release(directory) else None
+
+
+def _named_source(directory: Path) -> str | None:
+    document, _ = _read_manifest(directory / MANIFEST_NAME)
+    value = document.get("source_script") if document else None
+    return value if isinstance(value, str) else None
+
+
+def names_this_release(directory: str | os.PathLike[str]) -> bool:
+    """Whether the launcher there names the release this process runs."""
+
+    named = _named_source(Path(directory))
+    return named is not None and Path(named).resolve() == source_script()
 
 
 def _command_bytes(platform_name: str, python: Path) -> tuple[bytes, int]:

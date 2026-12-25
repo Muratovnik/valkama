@@ -121,7 +121,8 @@ predates the front is simply a server.
   with the front, which restarts it from the new release once a switch has
   succeeded, and loses `VALKAMA_LAUNCHER_DIR`,
   so it cannot become a front of its own or warn about a pin the front
-  follows. It is started without a console window and stopped through
+  follows. It gets the launcher's folder as `VALKAMA_COMMAND_DIR` instead, for the
+  commands it answers with and starts. It is started without a console window and stopped through
   `processes.stop_process_tree`. The `capabilities` run gets no stdin: on
   Windows a Python child handed the front's stdin pipe does not finish starting
   while the front's main thread has a read pending on it, so a switch begun

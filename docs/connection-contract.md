@@ -835,6 +835,7 @@ and on one that ended by the owner's word on its script, which schema 37 no long
 | `script_never` | none: expired, the script answered 20, it never will |
 | `script_changed` | `files` (the first five): expired, they are not what was registered, and the script did not run |
 | `script_gone` | none: expired, the script is registered no more |
+| `script_idle` | `since`, `off`: expired, or the day in `until` came, while the script was due and had not run after `since`, so nobody checked the condition; `off` says that the owner had turned the scripts of agents off |
 | `script_broken` | `failure` (`exit`, `timeout` or `start`), `code` (or `null`), `errors` (in a row): expired, the script erred, under an earlier build |
 | `ran_out` | none: expired, its time ran out before the condition came |
 | `deleted` | none: expired, the item it waited on was deleted |
@@ -4640,6 +4641,7 @@ condition, and never again after that. A waiting watch and `deferred.when` carry
 | `seen`, `seen_message` | what stood there, in words and by its key and values; `null` before the first read |
 | `error`, `error_message`, `error_since` | why the reads since that moment failed; `null` while they do not |
 | `off` | only on a [script](#scripts-as-conditions), and only as `true`: the owner switched the scripts of agents off, so it is not run |
+| `unrun_since` | only on a script whose run is more than 15 minutes of the machine's work overdue: when it last ran |
 
 **While it waits** one process of the store reads what is due, once a minute, on a thread of
 its own (`valkama-condition-checks`) in every process that runs the
@@ -4717,7 +4719,7 @@ A watch says `state` by its own row. A return has only its event and the row bes
 (`work_item_return_outcomes`), so its state follows from the outcome's key: the keys that say
 the condition did not come are `ran_out`, `deleted`, `closed`, `cannot_come`, `unanswerable`,
 `not_waiting`, `unreadable`, `github_missed`, `script_broken`, `script_never`, `script_changed`,
-`script_gone`, `item_closed`, `block_forgotten` and `circle`
+`script_gone`, `script_idle`, `item_closed`, `block_forgotten` and `circle`
 (`composed.NOT_COME`), and every other key says that it came. A close, a
 cancel or a delete of the item that put-off work waited for ends that wait as its condition
 does, `put_off_item`. An outcome added later that says a condition did not come is named in
@@ -4826,19 +4828,26 @@ once, in the folder it is given in, and registers it only when it answers "not y
 the answer: 0, it came; 10, not yet; 20, it never will. Any other code, an error Python did not
 catch (1) among them, a script that cannot start and one stopped by its time say nothing of the
 condition. The command exits 0 with the id, or 1 with nothing written and the reason on stderr:
-a script that has its answer already, one that gives none, one that changed its own files, more
-than 200 files or 16 MB beside it, the owner's switch, a store that cannot be written, as from a
+a script that has its answer already, one that gives none, one that changed its own code, more
+than 200 files or 16 MB of code in its folder, the owner's switch, a store that cannot be written, as from a
 client's sandbox, and an installation that has no way to start the runner, which is Windows' alone.
 The same command with the same files keeps its id.
 
-**What a script is held to.** The row in `registered_checks` keeps the command, its program by the
-absolute path, and the digest of the program's file, of every file in the folder of the first file
-the arguments name (or, where they name none, in the folder it runs in) and of each other file they
-name. `__pycache__` and `.git` are passed over, and a linked folder is held by where it leads. They
+**What a script is held to.** The row in `registered_checks` keeps the command and the digest of
+the script and of every file of code in its folder and the folders inside. The script is the first file of
+code the command names, or the first file an interpreter is given; `python -m` stands for the folder it runs in, and
+a command that names no script, such as `gh pr checks`, has no file fixed with it. Code is told by its extension.
+Data is never held: a log named in an argument or the script's own state beside it may change. The
+command prints what it fixed. `__pycache__` and `.git` are passed over, and a linked folder is held by where it leads. The files
 are read before every run and after it. A difference ends every wait on the script with
 `script_changed` and the script does not run; what a run answered while they changed is dropped.
 Packages, modules of other folders, programs it starts and files it opens by itself are not
 watched.
+
+The program is held by its name, not by its content, so it outlives its own update. A bare name that the
+account's PATH leads to the same program is kept as a name and found anew before each run. Any other program is
+kept by its path, such as `python` of a project's environment. The versioned folder of a program from Microsoft Store is
+never kept: such a program is registered by the name of its app execution alias, or refused where it has none.
 
 **A run** starts as a list of arguments with no shell and no window, with the variables Windows gives
 every process of the account and that account's PATH, and with no token. It ends with every

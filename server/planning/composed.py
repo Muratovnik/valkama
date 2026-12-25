@@ -263,8 +263,10 @@ CHECK_ERRORS: Mapping[str, tuple[str, ...]] = {
 #:   so `awaits` will not come; `url`), `script_broken` (its script erred `errors` times in a row,
 #:   last by `failure`: `exit` with the exit `code`, `timeout` or `start`; an earlier build wrote
 #:   it), `script_never` (its script answered 20: it will not come), `script_changed` (`files`,
-#:   the first of its script's files that are not what was registered) and `script_gone` (its
-#:   script is registered no more). One whose action did
+#:   the first of its script's files that are not what was registered), `script_gone` (its
+#:   script is registered no more) and `script_idle` (its time ran out, or the day of put-off
+#:   work came, while the script was due and had not run after `since`, so nothing says whether it
+#:   came; `off`, the owner had switched the scripts of agents off). One whose action did
 #:   something carries `did` beside these (`acted`).
 #: - Fired by the world outside, each with the `url` a person opens and `did`: `checks` (the
 #:   checks of `commit` of `repository` ended, `result` being `passed` or `failed`;
@@ -300,6 +302,7 @@ OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "script_never": (),
     "script_changed": ("files",),
     "script_gone": (),
+    "script_idle": ("since", "off"),
     "checks": ("repository", "commit", "result", "failed", "failures", "total", "url", "did"),
     "github_ended": ("target", "how", "url", "did"),
     "github_answered": ("target", "by", "url", "did"),
@@ -336,6 +339,7 @@ NOT_COME: frozenset[str] = frozenset(
         "script_never",
         "script_changed",
         "script_gone",
+        "script_idle",
         "item_closed",
         "block_forgotten",
         "circle",

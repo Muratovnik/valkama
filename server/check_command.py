@@ -15,18 +15,19 @@ from __future__ import annotations
 
 import contextlib
 import json
-import os
 import sqlite3
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from . import launcher, script_files, store, watch_runner
+from . import launcher, own_command, script_files, watch_runner, writable_store
 from .planning import calls, composed, watch_scripts
 from .planning.condition_kind import CAME, LEAST_MINUTES, MOST_MINUTES, NEVER, NOT_YET
 from .sqlite_snapshot import immediate_write
 
 #: The tool the write is recorded under, and who a command line is: nobody proved it.
 TOOL = "check add"
+#: The most files the answer names.
+MOST_LISTED = 20
 _IDENTITY = calls.Identity(state=calls.UNCONFIRMED, source=calls.CLI, client=calls.CLI)
 
 
@@ -41,14 +42,34 @@ class Added:
     check_id: str
     every_minutes: int
     output: str
+    fixed: script_files.Fixed
 
     def lines(self) -> list[str]:
         named = json.dumps({"on": "script", "check": self.check_id})
         return [
             f"registered {self.check_id}: the script ran and answered not yet (exit code 10)",
             *_quoted(self.output),
+            *self._held(),
             f"It runs every {self.every_minutes} min while a condition waits for it. Set one now:"
             f" {named} in watch, to be woken, or in the when of defer, to have the work come back.",
+        ]
+
+    def _held(self) -> list[str]:
+        """What a change of ends the check, and that nothing else does."""
+
+        files = self.fixed.named()
+        program = f"The program {self.fixed.argv[0]} may be updated"
+        if not files:
+            return [
+                "No file is fixed with it: the command names no script. A change of any file goes"
+                f" unnoticed. {program}."
+            ]
+        left = len(files) - MOST_LISTED
+        return [
+            "Fixed with it, so a change of any ends the check:",
+            *(f"  {path}" for path in files[:MOST_LISTED]),
+            *([f"  and {left} more"] if left > 0 else []),
+            f"Any other file may change, what the script reads or keeps included. {program}.",
         ]
 
 
@@ -65,13 +86,13 @@ def add(argv: Sequence[str], cwd: str, *, every: int, timeout: int) -> Added:
                 " github, package, http or a signal instead"
             )
         try:
-            fixed = script_files.fix(argv, cwd)
+            fixed = script_files.fix(argv, cwd, watch_runner.account_path())
             output = _tried(fixed, timeout)
         except script_files.UnfitError as error:
             raise RefusedError(str(error)) from error
         with immediate_write(conn), calls.bind(_IDENTITY, TOOL):
             check_id = watch_scripts.keep(conn, fixed.argv, fixed.cwd, fixed.files, every, timeout)
-    return Added(check_id, every, output)
+    return Added(check_id, every, output, fixed)
 
 
 def _within(name: str, value: int, least: int, most: int) -> None:
@@ -82,7 +103,7 @@ def _within(name: str, value: int, least: int, most: int) -> None:
 def _runnable() -> None:
     """Refuse where nothing would ever run the script."""
 
-    directory = os.environ.get(launcher.LAUNCHER_ENV)
+    directory = own_command.directory()
     if not directory:
         raise RefusedError(
             "only the installed valkama command registers a script, because the process that"
@@ -98,32 +119,14 @@ def _runnable() -> None:
 
 
 def _store() -> sqlite3.Connection:
-    """The store, proved to take a write from this process."""
-
-    conn: sqlite3.Connection | None = None
     try:
-        conn = store.connect()
-        # Taking the write lock is what a file or a folder closed to writes refuses.
-        with immediate_write(conn):
-            pass
-    except (sqlite3.Error, OSError) as error:
-        if conn is not None:
-            conn.close()
-        busy = getattr(error, "sqlite_errorcode", 0) & 0xFF in (
-            sqlite3.SQLITE_BUSY,
-            sqlite3.SQLITE_LOCKED,
+        return writable_store.connect(
+            "The script was not run.",
+            "wait for github, package or http, or for a signal you send yourself with the signal"
+            " group of apply_work_item_changes: a process you start in the sandbox cannot send one",
         )
-        if busy:
-            raise RefusedError(
-                f"another process is writing the store ({error}): run this again in a minute"
-            ) from error
-        raise RefusedError(
-            f"Valkama's store cannot be written from here ({error}), most likely because your"
-            " client's sandbox forbids it. The script was not run. Run this same command outside"
-            " the sandbox, the way your client asks for that; if it cannot, wait for github,"
-            " package, http or a signal, which need no command"
-        ) from error
-    return conn
+    except writable_store.ClosedError as error:
+        raise RefusedError(str(error)) from error
 
 
 def _tried(fixed: script_files.Fixed, timeout: int) -> str:
