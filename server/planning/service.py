@@ -3245,7 +3245,7 @@ def _watch_acts(conn: sqlite3.Connection, watch: sqlite3.Row) -> composed.Text |
                 conn,
                 item_id,
                 str(target["state_id"]),
-                reason=watch_outcomes.reason(str(watch["watch_id"])),
+                reason=watch_outcomes.reason(watch, "fired"),
                 author=watches.AUTHOR,
             )
     except model.PlanningError as error:
@@ -3257,18 +3257,18 @@ def _watch_acts(conn: sqlite3.Connection, watch: sqlite3.Row) -> composed.Text |
 
 def unseen_outcomes(
     conn: sqlite3.Connection, *, space_id: str | None = None
-) -> Iterator[tuple[sqlite3.Row, sqlite3.Row, str]]:
+) -> Iterator[tuple[sqlite3.Row, sqlite3.Row, sqlite3.Row]]:
     """Each blocked task nobody holds with an outcome of a watch nobody saw
     (`watch_outcomes.unseen`), by number: its row, the ready state it goes back to and the
     watch. A step a subagent that stopped still has holds nothing, as in `_hand_back`, and a
     task whose workflow reaches no ready state stays. It only reads."""
 
-    for identity, watch_id in watch_outcomes.unseen(conn, space_id):
+    for identity, watch in watch_outcomes.unseen(conn, space_id):
         row = read_model.item_by_id(conn, identity)
         target = states.queue_state(conn, row)
         if target is None or not _left_unheld(conn, row["checklist"]):
             continue
-        yield row, target, watch_id
+        yield row, target, watch
 
 
 def return_unseen(
@@ -3276,18 +3276,18 @@ def return_unseen(
 ) -> int:
     """Put those tasks (`unseen_outcomes`) back in the queue, accepted as they were; how many.
 
-    A blocked task is given to nobody, so what it waited for would come and nobody would
-    take it up. The sweep's `outcomes` step and the take-next queue call it; a read never does.
+    A blocked task is given to nobody, so what it waited for would come, or never could, and
+    nobody would take it up. The sweep's `outcomes` step and the take-next queue call it; a read never does.
     """
 
     returned = 0
-    for row, target, watch_id in list(unseen_outcomes(conn, space_id=space_id))[:limit]:
+    for row, target, watch in list(unseen_outcomes(conn, space_id=space_id))[:limit]:
         with calls.bind(calls.valkama(), watch_outcomes.TOOL):
             _transition(
                 conn,
                 str(row["work_item_id"]),
                 str(target["state_id"]),
-                reason=watch_outcomes.reason(watch_id),
+                reason=watch_outcomes.reason(watch, str(watch["state"])),
                 author=watches.AUTHOR,
             )
         returned += 1
@@ -5280,7 +5280,7 @@ def claim_ready_work_item(
     expire_leases(conn, space_id=scope.space_id)
     # So does work put off until a day that came: the queue reads the space as it is.
     return_due(conn, space_id=scope.space_id)
-    # And a blocked task whose watch fired with nobody to see it.
+    # And a blocked task whose watch ended with nobody to see it.
     return_unseen(conn, space_id=scope.space_id)
     lost: model.RevisionConflictError | None = None
     for _ in range(_READY_CLAIM_ATTEMPTS):

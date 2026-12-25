@@ -1,4 +1,4 @@
-"""What a fired watch leaves on its item when the session it would wake has gone.
+"""What a watch that ended leaves on its item when the session it would wake has gone.
 
 The tree and the sessions of `test_planning_watches`: B sets the watches, A is a subagent
 of another session, D a neighbour that holds nothing, and the clock is fixed.
@@ -8,10 +8,11 @@ until it is next taken, whoever holds it meanwhile, and the one who takes it is 
 a blocked task nobody holds goes back to the queue, accepted as it was and with the reason it
 was blocked beside the outcome, when nobody saw that outcome, whichever came first, the firing
 or the holder's going; and a hold of a session is let go by the rules of leases alone. Nobody
-saw it while, since the firing, the session that set the watch made no call of its own
+saw it while, since the watch ended, the session that set the watch made no call of its own
 conversation (for a watch that wakes everybody, nor did the holder's), nobody took the task
 and nobody blocked it again. The end of a session and what is done to its transcript are
-recorded under its id and are no call.
+recorded under its id and are no call. A condition that will not come reaches the item as
+one that came does, with its reason; a cancelled watch wakes nobody and leaves nothing.
 """
 
 from __future__ import annotations
@@ -20,9 +21,9 @@ import uuid
 from collections.abc import Callable
 from datetime import timedelta
 
-from server.planning import api, calls, service, sweep, views
+from server.planning import api, calls, service, sweep, views, watches
 from tests.test_planning_closing import APPLY, AS_B
-from tests.test_planning_watches import AS_D, Watches, at, stamp
+from tests.test_planning_watches import AS_D, CANCEL, Watches, at, stamp
 
 B = AS_B["sessionId"]
 D = AS_D["sessionId"]
@@ -174,6 +175,67 @@ class ShownTests(Outcomes):
         self.assertEqual(1, len(self.shown(self.alpha)))
         self.cancel(self.alpha)
         self.assertEqual([], self.shown(self.alpha))
+
+
+class WillNotComeTests(Outcomes):
+    def waits(self, title: str, **entry: object) -> tuple[str, str]:
+        """A blocked task nobody holds and the watch on it, set by B."""
+
+        reference = self.held(title)
+        watch_id = str(self.watch(reference=reference, **entry)["watch_id"])
+        self.block(reference)
+        self.release(reference)
+        return reference, watch_id
+
+    def test_a_condition_that_will_not_come_puts_the_task_back_with_its_reason(self) -> None:
+        cancelled, deleted = self.made("cancelled"), self.made("deleted")
+        cases = {
+            "cancelled, not completed": (
+                self.waits("one", on="state", item=cancelled, state="completed"),
+                f"{cancelled} closed in cancelled; completed will not come",
+            ),
+            "deleted": (
+                self.waits("two", on="state", item=deleted, state="completed"),
+                "the item it waited on was deleted",
+            ),
+            "the time ran out": (
+                self.waits("three", on="signal", signal="never", expires_days=1),
+                watches.EXPIRED,
+            ),
+        }
+        self.cancel(cancelled)
+        self.conn.execute(
+            "DELETE FROM work_items WHERE work_item_id = ?", (self.identity(deleted),)
+        )
+        self.conn.commit()
+        self.sweep(at(days=1, seconds=1))
+        for case, ((reference, watch_id), said) in cases.items():
+            with self.subTest(case=case):
+                self.assertEqual("ready", self.category(reference))
+                self.assertEqual([watch_id], self.shown(reference))
+                [*_, moved] = self.events(reference, "transitioned")
+                self.assertEqual(f"ready: a watch ended: {watch_id}", moved[0])
+                told = self.agent("claim_work_item", AS_D, id=reference)["left_outcomes"]
+                self.assertEqual(WHY, told["blocked_before"])
+                self.assertEqual(
+                    [("expired", said)],
+                    [(one["state"], one["outcome"]) for one in told["outcomes"]],
+                )
+                self.assertEqual([], self.shown(reference))
+
+    def test_a_cancelled_watch_leaves_nothing_and_the_task_blocked(self) -> None:
+        reference, watch_id = self.waits("called off", on="signal", signal="built")
+        self.person(CANCEL, id=reference, watch_id=watch_id)
+        self.sweep(CAME)
+        self.assertEqual(("blocked", []), (self.category(reference), self.shown(reference)))
+
+    def test_a_watch_on_the_task_itself_does_not_put_it_back_as_its_time_runs_out(self) -> None:
+        self.watch(AS_D, on="state", item=self.alpha, state="review", expires_days=1)
+        self.block(self.alpha)
+        self.release(self.alpha)
+        self.sweep(at(days=1, seconds=1))
+        self.assertEqual(1, len(self.shown(self.alpha)), "it ended")
+        self.assertEqual("blocked", self.category(self.alpha))
 
 
 class ReturnTests(Outcomes):

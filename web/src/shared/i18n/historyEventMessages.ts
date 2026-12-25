@@ -53,6 +53,7 @@ export const historyEventMessages = {
       convertedFrom: 'kind before: {kind}',
       movedOut: 'moved out of {reference}: {why}',
       watchFired: 'a watch fired',
+      watchEnded: 'the condition of a watch did not come',
       askedBy: 'asked by {who}',
       heldBy: 'was held by {who}',
       expired: {
@@ -138,6 +139,7 @@ export const historyEventMessages = {
       convertedFrom: 'прежний тип: {kind}',
       movedOut: 'вынесена из {reference}: {why}',
       watchFired: 'сработал наблюдатель',
+      watchEnded: 'условие наблюдателя не наступило',
       askedBy: 'по просьбе {who}',
       heldBy: 'держал {who}',
       expired: {

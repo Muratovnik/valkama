@@ -83,7 +83,7 @@ function underTitle(item: WorkItemBrief, reading: RowReading): string[] {
   if (project?.named && isFolded(fit, 'project')) said.push(project.named)
   const reason = item.blocked_reason
     ? plainText(item.blocked_reason)
-    : context.waits || plainText(context.came ?? '')
+    : context.waits || plainText(context.outcome?.words ?? '')
   if (reason) said.push(reason)
   if (labelsUnder(fit))
     return [...said, ...runWords(marksOf(item, ROW_FACETS.UNDER, context), words)]

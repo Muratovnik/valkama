@@ -208,7 +208,7 @@ def _consent(conn: sqlite3.Connection) -> int:
 #: back, comes back next (`returns`). The watches whose moment, silence or expiry the
 #: clock brought end next (`watches`), on the items as the returns left them. A blocked task
 #: nobody holds then goes back to the queue on an outcome nobody saw (`outcomes`), whether its
-#: watch fired or its holder went first, since both are settled by now. A script
+#: watch ended or its holder went first, since both are settled by now. A script
 #: a watch waits on is asked about again when its question went with another item (`scripts`).
 #: The commit records no client hook took follow,
 #: decided by the holds the steps before left (`commits`). Whether anyone still works

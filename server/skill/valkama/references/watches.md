@@ -102,18 +102,20 @@ where the owner enabled Codex wakes.
 
 ## When the session has gone
 
-What a fired watch brought stays on its open item until somebody takes it: the card
+What a watch brought stays on its open item until somebody takes it, whether its
+condition came or will not come: only a cancelled watch leaves nothing. The card
 lists it in `watch_outcomes`, and the answer to the claim that takes it, or a step of it
-while nobody holds it, says it in `left_outcomes`: each outcome's `condition`, `outcome`,
-`at` and, from a signal or a script, its `untrusted_note`. After the claim it is told no
+while nobody holds it, says it in `left_outcomes`: each outcome's `condition`, `state`
+(`fired`, or `expired` when the condition did not come), `outcome`, `at` and, from a signal or a script, its `untrusted_note`. After the claim it is told no
 more, so act on it or write down what it changes.
 
-A hold is not let go because a watch fired: it lapses by the rules of claims. A blocked
+A hold is not let go because a watch ended: it lapses by the rules of claims. A blocked
 task that nobody holds goes back to the ready state, accepted as it was, when nobody saw
-the outcome: since the firing neither the session that set the watch nor, unless `wakes`
+the outcome: since the watch ended neither the session that set the watch nor, unless `wakes`
 is `setter`, the one that held the task made a call, and nobody took the task or blocked
 it again. The reason it was blocked stands beside the outcome in `blocked_before`: check
-that the outcome answers it. If you were woken and leave the task blocked, it stays so.
+that the outcome answers it: an `expired` one says why the wait is over, not that
+what you need is there. If you were woken and leave the task blocked, it stays so.
 
 ## Cancelling and signalling
 

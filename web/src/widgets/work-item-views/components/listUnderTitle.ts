@@ -51,9 +51,9 @@ export function listUnderTitle({ fit, folded, goal, project, runs, updated }: Un
    * a task stands, blocked or at work with nobody on it, or what came to one that is ready.
    */
   const lead = (item: WorkItemBrief) => {
-    const { came, waits } = runs.context(item)
+    const { outcome, waits } = runs.context(item)
     const [path, named] = [goal(item), project(item)]
-    const reason = item.blocked_reason ?? (waits || came)
+    const reason = item.blocked_reason ?? (waits || outcome?.words)
     return [
       path ? pathFact(path) : null,
       named ? fact(named) : null,
@@ -63,7 +63,7 @@ export function listUnderTitle({ fit, folded, goal, project, runs, updated }: Un
             line: true,
             reason,
             waits: !item.blocked_reason,
-            came: !item.blocked_reason && !waits,
+            outcome: item.blocked_reason || waits ? undefined : outcome?.how,
           })
         : null,
     ]

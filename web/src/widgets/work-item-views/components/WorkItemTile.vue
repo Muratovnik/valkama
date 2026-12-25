@@ -186,9 +186,10 @@ const waitWords = useWaitWords()
 const waits = computed(() => waitWords(props.item))
 const outcomes = useOutcomeWords()
 /** Why the task stands: blocked, or at work with nobody on it; or what came to a ready one. */
-const reason = computed(
-  () => props.item.blocked_reason ?? (waits.value || outcomes.newest(props.item)),
+const outcome = computed(() =>
+  props.item.blocked_reason || waits.value ? undefined : outcomes.newest(props.item),
 )
+const reason = computed(() => props.item.blocked_reason ?? (waits.value || outcome.value?.words))
 const factsId = `${id}-facts`
 const timingId = `${id}-timing`
 /**
@@ -265,7 +266,7 @@ const describedBy = computed(() => {
       class="tile-reason"
       :reason="reason"
       :waits="!props.item.blocked_reason"
-      :came="!props.item.blocked_reason && !waits"
+      :outcome="outcome?.how"
     />
     <span
       v-if="props.opened"

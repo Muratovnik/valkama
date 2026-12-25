@@ -394,7 +394,7 @@ model; the card's `state` has no `is_terminal`:
 | `started_at` | when work on it began: its first claim or its first entry into `active`, `review` or `completed`. A goal's or stage's is the earliest of the work under it |
 | `waits_for` | the open items that block it |
 | `blocked_reason` | what was said as the item came to the `blocked` state it stands in, only while it stands there and only when something was: in its full record, on its card and in the rows of a space's view. A reason of an earlier spell is never said for this one |
-| `watch_outcomes` | the [watches](#watches) that fired on it since it was last taken, oldest first and at most the newest 20, only while it is open and has some: in its full record, on its card and, for work in a `ready` state, in the rows of a space's view. See [Outcomes nobody took up](#outcomes-nobody-took-up) |
+| `watch_outcomes` | the [watches](#watches) that fired or expired on it since it was last taken, oldest first and at most the newest 20, only while it is open and has some: in its full record, on its card and, for work in a `ready` state, in the rows of a space's view. See [Outcomes nobody took up](#outcomes-nobody-took-up) |
 | `blocked_before` | beside `watch_outcomes`, the reason it was blocked with before such an outcome put it back in the queue, until it moves again |
 | `cancelled_blockers` | the cancelled items still linked `blocks` to it, by reference, which `waits_for` no longer names: the work it waited for will not be done. Only on open work and only when there is one; it lasts while the link stands |
 | `workable` | whether its space's take-next queue may give it now: `withheld` is empty. It is the rule `claim_ready_work_item` takes work by |
@@ -4459,7 +4459,8 @@ the words a person reads it in, from the row of the watch its detail names:
 `condition` (as `condition_message`), `action`, `outcome` (as `outcome_message`, `null`
 while it waits or for one that ended before schema 33) and `note` (or `null`). An event
 whose watch is gone carries none. A watch set to `to_triage` moves its item with the note
-`a watch fired: <watch_id>`, and so does the return of a [blocked task](#outcomes-nobody-took-up).
+`a watch fired: <watch_id>`. So does the return of a [blocked task](#outcomes-nobody-took-up),
+with `a watch ended: <watch_id>` where the watch expired.
 
 A watch fires once: the UPDATE that ends it requires it to be waiting, and its event
 and its action are written in the same transaction. A state and an answer are read at
@@ -4485,33 +4486,36 @@ answers with the watch as it ended: `state: "cancelled"`, `ended_at`, `outcome` 
 #### Outcomes nobody took up
 
 A session whose client was closed hears nothing, so what a watch brought stays with its
-item. `watch_outcomes` lists the watches that fired since the item was last taken, by a
+item, a condition that came (`fired`) and one that will not come (`expired`, with the
+reason: its target was deleted or closed in another state, its question no longer waits,
+its time ran out, its script broke) alike. A cancelled watch brings nothing.
+`watch_outcomes` lists the watches that ended so since the item was last taken, by a
 `claimed` or `taken_over` of its history; a launch's claim, made before its agent runs,
-does not count. Each entry is a watch as `watches` lists it, with `ended_at`, `outcome`,
+does not count. Each entry is a watch as `watches` lists it, `state` among it, with `ended_at`, `outcome`,
 `outcome_message` and `note`. Nothing is stored for it. The answer to an agent's claim of
 the item, or of a step of it while nobody holds the item, carries them once more:
 
 ```json
 {"left_outcomes": {"blocked_before": "the vendor's key is late", "outcomes": [
-  {"condition": "on the signal key-came", "outcome": "the signal key-came came",
+  {"condition": "on the signal key-came", "state": "fired", "outcome": "the signal key-came came",
    "at": "2026-12-01T09:00:00Z", "untrusted_note": "in the vault"}]}}
 ```
 
 A blocked task that nobody holds, by a claim or a step of a running agent, goes back to the
 first `ready` state its workflow reaches, its acceptance as it was, when it has an outcome
 nobody saw. The sweep's step `outcomes` and `claim_ready_work_item` do it, whether the watch
-fired first or the holder went first, as a call of `valkama` under the tool `watch-outcome`;
+ended first or the holder went first, as a call of `valkama` under the tool `watch-outcome`;
 `blocked_before` then holds the reason it was blocked with. Somebody saw an outcome when,
-since the watch fired:
+since the watch ended:
 
 - the session that set the watch made a call: a `prompt`, a `turn_end` or a
   `planning_write` of its own conversation. With `wakes: all`, so did the session that held
-  the item as the watch fired. A subagent's call, `session_end` and what is recorded of a
+  the item as the watch ended. A subagent's call, `session_end` and what is recorded of a
   transcript do not count;
 - somebody took the item or a step of it;
 - the item came to be blocked.
 
-A watch on a state of its own item puts nothing back. A firing lets no hold go: a claim
+A watch on a state of its own item puts nothing back. The end of a watch lets no hold go: a claim
 lapses by the [rules of leases](#who-holds-a-claim-or-a-step).
 
 #### Scripts of watches
@@ -5660,7 +5664,7 @@ A pass runs its steps in order, each in a transaction of its own:
 | `subscriptions` | removes every [subscription](#subscriptions) and mute whose session lapsed |
 | `returns` | brings back [work put off](#putting-work-off) whose day or time passed, or whose item closed by a path that did not bring it back, one call of `valkama` under the tool `deferral-return` per item |
 | `watches` | ends the [watches](#watches) whose moment came, whose silence lasted its days, whose condition can no longer come, or whose time ran out, one call of `valkama` under the tool `watch` per watch |
-| `outcomes` | puts a blocked task nobody holds back in the queue when a watch on it fired and [nobody saw the outcome](#outcomes-nobody-took-up), one call of `valkama` under the tool `watch-outcome` per task |
+| `outcomes` | puts a blocked task nobody holds back in the queue when a watch on it fired or expired and [nobody saw the outcome](#outcomes-nobody-took-up), one call of `valkama` under the tool `watch-outcome` per task |
 | `scripts` | asks the owner again about a [script](#scripts-of-watches) a waiting watch waits on whose question closed without an answer, under the tool `watch-script` |
 | `commits` | takes the commit records no client hook took within an hour, each decided by its session, and deletes those that change nothing, as the [hook contract](hook-contract.md#taking-the-records) describes; a record it applied is deleted at the next pass |
 | `confirmations` | asks the owner to confirm a goal or stage that awaits confirmation with no live session working there, or unconfirmed a day after its wait began, once in a period of waiting, under the tool `confirmation-question`; and records the wait, with its event, of one a write left unrecorded (see [Completing a goal or stage](#completing-a-goal-or-stage)) |

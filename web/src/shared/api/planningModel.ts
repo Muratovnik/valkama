@@ -148,7 +148,7 @@ const workItemBriefShape = {
   /** What was said as it came to the blocked state it stands in, in a space's rows and the full record. */
   blocked_reason: boundedText(/^[^\u{0}]{1,512}$/u, 1024).optional(),
   /**
-   * The watches that fired since it was last taken, in the full record and in a space's rows of
+   * The watches that ended since it was last taken, a cancelled one apart, in the full record and in a space's rows of
    * ready work, and beside them why it was blocked before one of them put it back in the queue.
    */
   watch_outcomes: boundedList(watchSchema, 20).optional(),

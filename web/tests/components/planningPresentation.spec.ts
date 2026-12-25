@@ -157,14 +157,26 @@ describe('Planning semantic presentation', () => {
     }
     const item = workItem({ watch_outcomes: [outcome, later] as WorkItemBrief['watch_outcomes'] })
     const wrapper = mount(WorkItemTile, { props: { item }, global: { plugins: [i18n()] } })
-    const came = wrapper.get('[data-part="came-reason"]')
+    const came = wrapper.get('[data-part="outcome-reason"]')
     expect(came.text()).toBe('The condition came: the signal key-checked came')
     const described = wrapper.get('.tile-open').attributes('aria-describedby') ?? ''
     expect(described.split(' ')).toContain(came.attributes('id'))
 
+    const sign = came.get('svg').html()
+    const ran_out = {
+      ...later,
+      state: 'expired',
+      outcome_message: { key: 'ran_out', values: {} },
+    }
+    const over = [outcome, ran_out] as WorkItemBrief['watch_outcomes']
+    await wrapper.setProps({ item: { ...item, watch_outcomes: over } })
+    const ended = wrapper.get('[data-part="outcome-reason"]')
+    expect(ended.text()).toBe('The wait ended: the time ran out; the condition did not come')
+    expect(ended.get('svg').html()).not.toBe(sign)
+
     // Blocked, the task says why it stands: its card says the outcome beside that.
     await wrapper.setProps({ item: { ...item, blocked_reason: 'The key is wrong' } })
-    expect(wrapper.find('[data-part="came-reason"]').exists()).toBe(false)
+    expect(wrapper.find('[data-part="outcome-reason"]').exists()).toBe(false)
     expect(wrapper.get('[data-part="blocked-reason"]').text()).toContain('The key is wrong')
   })
 

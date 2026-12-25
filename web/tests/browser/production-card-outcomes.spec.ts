@@ -47,6 +47,22 @@ const CAME = {
   note: `out/${'release-candidate-'.repeat(6)}`,
 }
 
+/** One whose condition will not come: what it waited for closed in another state. */
+const ENDED = {
+  ...CAME,
+  watch_id: '00000000-0000-4000-8000-000000000089',
+  on: 'state',
+  condition: 'when MAIN-7 comes to completed',
+  condition_message: { key: 'state', values: { reference: 'MAIN-7', state: 'completed' } },
+  state: 'expired',
+  outcome: 'MAIN-7 closed in cancelled; completed will not come',
+  outcome_message: {
+    key: 'closed',
+    values: { reference: 'MAIN-7', closed: 'cancelled', state: 'completed' },
+  },
+  note: undefined,
+}
+
 for (const width of [1680, 1024, 390])
   test(`at ${width}px what a watch brought stands over why the card was blocked before it`, async ({
     page,
@@ -56,23 +72,34 @@ for (const width of [1680, 1024, 390])
     await installBackend(page, {
       card: (read) => ({
         ...read,
-        watch_outcomes: [CAME],
+        watch_outcomes: [CAME, ENDED],
         blocked_before: 'Нет ключа `export` от поставщика: ждём ответа на письмо',
       }),
     })
     await page.goto(CARD)
     const drawer = page.locator('.drawer')
-    const outcome = drawer.locator('[data-hindrance="outcome"]')
+    const [outcome, ended] = [0, 1].map((nth) =>
+      drawer.locator('[data-hindrance="outcome"]').nth(nth),
+    ) as [Locator, Locator]
     const before = drawer.locator('[data-hindrance="before"]')
     await expect(outcome).toContainText(
       'Условие наступило: пришёл сигнал release-candidate-artifacts-uploaded',
     )
     await expect(outcome.locator('[data-hindrance-note]')).toHaveText(CAME.note)
+    await expect(ended).toHaveText(
+      /Ожидание окончено: MAIN-7 закрыта в состоянии «Отменено»; «Выполнено» уже не наступит/u,
+    )
     await expect(before).toContainText('До этого была заблокирована: Нет ключа export')
-    const [frame, said, was] = [await box(drawer), await box(outcome), await box(before)]
+    const [frame, said, over, was] = [
+      await box(drawer),
+      await box(outcome),
+      await box(ended),
+      await box(before),
+    ]
     expect(said.right).toBeLessThanOrEqual(frame.right)
     expect(was.x, 'both lines start on one edge').toBeCloseTo(said.x, 0)
-    expect(was.y).toBeGreaterThanOrEqual(said.y + said.height)
+    expect(was.y).toBeGreaterThanOrEqual(over.y + over.height)
+    expect(over.y).toBeGreaterThanOrEqual(said.y + said.height)
     await expectNoSilentClipping(page, `outcomes at ${width}`, '.drawer')
     await page.screenshot({ path: info.outputPath(`outcomes-${width}.png`) })
   })

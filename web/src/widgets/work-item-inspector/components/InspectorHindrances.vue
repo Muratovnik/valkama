@@ -9,8 +9,8 @@
  * they are, the list of commits in Relations marks (`InspectorCommits`). Neither takes the tone of
  * a hindrance: a merge or an answer is the way of work.
  *
- * What the watches that fired brought since the task was last taken stands here too, each on a line
- * of its own after a check (`useOutcomeWords`), with the reason the task is blocked, or was before
+ * What the watches that ended brought since the task was last taken stands here too, each on a line
+ * of its own (`useOutcomeWords`), after a check when the condition came, with the reason the task is blocked, or was before
  * such an outcome put it back in the queue: whoever takes it decides by the two together.
  *
  * Each line carries `data-hindrance` with what it is: `manual`, `outcome`, `before`, `waits`,
@@ -131,7 +131,7 @@ const blockerTone = semanticStatePresentation({
     >
       <VIcon
         class="blocker-glyph"
-        name="check"
+        :name="outcome.sign"
         :size="14"
         :stroke-width="2"
       />

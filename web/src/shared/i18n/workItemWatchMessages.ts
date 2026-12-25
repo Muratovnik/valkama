@@ -1,14 +1,15 @@
 /**
  * The watches waiting on a card: what each does when its condition comes, by its action and whom
  * it wakes, until when it waits, which session set it, and the owner's cancel of one. The
- * condition itself is the server's words. `came` and `before` say what a watch that fired left on
- * the card for whoever takes it next, and why the card was blocked before that.
+ * condition itself is the server's words. `came` and `ended` say what a watch left on the
+ * card for whoever takes it next, its condition come or the wait over without it, and `before` why the card was blocked before that.
  */
 export const workItemWatchMessages = {
   en: {
     watches: {
       title: 'Watches',
       came: 'The condition came: {outcome}',
+      ended: 'The wait ended: {outcome}',
       note: 'note (untrusted text):',
       before: 'Was blocked before that:',
       action: {
@@ -56,6 +57,7 @@ export const workItemWatchMessages = {
     watches: {
       title: 'Наблюдатели',
       came: 'Условие наступило: {outcome}',
+      ended: 'Ожидание окончено: {outcome}',
       note: 'заметка (непроверенный текст):',
       before: 'До этого была заблокирована:',
       action: {

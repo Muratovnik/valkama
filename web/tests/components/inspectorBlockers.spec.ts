@@ -242,6 +242,25 @@ describe('what a watch brought while nobody took the task', () => {
     expect(lines(facts(blocked)).map(([line]) => line)).toEqual(['manual', 'outcome'])
   })
 
+  it('says of a condition that will not come why, and never that it came', () => {
+    const [outcome] = read(cameBack).watch_outcomes ?? []
+    if (!outcome) throw new Error('the fixture has no outcome')
+    const values = { reference: 'MAIN-7', closed: 'cancelled', state: 'completed' }
+    const ended = {
+      ...outcome,
+      state: 'expired' as const,
+      outcome_message: { key: 'closed' as const, values },
+    }
+    const wrapper = facts(item({ watch_outcomes: [outcome, ended] }))
+    expect(lines(wrapper)).toEqual([
+      ['outcome', 'The condition came: the signal key-came came'],
+      ['outcome', 'The wait ended: MAIN-7 closed as Cancelled; Done will not come'],
+    ])
+    const signs = wrapper.findAll('[data-hindrance="outcome"] svg').map((sign) => sign.html())
+    expect(signs).toHaveLength(2)
+    expect(signs[0]).not.toBe(signs[1])
+  })
+
   it('says a note of a process as it was written, apart from the outcome', () => {
     const [outcome] = read(cardWatched).watch_outcomes ?? []
     const note = 'see `out/` and MAIN-7'

@@ -228,6 +228,11 @@ describe('a transition in the history', () => {
       'triage: a watch fired: 00000000-0000-4000-8000-000000000084',
       'Не разобрано: сработал наблюдатель',
     ],
+    [
+      'ru',
+      'ready: a watch ended: 00000000-0000-4000-8000-000000000084',
+      'Готово к работе: условие наблюдателя не наступило',
+    ],
     ['ru', 'triage: a watch fired: soon', 'Не разобрано: a watch fired: soon'],
     [
       'ru',

@@ -369,6 +369,55 @@
             "note": "no host"
           }
         ],
+        "watch_outcomes": [
+          {
+            "watch_id": "00000000-0000-4000-8000-000000000119",
+            "on": "script",
+            "condition": "when `three.exe --check` exits 0, run every 10 min",
+            "condition_message": {
+              "key": "script",
+              "values": {
+                "command": "three.exe --check",
+                "every": 10
+              }
+            },
+            "action": "wake",
+            "wakes": "all",
+            "by": {
+              "session_id": "00000000-0000-4000-8000-000000000115",
+              "agent_id": null
+            },
+            "since": "2026-01-02T03:04:05Z",
+            "expires_at": "2026-01-02T03:04:05Z",
+            "state": "expired",
+            "run": {
+              "hash": "911dc0de87d65a64b56686abffef82219f3a1e54ede1cad13e7ff2c736c6050b",
+              "state": "asked",
+              "request_id": "00000000-0000-4000-8000-000000000120",
+              "every_minutes": 10,
+              "ran_at": "2026-01-02T03:04:05Z",
+              "result": {
+                "code": 3,
+                "failure": null
+              },
+              "untrusted_output": "no host",
+              "errors": 3,
+              "runner_passed_at": null,
+              "runner_stopped": false
+            },
+            "ended_at": "2026-01-02T03:04:05Z",
+            "outcome": "the script broke 3 times in a row: it exited 3",
+            "outcome_message": {
+              "key": "script_broken",
+              "values": {
+                "code": 3,
+                "errors": 3,
+                "failure": "exit"
+              }
+            },
+            "note": "no host"
+          }
+        ],
         "agents": [],
         "last_claim_executor": {
           "session": null,

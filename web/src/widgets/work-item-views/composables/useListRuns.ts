@@ -64,7 +64,7 @@ export function useListRuns({ filter, items, links, live, narrow, onFilter, widt
       labelsExpanded: expanded.value === item.work_item_id,
       waitingOn: blockerApart(item, waiting.value.get(item.work_item_id) ?? null),
       waits: waitWords(item),
-      came: outcomes.newest(item),
+      outcome: outcomes.newest(item),
       width: readWidth.value,
     }
   }
