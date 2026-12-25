@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * How the work goes: the newest events of the main store, one row for one write to a task. The
- * rest of the list opens in place.
+ * rest of the list opens in place. New rows come on top and the last makes room for them, unless
+ * the reader is among the rows. A list grown so is cut back once the rest of it is out of sight.
  */
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -9,8 +10,10 @@ import { useI18n } from 'vue-i18n'
 import { useHomeRead } from '@/pages/planning/home/homeRead.ts'
 import HomeRow from '@/pages/planning/home/HomeRow.vue'
 import HomeState from '@/pages/planning/home/HomeState.vue'
+import { rowsRead } from '@/pages/planning/home/rowsRead.ts'
 
 import { fetchActivity } from '@/shared/api/activityApi.ts'
+import type { ActivityEvent } from '@/shared/api/activityApi.ts'
 import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
@@ -36,10 +39,18 @@ const spaces = useSpaceNames()
 const list = useTemplateRef<HTMLUListElement>('list')
 /** How many rows the next read asks for, which a press raises and a refresh keeps. */
 let wanted = SHOWN
-const { failed, load, read, restart, stateOf } = useHomeRead(async (signal) => {
-  const count = wanted
+const { failed, load, read, restart, stateOf } = useHomeRead<{
+  count: number
+  events: ActivityEvent[]
+}>(async (signal, onShow) => {
+  const { among, seen } = rowsRead(onShow && list.value)
+  const least = Math.max(wanted, seen)
+  const most = among ? Math.min(least + STEP, MOST) : least
   // One past the rows on show says whether there is more.
-  return { count, events: await fetchActivity({ count: count + 1, space: props.space }, signal) }
+  const events = await fetchActivity({ count: most + 1, space: props.space }, signal)
+  const last = among ? onShow?.events.slice(0, onShow.count).at(-1) : undefined
+  const kept = events.findIndex(({ event_id }) => event_id === last?.event_id) + 1
+  return { count: Math.min(Math.max(least, kept), most), events }
 })
 watch(
   () => props.space,
@@ -76,11 +87,11 @@ const more = computed(
 )
 /** Adds rows in place. The last step takes its button away, so focus goes to the first new row. */
 async function showMore() {
-  const from = read.value?.count ?? 0
-  wanted = from + STEP
+  const last = list.value?.lastElementChild
+  wanted = Math.min((read.value?.count ?? 0) + STEP, MOST)
   await load(true)
   await nextTick()
-  if (!more.value) placeFocus(list.value?.children[from]?.querySelector('a'))
+  if (!more.value) placeFocus(last?.nextElementSibling?.querySelector('a'))
 }
 const state = computed(() => stateOf(rows.value.length))
 defineExpose({ refresh: load })

@@ -24,7 +24,7 @@ to answer it, or a session to read its conversation. **Show all** opens the full
 in **Needs my answer**. **Opened recently** returns to the tasks and conversations
 you opened last on this device, and **Latest events** tells by
 the day what the work came to, lists the replies you have not read, or shows how the
-work goes.
+work goes. New rows come on top, and the row under your pointer stays where it is.
 
 To see what waits on one space's board, open **Needs my answer**, then **Question
 actions**, and select the space. The list includes questions from shared projects.

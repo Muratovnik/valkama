@@ -2,14 +2,16 @@
 /**
  * What the agents answered that the reader has not opened yet, the newest first: how each answer
  * begins, by its conversation. Opening one takes it off here, off the section's list of them and
- * off the left panel alike (`useSeenTurns`).
+ * off the left panel alike (`useSeenTurns`). A newer answer takes the last row's place, unless the
+ * reader is among the rows, as in the course of work (`HomeCourse`).
  */
-import { computed, watch } from 'vue'
+import { computed, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useHomeRead } from '@/pages/planning/home/homeRead.ts'
 import HomeRow from '@/pages/planning/home/HomeRow.vue'
 import HomeState from '@/pages/planning/home/HomeState.vue'
+import { rowsRead } from '@/pages/planning/home/rowsRead.ts'
 
 import { requestsRoute } from '@/features/input-requests/utils/requestsAddress.ts'
 
@@ -45,13 +47,22 @@ const scope = computed(() =>
         space: { data_scope_id: props.store, space_key: props.space },
       },
 )
-const { load, read, restart, stateOf } = useHomeRead((signal) =>
-  fetchTurnResults(scope.value, signal),
-)
+const list = useTemplateRef<HTMLUListElement>('list')
+const { load, read, restart, stateOf } = useHomeRead<{
+  count: number
+  has_more: boolean
+  items: TurnResult[]
+}>(async (signal, onShow) => {
+  const { among, seen } = rowsRead(onShow && list.value)
+  const { has_more, items } = await fetchTurnResults(scope.value, signal)
+  const last = among ? onShow?.items.slice(0, onShow.count).at(-1) : undefined
+  const kept = items.findIndex(({ event_id }) => event_id === last?.event_id) + 1
+  return { count: Math.max(SHOWN, seen, kept), has_more, items }
+})
 watch(() => props.space, restart)
 
 const rows = computed(() =>
-  (read.value?.items ?? []).slice(0, SHOWN).map((row) => ({
+  (read.value?.items ?? []).slice(0, read.value?.count).map((row) => ({
     key: row.event_id,
     at: row.at,
     facts: [row.reference ?? ranIn(row), plainText(row.message ?? '')],
@@ -59,7 +70,9 @@ const rows = computed(() =>
     title: nameOf(row.session) || row.title || row.folder || t('liveWork.unnamed'),
   })),
 )
-const more = computed(() => (read.value?.items.length ?? 0) > SHOWN || read.value?.has_more)
+const more = computed(
+  () => read.value !== null && (read.value.items.length > read.value.count || read.value.has_more),
+)
 const state = computed(() => stateOf(rows.value.length))
 const openAll = () => emit('go', requestsRoute(scope.value, { question: null, tab: 'news' }))
 function open({ at, client, session }: TurnResult, title: string) {
@@ -83,7 +96,10 @@ defineExpose({ refresh: load })
     :failure="t('home.repliesFailed')"
     @retry="load"
   >
-    <ul class="home-list">
+    <ul
+      ref="list"
+      class="home-list"
+    >
       <li
         v-for="{ at, facts, key, row, title } in rows"
         :key="key"
