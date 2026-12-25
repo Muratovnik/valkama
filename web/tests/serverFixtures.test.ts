@@ -183,18 +183,23 @@ describe('the server fixtures', () => {
 
   it('say what put-off work waits on, and why work in triage came back', () => {
     const waiting = cardItem('card-deferred.json')
-    expect([waiting.state?.category, waiting.deferred?.until, waiting.returned]).toEqual([
+    expect([waiting.state?.category, waiting.deferred?.until, waiting.wait_outcomes]).toEqual([
       'deferred',
       null,
       undefined,
     ])
     expect(waiting.deferred?.until_item).toMatch(/^MAIN-\d+$/u)
     const back = cardItem('card-returned.json')
-    expect([back.state?.category, back.deferred, back.returned?.because]).toEqual([
+    expect([back.state?.category, back.deferred, back.wait_outcomes?.length]).toEqual([
       'triage',
       undefined,
-      'deleted',
+      1,
     ])
+    expect(back.wait_outcomes?.[0]).toMatchObject({
+      source: 'put_off',
+      state: 'fired',
+      outcome_message: { key: 'put_off_item', values: { how: 'deleted' } },
+    })
     expect(back.events.at(-1)?.action).toBe('returned')
   })
 
@@ -213,7 +218,8 @@ describe('the server fixtures', () => {
   it('say what work put off until new comments waits for, and that they came', () => {
     const { deferred } = cardItem('card-deferred-comments.json')
     expect([deferred?.until_item, deferred?.until_comments]).toEqual([null, 2])
-    expect(cardItem('card-returned-comments.json').returned?.because).toBe('comments')
+    const [came] = cardItem('card-returned-comments.json').wait_outcomes ?? []
+    expect(came?.outcome_message).toEqual({ key: 'put_off_comments', values: { comments: 1 } })
   })
 
   it('read a task converted into a goal as the goal it became', () => {

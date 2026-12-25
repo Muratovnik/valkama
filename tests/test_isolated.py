@@ -46,6 +46,7 @@ from tests import (
     legacy_lock,
     parallel,
     run_record,
+    schema25,
     worktree,
 )
 from tests import test_planning_work_model_migration as work_model
@@ -2331,6 +2332,33 @@ class ThroughTheCommandTests(Workspace):
 
         self.assert_a_2_9_copy_is_served_migrated(items, served)
         self.assert_stopped_leaving_the_caller_as_it_was(before)
+
+    def test_a_copy_of_a_store_of_the_last_schema_is_migrated_and_served(self) -> None:
+        source = self.root / "source" / "valkama.sqlite3"
+        source.parent.mkdir()
+        schema25.build(
+            str(source),
+            data_scope_id="00000000-0000-4000-8000-000000000036",
+            fixture=Path(__file__).parent / "fixtures" / "store-schema-36.sql",
+            version=36,
+        )
+        self.assertEqual("3.2 at schema 36", store.store_generation(str(source)))
+        before = contents(source.parent)
+
+        served = self.serve("--store-copy", str(source))
+
+        self.assertEqual("current", store.store_generation(str(isolated.store_path(self.home))))
+        self.assertEqual(
+            [], self.get_json(served["port"], "/api/planning/spaces")["planning_spaces"]
+        )
+        self.assert_stopped_leaving_the_caller_as_it_was(before)
+
+    def test_each_later_generation_is_carried_by_the_one_migration_it_asks_for(self) -> None:
+        asked = dict.fromkeys(store._GENERATIONS_3_2.values(), ("migrate", "3.2"))
+        asked["3.0"] = ("migrate", "3.1")
+        for generation, step in asked.items():
+            with self.subTest(generation=generation):
+                self.assertEqual([step], isolated.migration_steps(self.home, generation))
 
     def test_a_caller_that_imported_the_tests_package_still_brings_its_registry(self) -> None:
         # Importing the package moved `LOCALAPPDATA` into the suite's own directory and

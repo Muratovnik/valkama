@@ -83,6 +83,6 @@ describe("the server's answers to a card's writes", () => {
     answer('transition-brought-back.json', 200)
     const closed = await transitionWorkItem({ id: 'MAIN-36', state: 'done' })
     expect(closed.state?.key).toBe('done')
-    expect([closed.brought_back, closed.returned]).toEqual([['MAIN-37'], undefined])
+    expect(closed.brought_back).toEqual(['MAIN-37'])
   })
 })

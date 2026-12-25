@@ -10,13 +10,16 @@ import os
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
+from unittest import mock
 from urllib.parse import urlencode
 
-from server import store
+from server import commit_diff, refs, store
 from server.planning import service
 from server.store_identity.refs import planning_space_entity, planning_space_ref
 
 _NOTE = "docs/note.md"
+#: What a Git beside other heavy runs may need, where a reader is given a few seconds.
+_GIT_SECONDS = 60
 #: One author and one moment, so the commit has the same hash in every run.
 _SIGNED = {
     f"GIT_{role}_{field}": value
@@ -67,11 +70,16 @@ def reference_reads(
     try:
         item = service.get_work_item(conn, reference)["work_item_id"]
         changes = {**commit, "item": item, "view": "changes"}
-        answers |= {
-            "commit-context": http(f"/api/commit?{urlencode(commit)}"),
-            "commit-files": http(f"/api/commit?{urlencode(changes)}"),
-            "commit-patch": http(f"/api/commit?{urlencode({**changes, 'file': _NOTE})}"),
-        }
+        # What the answers hold is kept, not how fast Git is beside other heavy runs.
+        with (
+            mock.patch.object(commit_diff, "REF_RESOLVE_TIMEOUT", _GIT_SECONDS),
+            mock.patch.object(refs, "REF_RESOLVE_TIMEOUT", _GIT_SECONDS),
+        ):
+            answers |= {
+                "commit-context": http(f"/api/commit?{urlencode(commit)}"),
+                "commit-files": http(f"/api/commit?{urlencode(changes)}"),
+                "commit-patch": http(f"/api/commit?{urlencode({**changes, 'file': _NOTE})}"),
+            }
         asked = f"/api/session?{urlencode({'id': session})}"
         named = {"kind": "session", "value": session}
         http("/api/planning/work-item/ref", {"id": reference, **named})

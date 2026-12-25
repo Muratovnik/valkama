@@ -107,20 +107,6 @@ const deferredField = () =>
   )
 
 /**
- * Why an item in triage came back from being put off: the day, the count of new comments, or what
- * became of the item.
- */
-const RETURN_CAUSES = ['date', 'comments', 'completed', 'cancelled', 'deleted'] as const
-
-/** Why and when an item came back, only while its newest move is the return. */
-const returnedField = () =>
-  strictObject({
-    because: enumField(RETURN_CAUSES),
-    item: REFERENCE().nullable(),
-    at: boundedText(ISO, 96),
-  })
-
-/**
  * What became of steps no longer on the item as they were, only when its history says so:
  * the texts taken off or reworded, each cut to 120 characters, and the items that took
  * steps away with their work. The history keeps them all, so neither list is bounded.
@@ -158,7 +144,7 @@ const appliedField = () =>
 
 /**
  * What a record says of the conditions the item waits on, each only while it holds: why it waits
- * while put off and why it came back, the person's word an accepted goal or stage starts on, which
+ * while put off, the person's word an accepted goal or stage starts on, which
  * is null while it waits for none, what became of steps taken off, reworded or moved to another
  * item, the ones a creation wrote with it, and the watches waiting on it. `if_put_off` is where an
  * open item would go once a condition came, were it put off now to go back by itself, only where
@@ -168,7 +154,6 @@ export const waitingShape = {
   applied: appliedField().optional(),
   deferred: deferredField().optional(),
   if_put_off: enumField(['question', 'triage']).optional(),
-  returned: returnedField().optional(),
   start_on_word: startOnWordField().nullable().optional(),
   conditions_changed: conditionsChangedField().optional(),
   watches: boundedList(watchSchema, 20).optional(),

@@ -7,7 +7,7 @@
  * order. A row offers its labels to Tab only while it has focus.
  *
  * What a row's marks need beyond the item is the item it waits on, why nobody
- * works on it (`useWaitWords`) or what a watch brought to it (`useOutcomeWords`),
+ * works on it (`useWaitWords`) or what a wait brought to it (`useOutcomeWords`),
  * which its line under the title says, and the
  * width the marks read, which decides whether labels print: a row is drawn and
  * read for the find again where the list crosses such a width, not on every

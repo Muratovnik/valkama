@@ -135,12 +135,23 @@
         "mentions": [],
         "mentions_total": 0,
         "subscribers": [],
-        "returned": {
-          "because": "comments",
-          "item": null,
-          "at": "2026-01-02T03:04:05Z"
-        },
         "if_put_off": "triage",
+        "wait_outcomes": [
+          {
+            "event_id": 144,
+            "source": "put_off",
+            "condition": "until 1 comment: Waits for news.",
+            "state": "fired",
+            "at": "2026-01-02T03:04:05Z",
+            "outcome": "comments 1",
+            "outcome_message": {
+              "key": "put_off_comments",
+              "values": {
+                "comments": 1
+              }
+            }
+          }
+        ],
         "agents": [],
         "last_claim_executor": {
           "session": null,

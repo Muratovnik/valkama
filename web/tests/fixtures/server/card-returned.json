@@ -120,12 +120,24 @@
         "mentions": [],
         "mentions_total": 0,
         "subscribers": [],
-        "returned": {
-          "because": "deleted",
-          "item": "MAIN-22",
-          "at": "2026-01-02T03:04:05Z"
-        },
         "if_put_off": "triage",
+        "wait_outcomes": [
+          {
+            "event_id": 69,
+            "source": "put_off",
+            "condition": "until MAIN-22: Waits for the other card.",
+            "state": "fired",
+            "at": "2026-01-02T03:04:05Z",
+            "outcome": "deleted MAIN-22",
+            "outcome_message": {
+              "key": "put_off_item",
+              "values": {
+                "how": "deleted",
+                "reference": "MAIN-22"
+              }
+            }
+          }
+        ],
         "agents": [],
         "last_claim_executor": {
           "session": null,

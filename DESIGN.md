@@ -2983,7 +2983,7 @@ said only that they are, and each had to be opened to learn whom it waits for. A
 on one line under its title, after the goal and the project, and a graph card in the holder's
 place, for what the work waits for is acted on before who had it. A task at work with nobody on it
 says there what it waits for (`useWaitWords`), its sign without the tone of a hindrance: an answer
-or a merge is the way of work. A ready task whose watch ended while nobody took it says there what
+or a merge is the way of work. A ready task whose wait ended while nobody took it, a watch or its being put off, says there what
 it brought (`useOutcomeWords`): after a check, «Условие наступило: пришёл сигнал key-came»; after the
 sign of a wait, when the condition did not come, «Ожидание окончено: срок вышел, а условие не наступило». Then the labels on one
 line — as many whole ones as it holds, up to three, then a button naming the remaining labels («2 more labels»). It reveals the complete
@@ -4009,7 +4009,7 @@ enough, and under a finger the rows stand apart by what its target needs. A fine
 each side stands between the properties and the people working on the item. On a blocked item,
 keep the state, reason and person responsible together before the other properties. One with no
 reason on record says so in one phrase, «Заблокировано, причина не записана».
-What a watch brought stands with them, a line an outcome after the same signs, until the task is taken,
+What its waits brought stands with them, a line an outcome after the same signs, until the task is taken,
 and under it, on a task that outcome put back in the queue, why it was blocked: «До этого была
 заблокирована: …». Whoever takes the task decides by the two together.
 Each fact starts with its name in the quiet ink, in the column on one edge,

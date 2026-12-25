@@ -48,7 +48,7 @@ from . import (
     states,
     subscriptions,
     triage,
-    watch_outcomes,
+    wait_outcomes,
     watches,
 )
 from . import closing as closing_rules
@@ -1039,8 +1039,8 @@ def present(
     waiting = watches.waiting(conn, identity)
     if waiting:
         record["watches"] = waiting
-    # What the fired ones brought since it was last taken.
-    watch_outcomes.put(conn, [record])
+    # What they and its being put off brought since it was last taken.
+    wait_outcomes.put(conn, [record])
     changed = conditions_changed(conn, identity)
     if changed is not None:
         record["conditions_changed"] = changed
@@ -1126,9 +1126,8 @@ def _returned_from_review(
 
 
 def _put_off(conn: sqlite3.Connection, row: sqlite3.Row, state: Mapping | None) -> dict:
-    """`deferred`, the condition of an item put off, `returned`, why one in triage came
-    back, or `blocked_reason`, what was said as it was blocked; each only while it holds, and
-    none of any other item.
+    """`deferred`, the condition of an item put off, or `blocked_reason`, what was said as it
+    was blocked; each only while it holds, and none of any other item.
 
     Read from the condition's row and the history, so a full record and the card carry
     them, and of the brief records only a space's rows (`views`), `blocked_reason` alone.
@@ -1143,9 +1142,6 @@ def _put_off(conn: sqlite3.Connection, row: sqlite3.Row, state: Mapping | None) 
             return {}
         found["comes_back"] = put_off_returns.comes_back(conn, row, participation.load(conn))
         return {"deferred": found}
-    if category == "triage":
-        came = deferral.returned(conn, identity)
-        return {} if came is None else {"returned": came}
     if category == "blocked" and state is not None:
         said = standing.blocked_reasons(conn, {identity: str(state["key"])}).get(identity)
         return {} if said is None else {"blocked_reason": said}
@@ -1331,9 +1327,8 @@ CARD_FIELDS = (
     "waits_for",
     "cancelled_blockers",
     "deferred",
-    "returned",
     "blocked_reason",
-    "watch_outcomes",
+    "wait_outcomes",
     "blocked_before",
     "workable",
     "withheld",
@@ -1452,7 +1447,7 @@ def card(
     waiting = watches.waiting(conn, str(row["work_item_id"]))
     if waiting:
         found["watches"] = waiting
-    watch_outcomes.put(conn, [found])
+    wait_outcomes.put(conn, [found])
     shown = {name: found[name] for name in CARD_FIELDS if name in found}
     _put_verification(conn, row, steps, shown)
     if shown["summary"] is None:

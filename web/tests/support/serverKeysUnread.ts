@@ -60,7 +60,6 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
       'condition',
       'goal',
       'hidden',
-      'how',
       'labels',
       'moved_out',
       'objections',
