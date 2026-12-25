@@ -98,7 +98,7 @@ Hold as many tasks as you hand out; name each first in its subagent's packet and
 `lapsed_claim` names whose claim lapsed, why and when; `unmerged_work` and a claim's
 `previous_claim`, the commits left off the main branch: start from their branches. `left_outcomes` is what the task's [watches and being put off](references/watches.md#when-the-session-has-gone) brought since it was last taken, told once; `left_waits` is what [it still waits for](references/watches.md#what-it-does-for-your-task).
 `release: true` gives an item back and returns it from the active state to a
-ready one, unless a checklist step of it is still claimed; a blocked one stays, until a watch or the owner's answer comes unseen, or 30 days pass.
+ready one, unless a checklist step of it is still claimed; a blocked one stays, until the watch or the owner's answer it waits for comes unseen, or 30 days pass.
 With no ready state to return to, the release is refused: move the item first.
 A transition to any state but an active or blocked one releases it: no release.
 

@@ -15,7 +15,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from unittest import mock
 
-from server.planning import calls, leases, service, views
+from server.planning import calls, conditions, leases, service, views, work_waits
 from tests.test_planning_closing import APPLY, AS_B, DELETE, DONE, MERGE
 from tests.test_planning_wait_outcomes import B, Outcomes
 from tests.test_planning_watches import AS_D, at, stamp
@@ -186,6 +186,41 @@ class QueueTests(WaitCase):
                 mock.patch.object(leases, "utc_now", lambda moment=moment: moment),
             ):
                 self.assertEqual(given, self.queued(reference))
+
+    def test_a_signal_of_a_session_that_is_gone_keeps_the_task_a_day_more(self) -> None:
+        """Its process may have gone with it, and nobody would know. What Valkama reads itself
+        keeps the task as long as it waits."""
+
+        sent, _watch = self.waits("sent")
+        read, _watch = self.waits("read", on="moment", at=stamp(at(days=6)))
+        for status, ended_at, last_seen in (
+            ("ended", at(), at()),
+            ("failed", None, at()),
+            # It never said that it ended: gone once its leases are, three days on.
+            ("active", None, at(days=-3)),
+        ):
+            self.conn.execute(
+                "UPDATE sessions SET status = ?, ended_at = ?, last_seen = ? WHERE id = ?",
+                (status, ended_at and stamp(ended_at), stamp(last_seen), B),
+            )
+            self.conn.commit()
+            for hours, given in ((23, False), (25, True)):
+                with (
+                    self.subTest(status=status, hours=hours),
+                    mock.patch.object(leases, "utc_now", lambda hours=hours: at(hours=hours)),
+                ):
+                    self.assertEqual((given, [] if given else ["watch"]), self.queued(sent))
+                    self.assertEqual((False, ["watch"]), self.queued(read))
+        with mock.patch.object(leases, "utc_now", lambda: at(hours=25)):
+            told = self.agent("claim_ready_work_item", AS_D, space="MAIN")["work_item"]
+        self.assertEqual(sent, told["reference"])
+        self.assertEqual(["on the signal built"], [one["condition"] for one in told["left_waits"]])
+
+    def test_only_a_process_brings_the_condition_that_is_sent(self) -> None:
+        kinds = conditions.KINDS.values()
+        self.assertEqual(
+            [work_waits.SENT], [one.name for one in kinds if one.read is conditions._waits]
+        )
 
     def test_whoever_takes_it_by_number_is_told_what_it_waits_for(self) -> None:
         for way in ("the task", "a step"):

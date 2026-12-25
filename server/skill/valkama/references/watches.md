@@ -63,6 +63,10 @@ While a watch you set on a task you hold waits:
   waits for: read that before you begin, for the work may not be ready to do;
 - the card and the board say what it waits for (`awaited`).
 
+A wait for a `signal` keeps the task from the queue only a day after your session ends, since the
+process that sends it may have ended with you. What Valkama checks itself (a moment, a state,
+GitHub, a package, a page) keeps it until the watch ends: prefer it where both would do.
+
 A watch on a task you never held is your wait alone and keeps nobody from the task. So is one
 for a state of the very task it stands on. Your lease is no longer for a watch: when the wait
 is long and somebody else could finish the work, put the work off instead.
@@ -288,15 +292,19 @@ task that nobody holds goes back to the ready state, accepted as it was, when no
 the outcome: since the watch ended neither the session that set the watch nor, unless `wakes`
 is `setter`, the one that held the task made a call (a turn that failed as it began, on a usage
 limit or an error of the service, is none), and nobody took the task or blocked it again. The end
-of a turn of yours in Codex, with no prompt before it, is no such call: nothing is told there. The
-owner's answer to a question on the task gives it back in the same way. Put-off work whose holder
-set the watch comes back too, as its day would bring it; work put off with `then: "ask"` stays
-until its day. The reason it was blocked stands beside the outcome in `blocked_before`: check
+of a turn of yours in Codex, with no prompt before it, is no such call: nothing is told there.
+
+Only the watch the task was blocked for gives it back: yours, where you blocked the task, or held
+it as you set the watch, and nobody else took, moved or accepted it since. The outcome of any other
+watch stays on the card and moves nothing. The owner's answer gives the task back in the same way
+when you asked before you blocked it, or anybody asked since. Put-off work follows the same rule
+and comes back as its day would bring it; work put off with `then: "ask"` stays until its day. A
+person's block no watch undoes. The reason it was blocked stands beside the outcome in `blocked_before`: check
 that the outcome answers it: an `expired` one says why the wait is over, not that
 what you need is there. If you were woken and leave the task blocked, it stays so.
 
 A blocked task with no blocker, watch or question on it goes back after 30 days in which nobody
-wrote on it, with the outcome "check whether the reason still holds" (`source`: `block`). Check it,
+wrote on it, unless a person blocked it, with the outcome "check whether the reason still holds" (`source`: `block`). Check it,
 then do the work, put it off with a condition, or block it again with the reason as it stands now.
 
 ## Cancelling and signalling

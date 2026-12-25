@@ -19,6 +19,7 @@ one that came does, with its reason; a cancelled watch wakes nobody and leaves n
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -36,8 +37,9 @@ from server.planning import (
     views,
     wait_outcomes,
     watches,
+    work_waits,
 )
-from tests.test_planning_closing import APPLY, AS_A, AS_B
+from tests.test_planning_closing import APPLY, AS_A, AS_B, MERGE
 from tests.test_planning_watches import AS_D, CANCEL, Watches, at, stamp
 
 B = AS_B["sessionId"]
@@ -127,6 +129,34 @@ class Outcomes(Watches):
         found = [self.named(one) for one in (self.card(reference), self.record(reference))]
         self.assertEqual(found[0], found[1])
         return found[0]
+
+
+class PlanTests(Outcomes):
+    def test_no_read_of_the_waits_goes_through_the_whole_history(self) -> None:
+        """A claim, a card and the board run these: each looks an item's rows up by the item."""
+
+        some = json.dumps([self.identity(self.alpha)])
+        reads = {
+            "since taken": (wait_outcomes._SINCE_TAKEN, (some,)),
+            "merged": (wait_outcomes._MERGED, (some,)),
+            "unseen": (wait_outcomes._UNSEEN, (None,)),
+            "answered": (wait_outcomes._ANSWERED, (None,)),
+            "blocked": (wait_outcomes._BLOCKED, (None,)),
+            "awaited": (work_waits._OWN, (some, some)),
+            "one watch": (work_waits._ONE, ("",)),
+        }
+        for name, (statement, given) in reads.items():
+            plan = [row[3] for row in self.conn.execute(f"EXPLAIN QUERY PLAN {statement}", given)]
+            grows = r"(?:work_item_(?:events|watches|requests|links)|execution_events) (\w+)"
+            named = set(re.findall(grows, statement))
+            with self.subTest(read=name):
+                self.assertTrue([line for line in plan if line.startswith("SEARCH ")], plan)
+                # Read whole on purpose: the spaces, which share an alias with the calls, and
+                # the index that holds the waiting watches alone.
+                few = ("planning_spaces", "USING INDEX work_item_watches_expires")
+                scans = [line for line in plan if line.startswith("SCAN ")]
+                whole = [line for line in scans if not any(one in line for one in few)]
+                self.assertEqual([], [line for line in whole if line.split()[1] in named])
 
 
 class ShownTests(Outcomes):
@@ -503,8 +533,9 @@ class ReturnTests(Outcomes):
         for wakes, back in (("all", False), ("setter", True)):
             with self.subTest(wakes=wakes):
                 reference = self.held(wakes, AS_D)
+                # B says why the task D holds cannot go on, and waits for the reason to pass.
+                self.block(reference)
                 self.moment(reference, wakes=wakes)
-                self.block(reference, AS_D)
                 self.sweep(CAME)
                 # The release is a call of D, which held the task as the watch fired.
                 self.release(reference, AS_D)
@@ -628,6 +659,76 @@ class ReturnTests(Outcomes):
         self.returned(waits)
         self.assertFalse(self.tile(waits)["workable"])
 
+    def test_an_outcome_undoes_no_block_made_for_another_reason(self) -> None:
+        """What a watch brought stays on the card. The last decision on the task stands where
+        it is of a person, or of another session made since, or was no concern of the watch."""
+
+        titles = ("an owner since", "an agent since", "an owner before", "for it", "merged")
+        waits = {title: self.held(title) for title in titles}
+        for title in ("an owner since", "an agent since"):
+            self.watch(reference=waits[title], on="signal", signal="built")
+            self.release(waits[title])
+        for title in ("an owner since", "an owner before"):
+            transition = {"state": "blocked", "reason": "not before the contract"}
+            self.person(APPLY, id=waits[title], transition=transition)
+        self.agent("claim_work_item", AS_B, id=waits["an owner before"])
+        self.block(waits["an agent since"], AS_D)
+        for title in ("for it", "merged"):
+            self.block(waits[title])
+        for title in ("an owner before", "for it"):
+            self.watch(reference=waits[title], on="signal", signal="built")
+            self.release(waits[title])
+        came = self.held("came with a merge")
+        self.watch(reference=came, on="signal", signal="built")
+        self.release(waits["merged"])
+        self.release(came)
+        survivor = waits["merged"]
+        self.person(MERGE, id=survivor, items=[came], reason="one change", force=True)
+        # An outsider's watches on tasks blocked for a reason of their own.
+        others = {}
+        for title, watch in (
+            ("ran out", {"on": "signal", "signal": "built", "expires_days": 1}),
+            ("silence", {"on": "silence", "quiet_days": 1}),
+        ):
+            others[title] = self.held(title)
+            self.block(others[title])
+            self.release(others[title])
+            self.watch(AS_D, others[title], **watch)
+        for reference in waits.values():
+            self.agent("apply_work_item_changes", AS_A, id=reference, signal="built")
+        self.sweep(datetime.now(UTC) + timedelta(days=1, minutes=1))
+        for title, reference in (waits | others).items():
+            with self.subTest(title=title):
+                self.assertEqual(1, len(self.shown(reference)))
+                self.assertEqual(
+                    "ready" if title == "for it" else "blocked", self.category(reference)
+                )
+
+    def test_an_answer_undoes_only_a_block_it_may_concern(self) -> None:
+        """A question somebody else asked before the block says nothing of its reason. One the
+        blocking session asked does, itself or by its watch, and so does one asked since."""
+
+        titles = ("aside", "aside of an owner's", "by a watch", "since", "since an owner's")
+        tasks = {title: self.held(title) for title in titles}
+        self.watch(reference=tasks["by a watch"], on="signal", signal="ask", action="ask")
+        self.agent("apply_work_item_changes", AS_A, id=tasks["by a watch"], signal="ask")
+        for title in ("aside", "aside of an owner's"):
+            self.question(tasks[title])
+        for reference in tasks.values():
+            self.release(reference)
+        for title, reference in tasks.items():
+            if title.endswith("an owner's"):
+                transition = {"state": "blocked", "reason": "not before the contract"}
+                self.person(APPLY, id=reference, transition=transition)
+            else:
+                self.block(reference, AS_B if title == "by a watch" else AS_D)
+        for title in ("since", "since an owner's"):
+            self.question(tasks[title])
+        for title, reference in tasks.items():
+            self.settled(reference, "answered")
+            with self.subTest(title=title):
+                self.assertEqual(not title.startswith("aside"), self.returned(reference))
+
     def question(self, reference: str) -> None:
         self.agent(
             "apply_work_item_changes",
@@ -734,6 +835,24 @@ class PutOffReturnTests(Outcomes):
         self.event("prompt", B)
         self.sweep(CAME)
         self.assertEqual("deferred", self.category(again))
+
+    def test_a_watch_a_merge_brought_does_not_bring_it_back_before_its_day(self) -> None:
+        survivor, merged = self.held("until a day"), self.held("merged")
+        self.watch(reference=merged, on="signal", signal="built")
+        self.release(merged)
+        self.agent(
+            "apply_work_item_changes",
+            AS_B,
+            id=survivor,
+            defer={"until": stamp(at(days=20)), "reason": WHY, "then": "work"},
+        )
+        self.person(MERGE, id=survivor, items=[merged], reason="one change", force=True)
+        self.signalled(survivor)
+        self.sweep(CAME)
+        self.assertEqual("deferred", self.category(survivor))
+        self.assertEqual(1, len(self.shown(survivor)))
+        self.sweep(at(days=20, seconds=1))
+        self.assertEqual("ready", self.category(survivor))
 
 
 class ForgottenTests(Outcomes):
@@ -845,6 +964,16 @@ class ForgottenTests(Outcomes):
             {tasks["comment"], tasks["retitled"], tasks["linked"]},
             set(self.given_back(40.1)) - {tasks["held"]},
         )
+
+    def test_a_block_a_person_made_stays_until_somebody_undoes_it(self) -> None:
+        persons, agents = self.held("a person's"), self.blocked("an agent's")
+        self.release(persons)
+        self.person(
+            APPLY, id=persons, transition={"state": "blocked", "reason": "not before the contract"}
+        )
+        self.dated(0)
+        self.assertEqual([[agents], []], [self.given_back(day) for day in (31, 91)])
+        self.assertEqual("blocked", self.category(persons))
 
     def test_no_more_go_back_in_a_day_than_the_queue_can_take(self) -> None:
         most = wait_outcomes.MOST_FORGOTTEN_A_DAY

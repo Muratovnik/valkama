@@ -26,9 +26,18 @@ What follows from an own wait:
   says `watch`);
 - the queue does not give the task once nobody holds it, until the condition comes or the
   watch runs out (`Awaited.withholds`), or until another watch of the same session on it
-  ended and that session has not heard of it: that outcome is for whoever comes next;
+  ended and that session has not heard of it: that outcome is for whoever comes next. What a
+  process has to send (`SENT`) may never come once the session that started it is gone, and
+  nobody would know: such a wait keeps the task `SENT_AFTER` longer than that session stood
+  (`leases.gone_at`). The conditions Valkama reads itself keep it as long as they wait;
 - the hold itself is not made longer: the end of a session, its silence or a release let it
   go as they do any other.
+
+**Whose decision an outcome may undo.** The last decision on where work stands is its last
+state entry. The end of a watch gives blocked or put-off work back only where that decision is
+of the watch's own session, or was made before it held the work and set the watch, and no
+person made it (`Standing.decided`). A watch a merge or a conversion brought says nothing of
+where the item it came to was put before that.
 
 **Who has heard** is one rule as well (`heard`): a session is told its news with its next
 call, and which of its calls bring news is said by the hooks that answer them
@@ -48,6 +57,7 @@ import json
 import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass
+from datetime import timedelta
 
 from ..hooks import notify
 from . import calls, leases, live_work, participation, standing
@@ -59,6 +69,10 @@ TAKING_A_STEP = "'checklist_claimed', 'checklist_taken_over'"
 #: The ends of a watch that wake the session that set it: all but a cancel.
 ENDS = "'fired', 'expired'"
 _WRITES_AND_ENDS = f"'{calls.KIND}', 'turn_end'"
+#: The condition only a process brings, which no read of Valkama's tells of, and how long after
+#: the session that waits for it was gone such a wait still keeps its task from the queue.
+SENT = "signal"
+SENT_AFTER = timedelta(days=1)
 #: The hook event that ends a turn, whose answer only some clients read.
 _TURN_END = "stop"
 _READ_AT_TURN_END = ", ".join(
@@ -92,6 +106,23 @@ def heard(session: str, since: str) -> str:
     )
 
 
+def last_decided(item: str, what: str) -> str:
+    """`what` of the last state entry of `item`, as SQL: a column of its event `d` or of the
+    call `dc` that made it."""
+
+    return (
+        f"(SELECT {what} FROM work_item_events d LEFT JOIN execution_events dc ON dc.id = d.call_id"  # noqa: S608 - constant text
+        f" WHERE d.work_item_id = {item} AND d.action IN ({standing.ENTRIES})"
+        " ORDER BY d.id DESC LIMIT 1)"
+    )
+
+
+def by_person(item: str) -> str:
+    """Whether a person decided where `item` stands, as SQL."""
+
+    return f"{last_decided(item, 'dc.identity_source')} IS '{calls.BROWSER}'"
+
+
 def prompted(session: str, since: str) -> str:
     """The session where its conversation was given a prompt after the call `since`, else null,
     as SQL: one not `heard` that is still `at_work` is about to have read its news."""
@@ -120,7 +151,7 @@ def at_work(conn: sqlite3.Connection, *sessions: Iterable[str | None]) -> frozen
 #: item its call acted on.
 _ASKED = (
     "WITH asked AS (SELECT w.watch_id, w.work_item_id AS item, w.session_id AS session,"  # noqa: S608 - constant text
-    " w.set_call, w.since, w.rowid AS nth, s.id AS set_id, s.work_item_id AS set_on,"
+    " w.condition, w.set_call, w.since, w.rowid AS nth, s.id AS set_id, s.work_item_id AS set_on,"
     " CASE WHEN s.work_item_id != w.work_item_id THEN (SELECT MAX(l.id) FROM work_item_events l"
     f"  WHERE l.work_item_id = s.work_item_id AND l.action IN ({standing.ENTRIES})) END AS left_id"
     " FROM work_item_watches w JOIN execution_events c ON c.id = w.set_call"
@@ -169,13 +200,14 @@ _ENDED_UNHEARD = (
 _OF_THESE = _ASKED.format(
     which="w.state = 'waiting'"
     " AND NOT (w.condition = 'state' AND json_extract(w.params, '$.item') IS w.work_item_id)"
-    " AND w.work_item_id IN (SELECT work_item_id FROM work_items"
-    "  WHERE planning_space_id IN (SELECT value FROM json_each(?1))"
-    "  UNION SELECT value FROM json_each(?2))"
+    # The few watches that wait are asked whose they are, and not every item for its watches.
+    " AND (w.work_item_id IN (SELECT value FROM json_each(?2)) OR (SELECT i.planning_space_id"
+    "  FROM work_items i WHERE i.work_item_id = w.work_item_id) IN (SELECT value FROM json_each(?1)))"
 )
 _OWN = (
     f"{_OF_THESE} SELECT a.item, a.watch_id, {_ENDED_UNHEARD.format(about='NULL')},"  # noqa: S608 - constant text
-    f" CASE WHEN {_ENDED_UNHEARD.format(about='NOT NULL')} THEN a.session END FROM asked a"
+    f" CASE WHEN {_ENDED_UNHEARD.format(about='NOT NULL')} THEN a.session END,"
+    f" CASE WHEN a.condition = '{SENT}' THEN a.session END FROM asked a"
     f" WHERE {_HELD} AND {_UNDISTURBED} ORDER BY a.since, a.nth"
 )
 #: The own waits of every task for a state of another item, the oldest first.
@@ -193,9 +225,8 @@ _THIS = _ASKED.format(which="w.watch_id = ?1")
 #: What one watch may still say of the item it stands on.
 _ONE = (
     f"{_THIS} SELECT a.left_id IS NULL, {_HELD}, {_UNDISTURBED},"  # noqa: S608 - constant text
-    " (SELECT c.session_id FROM work_item_events e LEFT JOIN execution_events c ON c.id = e.call_id"
-    f"  WHERE e.work_item_id = a.item AND e.action IN ({standing.ENTRIES})"
-    "  ORDER BY e.id DESC LIMIT 1) IS a.session FROM asked a"
+    f" {last_decided('a.item', 'CASE WHEN d.id > COALESCE(a.left_id, 0) THEN dc.session_id END')}"
+    f"  IS a.session, {by_person('a.item')} FROM asked a"
 )
 
 
@@ -228,16 +259,31 @@ class Standing:
     #: Its session held the work as it set the watch, or took it since.
     held: bool
     undisturbed: bool
-    #: Its session made the item's last move, such as the one that put it off.
+    #: Its session made the item's last move, such as the one that put it off, and did so on
+    #: the item the watch stands on, not before a merge brought the watch there.
     moved_last: bool
+    #: A person made that move.
+    by_person: bool
+
+    @property
+    def decided(self) -> bool:
+        """Whether the item stands where it does for this wait: the session of the watch put
+        it there, or held it there as it set the watch, and nobody decided otherwise."""
+
+        return (
+            self.undisturbed
+            and not self.by_person
+            and (self.moved_last or (self.in_place and self.held))
+        )
 
 
 def awaited(
     conn: sqlite3.Connection, *, spaces: Iterable[str] = (), items: Iterable[str] = ()
 ) -> dict[str, Awaited]:
     """The own waits of the items of these spaces and of these items, by item id, in one
-    statement and, where a session was prompted since a watch of its ended, the read of the
-    sessions at work; a store an earlier build wrote, which kept no such watches, has none."""
+    statement. Two reads more, each only where it is needed: of the sessions at work, where one
+    was prompted since a watch of its ended, and of the sessions gone, where one waits for what
+    is sent. A store an earlier build wrote, which kept no such watches, has none."""
 
     try:
         rows = conn.execute(
@@ -248,12 +294,31 @@ def awaited(
             raise
         return {}
     found: dict[str, Awaited] = {}
-    about_to = at_work(conn, (session for _item, _watch, unheard, session in rows if not unheard))
-    for item, watch_id, unheard, session in rows:
-        withholds = not unheard and (session is None or session in about_to)
+    about_to = at_work(
+        conn, (session for _item, _watch, unheard, session, _to in rows if not unheard)
+    )
+    gone = _gone(conn, {str(row[4]) for row in rows if row[4] is not None})
+    for item, watch_id, unheard, session, sent_to in rows:
+        withholds = not unheard and (session is None or session in about_to) and sent_to not in gone
         before = found.get(str(item), Awaited((), False))
         found[str(item)] = Awaited((*before.watches, str(watch_id)), before.withholds or withholds)
     return found
+
+
+def _gone(conn: sqlite3.Connection, sessions: Iterable[str]) -> frozenset[str]:
+    """Those of the sessions gone for `SENT_AFTER`, whose processes nobody vouches for."""
+
+    named = sorted(sessions)
+    if not named:
+        return frozenset()
+    settings = participation.load(conn)
+    rows = conn.execute(
+        "SELECT * FROM sessions WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(named),)
+    )
+    found = {str(row["id"]): row for row in rows}
+    left = {session: leases.gone_at(found.get(session), settings=settings) for session in named}
+    now = leases.utc_now()
+    return frozenset(one for one, at in left.items() if at is None or at + SENT_AFTER <= now)
 
 
 def for_states(conn: sqlite3.Connection) -> list[ForState]:
@@ -266,4 +331,4 @@ def standing_of(conn: sqlite3.Connection, watch_id: str) -> Standing:
     """What the watch may still say of its item; nothing once the item it was set on is gone."""
 
     row = conn.execute(_ONE, (watch_id,)).fetchone()
-    return Standing(False, False, False, False) if row is None else Standing(*map(bool, row))
+    return Standing(*(map(bool, row) if row is not None else [False] * 5))

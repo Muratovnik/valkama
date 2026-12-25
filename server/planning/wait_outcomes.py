@@ -23,17 +23,20 @@ asks for more than showing it (`unseen`): nobody took the work or a step of it s
 moved it since, so it was not blocked or put off knowing it, and the session it was for has not
 heard (`work_waits.heard`). Such work is:
 
-- a blocked task with a watch that ended. For a watch that wakes everybody the session which
-  held the task as the watch ended counts as well. A watch on a state of its own item never
-  puts it back: what it waits for is a move of the task, which the block it stands in followed
-  or is, and no cause outside it;
-- work put off with a watch that ended, set by whoever held it then or put it off, whom nobody
-  overrode since (`work_waits.Standing`). It goes where its return would take it, and stays
-  where that is the owner's to say;
-- a blocked task on which the owner answered or declined a question: the session that asked is
-  the one to hear, and a question a watch asked is nobody's to hear.
+- a blocked task or work put off with a watch that ended, where the task was put there for that
+  wait (`work_waits.Standing.decided`): the outcome of a watch of anybody else's, of one older
+  than the last decision, or of one a merge brought, stays on the item and moves nothing. For
+  a watch that wakes everybody the session which held the task as the watch ended counts as
+  well. Put-off work goes where its return would take it, and stays where that is the owner's
+  to say. A watch on a state of its own item never puts a task back: what it waits for is a
+  move of the task, which the block it stands in followed or is, and no cause outside it;
+- a blocked task on which the owner answered or declined a question the block may rest on: one
+  the session that blocked it asked, itself or by a watch, or one asked since. An answer to a
+  question somebody else asked before says nothing of the block. The session that asked is the
+  one to hear, and a question a watch asked is nobody's to hear.
 
-A blocked task that nobody holds and that waits for nothing is given back as well once nobody,
+A blocked task that nobody holds and that waits for nothing is given back as well, unless a
+person blocked it, once nobody,
 a person or an agent, did anything on it for `FORGOTTEN_AFTER` (`forgotten`): an agent then says
 whether the reason still holds, by blocking it anew, putting it off with a condition or doing
 it. Blocked anew, it has as long again. At most `MOST_FORGOTTEN_A_DAY` go back in a day, so a
@@ -63,7 +66,7 @@ from . import (
     watches,
     work_waits,
 )
-from .work_waits import ENDS, TAKING, TAKING_A_STEP, heard, prompted
+from .work_waits import ENDS, TAKING, TAKING_A_STEP, by_person, heard, last_decided, prompted
 
 #: The tools Valkama's own calls that give work back are recorded under: on a watch that ended,
 #: on the owner's answer, and on a block nobody came back to.
@@ -84,25 +87,28 @@ _TOLD = ("source", "condition", "state", "outcome", "at")
 #: What each of a JSON array of items brought since it was last taken: a watch that ended, or a
 #: return from being put off with its key, values and note and the event's own line, by the event
 #: that says it, or a move that gave a blocked task back with no watch, by its tool. A launch
-#: takes an item before its agent runs, so its claim tells nobody and ends nothing.
+#: takes an item before its agent runs, so its claim tells nobody and ends nothing. Each `CROSS
+#: JOIN` here and below keeps the order: the items first, and their rows by the index of the item,
+#: never the whole history (`PlanTests`).
 _SINCE_TAKEN = (
     "WITH RECURSIVE under(item, node) AS (SELECT value, value FROM json_each(?)"  # noqa: S608 - constant text
     "  UNION SELECT u.item, c.work_item_id FROM under u JOIN work_items c ON c.parent_id = u.node),"
-    " taken(item, event_id) AS (SELECT u.item, COALESCE(MAX(e.id), 0) FROM under u"
-    "  LEFT JOIN (work_item_events e LEFT JOIN execution_events c ON c.id = e.call_id)"
-    f"  ON e.work_item_id = u.node AND e.action IN ({TAKING})"
-    f"  AND c.identity_source IS NOT '{calls.LAUNCH}' GROUP BY u.item)"
+    " taken(item, event_id) AS (SELECT u.item, COALESCE(MAX((SELECT e.id"
+    "   FROM work_item_events e LEFT JOIN execution_events c ON c.id = e.call_id"
+    f"   WHERE e.work_item_id = u.node AND e.action IN ({TAKING})"
+    f"   AND c.identity_source IS NOT '{calls.LAUNCH}' ORDER BY e.id DESC LIMIT 1)), 0)"
+    "  FROM under u GROUP BY u.item)"
     " SELECT t.item, w.ended_event AS event_id, w.watch_id, NULL AS at, NULL AS detail,"
     "  NULL AS outcome_key, NULL AS outcome_values, NULL AS note, NULL AS tool"
-    "  FROM taken t JOIN work_item_watches w ON w.work_item_id = t.item"
+    "  FROM taken t CROSS JOIN work_item_watches w ON w.work_item_id = t.item"
     f"  AND w.state IN ({ENDS}) AND w.ended_event > t.event_id"
     " UNION ALL SELECT t.item, r.id, NULL, r.created_at, r.detail,"
     "  o.outcome_key, o.outcome_values, o.note, NULL"
-    "  FROM taken t JOIN work_item_events r ON r.work_item_id = t.item"
+    "  FROM taken t CROSS JOIN work_item_events r ON r.work_item_id = t.item"
     "  AND r.action = 'returned' AND r.id > t.event_id"
     "  LEFT JOIN work_item_return_outcomes o ON o.event_id = r.id"
     " UNION ALL SELECT t.item, m.id, NULL, m.created_at, m.detail, NULL, NULL, NULL, c.tool"
-    "  FROM taken t JOIN work_item_events m ON m.work_item_id = t.item"
+    "  FROM taken t CROSS JOIN work_item_events m ON m.work_item_id = t.item"
     "  AND m.action = 'transitioned' AND m.id > t.event_id"
     f"  JOIN execution_events c ON c.id = m.call_id AND c.identity_source = '{calls.VALKAMA}'"
     f"  AND c.tool IN ('{ANSWER_TOOL}', '{FORGOTTEN_TOOL}')"
@@ -151,10 +157,10 @@ _UNHELD = (
 #: That work with each outcome of a watch nobody saw, the first of an item first, and the
 #: sessions that may be about to see it (`work_waits.prompted`).
 _UNSEEN = (
-    f"{_UNHELD} SELECT i.work_item_id, w.watch_id, i.category = 'deferred',"  # noqa: S608 - constant text
+    f"{_UNHELD} SELECT i.work_item_id, w.watch_id,"  # noqa: S608 - constant text
     f" {prompted('w.session_id', 'w.ended_call')},"
     f" CASE WHEN w.wakes = 'all' THEN {prompted(_HOLDER, 'w.ended_call')} END"
-    " FROM unheld i JOIN work_item_watches w ON w.work_item_id = i.work_item_id"
+    " FROM unheld i CROSS JOIN work_item_watches w ON w.work_item_id = i.work_item_id"
     f" AND w.state IN ({ENDS})"
     " WHERE NOT EXISTS (SELECT 1 FROM work_item_events n WHERE n.work_item_id = i.work_item_id"
     f"  AND n.id > w.ended_event AND n.action IN ({TAKING}, {TAKING_A_STEP}, {standing.ENTRIES}))"
@@ -171,10 +177,20 @@ _ASKER = (
     " ON c.id = q.call_id WHERE q.work_item_id = i.work_item_id"
     " AND q.action = 'request_created' AND q.detail = r.request_id)"
 )
+#: The event that asked it, and whose question it is: a watch asks for the session that set it.
+_ASKED = (
+    "(SELECT MAX(q.id) FROM work_item_events q WHERE q.work_item_id = i.work_item_id"
+    " AND q.action = 'request_created' AND q.detail = r.request_id)"
+)
+_ASKED_FOR = (
+    f"COALESCE({_ASKER}, (SELECT w.session_id FROM work_item_events q"  # noqa: S608 - constant text
+    " JOIN work_item_watches w ON w.work_item_id = i.work_item_id AND w.ended_call = q.call_id"
+    f" WHERE q.id = {_ASKED}))"
+)
 _ANSWERED = (
     f"{_UNHELD} SELECT i.work_item_id, r.request_id, r.status,"  # noqa: S608 - constant text
     f" {prompted(_ASKER, 'a.call_id')} FROM unheld i"
-    " JOIN work_item_requests r ON r.work_item_id = i.work_item_id"
+    " CROSS JOIN work_item_requests r ON r.work_item_id = i.work_item_id"
     "  AND r.status IN ('answered', 'declined') AND r.purpose IS NULL AND r.action_id IS NULL"
     f"  AND {questions.OWNER_ASKED}"
     " JOIN work_item_events a ON a.id = (SELECT MAX(e.id) FROM work_item_events e"
@@ -183,15 +199,18 @@ _ANSWERED = (
     " WHERE i.category = 'blocked'"
     " AND NOT EXISTS (SELECT 1 FROM work_item_events n WHERE n.work_item_id = i.work_item_id"
     f"  AND n.id > a.id AND n.action IN ({TAKING}, {TAKING_A_STEP}, {standing.ENTRIES}))"
+    f" AND ({_ASKED} > {last_decided('i.work_item_id', 'd.id')}"
+    f"  OR {_ASKED_FOR} = {last_decided('i.work_item_id', 'dc.session_id')})"
     f" AND NOT {heard(_ASKER, 'a.call_id')}"
     " ORDER BY i.number, i.work_item_id, a.id"
 )
-#: The blocked tasks nobody claims, with no watch waiting on them.
+#: The blocked tasks nobody claims, with no watch waiting on them and no person's block.
 _BLOCKED = (
     f"{_UNHELD} SELECT i.work_item_id FROM unheld i"  # noqa: S608 - constant text
     " WHERE i.category = 'blocked'"
     " AND NOT EXISTS (SELECT 1 FROM work_item_watches w WHERE w.work_item_id = i.work_item_id"
     "  AND w.state = 'waiting')"
+    f" AND NOT {by_person('i.work_item_id')}"
     " ORDER BY i.number, i.work_item_id"
 )
 #: How many blocked tasks went back as forgotten since a moment.
@@ -398,14 +417,14 @@ def unseen(conn: sqlite3.Connection, space_id: str | None = None) -> list[GivenB
     ended = conn.execute(_UNSEEN, (space_id,)).fetchall()
     answered = conn.execute(_ANSWERED, (space_id,)).fetchall()
     about_to = work_waits.at_work(
-        conn, (session for row in ended for session in row[3:]), (row[3] for row in answered)
+        conn, (session for row in ended for session in row[2:]), (row[3] for row in answered)
     )
     found: dict[str, GivenBack] = {}
-    for item, watch_id, put_off, setter, holder in ended:
+    for item, watch_id, setter, holder in ended:
         if str(item) in found or setter in about_to or holder in about_to:
             continue
         watch = watches.row(conn, str(watch_id))
-        if _on_own_state(conn, watch) or (put_off and not _of_the_work(conn, str(watch_id))):
+        if _on_own_state(conn, watch) or not work_waits.standing_of(conn, str(watch_id)).decided:
             continue
         found[str(item)] = GivenBack(str(item), TOOL, reason(watch, str(watch["state"])))
     for item, question, status, asker in answered:
@@ -413,14 +432,6 @@ def unseen(conn: sqlite3.Connection, space_id: str | None = None) -> list[GivenB
             said = _answered(str(question), str(status)).text
             found.setdefault(str(item), GivenBack(str(item), ANSWER_TOOL, said))
     return list(found.values())
-
-
-def _of_the_work(conn: sqlite3.Connection, watch_id: str) -> bool:
-    """Whether the watch was set for the put-off work, by whoever held it or put it off, and
-    nobody else decided where it stands since."""
-
-    stands = work_waits.standing_of(conn, watch_id)
-    return stands.undisturbed and (stands.held or stands.moved_last)
 
 
 def forgotten(conn: sqlite3.Connection) -> list[GivenBack]:
