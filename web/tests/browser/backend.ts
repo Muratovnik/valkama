@@ -22,6 +22,7 @@ import { requestList } from '../support/inputRequests.ts'
 import { moduleRegistrations } from '../support/moduleRegistrations.ts'
 import { outcomesAnswer } from '../support/outcomes.ts'
 import type { OutcomeRow } from '../support/outcomes.ts'
+import { itemPlanFact, planFactComparison } from '../support/planFactDouble.ts'
 import { openContainersOf, spaceFrameOf } from '../support/spaceFrame.ts'
 import { ALERT_SETTINGS, ALERT_STATUS_READY, TRIAL_SHOWN } from './alertsFixtures.ts'
 import { installBrowserDoubles, markBackendInstalled } from './browserDoubles.ts'
@@ -218,6 +219,9 @@ export async function installBackend(page: Page, options: BackendOptions = {}) {
           ),
         // Nobody's work has reached these items unless a test says so.
         '/api/planning/work-item/usage': () => fulfill(usageAnswer(noUsage())),
+        // Nobody has estimated a task here either.
+        '/api/planning/work-item/plan-fact': () => fulfill(itemPlanFact()),
+        '/api/planning/plan-fact': () => fulfill(planFactComparison()),
         '/api/planning/session/usage': () => fulfill(usageAnswer(noSessionUsage())),
         '/api/planning/sessions': () => {
           const asked = url.searchParams.getAll('session_id')

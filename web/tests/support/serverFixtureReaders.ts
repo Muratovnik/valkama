@@ -33,6 +33,7 @@ import { validateLiveFrame } from '@/shared/api/liveFrameModel.ts'
 import { validateOpenPlaces, validateOpenPlan } from '@/shared/api/openPlanModel.ts'
 import { validateOutcomes } from '@/shared/api/outcomesApi.ts'
 import { validateParticipation, validateSpaceRecord } from '@/shared/api/participationApi.ts'
+import { validateItemPlanFact, validatePlanFactComparison } from '@/shared/api/planFactApi.ts'
 import { validateWorkItemChain } from '@/shared/api/planningChainApi.ts'
 import { validateGlobalPlanningSearch } from '@/shared/api/planningGlobalSearchApi.ts'
 import {
@@ -138,6 +139,9 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'participation-shared.json': validateParticipation,
   'participation-space.json': validateParticipation,
   'participation-written.json': validateParticipation,
+  'plan-fact.json': validatePlanFactComparison,
+  'plan-fact-closed-item.json': validateItemPlanFact,
+  'plan-fact-item.json': validateItemPlanFact,
   'planning-chain-place.json': (value) => validateWorkItemChain(value),
   'planning-chain-tree.json': (value) => validateWorkItemChain(value),
   'planning-portfolio.json': (value) => validatePlatformPlanningPayload(value),

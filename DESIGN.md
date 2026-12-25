@@ -4185,6 +4185,13 @@ Otherwise Overview opens with the next condition, when there is one: a quiet lin
 · 3 из 9», whose number is the condition's place in the list and not how many are done, then
 its words as a description reads, with no heading over one sentence. The only condition has no
 number. The conditions stand under the description, and the line offers no press of its own.
+A task an agent estimated shows «Agent’s estimate» under the usage figures of its Analytics tab: the
+plan, the agent time since the first estimate and what the newest one leaves, «the estimate is used
+up» with the excess rather than a figure under zero. An open task says beside them how long similar
+tasks took to close, 85% of its project and kind, or of its kind where those are fewer than twenty.
+That is history: a term is never worked out of the estimate. A closed task says how long it took
+itself. Every estimate stands in a list folded under them, the new ones and those of conditions too, with
+who named it. A task nobody estimated shows none of it.
 A section of a card that holds nothing and offers nothing is absent, rather than a
 heading and a sentence saying so on the first screen: the «Agents» tab and «Conditions»
 stand only while they have something in them, and a step arriving with the live stream's next
@@ -6110,6 +6117,14 @@ The flow names the selected date range over its totals and counts the same event
 The recent pace has its own rolling window through today, independent of the selected dates.
 The estimates use historical completed tasks in scope across all dates. A project and kind row
 has its total, and the rows beneath it show overlapping label subsets.
+Under them stands how the estimates agents named went, «Agents’ estimates: plan and fact». What
+goals have left never rests on them, and a line there says so. One sentence says how much of its
+planned time a task usually takes; one table compares the closed tasks with a plan, all of them,
+then by model and effort, then by project and kind, in the same columns: how many, the median fact
+to plan, the share within two times, the typical miss, and the median and the 85% time to close. A
+row of fewer than twenty tasks says «too little data» in place of its figures, and so does the
+sentence. Tasks taken without an estimate and those estimated after the work are counted under the
+table. The comparison is read on its own and takes no period: its failure leaves the page.
 
 A figure the read has no data for is «—» with a hint saying why, never 0: spending of tasks begun before usage was first counted to a card; an estimate of open tasks none
 of which has one. Work counted that spent nothing says «nothing spent». Its states are the

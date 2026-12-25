@@ -97,7 +97,8 @@ What makes a card honest about its own progress:
   keeps a quote of that step even after it is renamed or removed.
 - **An estimate named at the claim.** An agent says how many agent minutes the work
   will take as it takes it, and again when it learns better; a step can have its own.
-  The first number stays as the plan, so it can be held against what the task took.
+  The first number stays as the plan: the card's **Analytics** tab holds it against what
+  the task took, and **Volumes → Estimates** compares the closed tasks.
   Turn on **Settings → Participation → Agents estimate the work they take** to
   require one ([details](../connection-contract.md#estimates-agents-name)).
 - **Typed refs** — memory entry ids and urls — attached in the `refs` of

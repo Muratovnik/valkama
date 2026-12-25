@@ -1,0 +1,68 @@
+{
+  "interface_version": "valkama-planning-api",
+  "plan_fact": {
+    "min_pairs": 20,
+    "since": "2026-01-02T03:04:05.000Z",
+    "without_plan": 0,
+    "after_work": 0,
+    "total": {
+      "pairs": 20,
+      "fact_to_plan": 0.5,
+      "within_twice": 1.0,
+      "typical_miss": 2.0,
+      "calendar_seconds": {
+        "median": 3600.0,
+        "p85": 3600.0
+      }
+    },
+    "by_model": [
+      {
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "pairs": 20,
+        "fact_to_plan": 0.5,
+        "within_twice": 1.0,
+        "typical_miss": 2.0,
+        "calendar_seconds": {
+          "median": 3600.0,
+          "p85": 3600.0
+        }
+      }
+    ],
+    "by_project_kind": [
+      {
+        "project": {
+          "id": null,
+          "unknown": false,
+          "name": null,
+          "combinations": null
+        },
+        "space": {
+          "key": "MAIN",
+          "name": "Contract"
+        },
+        "kind": "task",
+        "pairs": 19,
+        "fact_to_plan": null,
+        "within_twice": null,
+        "typical_miss": null,
+        "calendar_seconds": null
+      },
+      {
+        "project": {
+          "id": "example-project",
+          "unknown": false,
+          "name": "example-project",
+          "combinations": null
+        },
+        "space": null,
+        "kind": "task",
+        "pairs": 1,
+        "fact_to_plan": null,
+        "within_twice": null,
+        "typical_miss": null,
+        "calendar_seconds": null
+      }
+    ]
+  }
+}
