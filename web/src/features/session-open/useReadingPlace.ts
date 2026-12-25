@@ -97,5 +97,13 @@ export function useReadingPlace(
     },
     { childList: true, subtree: true },
   )
+  // A native Home animation can keep moving after an immediate Go to latest.
+  useEventListener(feed, 'keydown', (event) => {
+    const box = feed.value
+    if (!box || event.target !== box || event.key !== 'Home' || event.defaultPrevented) return
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    box.scrollTop = 0
+  })
   return { heldDisclosure, release, rememberReading, restore }
 }

@@ -24,9 +24,12 @@ export const answered = (turn: number) => `${turn * 10 + 1}.0`
 const answerOf = (turn: number) =>
   Array.from({ length: LINES }, (_, line) => `Answer ${turn}, line ${line + 1}.`).join('\n\n')
 
-const turnsFrom = (first: number, count = PAGE) =>
+/** What is asked in a turn, where it is not «Question N». */
+type Questions = Readonly<Record<number, string>>
+
+const turnsFrom = (questions: Questions, first: number, count = PAGE) =>
   Array.from({ length: count }, (_, index) => first + index).flatMap((turn) => [
-    { id: asked(turn), kind: 'user', text: `Question ${turn}` },
+    { id: asked(turn), kind: 'user', text: questions[turn] ?? `Question ${turn}` },
     { id: answered(turn), kind: 'assistant', final: true, text: answerOf(turn) },
   ])
 
@@ -37,8 +40,8 @@ const replies = Array.from({ length: TURNS }, (_, index) => ({
   from: `at:${index + 1}`,
 }))
 
-const holding = (words: string) =>
-  turnsFrom(1, TURNS)
+const holding = (questions: Questions, words: string) =>
+  turnsFrom(questions, 1, TURNS)
     .filter(({ text }) => text.toLowerCase().includes(words.toLowerCase()))
     .map(({ id }) => ({ id, from: `at:${Math.floor(Number.parseFloat(id) / 10)}` }))
 
@@ -46,10 +49,14 @@ interface Opened {
   width: number
   height?: number
   locale?: 'en' | 'ru'
+  questions?: Questions
 }
 
 /** The conversation in a tab of its own, at its last answer; `read` lists the cursors asked for. */
-export async function openPaged(page: Page, { height = 900, locale = 'en', width }: Opened) {
+export async function openPaged(
+  page: Page,
+  { height = 900, locale = 'en', questions = {}, width }: Opened,
+) {
   await openCard(page, { locale, width })
   await page.setViewportSize({ width, height })
   await transcriptFixture(page, false, 0, replies)
@@ -59,7 +66,7 @@ export async function openPaged(page: Page, { height = 900, locale = 'en', width
     if (query.has('progress') || query.has('replies')) return route.fallback()
     const words = query.get('find')
     if (words !== null) {
-      const matches = holding(words)
+      const matches = holding(questions, words)
       return route.fulfill({ json: { state: 'ready', total: matches.length, matches } })
     }
     const cursor = query.get('before') ?? query.get('after') ?? 'latest'
@@ -70,7 +77,7 @@ export async function openPaged(page: Page, { height = 900, locale = 'en', width
     return route.fulfill({
       json: {
         state: 'ready',
-        entries: first > TURNS ? [] : turnsFrom(Math.max(first, 1)),
+        entries: first > TURNS ? [] : turnsFrom(questions, Math.max(first, 1)),
         before: first > 1 ? `before:${first}` : null,
         after: `after:${Math.min(first + PAGE, TURNS + 1)}`,
         live: false,

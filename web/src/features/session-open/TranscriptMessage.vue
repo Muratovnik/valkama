@@ -95,7 +95,7 @@ const whole = computed(() => entry.value.final || showingRest.value || props.ope
 
 /** A name is a sender's own; the two who always speak here are told apart by their place. */
 const speaker = computed(() => entry.value.name || t(`transcript.${entry.value.kind}`))
-const captioned = computed(() => Boolean(entry.value.name) || entry.value.kind === 'subagent')
+const agent = computed(() => entry.value.kind === 'subagent')
 const time = computed(() => {
   const at = new Date(entry.value.at ?? '')
   if (Number.isNaN(at.valueOf())) return ''
@@ -119,24 +119,40 @@ function openChild(event: MouseEvent) {
     :data-transcript-entry="entry.id"
     @focusin="emit('inspect')"
   >
-    <VButton
-      v-if="entry.child"
-      variant="text"
-      size="inline"
-      :aria-label="childLabel"
-      flush
-      @click="openChild"
+    <div
+      v-if="agent"
+      class="message-agent"
     >
-      <VIcon
-        name="agent"
-        :size="16"
-      />
-      {{ speaker }}
-    </VButton>
+      <VButton
+        v-if="entry.child"
+        variant="text"
+        size="inline"
+        :aria-label="childLabel"
+        flush
+        @click="openChild"
+      >
+        <VIcon
+          name="agent"
+          :size="16"
+        />
+        {{ speaker }}
+      </VButton>
+      <strong
+        v-else
+        class="message-speaker"
+        >{{ speaker }}</strong
+      >
+      <time
+        v-if="time"
+        class="message-time reveal"
+        :datetime="entry.at"
+        >{{ time }}</time
+      >
+    </div>
     <strong
       v-else
       class="message-speaker"
-      :class="{ 'visually-hidden': !captioned }"
+      :class="{ 'visually-hidden': !entry.name }"
       >{{ speaker }}</strong
     >
     <div
@@ -190,7 +206,7 @@ function openChild(event: MouseEvent) {
       </template>
     </div>
     <time
-      v-if="time"
+      v-if="time && !agent"
       class="message-time"
       :class="{ 'message-time-over reveal': !timeStands }"
       :datetime="entry.at"
@@ -246,6 +262,15 @@ function openChild(event: MouseEvent) {
   font: var(--font-label);
 }
 
+/* An agent's name is a line of the log, and the next such line stands right under it, so its time
+   stands beside it. */
+.message-agent {
+  display: flex;
+  gap: var(--space-2);
+  align-items: baseline;
+  max-width: 100%;
+}
+
 .message-original {
   margin-inline-start: auto;
   color: var(--color-text-muted);
@@ -260,6 +285,7 @@ function openChild(event: MouseEvent) {
 }
 
 .message-time {
+  flex: none;
   color: var(--color-text-muted);
   font: var(--font-detail);
 }
