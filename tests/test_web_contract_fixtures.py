@@ -61,6 +61,7 @@ from server.store_identity.refs import planning_space_entity
 from tests.open_plan_fixtures import temporary_drive
 from tests.registry_fixtures import project_entry, registry_bytes
 from tests.test_planning_questions import BOOLEAN, CHOICE, MULTI, TEXT
+from tests.web_fixture_answers import answer_writes
 from tests.web_fixture_closed import closed_in_period
 from tests.web_fixture_outside import outside_reads_of
 from tests.web_fixture_reads import plain_reads
@@ -2053,6 +2054,7 @@ class _Scenario:
             # Two cards of their own, last for the same reason.
             **self.left_waiting(),
             **script_reads(self.http, self.tool, self.scope()),
+            **answer_writes(self.http, self.tool, self.space_ref),
         }
 
     def at_work(self) -> dict[str, dict]:
