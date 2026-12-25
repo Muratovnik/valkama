@@ -307,7 +307,6 @@ test('work is a task in both languages, and a card only what is drawn of it on t
     'workItem.intent.changed',
     'workItem.noticeDelivery.check',
     'workItem.refusal.conflict',
-    'workItem.revealFirst',
     'workItem.usage.sessionsNote',
     'workItem.versions.stale',
   ])

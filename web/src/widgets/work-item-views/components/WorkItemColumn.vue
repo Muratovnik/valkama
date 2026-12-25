@@ -31,8 +31,9 @@ import { useIntersectionObserver } from '@vueuse/core'
 
 import ColumnTotal from '@/widgets/work-item-views/components/ColumnTotal.vue'
 import WorkItemStack from '@/widgets/work-item-views/components/WorkItemStack.vue'
-import type { StackLanding } from '@/widgets/work-item-views/components/WorkItemStack.vue'
 import WorkItemWaitingFold from '@/widgets/work-item-views/components/WorkItemWaitingFold.vue'
+import type { TileDrop } from '@/widgets/work-item-views/composables/useTileDrop.ts'
+import { WORK_ITEMS } from '@/widgets/work-item-views/utils/boardColumns.ts'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 
 import { splitWork } from '@/entities/work-item/utils/taskWork.ts'
@@ -72,7 +73,7 @@ const emit = defineEmits<{
   filter: [token: WorkFilterToken]
   fold: []
   open: [reference: string]
-  place: [move: BoardMove, landing: StackLanding]
+  place: [move: BoardMove, landing: TileDrop]
   /** The head of the tasks that wait was pressed. */
   waiting: []
 }>()
@@ -137,6 +138,7 @@ defineExpose({ drawTo })
     class="work-item-column"
     :class="{ moving: props.moving }"
     :data-column-track="props.state.state_id"
+    :data-drop-group="WORK_ITEMS"
     :data-state="props.state.key"
     :data-category="props.state.category"
   >
@@ -184,7 +186,7 @@ defineExpose({ drawTo })
     >
       <WorkItemStack
         class="column-stack"
-        group="work-items"
+        :group="WORK_ITEMS"
         :state="props.state"
         :items="tiles"
         :divided-at="dividedAt"

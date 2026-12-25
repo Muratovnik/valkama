@@ -21,6 +21,9 @@ import type { PlanningWorkflow, WorkflowState, WorkItemBrief } from '@/shared/ap
 /** The narrowest a column is drawn; at 1440px four of them fit beside the rail. */
 export const COLUMN_FLOOR = 268
 
+/** What the columns of a flat board share: a tile crosses between any two of them. */
+export const WORK_ITEMS = 'work-items'
+
 /** How wide a folded column's strip is: its chevron, its name running down it, its count. */
 export const FOLDED_COLUMN = 40
 

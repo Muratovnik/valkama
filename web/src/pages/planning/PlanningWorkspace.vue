@@ -415,7 +415,6 @@ const showList = computed(
   () => stageView.value === 'list' && stageReady.value && matchedItems.value.length > 0,
 )
 const boardView = useTemplateRef<InstanceType<typeof WorkItemBoard>>('boardView')
-const revealFirst = () => boardView.value?.revealFirst()
 const listView = useTemplateRef<InstanceType<typeof WorkItemList>>('listView')
 function openFromView(reference: string) {
   visit.remember(reference)
@@ -465,7 +464,6 @@ defineExpose({
   >
     <PlanningWorkspaceBar
       ref="bar"
-      :reveal-target="boardView?.revealTarget"
       :busy="stale"
       :reading="reading"
       :creating="creating"
@@ -488,7 +486,6 @@ defineExpose({
       :writable="writable"
       :access-pending="accessPending"
       @return="returnToSource"
-      @reveal="revealFirst"
       @update:filter="setFilter"
       @create="emit('create')"
       @exit-chain="emit('exit-chain')"
@@ -714,6 +711,7 @@ defineExpose({
 }
 
 .workspace-stage {
+  position: relative;
   display: grid;
   flex: 1 1 auto;
   min-height: 0;

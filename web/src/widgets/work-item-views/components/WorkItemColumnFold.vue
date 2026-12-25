@@ -5,11 +5,15 @@
  * is a cell of the row of state names, as narrow, so it keeps the chevron and the count and
  * says its name on hover; the lanes' cells under it hold nothing until it opens.
  *
+ * On the flat board a tile dropped on the strip goes to its state, as to an open column.
+ *
  * Its name says what the press does and to which column; the count is read after it. As over
  * the open column, it counts what is worked on, and says beside that how many wait.
  */
 import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
+
+import { WORK_ITEMS } from '@/widgets/work-item-views/utils/boardColumns.ts'
 
 import { splitWork } from '@/entities/work-item/utils/taskWork.ts'
 
@@ -32,6 +36,8 @@ const stateName = useStateName()
 const name = computed(() => stateName(props.state))
 const label = computed(() => t('workItem.columnFold.unfold', { state: name.value }))
 const parts = computed(() => splitWork(props.items))
+/** Over the lanes the strip is a heading: a tile goes to a cell of its own lane. */
+const dropGroup = computed(() => (props.compact ? undefined : WORK_ITEMS))
 const waits = computed(() => parts.value.waiting.length)
 const waitWords = computed(() =>
   waits.value ? t('workItem.work.waitingBeside', { count: waits.value }) : '',
@@ -51,6 +57,7 @@ const countId = `${useId()}-count`
     :aria-describedby="countId"
     :data-column-fold="props.state.state_id"
     :data-column-track="props.state.state_id"
+    :data-drop-group="dropGroup"
     :data-state="props.state.key"
     @click="emit('unfold')"
   >

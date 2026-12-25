@@ -37,12 +37,12 @@ import { useI18n } from 'vue-i18n'
 import WorkItemLaneCell from '@/widgets/work-item-views/components/WorkItemLaneCell.vue'
 import WorkItemLaneHead from '@/widgets/work-item-views/components/WorkItemLaneHead.vue'
 import WorkItemLanesHead from '@/widgets/work-item-views/components/WorkItemLanesHead.vue'
-import type { StackLanding } from '@/widgets/work-item-views/components/WorkItemStack.vue'
 import { useColumnFit } from '@/widgets/work-item-views/composables/useColumnFit.ts'
 import { useColumnsInView } from '@/widgets/work-item-views/composables/useColumnsInView.ts'
 import { useLandedCells } from '@/widgets/work-item-views/composables/useLandedCells.ts'
 import { useLaneClearance } from '@/widgets/work-item-views/composables/useLaneClearance.ts'
 import { useLaneCollapse } from '@/widgets/work-item-views/composables/useLaneCollapse.ts'
+import type { TileDrop } from '@/widgets/work-item-views/composables/useTileDrop.ts'
 import { drawnInCell, outOfSight } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardLane, HeldIn } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
@@ -87,7 +87,7 @@ const emit = defineEmits<{
   filter: [token: WorkFilterToken]
   fold: [state: WorkflowState]
   open: [reference: string]
-  place: [move: BoardMove, landing: StackLanding]
+  place: [move: BoardMove, landing: TileDrop]
   /** The head of a lane's tasks that wait was pressed. */
   waiting: [id: string]
 }>()
@@ -357,6 +357,8 @@ defineExpose({ drawTo, readingOrder, reveal })
               <div
                 v-if="isFoldedState(state)"
                 class="lane-folded"
+                :data-drop-group="laneGroup(lane)"
+                :data-state="state.key"
               >
                 <template v-if="inState(lane, state).length">
                   <span aria-hidden="true">{{ inState(lane, state).length }}</span>

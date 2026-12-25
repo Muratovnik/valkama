@@ -85,7 +85,6 @@ const props = defineProps<{
   /** The space is being read, so the bar has nothing to count yet and says no number. */
   reading?: boolean
   returnLabel?: string
-  revealTarget?: string
   /** The order the view on the stage draws in; null for a view with none. */
   sort?: ViewSort | null
 }>()
@@ -98,7 +97,6 @@ const emit = defineEmits<{
   'find': [text: string]
   'group': [grouping: ViewGrouping]
   'return': []
-  'reveal': []
   'sort': [sort: ViewSort]
   /** A saved view chosen, with its layout and full filter. */
   'state': [state: Record<string, string | number | boolean>]
@@ -139,13 +137,11 @@ const {
 )
 /** The counts are drawn over a view that shows none, once a filter lets a part of it through. */
 const showsCounts = computed(() => props.filtered && !props.countsOnStage)
-const reveals = computed(() => props.filtered && !props.reading && Boolean(props.revealTarget))
 /** Nothing on the line but counts that are only read out. Absent rather than false: the styles
  *  ask for the attribute alone. */
 const quietLine = computed(
   () =>
     (!showsCounts.value &&
-      !reveals.value &&
       !props.chain &&
       !props.narrowed &&
       !props.returnLabel &&
@@ -306,29 +302,6 @@ defineExpose({ focusField, panelOpen })
           · <span class="workspace-fact">{{ closedText }}</span></span
         >
       </p>
-      <VButton
-        v-if="reveals"
-        v-tooltip.name="{
-          text: t('workItem.revealCard', { state: revealTarget }),
-          clipped: true,
-        }"
-        size="compact"
-        variant="ghost"
-        class="workspace-reveal"
-        :aria-description="t('workItem.revealFirst')"
-        reach
-        data-hint-jump
-        @click="emit('reveal')"
-      >
-        <VIcon
-          class="workspace-locate"
-          name="locate"
-          :size="16"
-        />
-        <span class="workspace-location">{{
-          t('workItem.revealCard', { state: revealTarget })
-        }}</span>
-      </VButton>
       <p
         v-if="!stored"
         class="workspace-left-out"
@@ -441,16 +414,6 @@ defineExpose({ focusField, panelOpen })
   white-space: nowrap;
 }
 
-.workspace-reveal {
-  max-width: 100%;
-  overflow-wrap: anywhere;
-  white-space: normal;
-}
-
-.workspace-locate {
-  display: none;
-}
-
 .workspace-left-out {
   min-width: 0;
   margin: 0;
@@ -519,19 +482,6 @@ defineExpose({ focusField, panelOpen })
   .workspace-fact {
     overflow-wrap: anywhere;
     white-space: normal;
-  }
-
-  .workspace-locate {
-    display: block;
-  }
-
-  .workspace-location {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    white-space: nowrap;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 }
 </style>

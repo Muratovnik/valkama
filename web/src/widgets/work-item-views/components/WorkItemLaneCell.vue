@@ -30,9 +30,9 @@ import { computed, nextTick, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import WorkItemStack from '@/widgets/work-item-views/components/WorkItemStack.vue'
-import type { StackLanding } from '@/widgets/work-item-views/components/WorkItemStack.vue'
 import WorkItemWaitingFold from '@/widgets/work-item-views/components/WorkItemWaitingFold.vue'
 import { clearOfHeading } from '@/widgets/work-item-views/composables/useLaneClearance.ts'
+import type { TileDrop } from '@/widgets/work-item-views/composables/useTileDrop.ts'
 import { drawnInCell } from '@/widgets/work-item-views/utils/boardLanes.ts'
 import type { BoardMove } from '@/widgets/work-item-views/utils/boardOrder.ts'
 
@@ -72,7 +72,7 @@ const emit = defineEmits<{
   dragging: [active: boolean]
   filter: [token: WorkFilterToken]
   open: [reference: string]
-  place: [move: BoardMove, landing: StackLanding]
+  place: [move: BoardMove, landing: TileDrop]
   /** The head of the tasks that wait was pressed. */
   waiting: []
 }>()
@@ -152,6 +152,7 @@ async function flip() {
     ref="cell"
     class="lane-cell"
     :class="{ empty: !props.items.length, bare, landable: props.landable, moving: props.moving }"
+    :data-drop-group="props.group"
     :data-state="props.state.key"
   >
     <WorkItemStack

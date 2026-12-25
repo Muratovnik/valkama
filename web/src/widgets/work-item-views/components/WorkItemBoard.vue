@@ -31,10 +31,12 @@ import { usePreferredReducedMotion } from '@vueuse/core'
 import WorkItemColumn from '@/widgets/work-item-views/components/WorkItemColumn.vue'
 import WorkItemColumnFold from '@/widgets/work-item-views/components/WorkItemColumnFold.vue'
 import WorkItemLanes from '@/widgets/work-item-views/components/WorkItemLanes.vue'
-import type { StackLanding } from '@/widgets/work-item-views/components/WorkItemStack.vue'
 import { useColumnFit } from '@/widgets/work-item-views/composables/useColumnFit.ts'
 import { useColumnFolds } from '@/widgets/work-item-views/composables/useColumnFolds.ts'
+import { useFirstMatch } from '@/widgets/work-item-views/composables/useFirstMatch.ts'
+import type { FoundCard } from '@/widgets/work-item-views/composables/useFirstMatch.ts'
 import { clearOfHeading } from '@/widgets/work-item-views/composables/useLaneClearance.ts'
+import type { TileDrop } from '@/widgets/work-item-views/composables/useTileDrop.ts'
 import { useTileLanding } from '@/widgets/work-item-views/composables/useTileLanding.ts'
 import { useWaitingGroups } from '@/widgets/work-item-views/composables/useWaitingGroups.ts'
 import {
@@ -67,6 +69,8 @@ import type {
 import { motionOf } from '@/shared/lib/glide.ts'
 import { placeFocus, showAcross } from '@/shared/lib/scriptedFocus.ts'
 import { useStandingName, useStateName } from '@/shared/lib/useStateName.ts'
+import VButton from '@/shared/ui/VButton.vue'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -217,7 +221,8 @@ const firstColumn = computed(() =>
   columns.value.find(({ items, state }) => items.length && !isFolded(state)),
 )
 const laneView = ref<InstanceType<typeof WorkItemLanes> | null>(null)
-const firstMatch = computed(() => {
+/** The first card a filter left, in the order the board is read. */
+const firstFound = computed<FoundCard | undefined>(() => {
   if (!props.filtered || !props.visible) return undefined
   const lane = lanes.value.find((row) => row.items.length)
   if (grouped.value && !lane) return undefined
@@ -225,29 +230,10 @@ const firstMatch = computed(() => {
     const item = lane
       ? lane.items.find((candidate) => candidate.state?.state_id === state.state_id)
       : items[0]
-    if (item) return { state, lane, reference: item.reference }
+    if (item) return { lane, reference: item.reference, state }
   }
   return undefined
 })
-const revealTarget = computed(() => {
-  const match = firstMatch.value
-  return match && nameOf(match.state)
-})
-async function revealFirst(focus = true) {
-  const match = firstMatch.value
-  if (!match) return
-  stopColumnMotion()
-  if (isFolded(match.state)) folds.toggle(match.state)
-  if (match.lane) laneView.value?.reveal(match.lane, match.state)
-  await nextTick()
-  const tile = root.value?.querySelector(`[data-board-tile="${CSS.escape(match.reference)}"]`)
-  if (!tile) return
-  if (focus) placeFocus(tile.querySelector<HTMLElement>('.tile-open'))
-  else tile.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-  const track = flatRoot.value && columnTrack(match.state.state_id)
-  showAcross(track ?? tile)
-  if (match.lane) clearOfHeading(tile)
-}
 const { columnWidth, measured } = useColumnFit(flatRoot, flatRoot, () => columns.value.length)
 
 // Even a desktop can open on several empty states with all work off screen.
@@ -271,35 +257,22 @@ watch(
   { flush: 'post' },
 )
 
-function hasVisibleResult(board: HTMLElement) {
-  const frame = board.getBoundingClientRect()
-  for (const tile of board.querySelectorAll('[data-board-tile]')) {
-    const box = tile.getBoundingClientRect()
-    if (!box.width || box.left < frame.left || box.right > frame.right) continue
-    const top =
-      tile.closest('.board-lane')?.querySelector('.lane-head')?.getBoundingClientRect().bottom ??
-      tile.closest('.column-scroll')?.getBoundingClientRect().top ??
-      frame.top
-    if (box.bottom > top && box.top < frame.bottom) return true
-  }
-  return false
-}
-watch(
-  [
-    root,
-    // A board returning from zero results still has fallback tracks until measured.
-    () => Boolean(firstMatch.value) && (grouped.value || measured.value.width !== null),
-    () => props.spaceId,
-    () => JSON.stringify(props.filter),
-  ],
-  ([board, ready], _, onCleanup) => {
-    if (!board || !ready) return
-    const frame = requestAnimationFrame(() => {
-      if (!dragging.value && !hasVisibleResult(board)) void revealFirst(false)
-    })
-    onCleanup(() => cancelAnimationFrame(frame))
+const match = useFirstMatch(root, {
+  asked: () => props.spaceId + JSON.stringify(props.filter),
+  busy: () => dragging.value,
+  first: firstFound,
+  open({ lane, state }) {
+    stopColumnMotion()
+    if (isFolded(state)) folds.toggle(state)
+    if (lane) laneView.value?.reveal(lane, state)
   },
-  { flush: 'post' },
+  // A board returning from zero results still has fallback tracks until measured.
+  ready: () => grouped.value || measured.value.width !== null,
+  trackOf: ({ state }) => flatRoot.value && columnTrack(state.state_id),
+})
+const showMatch = () => void match.show()
+const awayWords = computed(
+  () => match.away.value && t('workItem.revealCard', { state: nameOf(match.away.value) }),
 )
 
 const reduced = usePreferredReducedMotion()
@@ -428,8 +401,15 @@ function announce(text: string) {
   })
 }
 
-const land = useTileLanding(root, () => props.confirmedMoves)
-function requestMove(move: BoardMove, { from }: StackLanding) {
+const columnViews = useTemplateRef<InstanceType<typeof WorkItemColumn>[]>('columnViews')
+/** Draws a long column or a lane's cell as far as this card. */
+function drawTo(reference: string) {
+  laneView.value?.drawTo(reference)
+  for (const column of columnViews.value ?? []) column.drawTo(reference)
+}
+
+const land = useTileLanding(root, () => props.confirmedMoves, drawTo)
+function requestMove(move: BoardMove, { from }: TileDrop) {
   announcement.value = ''
   emit('place', move)
   land(move, from)
@@ -461,7 +441,6 @@ watch(
   { flush: 'post' },
 )
 
-const columnViews = useTemplateRef<InstanceType<typeof WorkItemColumn>[]>('columnViews')
 /** The cards the board shows as it is read: down each open column, or lane by lane. */
 const visitReferences = computed(() =>
   grouped.value
@@ -480,15 +459,14 @@ const captureVisit = (reference: string): ListVisit => ({
 async function restoreVisit(visit: ListVisit) {
   const reference = visitLanding(visit, visitReferences.value)
   if (!reference) return
-  laneView.value?.drawTo(reference)
-  for (const column of columnViews.value ?? []) column.drawTo(reference)
+  drawTo(reference)
   await nextTick()
   const tile = root.value?.querySelector(`[data-board-tile="${CSS.escape(reference)}"]`)
   if (!tile) return
   placeFocus(tile.querySelector<HTMLElement>('.tile-open'))
   if (grouped.value) clearOfHeading(tile)
 }
-defineExpose({ captureVisit, restoreVisit, revealFirst, revealTarget, visitReferences })
+defineExpose({ captureVisit, restoreVisit, visitReferences })
 </script>
 
 <template>
@@ -577,6 +555,19 @@ defineExpose({ captureVisit, restoreVisit, revealFirst, revealTarget, visitRefer
       {{ t('workItem.order.hint') }}
     </p>
   </div>
+  <VButton
+    v-if="awayWords"
+    class="board-reveal"
+    size="compact"
+    data-hint-jump
+    @click="showMatch"
+  >
+    <VIcon
+      name="locate"
+      :size="16"
+    />
+    {{ awayWords }}
+  </VButton>
   <p
     class="visually-hidden"
     role="status"
@@ -646,6 +637,16 @@ defineExpose({ captureVisit, restoreVisit, revealFirst, revealTarget, visitRefer
   &.dragging {
     cursor: grabbing;
   }
+}
+
+/* Over the foot of the board, in no room of its own: it comes and goes as the reader scrolls. */
+.board-reveal {
+  position: absolute;
+  inset-block-end: var(--space-4);
+  inset-inline: 0;
+  inline-size: fit-content;
+  max-inline-size: calc(100% - 2 * var(--space-4));
+  margin-inline: auto;
 }
 
 /* Where about one column fits, a swipe rests on a column's start. On a wider board several

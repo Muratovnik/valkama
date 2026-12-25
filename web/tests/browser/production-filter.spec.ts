@@ -35,8 +35,6 @@ async function open(page: Page, width = 1440, height = 900) {
 }
 
 const field = (page: Page) => page.getByRole('combobox', { name: 'Filter work' })
-/** The way to the first match, which a filtered board offers on the line under the bar's row. */
-const first = (page: Page) => page.getByRole('button', { name: /^First · /u })
 
 /** Whether the words are drawn, and not kept for a screen reader in a box a pixel wide. */
 async function isDrawn(words: Locator) {
@@ -70,18 +68,14 @@ for (const width of [1440, 1024]) {
     expect(Math.abs((primary?.x ?? 0) + (primary?.width ?? 0) - geometry.end)).toBeLessThanOrEqual(
       0.5,
     )
-    // A filter adds one line under the row, the way to its first match, and a longer one adds
-    // nothing more.
+    // A filter adds nothing under the row: the board's heads count what it finds.
     const height = () =>
       page.locator('.workspace-head').evaluate((head) => head.getBoundingClientRect().height)
-    await field(page).fill('MAIN')
-    await expect(first(page)).toBeVisible()
-    const filtered = await height()
-    expect(filtered).toBeGreaterThan(geometry.height)
-    expect(filtered).toBeLessThanOrEqual(84)
-    await field(page).fill('MAIN-26')
-    await expect(first(page)).toBeVisible()
-    expect(await height()).toBe(filtered)
+    for (const text of ['MAIN', 'MAIN-26']) {
+      await field(page).fill(text)
+      await expect(page.locator('.workspace-figures')).toContainText(/\d of \d+ open/u)
+      expect(await height(), text).toBe(geometry.height)
+    }
     await expectNoSilentClipping(page, `Work bar at ${width}px`)
   })
 }
@@ -123,11 +117,11 @@ test('the board says nothing of goals and other spaces unasked, and gives the li
     // The row of controls is all the bar draws, so the board starts one step under it.
     expect(await between(), `at ${width}px`).toBe(20)
   }
-  // A filter offers the way to its first match, in a line of its own.
+  // A filter moves the board no lower: its first match is in sight on the board itself.
   await field(page).fill('board')
   await field(page).press('Escape')
-  await expect(first(page)).toBeVisible()
-  expect(await between()).toBeGreaterThan(28)
+  await expect(page.locator('.work-item-tile').first()).toBeInViewport()
+  expect(await between()).toBe(20)
 })
 
 test('a filter’s counts are drawn over the list, which says none, and only read out over the board', async ({
@@ -389,17 +383,10 @@ test('on a phone the field’s hint fits it, and a filter turned on moves none o
   expect(resting.field.left).toBeGreaterThan(resting.view.right)
   expect(resting.filters.top).toBeGreaterThanOrEqual(resting.field.bottom)
   expect(resting.height).toBeLessThanOrEqual(100)
-  // The way to what the text finds takes a line under both rows.
+  // What the text finds is shown on the board, and the bar stays as it was.
   await field(page).fill('MAIN')
-  await expect(first(page)).toBeVisible()
-  const filtered = await line()
-  expect(filtered.field).toEqual(resting.field)
-  expect(filtered.view).toEqual(resting.view)
-  expect(filtered.filters).toEqual(resting.filters)
-  const { y } = await boxOf(first(page))
-  expect(y).toBeGreaterThanOrEqual(filtered.filters.bottom)
-  // One line of a press's height and the step over it.
-  expect(filtered.height - resting.height).toBeLessThanOrEqual(8 + 44)
+  await expect(page.locator('.workspace-figures')).toContainText(/\d of \d+ open/u)
+  expect(await line()).toEqual(resting)
   await expectNoSilentClipping(page, 'Work bar at 390px with a filter')
 })
 
