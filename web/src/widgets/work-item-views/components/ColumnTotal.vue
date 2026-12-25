@@ -53,8 +53,6 @@ const { t } = useI18n()
 <style scoped>
 /* One line in every lane, so their tiles start level; the total always travels with the state. */
 .column-total {
-  --color-state-dot: currentcolor;
-
   display: flex;
   column-gap: var(--space-2);
   align-items: center;

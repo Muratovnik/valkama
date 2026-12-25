@@ -40,6 +40,7 @@ const STATES = [
   ['later', 'Later', 'deferred'],
   ['dropped', 'Dropped', 'cancelled'],
   ['done', 'Done', 'completed'],
+  ['stuck', 'Stuck', 'blocked'],
 ] as const
 const WORKFLOW: PlanningWorkflow = {
   workflow_id: id(700),
@@ -53,7 +54,7 @@ const WORKFLOW: PlanningWorkflow = {
     is_terminal: category === 'cancelled' || category === 'completed',
     position: index,
   })),
-  transitions: [1, 2, 3].map((to) => ({ from: id(900), to: id(900 + to) })),
+  transitions: [1, 2, 3, 4].map((to) => ({ from: id(900), to: id(900 + to) })),
 }
 const task = (): WorkItem => ({
   ...workItemFixture('Tray', 1),
@@ -104,6 +105,16 @@ const options = (wrapper: ReturnType<typeof stateRow>['wrapper']) =>
 beforeEach(() => vi.resetAllMocks())
 
 describe("a task's state menu", () => {
+  it('lists the states that end the work after those that go on with it', () => {
+    expect(options(stateRow(task()).wrapper)).toEqual([
+      'In progress',
+      'Later',
+      'Stuck',
+      'Dropped',
+      'Done',
+    ])
+  })
+
   it('asks the reason in place for a cancel, and opens the window for putting it off', async () => {
     const { wrapper, closing } = stateRow(task())
     await choose(wrapper, 'dropped')

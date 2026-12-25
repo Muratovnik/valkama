@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * One state of a dimension, a dot and its word. It says which state it draws in
+ * One state of a dimension, a dot and its word; work that was called off has a struck ring for
+ * its dot, since beside work not started the two hollow dots read as one. It says which state it draws in
  * `data-dimension` and `data-state`, the pair it is given, and how it draws it in
  * `data-tone` and `data-emphasis`, which its style reads.
  */
@@ -9,6 +10,7 @@ import { computed } from 'vue'
 import { semanticStatePresentation } from '@/shared/lib/uiSystem.ts'
 import type { SemanticStatePair } from '@/shared/lib/uiSystem.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
+import VIcon from '@/shared/ui/VIcon.vue'
 
 type Props = {
   label: string
@@ -31,6 +33,7 @@ const props = withDefaults(defineProps<Props>(), {
 const cutLabel = computed(() =>
   props.variant === 'dot' || props.compact || props.inPreview ? '' : props.label,
 )
+const struck = computed(() => props.dimension === 'work-item-state' && props.state === 'cancelled')
 </script>
 
 <template>
@@ -42,7 +45,14 @@ const cutLabel = computed(() =>
     :data-state="state"
     :data-tone="semanticStatePresentation(props).tone"
   >
+    <VIcon
+      v-if="struck"
+      class="state-struck"
+      name="state-cancelled"
+      :size="14"
+    />
     <i
+      v-else
       class="state-dot"
       aria-hidden="true"
     />
@@ -71,12 +81,17 @@ const cutLabel = computed(() =>
   }
 }
 
+/* Twice the dot, its middle where the dot's stands and its word on the other words' edge. */
+.state-struck {
+  flex: 0 0 auto;
+  margin-inline: calc((7px - 14px) / 2);
+}
+
 .state-dot {
   flex: 0 0 auto;
   width: 7px;
   height: 7px;
   border: 1px solid currentcolor;
-  background: var(--color-state-dot, transparent);
   border-radius: 50%;
 }
 

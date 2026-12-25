@@ -60,14 +60,15 @@ export { LINK_KINDS } from '@/shared/api/planningRecordRules.ts'
 
 export const PLANNING_READ_MODEL = 'valkama-planning-read-model' as const
 
+/** In the order every list of them stands: as the board's columns, the closed ones last. */
 export const STATE_CATEGORIES = [
   'triage',
   'deferred',
   'ready',
   'active',
   'review',
-  'completed',
   'blocked',
+  'completed',
   'cancelled',
 ] as const
 /** A task kind, or a container: a goal, or a stage when it stands under a parent. */
