@@ -126,7 +126,10 @@ for (const [source, width, closed] of [
       reference: details.reference,
     })
     await visibleCard(page)
-      .getByRole('button', { name: 'Task outcome', exact: true })
+      .getByRole('button', {
+        name: closed ? 'Task outcome' : 'Outcome recorded earlier',
+        exact: true,
+      })
       .press('Enter')
     await expect(
       visibleCard(page).getByText('Check the contrast on the second display.'),

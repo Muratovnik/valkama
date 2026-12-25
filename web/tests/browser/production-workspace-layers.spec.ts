@@ -95,7 +95,7 @@ for (const reducedMotion of ['reduce', 'no-preference'] as const) {
   })
 }
 
-test('a section change keeps the name readable when only its last line remains', async ({
+test('a section change keeps the name readable when less than half of it remains, and says it once while most of it shows', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 750 })
@@ -111,9 +111,18 @@ test('a section change keeps the name readable when only its last line remains',
   const overview = card.getByRole('tab', { name: 'Overview' })
   await expect(heading).toHaveText(title)
   await card.getByRole('tab', { name: /History/u }).click()
-  await overview.focus()
   const { height } = await box(heading)
-  const top = Math.floor(height / 2)
+  // Most of the name still shows: the bar over it does not say it again.
+  await body.evaluate((el, y) => el.scrollTo({ top: y }), Math.floor(height / 4))
+  await overview.focus()
+  await page.keyboard.press('Enter')
+  await expect(overview).toHaveAttribute('aria-selected', 'true')
+  await expect(pinned).toBeHidden()
+
+  await card.getByRole('tab', { name: /History/u }).click()
+  await overview.focus()
+  // Past the half, as far as the short History lets the head go.
+  const top = Math.floor((height * 3) / 5)
   await body.evaluate((el, y) => el.scrollTo({ top: y }), top)
   await expect(body).toHaveJSProperty('scrollTop', top)
   const [frame, name] = await Promise.all([box(body), box(heading)])

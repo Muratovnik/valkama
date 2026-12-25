@@ -223,6 +223,7 @@ test.describe('project drafts', () => {
       .getByRole('button', { name: words.cancel, exact: true })
       .filter({ hasText: words.cancel })
       .tap()
+    await dialog.getByRole('button', { name: 'Discard', exact: true }).tap()
     await expect(dialog).toHaveCount(0)
     expect(state.projects).toEqual(initial)
     await page.getByRole('button', { name: words.configure('ATL') }).tap()

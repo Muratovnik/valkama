@@ -63,7 +63,13 @@ class ClaudeTranscriptTests(unittest.TestCase):
             self.read(row),
             [
                 {"kind": "assistant", "text": "checking", "at": AT},
-                {"kind": "tool", "name": "Bash", "text": "wc sample", "at": AT},
+                {
+                    "kind": "tool",
+                    "name": "Bash",
+                    "text": "wc sample",
+                    "opening": "wc sample",
+                    "at": AT,
+                },
             ],
         )
 
@@ -277,7 +283,8 @@ class CodexTranscriptTests(unittest.TestCase):
             ],
         )
         self.assertEqual(
-            self.read(command)[0], {"kind": "tool", "text": "pwd", "name": "exec_command", "at": AT}
+            self.read(command)[0],
+            {"kind": "tool", "text": "pwd", "opening": "pwd", "name": "exec_command", "at": AT},
         )
         self.assertEqual(
             self.read(reply)[0], {"kind": "result", "text": "line one\nline two", "at": AT}
