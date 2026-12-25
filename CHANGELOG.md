@@ -29,6 +29,9 @@ checkouts are therefore distinguishable even at the same version.
   act on tasks and goals from the graph itself.
 - Set your own model prices, read the quota of Codex accounts, and turn on a Windows
   icon by the clock that shows the quota window closest to its limit.
+- An agent waits for a pull request, a package release, a web page, a script's answer
+  or other sessions to finish. Put-off work comes back by itself, without a question to
+  you unless you asked for one.
 - When a new task or a comment gets no reply from the server, check whether it was
   saved before sending it again.
 
@@ -73,6 +76,7 @@ checkouts are therefore distinguishable even at the same version.
 - **planning:** agents name an estimate in agent minutes as they take a task or a step, and the first one stays as the plan. A setting, off by default, refuses a claim that names none; see [Estimates agents name](docs/connection-contract.md#estimates-agents-name) ([4066b6d](https://github.com/Muratovnik/valkama/commit/4066b6d60c75ff5ef58378deb9dcd6d97fee594b))
 - **planning:** compare what agents estimated with the time the work took: for one task on its card's Analytics tab, for closed tasks in Volumes by model, effort, project and kind ([fe5e4a7](https://github.com/Muratovnik/valkama/commit/fe5e4a719ba40ba1792640f181e85a4c06b574ca), [b984f01](https://github.com/Muratovnik/valkama/commit/b984f01ea950e4027f3a39a2143e12fea2253b57))
 - **planning:** an agent ticks a step that another agent added during the work only with what closes it, and gives a reason for each step it removes or rewrites; see [Steps added during the work](docs/connection-contract.md#steps-added-during-the-work) ([59e560e](https://github.com/Muratovnik/valkama/commit/59e560ec376259c39ddaee0bf1a7a27f2bae5c96))
+- **planning:** an agent's watch or a put-off task waits for GitHub, a package registry, an address, a quota window, other sessions or a script of the agent's own, with no approval of yours for each; see [Conditions of the world outside](docs/connection-contract.md#conditions-of-the-world-outside). What came stays on the card and gives the work back when the session that waited is gone. **Settings → Participation → Scripts of agents** turns scripts off ([e7da5b7](https://github.com/Muratovnik/valkama/commit/e7da5b7f090c8e22dee97b14d66764f63d20d689))
 - **quota:** name `rollout`, no longer `import`, as the source of a limit read from a Codex rollout ([c5ff839](https://github.com/Muratovnik/valkama/commit/c5ff839a3f1075c9efc5fd86429ed7331ac34fd9))
 
 ### Bug Fixes
