@@ -45,6 +45,7 @@ from server.planning import (
     calls,
     composed,
     leases,
+    other_sessions,
     participation,
     read_model,
     requests,
@@ -626,6 +627,41 @@ class _Scenario:
             "card-came-back": self.http(
                 f"/api/modules/planning/work-item?{self.scope(reference=back)}"
             )
+        }
+
+    def others_finished(self) -> dict[str, dict]:
+        """A card whose watch on the other sessions fired: two finished, one waits for the owner.
+        What the sessions do is given, since it is read of the machine the test runs on."""
+
+        ref = str(self.tool("create_work_item", space=SPACE, title="Last card")["reference"])
+        setter = calls.Identity(
+            state=calls.CONFIRMED,
+            source=calls.CLAUDE_HOOK,
+            session_id="6f1c2a8e-0000-4000-8000-0000000000f8",
+            client="claude",
+        )
+        one, two, asks = (
+            other_sessions.Session(f"6f1c2a8e-0000-4000-8000-0000000000e{number}", "claude")
+            for number in range(3)
+        )
+        others = [
+            other_sessions.Others(other_sessions.AT_WORK),
+            other_sessions.Others(other_sessions.FINISHED, (one, two), (asks,)),
+        ]
+        conn = store.connect()
+        try:
+            with mock.patch.object(other_sessions, "read", side_effect=others):
+                with calls.bind(setter, "apply_work_item_changes"):
+                    service.set_watch(conn, ref, {"on": "sessions"})
+                with calls.bind(calls.valkama(), "watches"), service.marking(conn):
+                    service.sweep_watches(conn, limit=1)
+            conn.commit()
+        finally:
+            conn.close()
+        return {
+            "card-others-finished": self.http(
+                f"/api/modules/planning/work-item?{self.scope(reference=ref)}"
+            ),
         }
 
     def carried_over(self) -> dict[str, dict]:
@@ -1910,6 +1946,8 @@ class _Scenario:
             **self.unblocked(),
             # It sets the space's participation, which every read above reads.
             **self.put_off_asked(),
+            # A card of its own, which nothing after it reads.
+            **self.others_finished(),
         }
 
     def at_work(self) -> dict[str, dict]:

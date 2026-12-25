@@ -19,6 +19,17 @@ function withDid(said: string, did: Did, say: Say): string {
   return say(`${O}.did`, { outcome: said, did: done })
 }
 
+/** The sessions one count is of, by the start of their ids; one the list leaves out is counted. */
+function counted(key: 'finished' | 'waiting', n: number, sessions: string[], say: Say): string {
+  const said = say(`${O}.sessions.${key}`, { n }, n)
+  if (sessions.length === 0) return said
+  const names = sessions.map((id) => id.slice(0, 8)).join(', ')
+  const more = n - sessions.length
+  return more > 0
+    ? say(`${O}.sessions.namedMore`, { said, names, more })
+    : say(`${O}.sessions.named`, { said, names })
+}
+
 export function watchOutcomeText(
   message: WatchOutcome,
   say: Say,
@@ -45,6 +56,13 @@ export function watchOutcomeText(
     case 'signal': {
       const { signal, did } = message.values
       return withDid(say(`${O}.signal`, { signal }), did, say)
+    }
+    case 'sessions': {
+      const { count, finished, waiting, asking, did } = message.values
+      const said = [counted('finished', count, finished, say)]
+      if (waiting > 0) said.push(counted('waiting', waiting, asking, say))
+      said.push(say(`${O}.sessions.cloud`))
+      return withDid(said.join('; '), did, say)
     }
     case 'script': {
       return withDid(say(`${O}.script`), message.values.did, say)

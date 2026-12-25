@@ -784,6 +784,7 @@ key is the condition's own name, `on`:
 | `silence` | `reference` or `question`, the other `null` (both `null` once the item was deleted), `days` |
 | `moment` | `at` (the stored time), `quota` (`true` for a quota window's reset) |
 | `signal` | `signal` (the signal's name) |
+| `sessions` | none: every other agent session on this machine has finished |
 | `script` | `command` (its arguments in a line, shortened), `every` (minutes): only on a watch an earlier build set |
 | `unknown` | `kind`: a condition another build of Valkama knows, by its name |
 
@@ -798,6 +799,7 @@ and on one that ended by the owner's word on its script, which schema 37 no long
 | `silent` | `question` (`null` for an item), `days`, `did`: fired, the item or the question stood that long with nothing new |
 | `moment` | `at`, `quota`, `did`: fired, the moment came or the quota window reset |
 | `signal` | `signal`, `did`: fired, the signal came |
+| `sessions` | `count`, `finished`, `waiting`, `asking`, `did`: fired, `count` other sessions finished and `waiting` more stand in the middle of a turn for a person's answer; `finished` and `asking` name up to ten of each by id, the latest heard first |
 | `script` | `did`: fired, the script exited 0, under an earlier build |
 | `script_broken` | `failure` (`exit`, `timeout` or `start`), `code` (or `null`), `errors` (in a row): expired, the script erred, under an earlier build |
 | `ran_out` | none: expired, its time ran out before the condition came |
@@ -4472,7 +4474,7 @@ with `a watch ended: <watch_id>` where the watch expired.
 A watch fires once: the UPDATE that ends it requires it to be waiting, and its event
 and its action are written in the same transaction. A state and an answer are read at
 the end of the write that makes them, whichever path wrote its `transitioned` or
-`request_answered`; a moment, a silence and an expiry are the [sweep's](#the-planning-sweep).
+`request_answered`; a moment, a silence, [the other sessions' end](#watches-on-the-other-sessions) and an expiry are the [sweep's](#the-planning-sweep).
 What a watch's action writes fires no other watch. A watch's end wakes the session that
 set it, where its client is still open, whatever else it hears of the item, outside the hourly limit of other sessions'
 wakes, and the item's other holders within that limit, unless `wakes` is `setter`.
@@ -4524,6 +4526,28 @@ since the watch ended:
 
 A watch on a state of its own item puts nothing back. The end of a watch lets no hold go: a claim
 lapses by the [rules of leases](#who-holds-a-claim-or-a-step).
+
+#### Watches on the other sessions
+
+`{"on": "sessions"}` takes no field and holds when every other top-level session on this
+machine has finished. A session has finished when all of this holds at once:
+
+- its last turn is over, or stands waiting for a person;
+- it has no live subagent, no background command, monitor or background subagent, as the
+  usage reader keeps them of its transcript, and no call without a result;
+- nothing was heard of it for 10 minutes, or for 60 where it may go on with work the store
+  does not show: a client other than Claude Code, and a turn whose end no hook told.
+
+A session that ended needs the silence alone, and so does one known only by its writes to
+Planning. The session that set the watch, one that had no prompt and wrote nothing, and one last heard before the machine started do not count, and what started
+before then is not taken to run. An attempt Valkama runs counts as a session at work.
+
+A transcript the reader has not read to its end leaves the condition unread: the watch
+neither fires nor ends, and waits for the next pass. Agents in a cloud are not in the store,
+so the outcome's text says that they are not seen; nor is a client with no hooks and no calls
+to Valkama. A watch set when the others have finished
+already is refused as `watch_impossible`, and the refusal says what the outcome would. Only a
+watch takes this condition.
 
 #### Scripts of watches
 
