@@ -4497,6 +4497,9 @@ the word on it:
   question says that Valkama cannot tell which files it runs.
 - The question shows every file whole, from the stored text. A file that is no UTF-8 text, a
   compiled one, and a text longer than a question holds are refused when the watch is set.
+  So is a file the program would read in another encoding than it is shown in: one whose first
+  two lines declare an encoding other than UTF-8, one with a character outside ASCII for `tclsh`
+  or `Rscript`, and for Windows PowerShell the same without a byte order mark.
   A `__pycache__` is read as any other folder is. A run writes no compiled files there and
   looks for them in an empty folder. `⟨...⟩` opens the rest of a line cut to the window's width.
 - An interpreter that may expand an argument against the files on the disk, as a shell or

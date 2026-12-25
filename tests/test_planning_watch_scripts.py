@@ -593,6 +593,53 @@ class BypassTests(Scripts):
         (self.folder / "helper.pyc").write_text("", encoding="utf-8")
         self.assertIn("helper.pyc is compiled", self.refusal())
 
+    def test_a_file_the_program_reads_in_another_encoding_is_refused(self) -> None:
+        # Each hides code in a comment or a string: in UTF-7 `+AAo-` ends a line, and the
+        # second byte of the Cyrillic letter is a quote to Windows PowerShell.
+        hidden = "print('hidden')\nprint('shown')\n"
+        curly = "$a = \"\u0413 ; Write-Output 'hidden' ; \u0413\"\nWrite-Output 'shown'\n"
+        shell = ["-NoProfile", "-File", "a.ps1"]
+        file = self.folder / "a.py"
+
+        def refused(program: str, given: list[str], text: str, name: str) -> bool:
+            (self.folder / name).write_bytes(text.encode())
+            found = [str(self.program(program)), *given], str(self.folder), [str(self.one)]
+            try:
+                watch_scripts.fix(*found)
+            except model.PlanningError as error:
+                self.assertIn("another text than the owner reads", str(error))
+                return True
+            finally:
+                (self.folder / name).unlink()
+            return False
+
+        for text in (
+            f"# coding: utf-7\n# a note +AAo-{hidden}",
+            f"#!x\n# vim: set fileencoding=UTF-7 :\n# a note +AAo-{hidden}",
+            f"\r# coding: utf-7\n# a note +AAo-{hidden}",
+            f"# -*- coding: raw_unicode_escape -*-\n# a note \\u000a{hidden}",
+        ):
+            with self.subTest(text=text):
+                file.write_bytes(text.encode())
+                ran = subprocess.run([PYTHON, str(file)], capture_output=True, check=True)
+                self.assertEqual([b"hidden", b"shown"], ran.stdout.split())
+                self.assertTrue(refused("python", ["a.py"], text, "a.py"))
+        for program, given, text, expected in (
+            ("ruby", ["a.rb"], "# Encoding : Shift_JIS\n", True),
+            ("ruby", ["a.rb"], "# -*- coding: utf-8 -*-\n# \u0413\n", False),
+            ("python", ["a.py"], "# coding: utf8\n# \u0413\n", False),
+            ("python", ["a.py"], "import a\nb = 1\n# coding: utf-7\n", False),
+            ("tclsh", ["a.tcl"], "# \u0413\n", True),
+            ("rscript", ["a.r"], "# \u0413\n", True),
+            ("node", ["a.js"], "// \u0413\n", False),
+            ("powershell", shell, curly, True),
+            ("powershell", shell, f"\ufeff{curly}", False),
+            ("powershell", shell, "Write-Output 'shown'\n", False),
+            ("pwsh", shell, curly, False),
+        ):
+            with self.subTest(program=program, text=text):
+                self.assertIs(expected, refused(program, given, text, given[-1]))
+
     def test_the_question_is_written_from_what_was_read_when_the_watch_was_set(self) -> None:
         text = watch_scripts.fix([PYTHON, "check.py"], str(self.folder), [str(self.one)])
         self.script("7")

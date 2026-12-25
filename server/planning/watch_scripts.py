@@ -208,6 +208,14 @@ _LAUNCHERS = frozenset(
 #: What may stand before a path inside an argument.
 _BETWEEN = frozenset(" \t=@:,;\"'()|&<>")
 _COMPILED = (".pyc", ".pyo")
+#: Interpreters that read a file in the encoding of the system. Windows PowerShell does too,
+#: unless the file begins with a byte order mark.
+_SYSTEM_READ = frozenset({"rscript", "tclsh"})
+#: The encoding a comment of the first two lines declares: Python and Ruby read the rest of
+#: the file in it, and in UTF-7 or `raw_unicode_escape` the end of a comment can hide in one.
+_DECLARING = re.compile(r"[ \t\f\ufeff]*#")
+_DECLARED = re.compile(r"coding\s*[:=]\s*[\"']?([-\w.]+)", re.IGNORECASE)
+_READ_AS_SHOWN = re.compile(r"utf[-_]?8|utf[-_]8[-_].*|(?:us-)?ascii", re.IGNORECASE)
 #: Characters that take room and show nothing, though Unicode counts them as printable.
 _BLANK = frozenset("\u115f\u1160\u2800\u3164\uffa0")
 #: What a line of the question shows before it goes on in the next one.
@@ -345,7 +353,7 @@ def fix(argv: Sequence[str], cwd: str, roots: Iterable[str]) -> Text:
     ]
     with open(program, "rb") as source:
         digest = hashlib.file_digest(source, "sha256").hexdigest()
-    files = _files(named, folder)
+    files = _files(named, folder, kind)
     return Text((program, *given), folder, digest, files)
 
 
@@ -523,8 +531,8 @@ def _named(value: str, folder: str, root: str) -> str | None:
     return found
 
 
-def _files(named: Iterable[str], folder: str) -> tuple[tuple[str, str], ...]:
-    """The content of every file the program may load: all in the folder it runs in, in the
+def _files(named: Iterable[str], folder: str, kind: str) -> tuple[tuple[str, str], ...]:
+    """The content of every file the program `kind` may load: all in the folder it runs in, in the
     folder of each file named and in each folder named, in the order of their paths. No file
     there is passed over, a `__pycache__` included: Python imports from it as from any folder."""
 
@@ -554,7 +562,30 @@ def _files(named: Iterable[str], folder: str) -> tuple[tuple[str, str], ...]:
             raise _refused(_unreadable(name)) from error
         if "\x00" in found[name]:
             raise _refused(_unreadable(name))
+        if _read_otherwise(kind, found[name]):
+            raise _refused(
+                f"{visible(name)} would run as another text than the owner reads, for the"
+                " program does not read it as UTF-8: declare no other encoding, and give"
+                " Windows PowerShell a file with a byte order mark or in ASCII alone, tclsh"
+                " and Rscript one in ASCII alone"
+            )
     return tuple(sorted(found.items()))
+
+
+def _read_otherwise(kind: str, content: str) -> bool:
+    """Whether the program reads a file in another encoding than the UTF-8 the owner is shown.
+    What a file declares counts for any program: it may be a Python under another name."""
+
+    if not content.isascii() and (
+        kind in _SYSTEM_READ or (kind == "powershell" and not content.startswith("\ufeff"))
+    ):
+        return True
+    return any(
+        not _READ_AS_SHOWN.fullmatch(declared)
+        for line in re.split(r"\r\n?|\n", content, maxsplit=2)[:2]
+        if _DECLARING.match(line)
+        for declared in _DECLARED.findall(line)
+    )
 
 
 def _unreadable(name: str) -> str:
