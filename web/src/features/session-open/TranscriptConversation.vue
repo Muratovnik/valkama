@@ -433,7 +433,11 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
   margin-block-end: var(--space-3);
 }
 
+/* A line of the time a message says under the pointer stands in the room after it, and keeps a
+   step from what comes next: with no more than its own height there it read as that entry's. */
 .transcript-list {
+  --space-entries: var(--space-6);
+
   /* A table wider than the text runs on into the margin past its end, clear of the panel's edge,
      and no further than the column a page of figures takes. */
   --transcript-table-reach: clamp(
@@ -444,7 +448,7 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
 
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-5);
+  gap: var(--space-entries);
   padding: 0;
   margin: 0;
   list-style: none;
@@ -453,14 +457,14 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
 /* Lines of the log stand closer to one another than to what was said round them, and what the
    person said stands further from both, since a turn of the conversation starts there. */
 .transcript-list > .transcript-log + .transcript-log {
-  margin-block-start: calc(var(--space-2) - var(--space-5));
+  margin-block-start: calc(var(--space-2) - var(--space-entries));
 }
 
 .transcript-list > .transcript-turn {
-  margin-block-end: calc(var(--space-8) - var(--space-5));
+  margin-block-end: calc(var(--space-8) - var(--space-entries));
 
   &:not(:first-child) {
-    margin-block-start: calc(var(--space-8) - var(--space-5));
+    margin-block-start: calc(var(--space-8) - var(--space-entries));
   }
 }
 

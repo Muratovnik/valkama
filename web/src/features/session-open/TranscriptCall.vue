@@ -150,10 +150,11 @@ const opens = computed(() => opened.value || props.row.waiting || parts.value.le
 }
 
 /* The command and what it printed are one thing, so they stand in one frame with a line
-   between them. */
+   between them, and the line of the next call stands clear of it. */
 .call-frame {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  margin-block-end: var(--space-2);
   margin-inline-start: var(--space-fill-inset);
   background: var(--color-well);
   border-radius: var(--radius-card);
