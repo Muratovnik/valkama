@@ -13,6 +13,7 @@ from urllib import parse
 
 from . import composed, model, outside_reads, versions
 from .condition_kind import (
+    FAR,
     NOT_YET,
     TAG,
     Answer,
@@ -132,6 +133,7 @@ KIND = outside(
     frozenset({"registry", "name", "at_least", "newer_than"}),
     Outside(_parse, _look),
     _said,
+    lambda _params: FAR,
     (
         Usage(
             "`registry` (`npm` or `pypi`), `name`, `at_least` or `newer_than`",

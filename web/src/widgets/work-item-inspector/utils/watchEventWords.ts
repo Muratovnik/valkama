@@ -7,8 +7,8 @@
  */
 import { watchActionWord } from '@/shared/api/watchModel.ts'
 import type { WatchEvent } from '@/shared/api/watchModel.ts'
-import { watchConditionText } from '@/shared/lib/composedText.ts'
 import type { MomentWords, Say, StateWords } from '@/shared/lib/composedText.ts'
+import { watchConditionText } from '@/shared/lib/watchConditionText.ts'
 import { watchOutcomeText } from '@/shared/lib/watchOutcomeText.ts'
 
 interface WatchRecord {

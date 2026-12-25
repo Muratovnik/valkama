@@ -52,9 +52,17 @@ Valkama's own: it tries again, and after a day ends the watch and tells you. Fil
 ## Waiting for the other sessions
 
 `{"on": "sessions"}` holds once every other session has finished: its last turn is over, no
-subagent, background command or open call of it is left, and nothing was heard of it for 10
-minutes. A Codex session, and a turn whose end no hook told, take 60 minutes. Your own
-session and its subagents do not count. The outcome says how many finished and names them by id.
+subagent, background command or open call of it is left, nothing it waits for will start it
+again soon by itself, and nothing was heard of it for 10 minutes. A Codex session, and a turn
+whose end no hook told, take 60 minutes. Your own session and its subagents do not count. The
+outcome says how many finished and names them by id.
+
+A session that ended its turn on a watch of its own is still at work when a signal, the checks
+of a commit, or a moment or the end of a silence within 6 hours is to wake it. If you wait for something in the middle of your work, set such a
+watch rather than only ending your turn: it also tells the others that you are not done. A
+session that waits for others, for a state, an answer, a reply or the other sessions' end, or
+for something far off, such as a later moment, a release or a merge, counts as finished, so that two sessions which wait for
+each other do not wait for ever.
 
 It only wakes you. Before you shut the computer down or do anything else that would cut the
 others off, check them yourself: list the sessions your client can see, the running checks and
@@ -62,9 +70,12 @@ the releases in progress. The outcome leaves these to you:
 
 - a session in `asking` stopped in the middle of its turn for the owner's answer: decide
   whether that answer is worth waiting for;
+- a session in `expected` ended its turn and waits for others: `on` says for what. With the
+  rest finished only the owner can bring it, or you: decide whether to wait, or to bring it;
 - an agent in a cloud is not seen at all;
 - a command a Codex session started apart from its turn, and one a subagent left running, are
-  not seen beyond the silence above, and neither is a session that will wake at a time of its own.
+  not seen beyond the silence above, and neither is a session that its own client will wake
+  at a time or after a usage limit.
 
 A command that never ends, such as a server left on, keeps its session at work, so the
 condition may never come: set `expires_days` to when you want to look yourself. While the

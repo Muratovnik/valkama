@@ -19,7 +19,7 @@
     "status": "ready",
     "payload": {
       "work_item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000147",
+        "work_item_id": "00000000-0000-4000-8000-000000000148",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-80",
         "number": 80,
@@ -67,7 +67,7 @@
           {
             "kind": "blocks",
             "direction": "outgoing",
-            "work_item_id": "00000000-0000-4000-8000-000000000148",
+            "work_item_id": "00000000-0000-4000-8000-000000000149",
             "reference": "MAIN-81",
             "title": "Its other card",
             "state_name": "Triage",

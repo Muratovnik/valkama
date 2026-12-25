@@ -10,6 +10,7 @@ silence the rule asks for, 10 minutes, or 60 where work may go on out of sight.
 from __future__ import annotations
 
 import datetime as dt
+import functools
 import json
 import os
 import unittest
@@ -18,7 +19,16 @@ from unittest import mock
 
 from server import processes
 from server.hooks import ingest, normalize
-from server.planning import composed, conditions, leases, other_sessions, sweep, watches
+from server.planning import (
+    calls,
+    composed,
+    conditions,
+    leases,
+    other_sessions,
+    requests,
+    sweep,
+    watches,
+)
 from server.planning import service as planning
 from tests.test_planning_closing import AS_B, NOW
 from tests.test_planning_watches import Watches, at
@@ -147,7 +157,7 @@ class Machine(Case):
             self.read()
         now = START + dt.timedelta(minutes=minute)
         with mock.patch.object(leases, "utc_now", lambda: now):
-            return other_sessions.read(self.conn, ASKER, now)
+            return other_sessions.read(self.conn, ASKER, now, conditions.KINDS)
 
     def found(self, minute: float) -> str:
         return self.look(minute).found
@@ -346,6 +356,362 @@ class SessionTests(Machine):
         self.assertEqual(AT_WORK, self.found(300))
 
 
+QUESTION = "6f1c2a8e-0000-4000-8000-0000000000b1"
+FIELD = {"id": "way", "label": "Way", "type": "text", "required": True, "options": []}
+
+
+class WaitTests(Machine):
+    """A session whose turn is over and which something it waits for will start again."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.reference, self.identity = self.item()
+        self.one, self.two = Claude(self, "cl-one"), Claude(self, "cl-two")
+        for player in (self.one, self.two):
+            player.prompt(0)
+            player.end(1)
+
+    def by(self, who: Player | calls.Identity, minute: float, write: Callable[[], object]) -> None:
+        """A write to Planning at a minute, by a session or by somebody else."""
+
+        identity = (
+            who
+            if isinstance(who, calls.Identity)
+            else calls.Identity(
+                state=calls.CONFIRMED,
+                source=calls.CLAUDE_HOOK,
+                session_id=who.name,
+                client=who.client,
+            )
+        )
+        tables = {"work_item_events": "id", "work_item_comments": "id"}
+        tables["work_item_requests"] = "rowid"
+        before = {
+            table: self.conn.execute(f"SELECT COALESCE(MAX({key}), 0) FROM {table}").fetchone()[0]
+            for table, key in tables.items()
+        }
+        now = START + dt.timedelta(minutes=minute)
+        with (
+            mock.patch.object(leases, "utc_now", lambda: now),
+            calls.bind(identity, "apply_work_item_changes"),
+        ):
+            write()
+        # The clock of the machine the test runs on dated the rows: say the minute instead.
+        written = stamp(minute * 60)[:19] + "Z"
+        for table, key in tables.items():
+            self.conn.execute(
+                f"UPDATE {table} SET created_at = ? WHERE {key} > ?", (written, before[table])
+            )
+        self.conn.execute(
+            "UPDATE work_item_requests SET resolved_at = ? WHERE resolved_at < '2030'", (written,)
+        )
+        self.conn.commit()
+
+    def waits(self, who: Player, on: str, *, since: float | None = None, **params: object) -> None:
+        """The session waits on a condition, as its row says it."""
+
+        self.conn.execute(
+            "INSERT INTO work_item_watches(watch_id, work_item_id, condition, params, action,"
+            " wakes, session_id, since, expires_at)"
+            " VALUES (lower(hex(randomblob(8))), ?, ?, ?, 'wake', 'setter', ?, ?, ?)",
+            (
+                self.identity,
+                on,
+                json.dumps(params),
+                who.name,
+                stamp(60 + self.conn.total_changes if since is None else since * 60),
+                stamp(30 * 24 * 3600),
+            ),
+        )
+        self.conn.commit()
+
+    def expected(self, minute: float) -> tuple[str, dict[str, list[str]]]:
+        others = self.look(minute)
+        return others.found, {
+            one.session.session_id: [wait.text for wait in one.on] for one in others.expecting
+        }
+
+    def test_a_session_whose_own_signal_is_to_come_is_at_work_until_it_is_done(self) -> None:
+        self.by(
+            self.one,
+            0.5,
+            lambda: planning.set_watch(
+                self.conn, self.reference, {"on": "signal", "signal": "built"}
+            ),
+        )
+        self.assertEqual([AT_WORK] * 3, [self.found(minute) for minute in (12, 60, 300)])
+        self.by(
+            calls.browser(),
+            301,
+            lambda: planning.send_signal(self.conn, self.reference, "built"),
+        )
+        # The signal came, and its session has not taken the news up yet.
+        self.assertEqual(AT_WORK, self.found(302))
+        self.one.prompt(303)
+        self.one.end(305)
+        self.assertEqual([AT_WORK, FINISHED], [self.found(minute) for minute in (314, 315)])
+
+    def test_each_kind_says_whether_it_starts_a_session_by_itself(self) -> None:
+        """Asked at minute 20: six hours from then is 15:20, and a day before that is minute
+        -1060."""
+
+        def outside(on: str, **entry: object) -> dict[str, object]:
+            """The parameters a call that names these fields leaves in the row."""
+
+            read = conditions.KINDS[on].outside
+            assert read is not None
+            return read.parse(entry)
+
+        near, far = "2030-03-04T15:20:00Z", "2030-03-04T15:20:01Z"
+        cases: list[tuple[str, dict[str, object], str | None]] = [
+            ("signal", {"signal": "built"}, None),
+            ("script", {"argv": ["python", "check.py"], "every_minutes": 5}, None),
+            ("moment", {"at": near}, None),
+            ("moment", {"at": near, "source": "quota"}, None),
+            ("moment", {"at": far}, f"at {far}"),
+            (
+                "state",
+                {"item": self.identity, "state": "done"},
+                f"when {self.reference} comes to done",
+            ),
+            ("answer", {"question": QUESTION}, f"when the question {QUESTION} is answered"),
+            ("silence", {"item": self.identity, "quiet_days": 1, "since": -1060}, None),
+            (
+                "silence",
+                {"item": self.identity, "quiet_days": 1, "since": -1059},
+                f"when {self.reference} stands 1 days with nothing new",
+            ),
+            ("github", outside("github", repo="octo/hello", commit="a1b2c3d"), None),
+            (
+                "github",
+                outside("github", repo="octo/hello", pr=7),
+                "when the pull request octo/hello#7 is merged",
+            ),
+            (
+                "github",
+                outside("github", repo="octo/hello", issue=7),
+                "when the issue octo/hello#7 is closed",
+            ),
+            (
+                "github",
+                outside("github", repo="octo/hello", release="v2"),
+                "when octo/hello releases something newer than v2",
+            ),
+            (
+                "package",
+                outside("package", registry="npm", name="left-pad", at_least="2.0.0"),
+                "when npm has left-pad 2.0.0 or newer",
+            ),
+            (
+                "http",
+                outside("http", url="https://example.com/"),
+                "when https://example.com/ is there",
+            ),
+            (
+                "sessions",
+                {"besides": "cl-one"},
+                "when every other session on this machine has finished",
+            ),
+        ]
+        self.assertEqual(set(conditions.KINDS), {on for on, _params, _said in cases})
+        for on, params, said in cases:
+            with self.subTest(on, **params):
+                self.conn.execute("DELETE FROM work_item_watches")
+                self.waits(self.one, on, **params)  # type: ignore[arg-type]
+                expected = (AT_WORK, {}) if said is None else (FINISHED, {"cl-one": [said]})
+                self.assertEqual(expected, self.expected(20))
+
+    def test_two_that_wait_for_each_other_do_not_keep_each_other_at_work(self) -> None:
+        other_reference, other = self.item("Other")
+        self.waits(self.one, "state", item=other, state="done")
+        self.waits(self.two, "state", item=self.identity, state="done")
+        for player in (self.one, self.two):
+            self.waits(player, "sessions", besides=player.name)
+        every = "when every other session on this machine has finished"
+        self.assertEqual(
+            (
+                FINISHED,
+                {
+                    "cl-one": [f"when {other_reference} comes to done", every],
+                    "cl-two": [f"when {self.reference} comes to done", every],
+                },
+            ),
+            self.expected(20),
+        )
+
+    def test_a_subagents_watch_is_its_sessions(self) -> None:
+        self.by(
+            calls.Identity(
+                state=calls.CONFIRMED,
+                source=calls.CLAUDE_HOOK,
+                session_id="cl-one",
+                agent_id="agent-worker",
+                client="claude",
+            ),
+            0.5,
+            lambda: planning.set_watch(
+                self.conn, self.reference, {"on": "signal", "signal": "built"}
+            ),
+        )
+        self.assertEqual(AT_WORK, self.found(60))
+
+    def test_a_watch_that_wakes_all_starts_whoever_holds_its_item(self) -> None:
+        self.claim("cl-one", self.reference, 0)
+        self.by(
+            self.asker,
+            0.5,
+            lambda: planning.set_watch(
+                self.conn, self.reference, {"on": "signal", "signal": "built"}
+            ),
+        )
+        self.assertEqual(AT_WORK, self.found(60))
+        self.conn.execute("UPDATE work_item_watches SET wakes = 'setter'")
+        self.conn.commit()
+        self.assertEqual(FINISHED, self.found(60))
+
+    def test_a_watch_of_a_session_that_ended_wakes_nobody(self) -> None:
+        self.waits(self.one, "signal", signal="built")
+        self.one.hook(2, "session-end", reason="other")
+        self.assertEqual((FINISHED, {}), self.expected(20))
+
+    def test_a_condition_another_build_wrote_is_not_known(self) -> None:
+        self.waits(self.one, "tide", sea="north")
+        self.assertEqual(UNREAD, self.found(20))
+
+    def test_what_it_asked_is_named_and_the_answer_starts_it_again(self) -> None:
+        ask = functools.partial(planning.comment_work_item, self.conn, self.reference)
+
+        def of_owner() -> None:
+            requests.create(
+                self.conn, self.reference, kind="question", prompt="Which?", fields=[FIELD]
+            )
+
+        def of_session() -> None:
+            requests.ask_sessions(
+                self.conn, self.reference, sessions=["cl-two"], prompt="Which?", fields=[FIELD]
+            )
+
+        def answered() -> None:
+            identity = self.conn.execute(
+                "SELECT request_id FROM work_item_requests ORDER BY rowid DESC LIMIT 1"
+            ).fetchone()[0]
+            requests.resolve(
+                self.conn, identity, status="answered", answers={"way": "left"}, expected_revision=0
+            )
+
+        def replied() -> None:
+            root = self.conn.execute(
+                "SELECT MAX(id) FROM work_item_comments WHERE awaits_reply = 1"
+            ).fetchone()[0]
+            ask("this way", reply_to=root)
+
+        ref = self.reference
+        for minute, said, asks, brings, by in (
+            (0, f"the owner's answer on {ref}", of_owner, answered, calls.browser()),
+            (100, f"another session's answer on {ref}", of_session, answered, self.two),
+            (200, f"a reply on {ref}", lambda: ask("?", awaits_reply=True), replied, self.asker),
+        ):
+            with self.subTest(said):
+                self.by(self.one, minute, asks)
+                self.assertEqual((FINISHED, {"cl-one": [said]}), self.expected(minute + 80))
+                self.by(by, minute + 81, brings)
+                # The one that answered is heard then itself: only the asker is looked at.
+                self.conn.execute(
+                    "UPDATE sessions SET last_seen = ? WHERE id = 'cl-two'", (stamp(0),)
+                )
+                self.conn.commit()
+                self.assertEqual(AT_WORK, self.found(minute + 90))
+                self.assertEqual((FINISHED, {}), self.expected(minute + 92))
+
+    def test_each_thing_it_waits_for_is_named_once_while_it_may_come(self) -> None:
+        ref = self.reference
+        ask = functools.partial(planning.comment_work_item, self.conn, awaits_reply=True)
+        for _time in range(2):
+            self.by(
+                self.one,
+                0,
+                lambda: requests.create(
+                    self.conn, ref, kind="question", prompt="Which?", fields=[FIELD]
+                ),
+            )
+        asked = self.conn.execute("SELECT request_id FROM work_item_requests").fetchone()[0]
+        self.waits(self.one, "answer", question=asked)
+        closed, identity = self.item("Closed")
+        ended, _identity = self.item("Ended")
+        self.by(self.one, 0, lambda: ask(closed, "?"))
+        self.by(self.one, 0, lambda: ask(ended, "?"))
+        self.conn.execute(
+            "UPDATE work_items SET state_id = (SELECT state_id FROM workflow_states"
+            " WHERE category = 'cancelled') WHERE work_item_id = ?",
+            (identity,),
+        )
+        self.conn.execute(
+            "INSERT INTO work_item_events(work_item_id, action, detail, call_id, created_at)"
+            " SELECT work_item_id, 'comment_resolved', id, call_id, created_at"
+            " FROM work_item_comments ORDER BY id DESC LIMIT 1"
+        )
+        self.conn.commit()
+        self.assertEqual(
+            (FINISHED, {"cl-one": [f"the owner's answer on {ref}"]}), self.expected(80)
+        )
+
+    def test_a_question_just_asked_of_it_starts_it(self) -> None:
+        self.by(
+            self.asker,
+            60,
+            lambda: requests.ask_sessions(
+                self.conn, self.reference, sessions=["cl-one"], prompt="Which?", fields=[FIELD]
+            ),
+        )
+        self.assertEqual([AT_WORK, FINISHED], [self.found(minute) for minute in (69, 71)])
+
+    def test_words_just_written_on_its_work_start_it_and_its_own_do_not(self) -> None:
+        goal = planning.create_work_item(self.conn, space="MAIN", title="Goal", kind="goal")
+        planning.update_work_item(self.conn, self.reference, parent=str(goal["reference"]))
+        blocker, _identity = self.item("Blocker")
+        neighbour, _identity = self.item("Neighbour")
+        planning.link_work_items(self.conn, blocker, self.reference, "blocks")
+        self.conn.commit()
+        self.claim("cl-one", self.reference, 0)
+        step = planning.set_checklist(self.conn, self.item("Step")[0], ["First"])
+        self.by(
+            self.two,
+            0,
+            lambda: planning.claim_checklist_item(
+                self.conn, str(step["reference"]), step["checklist"][0]["id"]
+            ),
+        )
+        followed = planning.create_work_item(self.conn, space="MAIN", title="Followed", kind="goal")
+        self.conn.execute(
+            "INSERT INTO work_item_subscriptions(work_item_id, session_id, follows, call_id)"
+            " SELECT ?, 'cl-two', 1, MAX(id) FROM execution_events",
+            (followed["work_item_id"],),
+        )
+        self.conn.commit()
+        for minute, said, who, item, found in (
+            (100, "a person on the item it holds", calls.browser(), self.reference, AT_WORK),
+            (200, "a person on the goal over it", calls.browser(), goal["reference"], AT_WORK),
+            (300, "Valkama on the goal over it", calls.valkama(), goal["reference"], AT_WORK),
+            (400, "an agent on what blocks it", self.asker, blocker, AT_WORK),
+            (500, "an agent on the goal over it", self.asker, goal["reference"], FINISHED),
+            (600, "a person on another item", calls.browser(), neighbour, FINISHED),
+            (800, "a person on the item of its step", calls.browser(), step["reference"], AT_WORK),
+            (900, "a person on what it follows", calls.browser(), followed["reference"], AT_WORK),
+            (1000, "an agent on what it follows", self.asker, followed["reference"], FINISHED),
+        ):
+            with self.subTest(said):
+                write = functools.partial(planning.comment_work_item, self.conn, str(item), "look")
+                self.by(who, minute, write)
+                self.assertEqual(found, self.found(minute + 9))
+                self.assertEqual(FINISHED, self.found(minute + 11))
+        self.by(
+            self.one, 1100, lambda: planning.comment_work_item(self.conn, self.reference, "done")
+        )
+        self.conn.execute("UPDATE sessions SET last_seen = ? WHERE id = 'cl-one'", (stamp(0),))
+        self.conn.commit()
+        self.assertEqual(FINISHED, self.found(1109))
+
+
 class UnreadTests(Machine):
     """What is not known is never taken for finished."""
 
@@ -392,7 +758,10 @@ class WatchTests(Watches):
         self.asked: list[str] = []
         self.enterContext(mock.patch.object(other_sessions, "read", self._read))
 
-    def _read(self, _conn: object, asker: str, _now: object) -> other_sessions.Others:
+    def _read(
+        self, _conn: object, asker: str, _now: object, kinds: object
+    ) -> other_sessions.Others:
+        self.assertIs(conditions.KINDS, kinds)
         self.asked.append(asker)
         return self.others
 
@@ -452,11 +821,52 @@ class WatchTests(Watches):
                 "finished": [f"cl-{number}" for number in range(10)],
                 "waiting": 0,
                 "asking": [],
+                "expecting": 0,
+                "expected": [],
                 "did": None,
             },
             dict(answer.outcome.values),
         )
         self.assertIn("cl-9 and 2 more)", answer.outcome.text)
+
+    def test_the_outcome_says_what_each_of_the_others_waits_for(self) -> None:
+        reply = composed.wait("reply", "a reply on MAIN-1", reference="MAIN-1")
+        many = tuple(
+            composed.wait("owner", f"the owner's answer on MAIN-{number}", reference="MAIN-2")
+            for number in range(4)
+        )
+        self.others = other_sessions.Others(
+            FINISHED,
+            expecting=(
+                other_sessions.Expecting(ONE, (reply,)),
+                other_sessions.Expecting(TWO, many),
+            ),
+        )
+        answer = conditions.KINDS["sessions"].read(
+            self.conn, conditions.Wait({"besides": "x"}, ""), NOW
+        )
+        assert isinstance(answer.outcome, composed.Text)
+        self.assertEqual(
+            (
+                2,
+                [
+                    {"session": ONE.session_id, "on": [reply.message()], "more": 0},
+                    {
+                        "session": TWO.session_id,
+                        "on": [wait.message() for wait in many[:3]],
+                        "more": 1,
+                    },
+                ],
+            ),
+            (answer.outcome.values["expecting"], answer.outcome.values["expected"]),
+        )
+        self.assertEqual(
+            f"0 other sessions finished; 2 more ended their turns and wait ({ONE.session_id}:"
+            f" a reply on MAIN-1; {TWO.session_id}: the owner's answer on MAIN-0, the owner's"
+            " answer on MAIN-1, the owner's answer on MAIN-2 and 1 more); agents in a cloud are"
+            " not seen",
+            answer.outcome.text,
+        )
 
     def test_only_a_watch_takes_it_and_it_takes_no_field(self) -> None:
         with self.assertRaisesRegex(Exception, "when.on"):

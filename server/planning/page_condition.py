@@ -23,6 +23,7 @@ from html.parser import HTMLParser
 from .. import public_web
 from . import composed, model, outside_reads, versions
 from .condition_kind import (
+    FAR,
     NOT_YET,
     TAG,
     Answer,
@@ -305,6 +306,7 @@ KIND = outside(
     frozenset({"url", "field", *_TESTS}),
     Outside(_parse, _look, _start),
     _said,
+    lambda _params: FAR,
     (
         Usage("`url`", "the public `https` page answers 200; 404 and 410 mean not yet"),
         Usage(
