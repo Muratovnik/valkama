@@ -44,11 +44,12 @@ import time
 import traceback
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
-from typing import IO, BinaryIO, NamedTuple
+from typing import IO, BinaryIO
 
 from . import launcher, mcp_wire, processes, store_lock
 from .canonical_json import canonical_json
 from .ops import tray
+from .pinned_release import ManifestPins, Pin
 
 SUBSCRIPTION_ID_KEY = "io.modelcontextprotocol/subscriptionId"
 INTERNAL_ERROR = -32603
@@ -93,18 +94,6 @@ SWITCH_BUSY_WARNING = (
     " again by itself in a few seconds; nothing needs doing unless a later answer"
     " says it gave up."
 )
-
-
-class Pin(NamedTuple):
-    """One release as the launcher names it: the interpreter and the entry point."""
-
-    python: str
-    script: str
-    revision: str | None = None
-
-    @property
-    def label(self) -> str:
-        return (self.revision or Path(self.script).parent.name)[:12]
 
 
 class BackendFailedError(RuntimeError):
@@ -328,51 +317,6 @@ def preflight(pin: Pin, *, timeout: float = PREFLIGHT_TIMEOUT) -> str | None:
     lines = completed.stderr.decode("utf-8", "replace").strip().splitlines()
     detail = lines[-1] if lines else f"exit status {completed.returncode}"
     return f"`capabilities` failed: {detail}"
-
-
-class ManifestPins:
-    """The release the launcher names now, read again only when its manifest moves.
-
-    A stat on every request is cheap; the hashes `launcher.status` checks are
-    read only when the stat changed. A launcher that is not `installed` names no
-    release to follow, and the session keeps the one it has. Only a release is
-    kept for a stamp, never that absence: a file that another process held or
-    was replacing at that moment says nothing about the release, and kept, it
-    left the session behind until the manifest next moved.
-    """
-
-    def __init__(self, directory: str | os.PathLike[str]) -> None:
-        self._directory = Path(directory)
-        self._manifest = self._directory / launcher.MANIFEST_NAME
-        self._stamp: tuple[int, int] | None = None
-        self._pin: Pin | None = None
-
-    def __call__(self) -> Pin | None:
-        try:
-            info = self._manifest.stat()
-            stamp: tuple[int, int] | None = (info.st_mtime_ns, info.st_size)
-        except OSError:
-            stamp = None
-        if self._pin is not None and stamp == self._stamp:
-            return self._pin
-        self._stamp, self._pin = stamp, self._current()
-        return self._pin
-
-    def _current(self) -> Pin | None:
-        try:
-            current = launcher.status(self._directory)
-        except launcher.LauncherError, OSError:
-            return None
-        python, script = current.get("python"), current.get("source_script")
-        if (
-            current.get("state") != "installed"
-            or not current.get("source_available")
-            or not isinstance(python, str)
-            or not isinstance(script, str)
-        ):
-            return None
-        revision = current.get("revision")
-        return Pin(python, script, revision if isinstance(revision, str) else None)
 
 
 class Front:

@@ -245,7 +245,11 @@
             },
             "since": "2026-01-02T03:04:05Z",
             "expires_at": "2026-01-02T03:04:05Z",
-            "state": "waiting"
+            "state": "waiting",
+            "wake": {
+              "will": true,
+              "until": "2026-01-02T03:04:05Z"
+            }
           }
         ],
         "wait_outcomes": [

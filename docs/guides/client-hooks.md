@@ -111,7 +111,10 @@ sends a short notice to the agent working on it.
   holds. A subagent hears about the items where it holds the claim or a step,
   replies in its own threads and answers to its own questions, each event once.
   `claude watch`, registered with Claude Code's `asyncRewake`, wakes an idle
-  orchestrator, for example while it waits for a background subagent.
+  orchestrator, for example while it waits for a background subagent. The `timeout` it is
+  registered with is how long an idle session can be woken: use 2073600, 24 days, so that a
+  session hears of a condition it waits for. With nothing to wait for the process
+  leaves after a day. It goes on across an update of Valkama by itself.
 
 `notify` switches these notices off (see
 [Configuration](configuration.md)), and
@@ -147,7 +150,8 @@ rollout in the default Codex home. Submit a normal prompt to start the first
 wait. When the turn stops, Valkama checks for committed changes every two
 seconds for ten minutes, then every ten seconds. It checks pending news once
 a minute even on a quiet database. An idle wait ends after 24 hours if the chat
-has not sent `SessionEnd` or received another prompt.
+has not sent `SessionEnd` or received another prompt. While a condition the chat set a
+watch on is still to come, it lasts until that watch ends, and an update of Valkama does not end it.
 
 The reserve on Codex Desktop uses the queue when the server that owns the
 chat has no verified event connection. An eligible reply or other event with

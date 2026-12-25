@@ -59,6 +59,7 @@ from . import (
     leases,
     model,
     script_condition,
+    wakes,
     watch_scripts,
 )
 from .conditions import WatchRefusedError
@@ -720,6 +721,10 @@ def record(conn: sqlite3.Connection, watch: sqlite3.Row) -> dict:
         "state": str(watch["state"]),
     }
     checks = conditions.checks(conn, str(watch["condition"]), checked(watch))
+    if watch["state"] == "waiting":
+        shown["wake"] = wakes.of(
+            conn, str(watch["session_id"]), str(watch["since"]), str(watch["expires_at"])
+        )
     if watch["state"] == "waiting" and checks is not None:
         shown["checked"] = checks
     if watch["state"] != "waiting":

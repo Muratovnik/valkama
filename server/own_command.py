@@ -18,18 +18,33 @@ _PLAIN = re.compile(r"[\w:./~+@-]+")
 
 
 def line(*arguments: str) -> str:
-    """The command with `arguments`, by its full path; a checkout's own run has no installed
-    command and names itself."""
+    """The command with `arguments` by its full path, as a shell takes it; a checkout's own run
+    has no installed command and names itself."""
 
     directory = os.environ.get(launcher.LAUNCHER_ENV)
     program = (
         [os.path.join(directory, launcher.command_name())]
         if directory
-        else [sys.executable, str(launcher.source_script())]
+        else [sys.executable, _script()]
     )
     named = [_named(word) for word in program]
     words = [word if _PLAIN.fullmatch(word) else f'"{word}"' for word in named]
     return " ".join([*words, *arguments])
+
+
+def argv(*arguments: str) -> list[str]:
+    """The same for a program, which starts it whatever the path: the interpreter and the
+    script, since `cmd.exe`, which runs the installed command on Windows, reads a path of its
+    own accord too."""
+
+    return [sys.executable, _script(), *arguments]
+
+
+def _script() -> str:
+    directory = os.environ.get(launcher.LAUNCHER_ENV)
+    return (
+        os.path.join(directory, launcher.SHIM_NAME) if directory else str(launcher.source_script())
+    )
 
 
 def _named(path: str) -> str:

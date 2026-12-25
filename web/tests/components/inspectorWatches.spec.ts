@@ -199,6 +199,24 @@ describe('a watch another build of Valkama wrote', () => {
     wrapper.unmount()
   })
 
+  it('says that its session will not be woken as long as it waits, and nothing where it will', async () => {
+    const said = async (wake: Watch['wake']) => {
+      const wrapper = mountInspector(watched({ ...SILENCE, wake }))
+      await flushPromises()
+      const lines = wrapper.findAll('[data-watch-part="wake"]').map((line) => line.text())
+      wrapper.unmount()
+      return lines
+    }
+    serveWrites({})
+    expect(await said({ will: true, until: SILENCE.expires_at })).toEqual([])
+    expect(await said({ will: true, until: '2026-12-10T12:00:00Z' })).toEqual([
+      expect.stringMatching(/^The session will be woken only until Dec 10, /u),
+    ])
+    expect(await said({ will: false, reason: 'codex_off' })).toEqual([
+      'The session will not be woken: waking Codex is not enabled',
+    ])
+  })
+
   it('names a condition and an action this version does not know, and is cancelled as any', async () => {
     serveWrites({})
     const wrapper = mountInspector(watched(UNKNOWN))

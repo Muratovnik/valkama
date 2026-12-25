@@ -22,6 +22,16 @@ const named = () => boundedText(/^[a-z][a-z0-9_-]*$/u, 64)
 export const watchActionWord = (action: string) =>
   WATCH_ACTIONS.find((known) => known === action) ?? 'unknown'
 
+/** Why a session a watch wakes will not be woken, as `planning/wakes.py` keys it. */
+const NO_WAKE = [
+  'notices_off',
+  'codex_off',
+  'no_hooks',
+  'one_turn',
+  'client_closed',
+  'stopped',
+] as const
+
 export const watchSchema = strictObject({
   watch_id: boundedText(UUID, 36),
   on: named(),
@@ -35,6 +45,13 @@ export const watchSchema = strictObject({
   since: boundedText(ISO, 96),
   expires_at: boundedText(ISO, 96),
   state: enumField(['waiting', 'fired', 'expired', 'cancelled'] as const),
+  /** Whether its session can be woken now: until when, or why not. On a waiting one alone. */
+  wake: z
+    .union([
+      strictObject({ will: z.literal(true), until: boundedText(ISO, 96) }),
+      strictObject({ will: z.literal(false), reason: enumField(NO_WAKE) }),
+    ])
+    .optional(),
   /** How its checks go, on a waiting one Valkama reads over the network. */
   checked: checkedSchema.optional(),
   ended_at: boundedText(ISO, 96).optional(),

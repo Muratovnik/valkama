@@ -9,7 +9,8 @@ a blocked task nobody holds goes back to the queue, accepted as it was and with 
 was blocked beside the outcome, when nobody saw that outcome, whichever came first, the firing
 or the holder's going; and a hold of a session is let go by the rules of leases alone. Nobody
 saw it while, since the watch ended, the session that set the watch made no call of its own
-conversation (for a watch that wakes everybody, nor did the holder's), nobody took the task
+conversation (for a watch that wakes everybody, nor did the holder's; the prompt of a turn that
+failed as it began is none), nobody took the task
 and nobody blocked it again. The end of a session and what is done to its transcript are
 recorded under its id and are no call. A condition that will not come reaches the item as
 one that came does, with its reason; a cancelled watch wakes nobody and leaves nothing.
@@ -20,9 +21,19 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 
-from server.planning import api, calls, composed, deferral, service, sweep, views, watches
+from server.planning import (
+    api,
+    calls,
+    composed,
+    deferral,
+    live_work,
+    service,
+    sweep,
+    views,
+    watches,
+)
 from tests.test_planning_closing import APPLY, AS_B
 from tests.test_planning_watches import AS_D, CANCEL, Watches, at, stamp
 
@@ -434,6 +445,26 @@ class ReturnTests(Outcomes):
                 self.event(kind, B)
                 self.assertFalse(self.returned(reference))
                 self.assertEqual(1, len(self.shown(reference)), "whoever takes it is told")
+
+    def test_a_turn_that_failed_as_it_began_saw_nothing(self) -> None:
+        # The wake starts a turn, whose prompt is recorded, and the service refuses its first
+        # request: the usage limit is spent, or the API answers an error. Claude Code then runs
+        # StopFailure instead of Stop, so no turn end and no call ever follow that prompt.
+        failed = self.left("failed")
+        self.event("prompt", B)
+        self.sweep(datetime.now(UTC) + timedelta(minutes=5))
+        self.assertEqual("blocked", self.category(failed), "the turn may still be at work")
+        self.sweep(datetime.now(UTC) + live_work.TURN_SILENT + timedelta(minutes=1))
+        self.assertEqual("ready", self.category(failed))
+        told = self.agent("claim_work_item", AS_D, id=failed)["left_outcomes"]
+        self.assertEqual("the signal built came", told["outcomes"][0]["outcome"])
+
+    def test_a_turn_that_ended_saw_it_however_long_ago(self) -> None:
+        seen = self.left("seen")
+        self.event("prompt", B)
+        self.event("turn_end", B)
+        self.sweep(datetime.now(UTC) + timedelta(days=1))
+        self.assertEqual("blocked", self.category(seen))
 
     def left(self, title: str, **entry: object) -> str:
         """A blocked task nobody holds whose watch, set by B, has just fired."""

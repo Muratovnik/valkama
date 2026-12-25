@@ -19,6 +19,7 @@ answered and the news waits for the next prompt.
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import subprocess
@@ -27,9 +28,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import mock, skipUnless
 
-from server import mcp_surface, processes
+from server import mcp_surface, pinned_release, processes, store_shape
 from server.alerts import settings as alert_settings
-from server.hooks import codex_notice, codex_wake, entry, marks, notify
+from server.hooks import codex_notice, codex_wake, entry, handover, marks, notify, wake_state
 from server.ops import configuration
 from server.planning import calls, leases, model, requests, service, sweep
 from tests.test_hooks_tree_notices import (
@@ -363,7 +364,7 @@ class IdleWakeTests(CodexHarness):
     def test_a_watch_that_fires_wakes_the_idle_codex_session_that_set_it(self) -> None:
         # Codex wakes enabled by the file the owner writes, not by the variable.
         del self.wake_env["VALKAMA_CODEX_WAKE_EXECUTABLE"]
-        enabled = Path(self.wake_env["USERPROFILE"]) / ".valkama" / codex_wake.EXECUTABLE_FILE
+        enabled = Path(self.wake_env["USERPROFILE"]) / ".valkama" / wake_state.EXECUTABLE_FILE
         enabled.parent.mkdir(exist_ok=True)
         enabled.write_text(sys.executable, encoding="utf-8")
         arguments = self.arm()
@@ -874,6 +875,74 @@ class IdleWakeTests(CodexHarness):
         slept.assert_called_once()
         collect.assert_called_once()
         queue.assert_not_called()
+
+    def test_a_store_that_grew_a_schema_is_left_to_the_pinned_releases_watcher(self) -> None:
+        # The migration comes before the launcher names the release that reads the store:
+        # the watcher waits for the pin, then starts that release's watcher in its place.
+        self.wake_env[handover.LAUNCHER_ENVIRONMENT] = "C:/launcher"
+        arguments = self.arm()
+        self.assertEqual("C:/launcher", self.spawn.call_args.kwargs["env"]["VALKAMA_LAUNCHER_DIR"])
+        now = datetime.now(UTC).replace(microsecond=0)
+        at = (now + timedelta(minutes=2)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        self.agent("apply_work_item_changes", AS_X, id=self.t5, watch={"on": "moment", "at": at})
+        grown = store_shape.SCHEMA_VERSION + 1
+
+        def grow(_delay: float) -> None:
+            self.conn.execute(f"PRAGMA user_version = {grown}")
+            self.conn.commit()
+
+        pin = pinned_release.Pin("C:/python.exe", "C:/releases/next/valkama.py", "next")
+        self.spawn.reset_mock()
+        with (
+            mock.patch.object(codex_wake.time, "sleep", side_effect=grow) as slept,
+            mock.patch.object(pinned_release.ManifestPins, "__call__", side_effect=[None, pin]),
+            mock.patch.object(codex_wake, "_queue") as queue,
+        ):
+            self.run_watcher(arguments)
+        self.assertEqual(2, slept.call_count, "one look at the store, one at the pin")
+        queue.assert_not_called()
+        self.spawn.assert_called_once()
+        (command,) = self.spawn.call_args.args
+        shim = os.path.join("C:/launcher", "valkama-launcher.py")
+        self.assertEqual(["C:/python.exe", shim, "hook", *arguments], command)
+
+        with (
+            mock.patch.object(store_shape, "SCHEMA_VERSION", grown),
+            mock.patch.object(leases, "utc_now", lambda: now + timedelta(minutes=3)),
+        ):
+            self.assertEqual(1, sweep.run_pass(self.conn).changed.get(sweep.WATCHES))
+            self.assertEqual(
+                f"Valkama · Work item updated · {self.t5}", self.queued_message(command[-4:])
+            )
+
+    def test_a_day_ends_the_wait_unless_a_condition_is_still_to_come(self) -> None:
+        arguments = self.arm()
+        clock = [0.0]
+
+        def later(_pause: float) -> None:
+            clock[0] += 3600
+            if clock[0] > 5 * 86400:
+                raise InterruptedError
+
+        def waits() -> float:
+            clock[0] = 0.0
+            with (
+                mock.patch.object(codex_wake.time, "monotonic", lambda: clock[0]),
+                mock.patch.object(codex_wake.time, "sleep", later),
+                contextlib.suppress(InterruptedError),
+            ):
+                codex_wake.watch(X, TURN, self.wake_env)
+            return clock[0] / 86400
+
+        self.assertEqual(arguments[-2:], [X, TURN])
+        self.assertAlmostEqual(1, waits(), delta=0.1)
+        self.agent(
+            "apply_work_item_changes",
+            AS_X,
+            id=self.t5,
+            watch={"on": "signal", "signal": "built", "expires_days": 30},
+        )
+        self.assertGreater(waits(), 5)
 
     def test_idle_watcher_catches_up_after_a_read_connection_failure(self) -> None:
         arguments = self.arm()

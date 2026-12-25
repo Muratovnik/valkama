@@ -17,13 +17,16 @@
  * One Valkama reads over the network says how its checks go under its condition: what stands there
  * now, when it was read, and since when and why it cannot be. A site's words in it are plain text.
  *
+ * Where the session will not be woken as long as the watch waits, a line of its own says until when
+ * it will, or why it will not. Where it will, the words of the action say all there is.
+ *
  * A signal's note is kept on a watch that fired, never on a waiting one, so no row shows one.
  *
  * The condition is said in the interface's words from its key and values (`useComposedText`); the
  * server's English is what an agent reads.
  *
  * Each row carries `data-watch` with its id, and its condition and its quiet lines
- * `data-watch-part`, `condition`, `checked`, `detail` or `ended`, by which a check measures them.
+ * `data-watch-part`, `condition`, `checked`, `wake`, `detail` or `ended`, by which a check measures them.
  */
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -69,6 +72,15 @@ function does({ action, wakes }: Watch) {
     : t(`workItem.watches.action.${word}.${wakes}`)
 }
 
+/** Until when its session can be woken, when the watch waits longer, or why it cannot be. */
+function wakes({ expires_at: expires, wake }: Watch) {
+  if (!wake) return ''
+  if (!wake.will) return t(`workItem.watches.wake.${wake.reason}`)
+  return Date.parse(wake.until) < Date.parse(expires)
+    ? t('workItem.watches.wake.until', { date: when(wake.until) })
+    : ''
+}
+
 const rows = computed(() =>
   (props.item.watches ?? [])
     .filter(
@@ -85,6 +97,7 @@ const rows = computed(() =>
         waits,
         checked: watch.checked ? composed.checked(watch.checked).join(' · ') : '',
         does: waits ? does(watch) : '',
+        wake: wakes(watch),
         /** How its script broke. */
         ended: watch.outcome_message ? composed.outcome(watch.outcome_message) : '',
         until: t('workItem.watches.until', { date: when(watch.expires_at) }),
@@ -166,6 +179,13 @@ function cancel(watchId: string) {
           data-watch-part="detail"
         >
           {{ row.does }}
+        </p>
+        <p
+          v-if="row.wake"
+          class="watch-detail"
+          data-watch-part="wake"
+        >
+          {{ row.wake }}
         </p>
         <p
           class="watch-detail inline-facts"
