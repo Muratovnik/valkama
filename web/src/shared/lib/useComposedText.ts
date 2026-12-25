@@ -24,7 +24,11 @@ export function useComposedText() {
   const moment = usePutOffDay()
   const say: Say = (key, values = {}, count) =>
     count === undefined ? t(key, values) : t(key, values, count)
-  const state = (key: string) => stateName(standardState(key) ?? { key, name: key })
+  // A watch on a goal waits for it as a state, though the goal derives it from its work.
+  const state = (key: string) =>
+    key === 'awaiting_confirmation'
+      ? t(`workItem.containerState.${key}`)
+      : stateName(standardState(key) ?? { key, name: key })
   return {
     prompt: (request: Parameters<typeof promptShown>[0]) =>
       promptShown(request, say, state, moment),

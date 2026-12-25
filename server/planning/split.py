@@ -39,6 +39,7 @@ import json
 import sqlite3
 from collections.abc import Mapping
 
+from ..sqlite_snapshot import savepoint
 from . import (
     calls,
     consent,
@@ -52,6 +53,7 @@ from . import (
     start_word,
     states,
     subscriptions,
+    wait_circles,
     words,
 )
 from . import transitions as guards
@@ -199,7 +201,7 @@ def convert(
     `overridden` and `awaiting_confirmation`.
     """
 
-    with service.one_write(conn) as entered:
+    with service.one_write(conn) as entered, savepoint(conn):
         row = service.locked_row(conn, reference, expected_revision)
         item = read_model.reference(conn, row)
         identity = str(row["work_item_id"])
@@ -242,6 +244,8 @@ def convert(
         if dropped:
             detail += f"; projects dropped: {_listed(dropped, len(detail))}"
         service.log_converted(conn, identity, detail, author)
+        # A goal or stage closes once its work does, so what it waits for may now wait for it.
+        wait_circles.refuse(conn, wait_circles.Change(identity))
         if overridden:
             service.record_overrides(conn, identity, ["claim"], author)
         words.bring_current(conn)

@@ -24,7 +24,7 @@ from datetime import datetime, timedelta
 from unittest import mock
 
 from server import cli
-from server.planning import api, leases, model, service, states, sweep, watches
+from server.planning import api, calls, leases, model, service, states, sweep, watches
 from tests.test_planning_closing import APPLY, AS_A, AS_B, NOW, Tree
 
 CLAIM = "/api/planning/work-item/claim"
@@ -97,6 +97,22 @@ class Watches(Tree):
                 ],
             )["applied"]["questions"][0]
         )
+
+    def stood_since(self, moment: datetime, reference: str | None = None) -> None:
+        """What was written on beta so far was written at `moment`: the store stamps its rows by
+        the real clock."""
+
+        self.conn.execute("DROP TRIGGER IF EXISTS execution_events_append_only_update")
+        for table, column in (
+            ("work_item_events", "created_at"),
+            ("work_item_comments", "created_at"),
+            ("execution_events", "received_at"),
+        ):
+            self.conn.execute(
+                f"UPDATE {table} SET {column} = ? WHERE work_item_id = ? AND {column} > ?",
+                (stamp(moment), self.identity(reference or self.beta), stamp(moment)),
+            )
+        self.conn.commit()
 
     # -- reads ----------------------------------------------------------------------
 
@@ -232,20 +248,10 @@ class OnceTests(Watches):
         )
 
     def test_a_silence_counts_from_the_last_word_on_the_item(self) -> None:
-        # The store stamps its rows by the real clock: they are set on the test's.
-        beta = self.identity(self.beta)
-        self.conn.execute(
-            "UPDATE work_item_events SET created_at = ? WHERE work_item_id = ?",
-            (stamp(at(hours=-1)), beta),
-        )
-        self.conn.commit()
+        self.stood_since(at(hours=-1))
         set_ = self.watch(on="silence", item=self.beta, quiet_days=2)
         self.person(APPLY, id=self.beta, comment={"body": "Still on it"})
-        self.conn.execute(
-            "UPDATE work_item_comments SET created_at = ? WHERE work_item_id = ?",
-            (stamp(at(days=1)), beta),
-        )
-        self.conn.commit()
+        self.stood_since(at(days=1))
         self.assertNotIn(sweep.WATCHES, self.sweep(at(days=2, hours=12)))
         self.assertEqual({sweep.WATCHES: 1}, self.sweep(at(days=3, minutes=1)))
         self.assertEqual(
@@ -257,11 +263,7 @@ class OnceTests(Watches):
         """Ten days without a word before the watch are not the silence it waits for, which is
         whole at the very second its days are over."""
 
-        self.conn.execute(
-            "UPDATE work_item_events SET created_at = ? WHERE work_item_id = ?",
-            (stamp(at(days=-10)), self.identity(self.beta)),
-        )
-        self.conn.commit()
+        self.stood_since(at(days=-10))
         self.watch(on="silence", item=self.beta, quiet_days=2)
         for early in (at(), at(days=1, hours=23, minutes=59, seconds=59)):
             self.assertNotIn(sweep.WATCHES, self.sweep(early))
@@ -269,19 +271,38 @@ class OnceTests(Watches):
         self.assertEqual({sweep.WATCHES: 1}, self.sweep(at(days=2)))
         self.assertEqual(["watch_fired"], [action for action, _detail in self.ended()])
 
-    def test_a_quota_moment_is_the_reset_its_newest_sample_names(self) -> None:
-        for taken, reset in (
-            ("2026-11-17T08:00:00Z", "2026-11-17T11:00:00.000Z"),
-            ("2026-11-17T09:00:00Z", "2026-11-17T12:00:00.250Z"),
+    def test_a_quota_moment_is_the_reset_of_the_account_the_session_works_under(self) -> None:
+        """Another account's reading is newer and names a later reset; the session's own names
+        the account, and the owner's name for it stands in the answer."""
+
+        for taken, organization, session, seat, reset in (
+            ("2026-11-17T08:00:00.000Z", None, AS_B["sessionId"], "19T09:00", "12:00:00.250"),
+            ("2026-11-17T09:00:00.000Z", "org-other", None, "20T10:00", "13:00:00.000"),
         ):
             self.conn.execute(
-                "INSERT INTO quota_samples(at, source, session_id, kind, percent, resets_at)"
-                " VALUES(?, 'statusline', 'worker-a', 'five_hour', 40, ?)",
-                (taken, reset),
+                "INSERT INTO quota_samples(at, source, organization, session_id, account_uuid,"
+                " seat, kind, percent, resets_at) VALUES(?, ?, ?, ?, ?, ?, 'five_hour', 40, ?)",
+                (
+                    taken,
+                    "poll" if session is None else "mod",
+                    organization,
+                    session,
+                    None if organization is None else "uuid-other",
+                    f"week:2026-11-{seat}Z",
+                    f"2026-11-17T{reset}Z",
+                ),
             )
+        self.worked_for("org-own", AS_B["sessionId"])
+        self.conn.execute(
+            "INSERT INTO quota_account_names(account, name, updated_at)"
+            " VALUES('org-own', 'Harbour', '2026-11-17T08:00:00.000Z')"
+        )
         self.conn.commit()
         set_ = self.watch(on="moment", quota="five_hour", action="to_triage")
-        self.assertEqual("at 2026-11-17T12:00:01Z (the quota window's reset)", set_["condition"])
+        self.assertEqual(
+            "at 2026-11-17T12:00:01Z (the quota window's reset of the account Harbour)",
+            set_["condition"],
+        )
         self.assertEqual(
             {"key": "moment", "values": {"at": "2026-11-17T12:00:01Z", "quota": True}},
             set_["condition_message"],
@@ -291,6 +312,120 @@ class OnceTests(Watches):
         self.assertIn("the quota window reset", detail)
         self.assertIn("back to triage", detail)
         self.assertEqual("triage", self.category(self.alpha))
+
+    def worked_for(self, organization: str, session: str) -> None:
+        self.conn.execute(
+            "INSERT INTO usage_runs(id, session_id, client, path) VALUES(1, ?, 'claude', 'a')",
+            (session,),
+        )
+        self.conn.execute(
+            "INSERT INTO usage_segments(run_id, session_id, started_at, ended_at, seconds,"
+            " quality, organization) VALUES(1, ?, '2026-11-17T07:00:00.000Z',"
+            " '2026-11-17T07:00:00.000Z', 0, 'observed', ?)",
+            (session, organization),
+        )
+
+    def test_what_valkama_writes_on_its_own_breaks_no_silence(self) -> None:
+        """Its hour's release of a lapsed hold is no sign of life; a word of a person is, and so
+        is an edit that leaves no event."""
+
+        self.stood_since(at(hours=-1))
+        self.watch(on="silence", item=self.beta, quiet_days=3)
+        with calls.bind(calls.valkama(), "lease-expiry"):
+            service.comment_work_item(self.conn, self.beta, "Taken back", author="valkama")
+        self.conn.execute(
+            "INSERT INTO work_item_events(work_item_id, action, detail, author, created_at)"
+            " VALUES(?, 'released', 'x', 'valkama', ?)",
+            (self.identity(self.beta), stamp(at(days=2))),
+        )
+        self.conn.commit()
+        self.assertEqual({sweep.WATCHES: 1}, self.sweep(at(days=3)))
+        self.watch(on="silence", item=self.beta, quiet_days=3)
+        self.agent(
+            "apply_work_item_changes", AS_A, id=self.beta, update={"description": "Said better"}
+        )
+        self.stood_since(at(days=2))
+        self.assertNotIn(sweep.WATCHES, self.sweep(at(days=4)))
+        self.assertEqual({sweep.WATCHES: 1}, self.sweep(at(days=5)))
+
+
+class GoalStateTests(Watches):
+    """What a watch on a goal waits for: its acceptance, the wait for its confirmation, and no
+    state it never stands in."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.wanted = str(
+            self.agent("create_work_item", AS_A, space="MAIN", title="Wanted", kind="goal")[
+                "reference"
+            ]
+        )
+
+    def test_the_owners_acceptance_fires_it_in_that_write(self) -> None:
+        self.assertEqual("triage", self.category(self.wanted))
+        set_ = self.watch(on="state", item=self.wanted, state="ready")
+        self.person(APPLY, id=self.wanted, transition={"state": "ready"})
+        self.assertEqual(
+            [("watch_fired", f"{set_['watch_id']} {self.wanted} came to ready")], self.ended()
+        )
+
+    def test_the_last_close_under_it_fires_the_wait_for_its_confirmation(self) -> None:
+        only = self.made("only", parent=self.goal)
+        set_ = self.watch(
+            on="state", item=self.goal, state="awaiting_confirmation", action="to_triage"
+        )
+        self.person(APPLY, id=only, summary={"done": "No", "next": "No"}, transition="cancelled")
+        [(action, detail)] = self.ended()
+        self.assertEqual("watch_fired", action)
+        self.assertTrue(
+            detail.startswith(f"{set_['watch_id']} {self.goal} came to awaiting_confirmation")
+        )
+        self.assertEqual("triage", self.category(self.alpha))
+
+    def test_every_word_a_state_may_be_named_by_is_waited_for_refused_or_has_come(self) -> None:
+        """The whole vocabulary on an open task and on a goal before and after its acceptance:
+        whatever is taken may come, and a refusal names what to wait for."""
+
+        words = (*model.PUBLIC_CATEGORIES, "started", "dev", "done", "awaiting_confirmation")
+        task = {"triage", "deferred", "active", "review", "completed", "blocked", "cancelled"}
+        taken = {
+            self.alpha: task - {"active"} | {"ready", "done"},
+            self.beta: task | {"started", "dev", "done"},
+            self.wanted: {
+                *("deferred", "ready", "awaiting_confirmation", "completed", "cancelled", "done"),
+            },
+            self.goal: {
+                *("triage", "deferred", "awaiting_confirmation", "completed", "cancelled", "done"),
+            },
+        }
+        for item, waited in taken.items():
+            for word in words:
+                with self.subTest(item=item, word=word):
+                    entry: dict[str, object] = {"on": "state", "item": item, "state": word}
+                    if word in waited:
+                        found = self.put(entry, AS_D, self.beta)
+                        self.agent(
+                            "apply_work_item_changes",
+                            AS_D,
+                            id=self.beta,
+                            watch_cancel=found["watch_id"],
+                        )
+                        continue
+                    _status, code, message = self.refused(functools.partial(self.put, entry))
+                    self.assertEqual("watch_impossible", code)
+                    self.assertIn("wait for", message)
+
+    def test_a_task_made_a_goal_tells_that_the_state_will_not_come(self) -> None:
+        set_ = self.watch(on="state", item=self.beta, state="review")
+        self.agent("apply_work_item_changes", AS_A, id=self.beta, convert={"to": "goal"})
+        key, values = self.conn.execute(
+            "SELECT outcome_key, outcome_values FROM work_item_watches WHERE watch_id = ?",
+            (set_["watch_id"],),
+        ).fetchone()
+        self.assertEqual("cannot_come", key)
+        self.assertEqual(
+            {"reference": self.beta, "state": "review", "goal": True}, json.loads(values)
+        )
 
 
 class RefusedTests(Watches):
@@ -379,15 +514,15 @@ class RefusedTests(Watches):
 
 
 class ActionTests(Watches):
-    def test_a_watch_back_to_triage_fires_no_watch_waiting_for_that_move(self) -> None:
+    def test_a_watch_back_to_triage_fires_the_watch_waiting_for_it_at_the_next_pass(self) -> None:
         back = self.watch(on="signal", signal="back", action="to_triage")
         waiting = self.watch(AS_A, reference=self.beta, on="state", item=self.alpha, state="triage")
         sent = self.agent("apply_work_item_changes", AS_D, id=self.alpha, signal="back")
         self.assertEqual([back["watch_id"]], sent["applied"]["signal"]["fired"])
         self.assertEqual("triage", self.category(self.alpha))
         self.assertEqual("waiting", self.row(waiting["watch_id"])["state"])
-        self.assertNotIn(sweep.WATCHES, self.sweep(at(hours=1)))
-        self.assertEqual("waiting", self.row(waiting["watch_id"])["state"])
+        self.assertEqual({sweep.WATCHES: 1}, self.sweep(at(hours=1)))
+        self.assertEqual("fired", self.row(waiting["watch_id"])["state"])
 
     def test_a_watch_that_asks_puts_a_question_to_the_owner(self) -> None:
         self.watch(on="signal", signal="ask", action="ask")
@@ -543,14 +678,6 @@ class ComposedOutcomeTests(Watches):
         ).fetchone()
         return str(found[0]), str(found[1]), json.loads(found[2])
 
-    def quiet_beta(self) -> None:
-        # The store stamps its rows by the real clock: they are set on the test's.
-        self.conn.execute(
-            "UPDATE work_item_events SET created_at = ? WHERE work_item_id = ?",
-            (stamp(at(hours=-1)), self.identity(self.beta)),
-        )
-        self.conn.commit()
-
     def test_each_fired_outcome_carries_its_key_values_and_what_its_action_did(self) -> None:
         question = self.ask()
         moment = stamp(at(hours=1))
@@ -591,7 +718,7 @@ class ComposedOutcomeTests(Watches):
         )
 
     def test_a_silence_and_a_signal_that_asks(self) -> None:
-        self.quiet_beta()
+        self.stood_since(at(hours=-1))
         silent = self.watch(on="silence", item=self.beta, quiet_days=2)
         asks = self.watch(on="signal", signal="built", action="ask")
         self.agent("apply_work_item_changes", AS_D, id=self.alpha, signal="built")
