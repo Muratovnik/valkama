@@ -1,6 +1,6 @@
 <script lang="ts">
 // Hover can linger until after another control is tapped. A document has one reading panel.
-// Interactive dialogs keep their own focus and dismissal rules.
+// A dialog a press keeps open has its own focus and dismissal rules.
 const reading = new WeakMap<Document, () => void>()
 </script>
 
@@ -38,9 +38,9 @@ const props = withDefaults(
      */
     active?: boolean
     /**
-     * The panel holds a control. It is then a dialog that takes focus when it
-     * opens and gives focus back to its control on Escape, not a tooltip that
-     * only reads.
+     * The panel holds a control. It is then a dialog: a press that opens it, or keeps one the
+     * pointer opened, puts focus in it, and Escape gives focus back to its control. A press on
+     * what it holds keeps it as well.
      */
     interactive?: boolean
     /**
@@ -85,8 +85,14 @@ function toggle(event?: Event) {
     close()
     return
   }
-  pinned.value = true
+  keep()
   if (!isOpen.value) open(event)
+}
+
+/** Keeps an open panel past the pointer. A kept dialog is no reading panel another one replaces. */
+function keep() {
+  pinned.value = true
+  if (props.interactive) release()
 }
 
 function open(event?: Event) {
@@ -95,7 +101,7 @@ function open(event?: Event) {
     (event?.currentTarget as HTMLElement | null | undefined) ??
     (document.activeElement as HTMLElement | null)
   const owner = root.value?.ownerDocument
-  if (owner && !props.interactive) {
+  if (owner && !(props.interactive && pinned.value)) {
     reading.get(owner)?.()
     reading.set(owner, close)
   }
@@ -111,7 +117,7 @@ onBeforeUnmount(release)
 /** The pointer's part: a mouse resting on the control opens the panel, and may move onto it. */
 const hover = {
   pointerenter: (event: PointerEvent) => {
-    if (event.pointerType !== 'mouse' || !props.active || props.interactive) return
+    if (event.pointerType !== 'mouse' || !props.active) return
     stay()
     if (!isOpen.value) open(event)
   },
@@ -202,12 +208,18 @@ const panelStyle = computed(() => ({
   top: `${Math.round(y.value)}px`,
 }))
 
-watch(isOpen, async (shown) => {
-  if (!shown) return
-  await nextTick()
-  // A dialog's first control takes focus, so the keyboard reaches it at once; a tooltip never takes focus.
-  if (props.interactive) placeFocus(panel.value?.querySelector('button'))
-})
+watch(
+  () => isOpen.value && pinned.value,
+  async (kept) => {
+    if (!kept) return
+    await nextTick()
+    // A dialog's first control takes focus, so the keyboard reaches it at once; a tooltip, and a
+    // dialog the pointer only rests by, never do.
+    const held = panel.value
+    if (props.interactive && !held?.contains(document.activeElement))
+      placeFocus(held?.querySelector('button'))
+  },
+)
 
 defineExpose({ close })
 </script>
@@ -261,6 +273,7 @@ defineExpose({ close })
         @focusout="closeWhenFocusLeaves"
         @keydown.esc="dismiss"
         @keydown.tab="leavePanel"
+        @pointerdown="keep"
       >
         <slot />
       </div>
