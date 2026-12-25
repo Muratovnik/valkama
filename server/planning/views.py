@@ -31,6 +31,7 @@ from . import (
     states,
     task_work,
     timing,
+    watch_outcomes,
 )
 
 READ_MODEL_INTERFACE = f"{model.PLANNING_INTERFACE}-read-model"
@@ -91,6 +92,10 @@ def planning_payload(
         if item["work_item_id"] in reasons:
             item["blocked_reason"] = reasons[item["work_item_id"]]
         item["parent"] = parents.get(str(item["parent_id"])) if item["parent_id"] else None
+    # Work that stands ready says what its watches brought, which whoever takes it hears.
+    watch_outcomes.put(
+        conn, [item for item in items if item["state"] and item["state"]["category"] == "ready"]
+    )
     links, ends = _links(conn, items)
     workflow = chosen.pop("workflow")
     # The store this read is of names the spaces its projects are bound to.

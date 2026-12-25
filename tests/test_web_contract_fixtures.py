@@ -582,6 +582,39 @@ class _Scenario:
             ),
         }
 
+    def unblocked(self) -> dict[str, dict]:
+        """A blocked card its watch put back in the queue, its setter gone before it fired."""
+
+        back = str(self.tool("create_work_item", space=SPACE, title="Unblocked card")["reference"])
+        setter = calls.Identity(
+            state=calls.CONFIRMED,
+            source=calls.CLAUDE_HOOK,
+            session_id="6f1c2a8e-0000-4000-8000-0000000000f6",
+            client="claude",
+        )
+        conn = store.connect()
+        try:
+            with calls.bind(setter, "apply_work_item_changes"):
+                service.set_watch(conn, back, {"on": "signal", "signal": "key-came"})
+                service.transition_work_item(
+                    conn,
+                    back,
+                    "blocked",
+                    reason="The `licence` key is late.",
+                    acceptance="assignment",
+                )
+            with calls.bind(calls.Identity(state=calls.UNCONFIRMED, source=calls.CLI), "signal"):
+                service.send_signal(conn, back, "key-came")
+            service.return_unseen(conn)
+            conn.commit()
+        finally:
+            conn.close()
+        return {
+            "card-came-back": self.http(
+                f"/api/modules/planning/work-item?{self.scope(reference=back)}"
+            )
+        }
+
     def carried_over(self) -> dict[str, dict]:
         """A card with watches this build sets none of: one that waits for a script and two that
         ended on one, as an earlier build left them, and one of a kind another build knows."""
@@ -759,11 +792,32 @@ class _Scenario:
             "apply_work_item_changes", id=bug, checklist=[{"text": "Found", "done": True}, "Fix"]
         )
         self.tool("apply_work_item_changes", id=bug, convert={"to": "goal"})
+        self._at_one_moment(bug)
         return {
             "card-converted": self.http(
                 f"/api/modules/planning/work-item?{self.scope(reference=bug)}"
             )
         }
+
+    @staticmethod
+    def _at_one_moment(goal: str) -> None:
+        """Give the history of a goal and of the work under it one moment. The store stamps
+        whole seconds, and which of them moved last is told by the number only within one: a
+        conversion that a second divides would answer another way."""
+
+        conn = store.connect()
+        try:
+            moved = read_model.item_row(conn, goal)["work_item_id"]
+            conn.execute(
+                "WITH family AS (SELECT work_item_id FROM work_items"
+                "  WHERE work_item_id = ?1 OR parent_id = ?1)"
+                " UPDATE work_item_events SET created_at = (SELECT MAX(created_at)"
+                "  FROM work_item_events WHERE work_item_id IN family) WHERE work_item_id IN family",
+                (moved,),
+            )
+            conn.commit()
+        finally:
+            conn.close()
 
     def executor_card(self) -> dict:
         """A card whose claim, steps and agents each name an executor."""
@@ -1811,6 +1865,8 @@ class _Scenario:
             **self.came_back(),
             # Two tasks agents estimated, after every read their numbers would move.
             **self.plan_facts(),
+            # A card of its own that came last, so it moves no number above.
+            **self.unblocked(),
         }
 
     def at_work(self) -> dict[str, dict]:

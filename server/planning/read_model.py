@@ -47,6 +47,7 @@ from . import (
     states,
     subscriptions,
     triage,
+    watch_outcomes,
     watches,
 )
 from . import closing as closing_rules
@@ -1023,6 +1024,8 @@ def present(
     waiting = watches.waiting(conn, identity)
     if waiting:
         record["watches"] = waiting
+    # What the fired ones brought since it was last taken.
+    watch_outcomes.put(conn, [record])
     changed = conditions_changed(conn, identity)
     if changed is not None:
         record["conditions_changed"] = changed
@@ -1311,6 +1314,8 @@ CARD_FIELDS = (
     "deferred",
     "returned",
     "blocked_reason",
+    "watch_outcomes",
+    "blocked_before",
     "workable",
     "withheld",
     "work",
@@ -1426,6 +1431,7 @@ def card(
     waiting = watches.waiting(conn, str(row["work_item_id"]))
     if waiting:
         found["watches"] = waiting
+    watch_outcomes.put(conn, [found])
     shown = {name: found[name] for name in CARD_FIELDS if name in found}
     _put_verification(conn, row, steps, shown)
     if shown["summary"] is None:

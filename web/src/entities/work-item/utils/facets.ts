@@ -19,6 +19,7 @@
  * and its colour is the custom property the owner can set.
  */
 
+import type { OutcomeKind } from '@/entities/work-item/composables/useOutcomeWords.ts'
 import { executorOf, executorWords, holderGlyph } from '@/entities/work-item/utils/facetExecutor.ts'
 import type { Executor, SessionDoing } from '@/entities/work-item/utils/facetExecutor.ts'
 import { labelMarks } from '@/entities/work-item/utils/labelMarks.ts'
@@ -86,6 +87,8 @@ export interface FacetContext {
    * it; absent or null when no session is at it.
    */
   live?: LiveWork | null
+  /** What a watch brought to a ready task (`useOutcomeWords`); absent for none. */
+  outcome?: { how: OutcomeKind; words: string }
   /**
    * The parent's kind, from the same record the reference comes from: any item may hold
    * others, so the card names the parent by what it is rather than by one word for them all.

@@ -4,6 +4,8 @@
  * A link carries the other end's state. A blocker that has finished stopped
  * blocking, and a card that still named it told the reader a workable item
  * could not be taken while its own tile said it could.
+ *
+ * What a watch brought stands there too, beside the reason the task is or was blocked.
  */
 
 import { mount } from '@vue/test-utils'
@@ -12,9 +14,12 @@ import { describe, expect, it } from 'vitest'
 import InspectorFacts from '@/widgets/work-item-inspector/components/InspectorFacts.vue'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
+import { validatePlanningWorkItemPayload } from '@/shared/api/platformPlanningPayload.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 import SessionLink from '@/shared/ui/SessionLink.vue'
 
+import cameBack from '../fixtures/server/card-came-back.json'
+import cardWatched from '../fixtures/server/card-watched.json'
 import { workItemFixture } from '../fixtures/workItem.ts'
 
 type Link = WorkItem['links'][number]
@@ -204,6 +209,68 @@ describe('the commits an earlier holder left off the main branch', () => {
     const { unmerged_work: work } = left([['draft']])
     const wrapper = facts(item({ unmerged_work: work && { ...work, holder: null } }))
     expect(lineOf(wrapper, 'unmerged')).toEqual(['1 commit not on the main branch · branch draft'])
+  })
+})
+
+/** Each line under the state: what it is and its words. */
+const lines = (wrapper: ReturnType<typeof facts>) =>
+  wrapper
+    .findAll('[data-hindrance]')
+    .map((line) => [line.attributes('data-hindrance'), line.text().replaceAll(/\s+/gu, ' ')])
+/** The card a server's answer holds. */
+const read = (value: unknown) => {
+  const { state } = validatePlanningWorkItemPayload(value)
+  if (state.status !== 'ready') throw new Error('the card read is not ready')
+  return state.payload.work_item
+}
+
+describe('what a watch brought while nobody took the task', () => {
+  it('stands beside why the task was blocked before that', () => {
+    const card = read(cameBack)
+    expect(lines(facts(card, { locale: 'ru' }))).toEqual([
+      ['outcome', 'Условие наступило: пришёл сигнал key-came'],
+      ['before', 'До этого была заблокирована: The licence key is late.'],
+    ])
+    expect(lines(facts({ ...card, watch_outcomes: undefined, blocked_before: undefined }))).toEqual(
+      [],
+    )
+  })
+
+  it('stands beside the reason of a task blocked still', () => {
+    const { watch_outcomes } = read(cameBack)
+    const blocked = item({ state: BLOCKED, blocked_reason: 'Await the key', watch_outcomes })
+    expect(lines(facts(blocked)).map(([line]) => line)).toEqual(['manual', 'outcome'])
+  })
+
+  it('says of a condition that will not come why, and never that it came', () => {
+    const [outcome] = read(cameBack).watch_outcomes ?? []
+    if (!outcome) throw new Error('the fixture has no outcome')
+    const values = { reference: 'MAIN-7', closed: 'cancelled', state: 'completed' }
+    const ended = {
+      ...outcome,
+      state: 'expired' as const,
+      outcome_message: { key: 'closed' as const, values },
+    }
+    const wrapper = facts(item({ watch_outcomes: [outcome, ended] }))
+    expect(lines(wrapper)).toEqual([
+      ['outcome', 'The condition came: the signal key-came came'],
+      ['outcome', 'The wait ended: MAIN-7 closed as Cancelled; Done will not come'],
+    ])
+    const signs = wrapper.findAll('[data-hindrance="outcome"] svg').map((sign) => sign.html())
+    expect(signs).toHaveLength(2)
+    expect(signs[0]).not.toBe(signs[1])
+  })
+
+  it('says a note of a process as it was written, apart from the outcome', () => {
+    const [outcome] = read(cardWatched).watch_outcomes ?? []
+    const note = 'see `out/` and MAIN-7'
+    const wrapper = facts(item({ watch_outcomes: outcome && [{ ...outcome, note }] }))
+    const said = wrapper.get('[data-hindrance-note]')
+    expect(said.text()).toBe(note)
+    expect(said.findAll('*')).toHaveLength(0)
+    expect(lines(wrapper)).toEqual([
+      ['outcome', `The condition came: the signal built came · note (untrusted text): ${note}`],
+    ])
   })
 })
 

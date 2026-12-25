@@ -516,7 +516,7 @@ adds comments and replies, records its summary and moves its state.
 | `triage_seen` | `true` or `false` | marks an item waiting for a triage review as seen, or takes the mark away; not with `transition`, `defer` or `move_out` |
 | `transition` | `{"state": "completed", "reason": "…", "force": false}`; a bare `"completed"` is `{"state": "completed"}` | moves the state |
 | `defer` | `{"until": "2026-12-01", "reason": "…", "force": false}`, not with `transition`, `move_out` or `convert` | puts the item off until a day, a time with its zone, a count of new comments (`3 comments`), a count or a day whichever comes first (`2026-12-01 or 3 comments`), or an open item's close ([work model](work-model.md#goals-and-stages)) |
-| `watch` | `{"on": "state", "item": "MAIN-14", "state": "review", "action": "wake", "expires_days": 7}` | waits for a condition and wakes you once ([watches](watches.md)) |
+| `watch` | `{"on": "state", "item": "MAIN-14", "state": "review", "action": "wake", "expires_days": 7}` | waits for a condition and wakes you once, while your client is open ([watches](watches.md)) |
 | `watch_cancel` | `{"watch_id": "…"}`, or the id alone | cancels a waiting watch your session set |
 | `signal` | `{"name": "build-done", "note": "…"}`, or the name alone | fires the watches on the item that wait for that signal |
 | `move_out` | `{"reason": "…", "force": false}`, not with `transition`, `defer` or `convert` | takes the item out of its goal or stage, to triage |

@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from server import sessions, store
+from server import processes, sessions, store
 from server.hooks import check_runs, entry
 from server.planning import api, calls, check_receipts, model, service
 from tests.registry_fixtures import project_entry, registry_bytes
@@ -51,6 +51,15 @@ def finished(call: str, code: int, **fields: object) -> dict:
     }
 
 
+def prepare(root: str, *args: str) -> str:
+    """Git for what a test sets up, without the seconds a check is given (`check_receipts.git`):
+    beside other heavy runs it needs more, and that is no fault of a check."""
+
+    return processes.run_text(
+        ["git", "-C", root, *args], env=check_receipts.read_environment(), check=True
+    ).stdout
+
+
 class ConditionChecksTests(unittest.TestCase):
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
@@ -74,8 +83,8 @@ class ConditionChecksTests(unittest.TestCase):
         self.registry = registry
         registry.parent.mkdir(parents=True)
         registry.write_bytes(registry_bytes([project_entry("repo", self.repo)]))
-        check_receipts.git(str(self.repo), "init")
-        check_receipts.git(
+        prepare(str(self.repo), "init")
+        prepare(
             str(self.repo),
             "-c",
             "user.name=Tests",
@@ -333,13 +342,9 @@ class ConditionChecksTests(unittest.TestCase):
 
     def test_batch_reads_commit_paths_once_and_keeps_each_commits_limit(self) -> None:
         def git(*args: str) -> str:
-            return (
-                check_receipts.git(
-                    str(self.repo), "-c", "user.name=Tests", "-c", "user.email=t@example.org", *args
-                )
-                .decode("ascii")
-                .strip()
-            )
+            return prepare(
+                str(self.repo), "-c", "user.name=Tests", "-c", "user.email=t@example.org", *args
+            ).strip()
 
         empty = git("rev-parse", "HEAD")
         git("add", "--", self.file.name)
@@ -383,7 +388,7 @@ class ConditionChecksTests(unittest.TestCase):
 
     def test_a_deleted_file_and_the_same_bytes_in_the_index_are_different(self) -> None:
         root = check_receipts.repository(str(self.repo))
-        check_receipts.git(root, "add", "--", self.file.name)
+        prepare(root, "add", "--", self.file.name)
         head, staged, _ = check_receipts.snapshot(root)
         self.file.unlink()
         self.assertTrue(staged)
@@ -459,7 +464,7 @@ class ConditionChecksTests(unittest.TestCase):
         self.bind(receipt=self.check()["runs"][0]["id"])
         self.apply(summary={"done": "Updated норма.txt", "next": "Review"})
         other = self.repo.parent / "other"
-        check_receipts.git(str(self.repo), "clone", "--quiet", ".", str(other))
+        prepare(str(self.repo), "clone", "--quiet", ".", str(other))
         self.registry.write_bytes(registry_bytes([project_entry("repo", other)]))
         with mock.patch.object(check_receipts, "git", wraps=check_receipts.git) as calls_to_git:
             result = self.check()
@@ -473,11 +478,11 @@ class ConditionChecksTests(unittest.TestCase):
 
     def test_registered_linked_checkout_stays_valid_until_removed(self) -> None:
         other = str(self.repo.parent / "linked")
-        check_receipts.git(str(self.repo), "worktree", "add", "--detach", other)
+        prepare(str(self.repo), "worktree", "add", "--detach", other)
         self.observe(cwd=other)
         self.assertEqual("current", self.check()["runs"][0]["state"])
-        check_receipts.git(str(self.repo), "worktree", "remove", other)
-        check_receipts.git(str(self.repo), "clone", "--quiet", ".", other)
+        prepare(str(self.repo), "worktree", "remove", other)
+        prepare(str(self.repo), "clone", "--quiet", ".", other)
         self.assertNotEqual("current", self.check()["runs"][0]["state"])
 
     def test_missing_exit_failed_newer_check_and_unrelated_holders(self) -> None:
