@@ -241,6 +241,25 @@ class LinkBetweenSpacesTests(SpaceReadCase):
             [(self.r, BETA)], [(end["reference"], end["space"]) for end in here["other_space_ends"]]
         )
 
+    def test_a_blocked_end_the_read_does_not_hold_says_why_and_an_open_one_says_nothing(
+        self,
+    ) -> None:
+        service.transition_work_item(
+            self.conn,
+            self.a,
+            "blocked",
+            reason="The licence is not signed",
+            acceptance="assignment",
+        )
+        self.conn.commit()
+        for payload in (self.read("BETA"), views.graph_payload(self.conn, space="BETA")):
+            reasons = {
+                end["reference"]: end.get("blocked_reason") for end in payload["other_space_ends"]
+            }
+            self.assertEqual(
+                {self.v: None, self.a: "The licence is not signed", self.b: None}, reasons
+            )
+
 
 class ProjectRefinementTests(SpaceReadCase):
     def references(self, payload: dict) -> list[str]:

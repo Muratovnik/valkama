@@ -2284,8 +2284,10 @@ to read the other item to know.
   view does not hold, and `other_space_ends` names each such end: its
   `work_item_id`, `reference`, `title`, `kind`, `state` (`key`, `name`,
   `category`, `is_terminal`, or `null` for an accepted open goal or stage and
-  for a state the store cannot resolve) and `space` as `{key, name}`. Each link
-  names its source end, `from`: its `reference` and the same four state fields.
+  for a state the store cannot resolve) and `space` as `{key, name}`, and, while
+  it stands blocked and something was said as it was blocked, `blocked_reason`.
+  Each link names its source end, `from`: its `reference` and the same four state
+  fields.
   A graph's `parent` edges carry none of them, and its nodes carry `other_space`
   as the items do. `project` beside `space` narrows the view as it narrows that
   list; without `space` it is refused.
