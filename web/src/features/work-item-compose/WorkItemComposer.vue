@@ -38,6 +38,7 @@ import {
   triageState,
 } from '@/features/work-item-compose/composerChoices.ts'
 import type { ComposerField } from '@/features/work-item-compose/composerChoices.ts'
+import ComposerTemplates from '@/features/work-item-compose/ComposerTemplates.vue'
 import { conditionLines } from '@/features/work-item-compose/conditionLines.ts'
 
 import FacetChoiceMark from '@/entities/work-item/components/FacetChoiceMark.vue'
@@ -128,13 +129,8 @@ const checkWarning = ref('')
 const error = ref<FailureWords>('')
 const previewing = ref(false)
 const editor = useTemplateRef<InstanceType<typeof MarkdownEditor>>('editor')
-const canInsertExample = computed(
-  () => description.value === '' && (kind.value === 'bug' || kind.value === 'task'),
-)
-
-async function insertExample() {
-  if (!canInsertExample.value || busy.value) return
-  description.value = t('compose.bugExample')
+/** A template was put in the description: it is written in next. */
+async function writeOn() {
   previewing.value = false
   await nextTick()
   editor.value?.focusAtTop()
@@ -541,19 +537,12 @@ async function submit() {
         :disabled="busy"
         @submit="submit"
       >
-        <template
-          v-if="canInsertExample"
-          #label-action
-        >
-          <VButton
-            class="composer-example"
-            type="button"
-            variant="text"
-            size="inline"
+        <template #label-action>
+          <ComposerTemplates
+            v-model="description"
             :disabled="busy"
-            @click="insertExample"
-            >{{ t('compose.insertBugExample') }}</VButton
-          >
+            @placed="writeOn"
+          />
         </template>
       </MarkdownEditor>
       <VTextInput
@@ -609,12 +598,6 @@ async function submit() {
   margin: 0;
   color: var(--color-text-muted);
   font: var(--font-detail);
-}
-
-/* On the label's line: the button's room goes over and under it rather than into the form. */
-.composer-example {
-  margin-block: calc(1lh / 2 - var(--size-control-inline) / 2);
-  margin-inline-end: calc(-1 * var(--space-fill-inset));
 }
 
 .composer-triage {

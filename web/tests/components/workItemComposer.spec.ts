@@ -21,6 +21,7 @@ import { searchPlanningWorkItems } from '@/shared/api/planningSearchApi.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
 import { doneState, planningReadModel, workItem } from '../browser/planningFixtures.ts'
+import { chooseTemplate } from '../support/composerTemplates.ts'
 import { hintOf } from '../support/hint.ts'
 import { present } from '../support/present.ts'
 
@@ -67,15 +68,12 @@ describe('WorkItemComposer description', () => {
     vi.useRealTimers()
   })
 
-  it.each(['en', 'ru'])('inserts one editable bug outline on demand in %s', async (locale) => {
-    const wrapper = mountComposer(locale)
+  it('is written on after a template, and sends what the field holds', async () => {
+    const wrapper = mountComposer()
     const field = wrapper.get<HTMLTextAreaElement>('textarea')
-    const label = locale === 'ru' ? '## Как воспроизвести' : '## Steps to reproduce'
-    const insert = wrapper.get('.composer-example')
-    await insert.trigger('click')
-    expect(field.element.value).toContain(label)
+    await chooseTemplate(wrapper, 'bug')
+    expect(field.element.value).toContain('## Steps to reproduce')
     expect(document.activeElement).toBe(field.element)
-    expect(wrapper.find('.composer-example').exists()).toBe(false)
     expect(createWorkItem).not.toHaveBeenCalled()
     await typeDescription(wrapper, 'My own version')
     await wrapper.get('input').setValue('A reproducible issue')
@@ -88,10 +86,6 @@ describe('WorkItemComposer description', () => {
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true })
     expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('')
-    expect(wrapper.find('.composer-example').exists()).toBe(true)
-    await typeDescription(wrapper, ' ')
-    expect(wrapper.find('.composer-example').exists()).toBe(false)
-    wrapper.unmount()
   })
 
   it('creates on Ctrl+Enter in the description, and only once there is a title', async () => {

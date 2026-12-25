@@ -269,7 +269,7 @@ test('a point of acceptance is a condition in both languages, never a step of a 
   // is a name in the code, not a word on the screen.
   const elsewhere = new Set([
     // Reproduction instructions, report follow-up and blocked tasks describe work, not acceptance.
-    'compose.bugExample',
+    'compose.templates.bug',
     'workBrief.next',
     'open.refused.invalid-step',
     'health.finding.desktop-app-differs.title',
