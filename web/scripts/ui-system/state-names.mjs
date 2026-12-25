@@ -28,10 +28,6 @@ export const STATE_NAME_READS = new Map([
     'widgets/app-nav/components/NavConversationRow.vue task.state_name',
     'the row carries the name alone, and hands it to the function',
   ],
-  [
-    'widgets/work-item-inspector/components/InspectorRelations.vue link.state_name',
-    "hands the other end's state to the function, and asks whether the server named one",
-  ],
 ])
 
 const READ = /[\w$.?]*\bstate\??\.name\b|[\w$.?]*\.state_name\b|\.states\.find\(.*?\)\??\.name\b/g

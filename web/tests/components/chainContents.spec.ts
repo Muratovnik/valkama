@@ -123,14 +123,25 @@ function shownRows(found: VueWrapper) {
 
 const row = (found: VueWrapper, reference: string) => found.get(`tr[data-reference="${reference}"]`)
 
+const countsOf = (found: VueWrapper, line: string) =>
+  found
+    .get(`[data-counts="${line}"]`)
+    .findAll('[data-count]')
+    .map((count) => `${count.attributes('data-count')} ${count.text()}`)
+
 describe('a goal’s contents', () => {
+  it('counts a task nobody works on as waiting, and its row says so', () => {
+    const found = mountContents(
+      contents([member(3, 1, { work: { working: false } }), member(4, 1)]),
+    )
+    expect(countsOf(found, 'category')).toEqual(['active In progress1', 'waiting Waiting1'])
+    expect(row(found, 'MAIN-3').get('.tree-state').text()).toBe('Waiting')
+    expect(row(found, 'MAIN-4').get('.tree-state').text()).not.toContain('Waiting')
+  })
+
   it('says how much of its work stands in each state', () => {
     const found = mountContents()
-    const counts = (line: string) =>
-      found
-        .get(`[data-counts="${line}"]`)
-        .findAll('[data-count]')
-        .map((count) => `${count.attributes('data-count')} ${count.text()}`)
+    const counts = (line: string) => countsOf(found, line)
     expect(found.get('[data-counts="category"]').text()).toContain('Tasks')
     expect(counts('category')).toEqual(['active In progress2', 'completed Done2'])
     // The stages' own states stand apart, under their own words.

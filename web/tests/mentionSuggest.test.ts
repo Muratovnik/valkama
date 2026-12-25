@@ -29,10 +29,10 @@ vi.mock('@/shared/api/sessionNamesApi.ts', () => ({ searchSessions: vi.fn() }))
 // The words and the day are the interface's; here they only mark what passed through them.
 vi.mock('vue-i18n', () => ({ useI18n: () => ({ t: (key: string) => key }) }))
 vi.mock('@/shared/lib/useMoment.ts', () => ({ useMoment: () => (at: string) => `at ${at}` }))
-// A task's state is named by the one function the interface names states with; its own
-// rules are `stateNames.test.ts`'s, so here it only marks what passed through it.
+// Where a task stands is said by the one function the interface says it with; its own
+// rules are `standingName.spec.ts`'s, so here it only marks what passed through it.
 vi.mock('@/shared/lib/useStateName.ts', () => ({
-  useStateName: () => (state: { name: string }) => `named ${state.name}`,
+  useStandingName: () => (item: { state: { name: string } }) => `named ${item.state.name}`,
 }))
 
 const SPACE = '00000000-0000-4000-8000-000000000001'

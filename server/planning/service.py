@@ -194,7 +194,8 @@ def get_work_item(
     and each agent, and its `timing`, which only the card asks for. `participants` adds, to a goal
     or a stage, the sessions working on it (`planning.participants`), which costs a
     walk of the tree under it and so no write's answer carries. `work` adds what is said of
-    the work on a task (`task_work`) and what it left unmerged. Without any of these
+    the work on a task (`task_work`) and what it left unmerged, and to each link that of its
+    other end. Without any of these
     the answer is the complete record a screen draws from. Every form carries
     `mentions`, the newest `read_model.HTTP_MENTIONS` comments on other items that
     named this one, oldest first, and `mentions_total`.
@@ -220,7 +221,9 @@ def get_work_item(
     if participants and row["kind"] == model.CONTAINER_KIND:
         record["participants"] = working.of_container(conn, row)
     if work:
-        task_work.on_item(conn, record, settings=participation.load(conn))
+        settings = participation.load(conn)
+        task_work.on_item(conn, record, settings=settings)
+        task_work.on_named(conn, record["links"], settings=settings)
     return record
 
 
@@ -704,6 +707,7 @@ def search_work_items_page(
     open_items: bool | None = None,
     similar: bool = False,
     any_word: bool = False,
+    work: bool = False,
 ) -> dict:
     """One page of `search_work_items` for one query or several, saying whether more
     follow and from where.
@@ -723,6 +727,8 @@ def search_work_items_page(
     `any_word`: at most `ANY_WORD_LIMIT` items a query, none already on the page. A
     reference, a number, an exact substring and a query of one word have nothing to
     loosen, and `similar` is that pick already.
+
+    `work` gives each task at work its `work` (`task_work`).
     """
 
     asked = [query] if isinstance(query, str) else list(query)
@@ -763,6 +769,8 @@ def search_work_items_page(
                     details[key] = {"found_by": [text]} if many else {}
         items = _search_briefs(conn, [*page.values(), *loose.values()])
         _add_details(items, details)
+        if work:
+            task_work.on_named(conn, items, settings=participation.load(conn))
         answer = _page(items[: len(page)], size, offset, truncated=truncated)
         if loose:
             answer["any_word"] = items[len(page) :]

@@ -292,6 +292,8 @@ const linkSchema = strictObject({
   reference: boundedText(WORK_ITEM_REFERENCE, 20),
   title: boundedText(TITLE, 200),
   ...linkEndState,
+  /** Whether anybody works on the other end, where it is a task at work. */
+  work: taskWorkField().optional(),
 }).refine(...linkEndStateSaid)
 
 export interface SetLink {
@@ -513,6 +515,7 @@ const otherSpaceEndSchema = strictObject({
   container_state: enumField(CONTAINER_STATES).optional(),
   space: otherSpaceSchema,
   blocked_reason: blockedReason.optional(),
+  work: taskWorkField().optional(),
 })
 
 const readModelSchema = strictObject({

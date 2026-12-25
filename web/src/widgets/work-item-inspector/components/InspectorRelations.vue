@@ -27,9 +27,11 @@ import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { failureSentence } from '@/shared/lib/failureWords.ts'
 import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { useNotice } from '@/shared/lib/notice.ts'
+import { standingOf } from '@/shared/lib/standing.ts'
+import type { StandingItem } from '@/shared/lib/standing.ts'
 import { useUndoNotice } from '@/shared/lib/undoNotice.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
-import { useStateName } from '@/shared/lib/useStateName.ts'
+import { useStandingName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
@@ -59,10 +61,12 @@ const sayUndoable = useUndoNotice()
 type Link = WorkItem['links'][number]
 type Group = { key: string; links: Link[] }
 
-const stateName = useStateName()
-/** The other end's state as the owner has states named; drawn only where the server named it. */
-function linkState(link: Link): string {
-  return stateName({ name: link.state_name ?? '', category: link.state_category ?? undefined })
+const standingName = useStandingName()
+/** Where the other end stands, as its own card says it; null where the server could not say. */
+function standing(link: Link): StandingItem | null {
+  const { container_state, state_category: category, state_name: name, work } = link
+  if (category && name) return { state: { category, name }, work }
+  return container_state ? { container_state, state: null } : null
 }
 
 const container = computed(() => WORK_ITEM_TREE.isContainer(props.item))
@@ -99,13 +103,19 @@ useFocusThroughWait(
 )
 const error = ref<FailureWords>('')
 const waiting = computed(() => new Set(props.item.open ? props.item.waits_for : []))
-function status(link: Link) {
-  const state = linkState(link)
-  return link.kind === 'blocks' &&
-    link.direction === 'incoming' &&
-    waiting.value.has(link.reference)
-    ? t('workItem.chain.blockingNow', { state })
-    : state
+/** The other end's mark: where it stands, and that it is what holds this item now. */
+function mark(link: Link) {
+  const stands = standing(link)
+  if (!stands) return []
+  const state = standingName(stands)
+  const holds =
+    link.kind === 'blocks' && link.direction === 'incoming' && waiting.value.has(link.reference)
+  return [
+    {
+      label: holds ? t('workItem.chain.blockingNow', { state }) : state,
+      state: standingOf(stands),
+    },
+  ]
 }
 const groups = computed(() =>
   LINK_KINDS.flatMap((kind) => {
@@ -148,8 +158,9 @@ function setOpen(group: Group, open: boolean) {
 function stateCounts(group: Group): string {
   const counts = new Map<string, number>()
   for (const link of group.links) {
-    if (!link.state_category || !link.state_name) continue
-    const name = linkState(link)
+    const stands = standing(link)
+    if (!stands) continue
+    const name = standingName(stands)
     counts.set(name, (counts.get(name) ?? 0) + 1)
   }
   return [...counts]
@@ -281,12 +292,13 @@ async function remove(link: Link) {
               >
                 <!-- The other end's state, when the server could say it: a finished blocker reads as finished. -->
                 <SemanticState
-                  v-if="link.state_category && link.state_name"
+                  v-for="{ label, state } in mark(link)"
+                  :key="state"
                   class="link-state"
                   variant="inline"
                   dimension="work-item-state"
-                  :state="link.state_category"
-                  :label="status(link)"
+                  :state="state"
+                  :label="label"
                 />
               </RelationTarget>
               <VButton

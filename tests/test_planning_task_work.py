@@ -26,6 +26,7 @@ from server import mcp_surface
 from server.hooks import notify
 from server.planning import (
     calls,
+    chain,
     landings,
     leases,
     model,
@@ -894,6 +895,42 @@ class ReadTests(TaskWorkCase):
         asked = views.planning_payload(self.conn, space=SPACE, work=True)
         reasons = [item["lapsed_claim"] for item in asked["work_items"] if item["lapsed_claim"]]
         self.assertEqual(["claim-idle"], [lapsed["reason"] for lapsed in reasons])
+
+    def test_every_read_that_names_a_task_says_of_it_what_its_card_says(self) -> None:
+        """A chain's member and edge, a link's other end and what a search found: one task read
+        «at work» in the plan and «waits» on its card."""
+
+        root, idle, busy = self.item(), self.item(), self.item()
+        self.take(0, idle)
+        self.take(3, busy)
+        self.note(3, busy)
+        for other in (idle, busy):
+            service.link_work_items(self.conn, other, root, "discovered-from")
+        service.link_work_items(self.conn, idle, root, "blocks")
+        title = service.get_work_item(self.conn, idle)["title"]
+        with self.at(3):
+            said = {
+                reference: service.get_work_item(self.conn, reference, work=True)["work"]
+                for reference in (idle, busy)
+            }
+            self.assertEqual([False, True], [work["working"] for work in said.values()])
+            asked = chain.chain(self.conn, root, work=True)
+            self.assertEqual(
+                said, {member["reference"]: member["work"] for member in asked["members"]}
+            )
+            self.assertEqual(
+                [said[edge["reference"]] for edge in asked["edges"]],
+                [edge["work"] for edge in asked["edges"]],
+            )
+            links = service.get_work_item(self.conn, root, work=True)["links"]
+            self.assertEqual(3, len(links))
+            for link in links:
+                self.assertEqual(said[link["reference"]], link["work"])
+            found = service.search_work_items_page(self.conn, title, work=True)["work_items"]
+            self.assertEqual(said[idle], {row["reference"]: row for row in found}[idle]["work"])
+        plain = chain.chain(self.conn, root)
+        self.assertFalse(any("work" in one for one in [*plain["members"], *plain["edges"]]))
+        self.assertNotIn("work", service.get_work_item(self.conn, root)["links"][0])
 
     def test_the_stream_sends_a_frame_when_a_task_begins_to_wait(self) -> None:
         task = self.item()

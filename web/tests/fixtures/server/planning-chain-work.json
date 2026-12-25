@@ -1,0 +1,129 @@
+{
+  "interface_version": "valkama-planning-api",
+  "chain": {
+    "root": {
+      "work_item_id": "00000000-0000-4000-8000-000000000102",
+      "reference": "MAIN-47",
+      "title": "Given back unmerged",
+      "kind": "task",
+      "has_children": false,
+      "totals": {
+        "chain": 1,
+        "tree": 0
+      },
+      "above": []
+    },
+    "scope": "chain",
+    "total": 1,
+    "closed": 0,
+    "open": 1,
+    "workable": 0,
+    "by_category": {
+      "active": 1
+    },
+    "by_container_state": {},
+    "by_project": [
+      {
+        "project_id": null,
+        "display_name": null,
+        "count": 1
+      }
+    ],
+    "origins": [
+      {
+        "parent_reference": null,
+        "parent_title": null,
+        "count": 1,
+        "open": 1
+      }
+    ],
+    "series": [
+      {
+        "day": "2026-01-02",
+        "created": 1,
+        "closed": 0,
+        "total": 1,
+        "closed_total": 0
+      }
+    ],
+    "recent": {
+      "days": 7,
+      "created": 1,
+      "closed": 0,
+      "trend": "growing"
+    },
+    "members": [
+      {
+        "work_item_id": "00000000-0000-4000-8000-000000000103",
+        "reference": "MAIN-46",
+        "title": "Held until its merge",
+        "kind": "task",
+        "state": {
+          "key": "dev",
+          "name": "Dev",
+          "category": "active",
+          "is_terminal": false
+        },
+        "open": true,
+        "container_state": null,
+        "claim_ref": "claude (session 00000000-0000-4000-8000-000000000021)",
+        "claim_state": "live",
+        "parent_reference": null,
+        "created_at": "2026-01-02T03:04:05Z",
+        "closed_at": null,
+        "workable": false,
+        "withheld": [
+          "not_ready",
+          "held"
+        ],
+        "queue_order": null,
+        "work": {
+          "working": false,
+          "last_work_at": null,
+          "taken_at": "2026-01-02T03:04:05Z",
+          "waits": "unmerged",
+          "commits": 1
+        }
+      }
+    ],
+    "edges": [
+      {
+        "from": "00000000-0000-4000-8000-000000000103",
+        "to": "00000000-0000-4000-8000-000000000102",
+        "kind": "blocks",
+        "reference": "MAIN-46",
+        "title": "Held until its merge",
+        "state_name": "Dev",
+        "state_category": "active",
+        "is_terminal": false,
+        "state_unavailable": null,
+        "container_state": null,
+        "work": {
+          "working": false,
+          "last_work_at": null,
+          "taken_at": "2026-01-02T03:04:05Z",
+          "waits": "unmerged",
+          "commits": 1
+        }
+      },
+      {
+        "from": "00000000-0000-4000-8000-000000000103",
+        "to": "00000000-0000-4000-8000-000000000102",
+        "kind": "discovered-from",
+        "reference": "MAIN-46",
+        "state_name": "Dev",
+        "state_category": "active",
+        "is_terminal": false,
+        "state_unavailable": null,
+        "container_state": null,
+        "work": {
+          "working": false,
+          "last_work_at": null,
+          "taken_at": "2026-01-02T03:04:05Z",
+          "waits": "unmerged",
+          "commits": 1
+        }
+      }
+    ]
+  }
+}

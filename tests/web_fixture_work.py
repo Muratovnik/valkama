@@ -52,6 +52,10 @@ def work_reads(
             for reference in filed:
                 service.claim_work_item(conn, reference)
             service.claim_work_item(conn, left, release=True)
+        # The one that waits was found in the other and holds it back: a chain, a search and a
+        # link each say of it what its own card says.
+        for kind in ("blocks", "discovered-from"):
+            service.link_work_items(conn, held, left, kind)
         conn.commit()
     finally:
         conn.close()
@@ -60,7 +64,12 @@ def work_reads(
         query = {"scope_kind": "space", **space, "reference": reference, "work": "true"}
         return http(f"/api/modules/planning/work-item?{urlencode(query)}")
 
+    asked = dict.fromkeys(("member_reasons", "blocker_titles", "work"), "true")
+    chain = {"id": left, "scope": "chain", **asked}
+    search = {"q": "Held until", "limit": "50", "work": "true"}
     return {
+        "planning-chain-work": http(f"/api/planning/work-item/chain?{urlencode(chain)}"),
+        "planning-search-work": http(f"/api/modules/planning/search?{urlencode(search)}"),
         "planning-read-model-work": http(f"/api/planning?{urlencode({**space, 'work': 'true'})}"),
         "card-waiting": card(held),
         "card-given-back": card(left),

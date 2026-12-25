@@ -37,6 +37,7 @@ import { withheldField } from '@/shared/api/planningRecordRules.ts'
 import { readRefusal } from '@/shared/api/planningRefusal.ts'
 import { enumField, invalid, ISO, PROJECT_ID, UUID } from '@/shared/api/platformApiGuards.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
+import { taskWorkField } from '@/shared/api/taskWorkModel.ts'
 
 const CHAIN_SCOPES = ['chain', 'tree'] as const
 export type ChainScope = (typeof CHAIN_SCOPES)[number]
@@ -141,6 +142,8 @@ const memberSchema = strictObject({
   withheld: withheldField().optional(),
   /** Its place in its space's queue, 1 given next; null when the queue does not give it. */
   queue_order: positiveInt().nullable(),
+  /** Whether anybody works on it, on a task at work alone. */
+  work: taskWorkField().optional(),
 })
 
 /**
@@ -155,6 +158,7 @@ const edgeSchema = strictObject({
   reference: reference().optional(),
   title: title().optional(),
   ...linkEndState,
+  work: taskWorkField().optional(),
 }).refine(...linkEndStateSaid)
 
 const chainSchema = strictObject({
@@ -223,6 +227,7 @@ export async function fetchWorkItemChain(
     scope,
     member_reasons: 'true',
     blocker_titles: 'true',
+    work: 'true',
   })
   const { response, payload } = await readJsonResponse(
     `/api/planning/work-item/chain?${parameters}`,

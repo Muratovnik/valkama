@@ -28,7 +28,9 @@ describe('global Planning search contract', () => {
       data_scope_id: '11111111-1111-4111-8111-111111111111',
       space_key: 'TASK',
     })
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('/api/modules/planning/search?q=a+%26+b&limit=50')
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      '/api/modules/planning/search?q=a+%26+b&limit=50&work=true',
+    )
   })
 
   it('opts into continuation, reads the next cursor, and rejects a page that loops', async () => {
@@ -38,7 +40,7 @@ describe('global Planning search contract', () => {
     const fetchMock = serve(payload)
     const page = await searchGlobalPlanningWorkItems('needle', signal, 50, 'start')
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      '/api/modules/planning/search?q=needle&limit=50&after=start',
+      '/api/modules/planning/search?q=needle&limit=50&work=true&after=start',
     )
     expect(page.next_cursor).toBe(cursor)
 

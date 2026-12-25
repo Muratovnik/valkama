@@ -56,6 +56,7 @@ from . import (
     repeats,
     standing,
     states,
+    task_work,
 )
 
 #: The scopes a chain is read in.
@@ -108,8 +109,13 @@ def chain(
     *,
     member_reasons: bool = False,
     blocker_titles: bool = False,
+    work: bool = False,
 ) -> dict:
-    """The chain rooted at the named item, in the named scope."""
+    """The chain rooted at the named item, in the named scope.
+
+    `work` gives each task at work among its members and at the start of its edges its `work`
+    (`task_work`), so a row says a task waits as the task's card does.
+    """
 
     _check_scope(scope)
     root = read_model.item_row(conn, reference)
@@ -160,6 +166,25 @@ def chain(
     places = queue.places(queue.of_spaces(conn, [space_id], tree))
     sources = item_tree.below(conn, read_model.service_ends(links, "from_id"))
     settings = participation.load(conn)
+    ends = members | {root_id}
+    asked = [
+        link
+        for link in links
+        if link["kind"] in EDGE_KINDS
+        and str(link["to_id"]) in ends
+        and (link["kind"] == "blocks" or str(link["from_id"]) in ends)
+    ]
+    edges = [
+        {
+            "from": str(link["from_id"]),
+            "to": str(link["to_id"]),
+            "kind": str(link["kind"]),
+            "reference": model.human_id(str(link["space_key"]), int(link["number"])),
+            **({"title": link["title"]} if blocker_titles and link["kind"] == "blocks" else {}),
+            **read_model.end_state(link, sources.container_state(str(link["from_id"]))),
+        }
+        for link in asked
+    ]
 
     found = []
     for identity in sorted(members, key=lambda item: queue.list_key(rows[item], tree)):
@@ -189,7 +214,9 @@ def chain(
                 "_parent_id": parent,
             }
         )
-    ends = members | {root_id}
+    if work:
+        task_work.on_named(conn, found, settings=settings)
+        task_work.on_named(conn, edges, settings=settings, by="from")
     # The days count tasks alone, as Volumes counts a goal's: a stage closed with its work is none.
     tasks = [
         member
@@ -216,20 +243,7 @@ def chain(
             {name: value for name, value in member.items() if name != "_parent_id"}
             for member in found
         ],
-        "edges": [
-            {
-                "from": str(link["from_id"]),
-                "to": str(link["to_id"]),
-                "kind": str(link["kind"]),
-                "reference": model.human_id(str(link["space_key"]), int(link["number"])),
-                **({"title": link["title"]} if blocker_titles and link["kind"] == "blocks" else {}),
-                **read_model.end_state(link, sources.container_state(str(link["from_id"]))),
-            }
-            for link in links
-            if link["kind"] in EDGE_KINDS
-            and str(link["to_id"]) in ends
-            and (link["kind"] == "blocks" or str(link["from_id"]) in ends)
-        ],
+        "edges": edges,
     }
 
 

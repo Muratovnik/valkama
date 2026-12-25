@@ -58,6 +58,7 @@ from ..telemetry import liveness
 from . import (
     agents,
     calls,
+    item_tree,
     ladder,
     landings,
     leases,
@@ -235,6 +236,51 @@ def put(
         if item["work_item_id"] in said:
             item["work"] = said[item["work_item_id"]]
     return placement
+
+
+def of(
+    conn: sqlite3.Connection, identities: Iterable[str], *, settings: participation.Settings
+) -> dict[str, dict[str, object]]:
+    """The `work` of each task at work among these items, by item id, for a read that names
+    items without holding their records: a chain, a link's other end, what a search found."""
+
+    rows = conn.execute(
+        "SELECT w.work_item_id, w.claim_ref, w.checklist, s.category FROM work_items w"
+        " JOIN workflow_states s ON s.state_id = w.state_id"
+        " WHERE s.category = 'active' AND w.work_item_id IN (SELECT value FROM json_each(?))",
+        (json.dumps(sorted(set(identities))),),
+    ).fetchall()
+    if not rows:
+        return {}
+    waits = item_tree.blockers(conn, [str(row["work_item_id"]) for row in rows])
+    items = [
+        {
+            "work_item_id": str(row["work_item_id"]),
+            "claim_ref": str(row["claim_ref"]),
+            "checklist": model.checklist(row["checklist"]),
+            "state": {"category": str(row["category"])},
+            "waits_for": waits.get(str(row["work_item_id"]), ()),
+        }
+        for row in rows
+    ]
+    placement = live_work.placed(conn, items, settings=settings)
+    return records(conn, items, settings=settings, placement=placement)
+
+
+def on_named(
+    conn: sqlite3.Connection,
+    named: Sequence[dict],
+    *,
+    settings: participation.Settings,
+    by: str = "work_item_id",
+) -> None:
+    """Give each of these, a link or a found item that names a task at work under `by`, the
+    task's `work`."""
+
+    said = of(conn, [str(one[by]) for one in named], settings=settings)
+    for one in named:
+        if one[by] in said:
+            one["work"] = said[str(one[by])]
 
 
 def on_item(conn: sqlite3.Connection, record: dict, *, settings: participation.Settings) -> None:

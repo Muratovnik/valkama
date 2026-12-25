@@ -14,7 +14,7 @@ import { searchOpenPlanningWorkItems } from '@/shared/api/planningSearchApi.ts'
 import type { NamingWorkItem } from '@/shared/api/planningSearchApi.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { titleRuns } from '@/shared/lib/titleRuns.ts'
-import { useStateName } from '@/shared/lib/useStateName.ts'
+import { useStandingName } from '@/shared/lib/useStateName.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 
 const NONE: SectionTasks = { leading: [], naming: [] }
@@ -22,7 +22,7 @@ const TYPED_MS = 200
 
 export function useRemarkTasks(section: () => { path: string; plan: readonly string[] } | null) {
   const { t } = useI18n()
-  const stateName = useStateName()
+  const standingName = useStandingName()
   const { holderName } = useSessionNames()
   const tasks = shallowRef(NONE)
   const found = shallowRef<readonly NamingWorkItem[]>([])
@@ -100,7 +100,7 @@ export function useRemarkTasks(section: () => { path: string; plan: readonly str
         const label = `${item.reference} · ${item.title}`
         const facts = [
           t(`textPlace.form.${name}`),
-          ...(item.state ? [stateName(item.state)] : []),
+          ...(item.state ? [standingName(item)] : []),
           ...(item.claim_ref ? [holderName(item.claim_ref)] : []),
         ]
         return {

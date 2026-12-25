@@ -93,7 +93,11 @@ const counted = computed(() => chainCounts(props.chain.members))
 function standings(counts: StandingCounts) {
   return [
     ...CONTAINER_STATES.map((state) => ({ state, label: t(`workItem.containerState.${state}`) })),
-    ...STATE_CATEGORIES.map((state) => ({ state, label: t(`workItem.category.${state}`) })),
+    // Work nobody is on stands beside the work under way it is in the state of.
+    ...STATE_CATEGORIES.flatMap((state) => [
+      { state, label: t(`workItem.category.${state}`) },
+      ...(state === 'active' ? [{ state: 'waiting', label: t('workItem.work.waiting') }] : []),
+    ]),
   ].flatMap((standing) => {
     const count = counts.get(standing.state)
     return count ? [{ ...standing, count }] : []

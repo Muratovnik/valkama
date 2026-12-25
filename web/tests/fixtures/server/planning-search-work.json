@@ -1,0 +1,73 @@
+{
+  "interface_version": "valkama-planning-search",
+  "query": "Held until",
+  "limit": 50,
+  "has_more": false,
+  "items": [
+    {
+      "target": {
+        "space_ref": {
+          "data_scope_id": "00000000-0000-4000-8000-000000000004",
+          "space_key": "MAIN"
+        },
+        "reference": "MAIN-46",
+        "writable": true
+      },
+      "item": {
+        "work_item_id": "00000000-0000-4000-8000-000000000103",
+        "planning_space_id": "00000000-0000-4000-8000-000000000002",
+        "reference": "MAIN-46",
+        "title": "Held until its merge",
+        "kind": "task",
+        "priority": "medium",
+        "state": {
+          "name": "Dev",
+          "category": "active",
+          "is_terminal": false
+        },
+        "open": true,
+        "container_state": null,
+        "claim_ref": "claude (session 00000000-0000-4000-8000-000000000021)",
+        "match": {
+          "source": "title",
+          "before": "",
+          "hit": "Held",
+          "after": " until its merge"
+        },
+        "work": {
+          "working": false,
+          "last_work_at": null,
+          "taken_at": "2026-01-02T03:04:05Z",
+          "waits": "unmerged",
+          "commits": 1
+        }
+      }
+    }
+  ],
+  "coverage": [
+    {
+      "space_ref": {
+        "data_scope_id": "00000000-0000-4000-8000-000000000004",
+        "space_key": "ALPHA"
+      },
+      "status": "searched",
+      "reason": null
+    },
+    {
+      "space_ref": {
+        "data_scope_id": "00000000-0000-4000-8000-000000000004",
+        "space_key": "MAIN"
+      },
+      "status": "searched",
+      "reason": null
+    },
+    {
+      "space_ref": {
+        "data_scope_id": "00000000-0000-4000-8000-000000000004",
+        "space_key": "SECOND"
+      },
+      "status": "searched",
+      "reason": null
+    }
+  ]
+}

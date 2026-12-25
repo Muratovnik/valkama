@@ -38,7 +38,12 @@ describe('Planning related-task search', () => {
     if (typeof input !== 'string') throw new TypeError('Expected a URL string')
     const url = new URL(input, 'https://example.test')
     expect(url.pathname).toBe('/api/planning/search')
-    expect(Object.fromEntries(url.searchParams)).toEqual({ q: '42 & delivery', space, limit: '50' })
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      q: '42 & delivery',
+      space,
+      limit: '50',
+      work: 'true',
+    })
     expect(result).toEqual([
       {
         work_item_id: item.work_item_id,

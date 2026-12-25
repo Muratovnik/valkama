@@ -211,7 +211,7 @@ class HttpTests(AttachedSchemaCase):
                 [space] = json.loads(body)["state"]["payload"]["planning_spaces"]
                 self.assertEqual(2, len(space["work_items"]))
 
-                status, body = self.read("/api/modules/planning/search?q=Held")
+                status, body = self.read("/api/modules/planning/search?q=Held&work=true")
                 self.assertEqual(200, status, body)
                 found = json.loads(body)
                 self.assertEqual(["KEEP-1"], [hit["item"]["reference"] for hit in found["items"]])

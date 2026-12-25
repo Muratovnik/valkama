@@ -110,6 +110,7 @@ def planning_payload(
     unplaced = {}
     if work:
         task_work.put(conn, items, settings=settings, placement=placement)
+        task_work.on_named(conn, ends, settings=settings)
         unplaced["unplaced_agents"] = task_work.unplaced(conn, placement, str(chosen["key"]))
     return {
         "interface_version": READ_MODEL_INTERFACE,

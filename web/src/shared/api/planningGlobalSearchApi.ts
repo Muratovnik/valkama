@@ -9,6 +9,7 @@ import {
 import { planningCoverageSchema, planningTargetSchema } from '@/shared/api/planningTarget.ts'
 import { enumField } from '@/shared/api/platformApiGuards.ts'
 import { readJsonResponse } from '@/shared/api/readJsonResponse.ts'
+import { taskWorkField } from '@/shared/api/taskWorkModel.ts'
 
 // The server bounds a preview in Unicode code points; astral characters occupy two JS units.
 const previewPart = z.string().max(240)
@@ -53,6 +54,7 @@ const resultSchema = strictObject({
     open: z.boolean(),
     container_state: enumField(CONTAINER_STATES).nullable(),
     claim_ref: z.string().max(200),
+    work: taskWorkField().optional(),
   }),
 }).refine((result) => result.target.reference === result.item.reference, {
   message: 'Search result does not match its target',
@@ -106,7 +108,7 @@ export async function searchGlobalPlanningWorkItems(
   limit = 50,
   after?: string,
 ): Promise<GlobalPlanningSearch> {
-  const parameters = new URLSearchParams({ q: query, limit: String(limit) })
+  const parameters = new URLSearchParams({ q: query, limit: String(limit), work: 'true' })
   if (after !== undefined) parameters.set('after', after)
   const { response, payload } = await readJsonResponse(
     `/api/modules/planning/search?${parameters}`,

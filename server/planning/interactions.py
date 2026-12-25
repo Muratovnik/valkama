@@ -34,6 +34,7 @@ from . import (
     service,
     start_word,
     task_filter,
+    task_work,
     triage,
 )
 from .routing import PlanningRouting
@@ -144,10 +145,13 @@ def _resources(routing: PlanningRouting) -> list[dict]:
 
 
 def search(routing: PlanningRouting, parameters: Mapping[str, list[str]]) -> dict:
-    if set(parameters) - {"q", "limit", "after"} or "q" not in parameters:
+    if set(parameters) - {"q", "limit", "after", "work"} or "q" not in parameters:
         raise api.PlanningHttpError(
-            400, "invalid_request", "search requires q and optional limit and after"
+            400, "invalid_request", "search requires q and optional limit, after and work"
         )
+    work = "work" in parameters
+    if work and _one(parameters, "work") != "true":
+        raise api.PlanningHttpError(400, "invalid_request", "work is true or left out")
     query = model.text_field(_one(parameters, "q"), "query", limit=service.MAX_QUERY)
     limit = _limit(parameters, 50, SEARCH_CEILING)
     primary = routing.metadata["data_scope_id"]
@@ -190,6 +194,8 @@ def search(routing: PlanningRouting, parameters: Mapping[str, list[str]]) -> dic
                     conn, query, space=space, limit=size, offset=start, finder=True
                 )
                 more = more or (not paged and len(found) > limit)
+                if work:
+                    task_work.on_named(conn, found, settings=participation.load(conn))
                 for index, item in enumerate(found, start=start):
                     rank = 2
                     if names_item and model.names_exactly(query, item["reference"]):
@@ -230,6 +236,7 @@ def search(routing: PlanningRouting, parameters: Mapping[str, list[str]]) -> dic
                                     "container_state": item["container_state"],
                                     "claim_ref": item["claim_ref"],
                                     **({"match": item["match"]} if "match" in item else {}),
+                                    **({"work": item["work"]} if "work" in item else {}),
                                 },
                             },
                         )

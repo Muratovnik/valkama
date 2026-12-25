@@ -138,7 +138,7 @@ const accessibleName = computed(() =>
     ...(printsFacet('priority', 'graph', node)
       ? [[t('workItem.priority'), t(`priority.${node.priority}`)].join(' ')]
       : []),
-    waitOf(node) ? t('workItem.work.waiting') : stateName(node),
+    stateName(node),
     ...(parentReference ? [`${t('workItem.parent')} ${parentReference}`] : []),
     ...(readinessLabel.value ? [readinessLabel.value] : []),
     ...(node.blocked_reason ? [plainText(node.blocked_reason)] : []),

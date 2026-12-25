@@ -3018,7 +3018,10 @@ head's one line after the total, «ещё 2 без задачи»: they are in n
 their own they moved every tile as they came and went. Over lanes each lane folds its own and the
 row of state names says «ждут 49» beside the total. No surface reads work going on from a claim or
 from the state (`taskWork.ts`): the list and a hover card say «Ждёт» in the state's place, a graph
-card says why in the holder's, and a frame counts «2 в работе» and «49 ждут». A column's tiles
+card says why in the holder's, and a frame counts «2 в работе» and «49 ждут». Where a task stands
+is one answer on every surface that names it (`standingOf`, `useStandingName`): a found task, a
+link's other end, a row of the plan and a goal's counts ask the server for the same `work`. The
+finder and the plan once said «В работе» of a task whose own card said «Ждёт». A column's tiles
 stand 12px apart, as far as from the column's edge, and a lane's 8px, by the same rule: closer to each
 other than to the edge, they read as one block. A column is never under 268px, which keeps
 four of them beside the rail at 1440px. A tile keeps 4px from the scrollbar's thumb, and the press
