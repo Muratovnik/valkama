@@ -150,6 +150,7 @@ export const promptMessageSchema = z.discriminatedUnion('key', [
     outcome: watchOutcomeSchema,
     note: written(4000).nullable(),
   }),
+  message('put_off_taken_up', { reference, title }),
   message('put_off_came', {
     reference,
     until: until.nullable(),

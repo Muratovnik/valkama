@@ -114,9 +114,9 @@ changed. `url` is described in [The address of a work item](#the-address-of-a-wo
 | Tool | Also carries |
 | --- | --- |
 | `create_work_item` | `title`, `kind`, `priority`; `similar`, up to three open items of the space that read like the new one, each `{reference, title}`, best first and possibly empty; `label_hints` when there are any ([Labels spelled another way](#labels-spelled-another-way)); `applied` when it took `claim`, `links` or `group`, and `waits_for_owner` when a group waits for the owner ([A group of findings](#a-group-of-findings)); `started` and `warnings` from its claim when there are any; `project_roots` when it took `claim` |
-| `claim_work_item` | `claim_ref` is the holder and `claim_state` its lease; `estimate` or `estimate_missing` ([Estimates agents name](#estimates-agents-name)); `started`, `previous_claim` ([Work an earlier holder left](#work-an-earlier-holder-left)), `left_outcomes` ([Outcomes nobody took up](#outcomes-nobody-took-up)), `requeued`, `warnings` and `overridden` when there are any (see [A claim starts the work](#a-claim-starts-the-work)); `project_roots` unless it released |
-| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `estimate` or `estimate_missing`; `started`, `requeued` and `warnings` when the step's claim or release moved the task; `previous_claim` and `left_outcomes` when nobody held the task; `overridden` when `force` carried another holder's claim through |
-| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `estimate` or `estimate_missing` when it claimed or estimated the item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started`, `previous_claim` and `left_outcomes` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `label_hints` when its `update` put labels there is something to say of ([Labels spelled another way](#labels-spelled-another-way)); `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
+| `claim_work_item` | `claim_ref` is the holder and `claim_state` its lease; `estimate` or `estimate_missing` ([Estimates agents name](#estimates-agents-name)); `started`, `previous_claim` ([Work an earlier holder left](#work-an-earlier-holder-left)), `left_outcomes` ([Outcomes nobody took up](#outcomes-nobody-took-up)), `ask_owner_first` ([Putting work off](#putting-work-off)), `requeued`, `warnings` and `overridden` when there are any (see [A claim starts the work](#a-claim-starts-the-work)); `project_roots` unless it released |
+| `claim_work_item_checklist_item` | `step`: `item_id`, `done`, `claimed_by`, `done_by`, `by_previous_holder`; `estimate` or `estimate_missing`; `started`, `requeued` and `warnings` when the step's claim or release moved the task; `previous_claim`, `left_outcomes` and `ask_owner_first` when nobody held the task; `overridden` when `force` carried another holder's claim through |
+| `apply_work_item_changes` | `applied`, what each group changed, with `applied.triage_seen` (`{seen_at}` or `{cleared: true}`) when the batch marked an item, `estimate` or `estimate_missing` when it claimed or estimated the item, `released` in `applied.transition` when a close released a claim (see [A close ends the claims](#a-close-ends-the-claims)); `started`, `previous_claim`, `left_outcomes` and `ask_owner_first` from its claim, `overridden` from its steps and its transition, and the `warnings` of both, when there are any; `mentions` when its `update` named other items; `label_hints` when its `update` put labels there is something to say of ([Labels spelled another way](#labels-spelled-another-way)); `project_roots` when it took `claim`; `unreported_commits`, `unreported_total` and `unreported_unread` when a close found any (see [The net at a close](#the-net-at-a-close)) |
 | `merge_work_items` | `merged`, what each item moved (see [Merging items that are one change](#merging-items-that-are-one-change)); `warnings` and `overridden` when there are any |
 
 `project_roots` is the root of each project the claimed task changes, or of its
@@ -482,7 +482,7 @@ the same at any setting. A point of the setting is `agent` or `human`:
 | Point | The agent's write it decides |
 | --- | --- |
 | `proposed_goal` | `create_work_item` of a goal with no parent, which then lies in `triage`, and a move of such a goal out of `triage` into accepted work without `acceptance`, which accepts it on `agent` |
-| `task_in_goal` | a task filed under goals and stages all accepted and open, or moved there by `parent` or out of `triage` into them |
+| `task_in_goal` | a task filed under goals and stages all accepted and open, or moved there by `parent`, or out of `triage` or `deferred` into accepted work without `acceptance` while nobody accepted it |
 | `cancel_outside` | a cancel of an item that its own work did not file |
 | `cancel_shared` | a cancel of work other live sessions do |
 | `condition` | a removal or rewording of a step of a goal or stage |
@@ -534,7 +534,12 @@ owner is asked a question on it, and the answer of the write carries:
 ```
 
 `what` is the line the summary of decisions would carry, in English; the
-interface says it from its key ([Texts the service composes](#texts-the-service-composes)). The same write sent
+interface says it from its key ([Texts the service composes](#texts-the-service-composes)). A task put off and
+accepted by nobody, moved into accepted work, stays put off with the question of
+purpose `return`, the one asked once its condition comes ([Putting work
+off](#putting-work-off)): no write is kept back for it, so `action` is `null`, and nobody
+withdraws it. One cancelled before anybody accepted it is refused with `[acceptance]`: move
+it to `triage`, and its move from there asks. The same write sent
 again while it waits answers the same and writes nothing; another write of the
 point on the item is refused with `[participation]`. The top-level session that
 asked follows the item, unless it holds it. A goal waits in `triage` without a
@@ -692,6 +697,15 @@ While it stands:
   start: do not start MAIN-12. Once the owner says to start, lift it on MAIN-3 with
   start {when: now, words: what the owner said} in apply_work_item_changes`;
 - work a session already holds, by its claim or by a step, stays with it and goes on;
+- an agent moves nothing out from under it, neither to another goal or stage by `parent`,
+  one that waits for a word of its own included, nor to the top level by `move_out`: `[start_on_word]
+  MAIN-3 waits for the owner's word to start, and MAIN-12 stays under it until then: …`. So it
+  is for work the session holds and for a stage with work under it. A session asked whether
+  a cancel may end its work still moves that out;
+- tidying goes on: an agent cancels work there, splits it, converts it and merges it with its
+  duplicates, and each part waits as the whole does. A merge into a task outside the goal says
+  in `warnings` that the merged one waited for the word, and is refused with
+  `[start_on_word]` where nobody accepted the survivor: merge that one into the task instead;
 - a person's claim, launch or move goes through, and the goal keeps waiting. While the
   launched client runs, its session takes steps there whatever id it names itself by;
 - a stage under it says `ancestor_start_on_word` too, and an open question with a purpose,
@@ -712,9 +726,9 @@ It ends unanswered when the goal is closed, deleted, put off or moved out to
 owner's words it was set by, and the answer's `warnings` says so. So does one that
 comes back by its condition. A person's own move
 and the owner's answer that takes it on do not. Until then
-it has not started, wherever it stands: put off or moved out to `triage`, it is still not
-converted into a task, and an agent's claim by number of work under it is refused with
-`[start_on_word]`. Merged into an accepted open goal, waiting or put off as it waited, it
+it has not started, wherever it stands: put off, moved out to `triage` or closed, it is
+still not converted into a task, and an agent neither claims work under it by number nor
+moves it elsewhere (`[start_on_word]`). Merged into an accepted open goal, waiting or put off as it waited, it
 makes that goal wait, which keeps one question when it waited already; a merge into a goal
 that is not accepted is refused.
 
@@ -751,6 +765,7 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `put_off_asked` | `reference`, `kind` (`goal` or `stage`), `title`, `until` (a day, a time or a reference, or `null`), `comments` (a count of new comments, or `null`; with `until` a day or time, whichever comes first), `reason`, `then` (`work` or `ask`; absent on one asked before schema 37) |
 | `put_off_when_asked` | as `put_off_asked`, and `when` (`{key, values}` of a watch's condition): it also comes back when that comes |
 | `put_off_when_came` | `reference`, `outcome` (`{key, values}` of a watch's outcome), `note` (untrusted text, or `null`): its wait for a condition is over |
+| `put_off_taken_up` | `reference`, `title`: an agent moves a task, put off and accepted by nobody, into accepted work before its condition came |
 | `put_off_came` | `reference`, and what came: the moment `until`, the count `comments` or the item `item`, the other two `null` |
 | `cancel_asked` | `reference`, `point` (`cancel_outside` or `cancel_shared`), `title`, `reason` or `null`, `sessions_asked`, `objections` (`[{session, reason}]`), `unanswered` (sessions) |
 | `cancel_consent` | `reference`, `title`, `reason` or `null`: asked of a session at work |
@@ -6172,7 +6187,9 @@ says `state`, the key of the triage state, and `released`. It is refused with
 under no goal or stage or a closed one (`[move_out]`), for one whose workflow
 reaches no `triage` state (`[move_out]`), and for one another session holds:
 `MAIN-12 is held by …; pass force to move it out anyway`. `force` carries the
-last through and records `overridden` with `claim`.
+last through and records `overridden` with `claim`. An agent moves nothing out, here or by
+`parent`, from under a goal or stage that [waits for the owner's word to
+start](#a-goal-that-waits-for-the-owners-word): `[start_on_word]`, 409, `force` or not.
 
 **Moving under another goal or stage** is the edit `update {parent}`. The goal
 or stage it left records `child_left` with the detail `MAIN-12: moved under
@@ -6373,6 +6390,15 @@ question whether to do the work), whose count of new comments starts with the an
 dropped it (`cancelled`). While the question is open an agent's claim of the item,
 and its move anywhere but a cancelled state, is refused with
 `acceptance_question`, which `force` does not carry.
+
+The same question is asked before the condition comes, by the
+`put_off_taken_up` text, when an agent moves a task that nobody accepted from `deferred`
+into accepted work under accepted goals and `task_in_goal` is `human`. What comes meanwhile
+asks nothing more.
+
+An agent may take work put off with `then` `ask` before its condition comes, by its number. The answer to that claim, of the item or a step, says whose
+word was awaited: `"ask_owner_first": {"reason": "when the owner asks for it again", "since":
+"2026-12-01T09:00:00Z"}`. A move of such work into accepted work says the same in `warnings`.
 
 A claim, or any move out of `deferred`, a cancel included, ends the condition and
 withdraws its question; moving the item under another parent keeps them, and so does a launch

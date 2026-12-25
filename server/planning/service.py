@@ -1512,7 +1512,9 @@ def update_work_item(
     owner's setting `task_in_goal`, as one filed there does: left to the agent, the
     move accepts it from triage as `inherited`, marked in the summary of decisions;
     kept for the owner, the task stays where it was, the rest of the edit is made, and
-    the answer's `waits_for_owner` names the question `task` about the move. A label
+    the answer's `waits_for_owner` names the question `task` about the move. An agent moves
+    nothing out from under a goal or stage that waits for the owner's word to start
+    (`start_word.leaving_refusal`). A label
     the edit puts on a task in triage under no accepted chain may accept it on its
     rule (`_accept_by_label`).
     """
@@ -1563,6 +1565,9 @@ def update_work_item(
             )
         parent_row = _parent_row(conn, str(row["planning_space_id"]), parent, item=row)
         moved_to = None if parent_row is None else str(parent_row["work_item_id"])
+        unkept = start_word.leaving_refusal(conn, row, read_model.reference(conn, row), moved_to)
+        if unkept:
+            raise model.WorkflowGuardError(f"[{start_word.TAG}] {unkept}")
         in_goal = _moved_into_goal(conn, row, moved_to)
         if in_goal == participation.HUMAN:
             # The owner decides on a task moved into accepted work: it stays where it was.
@@ -1660,8 +1665,7 @@ def _moved_into_goal(
 
 @dataclasses.dataclass(frozen=True)
 class _Gate:
-    """The point of the owner's setting an agent's move out of triage into accepted work
-    meets, and who decides there by it: `agent` or `human`."""
+    """The point of the owner's setting an agent's move into accepted work meets, and who decides there by it: `agent` or `human`."""
 
     point: str
     mode: str
@@ -1674,8 +1678,9 @@ def _gate(
     target: sqlite3.Row,
     named: str | None,
 ) -> _Gate | None:
-    """The point an agent's move of the item out of triage into accepted work meets on no
-    one's word; None for any other move, which meets none.
+    """The point an agent's move into accepted work of an item nobody accepted meets on no
+    one's word; None for any other move, which meets none. A goal meets it out of triage, a
+    task wherever it stands: put off, or dropped, before anybody accepted it as well.
 
     It is read before the move's refusals, the `acceptance` one among them. A goal with
     no parent has no chain to take a basis from: `proposed_goal` decides on it, as on one
@@ -1685,13 +1690,13 @@ def _gate(
     owner's word and passes; a claim by number meets no gate.
     """
 
-    if named is not None or not calls.from_agent() or row["acceptance"] is not None:
+    if named is not None or not calls.from_agent() or _stands_accepted(conn, row):
         return None
-    if current["category"] != "triage" or target["category"] not in model.ACCEPTED_CATEGORIES:
+    if target["category"] not in model.ACCEPTED_CATEGORIES:
         return None
     parent = None if row["parent_id"] is None else str(row["parent_id"])
     if row["kind"] == model.CONTAINER_KIND:
-        point = "proposed_goal" if parent is None else None
+        point = "proposed_goal" if parent is None and current["category"] == "triage" else None
     else:
         point = "task_in_goal" if item_tree.accepted_chain(conn, parent) else None
     if point is None:
@@ -1738,6 +1743,53 @@ def _ask_about_move(
     answer = read_model.present(conn, read_model.item_by_id(conn, identity), full=True)
     answer["warnings"] = warnings
     answer["waits_for_owner"] = waits.answer()
+    return answer
+
+
+def _ask_about_taking_up(
+    conn: sqlite3.Connection,
+    row: sqlite3.Row,
+    gate: _Gate,
+    warnings: list[str],
+) -> dict:
+    """The answer of an agent's move out of deferred of a task nobody accepted, which `gate`
+    keeps for the owner: it stays put off, and they are asked now what they are asked once its
+    condition comes, whether to do it, put it off again or drop it.
+
+    Valkama asks (`deferral.RETURN`), so the question stands for the condition too, which asks
+    nothing more, and no agent takes it back. No write waits on it: `do` moves the task to
+    ready, whatever state the agent named."""
+
+    identity = str(row["work_item_id"])
+    reference = read_model.reference(conn, row)
+    asking = subscriptions.agent_session(calls.current())
+    if asking is not None:
+        subscriptions.follow(conn, identity, asking)
+    with calls.bind(calls.valkama(), deferral.RETURN_TOOL):
+        question = questions.ask(
+            conn,
+            identity,
+            kind="question",
+            prompt=composed.question(
+                "put_off_taken_up",
+                f"An agent takes {reference} up before what it was put off until has come:"
+                f" {model.sentence(row['title'])} Do it, put it off again, or drop it.",
+                reference=reference,
+                title=str(row["title"]),
+            ),
+            fields=request_model.fields(request_model.return_fields(container=False)),
+            author=deferral.AUTHOR,
+            purpose=deferral.RETURN,
+        )
+    goal = read_model.reference(conn, read_model.item_by_id(conn, str(row["parent_id"])))
+    answer = read_model.present(conn, read_model.item_by_id(conn, identity), full=True)
+    answer["warnings"] = warnings
+    answer["waits_for_owner"] = {
+        "action": None,
+        "point": gate.point,
+        "question": question,
+        "what": composed.plain(_under_what("accepted", reference, goal)),
+    }
     return answer
 
 
@@ -2294,8 +2346,8 @@ def transition_work_item(
     an agent's move out of triage into accepted work on no one's word (`_gate`): of a
     goal with no parent where `proposed_goal` says `human`, which the question `goal`
     asks about, and of a task under goals and stages all accepted and open where
-    `task_in_goal` says `human`, which the question `task` asks about; either stays in
-    triage, and a task's move to a state other than ready waits as that move, which the
+    `task_in_goal` says `human`, which the question `task` asks about, or for one put off the
+    question of its return (`_ask_about_taking_up`); either stays where it is, and a task's move to a state other than ready waits as that move, which the
     owner's answer `do` makes. Left to the agent, the goal is accepted on the basis
     `agent`, and either acceptance is marked in the summary of decisions, as is an
     assignment an agent names. An agent's completion of a goal, which confirms it, is
@@ -2509,6 +2561,11 @@ def _transition(
         # The setting gives the goal its basis before the `acceptance` refusal reads it,
         # so a move that waits for the owner is checked as it would be made now.
         gives = model.AGENT_BASIS
+    if accept_gate is not None and accept_gate.mode == participation.HUMAN:
+        if current["is_terminal"]:
+            # A question to the owner ends with its item, so a closed one is asked about once
+            # it lies in triage again: until then the move has no basis, and is refused so.
+            gives = None
     settings = participation.load(conn)
     refusals, warnings = transitions.findings(
         conn,
@@ -2543,7 +2600,9 @@ def _transition(
         return _ask_about_close(conn, row, target, note, author, warnings)
     if accept_gate is not None and accept_gate.mode == participation.HUMAN:
         # Checked as the move would be made now, taking the goal or the task on is the
-        # owner's: it stays in triage and waits for the answer.
+        # owner's: it stays where it is and waits for the answer.
+        if current["category"] == "deferred":
+            return _ask_about_taking_up(conn, row, accept_gate, warnings)
         move = None if target["category"] == "ready" else _HeldMove(str(target["key"]), note, check)
         return _ask_about_move(conn, row, accept_gate, author, warnings, move)
     updates = ["state_id = ?"]
@@ -2628,6 +2687,12 @@ def _transition(
     elif opened and (held_again := _held_again(conn, row, author)):
         warnings.append(held_again)
     if current["category"] == "deferred" and target["category"] != "deferred":
+        awaited = _awaits_the_owner(conn, row, current)
+        if awaited and calls.from_agent() and target["category"] in model.ACCEPTED_CATEGORIES:
+            warnings.append(
+                f"{read_model.reference(conn, row)} was put off until the owner says to do it:"
+                f" {model.sentence(awaited.reason)} Nobody asks them any more: ask before it is started"
+            )
         _put_off_ends(conn, identity, author)
     if target["is_terminal"] and not current["is_terminal"]:
         # What was put off until this item comes back in the same transaction.
@@ -4871,6 +4936,8 @@ class _Start:
     gives: str | None = None
     #: The task had a closing summary before this claim (`queue.left_with_summary`).
     summarized: bool = False
+    #: The condition of a task put off until the owner says to do it (`deferral.ASK`).
+    awaited: deferral.Held | None = None
 
 
 def _starting(
@@ -4924,7 +4991,20 @@ def _starting(
     updates = ["state_id = ?", *_accepting(row, target, gives, parameters)]
     # Nobody holds it: a claim that starts a task finds it unheld.
     summarized = queue.left_with_summary(row, str(current["category"]), held=False)
-    return _Start(updates, parameters, current, target, gives, summarized)
+    awaited = _awaits_the_owner(conn, row, current)
+    return _Start(updates, parameters, current, target, gives, summarized, awaited)
+
+
+def _awaits_the_owner(
+    conn: sqlite3.Connection, row: sqlite3.Row, current: sqlite3.Row
+) -> deferral.Held | None:
+    """The condition of an item put off until the owner says to do it (`deferral.ASK`), or None."""
+
+    if current["category"] != "deferred":
+        return None
+    kept = deferral.held(conn, str(row["work_item_id"]))
+    asks = kept is not None and kept.then is not None and kept.then.action == deferral.ASK
+    return kept if asks else None
 
 
 def _started(
@@ -4964,7 +5044,9 @@ def _say_started(
     """Name in a claim's answer where it started the item from and went, and its warnings.
 
     `left_with_summary` beside them says the task had a closing summary already, which
-    whoever took it reads before doing the work again.
+    whoever took it reads before doing the work again. `ask_owner_first` tells an agent that
+    the task was put off until the owner says to do it, why and since when: its claim ended
+    that wait, and nobody asks them any more.
     """
 
     if start.target is None or start.current is None:
@@ -4972,6 +5054,11 @@ def _say_started(
     answer["started"] = {"from": str(start.current["key"]), "to": str(start.target["key"])}
     if start.summarized:
         answer["started"]["left_with_summary"] = True
+    if start.awaited is not None and calls.from_agent():
+        answer["ask_owner_first"] = {
+            "reason": start.awaited.reason,
+            "since": start.awaited.since,
+        }
     row = read_model.item_by_id(conn, str(answer["work_item_id"]))
     warning = transitions.lease_warning(conn, row, str(answer["reference"]), settings=settings)
     if warning:
@@ -6514,6 +6601,7 @@ def merge_work_items(
     )
     if unkept:
         raise model.WorkflowGuardError(f"[{start_word.TAG}] {unkept}")
+    away = _merged_from_wait(conn, survivor, merged)
     with savepoint(conn):
         answer = _fold(
             conn,
@@ -6527,8 +6615,40 @@ def merge_work_items(
             author=author,
             review=review,
         )
+    if away:
+        answer["warnings"] = [*answer.get("warnings", []), *away]
     words.bring_current(conn)
     return answer
+
+
+def _merged_from_wait(
+    conn: sqlite3.Connection, survivor: sqlite3.Row, merged: list[sqlite3.Row]
+) -> list[str]:
+    """What an agent's merge says of the tasks it takes out from under a goal or stage that
+    waits for the owner's word, into one that does not wait for it.
+
+    A merge says that both are one work, so a survivor somebody accepted was to be done
+    already. Into one nobody accepted it is refused: the wait would be lost, and an assignment
+    would start the work."""
+
+    said = []
+    into = read_model.reference(conn, survivor)
+    for row in merged:
+        waits = start_word.merged_away(conn, row, survivor)
+        if not waits:
+            continue
+        reference = read_model.reference(conn, row)
+        if not _stands_accepted(conn, survivor):
+            raise model.WorkflowGuardError(
+                f"[{start_word.TAG}] {reference} waits for the owner's word to start {waits}, and"
+                f" {into} is not accepted, so that wait would be lost: merge {into} into"
+                f" {reference} instead"
+            )
+        said.append(
+            f"{reference} waited for the owner's word to start {waits}, and {into} does not:"
+            " what only that task asked for is not to be started before they say so"
+        )
+    return said
 
 
 def _merged_rows(

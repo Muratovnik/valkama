@@ -76,7 +76,8 @@ splitting one or a part off it, or handing items to other agents.
    closes or is ticked, subagents included, not human hours. If an answer says `estimate_due`,
    name it in your first write; name a [new one](references/tools.md#estimates) when it was far off.
    `started.left_with_summary` means it already had a closing summary: read it and
-   check what is left before doing the work again.
+   check what is left before doing the work again. `ask_owner_first` means it was put off
+   until the owner says to do it: ask them before you start.
    Read each `project_roots` directory's instructions before editing. Coordinate `file_overlaps`
    with their holders. A goal or stage is never claimed: claim a task under it.
 
