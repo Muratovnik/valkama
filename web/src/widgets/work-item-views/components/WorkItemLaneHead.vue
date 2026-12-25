@@ -239,7 +239,7 @@ const rightLead = computed(() => `${t('workItem.lanes.offRight')} `)
   &::before {
     content: '';
     position: absolute;
-    inset: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0;
+    inset: calc(-1 * var(--space-1)) calc(-1 * var(--size-page-inset)) 0;
     z-index: -1;
     background: var(--color-canvas);
   }

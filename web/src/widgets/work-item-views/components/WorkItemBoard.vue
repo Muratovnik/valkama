@@ -622,20 +622,24 @@ defineExpose({ captureVisit, restoreVisit, revealFirst, revealTarget, visitRefer
   gap: var(--space-2);
   height: 100%;
   min-height: 0;
+
+  /* The scroller runs from edge to edge of the panel, its inset inside it: a column that goes on
+     past the window is cut by the panel's edge. Cut at the inset, it stood chopped in open
+     ground, with nothing there to hide it. */
+  padding-inline: var(--size-page-inset);
+  margin-inline: calc(-1 * var(--size-page-inset));
   overflow: auto hidden;
+  scroll-padding-inline: var(--size-page-inset);
 
   /* This board owns horizontal scrolling. Paint containment keeps off-screen
      lanes from enlarging the hidden Planning shell while preserving access
      to every lane through this scrollport. */
   contain: paint;
 
-  /* Grouped, the lanes own both scrolls and lay out their own tracks. A lane heading's
-     buttons stand at the board's edges, and the edge cut their rings: the board stands a
-     ring's reach (2px out, 2px wide: `base.css`) into the gutter at either side, and the
-     lanes take it back as padding. */
+  /* Grouped, the lanes own both scrolls, lay out their own tracks and take the inset. */
   &.grouped {
     display: block;
-    margin-inline: calc(-1 * var(--space-1));
+    padding-inline: 0;
     overflow: hidden;
   }
 

@@ -409,7 +409,10 @@ defineExpose({ drawTo, readingOrder, reveal })
   position: relative;
   height: 100%;
   min-height: 0;
-  padding-inline: var(--space-1);
+
+  /* The panel's inset, inside the scroller as on the flat board. A lane heading's buttons stand
+     at its edge and draw their rings into it. */
+  padding-inline: var(--size-page-inset);
   overflow: auto;
   overscroll-behavior: contain;
 
@@ -423,7 +426,7 @@ defineExpose({ drawTo, readingOrder, reveal })
       var(--lanes-head-block) + var(--size-control-height) + var(--space-1) + var(--space-2)
     )
     var(--space-2);
-  scroll-padding-inline: var(--space-1);
+  scroll-padding-inline: var(--size-page-inset);
   container: board-lanes / inline-size;
 }
 
@@ -440,6 +443,10 @@ defineExpose({ drawTo, readingOrder, reveal })
   display: grid;
   grid-template-columns: var(--lane-tracks);
   gap: var(--space-2);
+
+  /* As wide as its tracks, or the scroller ends at the last column with no inset after it. */
+  inline-size: max-content;
+  min-inline-size: 100%;
   padding-bottom: var(--space-4);
 }
 

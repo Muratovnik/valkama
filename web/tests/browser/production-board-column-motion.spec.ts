@@ -190,7 +190,7 @@ test('a repeat click reverses a moving column from the width in sight', async ({
   expect(await board(page).evaluate((element) => element.getAnimations().length)).toBe(0)
   await expect
     .poll(() => sight(board(page), 'deferred'))
-    .toMatchObject({ track: true, focus: true, end: 48 })
+    .toMatchObject({ track: true, focus: true, end: 60 })
 })
 
 test('a way back that starts from the whole width is told from one that does not', async ({

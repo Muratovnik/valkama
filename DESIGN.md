@@ -162,8 +162,11 @@ and only fades the end of a strip that scrolls on past it.
   and six accounts ran together into one 4279px list. What a module shows starts
   `--size-page-inset` from the panel's edge, 20px, and 12px in a panel up to 586px wide: a phone's,
   or half of a pair. The token is the one owner of that edge: each module's own number had put
-  «Needs my answer» 4px to the left of the rest. At its other side a module keeps
-  `--size-page-gutter`. Its first row stands 20px under the panel's top in every module as well, so
+  «Needs my answer» 4px to the left of the rest. At its other side a module that scrolls keeps
+  `--size-page-gutter`, which holds its scrollbar too; a space's page does not scroll, so its two
+  sides stand alike. The board scrolls from edge to edge of the panel with the inset inside its
+  scroller: a column that goes on past the window is cut by the panel's edge, never in open
+  ground before it (`production-board-edges.spec.ts`). A module's first row stands 20px under the panel's top in every module as well, so
   switching sections moves no control up or down. Density comes from alignment and
   disclosure, not from tiny type or cramped targets; taking it from the gaps
   instead is what made the shell read as crowded — rows whose parts touch are
