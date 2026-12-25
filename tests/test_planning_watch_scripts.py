@@ -547,8 +547,12 @@ class BypassTests(Scripts):
     def test_a_program_valkama_does_not_know_is_told_to_the_owner(self) -> None:
         self.set(argv=[str(self.program())])
         self.assertIn("cannot tell which files it runs", self.question()["prompt"])
-        self.set()
-        self.assertNotIn("cannot tell", self.question()["prompt"])
+        self.assertNotIn("by the name of its file", self.question()["prompt"])
+        # One of a foreign folder passes for the interpreter it is named after.
+        for argv in ([PYTHON, "check.py"], [str(self.program("node")), "check.py"]):
+            self.set(argv=argv)
+            self.assertNotIn("cannot tell", self.question()["prompt"])
+            self.assertIn("by the name of its file alone", self.question()["prompt"])
 
     def test_a_path_is_found_however_an_argument_carries_it(self) -> None:
         (self.two / "x.js").write_text("", encoding="utf-8")

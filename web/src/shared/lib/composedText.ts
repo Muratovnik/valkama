@@ -182,7 +182,7 @@ function scriptAsked(
     [ask, before && say(`${S}.${before}`)].filter(Boolean).join(' '),
     shown,
     say(`${S}.stands`),
-    [fixed, say(`${S}.rest`), !known && say(`${S}.unknown`)].filter(Boolean).join(' '),
+    [fixed, say(`${S}.rest`), say(`${S}.${known ? 'known' : 'unknown'}`)].join(' '),
   ]
   if (contents !== null) parts.push(say(`${S}.contents`), contents)
   return parts.join('\n\n')

@@ -4494,7 +4494,8 @@ the word on it:
 
 - An interpreter Valkama knows is given a file of the project first. A program known to start
   others or to read a project's settings is refused. About a program on neither list the
-  question says that Valkama cannot tell which files it runs.
+  question says that Valkama cannot tell which files it runs, and about an interpreter that it
+  is known by the name of its file alone.
 - The question shows every file whole, from the stored text. A file that is no UTF-8 text, a
   compiled one, and a text longer than a question holds are refused when the watch is set.
   So is a file the program would read in another encoding than it is shown in: one whose first

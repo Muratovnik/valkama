@@ -13,7 +13,8 @@ its own, does, and only a text this module says is approved (`approved`).
 - **What runs.** An interpreter it knows (`_INTERPRETERS`) is given a file of the project
   first, never code or a module's name in an argument; a program known to start others or to
   read a project's settings (`_LAUNCHERS`) is refused. Neither list can be whole, so about a
-  program on neither the question says that nobody can tell which files it runs.
+  program on neither the question says that nobody can tell which files it runs, and about an
+  interpreter that it is known by its file's name alone.
 - **The word.** The server writes the question from the text (`ask`), with every character
   that does not print, reorders the line or hides in it shown by its code (`visible`). It is
   recognized by the row that names it, never by anything a caller can write in a question of
@@ -761,8 +762,9 @@ def _question(
         else "The approval fixes the program's own file and the arguments; the folder it runs in"
         " is empty."
     )
-    unknown = (
-        ""
+    knows = (
+        " Valkama knows this program by the name of its file alone: see by its path in argv[0]"
+        " that it is the one you installed."
         if text.known
         else " Valkama does not know this program and cannot tell which files it runs: approve"
         " it only if you do."
@@ -775,7 +777,7 @@ def _question(
         " back: any later watch may run this same text, with another interval, time limit and end"
         f" date, at most once in {EVERY[0]} min.\n\n{fixed} What the program loads from other"
         " places, and the programs it starts, are not fixed. Any other text is a new"
-        f" question.{unknown}" + (f"\n\nThe files:\n\n{held}" if held else ""),
+        f" question.{knows}" + (f"\n\nThe files:\n\n{held}" if held else ""),
         reference=reference,
         every=run[0],
         timeout=run[1],

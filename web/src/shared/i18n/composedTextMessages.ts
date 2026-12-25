@@ -79,6 +79,8 @@ export const composedTextMessages = {
         rest: 'What the program loads from other places, and the programs it starts, are not fixed. Any other text is a new question.',
         stands:
           'The approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5 min.',
+        known:
+          'Valkama knows this program by the name of its file alone: see by its path in argv[0] that it is the one you installed.',
         unknown:
           'Valkama does not know this program and cannot tell which files it runs: approve it only if you do.',
         contents: 'The files:',
@@ -243,6 +245,8 @@ export const composedTextMessages = {
         rest: 'То, что программа загрузит из других мест, и программы, которые она запустит, не закреплены. О любом другом тексте вас спросят снова.',
         stands:
           'Одобрение действует, пока вы его не отзовёте: этот же текст сможет запускать любой новый наблюдатель, с другим интервалом, пределом времени и сроком, но не чаще раза в 5 мин.',
+        known:
+          'Valkama узнала эту программу только по имени файла: проверьте по пути в argv[0], что это та программа, которую вы ставили.',
         unknown:
           'Valkama не знает эту программу и не может сказать, какие файлы она исполнит: одобряйте, только если знаете сами.',
         contents: 'Файлы:',
