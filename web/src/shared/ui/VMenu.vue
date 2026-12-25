@@ -116,6 +116,8 @@ const LAYER = { zIndex: 120 }
 
 /** Without words the trigger is its sign alone, and the label is its hint and its name. */
 const hint = computed(() => (props.words ? undefined : props.label))
+/** A caption tells one choice from the menu's other entries; alone, the button has named it. */
+const captioned = computed(() => props.entries.length > 1)
 const glyphSize = computed(() => (props.size === 'default' ? 20 : 16))
 
 type Entry<Kind extends MenuEntry['kind']> = Extract<MenuEntry, { kind: Kind }>
@@ -359,8 +361,13 @@ function keepOnMove(event: PointerEvent) {
               >
             </DropdownMenuLabel>
             <template v-else>
-              <DropdownMenuLabel class="menu-caption">{{ entry.label }}</DropdownMenuLabel>
+              <DropdownMenuLabel
+                v-if="captioned"
+                class="menu-caption"
+                >{{ entry.label }}</DropdownMenuLabel
+              >
               <DropdownMenuRadioGroup
+                :aria-label="entry.label"
                 :data-choice="entry.key"
                 :model-value="entry.value"
                 @update:model-value="(value) => choose(entry, value)"
