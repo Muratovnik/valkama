@@ -747,6 +747,20 @@ class QuestionTests(Scripts):
         self.assertIn("⟨U+27E8⟩...⟩ ;STOP", lines)
         self.assertEqual(["⟨...⟩ yyy"], [one for one in lines if one.startswith("⟨...")])
 
+    def test_tabs_and_wide_characters_push_nothing_past_the_window(self) -> None:
+        body = "x = 1" + "\t" * 30 + ";STOP\ny = '" + "\u8a9e" * 60 + "' ;STOP\n\tz = 1\n"
+        (self.folder / "check.py").write_text(body, encoding="utf-8")
+        text = watch_scripts.fix([PYTHON, "check.py"], str(self.folder), [str(self.one)])
+        lines = watch_scripts.contents(text).splitlines()
+        widths = [len(one.expandtabs(8)) + one.count("\u8a9e") for one in lines]
+        self.assertLessEqual(max(widths), 88 + len("⟨...⟩ "))
+        self.assertEqual(
+            ["⟨...⟩", "⟨...⟩"], [one.split()[0] for one in lines if one.endswith(";STOP")]
+        )
+        self.assertIn("\tz = 1", lines)
+        whole = "\n".join(lines).replace("\n⟨...⟩ ", "")
+        self.assertIn(body, whole)
+
     def test_hidden_and_reordering_characters_are_shown_by_their_codes(self) -> None:
         for given, shown in (
             ("a\u202eb", "a⟨U+202E⟩b"),

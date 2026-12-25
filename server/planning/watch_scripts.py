@@ -218,8 +218,9 @@ _DECLARED = re.compile(r"coding\s*[:=]\s*[\"']?([-\w.]+)", re.IGNORECASE)
 _READ_AS_SHOWN = re.compile(r"utf[-_]?8|utf[-_]8[-_].*|(?:us-)?ascii", re.IGNORECASE)
 #: Characters that take room and show nothing, though Unicode counts them as printable.
 _BLANK = frozenset("\u115f\u1160\u2800\u3164\uffa0")
-#: What a line of the question shows before it goes on in the next one.
-_LINE = 88
+#: The columns a line of the question takes before it goes on in the next one, and between
+#: the stops of a tab, as a browser sets them.
+_LINE, _TAB = 88, 8
 
 
 def _refused(message: str) -> model.PlanningError:
@@ -671,8 +672,26 @@ def _lines(label: str, value: str) -> list[str]:
 
 
 def _cut(value: str) -> list[str]:
-    parts = [value[at : at + _LINE] for at in range(0, len(value), _LINE)] or [""]
+    """`value` in parts of `_LINE` columns, each after the first behind `_ONWARD`."""
+
+    parts = []
+    start = column = before = 0
+    for at, one in enumerate(value):
+        if column + _columns(one, column) > before + _LINE:
+            parts.append(value[start:at])
+            start, column = at, (before := len(_ONWARD))
+        column += _columns(one, column)
+    parts.append(value[start:])
     return [parts[0], *(f"{_ONWARD}{part}" for part in parts[1:])]
+
+
+def _columns(one: str, column: int) -> int:
+    """How many columns a character takes at `column` of a block of code: a tab goes to the
+    next stop, and a character of East Asian width takes two."""
+
+    if one == "\t":
+        return _TAB - column % _TAB
+    return 2 if unicodedata.east_asian_width(one) in ("W", "F") else 1
 
 
 def shown(text: Text) -> str:
