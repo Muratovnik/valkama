@@ -40,7 +40,7 @@ import type { PeriodSeries } from '@/shared/ui/chartGeometry.ts'
 import ChartLegend from '@/shared/ui/ChartLegend.vue'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
-import SessionCopy from '@/shared/ui/SessionCopy.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import TimelineAxis from '@/shared/ui/TimelineAxis.vue'
 import type { Span, StripRow, TimelineTrack, TimeView } from '@/shared/ui/timelineGeometry.ts'
 import {
@@ -485,7 +485,8 @@ function holdTrack(event: FocusEvent) {
   const item = itemOf.value.get(row?.dataset.id ?? '')
   heldTrack.value = item?.kind === 'strip' ? undefined : item?.track.id
 }
-const laneTabStop = (line: Line) => keys.tabStop(line.id)
+/** The conversation's name is the row's second stop, only in the row Tab comes to. */
+const nameTabStop = (line: Line) => keys.tabStop(line.id)
 const toggle = (line: Line) => keys.toggle(line.id)
 const enter = (line: Line) => lanes.get(line.id)?.enter()
 
@@ -638,13 +639,15 @@ const { height: headHeight } = useElementSize(head)
               <span
                 class="timeline-name-words one-line"
                 data-tooltip-words
-                >{{ line.name }}</span
+                ><SessionLink
+                  v-if="line.session"
+                  :session="line.session.id"
+                  :agent="line.session.agent"
+                  :client="line.session.client"
+                  :name="line.name"
+                  :tab-stop="nameTabStop(line)"
+                /><template v-else>{{ line.name }}</template></span
               >
-              <SessionCopy
-                v-if="line.session"
-                :session="line.session"
-                :tabindex="laneTabStop(line)"
-              />
             </th>
             <td
               class="timeline-lane-cell"

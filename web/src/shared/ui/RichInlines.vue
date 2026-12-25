@@ -79,7 +79,8 @@ const hrefOf = (reference: TextReference) => resolve(reference)?.href
  * while it holds focus is the same element after as before, and keeps focus.
  */
 const roleOf = (reference: TextReference) => (hrefOf(reference) ? undefined : 'button')
-const tabStopOf = (reference: TextReference) => (hrefOf(reference) ? undefined : 0)
+const tabStopOf = (reference: TextReference) =>
+  resolve(reference)?.tabStop ?? (hrefOf(reference) ? undefined : 0)
 /** A link with a preview has that for its one hover text: its title only describes it. */
 const hoverTitle = (reference: TextReference) =>
   previewFor(reference) ? undefined : titleFor(reference)

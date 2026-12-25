@@ -36,6 +36,8 @@ const props = defineProps<{
   live?: boolean
   /** The name to draw in place of the conversation's own: a subagent's, an author's. */
   name?: string
+  /** Its Tab stop in a table whose row is one stop with all it holds. */
+  tabStop?: -1 | 0
 }>()
 const { t } = useI18n()
 const reader = useTranscriptOpening()
@@ -81,6 +83,7 @@ provideReferenceLinks((reference, parent) => {
       title: t('transcript.read'),
       open: () => reader.open?.(opened),
       preview: reader.preview?.(opened),
+      tabStop: props.tabStop,
     }
   )
 })

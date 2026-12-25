@@ -23,10 +23,6 @@ export const SESSION_IDS = new Map([
     'features/session-open/TranscriptPanel.vue',
     'the head of the conversation itself, where no name of it brings a card up',
   ],
-  [
-    'shared/ui/TimelineTracks.vue',
-    'a row of a grid with one tab stop: a name that brings a card up would be a second one',
-  ],
 ])
 
 const TAKEN = /\bimport\b[^;'"]*?\bfrom\s*['"][^'"]*\/SessionCopy\.vue['"]/u
