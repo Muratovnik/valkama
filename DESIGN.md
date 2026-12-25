@@ -2855,7 +2855,10 @@ thousands of rows long. Text always ends the
 menu with «Search for "…" in all projects», which hands it to the finder; with no
 value left that row is all the menu holds, one row tall, and Escape takes it away.
 A view whose text finds nothing offers the same press under its words, since the filter reads
-numbers and titles alone and the finder reads the texts too.
+numbers and titles alone and the finder reads the texts too. A task the finder lists has its title
+beside its number, over the whole row's width, and its state and project in a line under the title:
+beside the title they left it a third of the row, and most titles were cut. An action there, whose
+place is a word or two, stays one line.
 A group's head stays in sight while its values scroll, and
 the label group's head says how the labels picked combine, «all» or «any», where the
 space has two to combine. Where typed text offers that group beside others it stands last, as the
