@@ -144,6 +144,7 @@ export const watchOutcomeSchema = z.discriminatedUnion('key', [
   ...OUTSIDE_OUTCOMES,
   message('cancelled', { by: z.enum(['owner', 'session']) }),
   message('item_closed', {}),
+  message('item_deleted', { reference }),
   message('owner_answered', { question, status: z.enum(['answered', 'declined']) }),
   message('block_forgotten', { days }),
   message('put_off_date', { until }),

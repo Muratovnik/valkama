@@ -128,6 +128,9 @@ export function watchOutcomeText(
     case 'item_closed': {
       return say(`${O}.item_closed`)
     }
+    case 'item_deleted': {
+      return say(`${O}.item_deleted`, message.values)
+    }
     case 'closed': {
       const { reference, closed, did, state: key } = message.values
       const said = say(`${O}.closed`, { reference, closed: state(closed), state: state(key) })

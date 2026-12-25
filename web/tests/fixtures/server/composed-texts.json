@@ -410,6 +410,9 @@
       "by"
     ],
     "item_closed": [],
+    "item_deleted": [
+      "reference"
+    ],
     "owner_answered": [
       "question",
       "status"

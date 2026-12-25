@@ -384,14 +384,13 @@ class CloseTests(WaitCase):
                     self.close(AS_D, reference)
                 self.assertEqual((state, "the item it stood on closed"), self.outcome(watch_id))
 
-    def test_a_task_another_session_waits_on_is_closed_and_not_deleted(self) -> None:
+    def test_an_agent_closes_and_does_not_delete_a_task_another_session_waits_on(self) -> None:
         theirs, _watch = self.waits("theirs")
-        for delete in (
-            lambda: self.agent("delete_work_item", AS_D, id=theirs),
-            lambda: self.person(DELETE, id=theirs),
-        ):
-            _status, _code, message = self.refused(delete)
-            self.assertIn("close it as cancelled", message)
+        _status, _code, message = self.refused(
+            lambda: self.agent("delete_work_item", AS_D, id=theirs)
+        )
+        self.assertIn("close it as cancelled", message)
+        self.person(DELETE, id=theirs)
         own, _own_watch = self.waits("own")
         self.agent("delete_work_item", AS_B, id=own)
         self.assertNotIn(

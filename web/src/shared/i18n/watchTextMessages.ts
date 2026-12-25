@@ -78,6 +78,7 @@ export const watchTextMessages = {
         session: 'cancelled by the session that set it',
       },
       item_closed: 'the task it stood on closed',
+      item_deleted: 'the task it stood on, {reference}, was deleted',
       owner_answered: {
         answered: 'the owner answered the question',
         declined: 'the owner declined the question',
@@ -181,6 +182,7 @@ export const watchTextMessages = {
         session: 'снят сессией, которая его поставила',
       },
       item_closed: 'задача, на которой он стоял, закрыта',
+      item_deleted: 'задача {reference}, на которой он стоял, удалена',
       owner_answered: {
         answered: 'владелец ответил на вопрос',
         declined: 'владелец отклонил вопрос',

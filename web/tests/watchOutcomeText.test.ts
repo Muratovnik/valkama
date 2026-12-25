@@ -176,6 +176,11 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
     'задача, на которой он стоял, закрыта',
   ],
   [
+    { key: 'item_deleted', values: { reference: 'MAIN-12' } },
+    'the task it stood on, MAIN-12, was deleted',
+    'задача MAIN-12, на которой он стоял, удалена',
+  ],
+  [
     { key: 'deleted', values: {} },
     'the task it waited on was deleted',
     'задачу, которую он ждал, удалили',

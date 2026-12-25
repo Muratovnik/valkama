@@ -2034,7 +2034,7 @@ def file_leftover(
     item_projects.carry(conn, parent, identity)
     if holder or any(step["claimed_by"] for step in steps):
         # Its holder waits for the work it went on with, which stands here now.
-        watches.follow(conn, parent, identity)
+        watches.left_work(conn, parent, identity)
     return read_model.reference(conn, read_model.item_by_id(conn, identity))
 
 
@@ -2102,12 +2102,21 @@ def file_part(conn: sqlite3.Connection, row: sqlite3.Row, part: Part, author: st
         kept = part.deferred
         if kept.until_comments is not None:
             kept = dataclasses.replace(kept, comments_after=0)
+        if kept.when is not None:
+            kept = dataclasses.replace(kept, when=_moved_when(kept.when, str(row["work_item_id"])))
         deferral.restore(conn, identity, kept)
     _log(conn, identity, "created", str(part.state["key"]), author)
     if part.basis is not None:
         _log(conn, identity, "accepted", part.basis, author)
     _log(conn, identity, "split_from", read_model.reference(conn, row), author)
     return read_model.reference(conn, read_model.item_by_id(conn, identity))
+
+
+def _moved_when(when: deferral.When, left: str) -> deferral.When:
+    """The condition as it goes on, on another item than `left`."""
+
+    moved = conditions.moved_on(when.condition, when.read_params(), left)
+    return dataclasses.replace(when, params=model.dumps(moved))
 
 
 def hand_over_steps(
@@ -2187,7 +2196,8 @@ def delete_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     # in words, rather than met by the DELETE as a raw FOREIGN KEY failure.
     row = _row_for_write(conn, reference, None)
     _refuse_kept(conn, row, "delete it")
-    _refuse_waited_on(conn, row)
+    if not calls.by_person():
+        _refuse_waited_on(conn, row)
     children = conn.execute(
         "SELECT COUNT(*) FROM work_items WHERE parent_id = ?", (str(row["work_item_id"]),)
     ).fetchone()[0]
@@ -2202,6 +2212,8 @@ def delete_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     closing.note(conn, row["parent_id"])
     # Work put off until it comes back as if it closed, while it can still be named.
     brought_back = _return_waiting(conn, [identity], deferral.DELETED)
+    # A person deletes what others watch: those sessions hear of it elsewhere.
+    end_watches(conn, watches.leave_deleted(conn, row))
     conn.execute("DELETE FROM work_items WHERE work_item_id = ?", (identity,))
     # The rows went with the item; a file no other item holds goes once this commits.
     images.release(conn, pictures)
@@ -2217,7 +2229,7 @@ def delete_work_item(conn: sqlite3.Connection, reference: str) -> dict:
 
 
 def _refuse_waited_on(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
-    """Refuse to delete an item another session has a watch waiting on.
+    """Refuse an agent's delete of an item another live session has a watch waiting on.
 
     The watch, and its end with it, would go with the item's history, so that session would
     wait for word that nothing can bring. A close ends the watch and tells it.
@@ -3031,11 +3043,14 @@ def break_circles(conn: sqlite3.Connection, *, limit: int) -> int:
 def _break_circle(conn: sqlite3.Connection, circle: wait_circles.Circle) -> None:
     """End one wait of the circle, the last one set, and say why where it stood.
 
-    A put-off goes before a `blocks` link, since its work comes back to an agent with the
-    reason (`deferral.CIRCLE`), and one that goes back by itself before one the owner is
-    asked about first. With links alone, the newest is taken off, and a comment on the item
-    it blocked says so."""
+    A watch goes first: it only holds the task of the session that set it, which is woken with
+    the reason (`_end_circled`). A put-off goes before a `blocks` link, since its work comes
+    back to an agent with the reason (`deferral.CIRCLE`), and one that goes back by itself
+    before one the owner is asked about first. With links alone, the newest is taken off, and a
+    comment on the item it blocked says so."""
 
+    if _end_circled(conn, circle):
+        return
     said = wait_circles.said(conn, circle)
     put_off = [
         (step.item, held)
@@ -3051,13 +3066,7 @@ def _break_circle(conn: sqlite3.Connection, circle: wait_circles.Circle) -> None
                 one[1].call_id or 0,
             ),
         )
-        while circle[0].item != item:
-            circle = (*circle[1:], circle[0])
-        said = wait_circles.said(conn, circle)
-        references = wait_circles.references(conn, circle)
-        outcome = composed.outcome(
-            "circle", f"it waited for itself: {said}", circle=references[: wait_circles.MOST_SAID]
-        )
+        outcome = _circled(conn, circle, item)
         _return_now(conn, deferral.Due(item, deferral.CIRCLE, None, None, outcome=outcome))
         return
     links = [
@@ -3075,6 +3084,37 @@ def _break_circle(conn: sqlite3.Connection, circle: wait_circles.Circle) -> None
         f" itself and nobody would have been given it. {said}.",
         author=deferral.AUTHOR,
     )
+
+
+def _circled(conn: sqlite3.Connection, circle: wait_circles.Circle, item: str) -> composed.Text:
+    """That a wait of `item` ended because it closed the circle, told from that item on."""
+
+    while circle[0].item != item:
+        circle = (*circle[1:], circle[0])
+    references = wait_circles.references(conn, circle)
+    return composed.outcome(
+        "circle",
+        f"it waited for itself: {wait_circles.said(conn, circle)}",
+        circle=references[: wait_circles.MOST_SAID],
+    )
+
+
+def _end_circled(conn: sqlite3.Connection, circle: wait_circles.Circle) -> bool:
+    """End, as expired, the watch of the circle set last, with any other that makes the same
+    wait; whether the circle holds one."""
+
+    steps = {(step.item, step.other) for step in circle if step.why == wait_circles.WATCHES}
+    held = [wait for wait in work_waits.for_states(conn) if (wait.item, wait.target) in steps]
+    if not held:
+        return False
+    last = held[-1]
+    outcome = _circled(conn, circle, last.item)
+    ending = [
+        watches.Due(watches.row(conn, wait.watch_id), "expired", outcome)
+        for wait in held
+        if (wait.item, wait.target) == (last.item, last.target)
+    ]
+    return bool(end_watches(conn, ending))
 
 
 def _return_counted(conn: sqlite3.Connection, identity: str) -> None:
@@ -3358,7 +3398,10 @@ def set_watch(
     )
     if spec.action == watches.TO_TRIAGE:
         _refuse_kept(conn, row, "set a watch that moves it to triage")
-    record = watches.put(conn, row, spec, author=author)
+    with savepoint(conn):
+        record = watches.put(conn, row, spec, author=author)
+        if spec.condition == "state":
+            wait_circles.refuse_watch(conn, str(row["work_item_id"]))
     record["wake"] = wakes.told(
         conn,
         record,
@@ -3405,15 +3448,21 @@ def send_signal(
 ) -> dict:
     """`signal`: fire every waiting watch on the item that waits for `name`, and bring the item
     back when it is put off until that signal (`returned`); refused (`signal_unexpected`)
-    when nothing on it waits for one. The note is kept as untrusted text. Both are Valkama's
-    own calls; the sender's call keeps a row of its own."""
+    when nothing on it waits for one. A process keeps the number it was given, so a wait that
+    left the item with its work, by a merge, a conversion or a split, is found where it stands
+    now (`conditions.expects`). The note is kept as untrusted text. Both are Valkama's own
+    calls; the sender's call keeps a row of its own."""
 
     row = read_model.item_row(conn, reference)
     named = conditions.signal_name(name, "signal.name")
     kept = watches.note_text(note)
     identity = str(row["work_item_id"])
     expecting = watches.signalled(conn, row, named)
-    put_off = _put_off_until_signal(conn, identity, named)
+    put_off = [
+        item
+        for item, when in deferral.whens(conn)
+        if conditions.expects(when.condition, when.read_params(), item, named, identity)
+    ]
     if not expecting and not put_off:
         raise conditions.WatchRefusedError(
             "signal_unexpected",
@@ -3425,24 +3474,12 @@ def send_signal(
     came = composed.outcome("signal", f"the signal {named} came", signal=named, did=None)
     fired = end_watches(conn, [watches.Due(watch, "fired", came, kept) for watch in expecting])
     # A watch's own action may have moved the item out of its put-off.
-    if put_off and deferral.held(conn, identity) is not None:
-        return_deferred(
-            conn, deferral.Due(identity, deferral.WHEN, None, None, outcome=came, note=kept)
-        )
-    return {"signal": named, "fired": fired, "returned": put_off}
-
-
-def _put_off_until_signal(conn: sqlite3.Connection, identity: str, name: str) -> bool:
-    """Whether the item is put off until the signal `name`, and it has not come."""
-
-    kept = deferral.held(conn, identity)
-    return (
-        kept is not None
-        and kept.when is not None
-        and kept.when.condition == "signal"
-        and kept.when.read_params()["signal"] == name
-        and not deferral.came(conn, identity)
-    )
+    for item in put_off:
+        if deferral.held(conn, item) is not None:
+            return_deferred(
+                conn, deferral.Due(item, deferral.WHEN, None, None, outcome=came, note=kept)
+            )
+    return {"signal": named, "fired": fired, "returned": bool(put_off)}
 
 
 def end_watches(
@@ -3463,6 +3500,10 @@ def end_watches(
     return ended
 
 
+#: The outcomes that end a watch with none of its action.
+_NO_ACT = frozenset({"item_closed", "item_deleted", "circle"})
+
+
 def _end_watch(conn: sqlite3.Connection, due: watches.Due | watches.Unread) -> bool:
     """One of `end_watches`; whether the watch ended."""
 
@@ -3470,9 +3511,9 @@ def _end_watch(conn: sqlite3.Connection, due: watches.Due | watches.Unread) -> b
     if isinstance(due, watches.Unread):
         watches.note_check(conn, watch_id, due.checked)
         return False
-    # The close of its item ends a watch with none of its action: nothing is left to move, and
-    # nobody to ask about closed work.
-    acts = due.state != "cancelled" and due.outcome.key != "item_closed"
+    # The close or the delete of its item ends a watch with none of its action: nothing is left
+    # to move, and nobody to ask about it. So does a circle of waits: the task goes on itself.
+    acts = due.state != "cancelled" and due.outcome.key not in _NO_ACT
     act = functools.partial(_watch_acts, conn, due) if acts else None
     ended = None
     with apart.apart(conn) as tried:
@@ -7129,7 +7170,12 @@ def _fold(
             reason=questions.closed_reason("cancelled"),
             author=author,
         )
-        _put_off_merges(conn, identity, survivor_id, survivor_state, author)
+        lost = _put_off_merges(conn, identity, survivor_id, survivor_state, author)
+        if lost is not None:
+            warnings.append(
+                f"{reference} was also to come back {lost}, and nothing waits for that now:"
+                f" {survivor_ref} {_why_lost(conn, survivor_id)}"
+            )
         if _review_without_subject(conn, identity, author):
             warnings.append(
                 _review_ended(
@@ -7297,8 +7343,9 @@ def _put_off_merges(
     survivor_id: str,
     survivor_state: sqlite3.Row,
     author: str | None,
-) -> None:
-    """What the put-off item `identity` was to be asked about, before the merge moves it.
+) -> str | None:
+    """What the put-off item `identity` waited for and was to be asked about, before the merge
+    moves it; the condition beside its `until` that waits no more, in words.
 
     A survivor that is not put off ends its question whether to take it up again
     (`deferral.RETURN`), withdrawn: the question asks about work standing in deferred, and
@@ -7308,18 +7355,41 @@ def _put_off_merges(
     A survivor put off as well takes the work with what was to come of it. The owner is asked
     before it goes back where they were to be asked about the merged work, or are asked now,
     and their own choice of that stays theirs. A question open on both is asked once, by
-    the survivor's.
+    the survivor's. A condition beside the merged work's `until`, such as a signal, the
+    survivor waits for as well where it has none of its own.
     """
 
+    kept = deferral.held(conn, identity)
+    when = None if kept is None or deferral.came(conn, identity) else kept.when
+    lost = None if when is None else _when_said(conn, when)
     if survivor_state["category"] != "deferred":
         questions.end(conn, identity, "withdrawn", author, purpose=deferral.RETURN)
-        return
+        return lost
+    if when is not None and deferral.take_when(conn, survivor_id, _moved_when(when, identity)):
+        lost = None
     asked = _asked_itself(conn, read_model.item_by_id(conn, identity)) is not None
     deferral.follow_ask(
         conn, identity, survivor_id, asked=asked, call_id=calls.call_id(conn, survivor_id)
     )
     if asked and _asked_itself(conn, read_model.item_by_id(conn, survivor_id)) is not None:
         questions.end(conn, identity, "withdrawn", author, purpose=deferral.RETURN)
+    return lost
+
+
+def _when_said(conn: sqlite3.Connection, when: deferral.When) -> str:
+    return conditions.said(conn, when.condition, when.read_params()).text
+
+
+def _why_lost(conn: sqlite3.Connection, survivor_id: str) -> str:
+    """Why the survivor did not take over what a merged item was to come back on."""
+
+    standing = deferral.held(conn, survivor_id)
+    if standing is None:
+        return "is not put off. Set a watch on it to hear of that"
+    if deferral.came(conn, survivor_id):
+        return "has waited its time, and the owner is asked about it"
+    assert standing.when is not None  # noqa: S101 - else it would have taken this one
+    return f"waits {_when_said(conn, standing.when)} and holds one condition"
 
 
 def _review_without_subject(conn: sqlite3.Connection, identity: str, author: str | None) -> bool:
