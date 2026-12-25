@@ -6408,11 +6408,10 @@ and its move anywhere but a cancelled state, is refused with
 
 A claim, or any move out of `deferred`, a cancel included, ends the condition and
 withdraws its question; moving the item under another parent keeps them, and so does a launch
-that failed. That move is held
-to what a move of the work not put off is: an agent's move of a task under accepted goals
-asks the owner where `task_in_goal` is `human`, and accepted work does not go under a goal
-nobody accepted. A part split off waits for the same condition; a merge keeps the survivor's.
-A fired watch set to move the item to `triage` leaves it where it stands
+that failed. A part split off waits for the same condition; a merge keeps the survivor's. The
+move under another parent is held to what a move of the work not put off is: an agent's move
+of a task under accepted goals asks the owner where `task_in_goal` is `human`, and accepted work does not go under a goal
+nobody accepted. A fired watch set to move the item to `triage` leaves it where it stands
 while the question is open. A comment
 that reaches the count, or finds the day passed, in the same `apply_work_item_changes`
 as a claim, a `transition` or a new `defer` brings nothing back and asks nothing: the
