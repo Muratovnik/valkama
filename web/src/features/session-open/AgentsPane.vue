@@ -98,6 +98,8 @@ defineExpose({ focusList, open })
 </script>
 
 <template>
+  <!-- The key is heard here from the controls inside; the pane itself offers nothing to press. -->
+  <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
   <section
     ref="pane"
     class="agents-pane"

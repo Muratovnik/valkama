@@ -139,16 +139,18 @@ it('opens an agent in the pane and goes back a step onto the row it was opened f
   }
 })
 
+/** Presses Escape where the reader stands and says whether it was taken. */
+async function escape() {
+  const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+  document.activeElement?.dispatchEvent(event)
+  await flushPromises()
+  return event.defaultPrevented
+}
+
 it('takes Escape a step back and closes on it from the list, never leaving it to the workspace', async () => {
   const { wrapper, pane, press, open } = await reader()
   const left = vi.fn()
   window.addEventListener('keydown', left)
-  const escape = async () => {
-    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
-    document.activeElement?.dispatchEvent(event)
-    await flushPromises()
-    return event.defaultPrevented
-  }
   try {
     const button = await press(AGENTS)
     const row = await open('Review the menu')

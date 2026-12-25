@@ -80,8 +80,7 @@ describe('inspector writes and their refusals', () => {
     wrapper.getComponent({ name: 'InspectorFacts' }).vm.$emit('fact', { labels: ['review'] })
     await flushPromises()
     // The way back stands in the row of the fact it puts back, never on a line of its own.
-    const undo = wrapper.get('[data-fact="labels"] .card-undo')
-    expect(undo.attributes('aria-label')).toBe('Restore previous labels')
+    const undo = wrapper.get('[data-fact="labels"] [aria-label="Restore previous labels"]')
     await undo.trigger('click')
     await flushPromises()
     expect(writes.map((entry) => entry.body)).toEqual([
@@ -95,17 +94,14 @@ describe('inspector writes and their refusals', () => {
 
   it('stops offering to put a fact back once the item has changed again', async () => {
     const item = workItemFixture('Reranked', 4)
+    const answer = (change: Partial<WorkItem>) => () => {
+      const now: WorkItem = { ...item, priority: 'urgent', ...change }
+      vi.mocked(fetchWorkItem).mockResolvedValue(now)
+      return json(now)
+    }
     serveWrites({
-      '/api/planning/work-item/update': () => {
-        const now: WorkItem = { ...item, priority: 'urgent', revision: 5 }
-        vi.mocked(fetchWorkItem).mockResolvedValue(now)
-        return json(now)
-      },
-      '/api/planning/work-item/claim': () => {
-        const now: WorkItem = { ...item, priority: 'urgent', claim_ref: 'user', revision: 6 }
-        vi.mocked(fetchWorkItem).mockResolvedValue(now)
-        return json(now)
-      },
+      '/api/planning/work-item/update': answer({ revision: 5 }),
+      '/api/planning/work-item/claim': answer({ claim_ref: 'user', revision: 6 }),
     })
     const wrapper = mountInspector(item)
     await flushPromises()

@@ -223,6 +223,8 @@ function cancelled() {
   closing?.done()
   focusState()
 }
+/** The cancel closes other work too: it goes on in the window that lists it. */
+const showCancelled = (reason: string) => closing?.list(reason)
 
 const reasonStrip = useTemplateRef<{ takeFocus: () => void }>('reasonStrip')
 const focusReason = () => reasonStrip.value?.takeFocus()
@@ -477,7 +479,7 @@ defineExpose({ requestMove })
       :state="cancelTo"
       @close="keepWork"
       @done="cancelled"
-      @list="(reason) => closing?.list(reason)"
+      @list="showCancelled"
     />
   </div>
 </template>

@@ -11,7 +11,7 @@
  * stage whose cancel is refused with the list of the work it closes goes on in the window that
  * shows the list (`list`), the reason given here kept there.
  */
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useCancelSummary } from '@/features/work-item-closing/cancelSummary.ts'
@@ -51,7 +51,14 @@ const summary = useCancelSummary(
   () => props.item,
   () => reason.value,
 )
+const recorded = computed(() => Boolean(props.item.summary?.done.trim()))
 const stateName = useStateName()
+const question = computed(() =>
+  t('workItem.closeActions.cancelTask.question', {
+    reference: props.item.reference,
+    state: stateName(props.state),
+  }),
+)
 const busy = ref(false)
 const failure = ref<FailureWords>('')
 // The card shown when the reason was asked, even if a live update replaces the props.
@@ -87,12 +94,7 @@ async function confirm(why: string) {
     data-closing="cancel-task"
     tone="danger"
     :label="t('workItem.closeActions.cancelTask.reason')"
-    :message="
-      t('workItem.closeActions.cancelTask.question', {
-        reference: item.reference,
-        state: stateName(state),
-      })
-    "
+    :message="question"
     :missing="t('workItem.closeActions.cancelTask.reasonMissing')"
     :failure="failure"
     :busy="busy"
@@ -102,7 +104,7 @@ async function confirm(why: string) {
     @cancel="emit('close')"
   >
     <ClosingReport
-      v-if="item.summary?.done.trim()"
+      v-if="recorded"
       :item="item"
       :summary="summary"
     />

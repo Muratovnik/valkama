@@ -90,6 +90,7 @@ const compared = computed(() =>
       })
     : t('analytics.overview.changes.title'),
 )
+const measured = computed(() => words.measure(props.measure))
 const whole = computed(() => periodChange(props.usage, props.measure))
 const wholeText = computed(() =>
   whole.value === null ? null : overviewWords.movedBy(props.measure, whole.value),
@@ -219,7 +220,7 @@ function pressAside(by: ChangedBy, line: SaidLine, event: MouseEvent) {
         keypath="analytics.overview.changes.moved"
         scope="global"
       >
-        <template #measure>{{ words.measure(measure) }}</template>
+        <template #measure>{{ measured }}</template>
         <template #whole>
           <span
             class="overview-changes-whole"
