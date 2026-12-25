@@ -393,6 +393,9 @@ people who use the release:
 - Keep only what a user of `v<prev>` sees changed. Drop a fix of something that
   first appeared in the same release, and merge the lines of one feature into one
   line that keeps their commit links.
+- Carry over what `[Unreleased]` already says and drop the draft's line for each commit
+  linked there. The draft reads only the subjects, so a removal committed as `feat` comes
+  under Features again beside its own line under Breaking Changes.
 - Write each line for that user rather than for the reviewer of the commit, and
   keep every removal, migration, breaking change, security or data-safety fix and
   changed default.
