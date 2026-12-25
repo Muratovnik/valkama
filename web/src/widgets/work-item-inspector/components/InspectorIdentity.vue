@@ -117,10 +117,12 @@ const noteWords = computed(() => yielded.value < 4)
 const updated = computed(() => moment(props.item?.updated_at))
 
 // Anything that can arrive after the line was fitted: a note, the anchor once its path
-// is read, the date and the kind once the item is.
-watch([copyNote, () => Boolean(sourceLink.value), updated, () => props.timing], fit, {
-  flush: 'post',
-})
+// is read, the date and the kind once the item is, and a kind the item's own read corrects.
+watch(
+  [copyNote, () => Boolean(sourceLink.value), updated, () => props.timing, () => props.item?.kind],
+  fit,
+  { flush: 'post' },
+)
 // The line's width is the drawer's and never its own content's, so what steps aside
 // does not move the width this watches.
 useResizeObserver(line, () => void fit())
@@ -197,6 +199,10 @@ useResizeObserver(line, () => void fit())
   gap: var(--space-2);
   align-items: center;
   min-width: 0;
+
+  /* The words of the date end where the line does; the inset of its button lies in the gap before
+     the bar's controls, or the date stepped aside for a few pixels nobody saw taken. */
+  margin-inline-end: calc(-1 * var(--space-fill-inset));
   color: var(--color-text-tertiary);
   font: var(--font-detail);
   white-space: nowrap;
