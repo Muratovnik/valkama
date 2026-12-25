@@ -623,7 +623,6 @@ defineExpose({ captureVisit, restoreVisit, revealFirst, revealTarget, visitRefer
   height: 100%;
   min-height: 0;
   overflow: auto hidden;
-  scroll-snap-type: x proximity;
 
   /* This board owns horizontal scrolling. Paint containment keeps off-screen
      lanes from enlarging the hidden Planning shell while preserving access
@@ -642,6 +641,15 @@ defineExpose({ captureVisit, restoreVisit, revealFirst, revealTarget, visitRefer
 
   &.dragging {
     cursor: grabbing;
+  }
+}
+
+/* Where about one column fits, a swipe rests on a column's start. On a wider board several
+   stand side by side, and a rest at the nearest start took back what an arrow had just brought
+   in: the focused tile stood cut at the board's edge. */
+@container workspace (width <= 624px) {
+  .work-item-board {
+    scroll-snap-type: x proximity;
   }
 }
 </style>

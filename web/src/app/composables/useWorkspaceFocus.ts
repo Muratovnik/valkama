@@ -74,8 +74,17 @@ function leftVisiblePanel(previous: string[], current: string[], closed: boolean
 const inOneTab = (stepped: boolean, key: string, previous: string, closed: boolean) =>
   stepped && key === previous && !closed
 
-function lostFocus({ inside, focused }: Start, closedFromStrip: boolean) {
+/**
+ * A step of the history leaves the keys on the strip where they were, but on the tab it returns
+ * to: on the one left, Delete closed what was no longer on show.
+ */
+function lostFocus(
+  { inside, inStrip, focused }: Start,
+  closedFromStrip: boolean,
+  stepped: boolean,
+) {
   return (
+    (stepped && inStrip) ||
     ((inside || closedFromStrip) && focusOnNothing()) ||
     (inside && document.activeElement === focused && focused?.closest('[inert]'))
   )
@@ -205,7 +214,7 @@ export function useWorkspaceFocus({
       const panel = workspace.value?.querySelector(`[data-key="${key}"]`)
       if (opening && panel && enterReader(panel, start)) return
       if (returning && panel && restore(panel, start, pointer, strip)) return
-      if (lostFocus(start, strip)) focusSelected()
+      if (lostFocus(start, strip, stepped)) focusSelected()
     },
   )
 }

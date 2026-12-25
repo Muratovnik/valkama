@@ -475,6 +475,7 @@ const noFindings = computed(() =>
   align-items: center;
   min-width: 0;
   margin-inline: var(--space-inbox-side);
+  reading-flow: flex-visual;
 }
 
 .inbox-tabs {

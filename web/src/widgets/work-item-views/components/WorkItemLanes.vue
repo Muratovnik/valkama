@@ -424,8 +424,14 @@ defineExpose({ drawTo, readingOrder, reveal })
     )
     var(--space-2);
   scroll-padding-inline: var(--space-1);
-  scroll-snap-type: x proximity;
   container: board-lanes / inline-size;
+}
+
+/* A swipe rests on a column's start where about one fits, as on the flat board. */
+@container workspace (width <= 624px) {
+  .work-item-lanes {
+    scroll-snap-type: x proximity;
+  }
 }
 
 /* Every row of the board lays itself on the same tracks, so a state stands at

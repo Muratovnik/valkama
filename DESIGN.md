@@ -3003,6 +3003,9 @@ collapses the set and returns focus to the disclosure.
 The priority and kind glyphs on a tile are read, not pressed, as on a
 graph node: each spends its 14px and no 28px pointer box, keeps the line's own
 small gap from the reference, and the list, the card and the filter's menu filter by
+An arrow to a column past the board's edge brings the whole column in. A swipe rests at a column's
+start only where about one column fits the board: on a wider one that rest took the board back from
+where the arrow had brought it, and the focused tile stood cut.
 them. The reference is set in the line's own figures, not tabular ones: no
 column of digits lines up on a tile. So urgent, an improvement, a four-digit
 reference and «⛔» with another hold whole in a desktop column when the space's
@@ -6311,7 +6314,10 @@ list is on — a menu's entry, a choice's option, a filter's value, a result of 
 suggestion of the editor — wears the same ring inside its edge after a key, whether it holds
 focus or the field over it does and names it (`highlightedRow.css`), and only its ground under
 the pointer: that ground is far under 3:1 from the list, and three of these lists had nothing
-else. A forced palette, which draws no grounds, keeps the ring for both. A landing at the end of
+else. A forced palette, which draws no grounds, keeps the ring for both. Where a narrow pane lays a
+bar's controls in other lines than the markup has them in, Tab walks the lines as they stand
+(`reading-flow`): in the phone's bar over the board it went from the second line up to the search,
+back down through the filters and up again to the new task. A landing at the end of
 a round trip yields to the person: if
 they moved focus themselves after the action began, into a field to type or to another control,
 focus stays where they put it. A control that any wait disables, for a write or for a read, in a

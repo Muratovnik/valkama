@@ -50,7 +50,7 @@ import { motionOf } from '@/shared/lib/glide.ts'
 import type { Spot } from '@/shared/lib/glide.ts'
 import { walkFocus } from '@/shared/lib/moveFocus.ts'
 import { NAVIGATION_KEYS } from '@/shared/lib/navigationKeys.ts'
-import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { placeFocus, showAcross } from '@/shared/lib/scriptedFocus.ts'
 import { markDragGhost } from '@/shared/ui/dragGhost.ts'
 
 /** The drop's provisional place, so a lane can expand its destination cell. */
@@ -344,13 +344,16 @@ function target(key: string, index: number): HTMLElement | undefined {
 /**
  * A walk past the last tile stays where it is. It does not fall through to the
  * scroller either, which would slide the focused tile away from the reader. A walk
- * across to a column past the board's edge brings that column in (`walkFocus`).
+ * across to a column past the board's edge brings the whole of it in, not the tile's title alone.
  */
 function walked(event: KeyboardEvent, index: number) {
   if (!WALKS.has(event.key) || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
     return
   event.preventDefault()
-  walkFocus(target(event.key, index))
+  const to = target(event.key, index)
+  walkFocus(to)
+  const column = to?.closest('[data-column-track]') ?? to?.closest('.work-item-stack')
+  if (column) showAcross(column)
 }
 
 /** Focus the tile drawn at `index`, as the cell does with the first one it reveals. */

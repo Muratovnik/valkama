@@ -156,6 +156,22 @@ test('an address returned to does not take the place left at another one', async
   expect(scrolled).toEqual([])
 })
 
+// Left on the tab that was on show before the step, the keys closed a tab the reader no longer saw.
+test('Back takes the keyboard along the strip to the tab it returns to', async ({ page }) => {
+  await serveSections(page)
+  await page.goto(firstSpace({ view: 'list' }))
+  await visibleWorkspace(page).locator('.list-open').first().press('Enter')
+  const card = page.locator('[data-workspace-panel]:has([data-workspace-card]):visible')
+  await expect(card.locator('.card-facts')).toBeVisible()
+  const shown = openTabs(page).and(page.locator('[aria-selected="true"]'))
+  await shown.press('Delete')
+  await expect(card).toHaveCount(0)
+  await shown.focus()
+  await page.goBack()
+  await expect(card.locator('.card-facts')).toBeVisible()
+  await expect(shown).toBeFocused()
+})
+
 test('a conversation survives a refresh and comes back by Forward, or by Back once closed', async ({
   page,
 }) => {
