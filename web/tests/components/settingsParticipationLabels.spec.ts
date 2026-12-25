@@ -432,7 +432,9 @@ describe('the labels a rule is added from', () => {
 
     // The list comes anew as its spaces change; what was read of them is not read again.
     const reads = () =>
-      fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/planning/space?')).length
+      fetchMock.mock.calls.filter(
+        ([url]) => typeof url === 'string' && url.startsWith('/api/planning/space?'),
+      ).length
     expect(reads()).toBe(2)
     spaces.value = [...spaces.value]
     await flushPromises()
