@@ -43,7 +43,7 @@
  * level and place come from `treeRows.ts` alone. Which of the two the list is
  * is decided when it is made, so its host makes it again to change it.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { listFindWords } from '@/widgets/work-item-views/components/listFindWords.ts'
@@ -135,6 +135,10 @@ const columns = drawnColumns({ goal: drawsGoal, project: drawsProject })
 const root = ref<HTMLElement | null>(null)
 // The table's own width decides the fit: drawn from the rows, in a language and an order.
 const order = () => `${locale.value} ${props.sort.key} ${props.sort.descending}`
+/** What the reader asked the rows for. Another answer starts at its first row: rows found while
+    the list stood scrolled began above its head. */
+const asked = () => `${JSON.stringify(props.filter)} ${props.sort.key} ${props.sort.descending}`
+watch(asked, () => root.value?.scrollTo({ top: 0 }), { flush: 'post' })
 const { fit, level, measured, minimums, narrow, width } = useListFit(root, {
   filtered: () => !isWorkFilterEmpty(props.filter),
   order,

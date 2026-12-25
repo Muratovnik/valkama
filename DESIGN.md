@@ -3238,7 +3238,8 @@ keeps every row in the page. From 300 rows a list keeps in the page only the row
 in and about its scrolled window, and gaps hidden from a reader hold the height
 of the rest, so the scroll bar is as long as the whole list. Its columns are as
 wide as all the rows need wherever it scrolls; a sort and a filter act on every
-row; ↑/↓, Home/End and Page Up/Page Down move by a row's place in the whole list
+row and stand the list at the first one, whatever it was scrolled to before, since what a
+search found once began above the head; ↑/↓, Home/End and Page Up/Page Down move by a row's place in the whole list
 and bring the row into view. Tab reaches the current row and its time control
 when shown. The head's sorts
 and its choice of orders are none of their own, since Tab came to the rows only after a

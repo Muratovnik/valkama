@@ -167,3 +167,21 @@ test('printing a long list draws every row, and the window comes back after', as
   await stillFrames(page)
   expect(await drawn.count()).toBeLessThan(100)
 })
+
+test('a filter and an order stand a scrolled list at its first row', async ({ page }) => {
+  await openLong(page, windowRows(400))
+  const list = listOf(page)
+  const top = () => list.evaluate((element) => element.scrollTop)
+  const sink = async () => {
+    await list.evaluate((element) => (element.scrollTop = element.scrollHeight / 2))
+    await stillFrames(page)
+    expect(await top()).toBeGreaterThan(1000)
+  }
+  // Every row holds the words, so nothing but the filter itself moves the list.
+  await sink()
+  await page.getByRole('combobox', { name: 'Filter work' }).fill('work item')
+  await expect.poll(top).toBe(0)
+  await sink()
+  await list.locator('thead .list-sort').first().click()
+  await expect.poll(top).toBe(0)
+})
