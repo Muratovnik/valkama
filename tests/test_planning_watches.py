@@ -151,6 +151,12 @@ class OnceTests(Watches):
         self.assertEqual("watch_fired", action)
         self.assertTrue(detail.startswith(f"{set_['watch_id']} the moment came"), detail)
 
+    def test_a_moment_fires_at_its_very_second_and_not_a_second_before(self) -> None:
+        self.watch(on="moment", at=stamp(at(hours=1)))
+        self.assertNotIn(sweep.WATCHES, self.sweep(at(minutes=59, seconds=59)))
+        self.assertEqual({sweep.WATCHES: 1}, self.sweep(at(hours=1)))
+        self.assertEqual(["watch_fired"], [action for action, _detail in self.ended()])
+
     def test_two_passes_that_read_it_due_together_fire_it_once(self) -> None:
         self.watch(on="moment", at=stamp(at(hours=1)), action="to_triage")
         with mock.patch.object(leases, "utc_now", lambda: at(hours=2)):
@@ -176,6 +182,22 @@ class OnceTests(Watches):
         self.assertEqual([("watch_expired", f"{set_['watch_id']} {watches.EXPIRED}")], self.ended())
         self.assertEqual("expired", self.row(set_["watch_id"])["state"])
         self.assertEqual(stamp(at(days=7)), self.watch(on="signal", signal="x")["expires_at"])
+
+    def test_a_state_and_an_answer_still_to_come_expire_by_their_time_alone(self) -> None:
+        """The item stands and the question waits: neither is said to be gone or unanswerable."""
+
+        state = self.watch(on="state", item=self.beta, state="review", expires_days=1)
+        answer = self.watch(on="answer", question=self.ask()["request_id"], expires_days=1)
+        self.assertNotIn(sweep.WATCHES, self.sweep(at(hours=23, minutes=59, seconds=59)))
+        self.assertEqual([], self.ended())
+        self.assertEqual({sweep.WATCHES: 2}, self.sweep(at(days=1)))
+        self.assertEqual(
+            [
+                ("watch_expired", f"{watch['watch_id']} {watches.EXPIRED}")
+                for watch in (state, answer)
+            ],
+            self.ended(),
+        )
 
     def test_an_answer_fires_when_the_owner_answers(self) -> None:
         asked = self.agent(
@@ -230,6 +252,22 @@ class OnceTests(Watches):
             [("watch_fired", f"{set_['watch_id']} the item stood 2 days with nothing new")],
             self.ended(),
         )
+
+    def test_a_silence_on_a_long_quiet_item_counts_from_when_it_was_set(self) -> None:
+        """Ten days without a word before the watch are not the silence it waits for, which is
+        whole at the very second its days are over."""
+
+        self.conn.execute(
+            "UPDATE work_item_events SET created_at = ? WHERE work_item_id = ?",
+            (stamp(at(days=-10)), self.identity(self.beta)),
+        )
+        self.conn.commit()
+        self.watch(on="silence", item=self.beta, quiet_days=2)
+        for early in (at(), at(days=1, hours=23, minutes=59, seconds=59)):
+            self.assertNotIn(sweep.WATCHES, self.sweep(early))
+        self.assertEqual([], self.ended())
+        self.assertEqual({sweep.WATCHES: 1}, self.sweep(at(days=2)))
+        self.assertEqual(["watch_fired"], [action for action, _detail in self.ended()])
 
     def test_a_quota_moment_is_the_reset_its_newest_sample_names(self) -> None:
         for taken, reset in (
