@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { messages } from '@/shared/i18n/index.ts'
-import { stateName } from '@/shared/lib/stateNames.ts'
+import { standardState, stateName } from '@/shared/lib/stateNames.ts'
 
 /** The interface's words, looked up the way vue-i18n does for a message path. */
 function words(locale: 'en' | 'ru') {
@@ -80,4 +80,10 @@ describe('a state under the setting «as in the workflow»', () => {
     expect(stateName({ key: 'dev', name: 'Development' }, 'workflow', ru)).toBe('Development')
     expect(stateName({ key: 'icebox', name: 'Icebox' }, 'workflow', ru)).toBe('Icebox')
   })
+})
+
+it('a category names the standard state it has, and a key names its own first', () => {
+  const named = ['completed', 'active', 'done', 'cancelled'].map((key) => standardState(key)?.key)
+  expect(named).toEqual(['done', 'dev', 'done', 'cancelled'])
+  expect(standardState('released')).toBeNull()
 })
