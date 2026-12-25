@@ -64,6 +64,7 @@ export const deferredCard = (read: Read, until: object = {}) => ({
     reached_at: null,
     then: 'work',
     comes_back: 'ready',
+    when: null,
     ...until,
   },
 })

@@ -4,6 +4,7 @@
  * beyond each field's own shape.
  */
 
+import { watchConditionSchema } from '@/shared/api/composedTextModel.ts'
 import {
   blankable,
   boundedList,
@@ -13,6 +14,8 @@ import {
   uniqueList,
   z,
 } from '@/shared/api/contract.ts'
+import { checkedSchema } from '@/shared/api/outsideConditionModel.ts'
+import { serverText } from '@/shared/api/planningText.ts'
 import { enumField, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 import { watchSchema } from '@/shared/api/watchModel.ts'
 
@@ -85,7 +88,8 @@ const REFERENCE = () => boundedText(/^[A-Z][A-Z0-9]{1,7}-[1-9]\d{0,8}$/u, 20)
  * count of new comments or both, whichever comes first, or the item it waits on alone; why,
  * since when and who put it off; when the condition came while the owner is asked whether to
  * take it up again; what was chosen to be done once it comes, `null` on work put off before that
- * was asked; and where the work will go then, as the tree and the settings stand now.
+ * was asked; where the work will go then, as the tree and the settings stand now; and in `when`
+ * the condition beside the moment whose coming brings it back sooner, with how its checks go.
  */
 const deferredField = () =>
   strictObject({
@@ -98,6 +102,13 @@ const deferredField = () =>
     reached_at: boundedText(ISO, 96).nullable(),
     then: enumField(PUT_OFF_THEN).nullable(),
     comes_back: enumField(COMES_BACK),
+    when: strictObject({
+      on: boundedText(/^[a-z][a-z0-9_-]*$/u, 64),
+      condition: serverText(),
+      condition_message: watchConditionSchema,
+      since: boundedText(ISO, 96),
+      checked: checkedSchema.nullable(),
+    }).nullable(),
   }).refine(
     (found) =>
       found.until_item === null
@@ -107,10 +118,17 @@ const deferredField = () =>
   )
 
 /**
- * Why an item in triage came back from being put off: the day, the count of new comments, or what
- * became of the item.
+ * Why an item in triage came back from being put off: the day, the count of new comments, what
+ * became of the item, or the condition beside its day.
  */
-const RETURN_CAUSES = ['date', 'comments', 'completed', 'cancelled', 'deleted'] as const
+const RETURN_CAUSES = [
+  'date',
+  'comments',
+  'completed',
+  'cancelled',
+  'deleted',
+  'condition',
+] as const
 
 /** Why and when an item came back, only while its newest move is the return. */
 const returnedField = () =>

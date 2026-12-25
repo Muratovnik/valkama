@@ -163,6 +163,8 @@ export function returnedWords(detail: string, t: CountedTranslate, day: (value: 
   if (because === 'date') return t('history.event.cameDay', { date: day(what) })
   if (because === 'comments' && /^[1-9]\d*$/u.test(what))
     return t('history.event.cameComments', { n: Number(what) }, Number(what))
+  // A condition Valkama checked: what came, in the words the server recorded it.
+  if (detail.startsWith('condition ')) return detail.slice('condition '.length)
   if (CAME.has(because) && REFERENCE.test(what))
     return t(`history.event.cameCard.${because}`, { reference: what })
   return detail

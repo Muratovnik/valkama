@@ -154,6 +154,7 @@ const putOff = (reason: string) => ({
   reached_at: null,
   then: 'work',
   comes_back: 'ready',
+  when: null,
 })
 
 describe('a card', () => {

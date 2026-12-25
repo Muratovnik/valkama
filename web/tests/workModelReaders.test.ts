@@ -186,6 +186,7 @@ describe('a record of the work model', () => {
       reached_at: null,
       then: null,
       comes_back: 'triage',
+      when: null,
     }
     const back = { because: 'completed', item: 'MAIN-5', at: '2026-01-02T03:04:05Z' }
     const record = { ...workItemFixture('Put off', 1), deferred: put }

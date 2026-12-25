@@ -8,9 +8,11 @@ import { useI18n } from 'vue-i18n'
 
 import type { WatchCondition, WatchOutcome, WhatMessage } from '@/shared/api/composedTextModel.ts'
 import type { OptionActionLine } from '@/shared/api/optionActionModel.ts'
+import type { Checked } from '@/shared/api/outsideConditionModel.ts'
 import { promptShown, untilText, watchConditionText, whatShown } from '@/shared/lib/composedText.ts'
 import type { Say } from '@/shared/lib/composedText.ts'
 import { actionLine } from '@/shared/lib/optionActionText.ts'
+import { checkedWords } from '@/shared/lib/outsideConditionText.ts'
 import { standardState } from '@/shared/lib/stateNames.ts'
 import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
@@ -27,9 +29,11 @@ export function useComposedText() {
     prompt: (request: Parameters<typeof promptShown>[0]) =>
       promptShown(request, say, state, moment),
     what: (decision: { what: string; what_message?: WhatMessage | null }) =>
-      whatShown(decision, say),
+      whatShown(decision, say, state, moment),
     watch: (condition: WatchCondition) => watchConditionText(condition, say, state, moment),
     outcome: (outcome: WatchOutcome) => watchOutcomeText(outcome, say, state, moment),
+    /** How the checks of a waiting condition go, each fact in plain words. */
+    checked: (checked: Checked) => checkedWords(checked, say, moment),
     action: (line: OptionActionLine) => actionLine(line, say, state, moment),
     until: (value: string) => untilText(value, say, moment),
     state,

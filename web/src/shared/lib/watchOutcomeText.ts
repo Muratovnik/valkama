@@ -6,15 +6,16 @@
  */
 import type { WatchOutcome } from '@/shared/api/composedTextModel.ts'
 import type { MomentWords, Say, StateWords } from '@/shared/lib/composedText.ts'
+import { outsideOutcomeText } from '@/shared/lib/outsideConditionText.ts'
 
 const O = 'composed.watch.outcome'
 const D = 'composed.watch.did'
 
 type Did = Extract<WatchOutcome, { key: 'came' }>['values']['did']
 
-/** What came, followed by what the watch's action did, when it did more than wake. */
-function withDid(said: string, did: Did, say: Say): string {
-  if (did === null) return said
+/** How it ended, followed by what the watch's action did, when it did more than wake. */
+function withDid(said: string, did: Did | undefined, say: Say): string {
+  if (!did) return said
   const done = did.key === 'refused' ? say(`${D}.refused`, did.values) : say(`${D}.${did.key}`)
   return say(`${O}.did`, { outcome: said, did: done })
 }
@@ -50,20 +51,35 @@ export function watchOutcomeText(
       return withDid(say(`${O}.script`), message.values.did, say)
     }
     case 'script_broken': {
-      const { code, errors, failure } = message.values
-      return say(`${O}.script_broken.${failure}`, { code, n: errors }, errors)
+      const { code, did, errors, failure } = message.values
+      return withDid(say(`${O}.script_broken.${failure}`, { code, n: errors }, errors), did, say)
     }
     case 'ran_out':
     case 'deleted':
     case 'not_waiting': {
-      return say(`${O}.${message.key}`)
+      return withDid(say(`${O}.${message.key}`), message.values.did, say)
+    }
+    case 'item_closed': {
+      return say(`${O}.item_closed`)
     }
     case 'closed': {
-      const { reference, closed, state: key } = message.values
-      return say(`${O}.closed`, { reference, closed: state(closed), state: state(key) })
+      const { reference, closed, did, state: key } = message.values
+      const said = say(`${O}.closed`, { reference, closed: state(closed), state: state(key) })
+      return withDid(said, did, say)
     }
     case 'unanswerable': {
-      return say(`${O}.unanswerable.${message.values.status}`)
+      const { did, status } = message.values
+      return withDid(say(`${O}.unanswerable.${status}`), did, say)
+    }
+    case 'checks':
+    case 'github_ended':
+    case 'github_answered':
+    case 'github_missed':
+    case 'released':
+    case 'published':
+    case 'page':
+    case 'unreadable': {
+      return withDid(outsideOutcomeText(message, say, moment), message.values.did, say)
     }
     case 'put_off_date': {
       return say(`${O}.put_off_date`, { until: moment(message.values.until) })

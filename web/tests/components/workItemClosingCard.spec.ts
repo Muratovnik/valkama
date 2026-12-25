@@ -244,6 +244,7 @@ const deferred = (until: Partial<NonNullable<WorkItem['deferred']>>): WorkItem =
     reached_at: null,
     then: 'work',
     comes_back: 'ready',
+    when: null,
     ...until,
   },
 })

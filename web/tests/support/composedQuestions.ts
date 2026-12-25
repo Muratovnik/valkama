@@ -145,6 +145,60 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
   ],
   [
     {
+      key: 'put_off_when_asked',
+      values: {
+        reference: 'MAIN-3',
+        kind: 'goal',
+        title: 'Exports',
+        until: '2026-12-01',
+        comments: null,
+        reason: 'the release',
+        then: 'ask',
+        when: { key: 'signal', values: { signal: 'built' } },
+      },
+    },
+    'An agent proposes putting off this accepted goal until 2026-12-01, or on the signal built, whichever comes first. Its reason: the release. Once that comes, you are asked again.',
+    'Агент предлагает отложить эту принятую цель до 2026-12-01 или по сигналу built — что наступит раньше. Причина: the release. Когда это наступит, вас спросят снова.',
+  ],
+  [
+    {
+      key: 'put_off_when_came',
+      values: {
+        reference: 'MAIN-3',
+        outcome: { key: 'signal', values: { signal: 'built', did: null } },
+        note: null,
+      },
+    },
+    'This was put off, and its wait is over: the signal built came. What next?',
+    'Работа была отложена, и ожидание окончено: пришёл сигнал built. Что делать дальше?',
+  ],
+  // A process wrote the note: it is quoted as code, which draws neither its link nor its marks.
+  [
+    {
+      key: 'put_off_when_came',
+      values: {
+        reference: 'MAIN-3',
+        outcome: { key: 'signal', values: { signal: 'built', did: null } },
+        note: '**done** `x`\n[here](https://site.example)',
+      },
+    },
+    "This was put off, and its wait is over: the signal built came. What next?\n\nWhat came with it (untrusted text): `**done** 'x' [here](https://site.example)`",
+    "Работа была отложена, и ожидание окончено: пришёл сигнал built. Что делать дальше?\n\nЧто пришло вместе с этим (непроверенный текст): `**done** 'x' [here](https://site.example)`",
+  ],
+  [
+    {
+      key: 'watch_ended',
+      values: {
+        reference: 'MAIN-12',
+        condition: { key: 'signal', values: { signal: 'built' } },
+        outcome: { key: 'ran_out', values: {} },
+      },
+    },
+    'A watch on this ended without it, on the signal built: the time ran out; the condition did not come. What should happen next?',
+    'Наблюдатель этой задачи не дождался, по сигналу built: срок вышел, а условие не наступило. Что делать дальше?',
+  ],
+  [
+    {
       key: 'cancel_asked',
       values: {
         reference: 'MAIN-12',
