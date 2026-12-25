@@ -129,7 +129,7 @@ describe('the watches waiting on a card', () => {
 
   it('asks before the owner’s cancel, sends it, and drops the row on the read after it', async () => {
     const writes = serveWrites({
-      [CANCEL]: () => json({ ...SILENCE, state: 'cancelled', outcome: 'cancelled by the owner' }),
+      [CANCEL]: () => json({ ...SILENCE, state: 'cancelled', outcome: 'cancelled by you' }),
     })
     const wrapper = mountInspector(watched(SILENCE, SIGNAL))
     await flushPromises()

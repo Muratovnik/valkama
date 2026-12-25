@@ -12,6 +12,7 @@ import { stateNamer, transitionParts } from '@/widgets/work-item-inspector/utils
 import { useInspectorHistory } from '@/widgets/work-item-inspector/utils/inspectorHistory.ts'
 import type { ThreadMove } from '@/widgets/work-item-inspector/utils/threadRows.ts'
 
+import { isWebAuthor } from '@/shared/api/webAuthor.ts'
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
@@ -27,7 +28,9 @@ const moment = useMoment()
 const day = usePutOffDay()
 const history = useInspectorHistory()
 const nameState = history?.name ?? stateNamer(undefined, useStateName())
-const author = computed(() => actorName(props.move.author))
+const author = computed(() =>
+  isWebAuthor(props.move.author) ? t('requests.you') : actorName(props.move.author),
+)
 const session = computed(() => actorSession(props.move.author))
 /** The conversation the call was proved to come from, named as every surface names one. */
 const identity = computed(() => {

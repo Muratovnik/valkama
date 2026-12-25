@@ -13,6 +13,8 @@
 
 import { askedApart } from '@/widgets/work-item-inspector/utils/recordedWords.ts'
 
+import { isWebAuthor } from '@/shared/api/webAuthor.ts'
+
 /** `t` with the count a plural form is chosen by. */
 export type CountedTranslate = (
   key: string,
@@ -27,9 +29,12 @@ const CAME = new Set(['completed', 'cancelled', 'deleted'])
 /** The note of a move the end of a watch made, naming the watch by its id. */
 const WATCH_NOTE = /^a watch (fired|ended): [0-9a-f-]{36}$/u
 
+const askedBy = (asker: string, t: CountedTranslate) =>
+  isWebAuthor(asker) ? t('history.event.askedByYou') : t('history.event.askedBy', { who: asker })
+
 /** Words with who asked for the move after them, where a note named one. */
 function withAsker(said: string, asker: string, t: CountedTranslate) {
-  return [said, asker && t('history.event.askedBy', { who: asker })].filter(Boolean).join(' · ')
+  return [said, asker && askedBy(asker, t)].filter(Boolean).join(' · ')
 }
 
 /** `basis` or `basis: label`, as an acceptance writes it, and `as asked by` whoever asked. */

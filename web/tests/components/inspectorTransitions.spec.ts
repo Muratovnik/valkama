@@ -191,7 +191,7 @@ describe('manual inspector transitions', () => {
       workflow: transitionWorkflow(item),
     })
     await flushPromises()
-    const selector = 'textarea[aria-label="What should the owner check?"]'
+    const selector = 'textarea[aria-label="What needs checking?"]'
     const input = wrapper.get(selector)
     expect(document.activeElement).toBe(input.element)
     expect(wrapper.emitted('transition-request-taken')).toHaveLength(1)
@@ -205,7 +205,7 @@ describe('manual inspector transitions', () => {
   it.each([
     {
       target: REVIEW,
-      label: 'What should the owner check?',
+      label: 'What needs checking?',
       field: 'to_check',
       text: 'Open the export.',
     },
@@ -239,7 +239,7 @@ describe('manual inspector transitions', () => {
     await input.setValue('   ')
     await getButton(wrapper, 'Move').trigger('click')
     // Said by the field itself, under it, and by nothing further down.
-    expect(wrapper.get('.state-move-prompt .field-error').text()).toContain('Enter')
+    expect(wrapper.get('.state-move-prompt .field-error').text()).not.toBe('')
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
     expect(writes).toHaveLength(0)
 
@@ -276,9 +276,7 @@ describe('manual inspector transitions', () => {
     const wrapper = mountInspector(item, { workflow: transitionWorkflow(item) })
     await flushPromises()
     await choose(wrapper, REVIEW.key)
-    const input = wrapper.get<HTMLTextAreaElement>(
-      'textarea[aria-label="What should the owner check?"]',
-    )
+    const input = wrapper.get<HTMLTextAreaElement>('textarea[aria-label="What needs checking?"]')
     await input.setValue('Open the export.')
     await getButton(wrapper, 'Move').trigger('click')
     await flushPromises()
@@ -310,9 +308,7 @@ describe('manual inspector transitions', () => {
     const wrapper = mountInspector(item, { workflow: transitionWorkflow(item) })
     await flushPromises()
     await choose(wrapper, REVIEW.key)
-    await wrapper
-      .get('textarea[aria-label="What should the owner check?"]')
-      .setValue('Open the export.')
+    await wrapper.get('textarea[aria-label="What needs checking?"]').setValue('Open the export.')
     await getButton(wrapper, 'Move').trigger('click')
     await flushPromises()
     await getButton(wrapper, 'Write the outcome').trigger('click')

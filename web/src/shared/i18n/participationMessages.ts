@@ -46,7 +46,7 @@ export const participationMessages = {
       queue: {
         label: 'Agents take work from the queue',
         on: 'An agent takes the next ready work itself.',
-        off: 'The owner hands out work by hand.',
+        off: 'You hand out work yourself.',
       },
       triage_reminder: {
         label: 'Remind about triage',
@@ -165,7 +165,7 @@ export const participationMessages = {
       queue: {
         label: 'Агенты берут работу из очереди',
         on: 'Агент сам берёт следующую готовую работу.',
-        off: 'Работу раздаёт владелец вручную.',
+        off: 'Работу раздаёте вы сами.',
       },
       triage_reminder: {
         label: 'Напоминать о разборе',

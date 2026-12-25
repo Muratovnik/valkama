@@ -10,7 +10,10 @@
  */
 export const WEB_AUTHOR = 'user'
 
-/** True when a recorded actor is this client's own identity, compared as written. */
+/**
+ * True when a recorded actor is this client's own identity, compared as written. The interface
+ * speaks to that person as «you» wherever it names whoever wrote or holds something.
+ */
 export function isWebAuthor(actor: string | null | undefined): boolean {
   return actor === WEB_AUTHOR
 }

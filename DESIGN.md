@@ -4180,7 +4180,10 @@ awaits that, «Отложить…» and «Отменить…», each where the
 «Подтвердить закрытие» stands beside «Ждёт подтверждения» as a button too. Where the read of the item names sessions
 holding work or following it the holder's row is «Участники: N», those sessions printed as the followers
 are, each with the tasks it holds in its tooltip, and no «Взять». A task with no assignee says «Не назначен» («Unassigned»).
-Accepted work ends the rows with «Принято»: who decided it is to be done, «владелец», «по
+The person at the window is «you» wherever the interface names whoever holds, wrote or decided
+something: «Вы» as the holder of a card, a tile's glyph with «Держите вы», «вы» in a sentence of the
+history. Three names for one reader, «user», «Вы» and «владелец», read as three people.
+Accepted work ends the rows with «Принято»: who decided it is to be done, «вы», «по
 поручению», «как часть цели», «по правилу метки», «решение агента» or «принято до 3.0», and
 when; work nobody accepted has no such row. On Overview a step its former holder marked says
 «отмечено прежним исполнителем» on a line of its own under the one who marked it: that holder's

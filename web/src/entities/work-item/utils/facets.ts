@@ -32,6 +32,7 @@ import type { WorkFilterToken } from '@/entities/work-item/utils/workFilter.ts'
 
 import type { LiveWork } from '@/shared/api/liveWorkModel.ts'
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
+import { isWebAuthor } from '@/shared/api/webAuthor.ts'
 import { holderTitle } from '@/shared/lib/sessionNames.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
 import type { NamedState } from '@/shared/lib/stateNames.ts'
@@ -447,7 +448,10 @@ export function printsFacet(
   const value = valueOf(facet, item, context)
   if (value === null) return rule.always === true
   if (rule.only && !rule.only.includes(value)) return false
-  if (rule.executor && executorOf(item, context.live) === null) return false
+  // No session stands behind what the person at this window holds, and it is the one hold they
+  // look for: taken from the board, a task said nothing of whose it had become.
+  if (rule.executor && executorOf(item, context.live) === null && !isWebAuthor(holderRef(item)))
+    return false
   // Where readiness takes the state's place — the graph — the state yields
   // whenever readiness prints.
   if (facet === 'state' && FACET_RULES.readiness[surface]?.replacesState)
@@ -515,12 +519,19 @@ function readinessMark(value: string, rule: FacetRule, context: FacetContext): F
   }
 }
 
+/** The person at this window holds it: a glyph's hint, finished work's fact, or the bare name. */
+function yourHold(item: FacetSubject, rule: FacetRule) {
+  if (rule.executor) return 'workItem.facet.heldByYou'
+  return item.open ? 'requests.you' : 'workItem.previousHolderYou'
+}
+
 /**
  * Nobody is said in words. Whoever held finished work is named with the fact's own name, as a
  * card's row has it: a bare name read as somebody still on it.
  */
 function holderText(item: FacetSubject, rule: FacetRule, executor: Executor | null): FacetText {
   const holder = holderRef(item)
+  if (isWebAuthor(holder)) return { key: yourHold(item, rule) }
   // A glyph alone says its words on hover, where a bare name would not say what it is.
   if (holder && rule.executor)
     return { key: executorWords(executor), params: { holder: holderTitle(holder) } }

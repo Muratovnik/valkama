@@ -26,7 +26,7 @@ const props = withDefaults(defineProps<{ refs: readonly Ref[]; kind?: string }>(
   kind: undefined,
 })
 const { t } = useI18n()
-const { holderName } = useSessionNames()
+const { holderInLine } = useSessionNames()
 const when = useMoment()
 const resolve = useReferenceLinks()
 
@@ -58,7 +58,7 @@ const rows = computed(() =>
     key: `${entry.kind}-${entry.value}-${entry.at}`,
     nodes: entry.kind === 'memory' ? recordNodes(entry) : addressNodes(entry),
     id: idOf(entry),
-    attached: t('workItem.refAttached', { author: holderName(entry.author), at: when(entry.at) }),
+    attached: t('workItem.refAttached', { author: holderInLine(entry.author), at: when(entry.at) }),
   })),
 )
 </script>

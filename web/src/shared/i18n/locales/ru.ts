@@ -675,6 +675,7 @@ export const ru = {
     state: 'Состояние',
     priority: 'Приоритет',
     previousHolder: 'Исполнитель: {holder}',
+    previousHolderYou: 'Исполнитель: вы',
     claim: 'Взять на себя',
     release: 'Отпустить',
     takeOver: 'Забрать себе',
@@ -711,8 +712,8 @@ export const ru = {
       question: 'Перевести в «{state}»?',
       submit: 'Перевести',
       to_check: {
-        label: 'Что должен проверить владелец?',
-        missing: 'Укажите, что должен проверить владелец.',
+        label: 'Что нужно проверить?',
+        missing: 'Укажите, что нужно проверить.',
       },
       to_fix: {
         label: 'Что исправить',
@@ -817,7 +818,7 @@ export const ru = {
     linkTotals: 'Элементов {items} · Связей {links}',
     refLinks: 'Ссылки',
     refSessions: 'Сессии',
-    refAttached: 'прикрепил {author} · {at}',
+    refAttached: 'прикреплено: {author} · {at}',
     noActivity: 'История пуста.',
     noteSend: 'Добавить',
     section: {

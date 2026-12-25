@@ -20,6 +20,7 @@ import { until } from '@vueuse/core'
 
 import { fetchSessionNames, NAMED_AT_ONCE } from '@/shared/api/sessionNamesApi.ts'
 import type { NamedSession } from '@/shared/api/sessionNamesApi.ts'
+import { isWebAuthor } from '@/shared/api/webAuthor.ts'
 import { actorName, actorSession } from '@/shared/lib/actor.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 
@@ -138,9 +139,11 @@ export function useSessionNames() {
   /**
    * What a record is signed with on the screen: its conversation's name, or what its subagent was
    * started for, one nobody named as one of the conversation; and with nothing known of the
-   * conversation the words the record was signed with (`SessionLink`).
+   * conversation the words the record was signed with (`SessionLink`). What the person at this
+   * window signed is theirs: «You».
    */
   function signature(session: string, agent: string, signed = ''): string {
+    if (!session && isWebAuthor(signed)) return t('requests.you')
     const own = session && agent && local() && knownSession(agentRecord(session, agent))?.title
     if (own) return own
     const conversation = nameOf(session) || signed
@@ -156,5 +159,8 @@ export function useSessionNames() {
     return signature(actorSession(raw), agent, name.replace(SUBAGENT, ''))
   }
 
-  return { awaited, holderName, nameOf, signature }
+  /** The same inside a sentence, where «you» is no first word. */
+  const holderInLine = (raw: string) => (isWebAuthor(raw) ? t('threads.you') : holderName(raw))
+
+  return { awaited, holderInLine, holderName, nameOf, signature }
 }

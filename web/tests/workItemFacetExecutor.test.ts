@@ -28,6 +28,25 @@ const tileMark = (item: WorkItemBrief, context = {}) => {
   return marks[0]
 }
 
+const said = (surface: FacetSurface, item: WorkItemBrief) =>
+  facetMarks('holder', surface, item).map((mark) => mark.text)
+
+describe('what the person at this window holds', () => {
+  const own = held({ claim_ref: 'user', claim_state: 'unconfirmed' })
+
+  test('is said as theirs on a card, by a glyph on a tile, and once it is finished', () => {
+    assert.deepEqual(said('card', own), [{ key: 'requests.you' }])
+    assert.deepEqual(said('tile', own), [{ key: 'workItem.facet.heldByYou' }])
+    assert.deepEqual(said('card', { ...own, open: false }), [{ key: 'workItem.previousHolderYou' }])
+  })
+
+  test('is printed on a tile with no session behind it, and an agent without one is not', () => {
+    assert.equal(printsFacet('holder', 'tile', own), true)
+    const signed = held({ claim_ref: 'worker', claim_state: 'unconfirmed' })
+    assert.equal(printsFacet('holder', 'tile', signed), false)
+  })
+})
+
 describe('the executor on a tile', () => {
   test('is the client, with its session running, held on other work, asking or waiting', () => {
     const cases = [

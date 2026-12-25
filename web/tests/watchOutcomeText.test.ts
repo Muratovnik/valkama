@@ -35,8 +35,8 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
         did: { key: 'asked', values: {} },
       },
     },
-    'the files of its script changed (check.py, helper.py), so it runs no more; the owner was asked',
-    'файлы скрипта изменились (check.py, helper.py), поэтому он больше не запускается; владельцу задан вопрос',
+    'the files of its script changed (check.py, helper.py), so it runs no more; you were asked',
+    'файлы скрипта изменились (check.py, helper.py), поэтому он больше не запускается; вам задан вопрос',
   ],
   [
     { key: 'script_never', values: {} },
@@ -65,8 +65,8 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
   ],
   [
     { key: 'answered', values: { did: { key: 'asked', values: {} } } },
-    'the question was answered; the owner was asked',
-    'на вопрос ответили; владельцу задан вопрос',
+    'the question was answered; you were asked',
+    'на вопрос ответили; вам задан вопрос',
   ],
   [
     { key: 'silent', values: { question: null, days: 2, did: null } },
@@ -157,8 +157,8 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
         did: { key: 'asked', values: {} },
       },
     },
-    '5 other sessions finished (0a000000 and 4 more); agents in a cloud are not seen; the owner was asked',
-    'закончили 5 других сессий (0a000000 и ещё 4); агентов в облаке не видно; владельцу задан вопрос',
+    '5 other sessions finished (0a000000 and 4 more); agents in a cloud are not seen; you were asked',
+    'закончили 5 других сессий (0a000000 и ещё 4); агентов в облаке не видно; вам задан вопрос',
   ],
   [
     { key: 'ran_out', values: {} },
@@ -167,8 +167,8 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
   ],
   [
     { key: 'ran_out', values: { did: { key: 'asked', values: {} } } },
-    'the time ran out; the condition did not come; the owner was asked',
-    'срок вышел, а условие не наступило; владельцу задан вопрос',
+    'the time ran out; the condition did not come; you were asked',
+    'срок вышел, а условие не наступило; вам задан вопрос',
   ],
   [
     { key: 'item_closed', values: {} },
@@ -236,7 +236,7 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
     'the script broke: it could not start',
     'скрипт сломан: не удалось запустить',
   ],
-  [{ key: 'cancelled', values: { by: 'owner' } }, 'cancelled by the owner', 'снят владельцем'],
+  [{ key: 'cancelled', values: { by: 'owner' } }, 'cancelled by you', 'снят вами'],
   [
     { key: 'cancelled', values: { by: 'session' } },
     'cancelled by the session that set it',
@@ -254,13 +254,13 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
   ],
   [
     { key: 'owner_answered', values: { question: QUESTION, status: 'answered' } },
-    'the owner answered the question',
-    'владелец ответил на вопрос',
+    'you answered the question',
+    'вы ответили на вопрос',
   ],
   [
     { key: 'owner_answered', values: { question: QUESTION, status: 'declined' } },
-    'the owner declined the question',
-    'владелец отклонил вопрос',
+    'you declined the question',
+    'вы отклонили вопрос',
   ],
   [
     { key: 'block_forgotten', values: { days: 30 } },
