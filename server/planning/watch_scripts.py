@@ -624,10 +624,10 @@ def _walk(folders: set[str]) -> Iterable[str]:
 
 def visible(text: str, *, lines: bool = False) -> str:
     """`text` with everything a reader would miss or misread shown by its code: what does
-    not print, reorders the line, joins the character before it, takes no room, or is a
-    space at an end or after another, or a letter that stands in a Latin word and is not Latin.
-    `lines` keeps line ends, tabs, spaces and all letters, for the content of a file and a
-    script's output."""
+    not print, reorders the line, as a letter written from right to left does, joins the
+    character before it, takes no room, or is a space at an end or after another, or a letter
+    that stands in a Latin word and is not Latin. `lines` keeps line ends, tabs, spaces and
+    every letter written from left to right, for the content of a file and a script's output."""
 
     shown = []
     foreign = frozenset[int]() if lines else _foreign(text)
@@ -638,6 +638,7 @@ def visible(text: str, *, lines: bool = False) -> str:
             and one not in _BLANK
             and one != "\u27e8"
             and unicodedata.category(one) not in ("Mn", "Me")
+            and unicodedata.bidirectional(one) not in ("R", "AL", "AN")
             and (one != " " or lines or (0 < at < len(text) - 1 and text[at - 1] != " "))
         ) or (lines and one in "\n\t")
         shown.append(one if plain else f"\u27e8U+{ord(one):04X}\u27e9")

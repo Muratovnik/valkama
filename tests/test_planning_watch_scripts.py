@@ -765,6 +765,8 @@ class QuestionTests(Scripts):
         for given, shown in (
             ("a\u202eb", "a⟨U+202E⟩b"),
             ("a\u200bb", "a⟨U+200B⟩b"),
+            # Shown as they are, the letters and all between them trade places.
+            ("\u05d0>1&\u05d1", "⟨U+05D0⟩>1&⟨U+05D1⟩"),
             ("a\nargv[9]  x", "a⟨U+000A⟩argv[9] ⟨U+0020⟩x"),
             ("e\u0301", "e⟨U+0301⟩"),
             ("a\u3164", "a⟨U+3164⟩"),
@@ -774,6 +776,7 @@ class QuestionTests(Scripts):
         ):
             with self.subTest(given=given):
                 self.assertEqual(shown, watch_scripts.visible(given))
+        self.assertEqual("⟨U+0627⟩ путь", watch_scripts.visible("\u0627 путь", lines=True))
 
     def test_no_argument_closes_the_block_or_leaves_the_window(self) -> None:
         self.set(argv=[PYTHON, "check.py", "```", "x" * 300])
