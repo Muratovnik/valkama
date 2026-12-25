@@ -21,7 +21,7 @@ export const workItemWatchMessages = {
           setter: 'Asks the owner and wakes the session that set it',
         },
       },
-      until: 'waits until {date}',
+      until: 'Waits until {date}',
       bySession: 'set by session',
       byAgent: 'set by subagent {agent} of session',
       cancel: 'Cancel the watch',
@@ -37,8 +37,10 @@ export const workItemWatchMessages = {
         exit: 'Last run {date}: error, exit code {code}',
         timeout: 'Last run {date}: error, ran past its time',
         start: 'Last run {date}: error, could not start',
-        stopped: 'The process that runs the scripts has stopped; its last pass was {date}',
-        absent: 'The process that runs the scripts has never passed',
+        stopped:
+          'The process that runs the scripts has stopped; its last pass was {date}. Settings, under Diagnostics, say how to start it',
+        absent:
+          'The process that runs the scripts has never passed. Settings, under Diagnostics, say how to start it',
         output: 'What the script wrote (untrusted text)',
         revoke: 'Take the approval back',
         revokeQuestion:
@@ -65,7 +67,7 @@ export const workItemWatchMessages = {
           setter: 'Спросит владельца и разбудит поставившую сессию',
         },
       },
-      until: 'ждёт до {date}',
+      until: 'Ждёт до {date}',
       bySession: 'поставила сессия',
       byAgent: 'поставил субагент {agent} сессии',
       cancel: 'Снять наблюдатель',
@@ -81,8 +83,10 @@ export const workItemWatchMessages = {
         exit: 'Последний запуск {date}: ошибка, код выхода {code}',
         timeout: 'Последний запуск {date}: ошибка, не уложился в своё время',
         start: 'Последний запуск {date}: ошибка, не удалось запустить',
-        stopped: 'Процесс, который запускает скрипты, остановлен; последний проход {date}',
-        absent: 'Процесс, который запускает скрипты, ещё ни разу не работал',
+        stopped:
+          'Процесс, который запускает скрипты, остановлен; последний проход {date}. Как его запустить, сказано в «Настройках», раздел «Диагностика»',
+        absent:
+          'Процесс, который запускает скрипты, ещё ни разу не работал. Как его запустить, сказано в «Настройках», раздел «Диагностика»',
         output: 'Что вывел скрипт (недоверенный текст)',
         revoke: 'Отозвать одобрение',
         revokeQuestion:

@@ -251,7 +251,7 @@ for (const width of [1680, 1024, 390]) {
     await expect(listed.first()).toContainText(
       'Returns the task to triage and wakes the session that set it and those holding the task',
     )
-    await expect(listed.first()).toContainText('waits until Aug 20')
+    await expect(listed.first()).toContainText('Waits until Aug 20')
     await expect(listed.first()).toContainText('set by session')
     await expect(listed.nth(1)).toContainText('Asks the owner and wakes the session that set it')
     await expect(listed.nth(1)).toContainText('set by subagent a7f3c19e of session')

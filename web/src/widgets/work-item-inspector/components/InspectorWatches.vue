@@ -194,16 +194,13 @@ function revoke(watchId: string) {
           {{ row.does }}
         </p>
         <p
-          class="watch-detail"
+          class="watch-detail inline-facts"
           data-watch-part="detail"
         >
-          <span class="watch-until"
-            >{{ row.until
-            }}<span
-              class="watch-dot"
-              aria-hidden="true"
-              >·</span
-            ></span
+          <span
+            v-if="row.waits"
+            class="watch-until"
+            >{{ row.until }}</span
           >
           <span
             v-tooltip.detail="row.agent"
@@ -256,6 +253,8 @@ function revoke(watchId: string) {
   </section>
 </template>
 
+<style scoped src="@/widgets/work-item-inspector/components/inlineFacts.css"></style>
+
 <style scoped>
 .watches-section {
   display: grid;
@@ -290,14 +289,9 @@ function revoke(watchId: string) {
   overflow-wrap: anywhere;
 }
 
-/* The parts wrap between them, the dot kept with the part before it, so no line starts with
-   one; a session's start keeps to its line. */
+/* What it does, and under it until when and who set it, which wrap between them. */
 .watch-detail {
-  display: flex;
-  flex-wrap: wrap;
   grid-column: 1;
-  gap: 0 var(--space-2);
-  align-items: baseline;
   min-width: 0;
   margin: 0;
   color: var(--color-text-tertiary);
@@ -327,14 +321,11 @@ function revoke(watchId: string) {
 .watch-revoke {
   grid-column: 1;
   justify-self: start;
+  margin-block-start: var(--space-1);
 }
 
 .watch-until {
   white-space: nowrap;
-}
-
-.watch-dot {
-  margin-inline-start: var(--space-2);
 }
 
 .watch-by {

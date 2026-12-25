@@ -69,7 +69,7 @@ export const composedTextMessages = {
       group_asked: 'Group of {n} item | Group of {n} items',
       watch_fired: 'A watch on this fired: {condition}. What should happen next?',
       script_asked: {
-        ask: 'An agent asks to run a script for a watch on this: with your rights, now every {every} min, for up to {timeout} s, until it exits 0 or until {until}. Approve this exact text?',
+        ask: 'An agent asks to run a script for a watch on this: with your rights, now every {every}\u{A0}min, for up to {timeout}\u{A0}s, until it exits 0 or until {until}. Approve this exact text?',
         refused: 'You refused this same text before.',
         revoked: 'You took back your approval of this same text before.',
         fixed:
@@ -78,7 +78,7 @@ export const composedTextMessages = {
           'The approval fixes the program’s own file and the arguments; the folder it runs in is empty.',
         rest: 'What the program loads from other places, and the programs it starts, are not fixed. While the script runs, anyone who can change files on this computer can change its files too. Any other text is a new question.',
         stands:
-          'The approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5 min.',
+          'The approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5\u{A0}min.',
         known:
           'Valkama knows this program by the name of its file alone: see by its path in argv[0] that it is the one you installed.',
         unknown:
@@ -124,7 +124,7 @@ export const composedTextMessages = {
       moment: 'at {at}',
       quota: 'at {at} (the quota window’s reset)',
       signal: 'on the signal {signal}',
-      script: 'when `{command}` exits 0, run every {every} min',
+      script: 'when `{command}` exits 0, run every {every}\u{A0}min',
       outcome: {
         came: '{reference} came to {state}',
         answered: 'the question was answered',
@@ -236,7 +236,7 @@ export const composedTextMessages = {
       group_asked: 'Группа находок ({n})',
       watch_fired: 'Сработал наблюдатель этой задачи: {condition}. Что делать дальше?',
       script_asked: {
-        ask: 'Агент просит запускать скрипт для наблюдателя этой задачи: с вашими правами, сейчас раз в {every} мин, каждый раз не дольше {timeout} с, пока скрипт не завершится с кодом 0 или до {until}. Одобрить именно этот текст?',
+        ask: 'Агент просит запускать скрипт для наблюдателя этой задачи: с вашими правами, сейчас раз в {every}\u{A0}мин, каждый раз не дольше {timeout}\u{A0}с, пока скрипт не завершится с кодом 0 или до {until}. Одобрить именно этот текст?',
         refused: 'Этот же текст вы уже отклоняли.',
         revoked: 'Одобрение этого же текста вы уже отзывали.',
         fixed:
@@ -244,7 +244,7 @@ export const composedTextMessages = {
         noFiles: 'Одобрение закрепляет файл самой программы и аргументы; папка запуска пуста.',
         rest: 'То, что программа загрузит из других мест, и программы, которые она запустит, не закреплены. Пока скрипт работает, его файлы может подменить любой, кто может менять файлы на этом компьютере. О любом другом тексте вас спросят снова.',
         stands:
-          'Одобрение действует, пока вы его не отзовёте: этот же текст сможет запускать любой новый наблюдатель, с другим интервалом, пределом времени и сроком, но не чаще раза в 5 мин.',
+          'Одобрение действует, пока вы его не отзовёте: этот же текст сможет запускать любой новый наблюдатель, с другим интервалом, пределом времени и сроком, но не чаще раза в 5\u{A0}мин.',
         known:
           'Valkama узнала эту программу только по имени файла: проверьте по пути в argv[0], что это та программа, которую вы ставили.',
         unknown:
@@ -290,7 +290,7 @@ export const composedTextMessages = {
       moment: 'когда наступит {at}',
       quota: 'при сбросе окна квоты, {at}',
       signal: 'по сигналу {signal}',
-      script: 'когда `{command}` завершится с кодом 0, запуск раз в {every} мин',
+      script: 'когда `{command}` завершится с кодом 0, запуск раз в {every}\u{A0}мин',
       outcome: {
         came: '{reference} перешла в «{state}»',
         answered: 'на вопрос ответили',

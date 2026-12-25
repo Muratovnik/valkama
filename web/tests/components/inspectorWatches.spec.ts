@@ -95,7 +95,7 @@ describe('the watches waiting on a card', () => {
     expect(first.text()).toContain(
       'Returns the task to triage and wakes the session that set it and those holding the task',
     )
-    expect(first.text()).toMatch(/waits until Dec 12, /u)
+    expect(first.text()).toMatch(/Waits until Dec 12, /u)
     expect(first.text()).toContain('set by session')
     expect(first.text()).not.toContain('0f1e2d3c')
 
@@ -199,7 +199,7 @@ describe('a watch that waits on a script', () => {
     [
       'a runner that never passed',
       scripted({ runner_stopped: true, runner_passed_at: null }),
-      /has never passed$/u,
+      /has never passed\. Settings, under Diagnostics, say how to start it$/u,
     ],
   ])('says when it waits for %s', async (_what, watch, words) => {
     serveWrites({})
@@ -215,6 +215,8 @@ describe('a watch that waits on a script', () => {
     await flushPromises()
     expect(said(wrapper)).toBe('the script broke 3 times in a row: it exited 2')
     expect(wrapper.get('.watch-written').text()).toBe('<b>no</b> **such** host')
+    // It waits for nothing any more, so no end of the wait is said.
+    expect(wrapper.find('.watch-until').exists()).toBe(false)
     const names = rows(wrapper)[0]
       .findAll('button')
       .map((button) => button.text())
