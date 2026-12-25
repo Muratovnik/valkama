@@ -99,8 +99,8 @@ What makes a card honest about its own progress:
   will take as it takes it, and again when it learns better; a step can have its own.
   The first number stays as the plan: the card's **Analytics** tab holds it against what
   the task took, and **Volumes → Estimates** compares the closed tasks.
-  Turn on **Settings → Participation → Agents estimate the work they take** to
-  require one ([details](../connection-contract.md#estimates-agents-name)).
+  To refuse a claim without one, turn on **Settings → Participation → Require an estimate
+  when an agent takes work** ([details](../connection-contract.md#estimates-agents-name)).
 - **Typed refs** — memory entry ids and urls — attached in the `refs` of
   `apply_work_item_changes`, so the next agent reads pointers instead of doing
   archaeology. An agent's own session needs no ref: Valkama records the
