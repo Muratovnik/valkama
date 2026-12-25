@@ -113,3 +113,17 @@ test('Escape over a typed name asks before it goes, and over an untouched one le
   await expect(ui.dialog).toHaveCount(0)
   expect(ui.sent).toEqual([])
 })
+
+test('a title longer than the field stands whole in it and stays one line of text', async ({
+  page,
+}) => {
+  const ui = await openRename(page, 390)
+  const height = () => ui.title.evaluate((node) => node.getBoundingClientRect().height)
+  await ui.title.fill('Short')
+  const oneRow = await height()
+  await ui.title.fill(`${RENAMED}, with the export of every space and the settings of the owner`)
+  expect(await height()).toBeGreaterThan(oneRow)
+  expect(await ui.title.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0)
+  await ui.title.fill('Copied over\n two lines')
+  await expect(ui.title).toHaveValue('Copied over two lines')
+})

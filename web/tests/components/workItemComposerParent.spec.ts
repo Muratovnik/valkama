@@ -153,7 +153,7 @@ describe('WorkItemComposer parent', () => {
   it('finds a stage five levels down by a goal above it and sends it as the parent', async () => {
     const sent = serveCreate(async () => json({ error: { code: 'x', message: 'x' } }, 422))
     const wrapper = mountComposer(DEEP)
-    await wrapper.get('input').setValue('Rehearse')
+    await wrapper.get('textarea.wraps').setValue('Rehearse')
     const field = await openParents(wrapper, 'MAIN-4')
     // MAIN-4 itself, and MAIN-5 whose path names it.
     expect(options().map((option) => option.title)).toEqual([
@@ -190,7 +190,7 @@ describe('WorkItemComposer parent', () => {
 async function failWith(answer: () => Promise<Response>, locale = 'en') {
   serveCreate(answer)
   const wrapper = mountComposer(DEEP, locale)
-  await wrapper.get('input').setValue('Rehearse the restore')
+  await wrapper.get('textarea.wraps').setValue('Rehearse the restore')
   const [labels] = wrapper.findAll<HTMLInputElement>('input[role="combobox"]')
   labels?.element.focus()
   await labels?.setValue('ops')
@@ -199,7 +199,7 @@ async function failWith(answer: () => Promise<Response>, locale = 'en') {
   const field = await openParents(wrapper, 'drill')
   await field.trigger('keydown', { key: 'Enter' })
   await flushPromises()
-  await wrapper.get('textarea').setValue('Steps in the runbook.')
+  await wrapper.get('textarea.bare').setValue('Steps in the runbook.')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
   return wrapper
@@ -209,8 +209,12 @@ async function failWith(answer: () => Promise<Response>, locale = 'en') {
 function kept(wrapper: Awaited<ReturnType<typeof failWith>>) {
   expect(wrapper.emitted('created')).toBeUndefined()
   expect(wrapper.emitted('close')).toBeUndefined()
-  expect(wrapper.get<HTMLInputElement>('input').element.value).toBe('Rehearse the restore')
-  expect(wrapper.get('textarea').element.value).toBe('Steps in the runbook.')
+  expect(wrapper.get<HTMLTextAreaElement>('textarea.wraps').element.value).toBe(
+    'Rehearse the restore',
+  )
+  expect(wrapper.get<HTMLTextAreaElement>('textarea.bare').element.value).toBe(
+    'Steps in the runbook.',
+  )
   expect(wrapper.text()).toContain('ops')
   expect(parentField(wrapper).element.value).toBe('MAIN-5 · Restore drill')
 }
