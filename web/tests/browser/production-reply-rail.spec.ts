@@ -8,69 +8,14 @@
 import { expect } from '@playwright/test'
 import type { Page } from '@playwright/test'
 
-import { openFirstConversation } from './conversationReading.ts'
-import { openCard } from './openSessionPage.ts'
-import { transcriptFixture } from './sessionTranscriptFixture.ts'
+import { asked, openPaged, TURNS } from './pagedConversation.ts'
 import { test } from './test.ts'
 
-const TURNS = 8
-const PAGE = 2
-/** The journal names an entry by its line and its part. */
-const asked = (turn: number) => `${turn * 10}.0`
-
-const turnsFrom = (first: number) =>
-  Array.from({ length: PAGE }, (_, index) => first + index).flatMap((turn) => [
-    { id: asked(turn), kind: 'user', text: `Question ${turn}` },
-    {
-      id: `${turn * 10 + 1}.0`,
-      kind: 'assistant',
-      final: true,
-      text: Array.from({ length: 40 }, (_, line) => `Answer ${turn}, line ${line + 1}.`).join(
-        '\n\n',
-      ),
-    },
-  ])
-
-const replies = Array.from({ length: TURNS }, (_, index) => ({
-  id: asked(index + 1),
-  text: `**Question** ${index + 1}`,
-  answer: `Answer ${index + 1}, line 1.`,
-  from: `at:${index + 1}`,
-}))
-
-/** Pages by the cursor asked for: `at:N` opens at turn N, `before:N` and `after:N` go on from it. */
 async function open(page: Page, width: number) {
-  await openCard(page, { locale: 'en', width })
-  await page.setViewportSize({ width, height: 900 })
-  await transcriptFixture(page, false, 0, replies)
-  const read: string[] = []
-  await page.route('**/api/session-transcript?**', (route) => {
-    const query = new URL(route.request().url()).searchParams
-    if (query.has('progress') || query.has('replies')) return route.fallback()
-    const cursor = query.get('before') ?? query.get('after') ?? 'latest'
-    read.push(cursor)
-    const turn = Number(cursor.split(':')[1] ?? TURNS - PAGE + 1)
-    const first = cursor.startsWith('before') ? turn - PAGE : turn
-    const ended = first + PAGE > TURNS
-    return route.fulfill({
-      json: {
-        state: 'ready',
-        entries: first > TURNS ? [] : turnsFrom(Math.max(first, 1)),
-        before: first > 1 ? `before:${first}` : null,
-        after: `after:${Math.min(first + PAGE, TURNS + 1)}`,
-        live: false,
-        has_newer: !ended,
-        skipped: 0,
-      },
-    })
-  })
-  const panel = await openFirstConversation(page)
-  // A finished answer longer than the view opens at its first line.
-  await expect(panel.getByText('Answer 8, line 1.', { exact: true })).toBeInViewport()
+  const { entry, panel, read } = await openPaged(page, { width })
   const rail = panel.getByRole('navigation', { name: 'Your messages', includeHidden: true })
   await expect(rail.getByRole('button', { includeHidden: true })).toHaveCount(TURNS)
-  const row = (turn: number) => panel.locator(`[data-transcript-entry="${asked(turn)}"]`)
-  return { panel, rail, read, row }
+  return { panel, rail, read, row: (turn: number) => entry(asked(turn)) }
 }
 
 test('a mark leads to a message of the person, loaded or not, and lights while its turn is on screen', async ({
