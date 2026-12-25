@@ -2800,8 +2800,10 @@ Controls of one group stand 12px apart and groups 20px, and the view of the work
 under the row. The search takes the room the rest leaves. The view's
 switch is named for the current view, lists «Kanban», «List» and «Graph» and marks the current
 one. Keep the name visible even on a phone. Keep «Saved views» available in all three views;
-grouping and sorting stand on a board and a list alone. Where space runs short, the search and
-the primary action keep the first line and the view's controls take the next one whole. Keep an
+grouping and sorting stand on a board and a list alone. Where space runs short, the view, the
+search and the primary action keep the first line in that order, and the filters with the view's
+other controls take the next one: the view stood under the search on a phone and before it
+everywhere else. Keep an
 ordinary reference readable beside the clear button. A long query scrolls to the caret during
 editing.
 
@@ -6420,8 +6422,8 @@ focus or the field over it does and names it (`highlightedRow.css`), and only it
 the pointer: that ground is far under 3:1 from the list, and three of these lists had nothing
 else. A forced palette, which draws no grounds, keeps the ring for both. Where a narrow pane lays a
 bar's controls in other lines than the markup has them in, Tab walks the lines as they stand
-(`reading-flow`): in the phone's bar over the board it went from the second line up to the search,
-back down through the filters and up again to the new task. A landing at the end of
+(`reading-flow`): in the phone's bar over the board it went from the second line back up to the
+new task. A landing at the end of
 a round trip yields to the person: if
 they moved focus themselves after the action began, into a field to type or to another control,
 focus stays where they put it. A control that any wait disables, for a write or for a read, in a
