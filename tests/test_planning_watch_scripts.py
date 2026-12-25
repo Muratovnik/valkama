@@ -644,7 +644,18 @@ class BypassTests(Scripts):
             ("powershell", shell, curly, True),
             ("powershell", shell, f"\ufeff{curly}", False),
             ("powershell", shell, "Write-Output 'shown'\n", False),
-            ("pwsh", shell, curly, False),
+            # Another program may hand the file to Windows PowerShell, tclsh, Rscript or cmd.
+            ("pwsh", shell, curly, True),
+            ("python", ["b.ps1"], curly, True),
+            ("python", ["b.PS1"], curly, True),
+            ("python", ["b.psm1"], curly, True),
+            ("python", ["b.psd1"], curly, True),
+            ("python", ["b.ps1"], f"\ufeff{curly}", False),
+            ("python", ["b.ps1"], "Write-Output 'shown'\n", False),
+            ("python", ["b.tcl"], "# \u0413\n", True),
+            ("python", ["b.R"], "# \u0413\n", True),
+            ("python", ["b.cmd"], "rem \u0413\n", True),
+            ("python", ["b.txt"], "\u0413\n", False),
         ):
             with self.subTest(program=program, text=text):
                 self.assertIs(expected, refused(program, given, text, given[-1]))

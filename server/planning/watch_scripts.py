@@ -209,9 +209,12 @@ _LAUNCHERS = frozenset(
 #: What may stand before a path inside an argument.
 _BETWEEN = frozenset(" \t=@:,;\"'()|&<>")
 _COMPILED = (".pyc", ".pyo")
-#: Interpreters that read a file in the encoding of the system. Windows PowerShell does too,
-#: unless the file begins with a byte order mark.
+#: Interpreters that read a file in the encoding of the system, and the files such programs run,
+#: whichever program is named: a script of any language can hand them to one. Windows PowerShell
+#: does it too, unless the file begins with a byte order mark.
 _SYSTEM_READ = frozenset({"rscript", "tclsh"})
+_SYSTEM_READ_FILES = (".r", ".tcl", ".bat", ".cmd", ".vbs")
+_POWERSHELL_FILES = (".ps1", ".psm1", ".psd1")
 #: The encoding a comment of the first two lines declares: Python and Ruby read the rest of
 #: the file in it, and in UTF-7 or `raw_unicode_escape` the end of a comment can hide in one.
 _DECLARING = re.compile(r"[ \t\f\ufeff]*#")
@@ -565,22 +568,29 @@ def _files(named: Iterable[str], folder: str, kind: str) -> tuple[tuple[str, str
             raise _refused(_unreadable(name)) from error
         if "\x00" in found[name]:
             raise _refused(_unreadable(name))
-        if _read_otherwise(kind, found[name]):
+        if _read_otherwise(kind, name, found[name]):
             raise _refused(
-                f"{visible(name)} would run as another text than the owner reads, for the"
-                " program does not read it as UTF-8: declare no other encoding, and give"
-                " Windows PowerShell a file with a byte order mark or in ASCII alone, tclsh"
-                " and Rscript one in ASCII alone"
+                f"{visible(name)} would run as another text than the owner reads, for its"
+                " program does not read it as UTF-8: declare no other encoding, save a file of"
+                " PowerShell with a byte order mark or in ASCII alone, and one of Tcl, R, cmd or"
+                " VBScript in ASCII alone"
             )
     return tuple(sorted(found.items()))
 
 
-def _read_otherwise(kind: str, content: str) -> bool:
-    """Whether the program reads a file in another encoding than the UTF-8 the owner is shown.
-    What a file declares counts for any program: it may be a Python under another name."""
+def _read_otherwise(kind: str, name: str, content: str) -> bool:
+    """Whether a program reads a file in another encoding than the UTF-8 the owner is shown: the
+    program `kind`, or the one a file of this name is for, which the script may start. What a
+    file declares counts for any program: it may be a Python under another name."""
 
+    suffixed = name.lower()
     if not content.isascii() and (
-        kind in _SYSTEM_READ or (kind == "powershell" and not content.startswith("\ufeff"))
+        kind in _SYSTEM_READ
+        or suffixed.endswith(_SYSTEM_READ_FILES)
+        or (
+            (kind == "powershell" or suffixed.endswith(_POWERSHELL_FILES))
+            and not content.startswith("\ufeff")
+        )
     ):
         return True
     return any(

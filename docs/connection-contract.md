@@ -4499,9 +4499,11 @@ the word on it:
   is known by the name of its file alone.
 - The question shows every file whole, from the stored text. A file that is no UTF-8 text, a
   compiled one, and a text longer than a question holds are refused when the watch is set.
-  So is a file the program would read in another encoding than it is shown in: one whose first
-  two lines declare an encoding other than UTF-8, one with a character outside ASCII for `tclsh`
-  or `Rscript`, and for Windows PowerShell the same without a byte order mark.
+  So is a file a program would read in another encoding than it is shown in: one whose first
+  two lines declare an encoding other than UTF-8, and one with a character outside ASCII that is
+  for `tclsh` or `Rscript`, or, without a byte order mark, for Windows PowerShell. For whichever
+  program the watch names, that holds for `.tcl`, `.r`, `.bat`, `.cmd` and `.vbs`, and for
+  `.ps1`, `.psm1` and `.psd1`: the script may start the program that reads them.
   A `__pycache__` is read as any other folder is. A run writes no compiled files there and
   looks for them in an empty folder. `⟨...⟩` opens the rest of a line cut to the window's width.
 - An interpreter that may expand an argument against the files on the disk, as a shell or
