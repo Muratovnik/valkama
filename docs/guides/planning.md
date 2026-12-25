@@ -438,8 +438,8 @@ listing never counts as reviewed in full.
 ## Return to a draft in the same tab
 
 When leaving an item with an unfinished description, reply or answer, choose
-**Keep drafts in this tab and leave**. This option is available when every
-unsent field supports it. The tab also tries to save those fields on reload.
+**Keep drafts and leave**. This option is available when every unsent field
+supports it. The tab also tries to save those fields on reload.
 A blocked or full browser store can prevent recovery. Choosing to discard
 the edits clears their recovery copy.
 
