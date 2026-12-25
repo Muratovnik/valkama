@@ -194,7 +194,7 @@ class SettingTests(Outside):
                     said,
                 )
         _status, _code, said = self.refused(lambda: self.defer({"on": "script"}))
-        self.assertIn("valkama signal", said)
+        self.assertIn("`valkama check add", said)
         _status, _code, said = self.refused(lambda: self.defer({**PACKAGE, "url": PAGE}))
         self.assertIn("a package when takes registry (npm or pypi), name", said)
 

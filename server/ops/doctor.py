@@ -2256,14 +2256,15 @@ def _autostart_check() -> list[dict]:
 
 def _watch_runner_check() -> list[dict]:
     """Whether the process that runs the scripts conditions wait on passes, asked only while
-    one waits for it: with none, a runner that is not there misses nothing."""
+    one waits for it and the owner lets scripts run: otherwise a runner that is not there misses
+    nothing. Valkama starts it by itself."""
 
     try:
         with contextlib.closing(store.open_read_only()) as conn:
             found = watch_scripts.runner(conn)
     except sqlite3.Error:
         return []  # the store's own checks say what is wrong with it
-    if not found.scripts:
+    if not found.wanted:
         return []
     parameters = {"scripts": found.scripts, "at": found.passed_at or ""}
     if not found.stopped:
@@ -2272,7 +2273,8 @@ def _watch_runner_check() -> list[dict]:
                 "watch-runner",
                 "Watch runner",
                 "ok",
-                f"runs {found.scripts} script(s), last pass {found.passed_at or 'about to come'}",
+                f"runs scripts for {found.scripts} condition(s), last pass"
+                f" {found.passed_at or 'about to come'}",
                 presentation_code="watch-runner-on",
                 parameters=parameters,
             )
@@ -2282,9 +2284,10 @@ def _watch_runner_check() -> list[dict]:
             "watch-runner",
             "Watch runner",
             "warn",
-            f"stopped: {found.scripts} script(s) of watches do not run, last pass"
-            f" {found.passed_at or 'never'}",
-            "Run `valkama launcher watch-runner enable` to start it now and at every login",
+            f"stopped: {found.scripts} condition(s) wait for a script that does not run, last"
+            f" pass {found.passed_at or 'never'}",
+            "Valkama starts it by itself while a client or the interface is open. If this stays,"
+            " run `valkama watch-runner` to see why it ends",
             presentation_code="watch-runner-stopped",
             parameters=parameters,
         )

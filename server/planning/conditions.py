@@ -29,7 +29,6 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
-import os
 import re
 import sqlite3
 from collections.abc import Iterator, Mapping
@@ -47,7 +46,9 @@ from . import (
     other_sessions,
     package_condition,
     page_condition,
+    script_condition,
     states,
+    watch_scripts,
 )
 from .condition_kind import (
     CAME,
@@ -96,6 +97,7 @@ __all__ = [
     "WatchRefusedError",
     "ahead",
     "came",
+    "checks",
     "closed",
     "fields",
     "first_look",
@@ -124,8 +126,6 @@ SIGNAL_NAME = re.compile(rf"^[a-z0-9-]{{1,{SIGNAL_LIMIT}}}$")
 QUOTA_WINDOWS = ("five_hour", "week")
 #: The most sessions of one list an outcome names; it counts them all.
 _MOST_SESSIONS = 10
-#: The most characters of a script's command a card shows.
-_COMMAND_LIMIT = 160
 #: The categories a state condition may name instead of a state's key; `started` is
 #: another name for `active`.
 _CATEGORIES = frozenset(model.PUBLIC_CATEGORIES)
@@ -427,37 +427,6 @@ def _said_signal(_conn: sqlite3.Connection, params: Params) -> composed.Text:
     return composed.watch("signal", f"on the signal {signal}", signal=signal)
 
 
-# -- script: a script exits 0 -------------------------------------------------------------------
-
-
-def _parse_script(_asked: Asked, _entry: Mapping[str, object]) -> dict[str, object]:
-    raise model.PlanningError(
-        f"{TAG} Valkama runs no script in this version: have your own process run"
-        " `valkama signal <item> <name>` once the condition holds, and wait for it with"
-        ' {"on": "signal", "signal": "<name>"}'
-    )
-
-
-def _said_script(_conn: sqlite3.Connection, params: Params) -> composed.Text:
-    """A script an earlier build ran, by its arguments: what does not print is shown by its
-    code, and no argument closes the marks around the line."""
-
-    argv = params["argv"]
-    program, *given = [str(one) for one in argv] if isinstance(argv, list) else [str(argv)]
-    line = " ".join((os.path.basename(program.replace("\\", "/")), *given)).replace("`", "'")
-    line = "".join(one if one.isprintable() else f"\u27e8U+{ord(one):04X}\u27e9" for one in line)
-    if len(line) > _COMMAND_LIMIT:
-        line = line[: _COMMAND_LIMIT - 1] + "\u2026"
-    every = _script_every(params)
-    return composed.watch(
-        "script", f"when `{line}` exits 0, run every {every} min", command=line, every=every
-    )
-
-
-def _script_every(params: Params) -> int:
-    return int(str(params["every_minutes"]))
-
-
 # -- sessions: every other agent session on this machine finished --------------------------------
 
 
@@ -598,16 +567,7 @@ KINDS: dict[str, Kind] = {
         github_condition.KIND,
         package_condition.KIND,
         page_condition.KIND,
-        Kind(
-            "script",
-            # What a call named before this version, so that it is told what to do instead.
-            frozenset({"argv", "cwd", "every_minutes", "timeout_seconds"}),
-            _parse_script,
-            _waits,
-            _said_script,
-            carriers=frozenset({WATCH, DEFER}),
-            every=_script_every,
-        ),
+        script_condition.KIND,
     )
 }
 
@@ -632,7 +592,7 @@ def fields(carrier: str) -> frozenset[str]:
 
 def forms(carrier: str) -> list[tuple[str, Usage]]:
     """Every form of a condition the carrier takes, by its kind: what a refusal lists and the
-    skill's table holds. A kind that takes no call in this version has none."""
+    skill's table holds."""
 
     return [(name, usage) for name in names(carrier) for usage in KINDS[name].usage]
 
@@ -658,6 +618,7 @@ def named(carrier: str, entry: Mapping[str, object], *, own: frozenset[str]) -> 
         )
         raise model.PlanningError(
             f"{TAG} a {kind.name} {_FIELD[carrier]} takes {takes}; not {', '.join(extra)}"
+            + (f". {kind.first}" if kind.first else "")
         )
     return kind
 
@@ -751,6 +712,18 @@ def set_now(
     return kept, condition_state.first(answer, now, kind.every(kept)), answer.preview
 
 
+def checks(
+    conn: sqlite3.Connection, name: str, checked: deferral.Checked
+) -> dict[str, object] | None:
+    """How the checks of a waiting condition go, as a reader sees it; one whose script the
+    owner lets run no more says so (`off`)."""
+
+    found = condition_state.record(checked)
+    if found is not None and name == script_condition.NAME and not watch_scripts.allowed(conn):
+        found["off"] = True
+    return found
+
+
 def put_off_record(conn: sqlite3.Connection, when: deferral.When | None) -> dict | None:
     """The condition of put-off work as a reader sees it, beside its `until`."""
 
@@ -762,7 +735,7 @@ def put_off_record(conn: sqlite3.Connection, when: deferral.When | None) -> dict
         "condition": waits_for.text,
         "condition_message": waits_for.message(),
         "since": when.since,
-        "checked": condition_state.record(when.checked),
+        "checked": checks(conn, when.condition, when.checked),
     }
 
 

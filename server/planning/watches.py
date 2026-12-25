@@ -45,7 +45,16 @@ from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from . import calls, composed, condition_state, conditions, deferral, leases, model
+from . import (
+    calls,
+    composed,
+    conditions,
+    deferral,
+    leases,
+    model,
+    script_condition,
+    watch_scripts,
+)
 from .conditions import WatchRefusedError
 from .store import WATCH_EVENTS, WATCH_WAKES
 
@@ -404,21 +413,24 @@ def time_due(conn: sqlite3.Connection, limit: int) -> list[Due]:
         if len(found) >= limit:
             break
         brings = _swept(conn, watch, now)
-        if brings is None and str(watch["expires_at"]) <= at and not _check_owed(watch):
+        if brings is None and str(watch["expires_at"]) <= at and not _check_owed(conn, watch, now):
             brings = Due(watch, "expired", _ran_out())
         if brings is not None:
             found.append(brings)
     return found
 
 
-def _check_owed(watch: sqlite3.Row) -> bool:
+def _check_owed(conn: sqlite3.Connection, watch: sqlite3.Row, now: datetime) -> bool:
     """Whether a check of the world outside was due before the watch expired and was not made:
     the machine was off. The check tells what came; one that fails moves its time on, past
-    the expiry, which then stands."""
+    the expiry, which then stands. A script's run is waited for only so long: nothing says
+    that the process that runs it can start."""
 
     kind = _kind(watch)
-    due = watch["next_check_at"]
-    return kind is not None and kind.outside is not None and due <= watch["expires_at"]
+    due, expires = watch["next_check_at"], str(watch["expires_at"])
+    if kind is None or kind.every is None or due is None or due > expires:
+        return False
+    return kind.outside is not None or watch_scripts.owed(conn, expires, now)
 
 
 def left_on_closed(conn: sqlite3.Connection) -> list[Due]:
@@ -451,6 +463,18 @@ def waiting_for_outside(conn: sqlite3.Connection) -> list[sqlite3.Row]:
 
     found = ((watch, _kind(watch)) for watch in _waiting(conn))
     return [watch for watch, kind in found if kind is not None and kind.outside is not None]
+
+
+def waiting_for_scripts(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """The waiting watches a run of a script is to bring, oldest first."""
+
+    return [
+        watch
+        for watch in _waiting(conn)
+        if watch["condition"] == script_condition.NAME
+        and watch["next_check_at"] is not None
+        and _kind(watch) is not None
+    ]
 
 
 def note_check(conn: sqlite3.Connection, watch_id: str, checked: deferral.Checked) -> None:
@@ -610,7 +634,7 @@ def record(conn: sqlite3.Connection, watch: sqlite3.Row) -> dict:
         "expires_at": str(watch["expires_at"]),
         "state": str(watch["state"]),
     }
-    checks = condition_state.record(checked(watch))
+    checks = conditions.checks(conn, str(watch["condition"]), checked(watch))
     if watch["state"] == "waiting" and checks is not None:
         shown["checked"] = checks
     if watch["state"] != "waiting":

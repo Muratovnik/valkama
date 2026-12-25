@@ -54,6 +54,7 @@ from . import (
     service,
     subscriptions,
     waiting,
+    watch_scripts,
     watches,
 )
 
@@ -69,6 +70,7 @@ CONFIRMATIONS = "confirmations"
 CONSENT = "consent"
 WATCHES = "watches"
 OUTCOMES = "outcomes"
+SCRIPTS = "scripts"
 
 
 @dataclass(frozen=True)
@@ -182,6 +184,10 @@ def _outcomes(conn: sqlite3.Connection) -> int:
     return service.return_unseen(conn, limit=LIMIT)
 
 
+def _scripts(conn: sqlite3.Connection) -> int:
+    return watch_scripts.tidy(conn, LIMIT)
+
+
 def _confirmations(conn: sqlite3.Connection) -> int:
     return closing.sweep_confirmations(conn, limit=LIMIT)
 
@@ -204,7 +210,8 @@ def _consent(conn: sqlite3.Connection) -> int:
 #: on a goal or stage awaiting confirmation is asked next (`confirmations`), once the
 #: passes before have released whoever does not. A cancel that waits for the sessions
 #: whose work it ends is decided last (`consent`), by a day of their silence or by none
-#: of them being left to answer, once the leases have said who is still there.
+#: of them being left to answer, once the leases have said who is still there. The scripts no
+#: condition named for a month are forgotten after all of them (`scripts`).
 STEPS: tuple[Step, ...] = (
     Step(LEASES, _leases_pending, _leases),
     Step(WAITING, _waiting_pending, _waiting),
@@ -215,4 +222,5 @@ STEPS: tuple[Step, ...] = (
     Step(COMMITS, commits.sweep_pending, _commits),
     Step(CONFIRMATIONS, closing.pending, _confirmations),
     Step(CONSENT, consent.sweep_pending, _consent),
+    Step(SCRIPTS, watch_scripts.untidy, _scripts),
 )

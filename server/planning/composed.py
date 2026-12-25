@@ -146,7 +146,8 @@ DECISIONS: Mapping[str, tuple[str, ...]] = {
 #: - `moment`: the moment `at`, a stored time; `quota` says it is a quota window's reset.
 #: - `signal`: a process sends the signal `signal`.
 #: - `sessions`: every other agent session on this machine has finished.
-#: - `script`: the script `command`, shown shortened, exits 0, run `every` minutes.
+#: - `script`: the registered script `command`, shown shortened, exits 0, run every `every`
+#:   minutes.
 #: - `github_commit`: the checks of the commit `commit` of `repository` finish;
 #:   `github_release`: `repository` releases something newer than `tag`; `github_thread`:
 #:   the pull request or issue `target`, `what` being `pr` or `issue`, comes to `awaits`,
@@ -181,7 +182,7 @@ WATCHES: Mapping[str, tuple[str, ...]] = {
 #:   issue is open; `none`: nothing stable was released; `version`: the newest stable
 #:   version or tag is `version`; `missing`: the page answers `status`, 404 or 410; `page`:
 #:   it answers, its title or the start of its text being `title`; `value`: its field holds
-#:   `value`.
+#:   `value`; `script`: the script answered 10, not yet, and `said` is the end of what it wrote.
 SEEN: Mapping[str, tuple[str, ...]] = {
     "checks": ("done", "total"),
     "open": (),
@@ -190,6 +191,7 @@ SEEN: Mapping[str, tuple[str, ...]] = {
     "missing": ("status",),
     "page": ("title",),
     "value": ("value",),
+    "script": ("said",),
 }
 
 #: Why a condition of the world outside could not be read, each with its values: `status`,
@@ -197,7 +199,9 @@ SEEN: Mapping[str, tuple[str, ...]] = {
 #: answer), `address`; `private`, `host` is no public address; `limited`, GitHub's limit on
 #: requests; `shape`, `not_json`, `no_field` (`field`) and `no_version` (`value`), an answer
 #: that does not hold what is compared; `robot`, a page put in front of robots; `broken`, a
-#: fault of Valkama's own.
+#: fault of Valkama's own. Of a registered script: `script_exit`, it ended with the exit `code`,
+#: which is none of its three answers, `said` being the end of what it wrote; `script_timeout`,
+#: it was stopped after `seconds`; `script_start`, it could not be started, for `reason`.
 CHECK_ERRORS: Mapping[str, tuple[str, ...]] = {
     "status": ("status",),
     "timeout": (),
@@ -213,6 +217,9 @@ CHECK_ERRORS: Mapping[str, tuple[str, ...]] = {
     "no_version": ("value",),
     "robot": (),
     "broken": (),
+    "script_exit": ("code", "said"),
+    "script_timeout": ("seconds",),
+    "script_start": ("reason",),
 }
 
 #: How a watch ended, by what ended it, and what put-off work came back with, each with its
@@ -233,7 +240,10 @@ CHECK_ERRORS: Mapping[str, tuple[str, ...]] = {
 #:   `CHECK_ERRORS`, since `since`: for a day of the machine's work, or at once where it is
 #:   `gone`), `github_missed` (the pull request or issue `target` was `how`, `merged` or `closed`,
 #:   so `awaits` will not come; `url`), `script_broken` (its script erred `errors` times in a row,
-#:   last by `failure`: `exit` with the exit `code`, `timeout` or `start`). One whose action did
+#:   last by `failure`: `exit` with the exit `code`, `timeout` or `start`; an earlier build wrote
+#:   it), `script_never` (its script answered 20: it will not come), `script_changed` (`files`,
+#:   the first of its script's files that are not what was registered) and `script_gone` (its
+#:   script is registered no more). One whose action did
 #:   something carries `did` beside these (`acted`).
 #: - Fired by the world outside, each with the `url` a person opens and `did`: `checks` (the
 #:   checks of `commit` of `repository` ended, `result` being `passed` or `failed`;
@@ -260,6 +270,9 @@ OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "unanswerable": ("status",),
     "not_waiting": (),
     "script_broken": ("failure", "code", "errors"),
+    "script_never": (),
+    "script_changed": ("files",),
+    "script_gone": (),
     "checks": ("repository", "commit", "result", "failed", "failures", "total", "url", "did"),
     "github_ended": ("target", "how", "url", "did"),
     "github_answered": ("target", "by", "url", "did"),
@@ -289,6 +302,9 @@ NOT_COME: frozenset[str] = frozenset(
         "unreadable",
         "github_missed",
         "script_broken",
+        "script_never",
+        "script_changed",
+        "script_gone",
     }
 )
 

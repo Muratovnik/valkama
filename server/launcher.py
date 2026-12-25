@@ -54,12 +54,11 @@ COLLECT_FLAG = "--collect"
 WINDOWED_PYTHON = "pythonw.exe"
 #: The name autostart keeps its command under, in the current user's Run key.
 AUTOSTART_VALUE = "Valkama"
-#: The same for the process that runs the scripts of watches.
+#: The name an earlier build kept the runner of scripts under; an install and an uninstall take
+#: it away (`_forget_runner_at_login`).
 WATCH_RUNNER_VALUE = "ValkamaWatchRunner"
-#: The command that is that process, and the word that says login started it: such a runner
-#: ends once its value is gone.
+#: The command that is the process which runs the scripts agents registered.
 WATCH_RUNNER_COMMAND = "watch-runner"
-AT_LOGIN_FLAG = "--at-login"
 _RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 _PROCESS_TERMINATE = 0x0001
@@ -1267,78 +1266,38 @@ def disable_autostart(
         return autostart_status(root, platform_name=platform)
 
 
-def watch_runner_status(
-    directory: str | os.PathLike[str] | None = None, *, platform_name: str | None = None
-) -> dict[str, object]:
-    """Whether login starts the runner of watch scripts; the states are `autostart_status`'s."""
+def watch_runner_command(
+    directory: str | os.PathLike[str] | None, *, platform_name: str | None = None
+) -> tuple[list[str], Path]:
+    """What starts the runner of the release the launcher names now, and where; `LauncherError`
+    says why nothing here can."""
 
-    platform = platform_name or os.name
-    base: dict[str, object] = {"value": WATCH_RUNNER_VALUE, "command": None}
-    if platform != "nt":
-        return {**base, "state": "unsupported"}
-    command = WATCH_RUNNER_STORE.read()
-    if command is None:
-        return {**base, "state": "disabled"}
-    base["command"] = command
-    root = Path(directory).expanduser().resolve() if directory else default_directory(platform)
-    if not _command_line_names_shim(command, _paths(root, platform)["shim"]):
-        return {**base, "state": "foreign"}
-    try:
-        expected = _watch_runner_command(_managed_status(root, platform))
-    except LauncherError:
-        return {**base, "state": "stale"}
-    current = command == subprocess.list2cmdline(expected)
-    return {**base, "state": "enabled" if current else "stale"}
-
-
-def _watch_runner_command(current: dict[str, object]) -> list[str]:
-    return [*_windowed_shim(current), WATCH_RUNNER_COMMAND, AT_LOGIN_FLAG]
+    current = _managed_status(directory, platform_name or os.name)
+    return [*_windowed_shim(current), WATCH_RUNNER_COMMAND], Path(str(current["directory"]))
 
 
 def start_watch_runner(
-    directory: str | os.PathLike[str] | None = None,
+    directory: str | os.PathLike[str] | None,
     *,
     platform_name: str | None = None,
     spawner: Callable[[list[str], Path], int] | None = None,
 ) -> int:
-    """Start the runner of the release the launcher names now; its process id. One already
+    """Start that runner apart from this process and its client; its process id. One already
     running keeps the store's lease, and the new one leaves."""
 
-    current = _managed_status(directory, platform_name or os.name)
-    spawn = spawner or _spawn_detached
-    return spawn(_watch_runner_command(current), Path(str(current["directory"])))
+    command, place = watch_runner_command(directory, platform_name=platform_name)
+    return (spawner or _spawn_detached)(command, place)
 
 
-def set_watch_runner(
-    enabled: bool,
-    directory: str | os.PathLike[str] | None = None,
-    *,
-    force: bool = False,
-    platform_name: str | None = None,
-    spawner: Callable[[list[str], Path], int] | None = None,
-) -> dict[str, object]:
-    """Start the runner of watch scripts at every login and now, or stop doing so: the one
-    login started ends by itself within a minute of the value going."""
+def _forget_runner_at_login(root: Path, platform: str) -> None:
+    """Take away the login entry an earlier build gave the runner of scripts, when it runs this
+    launcher: nothing starts one at login, and the command it holds is refused."""
 
-    platform = platform_name or os.name
     if platform != "nt":
-        raise LauncherError("autostart is currently available only on Windows")
-    root = Path(directory).expanduser().resolve() if directory else default_directory(platform)
-    with _changing_launcher(root, platform):
-        found = watch_runner_status(root, platform_name=platform)
-        if found["state"] == "foreign" and not force:
-            raise LauncherError(
-                f"refusing to replace the {WATCH_RUNNER_VALUE} autostart value, which runs"
-                f" another command: {found['command']}"
-            )
-        if not enabled:
-            if found["state"] != "disabled":
-                WATCH_RUNNER_STORE.delete()
-            return watch_runner_status(root, platform_name=platform)
-        current = _managed_status(root, platform)
-        WATCH_RUNNER_STORE.write(subprocess.list2cmdline(_watch_runner_command(current)))
-        started = start_watch_runner(root, platform_name=platform, spawner=spawner)
-        return {**watch_runner_status(root, platform_name=platform), "pid": started}
+        return
+    command = WATCH_RUNNER_STORE.read()
+    if command is not None and _command_line_names_shim(command, _paths(root, platform)["shim"]):
+        WATCH_RUNNER_STORE.delete()
 
 
 def _autostart_port(autostart: dict[str, object]) -> int:
@@ -1560,6 +1519,7 @@ def install(
                     raise LauncherError(
                         f"installed launcher failed verification: {result.get('detail')}"
                     )
+        _forget_runner_at_login(root, platform)
         return {
             **result,
             "on_demand_listener": _settle_on_demand(root, platform, port, stopped, autostart, used),
@@ -1775,7 +1735,6 @@ def uninstall(
         used = effects or ListenerEffects()
         autostart = autostart_status(root, platform_name=platform)
         port = _autostart_port(autostart)
-        runner = watch_runner_status(root, platform_name=platform)
         verify_unchanged()
         stopped = (
             _stop_on_demand(root, platform, port, used) if current["state"] == "installed" else None
@@ -1799,11 +1758,7 @@ def uninstall(
                     and AUTOSTART_STORE.read() == autostart["command"]
                 ):
                     AUTOSTART_STORE.delete()
-                if (
-                    runner["state"] in {"enabled", "stale"}
-                    and WATCH_RUNNER_STORE.read() == runner["command"]
-                ):
-                    WATCH_RUNNER_STORE.delete()
+                _forget_runner_at_login(root, platform)
         with contextlib.suppress(OSError):
             root.rmdir()
         return result

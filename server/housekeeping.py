@@ -59,6 +59,11 @@ away: what Git said stays in the process and beside the store (`landed_known`), 
 Volumes page finds it read, and every process knows which commits of the open work the main
 branch lacks (`planning.landings`). Only the listener on the owner's port does.
 
+`start_condition_checks` reads what the conditions of the world outside wait for, and under the
+same lease starts the process that runs the scripts agents registered (`watch_runner`), apart
+from this one, whenever a condition waits for a script and no runner says it is there. No code
+of an agent's is run here.
+
 `start_pulse` says this process is alive once a minute (`telemetry.liveness`), beside
 the store rather than in it, until the surface that started it ends. Both surfaces
 start it: an on-demand listener loads no server until its first connection, and an
@@ -83,10 +88,10 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
-from . import daily_backups, file_compression, store, store_lock, transcripts
+from . import daily_backups, file_compression, launcher, store, store_lock, transcripts
 from .alerts import quota as quota_alerts
 from .hooks import ingest, spool
-from .planning import condition_checks, unlanded
+from .planning import condition_checks, unlanded, watch_scripts
 from .planning import sweep as planning_sweep
 from .quota import rollout as quota_rollout
 from .quota import samples as quota_samples
@@ -112,6 +117,9 @@ CONDITIONS_THREAD = "valkama-condition-checks"
 #: names its own interval, five minutes at the least.
 CONDITIONS_START_SECONDS = 5.0
 CONDITIONS_PAUSE_SECONDS = 60.0
+#: The least time between two starts of the runner of scripts: one that cannot start is not
+#: started again at every round.
+RUNNER_PAUSE_SECONDS = 180.0
 #: The thread of the price updates, by name.
 PRICES_THREAD = "valkama-price-updates"
 #: Between its looks at whether the price list is due.
@@ -504,12 +512,31 @@ def start_planning_sweep(report: Callable[[str], None]) -> Background:
 
 
 def start_condition_checks(report: Callable[[str], None]) -> Background:
-    """Read what the conditions of the world outside wait for, until the loop this returns is
-    stopped, in the one process that holds their lease."""
+    """Read what the conditions of the world outside wait for, and see that the scripts others
+    wait for have their runner, until the loop this returns is stopped, in the one process that
+    holds the lease."""
 
     path = store.db_path()
     said: dict[str, str] = {}
     stop = threading.Event()
+    tried: float | None = None
+
+    def runner(conn: sqlite3.Connection) -> None:
+        nonlocal tried
+        directory = os.environ.get(launcher.LAUNCHER_ENV)
+        # A checkout's own run has no command that starts one, and is not to start another's.
+        if not directory or not watch_scripts.runner(conn).absent:
+            return
+        if tried is not None and time.monotonic() - tried < RUNNER_PAUSE_SECONDS:
+            return
+        tried = time.monotonic()
+        try:
+            launcher.start_watch_runner(directory)
+        except (launcher.LauncherError, OSError) as error:
+            text = f"the process that runs scripts did not start: {_describe(error)}"
+            _say_once(said, "runner", text, report)
+        else:
+            said.pop("runner", None)
 
     def check() -> None:
         try:
@@ -518,8 +545,10 @@ def start_condition_checks(report: Callable[[str], None]) -> Background:
                     with contextlib.closing(_sweep_connection(path)) as conn:
                         # Nobody waits for this thread, so it may wait for a writer.
                         conn.execute("PRAGMA busy_timeout = 5000")
+                        # First, so that a site slow to answer holds no script back.
+                        runner(conn)
                         condition_checks.run_pass(conn, stopped=stop.is_set)
-                    said.clear()
+                    said.pop("", None)
         except Exception as error:  # noqa: BLE001 -- a background thread has nobody to raise to
             _say_once(said, "", f"conditions were not checked: {_describe(error)}", report)
 

@@ -19,6 +19,10 @@
   signal ITEM NAME [--note TEXT]
                            fire the watches on ITEM that wait for the signal NAME;
                            exits 1 when none waits for it
+  check add [--every MIN] [--timeout SEC] -- PROGRAM SCRIPT [ARG]...
+                           run a script once and register it as a condition to wait
+                           for; exits 1 with nothing registered unless it answers 10
+  watch-runner             run the registered scripts while a condition waits for one
   released --space --repo --range
                            open work items whose commits a release range took in
   released --before-prepare --repo --product --version
@@ -130,11 +134,25 @@ def signal_main(reference: str, name: str, note: str | None) -> None:
     print(f"signal {name}: {len(fired)} watch{'' if len(fired) == 1 else 'es'} fired{back}")
 
 
-def _watch_runner_main(options: argparse.Namespace) -> None:
-    # Loaded by this command alone: nothing that serves an agent holds a way to run a script.
+def _watch_runner_main() -> None:
+    # Loaded by these two commands alone: nothing that serves an agent holds a way to run a
+    # script.
     from . import watch_runner
 
-    sys.exit(watch_runner.serve(at_login=options.at_login))
+    sys.exit(watch_runner.serve())
+
+
+def _check_main(options: argparse.Namespace) -> None:
+    from . import check_command
+
+    try:
+        added = check_command.add(
+            options.argv, os.getcwd(), every=options.every, timeout=options.timeout
+        )
+    except check_command.RefusedError as error:
+        print(f"valkama check add: {error}", file=sys.stderr)
+        raise SystemExit(1) from error
+    print("\n".join(added.lines()))
 
 
 def summary_main(space: str | None) -> None:
@@ -518,17 +536,6 @@ def _launcher_parser(commands: argparse._SubParsersAction) -> None:
         action="store_true",
         help="when the port is free, hold it and serve in this process instead of starting another",
     )
-    runner = actions.add_parser(
-        "watch-runner",
-        help="start the runner of the scripts watches wait on at Windows login; off unless"
-        " you turn it on",
-    )
-    runner_actions = runner.add_subparsers(dest="runner_action", required=True)
-    for name in ("enable", "disable", "status"):
-        action = runner_actions.add_parser(name)
-        action.add_argument("--directory", default=None)
-        if name != "status":
-            action.add_argument("--force", action="store_true")
     autostart = actions.add_parser(
         "autostart",
         help="start the on-demand listener at Windows login; off unless you turn it on",
@@ -548,14 +555,6 @@ def _launcher_parser(commands: argparse._SubParsersAction) -> None:
             )
         if name != "status":
             action.add_argument("--force", action="store_true")
-
-
-def _watch_runner_autostart(options: argparse.Namespace) -> dict[str, object]:
-    if options.runner_action == "status":
-        return launcher.watch_runner_status(options.directory)
-    return launcher.set_watch_runner(
-        options.runner_action == "enable", options.directory, force=options.force
-    )
 
 
 def _autostart_main(options: argparse.Namespace) -> dict[str, object]:
@@ -603,8 +602,6 @@ def _launcher_main(parser: argparse.ArgumentParser, options: argparse.Namespace)
     try:
         if options.launcher_action == "autostart":
             result = _autostart_main(options)
-        elif options.launcher_action == "watch-runner":
-            result = _watch_runner_autostart(options)
         elif options.launcher_action == "install":
             result = launcher.install(
                 options.directory,
@@ -1503,14 +1500,28 @@ def _maintenance_parser(commands: argparse._SubParsersAction) -> None:
     signal_cmd.add_argument("item", help="the item's reference, such as MAIN-12")
     signal_cmd.add_argument("name", help="the signal: 1 to 40 of a-z, 0-9 and -")
     signal_cmd.add_argument("--note", default=None, help="at most 500 characters for the setter")
-    runner_cmd = commands.add_parser(
+    commands.add_parser(
         launcher.WATCH_RUNNER_COMMAND,
-        help="keep the process that runs the scripts watches wait on; this version runs none",
+        help="run the scripts agents registered, until no condition waits for one; Valkama"
+        " starts it by itself",
     )
-    runner_cmd.add_argument(
-        launcher.AT_LOGIN_FLAG,
-        action="store_true",
-        help="end once `launcher watch-runner disable` took the login entry away",
+    check_cmd = commands.add_parser("check", help="act on the scripts conditions wait on")
+    check_sub = check_cmd.add_subparsers(dest="check_command", required=True)
+    check_add = check_sub.add_parser(
+        "add",
+        help="run a script once and register it as a condition to wait for",
+        description="Run a script once and register it as a condition to wait for. It answers by"
+        " its exit code: 0, it came; 10, not yet; 20, it never will. Any other end is an error."
+        " It is registered only when it answers 10.",
+    )
+    check_add.add_argument(
+        "--every", type=int, default=30, help="minutes between two runs, 5 to 1440; 30 by default"
+    )
+    check_add.add_argument(
+        "--timeout", type=int, default=60, help="seconds one run may take, 1 to 120; 60 by default"
+    )
+    check_add.add_argument(
+        "argv", nargs="+", metavar="COMMAND", help="after --: the program, then its arguments"
     )
     transcripts_cmd = commands.add_parser("transcripts", help="act on the transcript archive")
     transcripts_sub = transcripts_cmd.add_subparsers(dest="transcripts_command", required=True)
@@ -1878,7 +1889,9 @@ def main(argv: list[str] | None = None) -> None:
         case "signal":
             signal_main(options.item, options.name, options.note)
         case launcher.WATCH_RUNNER_COMMAND:
-            _watch_runner_main(options)
+            _watch_runner_main()
+        case "check":
+            _check_main(options)
         case "released":
             _released_main(options)
         case "scopes":
