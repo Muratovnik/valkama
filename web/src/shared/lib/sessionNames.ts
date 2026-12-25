@@ -8,7 +8,9 @@
  * so one drawn again a minute later is asked for again while the known name stands.
  *
  * With no title a conversation is told by where it ran and when it began; its id is no name, and
- * stands on its card alone (`SessionCard`).
+ * stands on its card alone (`SessionCard`). A subagent goes by what it was started for wherever a
+ * record names it: signed in one place by its conversation and in another by a word of its own, one
+ * agent read as three.
  */
 import { inject, shallowReactive } from 'vue'
 import type { InjectionKey } from 'vue'
@@ -26,7 +28,9 @@ const FRESH_MS = 60_000
 /** The longest an answer that names sessions is held for their names. */
 const NAMED_WITHIN_MS = 1000
 /** How a record signs a subagent: `claude agent a1b2c3 (session …)`. */
-const SUBAGENT = / agent [\w.:-]+$/u
+const SUBAGENT = / agent ([\w.:-]+)$/u
+/** The id a subagent's own record stands under, whose title is what it was started for. */
+const agentRecord = (session: string, agent: string) => (agent ? `${session}:${agent}` : session)
 
 /** Whether what is drawn here comes from this computer's own store, whose sessions it knows. */
 export const SESSION_SCOPE: InjectionKey<() => boolean> = Symbol('session-scope')
@@ -95,7 +99,10 @@ export async function sessionNamesInHand(ids: Iterable<string>) {
  * name the record was signed with.
  */
 export function holderTitle(raw: string): string {
-  return knownSession(actorSession(raw))?.title || actorName(raw).replace(SUBAGENT, '')
+  const [name, session] = [actorName(raw), actorSession(raw)]
+  const agent = SUBAGENT.exec(name)?.[1]
+  const own = agent && knownSession(agentRecord(session, agent))?.title
+  return own || knownSession(session)?.title || name.replace(SUBAGENT, '')
 }
 
 /**
@@ -122,32 +129,32 @@ export function useSessionNames() {
     return `${session.folder || client} · ${moment(session.started_at)}`
   }
 
-  /** Whether the name is asked for and not answered yet. */
-  const awaited = (id: string) =>
-    Boolean(id) && local() && knownSession(id) === undefined && !unread.has(id)
-
-  /** A subagent nobody named, by the conversation it works for. */
-  const subagentOf = (conversation: string) =>
-    [t('transcript.subagent'), conversation].filter(Boolean).join(' · ')
-
-  /**
-   * What a record is signed with on the screen: its conversation's name, a subagent as one of it,
-   * and with nothing known of the conversation the words it was signed with (`SessionLink`).
-   */
-  function signature(session: string, agent: string, signed: string): string {
-    const conversation = nameOf(session) || signed
-    return agent ? subagentOf(conversation) : conversation
+  /** Whether a name is asked for and not answered yet: the conversation's, or its subagent's. */
+  function awaited(session: string, agent = ''): boolean {
+    const id = agentRecord(session, agent)
+    return Boolean(session) && local() && knownSession(id) === undefined && !unread.has(id)
   }
 
   /**
-   * A holder in words: the conversation that holds it, a subagent as one of its conversation, and
-   * anybody else by the name the record was signed with.
+   * What a record is signed with on the screen: its conversation's name, or what its subagent was
+   * started for, one nobody named as one of the conversation; and with nothing known of the
+   * conversation the words the record was signed with (`SessionLink`).
    */
+  function signature(session: string, agent: string, signed = ''): string {
+    const own = session && agent && local() && knownSession(agentRecord(session, agent))?.title
+    if (own) return own
+    const conversation = nameOf(session) || signed
+    return agent
+      ? [t('transcript.subagent'), conversation].filter(Boolean).join(' · ')
+      : conversation
+  }
+
+  /** A holder in words, by the signature of its record; one who is no session by its own name. */
   function holderName(raw: string): string {
     const name = actorName(raw)
-    const conversation = nameOf(actorSession(raw)) || name.replace(SUBAGENT, '')
-    return SUBAGENT.test(name) ? subagentOf(conversation) : conversation
+    const agent = SUBAGENT.exec(name)?.[1] ?? ''
+    return signature(actorSession(raw), agent, name.replace(SUBAGENT, ''))
   }
 
-  return { awaited, holderName, nameOf, signature, subagentOf }
+  return { awaited, holderName, nameOf, signature }
 }

@@ -9,13 +9,13 @@ import { useMoment } from '@/shared/lib/useMoment.ts'
 export function useSessionFacts() {
   const { t } = useI18n()
   const moment = useMoment()
-  const { nameOf, subagentOf } = useSessionNames()
+  const { nameOf, signature } = useSessionNames()
   return ({ agent_id, client = '', sessionTitle, session_id }: TranscriptSelection) => {
     const session = knownSession(session_id)
     const conversation = nameOf(session_id)
     const family = session?.client ?? sessionFamilyOf(client)
     const title = agent_id
-      ? sessionTitle || subagentOf(conversation)
+      ? sessionTitle || signature(session_id, agent_id)
       : conversation || t('session.plain')
     const facts = [
       title.includes(conversation) ? '' : conversation,
