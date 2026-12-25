@@ -191,9 +191,9 @@ is split into words as any text is, so `relay` and `service` each find an item
 that names `event-relay-service`; a project's display name is not searched, and
 a goal or stage, which names no projects, is not found by those of its tasks.
 Words such as `the` or `and` are left out of a query that has others.
-An item whose title holds more of the words comes first, then the best match
-over every field, the title weighing three times the rest, and a tie goes to the
-most recently changed item. `comment_hit` quotes the newest comment or report
+An item whose title holds more of the words comes first, among equals an open
+item before a closed one, then the best match over every field, the title
+weighing three times the rest, and a tie goes to the most recently changed item. `comment_hit` quotes the newest comment or report
 holding every word. Reports contribute the text of their fields. `question_hit`
 quotes the prompt of the newest matching question. Each excerpt shows the text
 around the first match, or the start of the prompt if only another part of the

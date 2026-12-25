@@ -106,7 +106,8 @@ test('the task finder opens an exact hit on Enter and keeps every state legible'
     await page.keyboard.press('Control+k')
     const dialog = page.getByRole('dialog', { name: 'Tasks and actions', exact: true })
     const search = dialog.getByRole('combobox')
-    const status = dialog.getByRole('status')
+    // The search's own word stands before the rows; how many more came stands after them.
+    const status = dialog.getByRole('status').first()
     await expect(status).toHaveText(
       'Enter a reference or words from the task, discussion or answers.',
     )
@@ -124,6 +125,8 @@ test('the task finder opens an exact hit on Enter and keeps every state legible'
     await expect(status).toContainText('Store not attached: AWAY')
     const more = dialog.getByRole('button', { name: 'Show more matches' })
     await expect(more).toBeVisible()
+    const [moreBox, firstBox] = [await more.boundingBox(), await first.boundingBox()]
+    expect(moreBox?.y).toBeGreaterThan(firstBox?.y ?? NaN)
     // The search field stays where it was while the rows come and go.
     const fieldBox = await search.boundingBox()
     await expectNoSilentClipping(page, `Finder results at ${width}px`)
@@ -135,7 +138,7 @@ test('the task finder opens an exact hit on Enter and keeps every state legible'
     await page.keyboard.press('Enter')
     await expect(search).toHaveValue(workItemRef.reference.toLowerCase())
     await expect(search).toBeFocused()
-    await expect(status).toContainText('9 matches shown.')
+    await expect(dialog.getByRole('status').last()).toContainText('9 matches shown.')
     await expect(first).toContainText(LONG_TITLE)
     await expect(dialog.getByRole('option').last()).toContainText('Match on the next page')
     await expect(more).toBeHidden()
@@ -383,7 +386,7 @@ test.describe('in Russian', () => {
     await page.keyboard.press('Control+k')
     const dialog = page.getByRole('dialog', { name: 'Задачи и действия', exact: true })
     await dialog.getByRole('combobox').fill(workItemRef.reference)
-    const status = dialog.getByRole('status')
+    const status = dialog.getByRole('status').first()
     await expect(status).toContainText('Проверены не все проекты')
     await expect(status).toContainText('Хранилище не подключено: AWAY')
     await expect(dialog.getByRole('button', { name: 'Показать ещё совпадения' })).toBeVisible()

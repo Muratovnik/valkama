@@ -19,7 +19,8 @@
  * A result reads as one line where the list is wide — its marks, its
  * reference, its title, and its detail at the end — and in the same order on
  * a phone, the detail under the title. The host may draw marks before the reference
- * (`lead`) and draw the detail itself (`detail`), from the result it gave. A result whose
+ * (`lead`) and draw the detail itself (`detail`), from the result it gave. What adds rows to the
+ * end of the list stands after it (`after`), where the reader is when they have read it. A result whose
  * title the host has cut into runs (`runs`, a work item's title by `titleRuns`) is drawn in
  * them, its code as code; any other title is drawn as the text it is. A title or detail the
  * row cuts shows whole under the pointer, and the ones it cuts together on the row a key
@@ -221,6 +222,7 @@ defineExpose({ focusInput })
         />
       </ListboxItem>
     </ListboxContent>
+    <slot name="after" />
   </ListboxRoot>
 </template>
 

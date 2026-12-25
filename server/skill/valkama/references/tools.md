@@ -605,7 +605,8 @@ only with news for the work there.
 
 `search_work_items` finds the items holding every word of `query`, in any field,
 each by its first five letters (`searching` finds `search`); an item whose title
-holds more of the words comes first, then the best match of the rest. A reference
+holds more of the words comes first, among equals an open one before a closed one, then
+the best match of the rest. A reference
 (`MAIN-12`), or a number (`12`) with `space`, comes first. `exact: true` matches one
 substring, so with `open: true` it finds the open items naming a path. `space`,
 `label` and `open` narrow it.

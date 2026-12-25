@@ -453,6 +453,20 @@ class WordSearchTests(_Store):
             self.found("brass valve"),
         )
 
+    def test_an_open_item_ranks_above_a_closed_one_whose_title_holds_as_many_words(self) -> None:
+        done = self.item("Search a talk")
+        partly = self.item("Search", description="A talk is long.")
+        open_one = self.item("Search every word that stands in a talk, however long the talk is")
+        self.assertEqual(
+            [done["reference"], open_one["reference"], partly["reference"]],
+            self.found("search talk"),
+        )
+        service.transition_work_item(self.conn, done["reference"], "cancelled", force=True)
+        self.assertEqual(
+            [open_one["reference"], done["reference"], partly["reference"]],
+            self.found("search talk"),
+        )
+
     def test_a_hit_is_the_stretch_around_the_words_on_one_line(self) -> None:
         item = self.item("Plain title")
         long = "lead " * 40 + "the flux\ncapacitor hums " + "tail " * 40

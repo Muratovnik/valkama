@@ -37,6 +37,9 @@ describe('global task finder pages', () => {
     await search(wrapper)
     const button = wrapper.get('button.finder-more')
     expect(button.text()).toBe('Show more matches')
+    // It adds to the end of the list, so it stands there and not over the rows.
+    const list = wrapper.get('[role="listbox"]').element
+    expect(list.compareDocumentPosition(button.element)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     await button.trigger('click')
     expect(searchGlobalPlanningWorkItems).toHaveBeenLastCalledWith(
       'needle',
