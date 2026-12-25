@@ -109,7 +109,7 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
     carriedOutSchema: ['*'],
     executorQuestionPageSchema: ['*'],
     fieldSchema: ['group', 'recommended', 'why'],
-    requestSchema: ['answer_session', 'carried_out', 'delivery', 'warnings'],
+    requestSchema: ['answer_session', 'delivery', 'warnings'],
     waitingSessionSchema: ['*'],
   },
   'liveFrameModel.ts': {

@@ -212,6 +212,8 @@ const requestSchema = strictObject({
   carried_out: carriedOutSchema.optional(),
   /** Why an answer carried nothing out, on the answer's own record only: a review question that no longer applies. */
   warnings: z.array(serverText()).optional(),
+  /** The goals and stages the answer left with nothing open under them, on its own record only. */
+  awaiting_confirmation: z.array(boundedText(WORK_ITEM_REFERENCE, 20)).optional(),
   /** What the answer did with the chosen options' actions, by field; only once it did. */
   option_results: optionResultsSchema.optional(),
 })
