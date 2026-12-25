@@ -45,6 +45,10 @@ const PADDING_GIVE = '--chart-table-padding-give'
 const EDGE_GIVE = '--chart-table-edge-give'
 const GIVE_PROPERTIES = [GIVE, NAMES_GIVE, PADDING_GIVE, EDGE_GIVE] as const
 
+/** Whether a frame's table gave something to stand inside it. */
+export const chartTableGave = (frame: HTMLElement) =>
+  GIVE_PROPERTIES.some((property) => frame.style.getPropertyValue(property) !== '')
+
 /** Rounds a give up to a tenth of a pixel, so it never falls short of what it gives. */
 const tenths = (px: number) => Math.ceil(px * 10) / 10
 

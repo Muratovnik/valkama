@@ -186,17 +186,32 @@ describe('how a table stands in its frame', () => {
   })
 
   it('lays a step out again only once what the table holds changes', async () => {
-    const { holds, width, fit } = mountBox(FIGURES, [{ one: 1074, two: 990, least: 881 }], 938)
+    const needs = [{ one: 1074, two: 990, least: 881 }]
+    const { wrapper, holds, width, fit } = mountBox(FIGURES, needs, 938)
     await nextTick()
     expect(laidOut).toEqual(['one', 'two', 'least'])
 
-    // Narrower, the steps known to run past even its whole width are not laid out again.
+    // Narrower, the steps known to run past even its whole width are not laid out again, and the
+    // one that still fits is read as it stands: nothing of the table is written.
     laidOut = []
+    const written = vi.spyOn(
+      wrapper.get<HTMLElement>('.chart-table-frame').element.style,
+      'removeProperty',
+    )
     width.value = 920
     await nextTick()
     for (const report of resized) report()
     expect(laidOut).toEqual(['least'])
+    expect(written).not.toHaveBeenCalled()
     expect(fit()).toBe('least')
+
+    // Narrower than that step, it takes the page's answer.
+    width.value = 850
+    await nextTick()
+    for (const report of resized) report()
+    await nextTick()
+    expect(written).toHaveBeenCalled()
+    expect(fit()).toBe('two')
 
     // What it holds changed: every step is read again.
     laidOut = []
