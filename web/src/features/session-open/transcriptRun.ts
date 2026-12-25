@@ -4,14 +4,23 @@ import type { ConversationRow } from '@/features/session-open/transcriptRows.ts'
 
 type Translate = (key: string, named: Record<string, unknown>, plural: number) => string
 
-/** What changed something comes first, what only looked comes after. */
-const ORDER: readonly ToolKind[] = ['edit', 'command', 'read', 'search', 'web', 'agent', 'other']
+/** What asked the reader comes first, then what changed something, what only looked after. */
+const ORDER: readonly ToolKind[] = [
+  'ask',
+  'edit',
+  'command',
+  'read',
+  'search',
+  'web',
+  'agent',
+  'other',
+]
 const NAMED = 3
 
 /** The outcome of a call that a reader may have to act on; the ordinary ones say nothing. */
 export function callOutcome({ entry, result, waiting }: ConversationRow) {
   if ((entry.status ?? result?.status) === 'error') return 'error'
-  if (waiting) return 'waiting'
+  if (waiting) return toolKind(entry.name) === 'ask' ? 'asks' : 'waiting'
   return entry.kind === 'tool' && !result && !entry.status ? 'unknown' : undefined
 }
 

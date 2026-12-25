@@ -19,6 +19,10 @@
  * the form said «Items in this group»; the findings themselves keep the agent's labels. What a
  * form had chosen when its question closed some other way is said in the same words
  * (`unsentChoices`), so the line under the fold reads as the form it was chosen in.
+ *
+ * The question whether a watch may run a script has no purpose, and the service writes its two
+ * answers in both languages at once, «Approve / Одобрить»; here they are said in the reader's, on
+ * the form and under it.
  */
 import type { AnswerWords } from '@/features/input-requests/utils/answerWords.ts'
 
@@ -37,6 +41,18 @@ const TYPED_WORDS = new Set(['until', 'cancels'])
 /** The field whose options are the answers, and the purpose whose answers are a session's. */
 const ANSWER_FIELD = 'answer'
 const CONSENT = 'consent'
+
+/** Whether the question asks to approve the script a watch waits on. */
+const asksScript = (request: Request) => request.prompt_message?.key === 'script_asked'
+const scriptFields = ({ fields }: Request, t: Translate) =>
+  fields.map((field) => ({
+    ...field,
+    label: t(`requests.kinds.fields.${ANSWER_FIELD}`),
+    options: field.options.map((option) => ({
+      ...option,
+      label: t(`requests.kinds.script.${option.id}`),
+    })),
+  }))
 
 function spokenField(
   field: InputRequestField,
@@ -59,6 +75,7 @@ function spokenField(
 
 /** The question with the service's field and option words in the reader's language. */
 export function spokenRequest(request: Request, t: Translate, words: AnswerWords): Request {
+  if (asksScript(request)) return { ...request, fields: scriptFields(request, t) }
   return request.purpose || isStartWait(request)
     ? { ...request, fields: request.fields.map((field) => spokenField(field, t, words)) }
     : request
@@ -89,6 +106,7 @@ export function answeredFields(
   t: Translate,
   words: AnswerWords,
 ): InputRequestField[] {
+  if (asksScript(request)) return scriptFields(request, t)
   return !request.purpose || request.purpose === CONSENT
     ? request.fields
     : request.fields.map((field) => answeredField(field, t, words))

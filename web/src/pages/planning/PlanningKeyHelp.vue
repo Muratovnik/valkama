@@ -80,6 +80,7 @@ const SHELL: readonly (readonly [WorkCommandId, (keys: ShellKeys) => boolean])[]
   ['tabWalk', ({ beside }) => beside],
   ['tabMove', ({ beside }) => beside],
   ['tabClose', ({ closable }) => closable],
+  ['referenceCard', ({ reader }) => reader],
   ['readerClose', ({ reader }) => reader],
   ['panes', ({ panes }) => panes],
 ]

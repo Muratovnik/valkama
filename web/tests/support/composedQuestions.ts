@@ -181,7 +181,7 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
   [
     { key: 'confirm_asked', values: confirmation },
     `All work under it is closed. Can it be closed too?\n\n${under}`,
-    `Вся работа внутри закрыта. Закрыть и саму карточку?\n\n${underRu}`,
+    `Всё внутри закрыто. Можно закрывать?\n\n${underRu}`,
   ],
   [
     { key: 'confirm_agent', values: { ...confirmation, summary: 'All exported' } },
@@ -207,7 +207,7 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
   [
     { key: 'confirm_asked', values: { ...confirmation, moved_out: [], steps: [], hidden: 3 } },
     'All work under it is closed. Can it be closed too?\n\nCancelled:\n- MAIN-4: not needed\n(3 more lines not shown: see the card)',
-    'Вся работа внутри закрыта. Закрыть и саму карточку?\n\nОтменено:\n- MAIN-4: not needed\n(не показаны ещё 3 строки: см. карточку)',
+    'Всё внутри закрыто. Можно закрывать?\n\nОтменено:\n- MAIN-4: not needed\n(не показаны ещё 3 строки: см. карточку)',
   ],
   [
     {
@@ -240,7 +240,7 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
       values: { reference: 'MAIN-12', condition: { key: 'signal', values: { signal: 'built' } } },
     },
     'A watch on this fired: on the signal built. What should happen next?',
-    'Сработал наблюдатель на этой карточке: по сигналу built. Что делать дальше?',
+    'Сработал наблюдатель этой задачи: по сигналу built. Что делать дальше?',
   ],
   [
     {
@@ -257,8 +257,8 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
         before: 'refused',
       },
     },
-    'An agent asks to run a script for a watch on this: with your rights, now every 10 min, for up to 60 s, until it exits 0 or until 2026-12-01T09:00:00Z. Approve this exact text? You refused this same text before.\n\n```text\nargv[0]  git\n```\n\nThe approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5 min.\n\nThe approval fixes the program’s own file, the arguments and the content of the 1 file below: all in the folder it runs in and beside each file named. What the program loads from other places, and the programs it starts, are not fixed. While the script runs, anyone who can change files on this computer can change its files too. Any other text is a new question. Valkama does not know this program and cannot tell which files it runs: approve it only if you do.\n\nThe files:\n\n`check.py`\n\n```text\nprint(1)\n```',
-    'Агент просит запускать скрипт для наблюдателя на этой карточке: с вашими правами, сейчас раз в 10 мин, каждый раз не дольше 60 с, пока скрипт не завершится с кодом 0 или до 2026-12-01T09:00:00Z. Одобрить именно этот текст? Этот же текст вы уже отклоняли.\n\n```text\nargv[0]  git\n```\n\nОдобрение действует, пока вы его не отзовёте: этот же текст сможет запускать любой новый наблюдатель, с другим интервалом, пределом времени и сроком, но не чаще раза в 5 мин.\n\nОдобрение закрепляет файл самой программы, аргументы и содержимое 1 файла ниже: это всё, что лежит в папке запуска и рядом с названными файлами. То, что программа загрузит из других мест, и программы, которые она запустит, не закреплены. Пока скрипт работает, его файлы может подменить любой, кто может менять файлы на этом компьютере. О любом другом тексте вас спросят снова. Valkama не знает эту программу и не может сказать, какие файлы она исполнит: одобряйте, только если знаете сами.\n\nФайлы:\n\n`check.py`\n\n```text\nprint(1)\n```',
+    'An agent asks to run a script for a watch on this: with your rights, now every 10\u{A0}min, for up to 60\u{A0}s, until it exits 0 or until 2026-12-01T09:00:00Z. Approve this exact text? You refused this same text before.\n\n```text\nargv[0]  git\n```\n\nThe approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5\u{A0}min.\n\nThe approval fixes the program’s own file, the arguments and the content of the 1 file below: all in the folder it runs in and beside each file named. What the program loads from other places, and the programs it starts, are not fixed. While the script runs, anyone who can change files on this computer can change its files too. Any other text is a new question. Valkama does not know this program and cannot tell which files it runs: approve it only if you do.\n\nThe files:\n\n`check.py`\n\n```text\nprint(1)\n```',
+    'Агент просит запускать скрипт для наблюдателя этой задачи: с вашими правами, сейчас раз в 10\u{A0}мин, каждый раз не дольше 60\u{A0}с, пока скрипт не завершится с кодом 0 или до 2026-12-01T09:00:00Z. Одобрить именно этот текст? Этот же текст вы уже отклоняли.\n\n```text\nargv[0]  git\n```\n\nОдобрение действует, пока вы его не отзовёте: этот же текст сможет запускать любой новый наблюдатель, с другим интервалом, пределом времени и сроком, но не чаще раза в 5\u{A0}мин.\n\nОдобрение закрепляет файл самой программы, аргументы и содержимое 1 файла ниже: это всё, что лежит в папке запуска и рядом с названными файлами. То, что программа загрузит из других мест, и программы, которые она запустит, не закреплены. Пока скрипт работает, его файлы может подменить любой, кто может менять файлы на этом компьютере. О любом другом тексте вас спросят снова. Valkama не знает эту программу и не может сказать, какие файлы она исполнит: одобряйте, только если знаете сами.\n\nФайлы:\n\n`check.py`\n\n```text\nprint(1)\n```',
   ],
   [
     {
@@ -275,7 +275,7 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
         before: null,
       },
     },
-    'An agent asks to run a script for a watch on this: with your rights, now every 10 min, for up to 60 s, until it exits 0 or until 2026-12-01T09:00:00Z. Approve this exact text?\n\n```text\nargv[0]  C:\\Python\\python.exe\n```\n\nThe approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5 min.\n\nThe approval fixes the program’s own file and the arguments; the folder it runs in is empty. What the program loads from other places, and the programs it starts, are not fixed. While the script runs, anyone who can change files on this computer can change its files too. Any other text is a new question. Valkama knows this program by the name of its file alone: see by its path in argv[0] that it is the one you installed.',
-    'Агент просит запускать скрипт для наблюдателя на этой карточке: с вашими правами, сейчас раз в 10 мин, каждый раз не дольше 60 с, пока скрипт не завершится с кодом 0 или до 2026-12-01T09:00:00Z. Одобрить именно этот текст?\n\n```text\nargv[0]  C:\\Python\\python.exe\n```\n\nОдобрение действует, пока вы его не отзовёте: этот же текст сможет запускать любой новый наблюдатель, с другим интервалом, пределом времени и сроком, но не чаще раза в 5 мин.\n\nОдобрение закрепляет файл самой программы и аргументы; папка запуска пуста. То, что программа загрузит из других мест, и программы, которые она запустит, не закреплены. Пока скрипт работает, его файлы может подменить любой, кто может менять файлы на этом компьютере. О любом другом тексте вас спросят снова. Valkama узнала эту программу только по имени файла: проверьте по пути в argv[0], что это та программа, которую вы ставили.',
+    'An agent asks to run a script for a watch on this: with your rights, now every 10\u{A0}min, for up to 60\u{A0}s, until it exits 0 or until 2026-12-01T09:00:00Z. Approve this exact text?\n\n```text\nargv[0]  C:\\Python\\python.exe\n```\n\nThe approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5\u{A0}min.\n\nThe approval fixes the program’s own file and the arguments; the folder it runs in is empty. What the program loads from other places, and the programs it starts, are not fixed. While the script runs, anyone who can change files on this computer can change its files too. Any other text is a new question. Valkama knows this program by the name of its file alone: see by its path in argv[0] that it is the one you installed.',
+    'Агент просит запускать скрипт для наблюдателя этой задачи: с вашими правами, сейчас раз в 10\u{A0}мин, каждый раз не дольше 60\u{A0}с, пока скрипт не завершится с кодом 0 или до 2026-12-01T09:00:00Z. Одобрить именно этот текст?\n\n```text\nargv[0]  C:\\Python\\python.exe\n```\n\nОдобрение действует, пока вы его не отзовёте: этот же текст сможет запускать любой новый наблюдатель, с другим интервалом, пределом времени и сроком, но не чаще раза в 5\u{A0}мин.\n\nОдобрение закрепляет файл самой программы и аргументы; папка запуска пуста. То, что программа загрузит из других мест, и программы, которые она запустит, не закреплены. Пока скрипт работает, его файлы может подменить любой, кто может менять файлы на этом компьютере. О любом другом тексте вас спросят снова. Valkama узнала эту программу только по имени файла: проверьте по пути в argv[0], что это та программа, которую вы ставили.',
   ],
 ]

@@ -39,7 +39,7 @@ export const mcpActivityMessages = {
     unknown: 'Неизвестно',
     noSession: 'Не подтверждена',
     noItem: 'Задача не указана',
-    gone: 'Карточка недоступна',
+    gone: 'Задача недоступна',
     cut: 'Показаны 100 последних пар сессии и задачи. Итоги включают все записи.',
     empty: 'Записей MCP за период нет',
     emptyDetail:
@@ -93,7 +93,7 @@ export const mcpActivityMessages = {
     unknown: 'Unknown',
     noSession: 'Unconfirmed',
     noItem: 'No task recorded',
-    gone: 'Card unavailable',
+    gone: 'Task unavailable',
     cut: 'Showing the 100 most recent session and task pairs. Totals include all records.',
     empty: 'No MCP writes in this period',
     emptyDetail:

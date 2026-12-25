@@ -79,11 +79,6 @@ const claimMenu = computed(() => props.writable && canClaim(props.item))
 const holder = computed(() => holderRef(props.item))
 /** What a holder nothing is known of signed with. */
 const holderWords = computed(() => actorName(holder.value ?? ''))
-/** What the row calls its holder: who is on it, or on finished work who was. */
-const holderLabel = computed(() => {
-  if (!props.item.open) return t('workItem.previousOwner')
-  return isBlocked(props.item) ? t('workItem.head.taskOwner') : t('workItem.head.holder')
-})
 /** The session behind the holder: its claim's, or on finished work its last claim's. */
 const showActivity = computed(() => props.item.open && props.item.claim?.state === 'live')
 const holderExecutor = computed(() =>
@@ -99,7 +94,7 @@ const rowFact = computed(() => (container.value ? 'participants' : 'holder'))
 const rowLabel = computed(() => {
   return container.value
     ? t('workItem.facts.participants', { count: working.value.length })
-    : holderLabel.value
+    : t('workItem.head.holder')
 })
 type Person = NonNullable<WorkItem['participants'] | WorkItem['subscribers']>[number]
 /** Who a row of names holds: the conversation the record proved, or the words it was signed with. */

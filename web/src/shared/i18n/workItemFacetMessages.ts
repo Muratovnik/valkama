@@ -22,9 +22,9 @@ export const workItemFacetMessages = {
       elsewhere: 'From another space',
       heldBy: 'Held by {holder}',
       heldStale: 'Held by {holder} — the claim is stale',
-      heldWorking: 'Held by {holder} · work detected on this card',
-      heldElsewhere: 'Held by {holder} · session active, no work detected on this card',
-      heldAsking: 'Held by {holder} · permission or an answer requested on this card',
+      heldWorking: 'Held by {holder} · work detected on this task',
+      heldElsewhere: 'Held by {holder} · session active, no work detected on this task',
+      heldAsking: 'Held by {holder} · permission or an answer requested on this task',
       waitReason: {
         permission: 'Held by {holder} · permission requested',
         question: 'Held by {holder} · answer requested',

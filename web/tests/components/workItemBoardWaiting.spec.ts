@@ -184,7 +184,7 @@ describe('the same column over lanes', () => {
     const wrapper = on(many, { grouping: 'goal', spaceItems: many, filtered: true })
     const more = () => wrapper.get<HTMLElement>(`${cell} .lane-more`)
     expect(tiles(wrapper, cell)).toEqual(['MAIN-30', 'MAIN-100', 'MAIN-101', 'MAIN-102'])
-    expect(more().text()).toBe('Show all · 201')
+    expect(more().text()).toBe('Show all 201')
     await more().trigger('click')
     await flushPromises()
     expect(tiles(wrapper, cell)).toHaveLength(201)

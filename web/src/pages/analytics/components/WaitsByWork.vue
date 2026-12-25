@@ -13,11 +13,16 @@
  * Where the columns do not fit, as on a phone, each row stands as a block (`stack`): its name, the
  * times it has with their column's words before each, and the longest on a line of its own.
  *
- * A row is named by its task, a link to the task's card, and under it the session. A week of work
+ * Over the rows one sentence says how long all of them waited for a person, and how much of it was
+ * on questions and after turns: the question the section is opened with, which the rows alone left
+ * the reader to add up. The sessions wait side by side, so the sentence says it is their sum.
+ *
+ * A row is named by its task, a link to the task's card, and under it the session, a link to its
+ * conversation as anywhere (`SessionLink`). A week of work
  * holds hundreds of rows, most of which waited for no person, so the table opens on the first
  * `FIRST` of its order and one line under it opens the rest.
  */
-import { computed, ref } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SpendingTableLink from '@/pages/analytics/components/SpendingTableLink.vue'
@@ -28,7 +33,9 @@ import SectionTable from '@/widgets/section-table/components/SectionTable.vue'
 import { useColumnSort } from '@/widgets/section-table/composables/useColumnSort.ts'
 
 import type { WaitExample, WaitReport } from '@/shared/api/analyticsWaitsApi.ts'
+import { useFirstRows } from '@/shared/lib/useFirstRows.ts'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
+import SessionLink from '@/shared/ui/SessionLink.vue'
 import { vTextRuns } from '@/shared/ui/textRuns.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
@@ -50,7 +57,6 @@ const words = useSpendingWords(() =>
 
 /** How many rows stand before the rest are asked for. */
 const FIRST = 20
-const whole = ref(false)
 
 const COLUMNS = ['work', 'you', 'answer', 'message', 'other', 'longest'] as const
 type Column = (typeof COLUMNS)[number]
@@ -98,7 +104,7 @@ function rowOf(group: Group) {
     runs: task ? words.valueRuns('work_item', task) : undefined,
     link,
     tag: link ? 'a' : 'span',
-    session: session ? words.valueLabel('executor', session) : '',
+    session: session ? { id: session.id, words: words.valueLabel('executor', session) } : null,
     seconds: { you: answer + message, answer, message, other, longest: longest?.held ?? null },
     figures: [
       figureOf('you', answer + message),
@@ -112,6 +118,21 @@ function rowOf(group: Group) {
   }
 }
 type Row = ReturnType<typeof rowOf>
+
+/** What every row waited for a person, in all; empty where none of them did. */
+const total = computed(() => {
+  const sum = (part: 'answer' | 'message') =>
+    props.groups.reduce((all, { person }) => all + (person?.[part] ?? 0), 0)
+  const [answer, message] = [sum('answer'), sum('message')]
+  if (answer + message < 1) return ''
+  const said = {
+    you: props.span(answer + message),
+    answer: spanOf(answer),
+    message: spanOf(message),
+  }
+  const parted = answer >= 1 && message >= 1
+  return t(parted ? 'analytics.waits.byWork.totalParted' : 'analytics.waits.byWork.total', said)
+})
 
 /** A task's name pressed: its card, opened as a reference to it opens anywhere. */
 function press({ link }: Row, event: MouseEvent) {
@@ -130,13 +151,31 @@ const {
   value: (row: Row, column) =>
     column === 'work' ? row.name : row.seconds[column as Exclude<Column, 'work'>],
 })
-const rows = computed(() => (whole.value ? ordered.value : ordered.value.slice(0, FIRST)))
-const folded = computed(() => props.groups.length > rows.value.length)
-const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.groups.length) }))
+const root = useTemplateRef<HTMLElement>('root')
+const {
+  folded,
+  showAll,
+  shown: rows,
+} = useFirstRows(
+  () => ordered.value,
+  FIRST,
+  (at) => root.value?.querySelectorAll<HTMLElement>('[data-part="work-wait"]')[at],
+)
+const all = computed(() => t('platform.actions.showAll', { count: n(props.groups.length) }))
 </script>
 
 <template>
-  <div class="waits-by-work">
+  <div
+    ref="root"
+    class="waits-by-work"
+  >
+    <p
+      v-if="total"
+      class="waits-total"
+      data-part="waits-total"
+    >
+      {{ total }}
+    </p>
     <SectionTable
       class="waits-table"
       :columns="columns"
@@ -154,6 +193,7 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
         <tr
           v-for="row in rows"
           :key="row.key"
+          tabindex="-1"
           data-part="work-wait"
         >
           <th
@@ -183,10 +223,12 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
               </component>
             </span>
             <span
-              v-tooltip.clipped="row.session"
-              class="chart-detail one-line"
-              >{{ row.session }}</span
-            >
+              v-if="row.session"
+              class="chart-detail waits-session one-line"
+              ><SessionLink
+                :session="row.session.id"
+                :fallback="row.session.words"
+            /></span>
           </th>
           <td
             v-for="figure in row.figures"
@@ -223,7 +265,7 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
     </SectionTable>
     <SpendingTableLink
       v-if="folded"
-      @press="whole = true"
+      @press="showAll"
       >{{ all }}</SpendingTableLink
     >
   </div>
@@ -236,6 +278,17 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
   display: grid;
   gap: var(--space-1);
   min-inline-size: 0;
+}
+
+.waits-total {
+  margin: 0;
+  color: var(--color-text-muted);
+  font: var(--font-detail);
+}
+
+/* The conversation is the quieter of the row's two links, under the task's. */
+.waits-session {
+  --session-ink: var(--color-text-muted);
 }
 
 /* A task's title is a sentence: its column takes what the figures leave and no less than this. */

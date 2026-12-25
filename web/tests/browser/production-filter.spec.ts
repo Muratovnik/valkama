@@ -86,6 +86,21 @@ for (const width of [1440, 1024]) {
   })
 }
 
+test('on a phone Tab walks the bar’s two rows as they stand', async ({ page }) => {
+  await open(page, 390)
+  await field(page).focus()
+  const stops = [await page.locator(':focus').boundingBox()]
+  for (let step = 0; step < 4; step += 1) {
+    await page.keyboard.press('Tab')
+    stops.push(await page.locator(':focus').boundingBox())
+  }
+  const middles = stops.map((box) => Math.round((box?.y ?? 0) + (box?.height ?? 0) / 2))
+  // The search and the new task on the first row, then the view and what follows on the second.
+  expect(new Set(middles).size).toBe(2)
+  expect(middles).toEqual([...middles].toSorted((a, b) => a - b))
+  expect(middles[1]).toBe(middles[0])
+})
+
 test('the board says nothing of goals and other spaces unasked, and gives the line to its columns', async ({
   page,
 }) => {

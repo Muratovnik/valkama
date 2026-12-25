@@ -1,4 +1,10 @@
 <script setup lang="ts">
+/**
+ * A change of state that a comment came with, under the comment: one quiet line that says where
+ * the work went, and on request who moved it, why, and the way to the event in «History». The
+ * comment is what is read here, so the line is in the quiet ink and the plain weight: in a
+ * control's weight and with the event's number it stood out more than the words over it.
+ */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -32,8 +38,9 @@ const moveText = computed(() => transitionParts(props.move.detail, nameState, t,
   <div class="comment-move">
     <VDisclosure>
       <template #summary
-        >{{ t('history.moved', { state: moveText.state }) }} ·
-        {{ t('history.number', { id: move.eventId }) }}</template
+        ><span class="comment-move-words">{{
+          t('history.moved', { state: moveText.state })
+        }}</span></template
       >
       <MetaLine
         :session="session"
@@ -48,6 +55,7 @@ const moveText = computed(() => transitionParts(props.move.detail, nameState, t,
         v-if="history"
         variant="text"
         size="inline"
+        flush
         @click="show"
         >{{ t('history.showEvent') }}</VButton
       >
@@ -57,8 +65,14 @@ const moveText = computed(() => transitionParts(props.move.detail, nameState, t,
 
 <style scoped>
 .comment-move {
+  --font-disclosure: var(--font-line);
+
   display: grid;
   padding-block: var(--space-2);
   overflow-wrap: anywhere;
+}
+
+.comment-move-words {
+  color: var(--color-text-tertiary);
 }
 </style>

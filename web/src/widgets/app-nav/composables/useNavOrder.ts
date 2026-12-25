@@ -6,7 +6,7 @@ import { useStorage } from '@vueuse/core'
 import { deviceToken } from '@/shared/lib/deviceToken.ts'
 import { listOrder, orderStorage } from '@/shared/lib/listOrder.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
-import { listOrderActions } from '@/shared/ui/listOrderActions.ts'
+import { listOrderActions, ORDER_KEYS, orderStep } from '@/shared/ui/listOrderActions.ts'
 
 /**
  * A section keeps its own order. New arrivals follow the ordered rows in
@@ -57,12 +57,10 @@ export function useNavOrder() {
       }
 
       function shortcut(event: KeyboardEvent) {
-        if (!event.altKey || !event.shiftKey || event.ctrlKey || event.metaKey || event.isComposing)
-          return
-        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
-        event.preventDefault()
+        const step = orderStep(event)
+        if (!step) return
         const from = event.currentTarget
-        move(index + (event.key === 'ArrowUp' ? -1 : 1))
+        move(index + step)
         if (from instanceof HTMLElement) void nextTick(() => placeFocus(from))
       }
 
@@ -72,13 +70,12 @@ export function useNavOrder() {
           : listOrderActions(index, order.length, {
               up: t('liveWork.up'),
               down: t('liveWork.down'),
+              note: t('liveWork.orderKeys'),
               reset: t('liveWork.resetOrder'),
               canReset: hasOrder,
               move,
             })
-      if (actions.length)
-        actions.unshift({ key: 'order-keys', kind: 'note', label: t('liveWork.orderKeys') })
-      const shortcuts = actions.length ? 'Alt+Shift+ArrowUp Alt+Shift+ArrowDown' : undefined
+      const shortcuts = actions.length ? ORDER_KEYS : undefined
       const drag = available && order.length > 1 ? { bucket, index, sequence, move } : undefined
       return { actions, shortcut, keys: shortcuts, drag }
     }

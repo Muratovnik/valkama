@@ -44,7 +44,7 @@ export function deepGoals() {
   return [deep]
 }
 
-/** Commits on no card with long subjects and a repository named at length. */
+/** Commits with no task with long subjects and a repository named at length. */
 export const COMMITS = Array.from({ length: 3 }, (_, at) => ({
   repository: 'alpha-service-backend',
   display_name: 'Alpha service backend monorepo',

@@ -162,12 +162,24 @@ and only fades the end of a strip that scrolls on past it.
   and six accounts ran together into one 4279px list. What a module shows starts
   `--size-page-inset` from the panel's edge, 20px, and 12px in a panel up to 586px wide: a phone's,
   or half of a pair. The token is the one owner of that edge: each module's own number had put
-  «Needs my answer» 4px to the left of the rest. At its other side a module keeps
-  `--size-page-gutter`. Its first row stands 20px under the panel's top in every module as well, so
+  «Needs my answer» 4px to the left of the rest. At its other side a module that scrolls keeps
+  `--size-page-gutter`, which holds its scrollbar too; a space's page does not scroll, so its two
+  sides stand alike. The board scrolls from edge to edge of the panel with the inset inside its
+  scroller: a column that goes on past the window is cut by the panel's edge, never in open
+  ground before it (`production-board-edges.spec.ts`). A module's first row stands 20px under the panel's top in every module as well, so
   switching sections moves no control up or down. Density comes from alignment and
   disclosure, not from tiny type or cramped targets; taking it from the gaps
   instead is what made the shell read as crowded — rows whose parts touch are
   read as one blur rather than scanned.
+- One thing has one word. Work is a task in every sentence, count, column and button,
+  a goal or a stage where the sentence is about one. «Card» names only what is drawn of it on the
+  screen: the panel an open task stands in and its tile («Open the card», «Refresh the card»).
+  Volumes counted open tasks and, a line below, commits on no card, and a reader looked for the
+  difference between the two.
+- A time is written on one clock of 24 hours in both languages, its day of the month without a
+  leading zero: «Dec 4, 16:05», «4 дек., 16:05». The named formats of `d()` carry it, and a place
+  that shapes a time of its own names the same clock. English wrote «02:16 AM» on a card and
+  «10:03» in Analytics, and two times of one evening could not be compared at a glance.
 - The tab names a section, a board included, and nothing in the section says that name again: a
   heading of the first level carries it for a screen reader alone. The rail, the tab and then a
   title in a bar of its own said «Analytics» three times and took a row of the screen for it.
@@ -936,7 +948,9 @@ and only fades the end of a strip that scrolls on past it.
 - A tab left behind keeps its scroll places and costs the window nothing: its content is not
   laid out until it is shown again. What changes a width (the divider between two panes, the
   edge of the rail) therefore follows the pointer in every place alike, and nothing moves a
-  guide line and waits for the release.
+  guide line and waits for the release. What is on show takes its new width as the edge moves;
+  a board's tiles out of sight take it when the edge is let go, since they cost most of each
+  frame (`movingEdge.ts`, `production-board-edge-drag.spec.ts`).
 - What is read stops growing before the panel does, and stands in the panel's middle. A page of
   figures or lists is 1296px wide (`--size-page-column`), the settings 800
   (`--size-form-column`), a card, a conversation and a question 688 (`--size-reading-column`). The
@@ -1137,7 +1151,9 @@ space with no work items offers «Remove space», at the start of the foot, and 
 window before anything goes; where the foot cannot hold all three, the way out and the save
 change lines together. A refused save keeps what was typed and says why, in the reader's
 language, at the end of the form, and while the form is longer than the window at its lower
-edge right above the foot's buttons, so it is seen with nothing scrolled; where both stand,
+edge right above the foot's buttons, so it is seen with nothing scrolled, under a hairline of its
+own, as every dialog's words there: without it «enter a title» stood under another field's label
+and read as that field's. Where both stand,
 what a rename says stands over the refusal, which keeps the place nearest the buttons. A save
 whose space stood while the registry refused its projects says so above the fields and turns
 its button into «Retry binding», which saves the same draft as that space's edit and never
@@ -1156,7 +1172,10 @@ icon strip and the phone menu, as one list without group headings: over one to t
 heading said what the entries say. The reader can move a destination
 with Alt+Shift+Up and Alt+Shift+Down. Beside each visible name, offer
 the same moves and a reset in a separate menu. Keep focus on the moved control
-and save the order on this device. The controls lie over the end of the row, whose ground runs
+and save the order on this device. The sections of Analytics move the same way. The grip that
+opens the menu is the pointer's and no Tab stop: the row itself opens the menu with the right
+button, the menu key or Shift+F10. With a stop at every grip, Tab took two presses for each of the
+nineteen sections of Analytics on its way to what they show. The controls lie over the end of the row, whose ground runs
 from edge to edge. Settings stays in the footer.
 
 Drag a grip to move a destination, either section or a space
@@ -1362,7 +1381,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   whole row is the disclosure target when it opens a detail surface. A row's
   action stands under the words that name the row, in the columns read first,
   never in a column of its own at the row's end: a table wider than its frame
-  scrolls that column out of sight, and «Attach to a card» stood past the frame
+  scrolls that column out of sight, and «Attach to a task» stood past the frame
   at 1280px and three frames' width away on a phone. Whether a table's columns
   fit its frame decides how it stands, never the window's width
   (`useTableFit`): it is laid out at each step in turn and stands at the first
@@ -1569,7 +1588,9 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   (`cutTogetherOf`): every one from the first it cuts to the last, a whole one between them
   too, in reading order and
   whole, from the first one's first letter and in its type, joined by what the control shows
-  between them, as a side panel's link its «›», or by a space where nothing stands there; the
+  between them, as a side panel's link its «›»; where nothing stands there, a text that stands
+  under the one before starts a line of its own, and one beside it follows a space. Joined by a
+  space, a title and the excerpt under it read as one sentence. The
   cells of a row its keys walk lay theirs one by one, as above. The pointer still lays each over
   itself. For every text after the first this departs, by the owner's decision, from whole
   words lying over their own cut text in its place. Before, focus laid the first alone, and a
@@ -1658,7 +1679,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   What the card adds, controls to press and text to select, is
   its own (A reference's card). A hint is words; anything with a control in it is `InfoTip`. `InfoTip` draws the one «i» of the
   interface, a 16px glyph in a 28px box with no ground of its own: a resting pointer opens it and a
-  press keeps it open. A page that needs an explanation takes this sign rather than a line of text.
+  press keeps it open. Its box takes the glyph's room in the line alone, so the row's own gap is what is
+  seen, 8px from the words it explains and from the button it stands before. A page that needs an explanation takes this sign rather than a line of text.
   A chart's mark says in its hint what it does not print (Charts). A caveat that
   qualifies a whole section is no element's hint: it is said once, by an «ⓘ» at the
   section's heading that opens on a press as well, as `InfoTip` does, since a hint
@@ -2597,8 +2619,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   half a second after the pointer rests on it, at once while a hint or a card is up or has just
   gone, at once on Tab. It shows number and state on a line, the title, the holder and the
   steps. Its number copies itself and the icon beside it copies the item's address, as in a
-  card's head and with the head's note; Tab goes from the reference through those two and on
-  from the reference. Its text can be selected: focus goes back to where it stood when the
+  card's head and with the head's note; Alt+↓ goes from the reference into the card, whose two
+  controls Tab then walks and leaves from the reference, and Tab on the reference passes the card
+  by: with the two as stops of every number, they took two of each three presses on the way through
+  a text full of numbers. Its text can be selected: focus goes back to where it stood when the
   press ends with nothing selected and otherwise at the next Tab, and a selection holds the
   card up until a press elsewhere, Escape or a scroll. The pointer on the card keeps it
   whatever reference lies under it. A press on the reference still
@@ -2845,7 +2869,10 @@ thousands of rows long. Text always ends the
 menu with «Search for "…" in all projects», which hands it to the finder; with no
 value left that row is all the menu holds, one row tall, and Escape takes it away.
 A view whose text finds nothing offers the same press under its words, since the filter reads
-numbers and titles alone and the finder reads the texts too.
+numbers and titles alone and the finder reads the texts too. A task the finder lists has its title
+beside its number, over the whole row's width, and its state and project in a line under the title:
+beside the title they left it a third of the row, and most titles were cut. An action there, whose
+place is a word or two, stays one line.
 A group's head stays in sight while its values scroll, and
 the label group's head says how the labels picked combine, «all» or «any», where the
 space has two to combine. Where typed text offers that group beside others it stands last, as the
@@ -2981,6 +3008,9 @@ The title opens the tile. The time control opens its details separately.
 Each list or stack keeps one current row or tile in the Tab order, along
 with its time control when shown. Tab also reaches the labels once focus
 enters that row or tile.
+An arrow to a column past the board's edge brings the whole column in. A swipe rests at a column's
+start only where about one column fits the board: on a wider one that rest took the board back from
+where the arrow had brought it, and the focused tile stood cut.
 Expanding with the keyboard focuses the first newly shown label. Escape
 collapses the set and returns focus to the disclosure.
 The priority and kind glyphs on a tile are read, not pressed, as on a
@@ -3057,7 +3087,8 @@ opens it, the same press on its open head folds it, and a reader's choice agains
 kept per space and forgotten once it agrees with it. Under a filter a column nobody folded opens
 when it holds a match, so a search never hides what it found; folded, its count still says it.
 Grouped, the row of state names holds the strip as its chevron and count, the name its hover
-text, and every lane keeps the narrow track empty until it opens. Focus follows the press to
+text, and in the narrow track every lane says how many of its tasks the column folds away: with
+nothing there, a lane whose open work was all put off stood as a heading over a blank gap. Focus follows the press to
 the control that undoes it.
 
 Folding a column preserves the width of every other open column. Both the board and its
@@ -3249,7 +3280,7 @@ their columns so every reference and title start at one edge.
 «Связи» answers first where the item stands in the plan, «Место в плане»: the goal and stages
 over it, each on a row, and under the last of them the work beside it in the order it goes
 (below), the item's own row marked (`aria-current`). Two neighbours show on each side of it, and
-«Показать все · 14» lists the rest. What was finished before it, and what goes on after it, read
+«Показать все 14» lists the rest. What was finished before it, and what goes on after it, read
 off that one list. An item under no goal has no such section. The work beside it is the parent's own
 contents, read once Relations is opened; where that read failed, the parents stay and the section
 offers another try.
@@ -3967,8 +3998,11 @@ each side stands between the properties and the people working on the item. On a
 keep the state, reason and person responsible together before the other properties. One with no
 reason on record says so in one phrase, «Заблокировано, причина не записана».
 Each fact starts with its name in the quiet ink, in the column on one edge,
-«Приоритет», «Состояние», «Метки», «Исполнитель» or «Ранее отвечал», «Подписаны»
-and «Родитель», with the value on the name's baseline; a run of chips with no names read as
+«Приоритет», «Состояние», «Метки», «Исполнитель», «Подписаны»
+and «Родитель», with the value on the name's baseline. Who holds or held the work is
+«Исполнитель» in every state and on every surface, since the state beside it says whether the work
+still goes on: «Ответственный» on blocked work, «Ранее отвечал» on finished work and «Закреплено
+за» on the graph read as four roles; a run of chips with no names read as
 one heap of state, priority, holder and tags. When a phone's identity line has no room for the
 date, the date ends the properties, its words on the card's edge. Between two participants the
 comma follows the name and the copy button follows the comma. The card starts at
@@ -3978,12 +4012,15 @@ facets in; the template only draws each row, and the parent once stood before th
 because the template put it there. The state is its own transition menu, said
 once, so a move the server refuses leaves the chip naming where the item is. A move that closes
 work or puts it off asks first rather than going as it is chosen: putting off opens «Отложить»,
-cancelling a task asks its reason in the band under the bar, and cancelling a goal or a stage at
+cancelling a task asks its reason under the state's row, as any other move's words are asked, and
+cancelling a goal or a stage at
 work opens the window of what closes with it (**Closing work from its card**). Then, while a
 question waits, «Ответить» with the question's sign: a verb that goes to the question on
 Overview, in the state chip's word and on its baseline. It was drawn as the status «Ждёт ответа», a state that acted when pressed, and
 that the agent waits the state's dot already says. The priority is a menu as well, urgent to low, each
-choice saying what it means; on an item the client cannot change both are plain marks.
+choice saying what it means. A priority or labels just changed are put back by «Вернуть» right
+after them in their own row, until the item changes again: a line for it over the title moved
+every row down 52px under the pointer that had pressed one. On an item the client cannot change both are plain marks.
 The parent is named «Родитель», since a goal and a stage both hold others, and drawn by
 its own kind's sign in that kind's ink, as a tile of it draws it: the container's sign for a
 goal or a stage, a bug's for a bug, and for a plain task, which has no sign, the generic parent's. Every
@@ -4114,7 +4151,7 @@ stands in that room in the danger's ink, right under why it waits: at the end of
 stood across the room's empty height. The window keeps its top as the line or a refusal comes
 (**Dialogs and drawers**), so neither moves the fields. A chosen card's number and title too long
 for its field end in an ellipsis, whole in the field's hint (**One-line labels**). A
-task's cancel asks its reason in the band under the bar, the caret in the field, then «Отменить
+task's cancel asks its reason under the state's row, the caret in the field, then «Отменить
 MAIN-12? Карточка закроется как «Отменено».» with «Отменить задачу»; the reason is the move's and
 the summary's why, since a close needs a summary. A goal's or a stage's cancel at work opens
 «Отменить цель»: what closes with it, each row its number, its title, its state and its holder,
@@ -4149,7 +4186,7 @@ work is offered none. «Отделить часть» is a window: the new card'
 open conditions as boxes, none ticked; «Создать» is unavailable, the reason under the fields,
 until the part is named and takes one. The part stands under the same parent, accepted as the
 task is, so the window asks neither; a done condition stays with the task. The other three ask
-in the band under the bar, as a task's cancel does: «Превратить MAIN-12 в этап?» says what stays,
+in the band under the bar, since the «…» menu there starts them: «Превратить MAIN-12 в этап?» says what stays,
 and that a held task's claims end and their work becomes a task inside it, or that a task nobody
 holds drops its projects; «Вернуть этап MAIN-12 в задачу?» says nothing is inside it; «Вынести
 MAIN-12 из MAIN-3?» names the triage state it lands in at the top level and asks its reason in a
@@ -4431,8 +4468,10 @@ off until February 1», «Approve: don't do (6)». The day goes as the agent's o
 come, by the server's clock, the button is unavailable and the reason stands under the answers. The other answers are
 ordinary buttons beside it, so deciding otherwise takes one press too. With «Do» first and the
 main one whatever the agent had proposed, a press meant as agreement took on work it had asked to
-drop. A question nobody proposes an answer to has no main button and nowhere says «Approve». The
-row holds three buttons, and an answer past them stands in the menu after them («More answers»):
+drop. A question nobody proposes an answer to nowhere says «Approve». Where it is about finished
+work, a result to accept or a goal Valkama asks to close, taking the work is its main button: two
+equal buttons there made the owner read both to find the way on. Work whose time has come has no
+main button, since none of its answers is the expected one. The row holds three buttons, and an answer past them stands in the menu after them («More answers»):
 a fourth button went to a line of its own. Where the row wraps, the menu goes with the last
 answer, never to a line alone. While the question is longer than the panel, the row keeps to the
 panel's lower edge, so the answers are at hand wherever the reader is. What an answer opens over
@@ -4989,10 +5028,13 @@ goals. Subagents keep their own tracks. The work-item strip shows workflow state
 and time held without activity by the holder. A short coverage summary says when
 some runs have no stored timeline. The session id has a separate copy action.
 The Waits section opens on the waits by task and session, what waited for a person first: a row
-names its task, a link to its card, over its session, and says apart how long the session stood
+names its task, a link to its card, over its session, a link to its conversation, and says apart how long the session stood
 until a person answered it, until a person wrote after its turn, and on anything else. The order
 is by whole minutes of the first, then by the second, then by all of it, and the heading over the
-rows names it: «Which sessions waited longest for your answer». «Longest wait for you» is the longest
+rows names it: «Which sessions waited longest for your answer». One sentence over the rows adds
+them up, «Together the sessions waited for you 2 d 12 h: 9 h on questions, 2 d 2 h after their
+turns», since how long the work stood waiting for the reader is what they came to ask, and the
+rows alone left it to be added by hand. «Longest wait for you» is the longest
 of a row's two waits for a person: how long it was, a link to its exact moment on the Timeline
 within the current Analytics view, and under it, each on its line, what it was for, a question, a
 permission or the end of a turn, and from when to when it stood, «12 Nov, 14:05–14:28». Beside the
@@ -5260,6 +5302,9 @@ Only a unique call and result with the same full pair id across the loaded
 pages can supply each other's information. A missing or ambiguous match leaves
 the outcome unknown. While the session is live and its end is loaded, a call made after the
 last message waits for its result. A result can arrive without a known success or failure.
+A call that asks the person is named as a question to you rather than by the client's name for the
+tool, waits for your answer, and the line of state under the conversation says so from the call
+on, before the client's own notice of it comes.
 Show the request and filenames for a recognised attachment list. Keep the original
 message available and show unfamiliar formats in full. An activity indicator follows
 the last entry in a short conversation and stays in view while a long one scrolls.
@@ -5966,7 +6011,7 @@ For a space in an attached store, explain where to see the combined counts befor
 requesting any data for that space. Every space at the top is every space that choice offers, those of
 attached stores too: the eight categories and «Needs my answer» count them all. What only this service writes — what work spent, the
 owner's decisions and the commits — is counted in its own store alone, so the goals, the work
-outside goals, the flow, the estimates and «Commits on no card» are that store's, as Analytics
+outside goals, the flow, the estimates and «Commits with no task» are that store's, as Analytics
 and Agent decisions read it. While a store attached beside it holds work, which the numbers count
 and those sections do not, one line over the goals says so, nearer the goals than the numbers:
 «Goals, work outside goals, the flow and the estimates count the main store's spaces only.»; with
@@ -6002,7 +6047,7 @@ only.» while an attached store holds work the numbers count.
 
 At the top, «Сейчас» («Now») groups the open categories in the order work moves through them. The
 second group names its date range, the year only where it is not this one, and shows Done and
-Cancelled. What asks for an action of its own, «Needs my answer», «Commits on no card» and
+Cancelled. What asks for an action of its own, «Needs my answer», «Commits with no task» and
 «Closed, code not merged», is no state of work and stands on a line under both, «Требует
 внимания» («Needs attention»): eleven tiles in one row left a hundred pixels to each, and a name
 of three lines made all of them tall. The figures align at the top of each row. An age below a category or question count is how long its oldest
@@ -6041,13 +6086,13 @@ space's, with no chip. The rail's count stays every space's while the list is na
 opens it on every space's. At the top a category has no board of its own to open, the home standing
 there: a press opens the spaces its cards lie in, each with how many, and one of them opens that
 space's place; where they all lie in one space the press opens it at once. A number that opens
-nothing is a figure, not a control. «Commits on no card» is «—» where their list cannot be read for
+nothing is a figure, not a control. «Commits with no task» is «—» where their list cannot be read for
 the scope.
 
-«Commits on no card» opens a scrollable dialog over the report. Closing it returns to the same
+«Commits with no task» opens a scrollable dialog over the report. Closing it returns to the same
 report section and scroll position. A row is a commit, the newest first: its short hash at the start, its
 subject, the repository, the session as its short form with the whole one in the hint, and when
-it was committed. «Attach to a card» stands under the subject, and the repository's name wraps
+it was committed. «Attach to a task» stands under the subject, and the repository's name wraps
 between its words. Where its columns do not fit the frame, a commit is a block of its own (Rows
 and tables): the hash and the subject on its first line, the action under the subject, then the
 repository, and the session and the time on the last; as columns scrolling sideways, a phone's
@@ -6110,13 +6155,19 @@ Bars in both tables use the same maximum for comparison. A task may carry
 several labels, so the label rows can overlap.
 Where its columns do not fit the frame even at their least, a row is a block of its own (Rows and
 tables): its name across it, then its figures above zero in columns alike in every block, each
-beside its category's name. Zeros in a nonempty row appear as dots in columns and are read aloud
-in both layouts. The project rows count each task once and the label rows can overlap. A label
-filter names the label it keeps.
+beside its category's name. Zeros in a nonempty row appear as dots in columns, as the first
+table's line says, and are read aloud in both layouts. The project rows count each task once and the label rows can overlap. The
+labels begin with the twenty largest and show the rest on request. A label filter names the label it
+keeps.
 The flow names the selected date range over its totals and counts the same events day by day.
 The recent pace has its own rolling window through today, independent of the selected dates.
-The estimates use historical completed tasks in scope across all dates. A project and kind row
-has its total, and the rows beneath it show overlapping label subsets.
+The estimates use historical completed tasks in scope across all dates: a row for each project and
+kind, the most tasks first, ten of them until the reader asks for the rest. A row opens to its tasks
+by label, which overlap, and stays open through a refresh. Of fewer tasks than an estimate needs no
+median is given: a row says «too few to judge by», and labels that small are counted under the others.
+Drawn whole, the table of three thousand tasks was twelve hundred rows, half of them of one task, and
+the comparison under it was out of reach. On a phone its headings and names come down to their
+longest words, and only a longer word than the frame has room for makes it scroll.
 Under them stands how the estimates agents named went, «Agents’ estimates: plan and fact». What
 goals have left never rests on them, and a line there says so. One sentence says how much of its
 planned time a task usually takes; one table compares the closed tasks with a plan, all of them,
@@ -6295,7 +6346,10 @@ list is on — a menu's entry, a choice's option, a filter's value, a result of 
 suggestion of the editor — wears the same ring inside its edge after a key, whether it holds
 focus or the field over it does and names it (`highlightedRow.css`), and only its ground under
 the pointer: that ground is far under 3:1 from the list, and three of these lists had nothing
-else. A forced palette, which draws no grounds, keeps the ring for both. A landing at the end of
+else. A forced palette, which draws no grounds, keeps the ring for both. Where a narrow pane lays a
+bar's controls in other lines than the markup has them in, Tab walks the lines as they stand
+(`reading-flow`): in the phone's bar over the board it went from the second line up to the search,
+back down through the filters and up again to the new task. A landing at the end of
 a round trip yields to the person: if
 they moved focus themselves after the action began, into a field to type or to another control,
 focus stays where they put it. A control that any wait disables, for a write or for a read, in a

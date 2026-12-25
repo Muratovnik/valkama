@@ -6,8 +6,9 @@
  *
  * What the agent proposes is the row's main button and stands first, but for while a day of the
  * person's own is being chosen: then Put off is, or a press meant for that day went with the
- * agent's. A question nobody proposes
- * an answer to has no main button, so none of its answers reads as the expected one. The row
+ * agent's. A question nobody proposes an answer to has a main button only where it is about finished
+ * work, a result to accept or a goal to close: taking it is the way on. Work whose time has come
+ * has none, so none of its answers reads as the expected one. The row
  * holds three buttons, and an answer past them stands in the menu after them: a fourth button
  * went to a line of its own in a record of ordinary width.
  *
@@ -160,7 +161,7 @@ const boxes = computed(() =>
       // One that waits says why alone, not what it would do.
       hint: answer.blocked ? '' : answer.effect,
       why: answer.blocked ? props.blockedId : undefined,
-      variant: answer.approves && !props.part?.open ? ('primary' as const) : ('secondary' as const),
+      variant: answer.main && !props.part?.open ? ('primary' as const) : ('secondary' as const),
       word: answer.label,
     }
   }),
@@ -222,7 +223,6 @@ defineExpose({ focusWayOut })
     >
       <InfoTip
         v-if="effects.length"
-        class="request-sign"
         :label="t('requests.kinds.whatComes')"
         data-request-effects
       >
@@ -301,11 +301,6 @@ defineExpose({ focusWayOut })
   justify-content: flex-end;
   align-items: center;
   scroll-margin-block: var(--size-ring-room);
-}
-
-/* As close to the button it stands before as a glyph's own inset lets it look. */
-.request-sign {
-  margin-inline-end: calc(-1 * var(--space-1));
 }
 
 .request-effect {

@@ -3,7 +3,8 @@
  *
  * A space's read holds its own items, the items of other spaces that name its project, and
  * for every link with an end among them the other end where the read holds no item for it
- * (`other_space_ends`): its number, title, kind, state and space, and nothing else. A view
+ * (`other_space_ends`): its number, title, kind, state and space, why it is blocked while it
+ * is, and nothing else. A view
  * that draws that end — the graph, in its space's frame — draws it as it draws any card, so
  * the end is given the shape of one: what the read says, and for the rest what an item
  * nobody has touched says. It is open unless its state is a terminal one; a null state is
@@ -46,6 +47,7 @@ export function otherSpaceEndBrief(end: OtherSpaceEnd): WorkItemBrief {
     withheld: [],
     lapsed_claim: null,
     comment_count: 0,
+    ...(end.blocked_reason ? { blocked_reason: end.blocked_reason } : {}),
   }
 }
 

@@ -13,7 +13,7 @@ type Part = 'title' | 'detail' | 'fix'
  */
 export function useDoctorWords() {
   const i18n = useI18n()
-  const { t } = i18n
+  const { n, t } = i18n
   const te = (key: string) => i18n.te(key)
   const moment = useMoment()
 
@@ -34,7 +34,10 @@ export function useDoctorWords() {
         .join(' ')
     }
     if (te(`health.finding.${code}.${part}`))
-      return t(`health.finding.${code}.${part}`, findingParameters(check, { moment, t, te }))
+      return t(
+        `health.finding.${code}.${part}`,
+        findingParameters(check, { moment, n: (value) => n(value), t, te }),
+      )
     // A code this build has words for and no advice asks for nothing.
     if (part === 'fix' && (te(`health.finding.${code}.title`) || !('fix' in check) || !check.fix))
       return ''

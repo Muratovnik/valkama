@@ -52,7 +52,7 @@ const gapsAt = (width: keyof typeof ROW_GAP) => {
   const row = ROW_GAP[width]
   return [row, row, GROUP_GAP, row]
 }
-const BLOCKED_ROWS = ['Состояние', 'Ответственный', 'Приоритет', 'Метки']
+const BLOCKED_ROWS = ['Состояние', 'Исполнитель', 'Приоритет', 'Метки']
 
 interface Opened {
   asking?: boolean
@@ -136,7 +136,7 @@ const waitingOn = (card: object, title: string) => ({
 async function expectWaitSpacing(drawer: Locator, gap = 0) {
   const reason = await box(drawer.locator('[data-hindrance="link"]'))
   const state = await box(row(drawer, 'Состояние').value)
-  const holder = await box(row(drawer, 'Ответственный').value)
+  const holder = await box(row(drawer, 'Исполнитель').value)
   expect(reason.y - state.bottom).toBeCloseTo(gap, 0)
   expect(holder.y - reason.bottom).toBeCloseTo(gap + 8, 0)
   // Under the state's value, on the edge the values share.
@@ -186,7 +186,7 @@ for (const width of [WIDE, PHONE] as const) {
     await expect(reason).toContainText(blockedWorkItem.title)
     await expect(reason).toBeInViewport({ ratio: 1 })
     await expectWaitSpacing(drawer, ROW_GAP[width])
-    await expect(row(drawer, 'Ответственный').value).toBeInViewport()
+    await expect(row(drawer, 'Исполнитель').value).toBeInViewport()
     const priority = await box(row(drawer, 'Приоритет').label)
     expect(await bottomOf(reason)).toBeLessThanOrEqual(priority.y)
     await expectNoSilentClipping(page, `the blocked header at ${width}px`)
@@ -268,8 +268,8 @@ test('the session link stands on the holder’s row without a takeover beside it
   await expect(holder.value).not.toContainText(/6f1c2a8e|claude/iu)
   // The label is on the screen, so nothing hidden says it again.
   const head = drawer.locator('.card-facts-block')
-  await expect(head.locator('.visually-hidden').getByText('Ответственный')).toHaveCount(0)
-  expect(await head.ariaSnapshot()).not.toContain('Ответственный')
+  await expect(head.locator('.visually-hidden').getByText('Исполнитель')).toHaveCount(0)
+  expect(await head.ariaSnapshot()).not.toContain('Исполнитель')
 })
 
 test('with no labels the row holds only the «+», and adds no room under it', async ({ page }) => {
@@ -297,13 +297,13 @@ for (const width of [WIDE, PHONE] as const) {
     // Finished, held by nobody, with nothing to do: a state, a priority and that word. The
     // action this leaves out is there on an item nobody holds, below.
     await expect(drawer.locator('.card-action .write-actions')).toHaveCount(0)
-    const holder = row(drawer, 'Ранее отвечал')
+    const holder = row(drawer, 'Исполнитель')
     await expect(holder.value).toContainText('Не назначен')
     await expect(drawer.locator('.card-row-label')).toHaveText([
       'Приоритет',
       'Состояние',
       'Метки',
-      'Ранее отвечал',
+      'Исполнитель',
     ])
     const holderBox = await box(holder.value)
     const labelsEnd = await bottomOf(row(drawer, 'Метки').value)
@@ -334,7 +334,7 @@ for (const locale of ['ru', 'en'] as const) {
   test(`on a closed item the past takes the label's place, in ${locale}`, async ({ page }) => {
     const drawer = await openHead(page, { card: finishedCard, closed: true, locale })
     const label = drawer.locator('.card-holder-label')
-    await expect(label).toHaveText(locale === 'ru' ? 'Ранее отвечал' : 'Previously responsible')
+    await expect(label).toHaveText(locale === 'ru' ? 'Исполнитель' : 'Held by')
     await expect(label).toHaveCSS('font-size', '13px')
     const value = drawer.locator('.card-holder-value')
     await expect(nameIn(value)).toBeVisible()

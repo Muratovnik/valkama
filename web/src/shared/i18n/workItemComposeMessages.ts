@@ -16,7 +16,7 @@ export const workItemComposeMessages = {
         '## Steps to reproduce\n\n\n## What happened\n\n\n## Expected behavior\n\n\n## Related behavior to preserve\n\n',
       noGoal: 'No goal',
       parentsEmpty: 'No parent matches',
-      titleRequired: 'Enter a title.',
+      titleRequired: 'Enter a title to create it.',
       conditions: 'Conditions',
       conditionsHint:
         'What the work closes on, one condition per line. List marks such as “- [ ]” are dropped.',
@@ -43,7 +43,7 @@ export const workItemComposeMessages = {
       triage: 'Into “{state}”',
       createAction: 'Create',
       savedEarlier:
-        'An earlier version was saved. Your latest changes are still in this form. Copy them to the existing card before closing.',
+        'An earlier version was saved. Your latest changes are still in this form. Copy them to the existing task before closing.',
       refused: 'The work was not created: {reason}',
     },
   },
@@ -59,7 +59,7 @@ export const workItemComposeMessages = {
         '## Как воспроизвести\n\n\n## Что произошло\n\n\n## Ожидаемое поведение\n\n\n## Что должно продолжить работать\n\n',
       noGoal: 'Без цели',
       parentsEmpty: 'Такого родителя нет',
-      titleRequired: 'Укажите название.',
+      titleRequired: 'Чтобы создать, укажите название.',
       conditions: 'Условия',
       conditionsHint:
         'По ним работа закроется: каждая строка — условие. Значки списка вроде «- [ ]» убираются.',
@@ -77,7 +77,7 @@ export const workItemComposeMessages = {
         stage: 'Новый этап',
       },
       newInSpace: '{heading} в {key}',
-      created: 'Создана карточка {reference}.',
+      created: 'Создана задача {reference}.',
       destination: 'Будет создано в {space}, состояние «{state}».',
       destinationUnreadable:
         'Не удалось прочитать процесс пространства. Создание станет доступно, когда будет известно начальное состояние.',
@@ -86,7 +86,7 @@ export const workItemComposeMessages = {
       triage: 'В «{state}»',
       createAction: 'Создать',
       savedEarlier:
-        'Предыдущая версия уже сохранена. Последние правки остались в форме. Скопируйте их перед закрытием и перенесите в созданную карточку.',
+        'Предыдущая версия уже сохранена. Последние правки остались в форме. Скопируйте их перед закрытием и перенесите в созданную задачу.',
       refused: 'Работа не создана: {reason}',
     },
   },

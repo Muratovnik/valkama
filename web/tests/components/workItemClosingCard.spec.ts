@@ -186,13 +186,13 @@ describe('the reason a cancel asks in place', () => {
     const item = { ...task(), summary: { done: 'Half the tray', next: 'The rest' } }
     const wrapper = strip(item)
     expect(document.activeElement).toBe(wrapper.get('textarea').element)
-    expect(wrapper.text()).toContain('Cancel QA-320? The card closes as «Dropped».')
+    expect(wrapper.text()).toContain('Cancel QA-320? It closes as «Dropped».')
     await wrapper.get('button.confirm-go').trigger('click')
     expect(cancelWorkItem).not.toHaveBeenCalled()
-    expect(wrapper.get('[role="alert"]').text()).toBe('Say why it is cancelled.')
+    expect(wrapper.get('.field-error').text()).toBe('Say why it is cancelled.')
 
     await wrapper.get('textarea').setValue('Duplicate of QA-12')
-    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.find('.field-error').exists()).toBe(false)
     await wrapper.get('button.confirm-go').trigger('click')
     await flushPromises()
     expect(cancelWorkItem).toHaveBeenCalledWith({

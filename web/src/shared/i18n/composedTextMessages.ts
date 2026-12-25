@@ -69,7 +69,7 @@ export const composedTextMessages = {
       group_asked: 'Group of {n} item | Group of {n} items',
       watch_fired: 'A watch on this fired: {condition}. What should happen next?',
       script_asked: {
-        ask: 'An agent asks to run a script for a watch on this: with your rights, now every {every} min, for up to {timeout} s, until it exits 0 or until {until}. Approve this exact text?',
+        ask: 'An agent asks to run a script for a watch on this: with your rights, now every {every}\u{A0}min, for up to {timeout}\u{A0}s, until it exits 0 or until {until}. Approve this exact text?',
         refused: 'You refused this same text before.',
         revoked: 'You took back your approval of this same text before.',
         fixed:
@@ -78,7 +78,7 @@ export const composedTextMessages = {
           'The approval fixes the program’s own file and the arguments; the folder it runs in is empty.',
         rest: 'What the program loads from other places, and the programs it starts, are not fixed. While the script runs, anyone who can change files on this computer can change its files too. Any other text is a new question.',
         stands:
-          'The approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5 min.',
+          'The approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5\u{A0}min.',
         known:
           'Valkama knows this program by the name of its file alone: see by its path in argv[0] that it is the one you installed.',
         unknown:
@@ -113,23 +113,23 @@ export const composedTextMessages = {
     },
     watch: {
       state: 'when {reference} comes to {state}',
-      stateGone: 'when a deleted card comes to {state}',
+      stateGone: 'when a deleted task comes to {state}',
       answer: 'when the question {question} is answered',
       silence: {
         card: 'when {reference} stands {n} day with nothing new | when {reference} stands {n} days with nothing new',
         question:
           'when the question {question} stands {n} day with nothing new | when the question {question} stands {n} days with nothing new',
-        gone: 'when a deleted card stands {n} day with nothing new | when a deleted card stands {n} days with nothing new',
+        gone: 'when a deleted task stands {n} day with nothing new | when a deleted task stands {n} days with nothing new',
       },
       moment: 'at {at}',
       quota: 'at {at} (the quota window’s reset)',
       signal: 'on the signal {signal}',
-      script: 'when `{command}` exits 0, run every {every} min',
+      script: 'when `{command}` exits 0, run every {every}\u{A0}min',
       outcome: {
         came: '{reference} came to {state}',
         answered: 'the question was answered',
         silent: {
-          item: 'the card stood {n} day with nothing new | the card stood {n} days with nothing new',
+          item: 'the task stood {n} day with nothing new | the task stood {n} days with nothing new',
           question:
             'the question stood {n} day with nothing new | the question stood {n} days with nothing new',
         },
@@ -147,7 +147,7 @@ export const composedTextMessages = {
         script_refused: 'the owner refused the script',
         script_revoked: 'the owner took back the approval of the script',
         ran_out: 'the time ran out; the condition did not come',
-        deleted: 'the card it waited on was deleted',
+        deleted: 'the task it waited on was deleted',
         closed: '{reference} closed as {closed}; {state} will not come',
         unanswerable: {
           declined: 'the question was declined; no answer comes',
@@ -163,11 +163,11 @@ export const composedTextMessages = {
       },
       did: {
         asked: 'the owner was asked',
-        to_triage: 'the card went back to triage',
-        in_triage: 'the card stood in triage already',
-        closed: 'the card is closed and stays so',
-        no_triage: 'its workflow leads to no triage from where the card stands; it stays',
-        refused: 'the card stays where it stood: {refusal}',
+        to_triage: 'the task went back to triage',
+        in_triage: 'the task stood in triage already',
+        closed: 'the task is closed and stays so',
+        no_triage: 'its workflow leads to no triage from where the task stands; it stays',
+        refused: 'the task stays where it stood: {refusal}',
       },
     },
     action: {
@@ -216,7 +216,7 @@ export const composedTextMessages = {
         ask: 'Ответьте agree, возразите с причиной или вынесите свою работу через move_out и ответьте moved_out.',
       },
       confirm: {
-        asked: 'Вся работа внутри закрыта. Закрыть и саму карточку?',
+        asked: 'Всё внутри закрыто. Можно закрывать?',
         agent: 'Агент предлагает закрыть: вся работа внутри закрыта',
         agent_empty: 'Агент предлагает закрыть, хотя внутри нет работы',
         summary: ', итог агента: {summary}',
@@ -234,9 +234,9 @@ export const composedTextMessages = {
         reason: 'Причина: {reason}',
       },
       group_asked: 'Группа находок ({n})',
-      watch_fired: 'Сработал наблюдатель на этой карточке: {condition}. Что делать дальше?',
+      watch_fired: 'Сработал наблюдатель этой задачи: {condition}. Что делать дальше?',
       script_asked: {
-        ask: 'Агент просит запускать скрипт для наблюдателя на этой карточке: с вашими правами, сейчас раз в {every} мин, каждый раз не дольше {timeout} с, пока скрипт не завершится с кодом 0 или до {until}. Одобрить именно этот текст?',
+        ask: 'Агент просит запускать скрипт для наблюдателя этой задачи: с вашими правами, сейчас раз в {every}\u{A0}мин, каждый раз не дольше {timeout}\u{A0}с, пока скрипт не завершится с кодом 0 или до {until}. Одобрить именно этот текст?',
         refused: 'Этот же текст вы уже отклоняли.',
         revoked: 'Одобрение этого же текста вы уже отзывали.',
         fixed:
@@ -244,7 +244,7 @@ export const composedTextMessages = {
         noFiles: 'Одобрение закрепляет файл самой программы и аргументы; папка запуска пуста.',
         rest: 'То, что программа загрузит из других мест, и программы, которые она запустит, не закреплены. Пока скрипт работает, его файлы может подменить любой, кто может менять файлы на этом компьютере. О любом другом тексте вас спросят снова.',
         stands:
-          'Одобрение действует, пока вы его не отзовёте: этот же текст сможет запускать любой новый наблюдатель, с другим интервалом, пределом времени и сроком, но не чаще раза в 5 мин.',
+          'Одобрение действует, пока вы его не отзовёте: этот же текст сможет запускать любой новый наблюдатель, с другим интервалом, пределом времени и сроком, но не чаще раза в 5\u{A0}мин.',
         known:
           'Valkama узнала эту программу только по имени файла: проверьте по пути в argv[0], что это та программа, которую вы ставили.',
         unknown:
@@ -279,23 +279,23 @@ export const composedTextMessages = {
     },
     watch: {
       state: 'когда {reference} перейдёт в «{state}»',
-      stateGone: 'когда удалённая карточка перейдёт в «{state}»',
+      stateGone: 'когда удалённая задача перейдёт в «{state}»',
       answer: 'когда на вопрос {question} ответят',
       silence: {
         card: 'когда в {reference} {n} день не будет ничего нового | когда в {reference} {n} дня не будет ничего нового | когда в {reference} {n} дней не будет ничего нового',
         question:
           'когда вопрос {question} {n} день останется без ответа | когда вопрос {question} {n} дня останется без ответа | когда вопрос {question} {n} дней останется без ответа',
-        gone: 'когда в удалённой карточке {n} день не будет ничего нового | когда в удалённой карточке {n} дня не будет ничего нового | когда в удалённой карточке {n} дней не будет ничего нового',
+        gone: 'когда в удалённой задаче {n} день не будет ничего нового | когда в удалённой задаче {n} дня не будет ничего нового | когда в удалённой задаче {n} дней не будет ничего нового',
       },
       moment: 'когда наступит {at}',
       quota: 'при сбросе окна квоты, {at}',
       signal: 'по сигналу {signal}',
-      script: 'когда `{command}` завершится с кодом 0, запуск раз в {every} мин',
+      script: 'когда `{command}` завершится с кодом 0, запуск раз в {every}\u{A0}мин',
       outcome: {
         came: '{reference} перешла в «{state}»',
         answered: 'на вопрос ответили',
         silent: {
-          item: 'в карточке {n} день не было ничего нового | в карточке {n} дня не было ничего нового | в карточке {n} дней не было ничего нового',
+          item: 'в задаче {n} день не было ничего нового | в задаче {n} дня не было ничего нового | в задаче {n} дней не было ничего нового',
           question:
             'вопрос {n} день оставался без ответа | вопрос {n} дня оставался без ответа | вопрос {n} дней оставался без ответа',
         },
@@ -313,7 +313,7 @@ export const composedTextMessages = {
         script_refused: 'владелец отклонил скрипт',
         script_revoked: 'владелец отозвал одобрение скрипта',
         ran_out: 'срок вышел, а условие не наступило',
-        deleted: 'карточку, которую он ждал, удалили',
+        deleted: 'задачу, которую он ждал, удалили',
         closed: '{reference} закрыта в состоянии «{closed}»; «{state}» уже не наступит',
         unanswerable: {
           declined: 'вопрос отклонили; ответа не будет',
@@ -329,11 +329,11 @@ export const composedTextMessages = {
       },
       did: {
         asked: 'владельцу задан вопрос',
-        to_triage: 'карточка вернулась в разбор',
-        in_triage: 'карточка уже была в разборе',
-        closed: 'карточка закрыта и остаётся закрытой',
-        no_triage: 'из её состояния процесс не ведёт в разбор; карточка осталась на месте',
-        refused: 'карточка осталась на месте: {refusal}',
+        to_triage: 'задача вернулась в разбор',
+        in_triage: 'задача уже была в разборе',
+        closed: 'задача закрыта и остаётся закрытой',
+        no_triage: 'из её состояния процесс не ведёт в разбор; задача осталась на месте',
+        refused: 'задача осталась на месте: {refusal}',
       },
     },
     action: {

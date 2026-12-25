@@ -73,8 +73,8 @@ function long(group: ChainGroup): boolean {
 /** What the toggle offers: the rest of the group, or the short list back. */
 function moreLabel(group: ChainGroup): string {
   return expanded[group]
-    ? t('workItem.chain.showFewer')
-    : t('workItem.chain.showAll', { count: props.groups[group].length })
+    ? t('platform.actions.showFewer')
+    : t('platform.actions.showAll', { count: props.groups[group].length })
 }
 
 const root = ref<HTMLElement | null>(null)

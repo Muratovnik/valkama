@@ -339,11 +339,11 @@ describe("a tile's executor", () => {
     )
 
   it.each([
-    [{ state: 'working' }, 'session-sign-working', 'Held by claude · work detected on this card'],
+    [{ state: 'working' }, 'session-sign-working', 'Held by claude · work detected on this task'],
     [
       { state: 'waiting', long: false, asks: true },
       'session-sign-asks',
-      'Held by claude · permission or an answer requested on this card',
+      'Held by claude · permission or an answer requested on this task',
     ],
     [
       { state: 'waiting', long: false, asks: false },
@@ -353,7 +353,7 @@ describe("a tile's executor", () => {
     [
       { state: 'held' },
       'session-sign-held',
-      'Held by claude · session active, no work detected on this card',
+      'Held by claude · session active, no work detected on this task',
     ],
   ])('draws %o as its client and the session’s sign, named in words', (live, sign, words) => {
     const wrapper = executor(live)

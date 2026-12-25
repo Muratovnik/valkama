@@ -64,7 +64,7 @@ test('an unlinked exact session is attached by a person naming the item', async 
   await reader.getByRole('button', { name: 'Session details' }).click()
   const context = page.getByRole('dialog', { name: 'Session details', exact: true })
   await expect(context).toBeVisible()
-  const field = context.getByRole('textbox', { name: 'Work item', exact: true })
+  const field = context.getByRole('textbox', { name: 'Task reference', exact: true })
   const confirm = context.getByRole('button', { name: 'Attach', exact: true })
   await field.fill('nonsense')
   await expect(confirm).toBeDisabled()

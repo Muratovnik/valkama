@@ -164,7 +164,7 @@ describe('the board grouped by goal', () => {
     // Finished work is counted in its Done cell and drawn only on request.
     expect(wrapper.find('[data-reference="MAIN-20"]').exists()).toBe(false)
     const done = wrapper.get('.lane-cell[data-state="done"] .lane-more')
-    expect(done.text()).toBe('Show all · 1')
+    expect(done.text()).toBe('Show all 1')
     await done.trigger('click')
     expect(wrapper.find('[data-reference="MAIN-20"]').exists()).toBe(true)
     expect(wrapper.find('[data-reference="MAIN-10"]').exists()).toBe(false)

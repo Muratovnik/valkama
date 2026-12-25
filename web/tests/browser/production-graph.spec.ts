@@ -162,8 +162,7 @@ for (const { width, framing } of [
     for (let cycle = 0; cycle < 2; cycle += 1) {
       await page.getByRole('radio', { name: 'All · 1', exact: true }).click()
       await assertSettledGraph(page, 1)
-      await expect(page.locator('.flow-node-owner')).toContainText('Previously responsible')
-      await expect(page.locator('.flow-node-owner')).not.toContainText('Assigned to')
+      await expect(page.locator('.flow-node-owner')).toContainText('Held by')
       await page.getByRole('radio', { name: 'Open · 0', exact: true }).click()
       await expect(page.getByText('No open work to draw.', { exact: true })).toBeVisible()
       await expect(page.locator('.graph-canvas')).toBeHidden()

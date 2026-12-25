@@ -91,7 +91,7 @@ describe('a card’s place in the plan', () => {
     expect(current.map((row) => row.attributes('data-reference'))).toEqual(['MAIN-264'])
 
     const more = place(wrapper).get('.place-more')
-    expect(more.text()).toBe('Show all · 7')
+    expect(more.text()).toBe('Show all 7')
     await more.trigger('click')
     expect(rows(wrapper)).toHaveLength(8)
     expect(more.attributes('aria-expanded')).toBe('true')

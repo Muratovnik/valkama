@@ -127,7 +127,7 @@ test('a review whose card could not be read keeps its answers while it is read a
   const { again, foot, subject, warning } = await openReview(page, () => how)
   await expect(foot).toBeVisible()
   await expect(subject.getByRole('status')).toBeVisible()
-  const unread = 'The card could not be read.'
+  const unread = 'The task could not be read.'
   how = 'hold'
   await again()
   // Out for longer than a wait takes to be shown, it still takes nothing away.
@@ -150,7 +150,7 @@ test('a card already read outlives a later read that fails', async ({ page }) =>
   await again()
   await again()
   await expect(warning).toBeVisible()
-  await expect(subject.getByText('The card could not be read.')).toHaveCount(0)
+  await expect(subject.getByText('The task could not be read.')).toHaveCount(0)
   expect(await top()).toBe(before)
 })
 

@@ -5,11 +5,12 @@ import { describe, expect, it } from 'vitest'
 
 import AppRouteRecovery from '@/app/components/AppRouteRecovery.vue'
 
+import { OFFLINE_MODULE_FALLBACK } from '@/shared/api/platformModules.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
-function mountRecovery(props: InstanceType<typeof AppRouteRecovery>['$props']) {
+function mountRecovery(props: Omit<InstanceType<typeof AppRouteRecovery>['$props'], 'modules'>) {
   return mount(AppRouteRecovery, {
-    props,
+    props: { ...props, modules: OFFLINE_MODULE_FALLBACK },
     global: {
       plugins: [createI18n({ legacy: false, locale: 'en', fallbackLocale: 'en', messages })],
     },
@@ -76,6 +77,31 @@ describe('route recovery actions', () => {
     expect(wrapper.text()).not.toContain('Unavailable')
   })
 
+  it('names every section as the navigation does, and never by the key of its name', () => {
+    const wrapper = mountRecovery({
+      failure: '',
+      pending: false,
+      unavailable: {
+        input_module_id: 'missing',
+        input_scope: { kind: 'global' },
+        reason: 'unknown-module',
+        recovery: {
+          available_modules: ['analytics', 'planning', 'requests', 'settings'],
+          kind: 'choose-module',
+        },
+        status: 'unavailable',
+      },
+    })
+    expect(wrapper.findAll('.recovery-choice').map((choice) => choice.text())).toEqual([
+      'Analytics',
+      'Home',
+      'Needs my answer',
+      'Settings',
+    ])
+    // One nothing knows goes as the address wrote it, so that a mistyped link can be put right.
+    expect(wrapper.text()).toContain('Section “missing” not found.')
+  })
+
   it.each(['unsupported-view', 'unsupported-scope', 'incompatible-entity'] as const)(
     'names the module once, in one sentence, when it cannot open a route (%s)',
     (reason) => {
@@ -91,7 +117,7 @@ describe('route recovery actions', () => {
         },
       })
       expect(wrapper.text()).toContain(
-        'The “planning” module cannot open this address in the current scope.',
+        'The “Home” section cannot open this address in the chosen space.',
       )
       expect(wrapper.text()).not.toContain('.:')
     },

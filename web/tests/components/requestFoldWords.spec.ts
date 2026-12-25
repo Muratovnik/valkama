@@ -28,6 +28,7 @@ import { promptShown } from '@/shared/lib/composedText.ts'
 import agentAsked from '../fixtures/server/request-answered.json'
 import proposed from '../fixtures/server/request-proposed-goal.json'
 import triage from '../fixtures/server/request-triage-group.json'
+import script from '../fixtures/server/request-watch-script.json'
 import { waitField } from '../support/purposeQuestions.ts'
 
 type Request = InputRequestEntry['request']
@@ -120,6 +121,13 @@ function answered(request: Request, locale: 'en' | 'ru') {
 }
 
 describe('answeredFields', () => {
+  it('names the answers about a watch’s script in the reader’s language alone', () => {
+    const request = read(script)
+    for (const said of [answered(request, 'ru'), labels(spoken(request, 'ru'))])
+      expect(said).toEqual([['Ответ', ['Одобрить', 'Отказать']]])
+    expect(answered(request, 'en')).toEqual([['Answer', ['Approve', 'Refuse']]])
+  })
+
   it('offers a goal’s answers on its form as its buttons name them, and says what to type', () => {
     const request = read(proposed)
     const typed = request.fields
@@ -130,7 +138,7 @@ describe('answeredFields', () => {
     expect(answered(request, 'ru')).toEqual([
       ['Ответ', ['Делать', 'Отложить', 'Не делать']],
       [
-        'До: день ГГГГ-ММ-ДД, число новых комментариев как 3 comments, то и другое как 2026-12-01 or 3 comments или номер карточки, которой ждать',
+        'До: день ГГГГ-ММ-ДД, число новых комментариев как 3 comments, то и другое как 2026-12-01 or 3 comments или номер задачи, которой ждать',
         [],
       ],
       ['Ключ списка — для цели или этапа, под которыми есть открытая работа', []],

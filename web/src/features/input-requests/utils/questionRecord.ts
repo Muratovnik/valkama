@@ -51,7 +51,7 @@ export interface KindAnswer {
   label: string
   /** Its deed with how much work it takes, as the button that confirms it says it. */
   word: string
-  /** The agent proposes it: it stands first, and its button is the row's main one. */
+  /** The agent proposes it: it stands first and says so, «Approve: …». */
   approves?: true
   /**
    * Why it can come to be blocked, given whether it is blocked now or not, so the room of that
@@ -70,6 +70,11 @@ export interface KindAnswer {
    * the day goes as the value of this text field of the question.
    */
   later?: { field: string }
+  /**
+   * Its button is the row's main one: what the agent proposes, and where nobody proposes, taking
+   * the finished work the question is about.
+   */
+  main?: true
   /** It takes work on, and the person may leave its start to their own word (`startOnWord`). */
   start?: {
     onWord: boolean

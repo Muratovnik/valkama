@@ -10,6 +10,7 @@
  * which stays as it was, else alone.
  */
 import { activeRowOf, CELL, CONTROL, PRESSED } from '@/shared/ui/controlParts.ts'
+import { LINE_END } from '@/shared/ui/drawnText.ts'
 import {
   saysCutWords,
   textIsClipped,
@@ -180,17 +181,20 @@ function ownHintedOf(control: Element): HTMLElement[] {
 /**
  * What the page shows between two texts laid whole together (`cutTogetherOf`), as it stands
  * there: the words and marks between them in the control or label that holds both, as a side
- * panel's link has «›» between its goal and its title, spaced as words are; a space where nothing
- * stands between them, or where no one control or label holds both. Text hidden from sight, or
- * kept for a reader alone, is none of it.
+ * panel's link has «›» between its goal and its title, spaced as words are; where nothing stands
+ * between them, or where no one control or label holds both, a line's end (`LINE_END`) if the
+ * second stands under the first, else a space. Joined by a space, a question's title and the
+ * excerpt under it read as one sentence. Text hidden from sight, or kept for a reader alone, is
+ * none of it.
  */
 export function shownBetween(before: Element, after: Element): string {
+  const nothing = standsUnder(after, before) ? LINE_END : ' '
   const range = document.createRange()
   range.setStartAfter(before)
   range.setEndBefore(after)
   const box = range.commonAncestorContainer
   const place = box instanceof Element ? box.closest(`${PRESSED}, label`) : null
-  if (range.collapsed || !place) return ' '
+  if (range.collapsed || !place) return nothing
   const walker = document.createTreeWalker(place, NodeFilter.SHOW_TEXT)
   const said: string[] = []
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -204,7 +208,12 @@ export function shownBetween(before: Element, after: Element): string {
       continue
     said.push(words)
   }
-  return said.length ? ` ${said.join(' ')} ` : ' '
+  return said.length ? ` ${said.join(' ')} ` : nothing
+}
+
+function standsUnder(text: Element, over: Element) {
+  const [lower, upper] = [text.getBoundingClientRect(), over.getBoundingClientRect()]
+  return upper.height > 0 && lower.top >= upper.bottom - 1
 }
 
 /**

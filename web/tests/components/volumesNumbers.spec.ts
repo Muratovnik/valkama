@@ -160,7 +160,7 @@ describe('the Volumes page’s numbers', () => {
       { title: 'Closed', numbers: 2 },
       { title: 'Needs attention', numbers: 3 },
     ])
-    expect(number(page, 'commits').text()).toBe('Commits on no card5')
+    expect(number(page, 'commits').text()).toBe('Commits with no task5')
   })
 
   it('writes the age of a half-minute wait in the short unit', async () => {
@@ -403,9 +403,9 @@ describe('the Volumes page’s numbers', () => {
     const page = mountPage(volumesDouble(() => volumesAnswer({ unattached: null })))
     await flushPromises()
 
-    expect(number(page, 'commits').text()).toBe('Commits on no card—')
+    expect(number(page, 'commits').text()).toBe('Commits with no task—')
     expect(number(page, 'commits').attributes('aria-description')).toBe(
-      'The commits on no card cannot be read for this scope. · Show the commits on no card',
+      'The commits with no task cannot be read for this scope. · Show the commits with no task',
     )
   })
 })

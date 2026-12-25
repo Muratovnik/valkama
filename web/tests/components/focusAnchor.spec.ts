@@ -8,6 +8,7 @@ import { nextTick } from 'vue'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { LINE_END } from '@/shared/ui/drawnText.ts'
 import {
   cutTogetherOf,
   focusAnchorOf,
@@ -275,6 +276,18 @@ describe('focus lays a control’s several cut texts together (`cutTogetherOf`, 
       shownBetween(at('[data-case="title"]'), at('[data-case="lead"]')),
       'no one control holds both',
     ).toBe(' ')
+    wrapper.unmount()
+  })
+
+  it('ends the line between two that stand one under the other with nothing between', () => {
+    const wrapper = links()
+    const [name, path] = [at('[data-case="name"]'), at('[data-case="path"]')]
+    vi.spyOn(name, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 80, 20))
+    const under = vi.spyOn(path, 'getBoundingClientRect')
+    under.mockReturnValue(new DOMRect(0, 20, 80, 16))
+    expect(shownBetween(name, path)).toBe(LINE_END)
+    under.mockReturnValue(new DOMRect(90, 2, 80, 16))
+    expect(shownBetween(name, path), 'beside it').toBe(' ')
     wrapper.unmount()
   })
 })

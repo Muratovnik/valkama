@@ -99,9 +99,9 @@ export const inputRequestMessages = {
       taskClosed: 'The task is closed, so the answer stays as it is. Your draft is kept.',
       taskClosedBare: 'The task is closed, so the answer stays as it is.',
       untilRefused:
-        'It cannot be put off until then: that time has come, or the card it waits for is closed. Choose another.',
+        'It cannot be put off until then: that time has come, or the task it waits for is closed. Choose another.',
       untilRefusedBare:
-        'It cannot be put off until then: that time has come, or the card it waits for is closed. Choose another.',
+        'It cannot be put off until then: that time has come, or the task it waits for is closed. Choose another.',
       unsupported: 'This question format cannot be answered by this version.',
       pending: 'Waiting for an answer',
       answered: 'Answer received',
@@ -232,9 +232,9 @@ export const inputRequestMessages = {
       taskClosed: 'Задача закрыта, ответ остаётся прежним. Черновик сохранён.',
       taskClosedBare: 'Задача закрыта, ответ остаётся прежним.',
       untilRefused:
-        'До этого срока отложить нельзя: он уже наступил или карточка, которую ждали, закрыта. Выберите другой.',
+        'До этого срока отложить нельзя: он уже наступил или задача, которую ждали, закрыта. Выберите другой.',
       untilRefusedBare:
-        'До этого срока отложить нельзя: он уже наступил или карточка, которую ждали, закрыта. Выберите другой.',
+        'До этого срока отложить нельзя: он уже наступил или задача, которую ждали, закрыта. Выберите другой.',
       unsupported: 'Эта версия не поддерживает формат вопроса.',
       pending: 'Ждёт ответа',
       answered: 'Ответ получен',

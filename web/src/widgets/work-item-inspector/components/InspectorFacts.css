@@ -54,6 +54,16 @@
 
 .card-labels {
   flex: 1 1 auto;
+
+  /* What puts them back stands right after them. */
+  &:has(+ .card-undo) {
+    flex-grow: 0;
+  }
+}
+
+/* No taller than the chip it stands beside, so its coming and going moves no row. */
+.card-row-value > .card-undo {
+  margin-block: calc(-1 * var(--space-1));
 }
 
 .card-missing {

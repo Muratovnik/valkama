@@ -149,7 +149,7 @@ test.describe('a day of one session', () => {
     await expect(lane.locator('rect[data-muted]')).toHaveCount(1)
     await expect(stretch(lane, 9)).toHaveAttribute('data-muted', '')
     await stretch(lane, 9).hover()
-    await expect(page.getByRole('tooltip')).toContainText('На другой карточке: MAIN-57')
+    await expect(page.getByRole('tooltip')).toContainText('В другой задаче: MAIN-57')
   })
 
   test('the legend matches each lane’s name, tone and shape', async ({ page }) => {
@@ -437,7 +437,7 @@ test.describe('states', () => {
     await expect(openCall).toHaveAccessibleName(/Держал 10\s+мин, Шёл идёт$/u)
     await expect(page.locator('.timeline-legend [data-mark="hatch"]')).toHaveText('идёт')
     await expect(page.locator('.timeline-legend [data-mark="underline"]')).toHaveText(
-      'Карточка ещё может смениться',
+      'Задача ещё может смениться',
     )
     await running.hover()
     await expect(page.getByRole('tooltip')).toContainText('22:40 – сейчас')

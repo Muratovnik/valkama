@@ -50,25 +50,28 @@ export const pluralRules = {
  * The interface's named date formats, one shape for each way a time is written, so two places
  * that write the same kind of time write it alike. A format a place shapes from a period of its
  * own, or writes as a range, which `d()` cannot, stays with that place.
+ *
+ * The clock has 24 hours in both languages: Analytics wrote «10:03» and a card beside it
+ * «02:16 AM», and two times of one evening could not be compared at a glance.
  */
+const CLOCK = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const
 const DATES = {
-  clock: { hour: '2-digit', minute: '2-digit' },
-  activity: { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' },
-  day: { month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' },
+  clock: CLOCK,
+  activity: { year: 'numeric', month: 'short', day: 'numeric', ...CLOCK },
+  day: { month: 'short', day: 'numeric', ...CLOCK },
   /** A date alone, written out: «November 10, 2026». */
   longDate: { dateStyle: 'long' },
   /** A time of the day alone: «14:05». */
-  time: { timeStyle: 'short' },
+  time: CLOCK,
   /** A day of the month: «Nov 10», «10 нояб.». */
   monthDay: { month: 'short', day: 'numeric' },
-  /** A moment in figures to the second, as `toLocaleString` writes it: «11/10/2026, 2:05:09 PM». */
+  /** A moment in figures to the second, as `toLocaleString` writes it: «11/10/2026, 14:05:09». */
   numericMoment: {
     year: 'numeric',
     month: 'numeric',
     day: 'numeric',
-    hour: 'numeric',
-    minute: 'numeric',
-    second: 'numeric',
+    ...CLOCK,
+    second: '2-digit',
   },
   /** A day of the month with its weekday: «Tue, Nov 10». */
   weekDay: { weekday: 'short', day: 'numeric', month: 'short' },

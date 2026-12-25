@@ -5,6 +5,7 @@ import { useEventListener } from '@vueuse/core'
 
 import type { Divider } from '@/app/composables/workspaceGeometry.ts'
 
+import { useMovingEdge } from '@/shared/lib/movingEdge.ts'
 import { INSPECTOR_KEYBOARD_STEP } from '@/shared/lib/shellLayout.ts'
 import OverlayResizer from '@/shared/ui/OverlayResizer.vue'
 
@@ -38,6 +39,7 @@ function step(event: KeyboardEvent) {
 }
 
 const drag = shallowRef<{ handle: HTMLElement; id: number; offset: number; ratio: number }>()
+useMovingEdge(() => drag.value !== undefined)
 
 function coordinate(event: PointerEvent) {
   return columns.value ? event.clientX : event.clientY

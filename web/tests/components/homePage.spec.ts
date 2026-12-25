@@ -192,7 +192,7 @@ describe('what waits for the owner', () => {
   it('shows the first five and a way to all of them', async () => {
     const home = mountHome({ waiting: { entries: [1, 2, 3, 4, 5, 6].map((n) => question(n)) } })
     expect(titles(home)).toHaveLength(5)
-    const all = home.block('Waiting for you').get('.waiting-all')
+    const all = home.block('Waiting for you').get('.home-more')
     expect(all.text()).toBe('Show all 6')
     await all.trigger('click')
     expect(home.home.emitted('go')).toEqual([[requestsRoute()]])

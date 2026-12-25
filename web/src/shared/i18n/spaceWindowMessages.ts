@@ -24,7 +24,7 @@ export const spaceWindowMessages = {
       projects: 'Projects',
       defaultGroup: 'Default project',
       defaultHint:
-        'New tasks use the default project unless filtered by project. Existing tasks keep their projects. For the next launch, “From the space” suggests the new default project’s folder for every task. “From the card’s project” uses the folder of the task’s sole project. With no project or several, it uses the space’s folder.',
+        'New tasks use the default project unless filtered by project. Existing tasks keep their projects. For the next launch, “From the space” suggests the new default project’s folder for every task. “From the task’s project” uses the folder of the task’s sole project. With no project or several, it uses the space’s folder.',
       default: 'Default',
       fresh: 'Draft',
       removeProject: 'Remove {name} from the space',
@@ -136,7 +136,7 @@ export const spaceWindowMessages = {
       projects: 'Проекты',
       defaultGroup: 'Основной проект',
       defaultHint:
-        'Новые задачи без фильтра получают основной проект. У существующих задач проекты сохраняются. Для следующего запуска любой задачи режим «Из пространства» предлагает папку нового основного проекта. Режим «Из проекта карточки» предлагает папку единственного проекта задачи. Если проектов нет или их несколько, берётся папка пространства.',
+        'Новые задачи без фильтра получают основной проект. У существующих задач проекты сохраняются. Для следующего запуска любой задачи режим «Из пространства» предлагает папку нового основного проекта. Режим «Из проекта задачи» предлагает папку единственного проекта задачи. Если проектов нет или их несколько, берётся папка пространства.',
       default: 'Основной',
       fresh: 'Черновик',
       removeProject: 'Исключить из пространства — {name}',

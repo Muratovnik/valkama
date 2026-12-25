@@ -79,7 +79,7 @@ describe('task commands', () => {
     await guide.setProps({ shell: { ...nothing, beside: true, closable: true } })
     expect(shell()).toEqual([order, '← / →', 'Alt+Shift+← / Alt+Shift+→', 'Delete'])
     await guide.setProps({ shell: { ...nothing, closable: true, panes: true, reader: true } })
-    expect(shell()).toEqual([order, 'Delete', 'Esc', 'F6 / Shift+F6'])
+    expect(shell()).toEqual([order, 'Delete', 'Alt+↓', 'Esc', 'F6 / Shift+F6'])
     // The search of a board's guide reaches this group too.
     await guide.setProps({ view: 'kanban' })
     await guide.get('input').setValue('F6')

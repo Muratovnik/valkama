@@ -107,12 +107,14 @@ describe('the column of work put off', () => {
     expect(strip(board({ items: elsewhere, filtered: true })).exists()).toBe(true)
   })
 
-  it('stands as a narrow strip over the lanes too, its cells there holding nothing', async () => {
+  it('stands as a narrow strip over the lanes too, its cells there saying what they fold away', async () => {
     const wrapper = board({ grouping: 'goal' })
     const head = wrapper.get('.lanes-head .column-fold')
     expect(head.attributes('aria-label')).toBe('Unfold Later')
     expect(head.text()).toContain('2')
-    expect(wrapper.findAll('.lane-folded').length).toBeGreaterThan(0)
+    // Drawn as a number under the strip; a screen reader hears the column's name with it.
+    const held = wrapper.findAll('.lane-folded').map((cell) => cell.text())
+    expect(held.filter(Boolean)).toEqual(['22 in Later'])
     expect(wrapper.find('li[data-reference="MAIN-11"]').exists()).toBe(false)
     await head.trigger('click')
     expect(wrapper.find('.lane-folded').exists()).toBe(false)

@@ -44,6 +44,32 @@ describe('section order', () => {
     }
   })
 
+  it('moves the focused section by its keys, and opens its menu from the section itself', async () => {
+    const page = await mountAnalytics()
+    const order = () =>
+      page.findAll('[data-section]').map((entry) => entry.attributes('data-section'))
+    const overview = page.get<HTMLButtonElement>('[data-section="overview"]')
+    try {
+      const original = order()
+      expect(overview.attributes('aria-keyshortcuts')).toBe('Alt+Shift+ArrowUp Alt+Shift+ArrowDown')
+      expect(page.get('button[aria-label="Move Overview"]').attributes('tabindex')).toBe('-1')
+      overview.element.focus()
+      await overview.trigger('keydown', { key: 'ArrowDown', altKey: true, shiftKey: true })
+      await flushPromises()
+      expect(order().slice(0, 2)).toEqual(['token_kind', 'overview'])
+      expect(document.activeElement).toBe(overview.element)
+      await overview.trigger('contextmenu', { button: -1 })
+      await flushPromises()
+      const reset = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].at(-1)
+      expect(reset?.textContent?.trim()).toBe('Restore default order')
+      reset?.click()
+      await flushPromises()
+      expect(order()).toEqual(original)
+    } finally {
+      page.unmount()
+    }
+  })
+
   it('moves a section without navigating and restores the order when reopened', async () => {
     const page = await mountAnalytics()
     try {

@@ -108,7 +108,7 @@ const saidOn = (wrapper: VueWrapper) =>
 it('says where it ran and since when, its id to copy and the way to its client', async () => {
   const { wrapper } = await card({ answers: [twoMinutes], locale: 'en' })
   expect(wrapper.get('.session-card-name').text()).toBe(TITLE)
-  expect(saidOn(wrapper)).toEqual(['Claude Code · orchard · since Jan 05, 2024, 06:40 PM', SESSION])
+  expect(saidOn(wrapper)).toEqual(['Claude Code · orchard · since Jan 5, 2024, 18:40', SESSION])
   expect(wrapper.get('.session-copy').attributes('aria-label')).toBe('Copy session ID')
   expect(wrapper.get('button.open-action').text()).toBe('Open in VS Code')
   // Nothing is known of what it does, so nothing is said of it.
@@ -121,7 +121,7 @@ it('names the conversation a subagent works for, which is what its client opens'
   expect(wrapper.get('.session-card-name').text()).toBe('Check the export')
   expect(saidOn(wrapper)).toEqual([
     'last signal 2\u{A0}min\u{A0}ago · Bash',
-    `${TITLE} · Claude Code · orchard · since Jan 05, 2024, 06:40 PM`,
+    `${TITLE} · Claude Code · orchard · since Jan 5, 2024, 18:40`,
     'a1',
   ])
   expect(wrapper.get('button.open-action').text()).toBe('Open the parent session in VS Code')

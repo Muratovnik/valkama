@@ -543,6 +543,11 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
   color: var(--color-text-muted);
   font: var(--font-line);
   white-space: nowrap;
+
+  /* The number and the title are both read, and at the other columns' distance ran together. */
+  .work-item-list:not([data-fit='narrow']) &:first-child {
+    padding-inline-end: calc(var(--space-list-inset) + var(--space-2));
+  }
 }
 
 /* Each cell draws the rule over its row and takes it out of its own inset, so a row stays on the

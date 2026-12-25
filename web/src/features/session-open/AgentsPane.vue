@@ -2,7 +2,9 @@
 /**
  * The agents of a conversation beside it: their list, and over the list the conversation of the
  * one chosen, there or in the journal. The arrow goes back a step, to the agent that launched
- * this one or to the list, and the reader is put back on the row they left.
+ * this one or to the list, and the reader is put back on the row they left. Escape inside goes back
+ * the same step, and from the list closes the pane: left to the workspace, it closed the whole
+ * conversation the pane stands in.
  */
 import { computed, nextTick, shallowReactive, shallowRef, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -81,6 +83,14 @@ async function back() {
   else focusShown()
 }
 
+function stepBack(event: KeyboardEvent) {
+  // The workspace's own handler lets a handled key be, and a menu or a dialog has taken it before.
+  if (event.isComposing || event.defaultPrevented) return
+  event.preventDefault()
+  if (shown.value) void back()
+  else emit('close')
+}
+
 /** Puts the reader on the list of the agents, where the pane opens. */
 const focusList = () => moveFocus(pane.value?.querySelector<HTMLElement>('[data-agents-list]'))
 
@@ -88,11 +98,14 @@ defineExpose({ focusList, open })
 </script>
 
 <template>
+  <!-- The key is heard here from the controls inside; the pane itself offers nothing to press. -->
+  <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
   <section
     ref="pane"
     class="agents-pane"
     :aria-label="t('transcript.agents')"
     data-agents-pane
+    @keydown.esc="stepBack"
   >
     <header class="agents-head reach-compact-row">
       <VButton

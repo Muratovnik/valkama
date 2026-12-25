@@ -10,7 +10,7 @@ export const workItemDividingMessages = {
       title: 'Rename work item',
       action: 'Rename work item',
       save: 'Save',
-      stale: 'This card changed. Its current title is “{title}”. Reopen the editor to rename it.',
+      stale: 'This task changed. Its current title is “{title}”. Reopen the editor to rename it.',
     },
     parentEdit: {
       title: 'Move to goal or stage',
@@ -19,7 +19,7 @@ export const workItemDividingMessages = {
       empty: 'No matching goal or stage',
       move: 'Move',
       readFailed: 'Goals and stages could not be loaded.',
-      stale: 'This card changed. Reopen the move dialog to use the current version.',
+      stale: 'This task changed. Reopen the move dialog to use the current version.',
     },
     dividing: {
       action: {
@@ -32,10 +32,10 @@ export const workItemDividingMessages = {
       split: {
         title: 'Split off a part',
         intro:
-          'A new card stands beside the task, under the same parent and accepted as it is, and takes the conditions chosen.',
+          'A new task stands beside this one, under the same parent and accepted as it is, and takes the conditions chosen.',
         name: 'Title',
-        conditions: 'Conditions that go to the new card',
-        untitled: 'Name the new card.',
+        conditions: 'Conditions that go to the new task',
+        untitled: 'Name the new task.',
         unchosen: 'Choose a condition: a part takes at least one.',
         changed:
           'Selected conditions changed or disappeared. Clear the selection and choose from the current list.',
@@ -60,8 +60,8 @@ export const workItemDividingMessages = {
       },
       moveOut: {
         reason: 'Reason',
-        question: 'Move {reference} out of {parent}? The card goes to the top level, to «{state}».',
-        questionPlain: 'Move {reference} out of {parent}? The card goes to the top level.',
+        question: 'Move {reference} out of {parent}? It goes to the top level, to «{state}».',
+        questionPlain: 'Move {reference} out of {parent}? It goes to the top level.',
         reasonMissing: 'Say why it leaves: {parent} keeps the reason.',
         confirm: 'Move out',
         keep: 'Cancel',
@@ -77,7 +77,7 @@ export const workItemDividingMessages = {
       title: 'Переименовать задачу',
       action: 'Переименовать задачу',
       save: 'Сохранить',
-      stale: 'Карточка изменилась. Сейчас она называется «{title}». Откройте редактор заново.',
+      stale: 'Задача изменилась. Сейчас она называется «{title}». Откройте редактор заново.',
     },
     parentEdit: {
       title: 'Перенести в цель или этап',
@@ -86,7 +86,7 @@ export const workItemDividingMessages = {
       empty: 'Нет подходящих целей и этапов',
       move: 'Перенести',
       readFailed: 'Не удалось загрузить цели и этапы.',
-      stale: 'Карточка изменилась. Откройте перенос заново, чтобы работать с текущей версией.',
+      stale: 'Задача изменилась. Откройте перенос заново, чтобы работать с текущей версией.',
     },
     dividing: {
       action: {
@@ -99,10 +99,10 @@ export const workItemDividingMessages = {
       split: {
         title: 'Отделить часть',
         intro:
-          'Новая карточка встанет рядом с задачей, под тем же родителем, принятая так же, и возьмёт выбранные условия.',
+          'Новая задача встанет рядом с этой, под тем же родителем, принятая так же, и возьмёт выбранные условия.',
         name: 'Название',
-        conditions: 'Условия, которые уйдут в новую карточку',
-        untitled: 'Назовите новую карточку.',
+        conditions: 'Условия, которые уйдут в новую задачу',
+        untitled: 'Назовите новую задачу.',
         unchosen: 'Выберите условие: часть берёт хотя бы одно.',
         changed:
           'Выбранные условия изменились или удалены. Сбросьте выбор и выберите условия из актуального списка.',
@@ -128,9 +128,9 @@ export const workItemDividingMessages = {
       moveOut: {
         reason: 'Причина',
         question:
-          'Вынести {reference} из {parent}? Карточка встанет на верхний уровень, в «{state}».',
-        questionPlain: 'Вынести {reference} из {parent}? Карточка встанет на верхний уровень.',
-        reasonMissing: 'Скажите, почему карточка уходит: {parent} сохранит причину.',
+          'Вынести {reference} из {parent}? Задача встанет на верхний уровень, в «{state}».',
+        questionPlain: 'Вынести {reference} из {parent}? Задача встанет на верхний уровень.',
+        reasonMissing: 'Скажите, почему задача уходит: {parent} сохранит причину.',
         confirm: 'Вынести',
         keep: 'Отмена',
       },

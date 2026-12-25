@@ -25,7 +25,7 @@
  * change `data-way`, and the rest's line `data-part="rest"`.
  */
 import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
+import { Translation, useI18n } from 'vue-i18n'
 
 import { useLineActions } from '@/pages/analytics/composables/useLineActions.ts'
 import { useOverviewWords } from '@/pages/analytics/composables/useOverviewWords.ts'
@@ -90,6 +90,7 @@ const compared = computed(() =>
       })
     : t('analytics.overview.changes.title'),
 )
+const measured = computed(() => words.measure(props.measure))
 const whole = computed(() => periodChange(props.usage, props.measure))
 const wholeText = computed(() =>
   whole.value === null ? null : overviewWords.movedBy(props.measure, whole.value),
@@ -214,13 +215,22 @@ function pressAside(by: ChangedBy, line: SaidLine, event: MouseEvent) {
       :is="headingAs"
       class="overview-changes-head heading-block"
     >
-      {{ compared }}
-      <span
+      <Translation
         v-if="wholeText"
-        class="overview-changes-whole"
-        data-part="whole"
-        >{{ wholeText }}</span
+        keypath="analytics.overview.changes.moved"
+        scope="global"
       >
+        <template #measure>{{ measured }}</template>
+        <template #whole>
+          <span
+            class="overview-changes-whole"
+            data-part="whole"
+            >{{ wholeText }}</span
+          >
+        </template>
+        <template #period>{{ period }}</template>
+      </Translation>
+      <template v-else>{{ compared }}</template>
     </component>
     <div
       v-if="!comparison"
@@ -338,8 +348,9 @@ function pressAside(by: ChangedBy, line: SaidLine, event: MouseEvent) {
   margin: 0;
 }
 
-/* The whole follows the heading's words in their line and goes to the next one whole: squeezed
-   beside them on a phone, its sign stood over its hours and minutes. */
+/* The whole stands in the sentence, before the period: after it, «14 – 18 Dec + 7 d 10 h» read as
+   a sum of dates. It goes to the next line whole: squeezed on a phone, its sign stood over its
+   hours and minutes. */
 .overview-changes-whole {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

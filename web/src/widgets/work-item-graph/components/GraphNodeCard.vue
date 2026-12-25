@@ -103,7 +103,7 @@ const readinessLabel = computed(() => {
   if (waitingOn) return t('workItem.facet.waiting', { reference: waitingOn })
   return ready ? t('workItem.facet.ready') : null
 })
-const ownerLabel = computed(() => t(node.open ? 'graph.claimedBy' : 'workItem.previousOwner'))
+const ownerLabel = computed(() => t('workItem.head.holder'))
 /**
  * Who the foot names: the claim on open work, and on finished work whoever
  * held it when it closed, since a close ends the claim.

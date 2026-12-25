@@ -185,7 +185,7 @@ function wordsIn(locale: 'en' | 'ru') {
     pluralRules,
   })
   return {
-    d: (value: Date, format: Record<string, string>) => global.d(value, format),
+    d: (value: Date, format: 'monthDay') => global.d(value, format),
     stateName: (task: ShownRow) => task.state_name,
     t: (key: string, values: Record<string, unknown> = {}, plural?: number) =>
       plural === undefined ? global.t(key, values) : global.t(key, values, plural),

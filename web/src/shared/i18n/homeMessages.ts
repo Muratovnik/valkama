@@ -3,7 +3,6 @@ export const homeMessages = {
   en: {
     home: {
       waiting: 'Waiting for you',
-      waitingAll: 'Show all {n}',
       waitingEmpty: 'Nothing waits for your answer',
       waitingFailed: 'What waits for you could not be read.',
       waits: { answer: 'Question', accept: 'Result to accept' },
@@ -62,7 +61,6 @@ export const homeMessages = {
   ru: {
     home: {
       waiting: 'Ждут вас',
-      waitingAll: 'Показать все {n}',
       waitingEmpty: 'Ничего не ждёт вашего ответа',
       waitingFailed: 'Не удалось прочитать, что ждёт вас.',
       waits: { answer: 'Вопрос', accept: 'Приёмка' },

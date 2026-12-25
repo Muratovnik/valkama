@@ -1,13 +1,10 @@
 /**
- * A row of the task finder reads as one line of text even when its title takes two: the
- * reference, the title's first line and the state stand on one baseline. Centred in the row,
- * the reference hung between the two lines of a long title.
+ * A row of the task finder has its reference on the baseline of its title's first line, even when
+ * the title takes two. Centred in the row, the reference hung between the two lines.
  *
- * On a phone the row keeps that reading order and that look: the title stands beside the
- * reference, and the state and the project go under the title rather than beside the reference.
- * Placed beside the reference, they read before the title, like a card head's state label, and
- * cut by a column a third of the row wide they ended in an ellipsis, whose whole words were laid
- * over them in the state's ink and in another order.
+ * At every width the title stands beside the reference, and the state and the project go under
+ * the title from its edge. Beside the title they left it a third of the row, and most titles were
+ * cut; beside the reference they read before the title, like a card head's state label.
  *
  * At every width, the word a priority glyph keeps for a screen reader is no text the row cuts:
  * counted as cut, a row whose state and project stood whole beside the glyph opened them as a
@@ -103,12 +100,7 @@ const cutsOf = (results: Locator) =>
     }))
   })
 
-// Wide, one line holds the reference, the title and the state; on a phone the title stays beside
-// the reference and the state takes the line under the title.
-for (const { width, detailBeside } of [
-  { width: 1440, detailBeside: true },
-  { width: 390, detailBeside: false },
-]) {
+for (const width of [1440, 390]) {
   test(`at ${width}px a result's reference stands on the baseline of its title's first line`, async ({
     page,
   }) => {
@@ -121,32 +113,32 @@ for (const { width, detailBeside } of [
     ).toHaveLength(2)
     for (const { reference, title, detail } of lines) {
       expect(Math.abs((reference?.baseline ?? 0) - (title?.baseline ?? 0))).toBeLessThanOrEqual(1)
-      expect(Math.abs((reference?.baseline ?? 0) - (detail?.baseline ?? 0)) <= 1).toBe(detailBeside)
+      expect(detail?.top ?? 0).toBeGreaterThanOrEqual((title?.bottom ?? 0) - 1)
+      expect(Math.abs((detail?.left ?? 0) - (title?.left ?? 0))).toBeLessThanOrEqual(1)
     }
   })
 }
 
 type Part = NonNullable<Awaited<ReturnType<typeof partsOf>>[number]['title']>
 
-/** How a row reads: its parts in the desktop's order and look. */
+/** How a row reads: its parts in their order and place. */
 function readingOf({
   reference,
   title,
   detail,
 }: Record<'reference' | 'title' | 'detail', Part | null>) {
   if (!reference || !title || !detail) return { parts: 'missing' }
-  const under = detail.top >= title.bottom - 1 && Math.abs(detail.left - title.left) <= 1
   return {
     titleBesideReference: title.left > reference.right,
     titleOnReferenceBaseline: Math.abs(title.baseline - reference.baseline) <= 1,
-    detailAfterTitle: detail.left >= title.right || under,
+    detailUnderTitle: detail.top >= title.bottom - 1 && Math.abs(detail.left - title.left) <= 1,
   }
 }
 
 const WHOLE_IN_ORDER = {
   titleBesideReference: true,
   titleOnReferenceBaseline: true,
-  detailAfterTitle: true,
+  detailUnderTitle: true,
 }
 
 /** Results with every mark a row draws, the state names as long as a workflow's get. */
@@ -251,10 +243,7 @@ const detailLinesOf = (results: Locator) =>
 const LONG_SPACE =
   'Field operations planning store, read through the archive the regional teams share'
 
-/**
- * The long name's first word, which the detail draws even beside the longest state: after
- * «Ждёт подтверждения оценки владельцем проекта» a 1440px row has some 60px left for the name.
- */
+/** The long name's first word, which the detail draws whatever the state before it. */
 const LONG_SPACE_START = LONG_SPACE.split(' ')[0]
 
 const LOCALES = [
@@ -278,7 +267,7 @@ for (const { locale, dialogName, states, longState } of LOCALES)
 
     // A space's long name is cut where the row ends, in an ellipsis whose hint has the whole
     // words, and never hidden whole: drawn as one box, it stood past the detail's end and the row
-    // read «Done · …». On a phone it takes the next line whole, cut there, and no dot stands
+    // read «Done · …». Too long for the state's line, it takes the next whole, and no dot stands
     // alone at the start or the end of a line: a state cut by its own ellipsis left the dot alone
     // on the line under it.
     for (const width of [1440, 1280, 1024, 390])
@@ -319,8 +308,8 @@ for (const { locale, dialogName, states, longState } of LOCALES)
         const options = dialog.getByRole('option')
         const rows = await partsOf(options)
         expect(rows).toHaveLength(results.length)
-        // As on the desktop, the title stands beside the reference, on its baseline, and the
-        // state and the project follow it, beside it or under it from its edge.
+        // The title stands beside the reference, on its baseline, and the state and the project
+        // follow under it from its edge.
         expect.soft(rows.map((row) => readingOf(row))).toEqual(rows.map(() => WHOLE_IN_ORDER))
         // No part of a row is cut, so none lays its whole words over it or opens them beside it.
         // `production-whole-text-clamp.spec.ts` shows them laid over a finder title its clamp cuts.

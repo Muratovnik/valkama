@@ -77,7 +77,7 @@ describe('a thread on the card', () => {
     expect(thread(wrapper, 2).text()).toContain('Waiting for notes')
     expect(thread(wrapper, 1).text()).not.toContain('Waiting for notes')
     expect(wrapper.text()).not.toContain('Different note')
-    const toggle = getButton(wrapper, 'State changed to “Deferred” · #72')
+    const toggle = getButton(wrapper, 'State changed to “Deferred”')
     await toggle.trigger('click')
     expect(toggle.attributes('aria-expanded')).toBe('true')
     expect(thread(wrapper, 2).text()).toContain('until 3 new comments — Waiting for notes')

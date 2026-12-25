@@ -18,7 +18,7 @@ function manifest(moduleId: string, titleKey: string): ModuleManifest {
 }
 
 const planning = manifest('planning', 'platform.modules.planning')
-const sessions = manifest('sessions', 'platform.modules.sessions')
+const memory = manifest('memory', 'platform.modules.memory')
 
 function mountList(modules: ModuleManifest[]) {
   return mount(NavModuleList, {
@@ -30,10 +30,10 @@ function mountList(modules: ModuleManifest[]) {
 }
 
 it('says in words what the dot of an entry stands for, and draws none without them', async () => {
-  const list = mountList([planning, sessions])
-  const entry = () => list.get('.module-sessions')
+  const list = mountList([planning, memory])
+  const entry = () => list.get('.module-memory')
   expect(list.find('.nav-item-signal').exists()).toBe(false)
-  await list.setProps({ signals: { sessions: 'Two things nobody has looked at' } } as object)
+  await list.setProps({ signals: { memory: 'Two things nobody has looked at' } } as object)
   expect(list.findAll('.nav-item-signal')).toHaveLength(1)
   expect(entry().find('.nav-item-signal').attributes('aria-hidden')).toBe('true')
   expect(entry().attributes('data-tooltip')).toContain('Two things nobody has looked at')

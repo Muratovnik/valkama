@@ -124,7 +124,7 @@ for (const width of [1440, 390]) {
     await expectReadable(page, table, width, 'the place in the plan')
 
     // One action lists the rest, by the keyboard, and the press keeps its focus.
-    const more = place.getByRole('button', { name: 'Show all · 7' })
+    const more = place.getByRole('button', { name: 'Show all 7' })
     await more.press('Enter')
     await expect(table.locator('tbody tr')).toHaveCount(8)
     await expect(place.getByRole('button', { name: 'Show fewer' })).toBeFocused()

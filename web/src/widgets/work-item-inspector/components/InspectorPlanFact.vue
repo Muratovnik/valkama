@@ -150,8 +150,8 @@ const estimates = computed(() => {
     ...shown.steps.map((one, at) => ({
       id: `step-${at}`,
       kind: 'step',
-      label: t('workItem.planFact.condition'),
-      step: one.text ?? t('workItem.planFact.noCondition'),
+      label: t(`workItem.planFact.${one.text === null ? 'noCondition' : 'condition'}`),
+      step: one.text ?? '',
       minutes: planned(one.minutes),
       who: who(one),
       model: null,
@@ -203,11 +203,12 @@ const estimates = computed(() => {
         >
           <p class="estimate-named">
             {{ one.label }}
-            <RichText
-              v-if="one.step"
-              :source="one.step"
-              inline
-            />&nbsp;<strong class="estimate-minutes">{{ one.minutes }}</strong>
+            <template v-if="one.step"
+              ><RichText
+                :source="one.step"
+                inline
+              />&nbsp;</template
+            ><strong class="estimate-minutes">{{ one.minutes }}</strong>
           </p>
           <p class="estimate-who inline-facts">
             <span class="estimate-fact"

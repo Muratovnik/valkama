@@ -305,10 +305,10 @@ for (const [width, choosePeriod] of [
     await expect(works.nth(1).getByRole('cell').first()).toHaveText('23 min')
     // The longest wait says how long it was, and under it what for and from when to when.
     await expect(works.first().getByRole('cell').last()).toHaveText(
-      /^7\sh\s12\smin\s*After its turn\s*Nov 11, 12:30\s–\s7:42\sPM$/u,
+      /^7\sh\s12\smin\s*After its turn\s*Nov 11, 12:30\s–\s19:42$/u,
     )
     await expect(works.nth(1).getByRole('cell').last()).toHaveText(
-      /^23\smin\s*Question\s*Nov 11, 12:30\s–\s12:53\sPM$/u,
+      /^23\smin\s*Question\s*Nov 11, 12:30\s–\s12:53$/u,
     )
     // Every column is in sight without scrolling sideways, on a phone as blocks.
     const frame = byWork.locator('..')
@@ -341,7 +341,7 @@ for (const [width, choosePeriod] of [
       '1',
       '0 s',
       '0 s',
-      '0 s · Nov 11, 12:30 PM',
+      '0 s · Nov 11, 12:30',
     ])
     await expect(page.locator('[data-part="waits-coverage"]')).toHaveText(
       'Not every run is measured: 1 of 2.',
@@ -353,7 +353,7 @@ for (const [width, choosePeriod] of [
       '2 of 3 measured',
       '5 s',
       '7 s',
-      '7 s · Nov 11, 12:30 PM',
+      '7 s · Nov 11, 12:30',
     ])
     // A bar's hint says the exact time its figure rounds.
     await chart.locator('.ranked-row').first().hover()
@@ -369,7 +369,7 @@ for (const [width, choosePeriod] of [
     await longest.focus()
     await page.keyboard.press('Enter')
     await expect(page.getByRole('heading', { name: 'Timeline', exact: true })).toBeVisible()
-    await expect(page.locator('[data-part="timeline-moment"]')).toContainText('Nov 11, 12:30 PM')
+    await expect(page.locator('[data-part="timeline-moment"]')).toContainText('Nov 11, 12:30')
     await expect(page.locator('[data-part="timeline-moment"]')).toContainText('Selected call: read')
     await expect(page.locator('[data-part="chosen-moment"]')).toBeVisible()
     const selectedCall = page.getByRole('img', {

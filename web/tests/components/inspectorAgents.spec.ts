@@ -75,13 +75,13 @@ describe('a row', () => {
     for (const ended_at of [sameDay, null]) {
       const wrapper = mountAgents([agent({ started_at, ended_at, last_activity_at: sameDay })])
       const times = wrapper.findAll('.agent-times time')
-      expect(times.map((time) => time.text())).toEqual(['Nov 01', '11:40'])
+      expect(times.map((time) => time.text())).toEqual(['Nov 1', '11:40'])
       expect(times[1]?.attributes('datetime')).toBe(sameDay)
     }
     const overnight = mountAgents([agent({ started_at, ended_at: '2026-11-02T11:40:00Z' })])
     expect(overnight.findAll('.agent-times time').map((time) => time.text())).toEqual([
-      'Nov 01',
-      'Nov 02',
+      'Nov 1',
+      'Nov 2',
     ])
   })
 

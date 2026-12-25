@@ -153,14 +153,14 @@ test.describe("the overview's frame on the worst case", () => {
   // stretch, the part shown is a little of the 3rd's morning.
   const FRAME_WORDS = [
     {
-      days: /^Видно: 03 нояб\., 08:00 – 05 нояб\., 22:00$/u,
+      days: /^Видно: 3 нояб\., 08:00 – 5 нояб\., 22:00$/u,
       lang: 'ru',
       oneDay: /^Видно: 08:\d\d–\d\d:\d\d$/u,
     },
     {
-      days: /^Shown: Nov 03, 08:00\sAM – Nov 05, 10:00\sPM$/u,
+      days: /^Shown: Nov 3, 08:00 – Nov 5, 22:00$/u,
       lang: 'en',
-      oneDay: /^Shown: 08:\d\d\sAM–\d\d:\d\d\s[AP]M$/u,
+      oneDay: /^Shown: 08:\d\d\s?–\s?\d\d:\d\d$/u,
     },
   ] as const
   for (const { days, lang, oneDay } of FRAME_WORDS) {

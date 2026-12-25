@@ -45,6 +45,11 @@ describe('the phrase of a run of calls', () => {
       { mcp__catalog__find: 1, mcp__catalog__open: 2 },
       '3 catalog calls',
     ],
+    [
+      'a question put to the reader first',
+      { Edit: 1, request_user_input: 1 },
+      '1 question to you, 1 edit',
+    ],
     ['calls of two servers', { mcp__catalog__find: 1, mcp__depot__open: 1 }, '2 other calls'],
     ['a server among tools it does not own', { mcp__catalog__find: 1, Sleep: 1 }, '2 other calls'],
   ])('reads %s', (_, counts, words) => {
@@ -68,6 +73,11 @@ describe('the outcome a line says', () => {
     ['nothing for a result with no recorded success', { ...row, result: result() }, undefined],
     ['a failure', { ...row, result: result('error') }, 'error'],
     ['a wait', { ...row, waiting: true }, 'waiting'],
+    [
+      'a question the reader has yet to answer',
+      { ...call('AskUserQuestion', 2), waiting: true },
+      'asks',
+    ],
     ['a result that is not there', row, 'unknown'],
   ])('is %s', (_, member, outcome) => {
     expect(callOutcome(member)).toBe(outcome)

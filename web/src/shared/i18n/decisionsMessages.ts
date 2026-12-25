@@ -23,7 +23,7 @@ export const decisionsMessages = {
     table: {
       label: 'Decisions of the period',
       when: 'When',
-      item: 'Card',
+      item: 'Task',
       session: 'Session',
       what: 'Decision and reason',
       noReason: 'No reason was recorded',
@@ -55,7 +55,7 @@ export const decisionsMessages = {
     table: {
       label: 'Решения за период',
       when: 'Когда',
-      item: 'Карточка',
+      item: 'Задача',
       session: 'Сессия',
       what: 'Решение и причина',
       noReason: 'Причина не записана',

@@ -72,7 +72,7 @@ describe('a card’s facts, each where the record gives it', () => {
     const owner = facts(task({ acceptance: { basis: 'owner', at: AT } }))
     const accepted = row(owner, 'acceptance')
     expect(accepted.get('.card-row-label').text()).toBe('Accepted')
-    expect(accepted.get('.card-row-value').text()).toMatch(/^owner · Nov 03, /u)
+    expect(accepted.get('.card-row-value').text()).toMatch(/^owner · Nov 3, /u)
     const inherited = facts(task({ acceptance: { basis: 'inherited', at: AT } }))
     expect(row(inherited, 'acceptance').text()).toContain('as part of the goal')
     // Work nobody accepted yet says nothing of it.

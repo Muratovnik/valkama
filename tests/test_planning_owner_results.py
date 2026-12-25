@@ -234,6 +234,20 @@ class OwnerResultsTests(ResultsCase):
         seen(first["at"])
         self.assertEqual(1, len(self.results()))
 
+    def test_a_turns_end_said_to_the_second_opens_that_turn(self) -> None:
+        # The live reading names a turn's end without its milliseconds, and that is what a page
+        # with the conversation in sight sends.
+        session = self.opened()
+        self.hook(session, "stop", f"{ago(minutes=9)[:19]}.250Z")
+        self.hook(session, "stop", f"{ago(minutes=4)[:19]}.640Z")
+        (row,) = self.results()
+        response = api.handle_post(
+            self.conn, OPEN, {"session": session, "until": f"{row['at'][:19]}Z"}
+        )
+        assert response is not None
+        self.assertEqual({"event_id": row["event_id"]}, response[1])
+        self.assertEqual([], self.results())
+
     def test_opening_the_result_keeps_the_owners_question_pending(self) -> None:
         session = self.opened()
         task = self.item()

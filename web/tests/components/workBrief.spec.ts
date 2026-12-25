@@ -72,7 +72,7 @@ describe('local work brief', () => {
     expect(workBrief(item, 'http://localhost:8642', t, target)).not.toContain('/open/QA-320')
     item.updated_at = '2026-10-01T10:00:00Z'
     expect(workBrief(item, 'http://localhost:8642', t)).not.toContain(summary.next)
-    expect(workBrief(item, 'http://localhost:8642', t)).toContain('Read the current card')
+    expect(workBrief(item, 'http://localhost:8642', t)).toContain('Read the task again')
   })
   it('copies just the edited preview only after an explicit press', async () => {
     const item = assignment()
@@ -94,7 +94,7 @@ describe('local work brief', () => {
     await flushPromises()
     expect(writeText).toHaveBeenCalledWith('QA-320 · redacted')
     await panel.setProps({ item: { ...item, revision: 8 } })
-    expect(panel.text()).toContain('The card changed')
+    expect(panel.text()).toContain('The task changed')
     panel.unmount()
   })
 })

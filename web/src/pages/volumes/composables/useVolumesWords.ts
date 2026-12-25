@@ -27,6 +27,7 @@ import { spanWords, spanWordsOf } from '@/shared/lib/timeSpan.ts'
 import { tokensAnew } from '@/shared/lib/tokensAnew.ts'
 
 type ProjectGroup = Volumes['outside']['by_project'][number]['project']
+type DoneGroup = Pick<Volumes['estimates']['rows'][number], 'kind' | 'project' | 'space'>
 
 const HOUR = 3600
 
@@ -117,13 +118,33 @@ export function useVolumesWords() {
 
   /**
    * A row's project: its name, or its id where the registry names none; tasks naming several or
-   * none in their own words, after the space they stand in where the row names one.
+   * none in their own words.
    */
-  function projectName(project: ProjectGroup, space: string | null): string {
+  function projectName(project: ProjectGroup): string {
     const several = project.combinations ? 'volumes.projects.several' : 'volumes.projects.none'
-    const name = project.id === null ? t(several) : (project.name ?? project.id)
-    return space === null ? name : `${space} · ${name}`
+    return project.id === null ? t(several) : (project.name ?? project.id)
   }
 
-  return { accepted, age, closed, compact, dateRange, projectName, remaining, span, spendOf }
+  /**
+   * A row by project and kind: the space it stands in where the row names one, the project and the
+   * kind. The dot keeps to the word before it: in a phone's narrow column it began a line.
+   */
+  function groupName({ kind, project, space }: DoneGroup): string {
+    return [space?.key, projectName(project), t(`workItem.kind.${kind}`)]
+      .filter(Boolean)
+      .join('\u{A0}· ')
+  }
+
+  return {
+    accepted,
+    age,
+    closed,
+    compact,
+    dateRange,
+    groupName,
+    projectName,
+    remaining,
+    span,
+    spendOf,
+  }
 }

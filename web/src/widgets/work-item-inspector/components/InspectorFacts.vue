@@ -19,6 +19,9 @@
  * resting on it shows its hover card. Any item may hold others, so the row is «Parent». Who is
  * on the item, and who else follows it, are the holder's rows (`InspectorHolderRows`).
  *
+ * A priority or the labels just changed can be put back from their own row, until the item changes
+ * again: a line for it over the title moved every row down under the pointer that had pressed one.
+ *
  * Accepted work says why and when it was accepted, «Принято», under the rows, and only there.
  *
  * Every row stands at the height of the state's own chip, so the head reads the same whichever
@@ -61,6 +64,7 @@ import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import RichText from '@/shared/ui/RichText.vue'
+import VButton from '@/shared/ui/VButton.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -78,8 +82,17 @@ const props = withDefaults(
     spaceReading?: boolean
     /** Where the item lies, for reading what a note on lines points at. */
     target?: PlanningTarget
+    /** The fact whose last change can still be taken back, from its own row. */
+    undoable?: 'labels' | 'priority' | null
   }>(),
-  { actionPinned: false, asking: false, parent: null, spaceReading: false, target: undefined },
+  {
+    actionPinned: false,
+    asking: false,
+    parent: null,
+    spaceReading: false,
+    target: undefined,
+    undoable: null,
+  },
 )
 
 const emit = defineEmits<{
@@ -91,6 +104,7 @@ const emit = defineEmits<{
   open: [reference: string]
   question: []
   release: []
+  undo: []
 }>()
 
 const stateRow = ref<InstanceType<typeof InspectorStateRow>[]>([])
@@ -248,6 +262,15 @@ defineExpose({ actionCell, requestMove })
               :facets="['priority']"
             />
           </span>
+          <VButton
+            v-if="undoable === 'priority'"
+            class="card-undo"
+            variant="ghost"
+            size="compact"
+            :aria-label="t('workItem.head.undoPriority')"
+            @click="emit('undo')"
+            >{{ t('workItem.head.undo') }}</VButton
+          >
         </div>
       </div>
       <div
@@ -264,6 +287,15 @@ defineExpose({ actionCell, requestMove })
             @labels="(labels) => emit('fact', { labels })"
             @filter="filterLabel"
           />
+          <VButton
+            v-if="undoable === 'labels'"
+            class="card-undo"
+            variant="ghost"
+            size="compact"
+            :aria-label="t('workItem.head.undoLabels')"
+            @click="emit('undo')"
+            >{{ t('workItem.head.undo') }}</VButton
+          >
         </div>
       </div>
       <InspectorHolderRows

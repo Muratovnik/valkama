@@ -695,12 +695,11 @@ function select(target: PlanningTarget) {
 }
 
 /* The space and the words after it are one piece of the detail's text, a dot before it. Where
-   the detail keeps one line, the piece runs on to its end and is cut there in its ellipsis, as
-   any of its text is. Where a narrow row wraps the detail, the piece moves to the next line whole,
-   still cut there when it is longer than the line, and the line starts without a dot: the dot
-   stands in the room the piece takes back from the state before it, and the detail clips it at
-   its start, as a thread mark's line does. Drawn as a box of its own, the piece did not fit beside
-   the state in one line, and the ellipsis hid it whole: «Done · …». */
+   it does not fit beside the state, the piece moves to the next line whole, still cut there when
+   it is longer than the line, and the line starts without a dot: the dot stands in the room the
+   piece takes back from the state before it, and the detail clips it at its start, as a thread
+   mark's line does. Drawn as a box of its own, the piece did not fit beside the state in one
+   line, and the ellipsis hid it whole: «Done · …». */
 .finder-state,
 .finder-place {
   --separator: 0.85em;
@@ -708,14 +707,6 @@ function select(target: PlanningTarget) {
 
 .finder-state {
   margin-inline-end: calc(var(--separator));
-}
-
-/* When the detail stays on one line, keep the start of the project's name
-   visible beside even a long state. On narrow rows it can use the next line. */
-@container (width >= 560px) {
-  .finder-state {
-    max-inline-size: calc(100% - var(--separator) - 6ch);
-  }
 }
 
 .finder-place {

@@ -2,6 +2,8 @@
 /**
  * A session's own turn, on its card and in the conversation. The latter can narrow the
  * action to a fresh tool category. The words never contain tool names or arguments.
+ * A question put to the person reads as asked from the call itself: the client's notice of it
+ * comes some seconds after, and until then the turn read as one more tool at work.
  * A request for the person also says how long ago the client reported it, in the panel's
  * words. data-session-activity names the state whose sign and words stand together.
  */
@@ -23,14 +25,28 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const now = useMinuteClock()
-const reason = computed(() => (props.turn.state === 'waiting' ? props.turn.wait_reason : undefined))
-const sign = computed(() => liveSign(props.turn.state, Boolean(reason.value)))
+/** The tool the open turn called last, while nothing has answered it. */
+const fresh = computed(() => {
+  const { turn, tool } = props
+  return turn.state === 'working' && tool && tool.at >= Date.parse(turn.since) ? tool : null
+})
+const turn = computed<SessionTurn>(() =>
+  fresh.value && toolKind(fresh.value.name) === 'ask'
+    ? {
+        state: 'waiting',
+        since: new Date(fresh.value.at).toISOString(),
+        wait_reason: 'question',
+      }
+    : props.turn,
+)
+const reason = computed(() => (turn.value.state === 'waiting' ? turn.value.wait_reason : undefined))
+const sign = computed(() => liveSign(turn.value.state, Boolean(reason.value)))
 /** Since the client's notice; nothing under a minute, as in the panel. */
 const asked = computed(() => {
-  const elapsed = reason.value ? now.value - Date.parse(props.turn.since) : 0
+  const elapsed = reason.value ? now.value - Date.parse(turn.value.since) : 0
   return elapsed >= MINUTE ? spanWords(elapsed, spanWordsOf(t), 1) : ''
 })
-const turnComplete = computed(() => props.turn.state === 'waiting' && !reason.value)
+const turnComplete = computed(() => turn.value.state === 'waiting' && !reason.value)
 
 /** The kinds of action the words name; any other tool is a tool. */
 const NAMED = new Set<ToolKind>(['command', 'edit', 'read', 'search'])
@@ -41,12 +57,7 @@ function category(name: string) {
 
 const words = computed(() => {
   if (reason.value) return t(`liveWork.waitReason.${reason.value}`)
-  const { turn, tool } = props
-  const action =
-    turn.state === 'working' && tool && tool.at >= Date.parse(turn.since)
-      ? category(tool.name)
-      : turn.state
-  return t(`liveWork.turn.${action}`)
+  return t(`liveWork.turn.${fresh.value ? category(fresh.value.name) : turn.value.state}`)
 })
 </script>
 

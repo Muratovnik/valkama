@@ -5,13 +5,18 @@
  * entries too. The menu and the drag commit through the same move.
  * data-order-drop marks the receiving peer. data-order-ghost carries a copy
  * of the row outside its list, so scrolling never clips or moves it.
+ * Where the row itself moves by its keys (`ORDER_KEYS`), the grip is `keyed`: no stop of Tab's,
+ * and its menu opens from the row as well, by the right button, the menu key or Shift+F10. With a
+ * stop at each grip, Tab took two presses for each section on its way through a rail of nineteen.
  */
-import { computed, nextTick, onBeforeUnmount } from 'vue'
+import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef } from 'vue'
+
+import { useEventListener } from '@vueuse/core'
 
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { scrollBox } from '@/shared/lib/scrollBox.ts'
 import { ghostPosition, markDragGhost } from '@/shared/ui/dragGhost.ts'
-import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
+import type { MenuEntry, MenuPlace } from '@/shared/ui/menuEntries.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -22,7 +27,28 @@ const props = defineProps<{
   label: string
   size: 'default' | 'inline' | 'compact'
   drag?: { bucket: string; index: number; sequence: string; move: (to: number) => void }
+  keyed?: boolean
 }>()
+const menu = useTemplateRef<HTMLElement>('menu')
+/** Where the row asked for the menu, while it is open. */
+const asked = shallowRef<MenuPlace | null>(null)
+const tabStop = computed(() => (props.keyed ? -1 : undefined))
+useEventListener(
+  () => (props.keyed ? menu.value?.closest<HTMLElement>('[data-order-row]') : null),
+  'contextmenu',
+  (event: MouseEvent) => {
+    const from = event.target instanceof Element ? event.target : null
+    const entry = from?.closest<HTMLElement>('[aria-keyshortcuts]')
+    // A row can hold a list of rows of its own, whose menus are theirs.
+    if (!entry || entry.closest('[data-order-row]') !== event.currentTarget) return
+    event.preventDefault()
+    const box =
+      event.button < 0
+        ? entry.getBoundingClientRect()
+        : new DOMRect(event.clientX, event.clientY, 0, 0)
+    asked.value = { getBoundingClientRect: () => box, returnTo: () => entry }
+  },
+)
 const touch = computed(() => props.size === 'default')
 /** A finger opens the menu first, so at its size the button reads as one, though it drags too. */
 const icon = computed(() => (props.drag && !touch.value ? 'grip-vertical' : 'more'))
@@ -160,7 +186,10 @@ function click(event: MouseEvent) {
 </script>
 
 <template>
-  <span class="order-menu">
+  <span
+    ref="menu"
+    class="order-menu"
+  >
     <VMenu
       :entries="entries"
       :label="label"
@@ -171,6 +200,7 @@ function click(event: MouseEvent) {
           variant="ghost"
           :size="size"
           :aria-label="label"
+          :tabindex="tabStop"
           :class="{ 'order-grip': drag }"
           icon
           @pointerdown="start"
@@ -187,6 +217,14 @@ function click(event: MouseEvent) {
         </VButton>
       </template>
     </VMenu>
+    <VMenu
+      v-if="asked"
+      :at="asked"
+      :entries="entries"
+      :label="label"
+      open
+      @close="asked = null"
+    />
   </span>
 </template>
 

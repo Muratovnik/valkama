@@ -287,6 +287,39 @@ test('a point of acceptance is a condition in both languages, never a step of a 
   assert.equal(messages.en.workItem.checklist, 'Conditions')
 })
 
+test('work is a task in both languages, and a card only what is drawn of it on the screen', () => {
+  // One thing had two names: Volumes counted open tasks and, under them, commits on no card.
+  const drawn = new Set([
+    'alerts.enabledHint',
+    'analytics.detail.card',
+    'composed.question.confirm.hidden',
+    'decisions.table.open',
+    'graph.menu.open',
+    'graph.menuHint',
+    'health.finding.attempts-open.detail',
+    'settings.agentProgress.hint',
+    'threads.detached',
+    'workBrief.more',
+    'workCommands.menu',
+    'workCommands.readerClose',
+    'workItem.executorQuestions.review',
+    'workItem.facet.outcome',
+    'workItem.intent.changed',
+    'workItem.noticeDelivery.check',
+    'workItem.refusal.conflict',
+    'workItem.revealFirst',
+    'workItem.usage.sessionsNote',
+    'workItem.versions.stale',
+  ])
+  const card = { ru: /карточ(?:к|ек)/iu, en: /\bcards?\b/iu }
+  for (const locale of ['en', 'ru'] as const) {
+    const said = texts(messages[locale])
+      .filter(([key]) => !drawn.has(key))
+      .filter(([, text]) => card[locale].test(text.replaceAll(/\{\w+\}/gu, '')))
+    assert.deepEqual(said, [], locale)
+  }
+})
+
 test('the filter calls nothing of its own a condition, the word for a point of acceptance', () => {
   // Its group of ready-made filters was «Условия», "Conditions", beside a card's «Условия».
   const word = { ru: /услови/iu, en: /condition/iu }

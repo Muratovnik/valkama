@@ -3,6 +3,7 @@ import type { Ref } from 'vue'
 
 import { useEventListener, useResizeObserver } from '@vueuse/core'
 
+import { toolKind } from '@/features/session-open/toolWords.ts'
 import { useReadingPlace } from '@/features/session-open/useReadingPlace.ts'
 
 import { transcriptPage } from '@/shared/api/sessionTranscriptApi.ts'
@@ -72,7 +73,8 @@ export function useTranscriptHistory(
     const age = Math.max(now.value, tailReadAt.value) - at
     // The page carries only the tool's description. Arguments require an
     // explicit request for its detail token, even in a live conversation.
-    return age >= 0 && age < MINUTE_MS
+    // A question stands until it is answered; any other call is news for a minute.
+    return age >= 0 && (age < MINUTE_MS || toolKind(entry.name) === 'ask')
       ? { at, name: entry.name ?? '', description: entry.text }
       : null
   })

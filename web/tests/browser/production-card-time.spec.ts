@@ -64,7 +64,7 @@ for (const { locale, name, date, activity, state, ageText, filter } of [
     state: 'В состоянии 62 дн.',
     ageText: '4 дн. назад',
     filter: 'Фильтр: метка',
-    date: /04 апр\., 10:17/,
+    date: /4 апр\., 10:17/,
   },
   {
     locale: 'en-US',
@@ -73,7 +73,7 @@ for (const { locale, name, date, activity, state, ageText, filter } of [
     state: 'In state for 62 d',
     ageText: '4 d ago',
     filter: 'Filter: label',
-    date: /Apr 04, 10:17\sAM/,
+    date: /Apr 4, 10:17/,
   },
 ])
   test.describe(locale, () => {

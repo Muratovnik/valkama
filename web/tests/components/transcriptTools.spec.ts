@@ -178,6 +178,18 @@ it('leaves missing, ambiguous and mismatched pairs in chronological order', asyn
   }
 })
 
+it('names a question put to the reader as one, and says that it waits for the answer', () => {
+  const entry = { id: 'ask', kind: 'tool' as const, name: 'AskUserQuestion' }
+  const wrapper = mount(TranscriptCall, {
+    props: { row: { entry, key: 'ask', waiting: true }, target: { session_id: 'fiction' } },
+    global: { plugins: [i18n] },
+  })
+  expect(wrapper.text()).toContain('Question to you')
+  expect(wrapper.text()).toContain('Awaiting your answer')
+  expect(wrapper.text()).not.toContain('AskUserQuestion')
+  wrapper.unmount()
+})
+
 it('adds the output to an open call when its result arrives', async () => {
   const load = serveTranscript(
     vi

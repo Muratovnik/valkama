@@ -700,10 +700,6 @@ defineExpose({
 /* The stage owns the remaining height and each view scrolls inside it, so the
    header row never leaves and the page itself never scrolls sideways. */
 .workspace {
-  /* Align the leading edge and preserve the view width. */
-  --space-workspace-leading: var(--size-page-inset);
-  --space-workspace-trailing: calc(2 * var(--size-page-gutter) - var(--space-workspace-leading));
-
   position: relative;
   display: flex;
   flex: 1 1 auto;
@@ -711,8 +707,9 @@ defineExpose({
   gap: var(--space-5);
   min-width: 0;
   min-height: 0;
-  padding: var(--space-4) var(--space-workspace-trailing) var(--space-5)
-    var(--space-workspace-leading);
+
+  /* The page has no scrollbar of its own, so its two sides stand alike. */
+  padding: var(--space-4) var(--size-page-inset) var(--space-5);
   background: var(--color-canvas);
 }
 
@@ -754,12 +751,6 @@ defineExpose({
    for as long as the panel holds its wait. */
 .workspace-stage:has(> .platform-state-panel) {
   align-items: start;
-}
-
-@container workspace (width <= 624px) {
-  .workspace {
-    padding-inline-end: var(--size-page-inset);
-  }
 }
 
 /* Two fixed headings can leave a grouped board with less than one line of
