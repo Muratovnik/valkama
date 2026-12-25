@@ -89,7 +89,8 @@ os.environ["VALKAMA_TEST_PROFILE_STORE"] = os.path.join(SUITE_HOME, ".valkama", 
 #: The `LOCALAPPDATA` the process was started with, read before the move below,
 #: and `None` where there was none. Only for what must find the machine's real
 #: places, each of which names it where it is used: the heavy-test lock
-#: (`tests/legacy_lock.py`) and the clients the live commit check starts.
+#: (`tests/legacy_lock.py`), the clients the live commit check starts and the
+#: Release Kit builds the gates hand their wrapper (`tests/isolated.py`).
 CALLER_LOCAL_APP_DATA = os.environ.get("LOCALAPPDATA")
 #: Where the project registry, and everything else kept under `LOCALAPPDATA`, is
 #: read and written in a test process: empty, as in a new profile.

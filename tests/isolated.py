@@ -316,6 +316,28 @@ def _moved(home: Path) -> dict[str, str]:
     }
 
 
+def _pinned_cache() -> dict[str, str]:
+    """The caller's cache of Release Kit builds, for the wrapper to read in a moved profile.
+
+    The wrapper looks for its build under a user location, so in the throwaway profile
+    it finds none and downloads the pinned one again, or fails without a network. It only
+    reads the archive kept here and checks its size and digest like a download's.
+    """
+
+    from tests import CALLER_HOME, CALLER_LOCAL_APP_DATA
+
+    if "RELKIT_PINNED_CACHE" in os.environ:
+        return {}
+    if sys.platform == "win32":
+        base = CALLER_LOCAL_APP_DATA
+    elif sys.platform == "darwin":
+        base = os.path.join(CALLER_HOME["HOME"] or "", "Library", "Caches")
+    else:
+        base = os.environ.get("XDG_CACHE_HOME") or os.path.join(CALLER_HOME["HOME"] or "", ".cache")
+    cache = os.path.join(base or "", "relkit", "bin")
+    return {"RELKIT_PINNED_CACHE": cache} if os.path.isabs(cache) and os.path.isdir(cache) else {}
+
+
 def isolated_environment(home: Path) -> dict[str, str]:
     """The caller's environment with every user location moved into `home`.
 
@@ -840,6 +862,7 @@ def gates(
     home = out / HOME
     prepare_home(home)
     environment = release.tool_environment(interpreter, isolated_environment(home))
+    environment.update(_pinned_cache())
     head = git_worktrees.git_text(str(ROOT), "--git-dir=.git", "rev-parse", "--short", "HEAD")
     _say(f"root: {ROOT}  head: {head.stdout.strip()}")
     runs = [
