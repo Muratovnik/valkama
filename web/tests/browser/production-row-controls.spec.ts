@@ -100,6 +100,10 @@ for (const width of [1280, 390])
       await expect(links).toBeVisible()
       await expect(drawer).toHaveCSS('transform', 'none')
 
+      // The heading is a press, and its arrow says so with the pointer elsewhere.
+      const arrow = drawer.locator('.relations .section-header-press svg').first()
+      await expect(arrow).toHaveCSS('opacity', '1')
+
       // The links' actions, «Show on graph» and «+», at the height a heading gives its actions.
       expectOneRow(await edges(links.locator(':scope > *')), HEADER_ACTION, "the links' actions")
       // Every other heading of the card with an action gives it the same height.

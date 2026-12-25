@@ -276,16 +276,17 @@ describe('what a watch brought while nobody took the task', () => {
     expect(signs[0]).not.toBe(signs[1])
   })
 
-  it('says a note of a process as it was written, apart from the outcome', () => {
+  it('says a note of a process as it was written, behind the sign after the outcome', async () => {
     const [outcome] = read(cardWatched).wait_outcomes ?? []
     const note = 'see `out/` and MAIN-7'
     const wrapper = facts(item({ wait_outcomes: outcome && [{ ...outcome, note }] }))
-    const said = wrapper.get('[data-hindrance-note]')
-    expect(said.text()).toBe(note)
-    expect(said.findAll('*')).toHaveLength(0)
-    expect(lines(wrapper)).toEqual([
-      ['outcome', `The condition came: the signal built came · note (untrusted text): ${note}`],
-    ])
+    expect(lines(wrapper)).toEqual([['outcome', 'The condition came: the signal built came']])
+    await wrapper.get('[data-hindrance="outcome"] .info-tip-trigger').trigger('click')
+    const said = document.querySelector('[data-hindrance-note]')
+    expect(said?.textContent).toBe(note)
+    expect(said?.childElementCount).toBe(0)
+    expect(document.querySelector('.info-tip-panel')?.textContent).toContain('untrusted')
+    wrapper.unmount()
   })
 })
 

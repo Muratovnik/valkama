@@ -309,7 +309,7 @@ export interface FacetMark {
   filter: WorkFilterToken | null
   form: FacetForm
   glyph: IconName | null
-  /** The value is the norm — medium, workable, nobody — so its word takes the quiet ink. */
+  /** The value is the norm or asks for less — medium, low, workable, nobody: a quiet word. */
   quiet: boolean
   /** The word, shown when the form shows it and always the accessible name. */
   text: FacetText
@@ -491,7 +491,8 @@ export function priorityMark(
     text: { key: `priority.${priority}` },
     tone: { dimension: 'work-item-priority', state: priority },
     filter: plain ? null : { facet: 'priority', value: priority },
-    quiet: priority === 'medium',
+    // Low asks for less than medium: in the brighter ink it read as the louder of the two.
+    quiet: priority === 'medium' || priority === 'low',
   }
 }
 

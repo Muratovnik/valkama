@@ -950,10 +950,10 @@ and only fades the end of a strip that scrolls on past it.
 - A text action aligned with the first letter of a paragraph uses the flush text
   button. Its hover fill stays inside the column, including in a narrow panel.
   Keep a section's actions in the section whose content they affect.
-- A section of the card that holds a list folds by its heading (`CardSection`), as the two
-  headings of the left panel do: the heading's words and its count are the press, and the arrow
-  after them shows under the pointer and to the keyboard while the section is open, and always
-  while it is folded or where no pointer hovers. Folded, the heading keeps its count, and the
+- A section of the card that holds a list folds by its heading (`CardSection`): the heading's
+  words and its count are the press, and the arrow after them stands at rest in the quiet ink, open
+  and folded alike. Shown under the pointer alone, as over the left panel's two headings, it left
+  the fold to be found by chance on every card. Folded, the heading keeps its count, and the
   section's actions go with what they act on. The fold belongs to the section and not to the
   card: put away once, it stands folded on every card, kept on the device (`useKeptOpen`).
   What leads into a folded section opens it for that visit and leaves the reader's fold as it
@@ -3063,7 +3063,8 @@ when there is room for the word: a low priority alone in words beside a high one
 glyph read as the louder of the two. The four priorities are one row of marks: two chevrons up, one
 up, the two bars «=» of medium, one down. An arrow for low among chevrons read as a sign of
 something else, and medium with no mark read as a priority nobody had set, so every tile carries
-one, medium's in the quiet ink.
+one, medium's in the quiet ink. A word of the priority takes that ink for low too: brighter than
+«Средний», «Низкий» read as the more pressing of the two.
 The title follows, at most three lines,
 its whole words laid over them while they cut it (Hints), while the pointer rests
 on its lines rather than anywhere on the sheet, and on the focus a key brings it.
@@ -4106,10 +4107,14 @@ changed.
 The facts stand row to row: a row is as tall as a control and its chip shorter, which is air
 enough, and under a finger the rows stand apart by what its target needs. A fine rule with 8px on
 each side stands between the properties and the people working on the item. On a blocked item,
-keep the state, reason and person responsible together before the other properties. One with no
+keep the state, reason and person responsible together before the other properties. Put-off work
+keeps the ordinary order, its reason behind the «i» after its state: with its state moved ahead too,
+the same rows stood in another order from card to card and nothing said why. A blocked item with no
 reason on record says so in one phrase, «Заблокировано, причина не записана».
-What its waits brought stands with them, a line an outcome after the same signs, until the task is taken,
-and under it, on a task that outcome put back in the queue, why it was blocked: «До этого была
+What its waits brought stands with them, a line an outcome after the same signs, until the task is taken.
+What a program noted beside it stands behind an «i» after the line: it is written for whoever takes
+the task, and its hashes and paths filled six lines over the card's facts. An «i» among the facts
+opens downward, off the title that names the card (`side`). And under it, on a task that outcome put back in the queue, why it was blocked: «До этого была
 заблокирована: …». Whoever takes the task decides by the two together.
 Each fact starts with its name in the quiet ink, in the column on one edge,
 «Приоритет», «Состояние», «Метки», «Исполнитель», «Подписаны»
@@ -4251,11 +4256,17 @@ English sentence never stands in the reason itself: it did at a dozen places, in
 Russian screen. `check:ui-system` refuses a file that reads an error's own words. A tile a refused
 move sent back is named with the state it was to go to, since the notice stands away from it and
 the tile is in its old column by then: «MAIN-12: перевод в «В работе» не выполнен.», then the
-reason, which says what to do («возьмите её на себя, или её возьмёт агент»).
+reason, which says what to do («возьмите её на себя, или её возьмёт агент»), with «Взять работу»
+beside it: the press takes the work and makes the move, so the reader need not find the tile, open
+its card and drag it again.
 **What one press takes away comes back at one press.** A saved view, an order set by hand, the
 colours chosen, a label's rule, a link or a draft goes at the press, and the notice at the
 window's corner says what went with «Отменить» beside it (`useUndoNotice`), as a mail client does
-with a letter. A question before each such press would be answered unread, and a slip is seen only
+with a letter. Ctrl+Z takes it too, outside a field of text, since the notice stands dozens of Tabs
+from the press. Two such presses in a row each keep their way back: the older notice waits under
+the newer, and under any other word of the corner, and stands again when that one has gone; put
+away, the newer takes the older with it. A label's own rule in a space goes the same way as the
+shared one, and its way back writes to the space it was taken from, whichever stands on show by then. A question before each such press would be answered unread, and a slip is seen only
 once it is done. It is said only when it has happened, so a refused removal says why and nothing
 else. What cannot be put back as it was, work that closes, a watch, a price or a space, asks first
 instead (`ConfirmStrip`).
@@ -5444,7 +5455,8 @@ two lines of the log 8.
 
 A call and its result are one line, at the call's place, even when other calls stand between
 them. It says what was done in the agent's own words, else what the call was about: a file, the
-words looked for. A run of adjacent calls folds into one phrase that counts what they did, what
+words looked for, or how a command begins, past the folder it goes to, in one line of code. With the
+shell's name alone in it, a log of two hundred commands was one word over and over. A run of adjacent calls folds into one phrase that counts what they did, what
 changed something first: «3 правки, 5 команд, ещё 6». Failures fold with the rest, and how many
 there were stands on the line with a red dot, in the ink of the line: an agent's command fails
 in every other run, and red words on every run said that nothing could be trusted. A call going

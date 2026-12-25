@@ -91,6 +91,7 @@ function drop() {
 
 <template>
   <InfoTip
+    side="bottom"
     :label="name"
     interactive
   >

@@ -108,6 +108,8 @@ describe('priority', () => {
     const medium = only(facetMarks('priority', 'list', item({ priority: 'medium' })))
     assert.equal(medium.quiet, true)
     assert.deepEqual(medium.text, { key: 'priority.medium' })
+    // Low asks for less than the default, so its word is never the brighter of the two.
+    assert.equal(only(facetMarks('priority', 'list', item({ priority: 'low' }))).quiet, true)
     const high = only(facetMarks('priority', 'list', item({ priority: 'high' })))
     assert.equal(high.quiet, false)
     assert.deepEqual(high.tone, { dimension: 'work-item-priority', state: 'high' })

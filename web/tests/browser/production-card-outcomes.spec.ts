@@ -88,7 +88,12 @@ for (const width of [1680, 1024, 390])
     await expect(outcome).toContainText(
       'Условие наступило: пришёл сигнал release-candidate-artifacts-uploaded',
     )
-    await expect(outcome.locator('[data-hindrance-note]')).toHaveText(CAME.note)
+    await expect(outcome).not.toContainText(CAME.note)
+    const about = outcome.getByRole('button', { name: 'Заметка программы' })
+    await about.click()
+    await expect(page.locator('[data-hindrance-note]')).toHaveText(CAME.note)
+    await about.press('Escape')
+    await expect(page.locator('[data-hindrance-note]')).toHaveCount(0)
     await expect(ended).toHaveText(
       /Ожидание окончено: MAIN-7 закрыта в состоянии «Отменено»; «Выполнено» уже не наступит/u,
     )

@@ -11,7 +11,7 @@ export const workItemWatchMessages = {
       title: 'Watches',
       came: 'The condition came: {outcome}',
       ended: 'The wait ended: {outcome}',
-      note: 'note (untrusted text):',
+      note: 'A program’s note, untrusted text',
       before: 'Was blocked before that:',
       action: {
         wake: {
@@ -59,7 +59,7 @@ export const workItemWatchMessages = {
       title: 'Наблюдатели',
       came: 'Условие наступило: {outcome}',
       ended: 'Ожидание окончено: {outcome}',
-      note: 'заметка (непроверенный текст):',
+      note: 'Заметка программы, непроверенный текст',
       before: 'До этого была заблокирована:',
       action: {
         wake: {

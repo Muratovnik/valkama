@@ -15,7 +15,8 @@
  *
  * Each line carries `data-hindrance` with what it is: `manual`, `outcome`, `before`, `waits`,
  * `unmerged`, `link` or `ancestor`; `data-hindrance-note` is the note of a process beside an
- * outcome, as written.
+ * outcome, as written: it stands behind an «i», since what a program wrote for whoever takes the
+ * task, sums of its files among it, stood over the card's facts in six lines.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -29,6 +30,7 @@ import { waitOf } from '@/entities/work-item/utils/taskWork.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { semanticStatePresentation } from '@/shared/lib/uiSystem.ts'
+import InfoTip from '@/shared/ui/InfoTip.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -141,10 +143,20 @@ const blockerTone = semanticStatePresentation({
           :source="outcome.words"
           inline
         />
-        <template v-if="outcome.note">
-          <span class="blocker-label">{{ ` · ${t('workItem.watches.note')} ` }}</span>
-          <span data-hindrance-note>{{ outcome.note }}</span>
-        </template>
+        <span
+          v-if="outcome.note"
+          class="blocker-note"
+        >
+          <InfoTip
+            side="bottom"
+            :label="t('workItem.watches.note')"
+          >
+            <span class="note">
+              <span class="blocker-label">{{ t('workItem.watches.note') }}</span>
+              <span data-hindrance-note>{{ outcome.note }}</span>
+            </span>
+          </InfoTip>
+        </span>
       </div>
     </li>
     <li
@@ -247,6 +259,20 @@ const blockerTone = semanticStatePresentation({
 .blocker-text {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* The sign stands a space after the words it adds to, and never opens a line of its own. */
+.blocker-note {
+  padding-inline-start: var(--space-2);
+  white-space: nowrap;
+}
+
+/* In the tip the note stands under what it is, broken only where it does not fit. */
+.note {
+  display: grid;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 /* The space after it is a character, so the line keeps it when it is copied or read out. */
