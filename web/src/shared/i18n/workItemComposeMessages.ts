@@ -11,9 +11,15 @@ export const workItemComposeMessages = {
       addLabel: 'Add “{label}”',
       labelLimit: 'Shorten the label to 64 characters or fewer.',
       removeLabel: 'Remove label {label}',
-      insertBugExample: 'Insert bug report outline',
-      bugExample:
-        '## Steps to reproduce\n\n\n## What happened\n\n\n## Expected behavior\n\n\n## Related behavior to preserve\n\n',
+      templates: {
+        label: 'Template',
+        none: 'No template',
+        task: '## Why\n\n\n## What to do\n\n\n## Constraints\n\n\n## How to check it\n\n',
+        bug: '## Steps to reproduce\n\n\n## What happened\n\n\n## Expected behavior\n\n\n## Related behavior to preserve\n\n',
+        improvement:
+          '## What gets in the way now\n\n\n## What it should become\n\n\n## Who needs it and when\n\n\n## What to leave as it is\n\n',
+        goal: '## What result is needed\n\n\n## In scope\n\n\n## Out of scope\n\n\n## How to tell it is reached\n\n',
+      },
       noGoal: 'No goal',
       parentsEmpty: 'No parent matches',
       titleRequired: 'Enter a title to create it.',
@@ -54,9 +60,15 @@ export const workItemComposeMessages = {
       addLabel: 'Добавить «{label}»',
       labelLimit: 'Сократите метку до 64 символов.',
       removeLabel: 'Убрать метку {label}',
-      insertBugExample: 'Вставить заготовку для ошибки',
-      bugExample:
-        '## Как воспроизвести\n\n\n## Что произошло\n\n\n## Ожидаемое поведение\n\n\n## Что должно продолжить работать\n\n',
+      templates: {
+        label: 'Шаблон',
+        none: 'Без шаблона',
+        task: '## Зачем\n\n\n## Что сделать\n\n\n## Ограничения\n\n\n## Как проверить\n\n',
+        bug: '## Как воспроизвести\n\n\n## Что произошло\n\n\n## Ожидаемое поведение\n\n\n## Что должно продолжить работать\n\n',
+        improvement:
+          '## Что мешает сейчас\n\n\n## Как должно стать\n\n\n## Кому и когда это нужно\n\n\n## Что оставить как есть\n\n',
+        goal: '## Какой нужен результат\n\n\n## Что входит\n\n\n## Что не входит\n\n\n## Как понять, что цель достигнута\n\n',
+      },
       noGoal: 'Без цели',
       parentsEmpty: 'Такого родителя нет',
       titleRequired: 'Чтобы создать, укажите название.',
