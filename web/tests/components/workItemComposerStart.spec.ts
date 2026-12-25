@@ -132,7 +132,7 @@ async function chooseParent(wrapper: ReturnType<typeof mountComposer>, words: st
 }
 
 async function create(wrapper: ReturnType<typeof mountComposer>) {
-  await wrapper.get('input').setValue('Ship it')
+  await wrapper.get<HTMLTextAreaElement>('textarea.wraps').setValue('Ship it')
   await wrapper.get('form').trigger('submit')
   await flushPromises()
   return vi.mocked(createWorkItem).mock.calls.at(-1)?.[0]
@@ -165,7 +165,7 @@ it.each([
   'names the fields and explains why an empty title prevents creation in $locale',
   async ({ locale, kind, priority, action, instruction }) => {
     const wrapper = mountComposer({}, locale)
-    const title = wrapper.get('input')
+    const title = wrapper.get<HTMLTextAreaElement>('textarea.wraps')
     const submit = wrapper.get('button[type="submit"]')
     const visibleLabels = wrapper
       .findAll('.field-label')
@@ -229,7 +229,7 @@ describe('the project of new work', () => {
       externalWorkflow: null,
     })
     await wrapper.setProps({ open: true })
-    await wrapper.get('input').setValue('Placed work')
+    await wrapper.get<HTMLTextAreaElement>('textarea.wraps').setValue('Placed work')
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
     expect(destination()).toContain('could not be read')
     const again = wrapper
@@ -278,11 +278,11 @@ describe('the project of new work', () => {
   it('takes a kept draft off a project that left the space, and shows where it will go', async () => {
     const wrapper = mountComposer({ projects: PROJECTS, project: 'main' })
     await choose('Project', 'Tools')
-    await wrapper.get('input').setValue('Kept words')
+    await wrapper.get<HTMLTextAreaElement>('textarea.wraps').setValue('Kept words')
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ projects: PROJECTS.slice(0, 1) })
     await wrapper.setProps({ open: true })
-    expect(wrapper.get('input').element.value).toBe('Kept words')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea.wraps').element.value).toBe('Kept words')
     expect(trigger('Project').textContent?.trim()).toBe('Main')
     // The server reads the space's default project from a request that names none.
     expect(await create(wrapper)).not.toHaveProperty('projects')
@@ -439,7 +439,7 @@ it('omits a closed parent and blocks submitting if a parent closes after selecti
   const field = parentField(wrapper)
   expect(field.element.value).toContain('Parser')
   await wrapper.setProps({ items: [{ ...GOAL, open: false }, closed] })
-  await wrapper.get('input').setValue('Ship it')
+  await wrapper.get<HTMLTextAreaElement>('textarea.wraps').setValue('Ship it')
   await wrapper.get('form').trigger('submit')
   expect(wrapper.text()).toContain('Choose an open parent or clear the parent field.')
   expect(createWorkItem).not.toHaveBeenCalled()

@@ -69,6 +69,7 @@ async function save() {
       :maxlength="TEXT_LIMITS.title"
       :disabled="pending"
       focus-on-open
+      wraps
     />
     <template #footer="{ leave }">
       <VButton

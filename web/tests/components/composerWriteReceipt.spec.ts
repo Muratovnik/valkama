@@ -56,7 +56,7 @@ describe('the draft that sent a write', () => {
         .mockReturnValueOnce(first.promise)
         .mockReturnValueOnce(second.promise)
       const wrapper = mountComposer()
-      const title = wrapper.get('input')
+      const title = wrapper.get<HTMLTextAreaElement>('textarea.wraps')
       const form = wrapper.get('form')
 
       await title.setValue('First draft')
@@ -87,7 +87,7 @@ describe('the draft that sent a write', () => {
   it('finds the original write on reopen without creating a second task', async () => {
     vi.mocked(createWorkItem).mockRejectedValueOnce(new Error('Lost response'))
     const wrapper = mountComposer()
-    await wrapper.get('input').setValue('Check the import')
+    await wrapper.get<HTMLTextAreaElement>('textarea.wraps').setValue('Check the import')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     await wrapper.setProps({ open: false })
@@ -111,7 +111,7 @@ describe('the draft that sent a write', () => {
       const answer = deferred<ReturnType<typeof validateWorkItemRecord>>()
       vi.mocked(createWorkItem).mockReturnValueOnce(answer.promise)
       const wrapper = mountComposer()
-      const title = wrapper.get('input')
+      const title = wrapper.get<HTMLTextAreaElement>('textarea.wraps')
       const form = wrapper.get('form')
       await title.setValue('Check the import')
       await form.trigger('submit')

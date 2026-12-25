@@ -50,7 +50,7 @@ function mountComposer(locale = 'en', items: readonly WorkItemBrief[] = []) {
 }
 
 async function typeDescription(wrapper: ReturnType<typeof mountComposer>, value: string) {
-  const field = wrapper.get<HTMLTextAreaElement>('textarea')
+  const field = wrapper.get<HTMLTextAreaElement>('textarea.bare')
   field.element.focus()
   await field.setValue(value)
   field.element.setSelectionRange(value.length, value.length)
@@ -70,13 +70,13 @@ describe('WorkItemComposer description', () => {
 
   it('is written on after a template, and sends what the field holds', async () => {
     const wrapper = mountComposer()
-    const field = wrapper.get<HTMLTextAreaElement>('textarea')
+    const field = wrapper.get<HTMLTextAreaElement>('textarea.bare')
     await chooseTemplate(wrapper, 'bug')
     expect(field.element.value).toContain('## Steps to reproduce')
     expect(document.activeElement).toBe(field.element)
     expect(createWorkItem).not.toHaveBeenCalled()
     await typeDescription(wrapper, 'My own version')
-    await wrapper.get('input').setValue('A reproducible issue')
+    await wrapper.get('textarea.wraps').setValue('A reproducible issue')
     await field.trigger('keydown', { key: 'Enter', ctrlKey: true })
     await flushPromises()
     expect(createWorkItem).toHaveBeenCalledExactlyOnceWith(
@@ -85,18 +85,18 @@ describe('WorkItemComposer description', () => {
     expect(Object.keys(vi.mocked(createWorkItem).mock.calls[0][0])).not.toContain('due_at')
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true })
-    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea.bare').element.value).toBe('')
   })
 
   it('creates on Ctrl+Enter in the description, and only once there is a title', async () => {
     const wrapper = mountComposer()
     await typeDescription(wrapper, 'See **MAIN-12**')
-    await wrapper.get('textarea').trigger('keydown', { key: 'Enter', ctrlKey: true })
+    await wrapper.get('textarea.bare').trigger('keydown', { key: 'Enter', ctrlKey: true })
     await flushPromises()
     expect(createWorkItem).not.toHaveBeenCalled()
 
-    await wrapper.get('input').setValue('Ship the parser')
-    await wrapper.get('textarea').trigger('keydown', { key: 'Enter', ctrlKey: true })
+    await wrapper.get('textarea.wraps').setValue('Ship the parser')
+    await wrapper.get('textarea.bare').trigger('keydown', { key: 'Enter', ctrlKey: true })
     await flushPromises()
     expect(createWorkItem).toHaveBeenCalledTimes(1)
     expect(createWorkItem).toHaveBeenCalledWith(
@@ -127,9 +127,9 @@ describe('WorkItemComposer description', () => {
     expect(searchPlanningWorkItems).toHaveBeenCalledWith('pars', SPACE, expect.any(AbortSignal))
     expect(searchSpaceDocuments).toHaveBeenCalledWith(SPACE, 'pars', expect.any(AbortSignal))
     expect(wrapper.get('[role="listbox"]').text()).toContain('Parser')
-    await wrapper.get('textarea').trigger('keydown', { key: 'Enter' })
+    await wrapper.get('textarea.bare').trigger('keydown', { key: 'Enter' })
     await flushPromises()
-    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('After MAIN-12 ')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea.bare').element.value).toBe('After MAIN-12 ')
     expect(createWorkItem).not.toHaveBeenCalled()
   })
 
@@ -141,7 +141,7 @@ describe('WorkItemComposer description', () => {
       .find((option) => option.text() === 'Предпросмотр')
     expect(preview).toBeDefined()
     await preview?.trigger('click')
-    expect(wrapper.get('textarea').element.closest('[inert]')).not.toBeNull()
+    expect(wrapper.get('textarea.bare').element.closest('[inert]')).not.toBeNull()
     expect(wrapper.get('.markdown-preview strong').text()).toBe('срочно')
   })
 
@@ -153,8 +153,10 @@ describe('WorkItemComposer description', () => {
     async (name, letters) => {
       const allowed = `🍵${'t'.repeat(letters)}Я`
       const wrapper = mountComposer()
-      await wrapper.get('input').setValue('Ship the parser')
-      const field = wrapper.get<HTMLInputElement>(name === 'title' ? 'input' : 'textarea')
+      await wrapper.get('textarea.wraps').setValue('Ship the parser')
+      const field = wrapper.get<HTMLTextAreaElement>(
+        `textarea.${name === 'title' ? 'wraps' : 'bare'}`,
+      )
       // The browser's own attribute would cut the text by units, unseen.
       expect(field.attributes('maxlength')).toBeUndefined()
       await field.setValue(`${allowed}!`)
@@ -163,12 +165,12 @@ describe('WorkItemComposer description', () => {
       expect(wrapper.text()).toContain(`Shorten the text to ${String(letters + 2)} characters.`)
       const create = wrapper.get<HTMLButtonElement>('button[type="submit"]')
       expect(create.element.disabled).toBe(true)
-      await wrapper.get('textarea').trigger('keydown', { key: 'Enter', ctrlKey: true })
+      await wrapper.get('textarea.bare').trigger('keydown', { key: 'Enter', ctrlKey: true })
       await flushPromises()
       expect(createWorkItem).not.toHaveBeenCalled()
       await field.setValue(allowed)
       expect(create.element.disabled).toBe(false)
-      await wrapper.get('textarea').trigger('keydown', { key: 'Enter', ctrlKey: true })
+      await wrapper.get('textarea.bare').trigger('keydown', { key: 'Enter', ctrlKey: true })
       await flushPromises()
       expect(createWorkItem).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({ [name]: allowed }),
@@ -185,7 +187,7 @@ describe('WorkItemComposer description', () => {
     await preview?.trigger('click')
     await wrapper.setProps({ open: false })
     await wrapper.setProps({ open: true })
-    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('draft')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea.bare').element.value).toBe('draft')
   })
 })
 
@@ -291,7 +293,7 @@ describe('WorkItemComposer goal and labels', () => {
 
   it('sends the chosen goal by its reference and the labels as a list', async () => {
     const wrapper = open()
-    await wrapper.get('input').setValue('Ship it')
+    await wrapper.get('textarea.wraps').setValue('Ship it')
     const [labels, goal] = wrapper.findAll<HTMLInputElement>('input[role="combobox"]')
     for (const [field, words] of [
       [goal, 'pars'],
@@ -314,7 +316,7 @@ describe('WorkItemComposer goal and labels', () => {
 
   it('sends a label typed and not chosen, as the press on Create leaves its field', async () => {
     const wrapper = open()
-    await wrapper.get('input').setValue('Ship it')
+    await wrapper.get('textarea.wraps').setValue('Ship it')
     const [labels] = wrapper.findAll<HTMLInputElement>('input[role="combobox"]')
     labels?.element.focus()
     await labels?.setValue('release')
@@ -327,7 +329,7 @@ describe('WorkItemComposer goal and labels', () => {
 
   it('sends no goal and no labels when none is chosen', async () => {
     const wrapper = open()
-    await wrapper.get('input').setValue('Ship it')
+    await wrapper.get('textarea.wraps').setValue('Ship it')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     const sent = vi.mocked(createWorkItem).mock.calls[0]?.[0]
@@ -344,7 +346,7 @@ describe('WorkItemComposer title', () => {
 
   it('creates on Ctrl+Enter, as the description does', async () => {
     const wrapper = mountComposer()
-    const title = wrapper.get('input')
+    const title = wrapper.get('textarea.wraps')
     await title.setValue('Ship it')
     await title.trigger('keydown', { key: 'Enter', ctrlKey: true })
     await flushPromises()
@@ -361,7 +363,7 @@ describe('WorkItemComposer conditions', () => {
 
   it('writes a line a condition with the item, without the marks of a pasted list', async () => {
     const wrapper = mountComposer()
-    await wrapper.get('input').setValue('Ship it')
+    await wrapper.get('textarea.wraps').setValue('Ship it')
     const field = wrapper.get('textarea[aria-label="Conditions"]')
     await field.setValue('- [ ] It opens\n\n- It closes\n')
     expect(wrapper.text()).toContain('Will add 2 conditions.')
@@ -374,7 +376,7 @@ describe('WorkItemComposer conditions', () => {
 
   it('says a limit of the server before the send and keeps the text', async () => {
     const wrapper = mountComposer('ru')
-    await wrapper.get('input').setValue('Выпуск')
+    await wrapper.get('textarea.wraps').setValue('Выпуск')
     const field = wrapper.get<HTMLTextAreaElement>('textarea[aria-label="Условия"]')
     const text = `первая\n${'я'.repeat(1003)}`
     await field.setValue(text)

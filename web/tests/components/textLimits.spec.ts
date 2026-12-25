@@ -107,9 +107,9 @@ it('renames to a title of the allowed length and holds a longer one', async () =
   const allowed = `🍵${'t'.repeat(198)}Я`
   const field = wrapper.getComponent(VTextInput)
   const save = () => document.querySelector<HTMLButtonElement>('button[type="submit"]')
-  await field.get('input').setValue(`${allowed}!`)
+  await field.get('textarea').setValue(`${allowed}!`)
   expect(save()?.disabled).toBe(true)
-  await field.get('input').setValue(allowed)
+  await field.get('textarea').setValue(allowed)
   expect(save()?.disabled).toBe(false)
   save()?.click()
   await flushPromises()

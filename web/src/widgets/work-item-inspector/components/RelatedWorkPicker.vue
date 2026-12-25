@@ -303,6 +303,7 @@ function close() {
       :label="t('workItem.related.title')"
       :maxlength="TEXT_LIMITS.title"
       :disabled="frozen"
+      wraps
     />
     <template v-else>
       <VTextInput

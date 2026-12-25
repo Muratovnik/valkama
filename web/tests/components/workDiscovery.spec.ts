@@ -179,7 +179,7 @@ describe('supporting copy', () => {
         },
       })
       expect(wrapper.get('h2').text()).toBe(title)
-      await wrapper.get('input').setValue('  Ship the improvement  ')
+      await wrapper.get('textarea.wraps').setValue('  Ship the improvement  ')
       await wrapper.get('form').trigger('submit')
       await flushPromises()
       expect(createWorkItem).toHaveBeenCalledWith(

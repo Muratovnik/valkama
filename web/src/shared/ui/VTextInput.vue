@@ -34,6 +34,11 @@
  * characters (`textLimit.ts`). One line is measured without the spaces at its ends, which
  * the server takes off first. The host holds its send by the same rule.
  *
+ * One line that can be long, as a title is, is shown whole (`wraps`): the field grows over the rows
+ * it needs, and stays one line of text. Enter sends the form as from any one-line field, and line
+ * breaks in what is pasted become spaces. In a box one row tall a long title opened for renaming
+ * showed its end alone.
+ *
  * A host's `detail` is the field's hint (`v-tooltip.detail`), and it stands on the control
  * itself, where focus and the pointer are: written on the component, it landed on the frame
  * around the control, which focus never reaches, so Tab into the field showed nothing.
@@ -102,6 +107,8 @@ const props = withDefaults(
     size?: 'default' | 'compact'
     spellcheck?: boolean
     type?: 'text' | 'search' | 'number' | 'date' | 'datetime-local'
+    /** One line of text over as many rows as it needs; see the note above. */
+    wraps?: boolean
   }>(),
   {
     hint: '',
@@ -129,6 +136,7 @@ const props = withDefaults(
     detail: undefined,
     describedby: undefined,
     invalid: false,
+    wraps: false,
   },
 )
 
@@ -200,7 +208,23 @@ const described = (field: string | undefined) =>
   [field, props.describedby].filter(Boolean).join(' ') || undefined
 
 function edited(event: Event) {
-  emit('update:modelValue', (event.target as HTMLInputElement | HTMLTextAreaElement).value)
+  const field = event.target as HTMLInputElement | HTMLTextAreaElement
+  if (props.wraps && /[\r\n]/u.test(field.value)) {
+    // The caret stays after what was pasted.
+    const after = field.value.length - (field.selectionEnd ?? 0)
+    field.value = field.value.replaceAll(/\s*[\r\n]+\s*/gu, ' ')
+    const caret = Math.max(0, field.value.length - after)
+    field.setSelectionRange(caret, caret)
+  }
+  emit('update:modelValue', field.value)
+}
+
+/** Enter in one line of text sends its form by the form's own button, as the platform does. */
+function typed(event: KeyboardEvent) {
+  emit('keydown', event)
+  if (!props.wraps || event.key !== 'Enter' || event.isComposing || event.defaultPrevented) return
+  event.preventDefault()
+  element.value?.form?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click()
 }
 
 defineExpose({
@@ -222,17 +246,17 @@ defineExpose({
     :hide-label="hideLabel"
   >
     <textarea
-      v-if="rows"
+      v-if="rows || wraps"
       :id="fieldControlId"
       ref="element"
       v-tooltip.detail="detail"
       class="control"
-      :class="{ bare }"
-      :style="{ '--text-area-rows': rows }"
+      :class="{ bare, wraps }"
+      :style="{ '--text-area-rows': rows || 1 }"
       :aria-autocomplete="completion && 'list'"
       :aria-controls="completion?.controls"
       :aria-activedescendant="completion?.activeDescendant"
-      :rows="rows"
+      :rows="rows || 1"
       :value="String(modelValue)"
       :placeholder="placeholder"
       :disabled="disabled"
@@ -241,7 +265,7 @@ defineExpose({
       :aria-invalid="invalidMark"
       :aria-describedby="described(describedBy)"
       @input="edited"
-      @keydown="emit('keydown', $event)"
+      @keydown="typed"
     />
     <input
       v-else
@@ -365,6 +389,12 @@ textarea.control {
   field-sizing: content;
   font: var(--font-reading);
   resize: none;
+}
+
+/* A line that wraps stands as the one-line field does until it needs a second row. */
+textarea.control.wraps {
+  min-height: var(--size-control-height);
+  font: var(--font-name);
 }
 
 /* Inside a frame the host draws: that frame is the one edge, and it answers focus. */

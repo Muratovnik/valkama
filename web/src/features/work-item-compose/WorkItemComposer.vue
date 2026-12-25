@@ -457,6 +457,7 @@ async function submit() {
         :describedby="titleDescription"
         :maxlength="TEXT_LIMITS.title"
         focus-on-open
+        wraps
         @keydown="submitKey"
       />
       <div
