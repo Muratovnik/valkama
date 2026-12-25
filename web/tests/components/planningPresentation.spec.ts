@@ -148,14 +148,14 @@ describe('Planning semantic presentation', () => {
   })
 
   it('says on a ready task what the last watch to fire on it brought, after no sign of a wait', async () => {
-    const [outcome] = cameBack.state.payload.work_item.watch_outcomes
+    const [outcome] = cameBack.state.payload.work_item.wait_outcomes
     const later = {
       ...outcome,
-      watch_id: '00000000-0000-4000-8000-000000000341',
+      event_id: 341,
       outcome_message: { key: 'signal', values: { signal: 'key-checked', did: null } },
       note: 'by `hand`',
     }
-    const item = workItem({ watch_outcomes: [outcome, later] as WorkItemBrief['watch_outcomes'] })
+    const item = workItem({ wait_outcomes: [outcome, later] as WorkItemBrief['wait_outcomes'] })
     const wrapper = mount(WorkItemTile, { props: { item }, global: { plugins: [i18n()] } })
     const came = wrapper.get('[data-part="outcome-reason"]')
     expect(came.text()).toBe('The condition came: the signal key-checked came')
@@ -168,8 +168,8 @@ describe('Planning semantic presentation', () => {
       state: 'expired',
       outcome_message: { key: 'ran_out', values: {} },
     }
-    const over = [outcome, ran_out] as WorkItemBrief['watch_outcomes']
-    await wrapper.setProps({ item: { ...item, watch_outcomes: over } })
+    const over = [outcome, ran_out] as WorkItemBrief['wait_outcomes']
+    await wrapper.setProps({ item: { ...item, wait_outcomes: over } })
     const ended = wrapper.get('[data-part="outcome-reason"]')
     expect(ended.text()).toBe('The wait ended: the time ran out; the condition did not come')
     expect(ended.get('svg').html()).not.toBe(sign)

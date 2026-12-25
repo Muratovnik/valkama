@@ -81,8 +81,9 @@ where the owner enabled Codex wakes.
 
 What a watch brought stays on its open item until somebody takes it, whether its
 condition came or will not come: only a cancelled watch leaves nothing. The card
-lists it in `watch_outcomes`, and the answer to the claim that takes it, or a step of it
-while nobody holds it, says it in `left_outcomes`: each outcome's `condition`, `state`
+lists it in `wait_outcomes`, beside what the item came back with from being put
+off, and the answer to the claim that takes it, or a step of it
+while nobody holds it, says it in `left_outcomes`: each outcome's `source` (`watch` or `put_off`), `condition`, `state`
 (`fired`, or `expired` when the condition did not come), `outcome`, `at` and, from a signal or a script, its `untrusted_note`. After the claim it is told no
 more, so act on it or write down what it changes.
 

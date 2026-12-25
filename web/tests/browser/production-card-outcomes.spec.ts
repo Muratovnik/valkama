@@ -26,19 +26,13 @@ async function box(target: Locator) {
   return { ...bounds, right: bounds.x + bounds.width }
 }
 
-/** A card whose watches fired while nobody held it, put back in the queue, in its longest words. */
+/** What came to a card while nobody held it, in its longest words. */
 const CAME = {
-  watch_id: '00000000-0000-4000-8000-000000000088',
-  on: 'signal',
+  event_id: 81,
+  source: 'watch',
   condition: 'on the signal release-candidate-artifacts-uploaded',
-  condition_message: { key: 'signal', values: { signal: 'release-candidate-artifacts-uploaded' } },
-  action: 'wake',
-  wakes: 'setter',
-  by: { session_id: '0f1e2d3c-4b5a-4968-8778-000000000001', agent_id: null },
-  since: '2026-08-13T08:00:00Z',
-  expires_at: '2026-08-20T12:00:00Z',
   state: 'fired',
-  ended_at: '2026-08-14T09:00:00Z',
+  at: '2026-08-14T09:00:00Z',
   outcome: 'the signal release-candidate-artifacts-uploaded came',
   outcome_message: {
     key: 'signal',
@@ -46,21 +40,28 @@ const CAME = {
   },
   note: `out/${'release-candidate-'.repeat(6)}`,
 }
-
 /** One whose condition will not come: what it waited for closed in another state. */
 const ENDED = {
-  ...CAME,
-  watch_id: '00000000-0000-4000-8000-000000000089',
-  on: 'state',
+  event_id: 82,
+  source: 'watch',
   condition: 'when MAIN-7 comes to completed',
-  condition_message: { key: 'state', values: { reference: 'MAIN-7', state: 'completed' } },
   state: 'expired',
+  at: '2026-08-14T10:00:00Z',
   outcome: 'MAIN-7 closed in cancelled; completed will not come',
   outcome_message: {
     key: 'closed',
     values: { reference: 'MAIN-7', closed: 'cancelled', state: 'completed' },
   },
-  note: undefined,
+}
+/** What the card came back with from being put off. */
+const RETURNED = {
+  event_id: 83,
+  source: 'put_off',
+  condition: 'until 2026-08-15: the vendor answers by then',
+  state: 'fired',
+  at: '2026-08-15T00:01:00Z',
+  outcome: 'date 2026-08-15',
+  outcome_message: { key: 'put_off_date', values: { until: '2026-08-15' } },
 }
 
 for (const width of [1680, 1024, 390])
@@ -72,7 +73,7 @@ for (const width of [1680, 1024, 390])
     await installBackend(page, {
       card: (read) => ({
         ...read,
-        watch_outcomes: [CAME, ENDED],
+        wait_outcomes: [CAME, ENDED, RETURNED],
         blocked_before: 'Нет ключа `export` от поставщика: ждём ответа на письмо',
       }),
     })
@@ -88,6 +89,9 @@ for (const width of [1680, 1024, 390])
     await expect(outcome.locator('[data-hindrance-note]')).toHaveText(CAME.note)
     await expect(ended).toHaveText(
       /Ожидание окончено: MAIN-7 закрыта в состоянии «Отменено»; «Выполнено» уже не наступит/u,
+    )
+    await expect(drawer.locator('[data-hindrance="outcome"]').nth(2)).toHaveText(
+      'Условие наступило: наступило 15 августа 2026',
     )
     await expect(before).toContainText('До этого была заблокирована: Нет ключа export')
     const [frame, said, over, was] = [

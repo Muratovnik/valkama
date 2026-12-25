@@ -48,7 +48,7 @@ import {
 import { actor, callField, holderField, serverText, workLabel } from '@/shared/api/planningText.ts'
 import { enumField, ID, invalid, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 import { taskWorkField, unmergedWorkField } from '@/shared/api/taskWorkModel.ts'
-import { watchSchema } from '@/shared/api/watchModel.ts'
+import { waitOutcomeSchema } from '@/shared/api/watchModel.ts'
 import { verificationSchema } from '@/shared/api/workItemVerification.ts'
 export { WORK_ITEM_REFERENCE } from '@/shared/api/contract.ts'
 export {
@@ -150,10 +150,10 @@ const workItemBriefShape = {
   /** What was said as it came to the blocked state it stands in, in a space's rows and the full record. */
   blocked_reason: blockedReason.optional(),
   /**
-   * The watches that ended since it was last taken, a cancelled one apart, in the full record and in a space's rows of
-   * ready work, and beside them why it was blocked before one of them put it back in the queue.
+   * What its watches and its being put off brought since it was last taken, in the full record and
+   * in a space's rows of ready work, and beside them why it was blocked before one of them put it back in the queue.
    */
-  watch_outcomes: boundedList(watchSchema, 20).optional(),
+  wait_outcomes: boundedList(waitOutcomeSchema, 20).optional(),
   blocked_before: blockedReason.optional(),
   claim_ref: actor(),
   claim_state: claimStateField(),
@@ -446,7 +446,7 @@ const workItemShape = {
 const workItemSchema = recordObject(workItemShape)
 /**
  * The record a move answers with. A close that brought back work put off until it names those
- * references in `brought_back`; `returned` stays the record's own, why the item came back.
+ * references in `brought_back`; why an item itself came back stands in its `wait_outcomes`.
  */
 const movedItemSchema = recordObject({
   ...workItemShape,

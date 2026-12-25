@@ -7,7 +7,7 @@
  *
  * `waits` says instead why a task at work stands with nobody on it (`useWaitWords`): the same
  * line, its sign without the tone of a hindrance, since a merge or an answer is the way of work.
- * `outcome` says what a watch brought to work that stands ready (`useOutcomeWords`): after a check
+ * `outcome` says what a wait brought to work that stands ready (`useOutcomeWords`): after a check
  * when its condition came, after the sign of a wait when the wait ended without it.
  */
 import { computed } from 'vue'
@@ -24,7 +24,7 @@ const props = defineProps<{
   reason: string
   /** It keeps to one line rather than two. */
   line?: boolean
-  /** It is what a watch brought while nobody held the task: nothing holds it back. */
+  /** It is what a wait brought while nobody held the task: nothing holds it back. */
   outcome?: OutcomeKind
   /** It is why a task at work waits, not why one is blocked. */
   waits?: boolean
