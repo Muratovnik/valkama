@@ -3244,11 +3244,11 @@ the focused row moves focus to the folded row. The tree draws its window from
 first column is as wide as the deepest reference needs after its indent, so
 neither a fold nor a scroll moves a column.
 A goal's or a stage's row says under its title what it spent, in the time and tokens its row on
-the Volumes page says; the cost stands there and on the card. «Spent» excludes cancelled work.
-«Including cancelled» appears only if the time, the token count
-or the measurement's coverage reads differently. Each shows agent time and the
-tokens processed anew, «—» with its hint where usage was not counted, never 0. In the Volumes
-table the figure stands without the cancelled, and its hint says the total with them where it differs.
+the Volumes page says; the cost stands there and on the card. «Spent» excludes cancelled work, and
+its hint says the total with them where the time, the token count or the measurement's coverage
+reads differently, in the list as in the Volumes table: a second figure took the row to three
+lines. It shows agent time and the tokens processed anew, «—» with its hint where usage was not
+counted, never 0.
 On the card, show each total once. Keep elapsed time and cost for the whole tree
 together. If cancellation changes the totals or their coverage, group the two amounts
 under «Agent time and tokens», explicitly excluding and including cancelled work.
@@ -3256,8 +3256,8 @@ Keep the primary figures and explain the gap while the two reads disagree on age
 seconds or newly processed tokens. Compare the underlying amounts before rounding.
 The list reads
 those rows in one read for the goals and stages it draws, a list that draws more as it scrolls
-asking for the new ones, and a row without its figures yet, or whose read failed, has no line:
-the list never waits on them. A space of an attached store, which that read does not answer
+asking for the new ones. A row without its figures yet keeps the line they will stand on, out of sight, so
+no row moves as they come, and one whose read failed has none: the list never waits on them. A space of an attached store, which that read does not answer
 for, draws none.
 The list has a find of its own, because the browser's reached only the rows in
 the page. While the list is what the page shows, with no card, dialog or finder

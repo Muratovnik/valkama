@@ -33,7 +33,7 @@ const HOUR = 3600
 
 export function useVolumesWords() {
   const { n, t, locale } = useI18n()
-  const { compact, comparison, span, tokenAmount } = useGoalSpendWords()
+  const { compact, comparison, noted, span, tokenAmount } = useGoalSpendWords()
 
   const { cost, itemCost, pricingGap } = useUsageWords()
 
@@ -56,12 +56,7 @@ export function useVolumesWords() {
   function spendOf(goal: VolumesGoal, measuredFrom: string | null): Figure {
     const measured = measuredFrom !== null
     const { base, all } = comparison(goal, measured)
-    if (!measured) return base
-    const own = priced(base, goal.spent)
-    const whole = priced(all, goal.spent_with_cancelled).text
-    if (own.text === whole) return own
-    const total = t('volumes.goals.withCancelled', { amount: whole })
-    return { text: own.text, hint: [total, own.hint].filter(Boolean).join(' ') }
+    return measured ? noted(priced(base, goal.spent), priced(all, goal.spent_with_cancelled)) : base
   }
 
   /** The inclusive dates pictured by the read, as the period's own segment says them. */

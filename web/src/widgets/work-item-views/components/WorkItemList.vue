@@ -592,6 +592,11 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
   font: var(--font-detail);
 }
 
+/* What a goal spent, while it is read: the line keeps its place. */
+.list-facts-awaited {
+  visibility: hidden;
+}
+
 .list-fact {
   min-width: 0;
 }

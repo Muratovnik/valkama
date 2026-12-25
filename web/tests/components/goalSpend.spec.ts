@@ -1,8 +1,8 @@
 /**
  * What a goal spent, where the Work list and a goal's card say it. The oracle is the Volumes
  * contract (DESIGN.md «Volumes» and «Work»; the connection contract's `goal-volumes`): a goal's
- * row of the list and its card show distinct figures of the goal's row, without the cancelled and with
- * them, and they read as the Volumes page reads the same goal; the list asks for the rows of the
+ * row of the list shows what the goal's row says, without the cancelled, with the total in its hint,
+ * and its card shows both where they differ, as the Volumes page reads the same goal; the list asks for the rows of the
  * goals it draws in one read, never one per row and never for a task.
  */
 
@@ -19,6 +19,7 @@ import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { boardItem } from '../fixtures/board.ts'
 import { noUsage } from '../fixtures/usage.ts'
+import { deferred } from '../fixtures/workItem.ts'
 import {
   goalRow,
   goalVolumesDouble,
@@ -102,14 +103,14 @@ const spendOfRows = () =>
     [...document.querySelectorAll<HTMLElement>('tbody tr[data-reference]')].map((row) => [
       row.dataset.reference,
       [...row.querySelectorAll<HTMLElement>('[data-spend]')].map((part) => [
-        part.dataset.spend,
         part.textContent.trim(),
+        part.getAttribute('aria-description') ?? '',
       ]),
     ]),
   )
 
 describe('a goal’s row of the Work list', () => {
-  it('says both numbers of the goal, as the Volumes page says the same goal', async () => {
+  it('says what the goal spent and in the hint the total with cancelled work, as the Volumes page', async () => {
     const page = mountPage(
       volumesDouble(() => volumesAnswer({ goals: [{ ...goal, children: [stage] }] })),
       undefined,
@@ -129,19 +130,25 @@ describe('a goal’s row of the Work list', () => {
 
     await list()
     expect(spendOfRows()).toEqual({
-      'MAIN-1': [
-        ['spent', `Spent ${said.spent}`],
-        ['spent-all', `Including cancelled ${said.all}`],
-      ],
-      'MAIN-2': [['spent', 'Spent —']],
+      'MAIN-1': [[`Spent ${said.spent}`, `Including cancelled: ${said.all}.`]],
+      // «—», never 0, with the hint that says why.
+      'MAIN-2': [['Spent —', 'Not counted: its tasks began before usage was counted.']],
       'MAIN-3': [],
       'MAIN-4': [],
     })
-    // «—», never 0, with the hint that says why.
-    const unknown = document.querySelector('tr[data-reference="MAIN-2"] [data-spend="spent"]')
-    expect(unknown?.getAttribute('aria-description')).toBe(
-      'Not counted: its tasks began before usage was counted.',
-    )
+  })
+
+  it('keeps an empty line where the figure will stand, until its read ends either way', async () => {
+    const waiting = () => document.querySelectorAll('[data-part="spend-wait"]')
+    const answer = deferred<Response>()
+    vi.stubGlobal('fetch', () => answer.promise)
+    await list()
+    expect(waiting()).toHaveLength(2)
+    expect(document.querySelectorAll('[data-spend]')).toHaveLength(0)
+    answer.reject(new TypeError('offline'))
+    await flushPromises()
+    expect(waiting()).toHaveLength(0)
+    expect(document.querySelectorAll('[data-spend]')).toHaveLength(0)
   })
 
   it('asks for the rows of the goals it draws in one read, and for no task', async () => {
@@ -159,12 +166,14 @@ describe('a goal’s row of the Work list', () => {
     expect(document.querySelectorAll('tbody tr[data-reference]')).toHaveLength(4)
   })
 
-  it('names both numbers in Russian', async () => {
+  it('says it in Russian', async () => {
     serveGoalVolumes(ROWS)
     await list('ru')
     expect(spendOfRows()['MAIN-1']).toEqual([
-      ['spent', 'Потрачено 2\u{A0}ч · 30\u{A0}тыс. токенов'],
-      ['spent-all', 'С отменёнными 4\u{A0}ч · 50\u{A0}тыс. токенов'],
+      [
+        'Потрачено 2\u{A0}ч · 30\u{A0}тыс. токенов',
+        'С отменёнными: 4\u{A0}ч · 50\u{A0}тыс. токенов.',
+      ],
     ])
   })
 
@@ -182,10 +191,7 @@ describe('a goal’s row of the Work list', () => {
     page.unmount()
     serveGoalVolumes([close])
     await list('ru')
-    // A row of the list says the second number only where it reads differently.
-    expect(spendOfRows()['MAIN-1']).toEqual([
-      ['spent', 'Потрачено 2\u{A0}ч · 10,2\u{A0}млн токенов'],
-    ])
+    expect(spendOfRows()['MAIN-1']).toEqual([['Потрачено 2\u{A0}ч · 10,2\u{A0}млн токенов', '']])
   })
 
   it('names a second time only where its two largest units differ', async () => {
@@ -194,10 +200,9 @@ describe('a goal’s row of the Work list', () => {
       { ...stage, spent: spentOf(86_400, 50), spent_with_cancelled: spentOf(90_000, 50) },
     ])
     await list()
-    expect(spendOfRows()['MAIN-1']).toEqual([['spent', 'Spent <1\u{A0}min · 12 tokens']])
+    expect(spendOfRows()['MAIN-1']).toEqual([['Spent <1\u{A0}min · 12 tokens', '']])
     expect(spendOfRows()['MAIN-2']).toEqual([
-      ['spent', 'Spent 1\u{A0}d · 50 tokens'],
-      ['spent-all', 'Including cancelled 1\u{A0}d\u{A0}1\u{A0}h · 50 tokens'],
+      ['Spent 1\u{A0}d · 50 tokens', 'Including cancelled: 1\u{A0}d\u{A0}1\u{A0}h · 50 tokens.'],
     ])
   })
 })

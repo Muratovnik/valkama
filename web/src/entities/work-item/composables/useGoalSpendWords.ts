@@ -85,6 +85,22 @@ export function useGoalSpendWords() {
     return { base: own, all: whole, changed: own.text !== whole.text }
   }
 
+  /**
+   * A spend as one figure: the cancelled left out, and the total they make in its hint where the
+   * two read differently.
+   */
+  function noted(own: Figure, whole: Figure): Figure {
+    if (own.text === whole.text) return own
+    const total = t('volumes.goals.withCancelled', { amount: whole.text })
+    return { text: own.text, hint: [total, own.hint].filter(Boolean).join(' ') }
+  }
+
+  /** The one figure of a goal where it stands in a line among others. */
+  function inLine(goal: GoalTotals): Figure {
+    const { base, all } = comparison(goal)
+    return noted(base, all)
+  }
+
   /** A second figure adds information only if cancelled work changed what the first one says. */
   function summary(goal: GoalTotals) {
     const { base, all, changed } = comparison(goal)
@@ -99,5 +115,5 @@ export function useGoalSpendWords() {
     return figures
   }
 
-  return { compact, span, tokenAmount, comparison, summary }
+  return { compact, span, tokenAmount, comparison, inLine, noted, summary }
 }
