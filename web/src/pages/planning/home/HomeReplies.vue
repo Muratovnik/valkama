@@ -8,6 +8,7 @@
 import { computed, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import HomeMore from '@/pages/planning/home/HomeMore.vue'
 import { useHomeRead } from '@/pages/planning/home/homeRead.ts'
 import HomeRow from '@/pages/planning/home/HomeRow.vue'
 import HomeState from '@/pages/planning/home/HomeState.vue'
@@ -22,7 +23,6 @@ import { plainText } from '@/shared/lib/richText.ts'
 import { useSeenTurns } from '@/shared/lib/seenTurns.ts'
 import { ranIn, useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
-import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
   /** The key of the one space told of, or null for every one. */
@@ -96,33 +96,32 @@ defineExpose({ refresh: load })
     :failure="t('home.repliesFailed')"
     @retry="load"
   >
-    <ul
-      ref="list"
-      class="home-list"
-    >
-      <li
-        v-for="{ at, facts, key, row, title } in rows"
-        :key="key"
+    <div class="home-panel">
+      <ul
+        ref="list"
+        class="home-list"
       >
-        <HomeRow
-          :at="at"
-          :facts="facts"
-          :route="null"
-          :title="title"
-          said
-          @open="open(row, title)"
-        />
-      </li>
-    </ul>
-    <VButton
-      v-if="more"
-      class="home-more"
-      variant="text"
-      size="compact"
-      data-part="all-replies"
-      @click="openAll"
-      >{{ t('home.repliesAll') }}</VButton
-    >
+        <li
+          v-for="{ at, facts, key, row, title } in rows"
+          :key="key"
+        >
+          <HomeRow
+            :at="at"
+            :facts="facts"
+            :route="null"
+            :title="title"
+            said
+            @open="open(row, title)"
+          />
+        </li>
+      </ul>
+      <HomeMore
+        v-if="more"
+        data-part="all-replies"
+        @click="openAll"
+        >{{ t('home.repliesAll') }}</HomeMore
+      >
+    </div>
   </HomeState>
 </template>
 

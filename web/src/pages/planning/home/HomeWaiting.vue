@@ -9,6 +9,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import HomeBlock from '@/pages/planning/home/HomeBlock.vue'
+import HomeMore from '@/pages/planning/home/HomeMore.vue'
 import HomeRow from '@/pages/planning/home/HomeRow.vue'
 
 import { useSharedInbox } from '@/features/input-requests/composables/useInbox.ts'
@@ -22,7 +23,6 @@ import { ranIn, useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import { spaceName, useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
-import VButton from '@/shared/ui/VButton.vue'
 
 const emit = defineEmits<{ go: [route: PlatformRoute] }>()
 const SHOWN = 5
@@ -114,28 +114,27 @@ function open(row: { route: PlatformRoute | null; session: WaitingSession | null
         :options="tabs"
       />
     </template>
-    <ul class="home-list">
-      <li
-        v-for="row in rows"
-        :key="row.key"
+    <div class="home-panel">
+      <ul class="home-list">
+        <li
+          v-for="row in rows"
+          :key="row.key"
+        >
+          <HomeRow
+            :at="row.at"
+            :facts="row.facts"
+            :route="row.route"
+            :title="row.title"
+            @open="open(row)"
+          />
+        </li>
+      </ul>
+      <HomeMore
+        v-if="more"
+        @click="openAll"
+        >{{ t('platform.actions.showAll', { count: all.length }) }}</HomeMore
       >
-        <HomeRow
-          :at="row.at"
-          :facts="row.facts"
-          :route="row.route"
-          :title="row.title"
-          @open="open(row)"
-        />
-      </li>
-    </ul>
-    <VButton
-      v-if="more"
-      class="home-more"
-      variant="text"
-      size="compact"
-      @click="openAll"
-      >{{ t('platform.actions.showAll', { count: all.length }) }}</VButton
-    >
+    </div>
   </HomeBlock>
 </template>
 

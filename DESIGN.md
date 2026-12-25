@@ -1061,6 +1061,8 @@ which the panel beside it already shows.
 
   With more than one space, a choice narrows every list to one. Both choices are kept on this
   device; a space that is gone reads as all of them. A new choice starts from the top again.
+  A list left for another is kept as it was read and reads itself again on the return, so a turn
+  of the switch shows rows at once, and the block's head stays where it was pressed.
 
   The lists read themselves again while they stand open, and what is new comes on top. A row of
   the page under the pointer stays where it is: the page scrolls by what came above it, and a page
@@ -1071,7 +1073,10 @@ which the panel beside it already shows.
   and are cut back once the rest is out of sight.
 
 Every row of the page is one template (`HomeRow`): a name of up to two lines to open, one quiet
-line of what it is and where, two for an answer's words, and how long ago at the end. Each block reads, waits, is empty and
+line of what it is and where, two for an answer's words, and how long ago at the end. A list is
+one ground (`.home-panel`) with everything that is its own on it: a day's heading is a band
+across it, and the way to the rest of the rows is its last row (`HomeMore`). With the heading
+above the ground and the press under it, a block read as three things. Each block reads, waits, is empty and
 fails on its own (`HomeState`): a wait shows the outline of the rows or the cards the block
 holds, a failure says what was not read beside the way to read it again, and an
 absence is one quiet line. A wait takes the height the block stood at last on this device, at the same

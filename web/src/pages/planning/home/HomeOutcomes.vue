@@ -7,6 +7,7 @@
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import HomeMore from '@/pages/planning/home/HomeMore.vue'
 import { useHomeRead } from '@/pages/planning/home/homeRead.ts'
 import HomeRow from '@/pages/planning/home/HomeRow.vue'
 import HomeState from '@/pages/planning/home/HomeState.vue'
@@ -21,7 +22,6 @@ import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
-import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
   /** The key of the one space told of, or null for every one. */
@@ -123,93 +123,86 @@ defineExpose({ refresh: load })
     :failure="t('home.eventsFailed')"
     @retry="load"
   >
-    <section
-      v-for="day in told"
-      :key="day.day"
-      class="day"
-      data-part="day"
-      :aria-labelledby="day.heading"
-    >
-      <header class="day-head">
-        <SectionHeading
-          :id="day.heading"
-          as="h3"
-          rank="group"
-          >{{ day.name }}</SectionHeading
-        >
-        <span
-          class="day-totals"
-          data-part="totals"
-          >{{ day.totals }}</span
-        >
-      </header>
-      <ul class="home-list">
-        <li
-          v-for="row in day.rows"
-          :key="row.key"
-        >
-          <HomeRow
-            :at="row.at"
-            :facts="row.facts"
-            :route="row.route"
-            :title="row.title"
-            @open="emit('go', row.route)"
-          >
-            <template
-              v-if="row.category"
-              #mark
-            >
-              <SemanticState
-                dimension="work-item-state"
-                :state="row.category"
-                :label="t(`workItem.category.${row.category}`)"
-                quiet
-              />
-            </template>
-          </HomeRow>
-        </li>
-      </ul>
-      <VButton
-        v-if="day.way"
-        class="home-more"
-        variant="text"
-        size="compact"
-        data-part="whole-day"
-        :aria-expanded="day.way.open"
-        @click="turn(day.day)"
-        >{{ day.way.words }}</VButton
+    <div class="home-panel">
+      <section
+        v-for="day in told"
+        :key="day.day"
+        data-part="day"
+        :aria-labelledby="day.heading"
       >
-    </section>
+        <header class="day-head">
+          <SectionHeading
+            :id="day.heading"
+            as="h3"
+            rank="group"
+            >{{ day.name }}</SectionHeading
+          >
+          <span
+            class="day-totals"
+            data-part="totals"
+            >{{ day.totals }}</span
+          >
+        </header>
+        <ul class="home-list">
+          <li
+            v-for="row in day.rows"
+            :key="row.key"
+          >
+            <HomeRow
+              :at="row.at"
+              :facts="row.facts"
+              :route="row.route"
+              :title="row.title"
+              @open="emit('go', row.route)"
+            >
+              <template
+                v-if="row.category"
+                #mark
+              >
+                <SemanticState
+                  dimension="work-item-state"
+                  :state="row.category"
+                  :label="t(`workItem.category.${row.category}`)"
+                  quiet
+                />
+              </template>
+            </HomeRow>
+          </li>
+        </ul>
+        <HomeMore
+          v-if="day.way"
+          data-part="whole-day"
+          :aria-expanded="day.way.open"
+          @click="turn(day.day)"
+          >{{ day.way.words }}</HomeMore
+        >
+      </section>
+      <HomeMore
+        v-if="earlier && !failed"
+        data-part="more-events"
+        @click="addDay"
+        >{{ t('home.dayBefore') }}</HomeMore
+      >
+    </div>
     <ResultNotice
       v-if="failed"
       @retry="again"
       >{{ t('home.eventsFailed') }}</ResultNotice
-    >
-    <VButton
-      v-else-if="earlier"
-      class="home-more"
-      variant="text"
-      size="compact"
-      data-part="more-events"
-      @click="addDay"
-      >{{ t('home.dayBefore') }}</VButton
     >
   </HomeState>
 </template>
 
 <style scoped src="./home-list.css"></style>
 <style scoped>
-.day {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-2);
-}
-
+/* A day's name and what it came to stand on a step over its rows, as a group's name in Settings
+   does: on the page's own ground they were words between two boxes. */
 .day-head {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-3);
   align-items: baseline;
+  padding: var(--space-3) var(--space-4);
+  background: var(--color-surface-muted);
 }
 
 .day-totals {

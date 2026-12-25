@@ -257,3 +257,17 @@ it('tells what the agents answered, and an answer opened from here is read every
   await home.get('[data-part="all-replies"]').trigger('click')
   expect(home.emitted('go')).toEqual([[requestsRoute(null, { question: null, tab: 'news' })]])
 })
+
+it('keeps a list left for another as it was read, and reads it anew on the return', async () => {
+  served.course = [event(1, 'TASK-9')]
+  const home = mountEvents()
+  await pick(home, 'Course of work')
+  await pick(home, 'Replies')
+  expect(home.text()).not.toContain('Work TASK-9')
+  served.course = [event(2, 'TASK-8'), event(1, 'TASK-9')]
+  const back = home.findAll('[role="radio"]').find((each) => each.text() === 'Course of work')
+  await back?.trigger('click')
+  expect(home.text()).toContain('Work TASK-9')
+  await flushPromises()
+  expect(home.text()).toContain('Work TASK-8')
+})
