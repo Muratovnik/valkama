@@ -21,6 +21,7 @@ import io
 import json
 from collections.abc import Callable
 from datetime import datetime, timedelta
+from functools import partial
 from unittest import mock
 
 from server import cli
@@ -77,7 +78,7 @@ class Watches(Tree):
         self.assertEqual(({}, [], []), (done.failures, done.busy, done.left))
         return done.changed
 
-    def ask(self) -> dict:
+    def ask(self, **asked: object) -> dict:
         """A question on alpha with one text field `way`: its request_id and revision."""
 
         return dict(
@@ -94,6 +95,7 @@ class Watches(Tree):
                             | {"options": []}
                         ],
                     }
+                    | asked
                 ],
             )["applied"]["questions"][0]
         )
@@ -215,37 +217,29 @@ class OnceTests(Watches):
             self.ended(),
         )
 
-    def test_an_answer_fires_when_the_owner_answers(self) -> None:
-        asked = self.agent(
-            "apply_work_item_changes",
-            AS_B,
-            id=self.alpha,
-            questions=[
-                {
-                    "kind": "question",
-                    "prompt": "Which way?",
-                    "fields": [
-                        {
-                            "id": "way",
-                            "label": "Way",
-                            "type": "text",
-                            "required": True,
-                            "options": [],
-                        }
-                    ],
-                }
-            ],
-        )["applied"]["questions"][0]
-        set_ = self.watch(on="answer", question=asked["request_id"])
-        self.person(
-            ANSWER,
-            id=asked["request_id"],
-            expected_revision=asked["revision"],
-            answers={"way": "north"},
-        )
-        self.assertEqual(
-            [("watch_fired", f"{set_['watch_id']} the question was answered")], self.ended()
-        )
+    def test_an_answer_fires_when_whoever_was_asked_answers(self) -> None:
+        self.agent("claim_work_item", AS_D, id=self.beta)
+
+        def by_the_session(**answer: object) -> object:
+            return self.agent("answer_work_item_request", AS_D, **answer)
+
+        for asked, answers in (
+            (self.ask(), partial(self.person, ANSWER)),
+            (self.ask(addressees=[AS_D["sessionId"]])["requests"][0], by_the_session),
+        ):
+            with self.subTest(answers=answers):
+                question = asked["request_id"]
+                set_ = self.watch(on="answer", question=question)
+                read = self.agent("get_work_item_request", AS_D, id=question)
+                answers(
+                    id=question,
+                    expected_revision=read["revision"],
+                    answers={"way": "north"},
+                )
+                self.assertEqual(
+                    ("watch_fired", f"{set_['watch_id']} the question was answered"),
+                    self.ended()[-1],
+                )
 
     def test_a_silence_counts_from_the_last_word_on_the_item(self) -> None:
         self.stood_since(at(hours=-1))
