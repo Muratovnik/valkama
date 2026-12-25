@@ -465,9 +465,10 @@ answer, named in `warnings` as `MAIN-12 stays in triage: the owner has not decid
 whether it is to be done (question <id>)`, and a goal or stage left so stops the
 descent as a deferred one does. A person's write takes it along, and that ends
 the question as withdrawn. A goal or stage that comes back [by its
-condition](#putting-work-off) is no one's word on the work under it: it leaves out
-the same items, and accepts the rest, goals and stages too, only where the owner's
-setting `task_in_goal` is `agent`.
+condition](#putting-work-off), or that an agent opens without `acceptance`, is no
+one's word on the work under it: it leaves out the same items, and accepts the rest,
+goals and stages too, only where the owner's setting `task_in_goal` is `agent`. Where
+it is `human` they stay in `triage`, and `warnings` counts them.
 
 A record carries no `container` and no `ready` field: `kind` says which items
 hold others, and `workable` which may be taken.
