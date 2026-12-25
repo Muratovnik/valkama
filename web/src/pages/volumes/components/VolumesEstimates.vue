@@ -14,7 +14,7 @@
  *
  * Each row carries `data-level`, `project_kind` or `project_kind_label`.
  */
-import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useVolumesWords } from '@/pages/volumes/composables/useVolumesWords.ts'
@@ -22,7 +22,7 @@ import { useVolumesWords } from '@/pages/volumes/composables/useVolumesWords.ts'
 import { useTableFit } from '@/widgets/section-table/composables/useTableFit.ts'
 
 import type { Volumes } from '@/shared/api/volumesReadApi.ts'
-import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { useFirstRows } from '@/shared/lib/useFirstRows.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -78,9 +78,13 @@ const groups = computed(() => {
   return found
 })
 
-const whole = ref(false)
-const shown = computed(() => (whole.value ? groups.value : groups.value.slice(0, FIRST)))
-const all = computed(() => t('volumes.estimates.all', { count: n(groups.value.length) }))
+const root = useTemplateRef<HTMLElement>('root')
+const { folded, showAll, shown } = useFirstRows(
+  () => groups.value,
+  FIRST,
+  (at) => root.value?.querySelectorAll<HTMLElement>('[data-level="project_kind"]')[at],
+)
+const all = computed(() => t('platform.actions.showAll', { count: n(groups.value.length) }))
 
 const opened = ref<ReadonlySet<string>>(new Set())
 const markOf = ({ open }: Drawn) => (open ? 'disclosure-open' : 'disclosure-closed')
@@ -118,19 +122,11 @@ const rows = computed<Drawn[]>(() =>
   }),
 )
 
-const root = useTemplateRef<HTMLElement>('root')
 /** Its headings and names at their longest words where the frame is narrow, as a phone's is. */
 const fit = useTableFit(root, [() => rows.value], () => ({
   steps: ['one', 'least'],
   otherwise: 'least',
 }))
-/** Shows every row and puts the reader on the first one that came, the press being gone. */
-async function showAll() {
-  whole.value = true
-  await nextTick()
-  const row = root.value?.querySelectorAll<HTMLElement>('[data-level="project_kind"]')[FIRST]
-  if (row) placeFocus(row)
-}
 
 const little = computed(() => t('volumes.estimates.little'))
 const emptyWords = computed(() => ({ empty: t('volumes.estimates.empty') }))
@@ -238,8 +234,8 @@ const emptyWords = computed(() => ({ empty: t('volumes.estimates.empty') }))
       </tbody>
     </ChartTable>
     <VButton
-      v-if="shown.length < groups.length"
-      class="volumes-estimates-all"
+      v-if="folded"
+      class="volumes-all"
       variant="text"
       size="inline"
       @click="showAll"
@@ -307,9 +303,5 @@ const emptyWords = computed(() => ({ empty: t('volumes.estimates.empty') }))
 
 .volumes-estimates-little {
   text-align: end;
-}
-
-.volumes-estimates-all {
-  justify-self: start;
 }
 </style>

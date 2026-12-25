@@ -37,7 +37,6 @@ export const analyticsWaitsMessages = {
       total: 'Together the sessions waited for you {you}.',
       totalParted:
         'Together the sessions waited for you {you}: {answer} on questions, {message} after their turns.',
-      all: 'Show all {count}',
     },
     coverage: 'Not every run is measured: {current} of {total}.',
     states: 'Time by state',
@@ -98,7 +97,6 @@ export const analyticsWaitsMessages = {
       ranking: 'Какие сессии дольше ждали вашего ответа',
       total: 'В сумме сессии ждали вас {you}.',
       totalParted: 'В сумме сессии ждали вас {you}: {answer} на вопросах, {message} после хода.',
-      all: 'Показать все {count}',
     },
     coverage: 'Измерены не все прогоны: {current} из {total}.',
     states: 'Время по состояниям',

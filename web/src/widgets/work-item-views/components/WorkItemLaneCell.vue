@@ -115,8 +115,8 @@ const dividedAt = computed(() =>
 const bare = computed(() => !tiles.value.length)
 const toggleLabel = computed(() =>
   showWhole.value
-    ? t('workItem.lanes.showFewer')
-    : t('workItem.lanes.showAll', { count: shown.value.flat().length }),
+    ? t('platform.actions.showFewer')
+    : t('platform.actions.showAll', { count: shown.value.flat().length }),
 )
 
 function toggleButton(): HTMLElement | null {

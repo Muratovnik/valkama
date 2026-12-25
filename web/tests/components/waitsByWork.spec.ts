@@ -5,6 +5,8 @@
  * wait for a person was, what it was for and when it stood. The rows stand by the time they waited for a person in all, and by any other
  * column when its heading is pressed; a long list opens on the first twenty of that order.
  */
+import { nextTick } from 'vue'
+
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -159,8 +161,12 @@ describe('the waits by task and session', () => {
     expect(rows(page)[19]?.text()).toContain('MAIN-20 ')
     const more = page.get('.waits-by-work > :last-child')
     expect(more.text()).toBe('Show all 25')
+    document.body.append(page.element)
     await more.trigger('click')
+    await nextTick()
     expect(rows(page)).toHaveLength(25)
+    // The press is gone, so the focus goes on to the first row that came.
+    expect(document.activeElement).toBe(rows(page)[20]?.element)
     expect(page.text()).not.toContain('Show all')
   })
 })

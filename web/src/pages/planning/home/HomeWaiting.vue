@@ -133,7 +133,7 @@ function open(row: { route: PlatformRoute | null; session: WaitingSession | null
       variant="text"
       size="compact"
       @click="openAll"
-      >{{ t('home.waitingAll', { n: all.length }) }}</VButton
+      >{{ t('platform.actions.showAll', { count: all.length }) }}</VButton
     >
   </HomeBlock>
 </template>

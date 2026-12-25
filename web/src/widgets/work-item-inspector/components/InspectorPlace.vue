@@ -68,8 +68,8 @@ const parents = computed(() => {
 })
 const moreLabel = computed(() =>
   allShown.value
-    ? t('workItem.chain.showFewer')
-    : t('workItem.chain.showAll', { count: neighbours.value.length }),
+    ? t('platform.actions.showFewer')
+    : t('platform.actions.showAll', { count: neighbours.value.length }),
 )
 /** Ask for the work beside the item again. */
 const retry = () => void props.beside.load()

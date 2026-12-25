@@ -6156,8 +6156,9 @@ several labels, so the label rows can overlap.
 Where its columns do not fit the frame even at their least, a row is a block of its own (Rows and
 tables): its name across it, then its figures above zero in columns alike in every block, each
 beside its category's name. Zeros in a nonempty row appear as dots in columns and are read aloud
-in both layouts. The project rows count each task once and the label rows can overlap. A label
-filter names the label it keeps.
+in both layouts. The project rows count each task once and the label rows can overlap. The
+labels begin with the twenty largest and show the rest on request. A label filter names the label it
+keeps.
 The flow names the selected date range over its totals and counts the same events day by day.
 The recent pace has its own rolling window through today, independent of the selected dates.
 The estimates use historical completed tasks in scope across all dates: a row for each project and

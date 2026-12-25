@@ -151,7 +151,6 @@ export const volumesMessages = {
       little: 'too few to judge by',
       fewer:
         '{count} more label with fewer than {least} tasks: too few to judge by. | {count} more labels with fewer than {least} tasks each: too few to judge by.',
-      all: 'Show all {count}',
       subgroup: 'Label: {label}',
       subgroupOf: '{group}, label {label}',
       empty: 'No done task to judge estimates by yet',
@@ -327,7 +326,6 @@ export const volumesMessages = {
       little: 'мало задач для оценки',
       fewer:
         'Ещё {count} метка, где меньше {least} задач: для оценки этого мало. | Ещё {count} метки, где меньше {least} задач: для оценки этого мало. | Ещё {count} меток, где меньше {least} задач: для оценки этого мало.',
-      all: 'Показать все {count}',
       subgroup: 'Метка: {label}',
       subgroupOf: '{group}, метка {label}',
       empty: 'Выполненных задач для оценок пока нет',

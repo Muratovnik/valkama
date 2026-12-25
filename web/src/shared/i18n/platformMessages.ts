@@ -48,6 +48,9 @@ export const platformMessages = {
       retry: 'Retry',
       expand: 'Show all',
       collapse: 'Show less',
+      /** The way to the rest of a list, and back where it folds again. */
+      showAll: 'Show all {count}',
+      showFewer: 'Show fewer',
       // Named by the server, not by any call site here: the Kernel builds
       // `platform.actions.<permission_id>` from the adapter's declared
       // permissions, so a reachability scan over this repository cannot see them.
@@ -116,6 +119,8 @@ export const platformMessages = {
       retry: 'Повторить',
       expand: 'Показать полностью',
       collapse: 'Свернуть',
+      showAll: 'Показать все {count}',
+      showFewer: 'Свернуть',
       // Named by the server, not by any call site here: the Kernel builds
       // `platform.actions.<permission_id>` from the adapter's declared
       // permissions, so a reachability scan over this repository cannot see them.

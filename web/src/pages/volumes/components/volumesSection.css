@@ -27,6 +27,11 @@
   font: var(--font-detail);
 }
 
+/* The way to the rest of a table's rows, under them. */
+.volumes-all {
+  justify-self: start;
+}
+
 .volumes-figure {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

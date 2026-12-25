@@ -5,7 +5,9 @@
  * stand now, Done and Cancelled those that came to a close in the period. By project each task
  * stands in one row, so the rows add up to the count over them; by label in the row of each of
  * its labels, or of none, adding up to no total. The rows come as the read orders them, the most
- * tasks first.
+ * tasks first; the labels begin with the largest (`FIRST`) and the rest are shown on request, as a
+ * store's two hundred labels, most of them on a task or two, put what stands under the table seven
+ * screens away.
  *
  * Each table is a section's (`ChartTable`); each row carries `data-row`, its project's id or its
  * label (`-` for none, `*` for several projects), and each figure `data-category`.
@@ -20,7 +22,7 @@
  * on a phone. A row stands for tasks it counts, so it has a figure above zero; one with none
  * would draw its zeros.
  */
-import { computed, ref } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import { useVolumesWords } from '@/pages/volumes/composables/useVolumesWords.ts'
@@ -29,9 +31,14 @@ import { useTableFit } from '@/widgets/section-table/composables/useTableFit.ts'
 
 import { STATE_CATEGORIES } from '@/shared/api/planningModel.ts'
 import type { Volumes } from '@/shared/api/volumesReadApi.ts'
+import { useFirstRows } from '@/shared/lib/useFirstRows.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
+import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{ outside: Volumes['outside']; selectedLabels: readonly string[] }>()
+
+/** How many labels stand before the rest are asked for. */
+const FIRST = 20
 
 const { n, t } = useI18n()
 const words = useVolumesWords()
@@ -59,12 +66,23 @@ const maximum = computed(() => {
 function bar(value: number) {
   return { inlineSize: `${(value / Math.max(1, maximum.value)) * 100}%` }
 }
+const root = useTemplateRef<HTMLElement>('root')
+const labels = useFirstRows(
+  () => props.outside.by_label,
+  FIRST,
+  (at) => root.value?.querySelectorAll<HTMLElement>('[data-table="label"] [data-row]')[at],
+)
+const { folded, showAll } = labels
+const all = computed(() =>
+  t('platform.actions.showAll', { count: n(props.outside.by_label.length) }),
+)
 const tables = computed(() => [
   {
     key: 'project',
     label: t('volumes.outside.byProject'),
     heading: t('volumes.outside.project'),
     description: t('volumes.outside.projectRows'),
+    folded: false,
     rows: props.outside.by_project.map((row) => ({
       key: row.project.id ?? (row.project.combinations ? '*' : '-'),
       name: words.projectName(row.project),
@@ -79,7 +97,8 @@ const tables = computed(() => [
     description: props.selectedLabels.length
       ? t('volumes.outside.filteredLabelRows', { labels: props.selectedLabels.join(', ') })
       : t('volumes.outside.labelRows'),
-    rows: props.outside.by_label.map((row) => ({
+    folded: folded.value,
+    rows: labels.shown.value.map((row) => ({
       key: row.label,
       name: row.label ?? t('volumes.outside.noLabel'),
       categories: row.categories,
@@ -102,7 +121,6 @@ const summary = computed(() => {
 })
 const emptyWords = computed(() => ({ empty: t('volumes.outside.empty') }))
 
-const root = ref<HTMLElement | null>(null)
 /** Both tables at their words' width while it fits, at their least next, else a block a row. */
 const fit = useTableFit(root, [() => tables.value], () => ({
   steps: ['one', 'least'],
@@ -142,6 +160,7 @@ const fit = useTableFit(root, [() => tables.value], () => ({
       v-for="table in tables"
       :key="table.key"
       class="volumes-outside-part"
+      :data-table="table.key"
     >
       <h3 class="volumes-subheading">{{ table.label }}</h3>
       <p class="volumes-outside-rule">{{ table.description }}</p>
@@ -175,6 +194,7 @@ const fit = useTableFit(root, [() => tables.value], () => ({
             v-for="row in table.rows"
             :key="row.key ?? 0"
             class="volumes-stack-row volumes-outside-row"
+            tabindex="-1"
             :data-row="row.key ?? '-'"
           >
             <th
@@ -208,6 +228,15 @@ const fit = useTableFit(root, [() => tables.value], () => ({
           </tr>
         </tbody>
       </ChartTable>
+      <VButton
+        v-if="table.folded"
+        class="volumes-all"
+        variant="text"
+        size="inline"
+        @click="showAll"
+      >
+        {{ all }}
+      </VButton>
     </div>
   </section>
 </template>

@@ -22,7 +22,7 @@
  * holds hundreds of rows, most of which waited for no person, so the table opens on the first
  * `FIRST` of its order and one line under it opens the rest.
  */
-import { computed, ref } from 'vue'
+import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import SpendingTableLink from '@/pages/analytics/components/SpendingTableLink.vue'
@@ -33,6 +33,7 @@ import SectionTable from '@/widgets/section-table/components/SectionTable.vue'
 import { useColumnSort } from '@/widgets/section-table/composables/useColumnSort.ts'
 
 import type { WaitExample, WaitReport } from '@/shared/api/analyticsWaitsApi.ts'
+import { useFirstRows } from '@/shared/lib/useFirstRows.ts'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import SessionLink from '@/shared/ui/SessionLink.vue'
 import { vTextRuns } from '@/shared/ui/textRuns.ts'
@@ -56,7 +57,6 @@ const words = useSpendingWords(() =>
 
 /** How many rows stand before the rest are asked for. */
 const FIRST = 20
-const whole = ref(false)
 
 const COLUMNS = ['work', 'you', 'answer', 'message', 'other', 'longest'] as const
 type Column = (typeof COLUMNS)[number]
@@ -151,13 +151,24 @@ const {
   value: (row: Row, column) =>
     column === 'work' ? row.name : row.seconds[column as Exclude<Column, 'work'>],
 })
-const rows = computed(() => (whole.value ? ordered.value : ordered.value.slice(0, FIRST)))
-const folded = computed(() => props.groups.length > rows.value.length)
-const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.groups.length) }))
+const root = useTemplateRef<HTMLElement>('root')
+const {
+  folded,
+  showAll,
+  shown: rows,
+} = useFirstRows(
+  () => ordered.value,
+  FIRST,
+  (at) => root.value?.querySelectorAll<HTMLElement>('[data-part="work-wait"]')[at],
+)
+const all = computed(() => t('platform.actions.showAll', { count: n(props.groups.length) }))
 </script>
 
 <template>
-  <div class="waits-by-work">
+  <div
+    ref="root"
+    class="waits-by-work"
+  >
     <p
       v-if="total"
       class="waits-total"
@@ -182,6 +193,7 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
         <tr
           v-for="row in rows"
           :key="row.key"
+          tabindex="-1"
           data-part="work-wait"
         >
           <th
@@ -253,7 +265,7 @@ const all = computed(() => t('analytics.waits.byWork.all', { count: n(props.grou
     </SectionTable>
     <SpendingTableLink
       v-if="folded"
-      @press="whole = true"
+      @press="showAll"
       >{{ all }}</SpendingTableLink
     >
   </div>
