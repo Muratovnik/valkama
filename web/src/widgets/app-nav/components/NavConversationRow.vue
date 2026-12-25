@@ -392,6 +392,9 @@ onBeforeUnmount(() => {
   white-space: nowrap;
   overflow: clip;
 
+  /* The focus ring of the number stands outside its letters. */
+  overflow-clip-margin: var(--space-1);
+
   .current & {
     @media (forced-colors: active) {
       color: HighlightText;

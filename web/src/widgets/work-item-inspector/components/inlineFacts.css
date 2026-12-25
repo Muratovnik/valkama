@@ -8,6 +8,9 @@
   gap: var(--space-1) var(--space-between-facts);
   overflow: clip;
 
+  /* The focus ring of a fact stands outside it, and stops short of the separator in the gap. */
+  overflow-clip-margin: var(--space-1);
+
   > * {
     position: relative;
     min-width: 0;

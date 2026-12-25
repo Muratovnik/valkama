@@ -235,6 +235,9 @@ async function closeAgents() {
   justify-content: flex-end;
   align-items: center;
   min-height: var(--size-control-target);
+
+  /* The focus ring of its buttons stands outside them, and the panel cuts what passes its edge. */
+  padding-block-start: var(--space-1);
   padding-inline: var(--space-dialog-inset);
 }
 
