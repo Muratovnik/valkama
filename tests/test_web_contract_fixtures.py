@@ -625,7 +625,8 @@ class _Scenario:
                 if ended is not None:
                     conn.execute(
                         "UPDATE work_item_watches SET state = 'expired', ended_at = since,"
-                        " outcome = ?, outcome_key = ?, outcome_values = ? WHERE watch_id = ?",
+                        " outcome = ?, outcome_key = ?, outcome_values = ?, note = 'no host'"
+                        " WHERE watch_id = ?",
                         (*ended, watch_id),
                     )
             conn.commit()
@@ -658,6 +659,43 @@ class _Scenario:
             "card-returned-comments": self.http(
                 f"/api/modules/planning/work-item?{self.scope(reference=answered)}"
             ),
+        }
+
+    def came_back(self) -> dict[str, dict]:
+        """The question about a task under an accepted goal, put off until a day that has come."""
+
+        goal = self.tool(
+            "create_work_item",
+            space=SPACE,
+            title="Goal with a task put off",
+            kind="goal",
+            acceptance="assignment",
+        )["reference"]
+        ref = str(
+            self.tool("create_work_item", space=SPACE, title="Put off card", parent=goal)[
+                "reference"
+            ]
+        )
+        self.tool(
+            "apply_work_item_changes",
+            id=ref,
+            defer={"until": "2098-01-01", "reason": "Waits for the day."},
+        )
+        conn = store.connect()
+        try:
+            with mock.patch.object(leases, "utc_now", lambda: datetime(2098, 1, 2, tzinfo=UTC)):
+                service.return_due(conn)
+            conn.commit()
+            (question,) = conn.execute(
+                "SELECT request_id FROM work_item_requests WHERE prompt_key = 'put_off_came'"
+                " ORDER BY rowid DESC LIMIT 1"
+            ).fetchone()
+        finally:
+            conn.close()
+        return {
+            "request-put-off-came": self.http(
+                f"/api/modules/planning/request?{self.scope(id=question)}"
+            )
         }
 
     def on_word(self) -> dict[str, dict]:
@@ -1770,6 +1808,7 @@ class _Scenario:
             **self.at_work(),
             # A card of its own, after the reads of the whole store.
             **self.carried_over(),
+            **self.came_back(),
             # Two tasks agents estimated, after every read their numbers would move.
             **self.plan_facts(),
         }

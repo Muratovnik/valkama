@@ -132,7 +132,7 @@
                   "errors": 3
                 }
               },
-              "note": null
+              "note": "no host"
             }
           },
           {
@@ -156,7 +156,7 @@
               },
               "action": "wake",
               "outcome": null,
-              "note": null
+              "note": "no host"
             }
           },
           {
@@ -237,7 +237,8 @@
                 "code": 3,
                 "errors": 3
               }
-            }
+            },
+            "note": "no host"
           },
           {
             "watch_id": "00000000-0000-4000-8000-000000000118",
