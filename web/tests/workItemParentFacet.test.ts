@@ -28,7 +28,7 @@ describe('the parent on the card', () => {
       { kind: 'stage', glyph: 'kind-container' },
       { kind: 'bug', glyph: 'kind-bug' },
       { kind: 'improvement', glyph: 'kind-improvement' },
-      { kind: 'task', glyph: 'parent' },
+      { kind: 'task', glyph: 'kind-task' },
     ] as const
     for (const { kind, glyph } of cases) {
       const mark = cardMark(kind)

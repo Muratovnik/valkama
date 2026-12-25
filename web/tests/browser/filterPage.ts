@@ -11,6 +11,7 @@ import { installBackend } from './backend.ts'
 import { boardSpace } from './boardFixtures.ts'
 import type { Brief } from './boardFixtures.ts'
 import { boardRoute } from './boardPage.ts'
+import { motionsEnded } from './frames.ts'
 import { filterSpace } from './served/filter.ts'
 import { spaceAnswer } from './servedAnswers.ts'
 
@@ -98,6 +99,7 @@ export async function openPanel(page: Page) {
   await filtersButton(page).click()
   const panel = page.getByRole('dialog', { name: /^(?:Filters|Фильтры)$/u })
   await expect(panel).toBeVisible()
+  await motionsEnded(panel)
   return panel
 }
 

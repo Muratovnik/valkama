@@ -13,9 +13,8 @@
  * a «+» attaches another.
  *
  * Every mark is the facet registry's, so the priority carries its glyph and its hue here as it
- * does on a tile. The parent is its own kind's sign — the goal's for a goal, the generic
- * parent's for a plain task — and its reference as an item link, the same link a number in
- * text is: a press opens it through the card's own departure (its draft guard, its Back), and
+ * does on a tile. The parent is its own kind's sign and its reference as an item link, the same
+ * link a number in text is: a press opens it through the card's own departure (its draft guard, its Back), and
  * resting on it shows its hover card. Any item may hold others, so the row is «Parent». Who is
  * on the item, and who else follows it, are the holder's rows (`InspectorHolderRows`).
  *
