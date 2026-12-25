@@ -5,6 +5,7 @@ import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 
 import { deferred } from '../fixtures/workItem.ts'
 import { answerIn } from '../support/failureAnswer.ts'
+import { noticesSaid } from '../support/noticesSaid.ts'
 import { mountTab, REFUSED, SPACE, spaceRead } from '../support/participationTab.ts'
 
 afterEach(() => {
@@ -191,7 +192,8 @@ describe('label rules', () => {
   it('removes a shared rule with the answer, and keeps a refused one with the reason under it', async () => {
     const DOCS = { docs: { ready: null, description: 'Documents' } }
     const rules = { labels: { '': { ...FLOW.labels[''], ...DOCS } } }
-    const { wrapper, held, writes } = mountTab(rules, null, { hold: true })
+    const { said, provide } = noticesSaid()
+    const { wrapper, held, writes } = mountTab(rules, null, { hold: true, provide })
     await flushPromises()
     const ruleRow = (label: string) => wrapper.find(`[data-participation-label="${label}"]`)
     const removeOf = (label: string) =>
@@ -202,8 +204,9 @@ describe('label rules', () => {
     await flowRemove.trigger('click')
     await flushPromises()
     expect(writes).toEqual([{ space: null, label: 'flow', ready: null, description: null }])
-    // Until the answer the row stands as it was.
+    // Until the answer the row stands as it was, and nothing says that it is gone.
     expect(ruleRow('flow').exists()).toBe(true)
+    expect(said).toEqual([])
     held[0]?.release()
     await flushPromises()
     expect(ruleRow('flow').exists()).toBe(false)
@@ -219,6 +222,12 @@ describe('label rules', () => {
       'Not saved: The service refused this action',
     )
     expect(answerIn(ruleRow('docs'))).toBe('the store is busy')
+
+    // The rule taken away comes back whole from its notice; the refused one is not said to be gone.
+    expect(said.map(({ message }) => message)).toEqual(['The rule of flow is removed'])
+    said[0]?.action?.run()
+    await flushPromises()
+    expect(writes.at(-1)).toEqual({ space: null, label: 'flow', ...FLOW.labels[''].flow })
   })
 
   it('in a space inherits the shared rule until it holds its own, and gives it back', async () => {

@@ -7,7 +7,7 @@
  *
  * How the whole of it hangs together is the board's graph to draw, one press away.
  */
-import { computed, onDeactivated, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onDeactivated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CardSection from '@/widgets/work-item-inspector/components/CardSection.vue'
@@ -26,6 +26,8 @@ import { LINK_KINDS } from '@/shared/api/planningModel.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { failureSentence } from '@/shared/lib/failureWords.ts'
 import type { FailureWords } from '@/shared/lib/failureWords.ts'
+import { useNotice } from '@/shared/lib/notice.ts'
+import { useUndoNotice } from '@/shared/lib/undoNotice.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -52,6 +54,8 @@ const emit = defineEmits<{
 /** The groups the reader opened or folded, by key; a group not named keeps its first state. */
 const opened = defineModel<Record<string, boolean>>('opened', { default: () => ({}) })
 const { t } = useI18n()
+const say = useNotice()
+const sayUndoable = useUndoNotice()
 type Link = WorkItem['links'][number]
 type Group = { key: string; links: Link[] }
 
@@ -157,17 +161,33 @@ function add() {
   if (!props.writable || busy.value) return
   pickerOpen.value = true
 }
+let left = false
+onBeforeUnmount(() => {
+  left = true
+})
+/** The notice of a removed link outlives the card it was pressed in. */
+async function putBack(ends: Parameters<typeof linkWorkItems>[0]) {
+  try {
+    await linkWorkItems(ends)
+    if (!left) await props.reread()
+  } catch (error_) {
+    say(failureSentence(writeFailure(error_, t)), 'refused')
+  }
+}
 async function remove(link: Link) {
   if (!props.writable || busy.value) return
   busy.value = true
   error.value = ''
+  const incoming = link.direction === 'incoming'
+  const ends = {
+    id: incoming ? link.work_item_id : props.item.work_item_id,
+    other: incoming ? props.item.work_item_id : link.work_item_id,
+    kind: link.kind,
+  }
   try {
-    await linkWorkItems({
-      id: link.direction === 'incoming' ? link.work_item_id : props.item.work_item_id,
-      other: link.direction === 'incoming' ? props.item.work_item_id : link.work_item_id,
-      kind: link.kind,
-      remove: true,
-    })
+    await linkWorkItems({ ...ends, remove: true })
+    const names = { item: props.item.reference, reference: link.reference }
+    sayUndoable(t('workItem.related.removed', names), () => void putBack(ends))
     await props.reread()
   } catch (error_) {
     error.value = writeFailure(error_, t)

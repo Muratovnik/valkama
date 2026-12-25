@@ -30,9 +30,9 @@ import { useI18n } from 'vue-i18n'
 import { dividingActions } from '@/widgets/work-item-inspector/utils/dividingActions.ts'
 import { injectInspectorClosing } from '@/widgets/work-item-inspector/utils/useInspectorClosing.ts'
 
-import { useOpenNotice } from '@/features/session-open/openNotice.ts'
 import { useWorkPin } from '@/features/work-item-pin/useWorkPin.ts'
 
+import { useNotice } from '@/shared/lib/notice.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -48,7 +48,7 @@ const props = defineProps<{
 const emit = defineEmits<{ brief: [] }>()
 
 const { t } = useI18n()
-const { entry: pinEntry } = useWorkPin(() => props.reference, useOpenNotice())
+const { entry: pinEntry } = useWorkPin(() => props.reference, useNotice())
 
 const closing = injectInspectorClosing()
 /** Each one opens what takes focus next, a window or a question, once the menu has gone. */

@@ -112,8 +112,9 @@ export const WORDS = {
     summarized: 'Has an outcome',
     summarizedWhole:
       'The task is open, but its outcome is already written: the work may be done. Read “Task outcome” on its card first',
-    questionWhole: 'The queue does not give it: it waits for the owner’s answer',
-    byHandWhole: 'The queue does not give it: the owner hands out work in this space by hand',
+    questionWhole: 'No agent will take it from the queue: it waits for your answer',
+    byHandWhole:
+      'No agent will take it from the queue: you hand out the work in this space yourself',
   },
   ru: {
     open: 'Открыть',
@@ -124,8 +125,8 @@ export const WORDS = {
     summarized: 'Есть итог',
     summarizedWhole:
       'Задача открыта, но итог уже записан: возможно, работа сделана. Сначала прочитайте «Итог задачи» в карточке',
-    questionWhole: 'Очередь её не выдаёт: она ждёт ответа владельца',
-    byHandWhole: 'Очередь её не выдаёт: владелец раздаёт работу в этом пространстве вручную',
+    questionWhole: 'Агент не возьмёт её из очереди: она ждёт вашего ответа',
+    byHandWhole: 'Агент не возьмёт её из очереди: в этом пространстве вы раздаёте работу сами',
   },
 } as const
 

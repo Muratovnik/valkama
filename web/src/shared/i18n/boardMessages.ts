@@ -57,20 +57,23 @@ export const boardMessages = {
       movedToState: '{reference} moved to {state}',
     },
     withheld: {
-      held: 'The queue does not give it: it or a condition of it is held',
-      waits: 'The queue does not give it: unfinished work blocks it',
-      question: 'The queue does not give it: it waits for the owner’s answer',
-      no_start: 'The queue does not give it: its workflow leads nowhere into work from here',
-      ancestor_triage: 'The queue does not give it: a goal or stage over it is in triage',
-      ancestor_deferred: 'The queue does not give it: a goal or stage over it is put off',
+      held: 'No agent will take it from the queue: it or one of its conditions is being worked on',
+      waits: 'No agent will take it from the queue: unfinished work blocks it',
+      question: 'No agent will take it from the queue: it waits for your answer',
+      no_start:
+        'No agent will take it from the queue: its workflow leads nowhere into work from here',
+      ancestor_triage: 'No agent will take it from the queue: a goal or stage over it is in triage',
+      ancestor_deferred: 'No agent will take it from the queue: a goal or stage over it is put off',
       ancestor_start_on_word:
-        'The queue does not give it: a goal or stage over it waits for your word',
+        'No agent will take it from the queue: a goal or stage over it waits for your word',
       ancestor_cancelling:
-        'The queue does not give it: a cancel of a goal or stage over it waits for an answer',
-      ancestor_waits: 'The queue does not give it: unfinished work blocks a goal or stage over it',
-      ancestor_closed: 'The queue does not give it: a goal or stage over it is closed',
-      queue_off: 'The queue does not give it: the owner hands out work in this space by hand',
-      outside_space: 'This space’s queue does not give it: it lies in another space',
+        'No agent will take it from the queue: a cancel of a goal or stage over it waits for an answer',
+      ancestor_waits:
+        'No agent will take it from the queue: unfinished work blocks a goal or stage over it',
+      ancestor_closed: 'No agent will take it from the queue: a goal or stage over it is closed',
+      queue_off:
+        'No agent will take it from the queue: you hand out the work in this space yourself',
+      outside_space: 'No agent will take it from this space’s queue: it lies in another space',
     },
     withheldShort: {
       held: 'held',
@@ -135,18 +138,20 @@ export const boardMessages = {
       movedToState: '{reference}: перенос в «{state}» выполнен',
     },
     withheld: {
-      held: 'Очередь её не выдаёт: её или её условие держат',
-      waits: 'Очередь её не выдаёт: её блокирует незаконченная работа',
-      question: 'Очередь её не выдаёт: она ждёт ответа владельца',
-      no_start: 'Очередь её не выдаёт: процесс не ведёт отсюда в работу',
-      ancestor_triage: 'Очередь её не выдаёт: цель или этап над ней не разобраны',
-      ancestor_deferred: 'Очередь её не выдаёт: цель или этап над ней отложены',
-      ancestor_start_on_word: 'Очередь её не выдаёт: цель или этап над ней ждут вашего слова',
-      ancestor_cancelling: 'Очередь её не выдаёт: отмена цели или этапа над ней ждёт ответа',
-      ancestor_waits: 'Очередь её не выдаёт: цель или этап над ней ждут другую работу',
-      ancestor_closed: 'Очередь её не выдаёт: цель или этап над ней закрыты',
-      queue_off: 'Очередь её не выдаёт: владелец раздаёт работу в этом пространстве вручную',
-      outside_space: 'Очередь этого пространства её не выдаёт: она из другого пространства',
+      held: 'Агент не возьмёт её из очереди: над ней или над её условием уже работают',
+      waits: 'Агент не возьмёт её из очереди: её блокирует незаконченная работа',
+      question: 'Агент не возьмёт её из очереди: она ждёт вашего ответа',
+      no_start: 'Агент не возьмёт её из очереди: процесс не ведёт отсюда в работу',
+      ancestor_triage: 'Агент не возьмёт её из очереди: цель или этап над ней не разобраны',
+      ancestor_deferred: 'Агент не возьмёт её из очереди: цель или этап над ней отложены',
+      ancestor_start_on_word:
+        'Агент не возьмёт её из очереди: цель или этап над ней ждут вашего слова',
+      ancestor_cancelling:
+        'Агент не возьмёт её из очереди: отмена цели или этапа над ней ждёт ответа',
+      ancestor_waits: 'Агент не возьмёт её из очереди: цель или этап над ней ждут другую работу',
+      ancestor_closed: 'Агент не возьмёт её из очереди: цель или этап над ней закрыты',
+      queue_off: 'Агент не возьмёт её из очереди: в этом пространстве вы раздаёте работу сами',
+      outside_space: 'Агент не возьмёт её из очереди этого пространства: она из другого',
     },
     withheldShort: {
       held: 'занята',

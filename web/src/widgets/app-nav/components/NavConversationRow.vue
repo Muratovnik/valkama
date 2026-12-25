@@ -24,7 +24,6 @@ import {
   conversationSign,
 } from '@/widgets/app-nav/utils/conversationWords.ts'
 
-import { useOpenNotice } from '@/features/session-open/openNotice.ts'
 import { useOpenPress } from '@/features/session-open/openPress.ts'
 
 import { clientGlyph } from '@/entities/work-item/utils/facetExecutor.ts'
@@ -32,6 +31,7 @@ import { clientGlyph } from '@/entities/work-item/utils/facetExecutor.ts'
 import { serializePlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { PlatformRoute } from '@/shared/api/platformRoute.ts'
 import { takeLinkPress } from '@/shared/lib/linkPress.ts'
+import { useNotice } from '@/shared/lib/notice.ts'
 import type { SessionFamily } from '@/shared/lib/settings.ts'
 import { useMinuteClock } from '@/shared/lib/useMinuteClock.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
@@ -60,7 +60,7 @@ const emit = defineEmits<{ go: [route: PlatformRoute]; read: [] }>()
 const { d, t } = useI18n()
 const store = useLiveWorkStore()
 const now = useMinuteClock()
-const say = useOpenNotice()
+const say = useNotice()
 const nameState = useStateName()
 const words = {
   d,

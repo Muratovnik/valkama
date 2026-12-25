@@ -284,7 +284,7 @@ describe('manual inspector transitions', () => {
     await flushPromises()
     expect(transitions(writes)).toHaveLength(1)
     const refusal = wrapper.get('.refusal').text()
-    expect(refusal).toContain('The work has no executor.')
+    expect(refusal).toContain('Nobody has taken the work yet')
     expect(refusal).toContain('There is no closing summary')
     expect(wrapper.text()).not.toContain('Move anyway')
     expect(input.element.value).toBe('Open the export.')

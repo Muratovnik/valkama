@@ -17,12 +17,11 @@ import DocumentDrawer from '@/widgets/document-viewer/components/DocumentDrawer.
 import { useDocumentView } from '@/widgets/document-viewer/composables/useDocumentView.ts'
 import type { DocumentView } from '@/widgets/document-viewer/composables/useDocumentView.ts'
 
-import { provideOpenNotice } from '@/features/session-open/openNotice.ts'
-
 import { provideDocumentOpener } from '@/entities/project-document/documentLinks.ts'
 import type { DocumentOpener } from '@/entities/project-document/documentLinks.ts'
 
 import { i18n } from '@/shared/i18n/index.ts'
+import { provideNotice } from '@/shared/lib/notice.ts'
 
 import {
   body,
@@ -115,7 +114,7 @@ async function shown(suffix = '', opener: Partial<DocumentOpener> = { openFile }
       setup() {
         view = useDocumentView()
         provideDocumentOpener({ say: vi.fn(), editor: 'VS Code', ...opener })
-        provideOpenNotice(said)
+        provideNotice(said)
         const current = view
         return () => h(DocumentDrawer, { view: current })
       },

@@ -26,6 +26,7 @@ import {
 } from '@/shared/lib/kindColors.ts'
 import type { KindColor } from '@/shared/lib/kindColors.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { useUndoNotice } from '@/shared/lib/undoNotice.ts'
 import { useSettingsStore } from '@/shared/stores/settingsStore.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -34,6 +35,7 @@ import VIcon from '@/shared/ui/VIcon.vue'
 type Kind = KindColor
 
 const { t } = useI18n()
+const sayUndoable = useUndoNotice()
 const { settings } = storeToRefs(useSettingsStore())
 const id = useId()
 
@@ -80,7 +82,11 @@ function reset(kind: Kind) {
 }
 
 function resetAll() {
+  const chosen = settings.value.kindColors
   settings.value.kindColors = {}
+  sayUndoable(t('settings.kindColors.allReset'), () => {
+    settings.value.kindColors = chosen
+  })
   if (COLORS[0]) focusField(COLORS[0])
 }
 </script>

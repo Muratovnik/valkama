@@ -5,6 +5,7 @@ import {
   activeView,
   deleteView,
   keepReadViews,
+  restoreView,
   saveView,
   viewName,
   viewsOf,
@@ -79,7 +80,16 @@ export function useSavedViews(
       write(saveView(saved(), place(), name, state() ?? {}))
       preferred.value = viewName(name)
     },
-    remove: (name: string) => write(deleteView(saved(), place(), name)),
+    /** Deletes the view of this name; what comes back puts it where it stood. */
+    remove: (name: string) => {
+      const where = place()
+      const at = views.value.findIndex((view) => view.name === name)
+      const view = views.value[at]
+      write(deleteView(saved(), where, name))
+      return () => {
+        if (view) write(restoreView(saved(), where, view, at))
+      }
+    },
     /** The state to write back for the view of this name, or null if there is none. */
     choose: (name: string) => {
       const target = viewState(saved(), place(), name)

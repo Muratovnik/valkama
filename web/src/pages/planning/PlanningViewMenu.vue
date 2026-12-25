@@ -12,7 +12,8 @@
  *
  * A saved view keeps the address options and the full filter under a name. Choosing one
  * restores that state. Among equal views the one most recently chosen or saved is checked. Saving
- * asks for a name in a small dialog; the view checked can be deleted.
+ * asks for a name in a small dialog; the view checked can be deleted, and the notice that says so
+ * brings it back.
  *
  * The menu names obsolete views once after removing them. It keeps views with a
  * malformed chain or branch reference so the owner can save over the same name,
@@ -38,6 +39,7 @@ import SaveViewDialog from '@/features/saved-views/SaveViewDialog.vue'
 import { useSavedViews } from '@/features/saved-views/useSavedViews.ts'
 
 import type { ViewState } from '@/shared/lib/savedViews.ts'
+import { useUndoNotice } from '@/shared/lib/undoNotice.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -70,6 +72,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const sayUndoable = useUndoNotice()
 
 const MODES: readonly PlanningViewMode[] = ['kanban', 'list', 'graph']
 const modeLabel = (view: PlanningViewMode) => t(`workItem.view.${view}`)
@@ -230,7 +233,10 @@ const savedEntries = computed<MenuEntry[]>(() => {
             key: 'delete',
             label: t('workItem.viewMenu.delete', { name: active }),
             icon: 'close',
-            select: () => saved.remove(active),
+            select: () => {
+              const restore = saved.remove(active)
+              sayUndoable(t('workItem.viewMenu.deleted', { name: active }), restore)
+            },
           },
         ]),
   ]

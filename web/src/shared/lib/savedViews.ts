@@ -105,6 +105,19 @@ export function deleteView(views: SavedViews, place: string, name: string): Save
   return next
 }
 
+/** The views with a deleted one back in its place, unless its name was saved again since. */
+export function restoreView(
+  views: SavedViews,
+  place: string,
+  view: SavedView,
+  at: number,
+): SavedViews {
+  const list = viewsOf(views, place)
+  return list.some((other) => other.name === view.name)
+    ? views
+    : { ...views, [place]: [...list.slice(0, at), view, ...list.slice(at)] }
+}
+
 /**
  * The views of one place that `reads` reads as they were saved, and the names of those it
  * does not, which are left out. A place left with none is dropped, as `deleteView` drops it.

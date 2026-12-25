@@ -108,13 +108,18 @@ for (const locale of ['en', 'ru'] as const)
       OUTSIDE.byProject.length + OUTSIDE.byLabel.length,
     )
     await page.evaluate(() => document.fonts.ready)
-    const widths = await outside
-      .locator('[data-row] [data-bar]')
-      .evaluateAll((bars) => bars.map((bar) => bar.getBoundingClientRect().width))
-    expect(widths).toHaveLength((OUTSIDE.byProject.length + OUTSIDE.byLabel.length) * (COLUMNS - 1))
-    expect(widths[3]).toBeGreaterThan(0)
-    expect(widths[3]).toBeCloseTo(widths[6], 1)
-    expect(widths[3]).toBeGreaterThan(widths[2])
+    await expect(outside.locator('[data-row] [data-bar]')).toHaveCount(
+      (OUTSIDE.byProject.length + OUTSIDE.byLabel.length) * (COLUMNS - 1),
+    )
+    // Equal figures have equal bars, and a larger one a longer bar.
+    const widthOf = (category: keyof typeof FIGURES) =>
+      outside
+        .locator(`[data-category="${category}"] [data-bar]`)
+        .first()
+        .evaluate((bar) => bar.getBoundingClientRect().width)
+    const active = await widthOf('active')
+    expect(active).toBeCloseTo(await widthOf('blocked'), 1)
+    expect(active).toBeGreaterThan(await widthOf('ready'))
     const steps = new Set<string | undefined>()
     for (const width of WIDTHS) {
       await page.setViewportSize({ width, height: 900 })

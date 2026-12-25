@@ -11,11 +11,11 @@ import { mount } from '@vue/test-utils'
 import { vi } from 'vitest'
 
 import OpenAction from '@/features/session-open/OpenAction.vue'
-import { provideOpenNotice } from '@/features/session-open/openNotice.ts'
 import OpenPanelHost from '@/features/session-open/OpenPanelHost.vue'
 import { provideOpenPanel } from '@/features/session-open/openPress.ts'
 
 import { createAppI18n } from '@/shared/i18n/index.ts'
+import { provideNotice } from '@/shared/lib/notice.ts'
 import { knownSession } from '@/shared/lib/sessionNames.ts'
 
 import { requestUrl } from './request.ts'
@@ -83,7 +83,7 @@ export function answerPlans(...bodies: unknown[]) {
 export const inShell = (surface: () => VNode) =>
   defineComponent({
     setup() {
-      provideOpenNotice(say)
+      provideNotice(say)
       provideOpenPanel()
     },
     render() {

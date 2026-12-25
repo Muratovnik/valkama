@@ -14,11 +14,10 @@ import { useI18n } from 'vue-i18n'
 
 import type { DocumentView } from '@/widgets/document-viewer/composables/useDocumentView.ts'
 
-import { useOpenNotice } from '@/features/session-open/openNotice.ts'
-
 import { opens, useDocumentOpener } from '@/entities/project-document/documentLinks.ts'
 
 import { toClipboard } from '@/shared/lib/copyNote.ts'
+import { useNotice } from '@/shared/lib/notice.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
@@ -34,7 +33,7 @@ const EDITOR_READS = new Set(['tooLarge', 'notUtf8', 'binary'])
 
 const { t } = useI18n()
 const opener = useDocumentOpener()
-const say = useOpenNotice()
+const say = useNotice()
 const { document: shownFile, failure, place, staleness } = props.view
 
 const editor = computed(() => opener.editor ?? 'VS Code')

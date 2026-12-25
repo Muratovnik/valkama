@@ -6,6 +6,7 @@ import { useStorage } from '@vueuse/core'
 import { deviceToken } from '@/shared/lib/deviceToken.ts'
 import { listOrder, orderStorage } from '@/shared/lib/listOrder.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { useUndoNotice } from '@/shared/lib/undoNotice.ts'
 import { listOrderActions, ORDER_KEYS, orderStep } from '@/shared/ui/listOrderActions.ts'
 
 /**
@@ -14,6 +15,7 @@ import { listOrderActions, ORDER_KEYS, orderStep } from '@/shared/ui/listOrderAc
  */
 export function useNavOrder() {
   const { t } = useI18n()
+  const sayUndoable = useUndoNotice()
   const announcement = ref('')
   const stored = useStorage<Record<string, string[]>>(
     'valkama-nav-order',
@@ -37,8 +39,12 @@ export function useNavOrder() {
         let position: number
         const next = { ...stored.value }
         if (to === null) {
+          const own = next[bucket]
           delete next[bucket]
           position = indices[index]
+          sayUndoable(t('liveWork.orderReset'), () => {
+            if (own) stored.value = { ...stored.value, [bucket]: own }
+          })
         } else {
           if (to < 0 || to === index || to >= order.length) return
           const moved = order.slice()

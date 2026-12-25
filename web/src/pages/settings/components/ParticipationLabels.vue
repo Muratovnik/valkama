@@ -31,6 +31,7 @@ import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { focusOnNothing } from '@/shared/lib/focusRight.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
+import { useUndoNotice } from '@/shared/lib/undoNotice.ts'
 import SearchCombobox from '@/shared/ui/SearchCombobox.vue'
 import ToggleSwitch from '@/shared/ui/ToggleSwitch.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -52,6 +53,7 @@ const props = defineProps<{
 const emit = defineEmits<{ edit: [edit: LabelEdit, descriptionDraft?: string] }>()
 
 const { locale, t } = useI18n()
+const sayUndoable = useUndoNotice()
 const orderedRules = computed(() => {
   const { compare } = collatorOf(locale.value)
   return [...props.rules].sort((a, b) => compare(a.label, b.label))
@@ -66,11 +68,24 @@ const addRow = useTemplateRef<{ $el: HTMLElement }>('addRow')
 /** The label whose row last took the focus; not shown, so not reactive. */
 let focusedIn: string | null = null
 
+/** The rules asked to be removed, as they were, until the answer takes their rows away. */
+const removing = new Map<string, LabelEdit>()
+function sayRemoved(label: string) {
+  const rule = removing.get(label)
+  if (!rule) return
+  removing.delete(label)
+  sayUndoable(t('settings.participation.labels.removed', { label }), () => emit('edit', rule))
+}
+
 /* A focused control that leaves the page leaves the focus nowhere, on the body. */
 watch(
   () => orderedRules.value.map((rule) => rule.label),
   async (labels, previous) => {
-    for (const label of previous) if (!labels.includes(label)) drafts.value.delete(label)
+    for (const label of previous)
+      if (!labels.includes(label)) {
+        drafts.value.delete(label)
+        sayRemoved(label)
+      }
     if (focusedIn === null || labels.includes(focusedIn)) return
     focusedIn = null
     await nextTick()
@@ -182,7 +197,9 @@ function press(event: KeyboardEvent, rule: ParticipationLabel) {
 
 /** Takes the shared rule away: both fields null. */
 function remove(rule: ParticipationLabel) {
-  write(rule.label, null, null)
+  const { label, ready } = rule
+  removing.set(label, { label, ready, description: rule.own.description ? rule.description : null })
+  write(label, null, null)
 }
 
 /** A label chosen or typed gets a rule that its findings are ready at once. */

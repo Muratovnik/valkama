@@ -22,6 +22,7 @@ export const requestHubMessages = {
       draft: 'Draft',
       lostDraft: 'The question is gone, but your draft is still here:',
       dropDraft: 'Delete draft',
+      draftDropped: 'The draft is deleted',
       question: {
         missing: 'This question is not in Valkama any more.',
         failed: 'The question at this address could not be read.',
@@ -136,6 +137,7 @@ export const requestHubMessages = {
       draft: 'Черновик',
       lostDraft: 'Вопроса больше нет, а черновик остался:',
       dropDraft: 'Удалить черновик',
+      draftDropped: 'Черновик удалён',
       question: {
         missing: 'Этого вопроса в Valkama больше нет.',
         failed: 'Не удалось прочитать вопрос по этому адресу.',

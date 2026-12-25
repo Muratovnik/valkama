@@ -5,17 +5,21 @@
  * folded to a heading that counts them by state; a shorter one opens.
  */
 
-import { mount } from '@vue/test-utils'
-import { describe, expect, it } from 'vitest'
+import { flushPromises, mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
 
 import InspectorRelations from '@/widgets/work-item-inspector/components/InspectorRelations.vue'
 
+import { linkWorkItems } from '@/shared/api/planningApi.ts'
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import { emptyChain } from '../fixtures/chain.ts'
 import { workItemFixture } from '../fixtures/workItem.ts'
+import { noticesSaid } from '../support/noticesSaid.ts'
+
+vi.mock('@/shared/api/planningApi.ts', { spy: true })
 
 type Link = WorkItem['links'][number]
 
@@ -34,7 +38,12 @@ function link(reference: string, end: Partial<Link>): Link {
   }
 }
 
-function mountRelations(links: Link[], opened?: Record<string, boolean>, chain?: WorkItemChain) {
+function mountRelations(
+  links: Link[],
+  opened?: Record<string, boolean>,
+  chain?: WorkItemChain,
+  provide = {},
+) {
   const item = { ...workItemFixture('Relations', 1), links }
   return mount(InspectorRelations, {
     props: {
@@ -46,6 +55,7 @@ function mountRelations(links: Link[], opened?: Record<string, boolean>, chain?:
     },
     global: {
       plugins: [createAppI18n('en')],
+      provide,
       stubs: { RelatedWorkPicker: true },
     },
   })
@@ -79,6 +89,27 @@ describe('relation rows', () => {
         'Remove link to MAIN-12 · Relates to',
       ]),
     )
+  })
+
+  it('takes a link away at one press and puts the same one back from the notice', async () => {
+    const write = vi.mocked(linkWorkItems).mockResolvedValue()
+    const { said, provide } = noticesSaid()
+    const wrapper = mountRelations([link('MAIN-12', {})], undefined, undefined, provide)
+    await wrapper.setProps({ writable: true })
+    await wrapper.get('.link-remove').trigger('click')
+    await flushPromises()
+    const ends = {
+      id: '00000000-0000-4000-8000-000000000012',
+      other: wrapper.props('item').work_item_id,
+      kind: 'blocks',
+    }
+    expect(write.mock.calls).toEqual([[{ ...ends, remove: true }]])
+    expect(said.map(({ action }) => action?.label)).toEqual(['Undo'])
+    // The notice stays when the card is closed, and so does the way back.
+    wrapper.unmount()
+    said[0]?.action?.run()
+    await flushPromises()
+    expect(write.mock.calls[1]).toEqual([ends])
   })
 
   it('shows a finished blocker as finished, by the other end’s state', () => {

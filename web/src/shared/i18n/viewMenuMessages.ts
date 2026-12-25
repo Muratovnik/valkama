@@ -42,6 +42,7 @@ export const viewMenuMessages = {
       saved: 'Saved views',
       save: 'Save view',
       delete: 'Delete view “{name}”',
+      deleted: 'View “{name}” is deleted',
       dropped:
         'Removed a view with values this version does not know: {names} | Removed views with values this version does not know: {names}',
       unavailable:
@@ -105,6 +106,7 @@ export const viewMenuMessages = {
       saved: 'Сохранённые виды',
       save: 'Сохранить вид',
       delete: 'Удалить вид «{name}»',
+      deleted: 'Вид «{name}» удалён',
       dropped:
         'Убран вид со значениями, которых эта версия не знает: {names} | Убраны виды со значениями, которых эта версия не знает: {names} | Убраны виды со значениями, которых эта версия не знает: {names}',
       unavailable:

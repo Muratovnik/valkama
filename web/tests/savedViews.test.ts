@@ -13,6 +13,7 @@ import {
   keepReadViews,
   readDroppedViews,
   readSavedViews,
+  restoreView,
   saveView,
   VIEW_NAME_CHARS,
   viewsOf,
@@ -28,6 +29,19 @@ const MINE = { view: 'list', held: true, labels: 'ui,%-old' }
 const GROUPED = { group: 'goal', query: 'MAIN-2' }
 
 describe('saved views', () => {
+  test('a deleted view comes back where it stood, unless its name was saved again since', () => {
+    const three = { [MAIN]: ['One', 'Two', 'Three'].map((name) => ({ name, state: MINE })) }
+    const names = (views: Parameters<typeof viewsOf>[0]) =>
+      viewsOf(views, MAIN).map((view) => view.name)
+    const without = deleteView(three, MAIN, 'Two')
+    assert.deepEqual(names(without), ['One', 'Three'])
+    const two = { name: 'Two', state: MINE }
+    assert.deepEqual(names(restoreView(without, MAIN, two, 1)), ['One', 'Two', 'Three'])
+    const again = saveView(without, MAIN, 'Two', GROUPED)
+    assert.deepEqual(viewState(restoreView(again, MAIN, two, 1), MAIN, 'Two'), GROUPED)
+    assert.deepEqual(names(restoreView({}, MAIN, two, 1)), ['Two'])
+  })
+
   test('a saved view is listed in its own space and in no other', () => {
     const views = saveView({}, MAIN, 'Mine', MINE)
     assert.deepEqual(

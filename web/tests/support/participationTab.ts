@@ -102,7 +102,7 @@ function serve(double: Double, options: ServeOptions) {
 export function mountTab(
   state: ParticipationDoubleState,
   space: PlanningSpaceRef | null = SPACE,
-  options: ServeOptions & { locale?: 'en' | 'ru' } = {},
+  options: ServeOptions & { locale?: 'en' | 'ru'; provide?: Record<symbol, unknown> } = {},
 ) {
   const double = participationDouble(state)
   const served = serve(double, options)
@@ -115,7 +115,7 @@ export function mountTab(
   })
   const wrapper = mount(SettingsParticipation, {
     props: { space, primaryWriteScopeId: SPACE.data_scope_id },
-    global: { plugins: [i18n] },
+    global: { plugins: [i18n], provide: options.provide ?? {} },
     attachTo: document.body,
   })
   return { double, wrapper, ...served }

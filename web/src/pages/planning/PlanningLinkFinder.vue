@@ -11,19 +11,18 @@ import { useI18n } from 'vue-i18n'
 import type { LinkAsk } from '@/widgets/work-item-graph/composables/useGraphLinkPick.ts'
 import RelatedWorkPicker from '@/widgets/work-item-inspector/components/RelatedWorkPicker.vue'
 
-import { useOpenNotice } from '@/features/session-open/openNotice.ts'
-
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { fetchWorkItem } from '@/shared/api/planningApi.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { failureSentence } from '@/shared/lib/failureWords.ts'
+import { useNotice } from '@/shared/lib/notice.ts'
 
 const props = defineProps<{ ask: LinkAsk; space: PlanningSpaceRef; writable: boolean }>()
 const emit = defineEmits<{ close: []; open: [reference: string] }>()
 const { t } = useI18n()
-const say = useOpenNotice()
+const say = useNotice()
 
 const item = shallowRef<WorkItem | null>(null)
 watch(

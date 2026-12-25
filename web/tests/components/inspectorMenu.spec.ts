@@ -12,9 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import InspectorMenu from '@/widgets/work-item-inspector/components/InspectorMenu.vue'
 
-import { provideOpenNotice } from '@/features/session-open/openNotice.ts'
-
 import { createAppI18n } from '@/shared/i18n/index.ts'
+import { provideNotice } from '@/shared/lib/notice.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 
@@ -37,7 +36,7 @@ function menu(reference: string) {
     {
       components: { InspectorMenu },
       setup() {
-        provideOpenNotice(say)
+        provideNotice(say)
         return { reference }
       },
       template: '<InspectorMenu :reference="reference" />',

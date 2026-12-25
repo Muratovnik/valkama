@@ -14,6 +14,7 @@ import { updateWorkItemDescription } from '@/shared/api/planningApi.ts'
 import { i18n } from '@/shared/i18n/index.ts'
 
 import { getButton, workItemFixture as record, value } from '../fixtures/workItem.ts'
+import { noticesSaid } from '../support/noticesSaid.ts'
 
 vi.mock('@/shared/api/planningApi.ts', async (load) => ({
   ...(await load<typeof import('@/shared/api/planningApi.ts')>()),
@@ -32,6 +33,7 @@ const failedReply = {
 }
 
 function recoverDescription(revision?: string, replyStorageFails = false) {
+  const { said, provide } = noticesSaid()
   const space = ref('board')
   const editorKey = ref(0)
   const shown = shallowRef(item)
@@ -58,9 +60,9 @@ function recoverDescription(revision?: string, replyStorageFails = false) {
         return renderField
       },
     },
-    { global: { plugins: [i18n] } },
+    { global: { plugins: [i18n], provide } },
   )
-  return { wrapper, saved, space, shown, editorKey, guard }
+  return { wrapper, said, saved, space, shown, editorKey, guard }
 }
 
 function failNextDraftWrite() {
@@ -273,14 +275,19 @@ describe('description draft recovery', () => {
     wrapper.unmount()
   })
 
-  it('clears the previous draft when explicitly deleted', async () => {
-    const { wrapper, saved } = recoverDescription('1')
+  it('clears the previous draft when explicitly deleted, and the notice brings it back', async () => {
+    const { wrapper, said, saved } = recoverDescription('1')
     expect(wrapper.text()).toContain('My draft')
     await getButton(wrapper, 'Delete draft').trigger('click')
 
     expect(saved.read()).toEqual({})
     expect(wrapper.text()).not.toContain('My draft')
     expect(updateWorkItemDescription).not.toHaveBeenCalled()
+
+    said[0]?.action?.run()
+    await nextTick()
+    expect(saved.read()).toEqual({ text: 'My draft', revision: '1' })
+    expect(wrapper.text()).toContain('My draft')
     wrapper.unmount()
   })
 

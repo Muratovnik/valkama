@@ -186,6 +186,7 @@ export const ru = {
   },
   notice: {
     dismiss: 'Закрыть уведомление',
+    undo: 'Отменить',
   },
   navigation: {
     home: 'На главную',
@@ -620,6 +621,7 @@ export const ru = {
       openCreated: 'Открыть {reference}',
       selected: 'Выбрана: {reference}',
       remove: 'Удалить связь с {reference} · {relation}',
+      removed: 'Связь {item} и {reference} снята',
       direction: 'Направление',
       outgoing: 'От этой задачи',
       incoming: 'К этой задаче',
@@ -713,6 +715,8 @@ export const ru = {
         missing: 'Укажите внешнюю причину блокировки.',
       },
     },
+    moveRefused: '{reference}: перевод в «{state}» не выполнен.',
+    moveUnanswered: '{reference}, перевод в «{state}».',
     moveConflict:
       'Работу изменили раньше, чем дошёл перенос. На доске её текущее состояние — повторите.',
     refusal: {
