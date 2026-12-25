@@ -58,6 +58,7 @@ const {
   state,
   verifiedOnly,
   prepending,
+  filling,
   paused,
   openAt,
   hasEarlier,
@@ -74,8 +75,11 @@ const {
   scrolled,
 } = useTranscriptHistory(props.target, () => props.active, feed, list)
 
-const wait = useLoadingPresence(() => prepending.value || state.value === 'loading')
-const reading = computed(() => state.value === 'loading')
+const wait = useLoadingPresence(
+  () => prepending.value || filling.value || state.value === 'loading',
+)
+/** The log is shown once it fills its room: read page by page, it filled it before the reader. */
+const reading = computed(() => state.value === 'loading' || filling.value)
 /** The button gives its place to the sign of the read, so the keys go on in the conversation. */
 function readEarlier() {
   feed.value?.focus({ preventScroll: true })
@@ -84,7 +88,7 @@ function readEarlier() {
 const waitSeen = computed(() => wait.shown.value)
 /** What stands instead of the entries, once they have been read. */
 const standIn = computed(() => {
-  if (state.value === 'loading') return ''
+  if (reading.value) return ''
   if (state.value !== 'ready') return state.value
   if (verifiedOnly.value) return 'verifiedOnly'
   return entries.value.length ? '' : 'empty'
@@ -193,7 +197,7 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
   <div
     ref="root"
     class="transcript-conversation"
-    :class="{ 'transcript-from-end': fromEnd }"
+    :class="{ 'transcript-from-end': fromEnd, 'transcript-opening': filling }"
     data-conversation
   >
     <FindBar
@@ -226,6 +230,7 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
         v-if="reading"
         class="transcript-wait"
         form="conversation"
+        :class="{ 'transcript-wait-over': entries.length }"
         :shown="waitSeen"
         announced
       />
@@ -292,22 +297,12 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
       </ol>
     </div>
     <ReplyRail
-      v-if="marks.length"
+      v-if="marks.length && !reading"
       class="transcript-rail"
       :marks="marks"
       @visit="visitReply"
     />
-    <div
-      v-if="
-        activeSession ||
-        canJump ||
-        skipped ||
-        failed ||
-        state === 'reset' ||
-        state === 'unavailable'
-      "
-      class="transcript-status"
-    >
+    <div class="transcript-status">
       <SessionActivity
         v-if="doing"
         role="status"
@@ -326,7 +321,8 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
       </span>
       <span
         v-if="currentDescription"
-        class="transcript-command"
+        v-tooltip.clipped="currentDescription"
+        class="transcript-command one-line"
         >{{ currentDescription }}</span
       >
       <span
@@ -350,6 +346,13 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
         @click="read('latest')"
         >{{ t('transcript.reload') }}</VButton
       >
+      <span
+        v-if="skipped"
+        role="note"
+        class="transcript-gap"
+      >
+        {{ t('transcript.skipped', { count: skipped }, skipped) }}
+      </span>
       <VButton
         v-if="canJump"
         v-tooltip.name="jumpLabel"
@@ -371,13 +374,6 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
           >{{ unread }}</span
         >
       </VButton>
-      <span
-        v-if="skipped"
-        role="note"
-        class="transcript-gap"
-      >
-        {{ t('transcript.skipped', { count: skipped }, skipped) }}
-      </span>
     </div>
   </div>
 </template>
@@ -413,6 +409,11 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
   align-content: end;
 }
 
+/* While it fills, the log is measured against the whole of its room. */
+.transcript-opening {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
 .transcript-feed {
   /* Keep the offscreen labels of tool rows inside this scroller. */
   position: relative;
@@ -431,6 +432,18 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
   &:focus-visible {
     outline-offset: calc(-1 * var(--size-focus-ring));
   }
+}
+
+/* While the log fills its room, the outline of what is coming lies over the place it fills. */
+.transcript-wait-over {
+  position: absolute;
+  inset: var(--space-3) var(--space-transcript-inset) auto;
+}
+
+/* What is before the log has its room from the start: coming with the log, it pushed the end the
+   conversation had been put at out of sight, and what was said next was not followed. */
+.transcript-opening :is(.transcript-list, .transcript-earlier) {
+  visibility: hidden;
 }
 
 /* What is before the oldest entry loaded: its place stands as long as there is any, so neither
@@ -498,10 +511,15 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
   align-items: center;
 }
 
+/* Over the middle of the log, off its foot: in the foot's own line the button made the line
+   taller, and the log moved each time the button came and went. */
 .transcript-latest {
-  position: relative;
-  margin-inline-start: auto;
+  position: absolute;
+  inset-block-end: calc(100% + var(--space-2));
+  inset-inline-start: 50%;
   border-radius: 50%;
+  box-shadow: 0 0 0 var(--space-1) var(--color-canvas);
+  translate: -50% 0;
 }
 
 .transcript-unread {
@@ -516,28 +534,23 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
 }
 
 .transcript-command {
-  position: relative;
   flex: 1 1 20ch;
-  min-width: 0;
-  max-height: 3lh;
   color: var(--color-text);
-  font: var(--font-detail);
-  overflow-wrap: anywhere;
-  overflow: auto;
 }
 
 .transcript-gap {
   margin-inline-start: auto;
 }
 
+/* The foot keeps one line's room whatever stands in it, or nothing: the log over it does not
+   move for a state that comes or goes. */
 .transcript-status {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   grid-row: 2;
   gap: var(--space-2);
   align-items: center;
-
-  /* One line's room before the words come, so the log above does not move for them. */
   min-block-size: calc(1lh + var(--space-2) + var(--space-3));
   padding: var(--space-2) var(--space-transcript-inset) var(--space-3);
   color: var(--color-text-muted);

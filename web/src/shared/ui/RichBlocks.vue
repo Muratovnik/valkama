@@ -19,6 +19,7 @@ import { useI18n } from 'vue-i18n'
 import { keyScroll } from '@/shared/lib/keyScroll.ts'
 import { inlineWords } from '@/shared/lib/richText.ts'
 import type { RichAlign, RichBlock, RichInline, RichListItem } from '@/shared/lib/richText.ts'
+import CodeText from '@/shared/ui/CodeText.vue'
 import RichInlines from '@/shared/ui/RichInlines.vue'
 
 type List = Extract<RichBlock, { kind: 'list' }>
@@ -112,7 +113,7 @@ function headingTag({ level }: Heading) {
         v-else-if="block.kind === 'code'"
         v-key-scroll="codeFrame(block)"
         class="rich-pre"
-        >{{ block.text }}</pre>
+      ><CodeText :text="block.text" :language="block.language" /></pre>
       <blockquote
         v-else-if="block.kind === 'quote'"
         class="rich-quote"

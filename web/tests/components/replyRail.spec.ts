@@ -159,6 +159,6 @@ it('reads a conversation as before when its marks cannot be read', async () => {
   await flushPromises()
   expect(wrapper.get('[data-transcript-entry="1.0"]').text()).toContain('One')
   expect(wrapper.find('nav').exists()).toBe(false)
-  expect(wrapper.find('.transcript-status').exists()).toBe(false)
+  expect(wrapper.get('.transcript-status').text()).toBe('')
   wrapper.unmount()
 })

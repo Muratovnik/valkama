@@ -100,11 +100,12 @@ const failedWords = computed(() => t('transcript.run.failed', { count: failed.va
   color: var(--color-text-muted);
 }
 
+/* The members' glyphs stand under the run's words, past its chevron. */
 .run-members {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
-  padding: 0 0 0 var(--space-6);
+  padding: 0 0 0 calc(var(--space-fill-inset) + 16px + var(--space-1));
   margin: 0;
   list-style: none;
 }

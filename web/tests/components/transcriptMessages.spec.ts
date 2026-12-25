@@ -99,19 +99,21 @@ it('tells a screen reader who speaks and shows a caption only for a name', () =>
   expect(caption({ kind: 'subagent', text: 'Report' })).toEqual(['Subagent', false])
 })
 
-it('keeps the time under a question and a final answer and hides it elsewhere', () => {
+it('holds the time inside what the person said and brings it up under anything else', () => {
   const at = '2026-07-14T08:32:01Z'
-  const hidden = (entry: Record<string, unknown>) => {
+  const place = (entry: Record<string, unknown>) => {
     const wrapper = said({ at, text: 'Words', ...entry })
-    const time = wrapper.get('time')
+    const [time, ...more] = wrapper.findAll('time')
+    expect(more).toEqual([])
     expect(time.attributes('datetime')).toBe(at)
+    const inside = wrapper.get('.message-body').element.contains(time.element)
     const reveals = time.classes().includes('reveal')
     wrapper.unmount()
-    return reveals
+    return { inside, reveals }
   }
-  expect(hidden({ kind: 'user' })).toBe(false)
-  expect(hidden({ kind: 'assistant', final: true })).toBe(false)
-  expect(hidden({ kind: 'assistant' })).toBe(true)
+  expect(place({ kind: 'user' })).toEqual({ inside: true, reveals: false })
+  expect(place({ kind: 'assistant', final: true })).toEqual({ inside: false, reveals: true })
+  expect(place({ kind: 'assistant' })).toEqual({ inside: false, reveals: true })
 })
 
 it('stands an agent’s time beside its name, since the next line of the log is right under it', () => {
@@ -171,12 +173,11 @@ it('says nothing under a finished conversation read to its end', async () => {
   const entries = [{ id: 'one', kind: 'assistant', text: 'Done.', final: true }]
   const foot = async (fields: object) => {
     const wrapper = await conversation(entries, fields)
-    const status = wrapper.find('.transcript-status')
-    const words = status.exists() ? status.text() : null
+    const words = wrapper.get('.transcript-status').text()
     wrapper.unmount()
     return words
   }
-  expect(await foot({ live: false })).toBeNull()
+  expect(await foot({ live: false })).toBe('')
   // The agent's own journal is all that says it works: one cut off long ago leaves no end.
   expect(await foot({ live: true })).toBe('The agent is working')
   const old = entries.map((entry) => ({ ...entry, at: '2026-02-01T10:00:00Z' }))
