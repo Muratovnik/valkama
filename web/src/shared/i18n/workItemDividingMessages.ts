@@ -21,6 +21,10 @@ export const workItemDividingMessages = {
       readFailed: 'Goals and stages could not be loaded.',
       stale: 'This task changed. Reopen the move dialog to use the current version.',
     },
+    otherHolder: {
+      task: 'Held by {holder}: the task is freed, and they are told.',
+      parts: 'Held by {holder}: the conditions chosen go to the new task, and they are told.',
+    },
     dividing: {
       action: {
         split: 'Split off a part',
@@ -47,7 +51,7 @@ export const workItemDividingMessages = {
         goal: 'Turn {reference} into a goal? Its number, title, description, discussion, history, links, references and conditions with their ticks stay.',
         stage:
           'Turn {reference} into a stage? Its number, title, description, discussion, history, links, references and conditions with their ticks stay.',
-        held: 'Its claims end, and the work they hold becomes a new task inside it.',
+        held: 'What was begun becomes a new task inside it, held by nobody.',
         projects: 'Its projects are dropped: the tasks inside carry projects.',
         keep: 'Cancel',
       },
@@ -88,6 +92,11 @@ export const workItemDividingMessages = {
       readFailed: 'Не удалось загрузить цели и этапы.',
       stale: 'Задача изменилась. Откройте перенос заново, чтобы работать с текущей версией.',
     },
+    otherHolder: {
+      task: 'Исполнитель — {holder}: задача освободится, исполнитель об этом узнает.',
+      parts:
+        'Исполнитель — {holder}: выбранные условия уйдут в новую задачу, исполнитель об этом узнает.',
+    },
     dividing: {
       action: {
         split: 'Отделить часть',
@@ -114,7 +123,7 @@ export const workItemDividingMessages = {
         goal: 'Превратить {reference} в цель? Останутся номер, название, описание, обсуждение, история, связи, ссылки и условия с отметками.',
         stage:
           'Превратить {reference} в этап? Останутся номер, название, описание, обсуждение, история, связи, ссылки и условия с отметками.',
-        held: 'Захваты снимаются, а начатое под ними станет новой задачей внутри.',
+        held: 'Начатое станет новой задачей внутри, без исполнителя.',
         projects: 'Проекты задачи снимаются: проекты несут задачи внутри.',
         keep: 'Отмена',
       },

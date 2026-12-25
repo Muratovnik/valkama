@@ -6,13 +6,15 @@
  * the task's open conditions it takes; those done stay with the task, which did them.
  *
  * «Create» is not available until the part has a title and at least one condition, the reason
- * under the conditions: a part with none is a new card, which «New work» files. A refused write
+ * under the conditions: a part with none is a new card, which «New work» files. A task somebody
+ * else holds names its holder at the foot, whose work the conditions leave. A refused write
  * keeps the window with what was chosen, its reason at the foot.
  */
 import { computed, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import StepChoices from '@/entities/work-item/components/StepChoices.vue'
+import { useOtherHolder } from '@/entities/work-item/composables/useOtherHolder.ts'
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
 import { splitWorkItem } from '@/shared/api/planningDividingApi.ts'
@@ -41,7 +43,9 @@ const chosen = computed({
 })
 const { acknowledge, busy, run, unconfirmed } = useDialogWrite(() => props.item.work_item_id)
 const error = ref<FailureWords>('')
+const { knowing, notice } = useOtherHolder(() => props.item, 'parts')
 const hintId = useId()
+const noteId = useId()
 
 /** The conditions a part can take: those still open, in the task's order. */
 const takeable = computed(() => props.item.checklist.filter((step) => !step.done))
@@ -67,8 +71,11 @@ const blocked = computed(() => {
 const held = computed(
   () => Boolean(blocked.value) || overLimit(title.value.trim(), TEXT_LIMITS.title),
 )
-/** The press names the hint that says why it is unavailable, and nothing while it is not. */
-const describedBy = computed(() => (blocked.value ? hintId : undefined))
+/** The press names what says why it is unavailable, or, once it is not, whose work it takes. */
+const describedBy = computed(() => {
+  if (blocked.value) return hintId
+  return notice.value ? noteId : undefined
+})
 
 function clearSelection() {
   chosen.value = new Set()
@@ -84,6 +91,7 @@ async function submit() {
         expected_revision: props.item.revision,
         title: title.value.trim(),
         steps: takeable.value.filter((step) => chosen.value.has(step.id)).map((step) => step.id),
+        ...knowing(),
       }),
     () => {
       resetDraft()
@@ -106,6 +114,8 @@ async function submit() {
     :writing="busy"
     :write-unconfirmed="unconfirmed"
     :error="error"
+    :note="notice"
+    :note-id="noteId"
     @acknowledge-write="acknowledge"
     @close="emit('close')"
     @submit="submit"
@@ -119,6 +129,7 @@ async function submit() {
         :maxlength="TEXT_LIMITS.title"
         :disabled="busy"
         focus-on-open
+        wraps
       />
       <section
         class="split-part"

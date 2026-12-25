@@ -236,12 +236,12 @@ describe('description draft recovery', () => {
     await discard(wrapper)
     expect(write).toHaveBeenCalledOnce()
 
-    expect(wrapper.text()).toContain('Could not save the draft in this tab.')
+    expect(wrapper.text()).toContain('Could not save the drafts.')
     expect(value(wrapper, 'Description')).toBe('A separate edit')
     expect(saved.read()).toEqual({ text: 'A separate edit', revision: '2' })
     await discard(wrapper)
     expect(saved.read()).toEqual({ text: 'My draft', revision: '1' })
-    expect(wrapper.text()).not.toContain('Could not save the draft in this tab.')
+    expect(wrapper.text()).not.toContain('Could not save the drafts.')
     wrapper.unmount()
   })
 

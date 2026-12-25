@@ -19,6 +19,7 @@ import type { InjectionKey } from 'vue'
 import { useEventListener, useTimeoutFn } from '@vueuse/core'
 
 import { registerLeaveCheck } from '@/shared/lib/leaveGuard.ts'
+import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 
 const DRAFT_KINDS = [
   'description',
@@ -94,7 +95,17 @@ export function provideDraftGuard() {
     })
   }
 
-  const keep = () => answer?.(false)
+  const stay = () => answer?.(false)
+  /** The field last written in, which a reader who goes back to writing is put in again. */
+  let edited: EventTarget | null = null
+  const wrote = (event: Event) => {
+    edited = event.target
+  }
+  /** Stay by the reader's word: what asked was a button that closes, and they go on writing. */
+  function keep() {
+    stay()
+    if (edited instanceof HTMLElement && edited.isConnected) placeFocus(edited)
+  }
   const storageError = ref(false)
   const changed = computed(() => [...sources.values()].filter((source) => source.dirty()))
   const recoverable = computed(
@@ -165,12 +176,23 @@ export function provideDraftGuard() {
 
   onBeforeUnmount(() => {
     unregister()
-    keep()
+    stay()
   })
 
   // Opening a different task replaces a modal editor, but a tab remains mounted.
   const follow = (action: () => void) => (retained ? action() : leave(action))
-  return { asking, discard, keep, leave, follow, unsaved, stash, recoverable, storageError }
+  return {
+    asking,
+    discard,
+    keep,
+    wrote,
+    leave,
+    follow,
+    unsaved,
+    stash,
+    recoverable,
+    storageError,
+  }
 }
 
 /** A section's side: it says what its draft is and when it differs from what is saved. */

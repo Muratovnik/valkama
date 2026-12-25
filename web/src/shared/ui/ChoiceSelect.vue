@@ -131,6 +131,9 @@ function updateValue(value: unknown) {
   if (typeof value !== 'string' || props.disabled) return
   const decoded = decodeChoiceValue(codec.value, value)
   if (decoded === null || decoded === props.modelValue || refuses(decoded)) return
+  // The list goes with the choice, and a window the choice opens reads what to go back to while
+  // the list still holds the focus: on closing it, focus fell to the whole card.
+  placeFocus(control())
   emit('update:modelValue', decoded)
 }
 

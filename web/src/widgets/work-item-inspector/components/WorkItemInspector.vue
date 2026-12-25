@@ -205,6 +205,7 @@ const {
   asking,
   discard,
   keep: keepEditing,
+  wrote,
   follow,
   leave,
   unsaved,
@@ -512,6 +513,7 @@ defineExpose({ close, openFrom, dirty, item })
     :headless="headless"
     :holding="holding"
     @close="close"
+    @input="wrote"
   >
     <template #title>
       <span v-work-item-title="title" />

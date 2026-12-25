@@ -18,7 +18,7 @@ export const workItemFacetMessages = {
       // An open task nobody holds whose outcome is written: the mark and the filter, then the hint.
       summarized: 'Has an outcome',
       outcome:
-        'The task is open, but its outcome is already written: the work may be done. Read “Task outcome” on its card first',
+        'The task is open, but an outcome is already written: it was done or cancelled before. Read the outcome on its card first',
       elsewhere: 'From another space',
       heldBy: 'Held by {holder}',
       heldByYou: 'Held by you',
@@ -89,7 +89,7 @@ export const workItemFacetMessages = {
       triage: 'Ждёт разбора',
       summarized: 'Есть итог',
       outcome:
-        'Задача открыта, но итог уже записан: возможно, работа сделана. Сначала прочитайте «Итог задачи» в карточке',
+        'Задача открыта, но итог уже записан: раньше её делали или отменили. Сначала прочитайте итог в карточке',
       elsewhere: 'Из другого пространства',
       heldBy: 'Держит {holder}',
       heldByYou: 'Держите вы',

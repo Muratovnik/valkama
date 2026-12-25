@@ -80,6 +80,8 @@ const props = defineProps<{
   /** Where the card is found, and which card waits. */
   scope: CardSearchScope
   value: string
+  /** A window that opens on the choice puts the focus in its first field. */
+  focusOnOpen?: boolean
 }>()
 const emit = defineEmits<{ 'update:value': [value: string] }>()
 const { t } = useI18n()
@@ -113,6 +115,7 @@ function chooseCard(reference: string) {
       :model-value="chosen.day"
       :min="firstDay"
       :disabled="disabled"
+      :focus-on-open="focusOnOpen"
       @update:model-value="(day) => chooseDay(String(day))"
     />
     <VTextInput

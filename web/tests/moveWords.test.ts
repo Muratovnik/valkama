@@ -34,7 +34,7 @@ afterEach(() => vi.unstubAllGlobals())
 it('names the card, where it was to go and what the refusal asks for', async () => {
   const guard = '[executor] MAIN-12 has no executor: claim the item'
   expect(await said(refused('workflow_guard', guard))).toBe(
-    'MAIN-12 was not moved to “In progress”. Nobody has taken the work yet: take it yourself, or an agent will take it.',
+    'MAIN-12 was not moved to “In progress”. Nobody holds the work now: take it yourself, or an agent will take it.',
   )
   expect(await said(refused('revision_conflict', 'stale'))).toMatch(
     /^MAIN-12 was not moved to “In progress”\. The work changed before the move reached it\./u,

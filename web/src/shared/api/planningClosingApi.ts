@@ -29,13 +29,14 @@ export async function fetchCancelPreview(id: string): Promise<CancelList> {
 /**
  * Put work off until `until`, a day such as `2026-12-01` or the reference of the open card whose
  * close it waits on, saying why: the server takes neither without the other. `then` is what is
- * done once that comes.
+ * done once that comes. `force` says the person knows somebody else holds it.
  */
 export async function deferWorkItem(input: {
   id: string
   reason: string
   then: PutOffThen
   until: string
+  force?: true
 }): Promise<void> {
   await writeAcknowledged('/api/planning/work-item/defer', { ...input })
 }

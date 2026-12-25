@@ -1340,9 +1340,10 @@ to its tab. Keep the last module open and put
 only pane layout commands beside the strip. A reader in a tab keeps its actions
 and return path. A separate dialog keeps its own title and close button.
 A card keeps its draft across switches and asks before closing with unsaved edits. The question
-offers to keep them in this tab: the description, a comment with the condition it is about, a
+offers to keep them, «Сохранить черновики и выйти», for as long as the window is open: the description, a comment with the condition it is about, a
 reply, an answer and an outcome with the move it was written for all come back when the card opens
-again, after a reload too, and are gone once sent.
+again, after a reload too, and are gone once sent. «Вернуться к правке» puts the caret back in the
+field last written in, not on the button that closes.
 Escape closes the card when no popup or dialog has taken the key. A conversation
 and its documents keep their paths and session identifiers out of the address and out of the
 window's title, both of which the browser keeps in its history. The step such a tab
@@ -2479,7 +2480,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   field's hint stands under the row and is named by `describedby`; inside the
   frame it put the button level with the hint, under what the button acts on. A
   date keeps the platform picker inside that field, because
-  the native control is already localized and keyboard-complete. A label passes
+  the native control is already localized and keyboard-complete. A title's field (`wraps`)
+  grows over the rows its one line of text needs and stays one line: Enter sends the form, and
+  line breaks in what is pasted become spaces. In a box one row tall a long title opened for
+  renaming showed its end alone. A label passes
   the pointer to its control, so its box reaches down to the control and the
   pointer crossing from one to the other never leaves them: across a gap the
   control's hover went out and came back. A field whose words under it change as
@@ -3070,7 +3074,9 @@ at work is not ready, and a ready tile the queue gives is the norm and says noth
 An open task nobody holds whose outcome is already written says «⚑ Есть итог» at the end
 of that line, before a blocker or the queue's reason, in the quiet ink and with the sign the
 card gives an outcome: it stood among untouched work, and was done a second time. Its name
-and hover text say the work may be done and send the reader to «Итог задачи» on the card.
+and hover text say it was done or cancelled before and send the reader to the outcome on the card,
+which is headed «Итог, записанный раньше» while the work is open: under «Итог задачи» a task
+returned from cancelled read as cancelled still.
 Short of room beside such a mark, it folds to its sign first, so what stops the work keeps its
 word. It mutes nothing and adds no line, since the queue still gives the task. The list row says
 the same words under the title, beside an open blocker. Work under way or in review with an
@@ -4104,7 +4110,8 @@ same read, and what waits is what «Первая задача с препятс�
 is never called an obstacle: that word goes to an open item others are blocked by, with how
 many it holds. One item that waits is named and several are a number; of several
 obstacles the one that holds the most is named and the rest are «ещё 2 препятствия». Work put off,
-stopped by an outside cause or waiting for the owner's word waits too, and so does a stage whose
+stopped by an outside cause or waiting for the owner's word waits too, and so do a task at work
+that nobody works on, which the board and the contents call «Ждёт», and a stage whose
 finished work is to be confirmed. With nothing waiting the line ends in «ничего не мешает»; with
 all of it closed it says «Закрыто 19 из 19» and whose word the close waits for: «подтверждают агенты, не
 позже чем через сутки спросят вас», «ждёт вашего подтверждения» once the question stands in the inbox,
@@ -4330,7 +4337,8 @@ for its field end in an ellipsis, whole in the field's hint (**One-line labels**
 task's cancel asks its reason under the state's row, the caret in the field, then «Отменить
 MAIN-12? Карточка закроется как «Отменено».» with «Отменить задачу»; the reason is the move's and
 the summary's why, since a close needs a summary. A goal's or a stage's cancel at work opens
-«Отменить цель»: what closes with it, each row its number, its title, its state and its holder,
+«Отменить цель»: what closes with it, each row its number, its title, where it stands, in the
+board's words («Ждёт» on a task at work that nobody works on), and its holder,
 then the cards outside it that wait on one of it, then the reason every card it closes keeps,
 and «Отменить N карточек». The list is the server's, read as the window opens and confirmed by
 its token; work that changed in between is refused again with the new list, which the window
@@ -4366,8 +4374,11 @@ in the band under the bar, since the «…» menu there starts them: «Прев�
 and that a held task's claims end and their work becomes a task inside it, or that a task nobody
 holds drops its projects; «Вернуть этап MAIN-12 в задачу?» says nothing is inside it; «Вынести
 MAIN-12 из MAIN-3?» names the triage state it lands in at the top level and asks its reason in a
-field first, the caret in it, since the goal keeps that reason. After each the card reads its item
-again. A task that conditions left says where they went in «Связи», under «Условия ушли в»: each
+field first, the caret in it, since the goal keeps that reason. On a task somebody else holds each
+of the four, and «Отложить», names the holder and what they lose, «Исполнитель — …: задача
+освободится, исполнитель об этом узнает», and the press sends that the reader knows: the server
+refuses the write otherwise, and with no such words every one of them failed on held work. After
+each the card reads its item again. A task that conditions left says where they went in «Связи», under «Условия ушли в»: each
 card that took some, by its number, with how many, a press opening it.
 
 The same menu moves an item directly to another open goal or stage in its
@@ -4710,8 +4721,10 @@ field «What to fix», with the notes on lines under it, and the press there ret
 press waits for a word or a note, since a return with neither leaves the agent to guess; the
 server refuses such a return too. Every note shown goes with the return, and each can be taken off
 before it. While the field is closed, a line over the answers counts the notes and says that only a
-return carries them. While something is written in the field, Accept the result waits and says
-why, so what to fix is neither sent as praise nor lost. Moving the task
+return carries them. While the field stands open, the answer that opened it says Back and closes it: with
+the answer's own name it was a second button of that name under the first, and sent nothing. An
+answer that opens the choice of a day does the same. While something is written in the field, Accept the
+result and Back wait and say why, so what to fix is neither sent as praise nor lost. Moving the task
 back to open work from the card's state or on the board asks the same «What to fix» in place, and
 the server writes that move as the return: the question is answered with it. The notes on lines
 stand under that field too and go with the move, whichever of the three ways returns the task. A group of findings shows the goal it proposes

@@ -364,7 +364,7 @@ describe('task description and discussion', () => {
     const details = wrapper.get('.outcome .outcome-details')
     const toggle = details.get('h3 button')
     expect(toggle.attributes('aria-expanded')).toBe('false')
-    expect(toggle.text()).toBe('Task outcome')
+    expect(toggle.text()).toBe('Outcome recorded earlier')
     expect(details.get('.report').text()).toContain(report.next)
     expect(details.get('.report').text()).toContain(report.why)
     expect(wrapper.get('.outcome-preview-text').text()).toBe(report.done.trim())

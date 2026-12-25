@@ -87,9 +87,7 @@ test('finding a saved task writes nothing, and a failed link retries only the li
     await drawer.getByRole('tab', { name: 'Overview', exact: true }).click()
     await cardTabClose(page).click()
     await expect(drawer).toContainText(tasks.length === 1 ? 'may already exist' : 'will stay saved')
-    await expect(
-      page.getByRole('button', { name: 'Keep drafts in this tab and leave' }),
-    ).toHaveCount(0)
+    await expect(page.getByRole('button', { name: 'Keep drafts and leave' })).toHaveCount(0)
     await page.getByRole('button', { name: 'Keep editing', exact: true }).click()
     await drawer.getByRole('tab', { name: 'Relations', exact: true }).click()
     await drawer.getByRole('button', { name: 'Add link', exact: true }).click()
