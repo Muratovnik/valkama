@@ -136,7 +136,8 @@ test('description, comments and selected reports survive a fresh item read', asy
   await expect(outcome.locator('.outcome-preview')).toBeVisible()
   await expect(outcome.locator('.outcome-preview')).toContainText('First result')
   await expect(outcome.locator('.outcome-preview-text')).toHaveCSS('font-size', '15px')
-  const toggle = outcome.getByRole('button', { name: 'Task outcome' })
+  // The work is still open: what it came to so far is not said as its end.
+  const toggle = outcome.getByRole('button', { name: 'Outcome recorded earlier' })
   await toggle.press('Enter')
   await expect(outcome.locator('.outcome-body')).toBeVisible()
   await expect(outcome.locator('.outcome-preview')).toBeHidden()
