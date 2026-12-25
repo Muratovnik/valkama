@@ -62,11 +62,6 @@ from dataclasses import dataclass
 #: - `group_asked`: a group of `count` findings proposed as the goal titled `title`.
 #: - `watch_fired`: a watch on `reference` set to ask the owner fired; `condition` is
 #:   its condition as `WATCHES` composes it, `{key, values}`.
-#: - `script_asked`: a watch on `reference` waits on a script, run `every` minutes for up to
-#:   `timeout` seconds until `until`; `shown` is the block with its whole text, and
-#:   `contents` the blocks of the `files` it fixes, null when there are none; `known` says
-#:   whether Valkama can tell which file the program runs; `before` says the owner `refused`
-#:   or `revoked` this text earlier, else null.
 QUESTIONS: Mapping[str, tuple[str, ...]] = {
     "task_filed": ("reference", "goal", "title"),
     "task_moved_in": ("reference", "goal", "title"),
@@ -91,17 +86,6 @@ QUESTIONS: Mapping[str, tuple[str, ...]] = {
     "steps_asked": ("reference", "kind", "title", "removed", "rewritten", "reason"),
     "group_asked": ("count", "title"),
     "watch_fired": ("reference", "condition"),
-    "script_asked": (
-        "reference",
-        "every",
-        "timeout",
-        "until",
-        "shown",
-        "known",
-        "files",
-        "contents",
-        "before",
-    ),
 }
 #: The values a question's message gains when it is read, beside the stored ones: what the
 #: question to confirm closes, `kind`, `goal` or `stage` by where the item stands now.
@@ -150,6 +134,8 @@ DECISIONS: Mapping[str, tuple[str, ...]] = {
 #: - `moment`: the moment `at`, a stored time; `quota` says it is a quota window's reset.
 #: - `signal`: a process sends the signal `signal`.
 #: - `script`: the script `command`, shown shortened, exits 0, run `every` minutes.
+#: - `unknown`: a condition of the kind `kind`, which another build wrote and this one does
+#:   not know.
 WATCHES: Mapping[str, tuple[str, ...]] = {
     "state": ("reference", "state"),
     "answer": ("question",),
@@ -157,6 +143,7 @@ WATCHES: Mapping[str, tuple[str, ...]] = {
     "moment": ("at", "quota"),
     "signal": ("signal",),
     "script": ("command", "every"),
+    "unknown": ("kind",),
 }
 
 #: How a watch ended, by what ended it, each with its values (`planning.watches.end`).
@@ -172,9 +159,7 @@ WATCHES: Mapping[str, tuple[str, ...]] = {
 #:   `state` will not come), `unanswerable` (the question it waited on is `status`:
 #:   `declined`, `expired` or `deleted`) and `not_waiting` (the question whose silence it
 #:   waited for is no longer waiting), `script_broken` (its script erred `errors` times in a
-#:   row, last by `failure`: `exit` with the exit `code`, `timeout` or `start`), and
-#:   `script_refused` and `script_revoked` (the owner refused the script, or took the
-#:   approval back).
+#:   row, last by `failure`: `exit` with the exit `code`, `timeout` or `start`).
 #: - Cancelled: `cancelled`, by `owner` or by the `session` that set it.
 OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "came": ("reference", "state", "did"),
@@ -189,8 +174,6 @@ OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "unanswerable": ("status",),
     "not_waiting": (),
     "script_broken": ("failure", "code", "errors"),
-    "script_refused": (),
-    "script_revoked": (),
     "cancelled": ("by",),
 }
 

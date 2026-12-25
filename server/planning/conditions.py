@@ -1,0 +1,598 @@
+"""The kinds of condition work waits on: one registry, which every carrier reads.
+
+A condition is a kind and its parameters. The row that waits on it keeps the kind's name
+and the parameters as JSON (`work_item_watches`, `work_item_deferrals`), and the store
+lists neither, so a new kind is one entry of `KINDS` with its test: no table changes, no
+stored row changes its meaning and the store's schema is not raised.
+
+- **A kind** (`Kind`) says how its parameters are read from a call (`parse`), what it finds
+  now (`read`), how a person reads it (`said`), how often it is checked (`every`) and which
+  carriers take it: a watch, which wakes a session, and a put-off, which brings work back.
+- **What a read finds** (`Answer`) is one of four: it came, not yet, it will never come, or
+  it could not be read. The last two are never taken for "not yet".
+- **When it is read.** A kind with `brought_by` is read in the write whose event may bring
+  it, and one with no `every` by the sweep as well, by `swept` where the sweep must not take
+  what a write is to bring. A kind with `every` is read outside every transaction, by a
+  process that keeps to that interval, and by nothing here.
+- **An unknown kind**, which another build wrote, is shown by its name (`said`) and never
+  read: `known` answers None for it.
+
+It sits below the carriers and the service and imports none of them; `deferral` gives the
+words of a moment and of a reference.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import sqlite3
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from .. import utc
+from . import composed, deferral, model, states
+
+#: The tag a refusal of a condition carries.
+TAG = "[watch]"
+#: The carriers a kind may be taken by.
+WATCH, DEFER = "watch", "defer"
+#: The least time a moment lies ahead when it is set.
+LEAD = timedelta(minutes=1)
+#: The longest silence a condition waits for, in days.
+MOST_QUIET_DAYS = 30
+#: A signal's name.
+SIGNAL_LIMIT = 40
+SIGNAL_NAME = re.compile(rf"^[a-z0-9-]{{1,{SIGNAL_LIMIT}}}$")
+#: The longest text a condition takes for a name: an item, a state, a question, a moment.
+TEXT_LIMIT = 64
+#: The quota windows whose reset a moment may be read from.
+QUOTA_WINDOWS = ("five_hour", "week")
+#: The most characters of a script's command a card shows.
+_COMMAND_LIMIT = 160
+#: The categories a state condition may name instead of a state's key; `started` is
+#: another name for `active`.
+_CATEGORIES = frozenset(model.PUBLIC_CATEGORIES)
+_ALIASES = {"started": "active"}
+
+Params = Mapping[str, object]
+
+
+class WatchRefusedError(model.PlanningError):
+    """A watch, its cancel or a signal refused, with its own code and status.
+
+    `watch_impossible` (a condition that cannot come or has come already),
+    `watch_session_limit` and `watch_item_limit` (too many waiting), `watch_needs_session`
+    (no session to wake), `watch_not_found`, `watch_not_yours` and `signal_unexpected` (no
+    waiting watch expects the signal).
+    """
+
+    def __init__(self, code: str, status: int, message: str) -> None:
+        super().__init__(f"{TAG} {message}")
+        self.code = code
+        self.status = status
+
+
+def impossible(message: str) -> WatchRefusedError:
+    return WatchRefusedError("watch_impossible", 400, message)
+
+
+# -- what a kind is -----------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Asked:
+    """A condition as a call sets it: the item it stands on, the moment of the call, until
+    when the carrier waits, and how a named item and question are found, or refused."""
+
+    conn: sqlite3.Connection
+    item: sqlite3.Row
+    now: datetime
+    days: int
+    resolve_item: Callable[[object], sqlite3.Row]
+    resolve_request: Callable[[object], sqlite3.Row]
+
+    @property
+    def expires(self) -> datetime:
+        return self.now + timedelta(days=self.days)
+
+
+@dataclass(frozen=True)
+class Wait:
+    """A condition as a row waits on it: its parameters, and since when."""
+
+    params: Params
+    since: str
+
+
+CAME, NOT_YET, NEVER, UNREAD = "came", "not_yet", "never", "unread"
+
+
+@dataclass(frozen=True)
+class Answer:
+    """What a read of a condition found, and in words why: the outcome of one that came or
+    never will (`composed.OUTCOMES`); a note is text a process wrote, never an instruction."""
+
+    found: str
+    outcome: composed.Text | None = None
+    note: str | None = None
+
+
+#: Still waited for; and could not be read, which says nothing of whether it came.
+WAITS = Answer(NOT_YET)
+UNREADABLE = Answer(UNREAD)
+
+
+def came(key: str, text: str, **values: object) -> Answer:
+    """It came. The outcome says nothing yet of what the carrier did about it (`did` null)."""
+
+    return Answer(CAME, composed.outcome(key, text, did=None, **values))
+
+
+def never(key: str, text: str, **values: object) -> Answer:
+    return Answer(NEVER, composed.outcome(key, text, **values))
+
+
+@dataclass(frozen=True)
+class Brought:
+    """The event that may bring a condition: its action, the column that names what it
+    happened to, and the parameter that names the same."""
+
+    action: str
+    column: str
+    param: str
+
+
+@dataclass(frozen=True)
+class Kind:
+    """One kind of condition (see the module)."""
+
+    name: str
+    takes: frozenset[str]
+    parse: Callable[[Asked, Mapping[str, object]], dict[str, object]]
+    read: Callable[[sqlite3.Connection, Wait, datetime], Answer]
+    said: Callable[[sqlite3.Connection, Params], composed.Text]
+    carriers: frozenset[str] = frozenset({WATCH})
+    brought_by: Brought | None = None
+    swept: Callable[[sqlite3.Connection, Wait, datetime], Answer] | None = None
+    #: The minutes between two checks; None for one Valkama's own rows answer.
+    every: Callable[[Params], int] | None = None
+
+
+# -- reading a call's fields -----------------------------------------------------------------
+
+
+def text(entry: Mapping[str, object], name: str, limit: int = TEXT_LIMIT) -> str:
+    return model.text_field(entry.get(name), f"watch.{name}", limit=limit)
+
+
+def whole(entry: Mapping[str, object], name: str, low: int, high: int, default: int) -> int:
+    value = entry.get(name, default)
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise model.PlanningError(f"{TAG} {name} is a whole number from {low} to {high}")
+    return value
+
+
+def closed(conn: sqlite3.Connection, state_id: str) -> bool:
+    found = conn.execute(
+        "SELECT is_terminal FROM workflow_states WHERE state_id = ?", (state_id,)
+    ).fetchone()
+    return found is not None and bool(found[0])
+
+
+def reference(conn: sqlite3.Connection, item: sqlite3.Row) -> str:
+    return deferral.reference(conn, str(item["work_item_id"]))
+
+
+def _reference_or_none(conn: sqlite3.Connection, identity: object) -> str | None:
+    """The reference of an item a condition names, or None once it was deleted."""
+
+    found = conn.execute(
+        "SELECT 1 FROM work_items WHERE work_item_id = ?", (str(identity),)
+    ).fetchone()
+    return None if found is None else deferral.reference(conn, str(identity))
+
+
+def _deleted() -> Answer:
+    return never("deleted", "the item it waited on was deleted")
+
+
+def _pending(request: sqlite3.Row) -> str:
+    if str(request["status"]) != "pending":
+        raise impossible(
+            f"the question {request['request_id']} is {request['status']} already:"
+            " watch one still waiting for its answer"
+        )
+    return str(request["request_id"])
+
+
+# -- state: an item reaches a state or a category ----------------------------------------------
+
+
+def _parse_state(asked: Asked, entry: Mapping[str, object]) -> dict[str, object]:
+    """An open item, not standing where the condition waits for it."""
+
+    conn = asked.conn
+    target = asked.resolve_item(text(entry, "item"))
+    awaited = text(entry, "state")
+    awaited = _ALIASES.get(awaited, awaited)
+    named = reference(conn, target)
+    public = states.public_states(conn, str(target["workflow_id"]))
+
+    def unknown() -> str:
+        return (
+            f"{TAG} {named} has no state named {awaited}: name a category"
+            f" ({', '.join(model.PUBLIC_CATEGORIES)}) or a state of its workflow;"
+            f" {states.listed(public)}"
+        )
+
+    model.refuse_retired("state", awaited, unknown)
+    if awaited not in {str(state["key"]) for state in public} and awaited not in _CATEGORIES:
+        raise model.PlanningError(unknown())
+    if closed(conn, str(target["state_id"])):
+        raise impossible(f"{named} is closed already: watch an open item")
+    if _stands_in(conn, str(target["state_id"]), awaited):
+        raise impossible(f"{named} is in {awaited} already: the watch would fire at once")
+    return {"item": str(target["work_item_id"]), "state": awaited}
+
+
+def _stands_in(conn: sqlite3.Connection, state_id: str, awaited: str) -> bool:
+    found = conn.execute(
+        "SELECT key, category FROM workflow_states WHERE state_id = ?", (state_id,)
+    ).fetchone()
+    return found is not None and awaited in (str(found[0]), str(found[1]))
+
+
+def _read_state(conn: sqlite3.Connection, wait: Wait, _now: datetime) -> Answer:
+    stands = conn.execute(
+        "SELECT s.key, s.category, s.is_terminal FROM work_items i"
+        " JOIN workflow_states s ON s.state_id = i.state_id WHERE i.work_item_id = ?",
+        (str(wait.params["item"]),),
+    ).fetchone()
+    if stands is None:
+        return _deleted()
+    target = deferral.reference(conn, str(wait.params["item"]))
+    awaited = str(wait.params["state"])
+    if awaited in (str(stands[0]), str(stands[1])):
+        return came("came", f"{target} came to {awaited}", reference=target, state=awaited)
+    if stands[2]:
+        ended = str(stands[0])
+        return never(
+            "closed",
+            f"{target} closed in {ended}; {awaited} will not come",
+            reference=target,
+            closed=ended,
+            state=awaited,
+        )
+    return WAITS
+
+
+def _sweep_state(conn: sqlite3.Connection, wait: Wait, _now: datetime) -> Answer:
+    """A move is read in the write that makes it, and one a watch made brings no other: the
+    sweep asks only whether the item is still there."""
+
+    return _deleted() if _reference_or_none(conn, wait.params["item"]) is None else WAITS
+
+
+def _said_state(conn: sqlite3.Connection, params: Params) -> composed.Text:
+    target = _reference_or_none(conn, params["item"])
+    named = "a deleted item" if target is None else target
+    state = str(params["state"])
+    return composed.watch("state", f"when {named} comes to {state}", reference=target, state=state)
+
+
+# -- answer: a question is answered ----------------------------------------------------------
+
+
+def _parse_answer(asked: Asked, entry: Mapping[str, object]) -> dict[str, object]:
+    return {"question": _pending(asked.resolve_request(text(entry, "question")))}
+
+
+def _status(conn: sqlite3.Connection, request_id: object) -> str:
+    found = conn.execute(
+        "SELECT status FROM work_item_requests WHERE request_id = ?", (str(request_id),)
+    ).fetchone()
+    return "deleted" if found is None else str(found[0])
+
+
+def _read_answer(conn: sqlite3.Connection, wait: Wait, _now: datetime) -> Answer:
+    status = _status(conn, wait.params["question"])
+    if status == "pending":
+        return WAITS
+    if status == "answered":
+        return came("answered", "the question was answered")
+    return never("unanswerable", f"the question was {status}; no answer comes", status=status)
+
+
+def _said_answer(_conn: sqlite3.Connection, params: Params) -> composed.Text:
+    question = str(params["question"])
+    return composed.watch("answer", f"when the question {question} is answered", question=question)
+
+
+# -- silence: nothing new on an item, or a question unanswered ---------------------------------
+
+
+def _parse_silence(asked: Asked, entry: Mapping[str, object]) -> dict[str, object]:
+    quiet = whole(entry, "quiet_days", 1, MOST_QUIET_DAYS, 0)
+    if quiet >= asked.days:
+        raise impossible(
+            f"a silence of {quiet} days comes after the watch expires in {asked.days}:"
+            " set expires_days longer"
+        )
+    if "question" in entry:
+        if "item" in entry:
+            raise model.PlanningError(f"{TAG} a silence is on an item or a question, not both")
+        request = asked.resolve_request(text(entry, "question"))
+        return {"question": _pending(request), "quiet_days": quiet}
+    target = asked.resolve_item(entry["item"]) if "item" in entry else asked.item
+    return {"item": str(target["work_item_id"]), "quiet_days": quiet}
+
+
+_LAST_ON_ITEM = (
+    "SELECT MAX(at) FROM (SELECT MAX(created_at) AS at FROM work_item_events"
+    " WHERE work_item_id = ?1 UNION ALL SELECT MAX(created_at) FROM work_item_comments"
+    " WHERE work_item_id = ?1)"
+)
+
+
+def _read_silence(conn: sqlite3.Connection, wait: Wait, now: datetime) -> Answer:
+    days = int(str(wait.params["quiet_days"]))
+    question = wait.params.get("question")
+    if question is not None:
+        if _status(conn, question) != "pending":
+            return never("not_waiting", "the question is no longer waiting; no silence comes")
+        start = wait.since
+    else:
+        item = str(wait.params["item"])
+        if _reference_or_none(conn, item) is None:
+            return _deleted()
+        last = conn.execute(_LAST_ON_ITEM, (item,)).fetchone()[0]
+        start = max(wait.since, str(last or ""))
+    if utc.parse(start[:19] + "Z") + timedelta(days=days) > now:
+        return WAITS
+    what = "the item" if question is None else "the question"
+    return came(
+        "silent", f"{what} stood {days} days with nothing new", question=question, days=days
+    )
+
+
+def _said_silence(conn: sqlite3.Connection, params: Params) -> composed.Text:
+    days = int(str(params["quiet_days"]))
+    question = params.get("question")
+    target = None if question is not None else _reference_or_none(conn, params["item"])
+    if question is not None:
+        named = f"the question {question}"
+    else:
+        named = "a deleted item" if target is None else target
+    return composed.watch(
+        "silence",
+        f"when {named} stands {days} days with nothing new",
+        reference=target,
+        question=question,
+        days=days,
+    )
+
+
+# -- moment: a day or time, or a quota window's reset -------------------------------------------
+
+
+def _parse_moment(asked: Asked, entry: Mapping[str, object]) -> dict[str, object]:
+    """A moment named, or the reset of a quota window as its newest sample says now."""
+
+    if ("at" in entry) == ("quota" in entry):
+        raise model.PlanningError(f"{TAG} a moment watch names at or quota, one of them")
+    if "at" in entry:
+        named = text(entry, "at")
+        try:
+            at = deferral.moment(named, datetime.min.replace(tzinfo=UTC))
+        except model.PlanningError as error:
+            raise model.PlanningError(str(error).replace(f"[{deferral.TAG}]", TAG)) from error
+        if at is None:
+            raise model.PlanningError(
+                f"{TAG} {named} is no moment: send a day YYYY-MM-DD or a time with its zone"
+            )
+        found, source = utc.parse(at), {}
+    else:
+        window = model.enum_field(entry.get("quota"), frozenset(QUOTA_WINDOWS), "watch.quota")
+        found, source = _quota_reset(asked.conn, window), {"source": "quota"}
+    stamp = deferral.stamp(found)
+    if found < asked.now + LEAD:
+        raise impossible(f"{stamp} is less than a minute ahead: the watch would fire at once")
+    if found > asked.expires:
+        raise impossible(
+            f"{stamp} comes after the watch expires at {deferral.stamp(asked.expires)}:"
+            " set expires_days longer"
+        )
+    return {"at": stamp, **source}
+
+
+def _quota_reset(conn: sqlite3.Connection, window: str) -> datetime:
+    """When the quota window resets, as the newest sample of it with a reset says."""
+
+    found = conn.execute(
+        "SELECT resets_at FROM quota_samples WHERE kind = ? AND resets_at IS NOT NULL"
+        " ORDER BY at DESC, id DESC LIMIT 1",
+        (window,),
+    ).fetchone()
+    if found is None:
+        raise impossible(f"no quota sample says when the {window} window resets")
+    moment = utc.parse(str(found[0])).astimezone(UTC)
+    # A reset read to the millisecond comes no earlier than the second after it.
+    if moment.microsecond:
+        moment = moment.replace(microsecond=0) + timedelta(seconds=1)
+    return moment
+
+
+def _read_moment(_conn: sqlite3.Connection, wait: Wait, now: datetime) -> Answer:
+    at = str(wait.params["at"])
+    if at > deferral.stamp(now):
+        return WAITS
+    quota = wait.params.get("source") == "quota"
+    said = "the quota window reset" if quota else "the moment came"
+    return came("moment", f"{said}: {deferral.said(at)}", at=at, quota=quota)
+
+
+def _said_moment(_conn: sqlite3.Connection, params: Params) -> composed.Text:
+    at = str(params["at"])
+    quota = params.get("source") == "quota"
+    source = " (the quota window's reset)" if quota else ""
+    return composed.watch("moment", f"at {deferral.said(at)}{source}", at=at, quota=quota)
+
+
+# -- signal: a process outside sends its name ---------------------------------------------------
+
+
+def signal_name(value: object, field: str) -> str:
+    """A signal's name as a condition waits for it and a signal sends it, or refused."""
+
+    name = model.text_field(value, field, limit=SIGNAL_LIMIT)
+    if SIGNAL_NAME.match(name) is None:
+        raise model.PlanningError(
+            f"{TAG} a signal's name is 1 to {SIGNAL_LIMIT} lowercase letters, digits and hyphens"
+        )
+    return name
+
+
+def _parse_signal(_asked: Asked, entry: Mapping[str, object]) -> dict[str, object]:
+    return {"signal": signal_name(entry.get("signal"), "watch.signal")}
+
+
+def _waits(_conn: sqlite3.Connection, _wait: Wait, _now: datetime) -> Answer:
+    """For a kind no read brings: the write that sends a signal ends the wait on it."""
+
+    return WAITS
+
+
+def _said_signal(_conn: sqlite3.Connection, params: Params) -> composed.Text:
+    signal = str(params["signal"])
+    return composed.watch("signal", f"on the signal {signal}", signal=signal)
+
+
+# -- script: a script exits 0 -------------------------------------------------------------------
+
+
+def _parse_script(_asked: Asked, _entry: Mapping[str, object]) -> dict[str, object]:
+    raise model.PlanningError(
+        f"{TAG} Valkama runs no script in this version: have your own process run"
+        " `valkama signal <item> <name>` once the condition holds, and wait for it with"
+        ' {"on": "signal", "signal": "<name>"}'
+    )
+
+
+def _said_script(_conn: sqlite3.Connection, params: Params) -> composed.Text:
+    """A script an earlier build ran, by its arguments: what does not print is shown by its
+    code, and no argument closes the marks around the line."""
+
+    argv = params["argv"]
+    program, *given = [str(one) for one in argv] if isinstance(argv, list) else [str(argv)]
+    line = " ".join((os.path.basename(program.replace("\\", "/")), *given)).replace("`", "'")
+    line = "".join(one if one.isprintable() else f"\u27e8U+{ord(one):04X}\u27e9" for one in line)
+    if len(line) > _COMMAND_LIMIT:
+        line = line[: _COMMAND_LIMIT - 1] + "\u2026"
+    every = _script_every(params)
+    return composed.watch(
+        "script", f"when `{line}` exits 0, run every {every} min", command=line, every=every
+    )
+
+
+def _script_every(params: Params) -> int:
+    return int(str(params["every_minutes"]))
+
+
+# -- the registry ----------------------------------------------------------------------------
+
+
+#: Every kind, by the name a call gives in `on` and a row keeps.
+KINDS: dict[str, Kind] = {
+    kind.name: kind
+    for kind in (
+        Kind(
+            "state",
+            frozenset({"item", "state"}),
+            _parse_state,
+            _read_state,
+            _said_state,
+            brought_by=Brought("transitioned", "work_item_id", "item"),
+            swept=_sweep_state,
+        ),
+        Kind(
+            "answer",
+            frozenset({"question"}),
+            _parse_answer,
+            _read_answer,
+            _said_answer,
+            brought_by=Brought("request_answered", "detail", "question"),
+        ),
+        Kind(
+            "silence",
+            frozenset({"item", "question", "quiet_days"}),
+            _parse_silence,
+            _read_silence,
+            _said_silence,
+        ),
+        Kind("moment", frozenset({"at", "quota"}), _parse_moment, _read_moment, _said_moment),
+        Kind(
+            "signal",
+            frozenset({"signal"}),
+            _parse_signal,
+            _waits,
+            _said_signal,
+            carriers=frozenset({WATCH, DEFER}),
+        ),
+        Kind(
+            "script",
+            # What a call named before this version, so that it is told what to do instead.
+            frozenset({"argv", "cwd", "every_minutes", "timeout_seconds"}),
+            _parse_script,
+            _waits,
+            _said_script,
+            carriers=frozenset({WATCH, DEFER}),
+            every=_script_every,
+        ),
+    )
+}
+
+
+def known(name: object) -> Kind | None:
+    """The kind of that name, or None for one this build does not know."""
+
+    return KINDS.get(str(name))
+
+
+def names(carrier: str) -> list[str]:
+    """The kinds a carrier takes, in the registry's order."""
+
+    return [kind.name for kind in KINDS.values() if carrier in kind.carriers]
+
+
+def fields(carrier: str) -> frozenset[str]:
+    """Every field a condition of the carrier may name beside `on`."""
+
+    return frozenset().union(*(KINDS[name].takes for name in names(carrier)))
+
+
+def named(carrier: str, entry: Mapping[str, object], *, own: frozenset[str]) -> Kind:
+    """The kind `entry` names in `on`, refused when the carrier does not take it or when
+    `entry` names a field of another kind. `own` are the carrier's fields, which go with
+    every kind."""
+
+    kind = KINDS[model.enum_field(entry.get("on"), frozenset(names(carrier)), f"{carrier}.on")]
+    extra = sorted(set(entry) - own - {"on"} - kind.takes)
+    if extra:
+        raise model.PlanningError(
+            f"{TAG} a {kind.name} {carrier} takes {', '.join(sorted(kind.takes))};"
+            f" not {', '.join(extra)}"
+        )
+    return kind
+
+
+def said(conn: sqlite3.Connection, name: str, params: Params) -> composed.Text:
+    """A condition as a person reads it, in English and by its key (`composed.WATCHES`),
+    from its row as it stands now; one of an unknown kind by the kind's name."""
+
+    kind = known(name)
+    if kind is None:
+        return composed.watch(
+            "unknown", f"a condition this version of Valkama does not know: {name}", kind=name
+        )
+    return kind.said(conn, params)

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 import sqlite3
+from collections.abc import Iterable
 
 from .. import utc_time
 from ..sqlite_snapshot import write_lock
@@ -119,6 +120,16 @@ CONFIRMATIONS = """CREATE TABLE IF NOT EXISTS work_item_confirmations(
     request_id TEXT REFERENCES work_item_requests(request_id),
     left_at TEXT
 )"""
+#: How the last checks of a condition went, on every row that waits on one, so that one
+#: checker reads them all: the value seen last (`seen`, JSON of the kind's own), when it was
+#: read and when it is to be read next, and, while the reads fail, how (`check_error`, JSON),
+#: since when and how many in a row. Null on a condition Valkama's own writes and sweep read.
+_CHECKED = """seen TEXT,
+    checked_at TEXT,
+    next_check_at TEXT,
+    check_error TEXT,
+    check_error_since TEXT,
+    check_failures INTEGER NOT NULL DEFAULT 0"""
 #: The condition put-off work comes back on (`planning.deferral`), one row for exactly
 #: as long as its item stands in a deferred state: a moment, a count of new comments,
 #: the two together (whichever comes first), or another item's close alone. The item
@@ -130,7 +141,13 @@ CONFIRMATIONS = """CREATE TABLE IF NOT EXISTS work_item_confirmations(
 #: off again -- which a failed launch's put-back keeps, null for a write made outside
 #: any call; `reached_at` is when it came and the owner was asked instead. It goes
 #: with the item.
-DEFERRALS = """CREATE TABLE IF NOT EXISTS work_item_deferrals(
+#: Beside those stands at most one condition of the registry (`planning.conditions`), set at
+#: `condition_since`, whose kind only the code lists, and `_CHECKED` of it. `then_action`
+#: says what is done once the work comes back, and `then_call` the call that chose it; both
+#: null on a row whose return follows the rule before schema 37. `accepted_basis` and
+#: `accepted_at` are the acceptance the item had as it was put off, null when it had none:
+#: the item itself holds none while it is put off.
+DEFERRALS = f"""CREATE TABLE IF NOT EXISTS work_item_deferrals(
     work_item_id TEXT PRIMARY KEY REFERENCES work_items(work_item_id) ON DELETE CASCADE,
     until_at TEXT,
     until_item_id TEXT REFERENCES work_items(work_item_id),
@@ -140,10 +157,19 @@ DEFERRALS = """CREATE TABLE IF NOT EXISTS work_item_deferrals(
     call_id INTEGER REFERENCES execution_events(id),
     since TEXT NOT NULL,
     reached_at TEXT,
+    condition TEXT,
+    params TEXT,
+    condition_since TEXT,
+    {_CHECKED},
+    then_action TEXT,
+    then_call INTEGER REFERENCES execution_events(id),
+    accepted_basis TEXT,
+    accepted_at TEXT,
     CHECK(until_item_id IS NULL OR (until_at IS NULL AND until_comments IS NULL)),
     CHECK(until_at IS NOT NULL OR until_item_id IS NOT NULL OR until_comments IS NOT NULL),
     CHECK((until_comments IS NULL) = (comments_after IS NULL)),
-    CHECK(until_comments IS NULL OR until_comments BETWEEN 1 AND 999)
+    CHECK(until_comments IS NULL OR until_comments BETWEEN 1 AND 999),
+    CHECK((condition IS NULL) = (params IS NULL) AND (condition IS NULL) = (condition_since IS NULL))
 )"""
 #: What comes due by the clock, and who waits on one item, each read by its own column.
 DEFERRALS_UNTIL_AT_INDEX = (
@@ -155,57 +181,37 @@ DEFERRALS_UNTIL_ITEM_INDEX = (
     " ON work_item_deferrals(until_item_id) WHERE until_item_id IS NOT NULL"
 )
 
-#: The kinds of condition a watch waits for (`planning.watches`): another item reaching a
-#: state or a category, a question answered, silence on an item or a question, a moment,
-#: a signal named by a process outside, and a script the watch runner runs.
-WATCH_CONDITIONS = ("state", "answer", "silence", "moment", "signal", "script")
-#: What a watch does when its condition comes: wake whom it names, return its item to
-#: triage, or ask the owner.
-WATCH_ACTIONS = ("wake", "triage", "ask")
 #: Whom it wakes: the session that set it and the item's holders, or that session alone.
 WATCH_WAKES = ("all", "setter")
 #: Where a watch stands: waiting, or ended by its condition, its expiry or a cancel.
 WATCH_STATES = ("waiting", "fired", "expired", "cancelled")
-#: Where a moment came from when the watch did not name it: a quota window's reset.
-WATCH_MOMENT_SOURCES = ("quota",)
 #: The event actions a watch writes, which schema 33 added.
 WATCH_EVENTS = ("watch_set", "watch_fired", "watch_expired", "watch_cancelled")
 #: The event actions schema 33 adds: each write an option carried out, or did not.
 OPTION_RESULT_EVENTS = ("option_action",)
-_WATCH_CONDITION_SQL = ",".join(f"'{value}'" for value in WATCH_CONDITIONS)
-_WATCH_ACTION_SQL = ",".join(f"'{value}'" for value in WATCH_ACTIONS)
 _WATCH_WAKE_SQL = ",".join(f"'{value}'" for value in WATCH_WAKES)
 _WATCH_STATE_SQL = ",".join(f"'{value}'" for value in WATCH_STATES)
-_WATCH_SOURCE_SQL = ",".join(f"'{value}'" for value in WATCH_MOMENT_SOURCES)
 #: A watch on a work item: when its condition comes, Valkama does its action once, no
-#: later than `expires_at` (`planning.watches`). The item it waits on and the question
-#: are named by id and held by no key: a watch whose target went is ended by the sweep,
-#: never by a cascade a CHECK would refuse. `session_id` and `agent_id` are who set it,
-#: through the call `set_call`; `ended_call` is Valkama's call that fired, expired or
-#: cancelled it, `ended_event` the event that records it on the item, and `outcome` why,
-#: in a line. `note` is the text a signal carried, kept as untrusted. It goes with the item.
-#: Schema 33 appends the key and values the outcome was composed from (`planning.composed`),
-#: both written with it and null on a watch that waits or ended before them. ALTER TABLE
-#: puts a column after the last one and before the table's own CHECK, where they stand.
-#: Schema 36 adds the script a watch waits on, `script_hash` (`WATCH_SCRIPTS`), and builds
-#: the table again for it, as its CHECK of the conditions must widen (`add_watch_scripts`).
+#: later than `expires_at` (`planning.watches`). `condition` names a kind of the registry
+#: (`planning.conditions`) and `params` holds what it waits for, as JSON; the store lists
+#: neither the kinds nor the actions, so one more of either changes no table. What a
+#: condition names is held by no key: a watch whose target went is ended by the sweep,
+#: never by a cascade. `session_id` and `agent_id` are who set it, through the call
+#: `set_call`; `ended_call` is Valkama's call that fired, expired or cancelled it,
+#: `ended_event` the event that records it on the item, and `outcome` why, in a line, with
+#: the key and values it was composed from (`planning.composed`), both null on a watch that
+#: waits or whose outcome is kept as its text alone. `note` is the text a signal carried,
+#: kept as untrusted. It goes with the item.
 WATCH_OUTCOME_COLUMNS = (
     "outcome_key TEXT",
     "outcome_values TEXT CHECK((outcome_key IS NULL) = (outcome_values IS NULL))",
 )
-_WATCHES_TEMPLATE = f"""CREATE TABLE IF NOT EXISTS work_item_watches(
+WATCHES = f"""CREATE TABLE IF NOT EXISTS work_item_watches(
     watch_id TEXT PRIMARY KEY,
     work_item_id TEXT NOT NULL REFERENCES work_items(work_item_id) ON DELETE CASCADE,
-    condition TEXT NOT NULL CHECK(condition IN ({_WATCH_CONDITION_SQL})),
-    target_item_id TEXT,
-    target_state TEXT,
-    request_id TEXT,
-    quiet_days INTEGER,
-    at TEXT,
-    at_source TEXT CHECK(at_source IS NULL OR at_source IN ({_WATCH_SOURCE_SQL})),
-    signal TEXT,
-    script_hash TEXT REFERENCES watch_scripts(script_hash),
-    action TEXT NOT NULL CHECK(action IN ({_WATCH_ACTION_SQL})),
+    condition TEXT NOT NULL,
+    params TEXT NOT NULL,
+    action TEXT NOT NULL,
     wakes TEXT NOT NULL CHECK(wakes IN ({_WATCH_WAKE_SQL})),
     session_id TEXT NOT NULL,
     agent_id TEXT,
@@ -217,59 +223,53 @@ _WATCHES_TEMPLATE = f"""CREATE TABLE IF NOT EXISTS work_item_watches(
     ended_call INTEGER REFERENCES execution_events(id),
     ended_event INTEGER,
     outcome TEXT,
-    note TEXT,{{outcome}}
-    CHECK((state = 'waiting') = (ended_at IS NULL)),
-    CHECK(CASE condition WHEN 'state' THEN target_item_id IS NOT NULL AND target_state IS NOT NULL WHEN 'answer' THEN request_id IS NOT NULL WHEN 'silence' THEN quiet_days IS NOT NULL AND (target_item_id IS NOT NULL OR request_id IS NOT NULL) WHEN 'moment' THEN at IS NOT NULL WHEN 'script' THEN script_hash IS NOT NULL ELSE signal IS NOT NULL END)
+    note TEXT,
+    {",\n    ".join(WATCH_OUTCOME_COLUMNS)},
+    {_CHECKED},
+    CHECK((state = 'waiting') = (ended_at IS NULL))
 )"""
-WATCHES = _WATCHES_TEMPLATE.format(
-    outcome="".join(f"\n    {column}," for column in WATCH_OUTCOME_COLUMNS)
-)
-#: The table without the outcome's columns, which the watches' step creates on a store
-#: before them, so that the outcome's step after it appends them as on any other store.
-WATCHES_WITHOUT_OUTCOMES = _WATCHES_TEMPLATE.format(outcome="")
-#: An item's watches, the waiting ones read first; the waiting ones by what they wait on,
-#: by whom they were set and by when they lapse.
+#: An item's watches, the waiting ones read first; the waiting ones by whom they were set
+#: and by when they lapse; and on both carriers, the conditions a checker reads next.
 WATCH_INDEXES = (
     "CREATE INDEX IF NOT EXISTS work_item_watches_item ON work_item_watches(work_item_id, state)",
-    "CREATE INDEX IF NOT EXISTS work_item_watches_target ON work_item_watches(target_item_id)"
-    " WHERE state = 'waiting' AND target_item_id IS NOT NULL",
-    "CREATE INDEX IF NOT EXISTS work_item_watches_request ON work_item_watches(request_id)"
-    " WHERE state = 'waiting' AND request_id IS NOT NULL",
     "CREATE INDEX IF NOT EXISTS work_item_watches_session"
     " ON work_item_watches(session_id) WHERE state = 'waiting'",
     "CREATE INDEX IF NOT EXISTS work_item_watches_expires"
     " ON work_item_watches(expires_at) WHERE state = 'waiting'",
+    "CREATE INDEX IF NOT EXISTS work_item_watches_next_check"
+    " ON work_item_watches(next_check_at) WHERE state = 'waiting' AND next_check_at IS NOT NULL",
 )
-#: Where the owner's word on a script stands: asked, given, or taken back.
-WATCH_SCRIPT_STATES = ("asked", "approved", "refused", "revoked")
-_WATCH_SCRIPT_STATE_SQL = ",".join(f"'{value}'" for value in WATCH_SCRIPT_STATES)
-#: The scripts watches wait on (`planning.watch_scripts`), one row per exact text by its
-#: hash, with the owner's word on it, the question that asks and the call that decided, and when it
-#: last started, whichever watch it ran for. A
-#: run needs `decided_call` to be a person's. `watch_script_runs` holds, per watch, how
-#: often its script runs and how it last went; `watch_runner`, one row, when the process
-#: that runs them last passed (`server.watch_runner`).
-WATCH_SCRIPTS = (
-    f"""CREATE TABLE IF NOT EXISTS watch_scripts(
-    script_hash TEXT PRIMARY KEY CHECK(length(script_hash) = 64),
-    text_json TEXT NOT NULL,
-    state TEXT NOT NULL CHECK(state IN ({_WATCH_SCRIPT_STATE_SQL})),
-    request_id TEXT,
-    decided_call INTEGER REFERENCES execution_events(id),
-    decided_at TEXT,
-    created_at TEXT NOT NULL,
-    started_at TEXT
-)""",
-    "CREATE INDEX IF NOT EXISTS watch_scripts_request ON watch_scripts(request_id)",
-    """CREATE TABLE IF NOT EXISTS watch_script_runs(
-    watch_id TEXT PRIMARY KEY REFERENCES work_item_watches(watch_id) ON DELETE CASCADE,
+DEFERRALS_NEXT_CHECK_INDEX = (
+    "CREATE INDEX IF NOT EXISTS work_item_deferrals_next_check"
+    " ON work_item_deferrals(next_check_at) WHERE next_check_at IS NOT NULL"
+)
+#: What put-off work came back with, beside the English of its `returned` event: the key and
+#: values the outcome was composed from, and the untrusted text it carried. A watch keeps the
+#: same on its own row; a put-off's row goes as its work comes back. It goes with the event.
+RETURN_OUTCOMES = """CREATE TABLE IF NOT EXISTS work_item_return_outcomes(
+    event_id INTEGER PRIMARY KEY REFERENCES work_item_events(id) ON DELETE CASCADE,
+    outcome_key TEXT NOT NULL,
+    outcome_values TEXT NOT NULL,
+    note TEXT
+)"""
+#: The scripts an agent registered as checks, by the short id a condition names: the
+#: arguments (`argv`, a JSON list), the folder, the digest of each file fixed with them
+#: (`files`, a JSON object by path), how often it runs and how long one run may take. A check no
+#: condition has named since `used_at` goes in time; `started_at` is its last start, whichever
+#: condition it ran for. `watch_runner`, one row, is when the process that runs them last
+#: passed (`server.watch_runner`).
+REGISTERED_CHECKS = (
+    """CREATE TABLE IF NOT EXISTS registered_checks(
+    check_id TEXT PRIMARY KEY,
+    argv TEXT NOT NULL,
+    cwd TEXT NOT NULL,
+    files TEXT NOT NULL,
     every_minutes INTEGER NOT NULL,
     timeout_seconds INTEGER NOT NULL,
-    next_at TEXT NOT NULL,
-    ran_at TEXT,
-    result TEXT,
-    output TEXT,
-    errors INTEGER NOT NULL DEFAULT 0
+    call_id INTEGER REFERENCES execution_events(id),
+    registered_at TEXT NOT NULL,
+    used_at TEXT NOT NULL,
+    started_at TEXT
 )""",
     """CREATE TABLE IF NOT EXISTS watch_runner(
     id INTEGER PRIMARY KEY CHECK(id = 1),
@@ -278,7 +278,9 @@ WATCH_SCRIPTS = (
     passed_at TEXT NOT NULL
 )""",
 )
-WATCH_SCRIPT_TABLES = ("watch_scripts", "watch_script_runs", "watch_runner")
+#: What schema 37 added for conditions, and what stands beside the watches in a fresh store.
+CONDITION_TABLES = ("work_item_return_outcomes", "registered_checks", "watch_runner")
+CONDITION_STORAGE = (DEFERRALS_NEXT_CHECK_INDEX, RETURN_OUTCOMES, *REGISTERED_CHECKS)
 
 #: What the read of every closed item takes from the history (`read_model._CLOSINGS`), so that
 #: it opens no row of it: when an item came to stand where it is (`standing.ENTERED_AT`) and
@@ -295,7 +297,9 @@ _CLOSING_INDEXES = "".join(f"{statement};\n" for statement in CLOSING_INDEXES)
 
 #: The keys of the owner's participation setting (`planning.participation` says what
 #: each means and which values it takes), in the order it is read out: what the queue
-#: gives and what taking work asks, the points, the reminder, then the numbers.
+#: gives and what taking work asks, the points, the reminder, then the numbers. The last,
+#: whether the scripts agents register run, has a place here and no reader yet
+#: (`participation.KEYS` leaves it out).
 PARTICIPATION_KEYS = (
     "queue",
     "estimate_required",
@@ -313,6 +317,7 @@ PARTICIPATION_KEYS = (
     "triage_count",
     "lease_quiet_days",
     "recent_close_minutes",
+    "agent_scripts",
 )
 _PARTICIPATION_KEY_SQL = ",".join(f"'{key}'" for key in PARTICIPATION_KEYS)
 #: The owner's participation setting, one row per value set: without a space the common
@@ -719,7 +724,7 @@ TRIAGE_MARKS = (
     f"WHEN NEW.work_item_id IS NOT OLD.work_item_id AND {_NEW_OWNER_QUESTION}\n{_UNMARK}",
 )
 _TRIAGE_MARKS = "".join(f"{statement};\n" for statement in TRIAGE_MARKS)
-_WATCHES = "".join(f"{statement};\n" for statement in (WATCHES, *WATCH_INDEXES, *WATCH_SCRIPTS))
+_WATCHES = "".join(f"{statement};\n" for statement in (WATCHES, *WATCH_INDEXES, *CONDITION_STORAGE))
 
 
 def has_table(conn: sqlite3.Connection, name: str) -> bool:
@@ -795,41 +800,6 @@ def add_watch_outcomes(conn: sqlite3.Connection) -> dict[str, object]:
     return {"columns": added}
 
 
-def watch_scripts_missing(conn: sqlite3.Connection) -> bool:
-    """Whether a store lacks schema 36's scripts of watches: a table of theirs, or the
-    condition and the column by which a watch waits on one."""
-
-    if not all(has_table(conn, table) for table in WATCH_SCRIPT_TABLES):
-        return True
-    found = conn.execute("SELECT sql FROM sqlite_master WHERE name='work_item_watches'").fetchone()
-    return found is None or "'script'" not in found[0] or "script_hash" not in found[0]
-
-
-def add_watch_scripts(conn: sqlite3.Connection) -> dict[str, object]:
-    """The scripts' step, inside the caller's transaction and under its recovery point: their
-    tables, empty, and the watches' table built again to take the condition, each row as
-    it was. Foreign keys are off, as `rebuild_table` asks."""
-
-    created = [table for table in WATCH_SCRIPT_TABLES if not has_table(conn, table)]
-    for statement in WATCH_SCRIPTS:
-        conn.execute(statement)
-    held = [str(row[1]) for row in conn.execute("PRAGMA table_info(work_item_watches)")]
-    if "script_hash" not in held:
-        definition = WATCHES.replace(
-            "CREATE TABLE IF NOT EXISTS work_item_watches",
-            f"CREATE TABLE work_item_watches{REPLACEMENT}",
-        )
-        at = held.index("signal") + 1
-        columns = ", ".join([*held[:at], "NULL", *held[at:]])
-        rebuild_table(
-            conn,
-            "work_item_watches",
-            definition,
-            f"SELECT {columns} FROM work_item_watches",  # noqa: S608 - the table's own columns
-        )
-    return {"tables": created}
-
-
 def closing_indexes_missing(conn: sqlite3.Connection) -> bool:
     """Whether the store lacks one of `CLOSING_INDEXES`."""
 
@@ -842,13 +812,13 @@ def closing_indexes_missing(conn: sqlite3.Connection) -> bool:
 
 def add_watches(conn: sqlite3.Connection) -> dict[str, object]:
     """The watches' step, inside the caller's transaction and under its recovery point: the
-    table of watches and its indexes, empty, without the outcome's columns
-    (`WATCHES_WITHOUT_OUTCOMES`), which the next step appends, and
+    table of watches and its indexes, empty and as a fresh store has them, and
     the events' CHECK widened to every action this build declares (`widen_event_actions`)."""
 
     created = not has_table(conn, "work_item_watches")
-    for statement in (WATCHES_WITHOUT_OUTCOMES, *WATCH_INDEXES):
-        conn.execute(statement)
+    if created:
+        for statement in (WATCHES, *WATCH_INDEXES):
+            conn.execute(statement)
     widen_event_actions(conn)
     return {"tables": ["work_item_watches"] if created else [], "events": "widened"}
 
@@ -1022,13 +992,16 @@ def event_actions_refused(conn: sqlite3.Connection) -> bool:
     )
 
 
-def participation_keys_refused(conn: sqlite3.Connection) -> bool:
-    """Whether the participation setting's CHECK refuses a key this build declares."""
+def participation_keys_refused(
+    conn: sqlite3.Connection, keys: Iterable[str] = PARTICIPATION_KEYS
+) -> bool:
+    """Whether the participation setting's CHECK refuses one of `keys`, by default of all this
+    build declares."""
 
     table = conn.execute(
         "SELECT sql FROM sqlite_master WHERE name='participation_settings'"
     ).fetchone()
-    return table is not None and any(f"'{key}'" not in table[0] for key in PARTICIPATION_KEYS)
+    return table is not None and any(f"'{key}'" not in table[0] for key in keys)
 
 
 def widen_participation_keys(conn: sqlite3.Connection) -> None:
@@ -1461,7 +1434,7 @@ SCHEMA_TABLES = (
     "work_item_baselines",
     "triage_marks",
     "work_item_watches",
-    *WATCH_SCRIPT_TABLES,
+    *CONDITION_TABLES,
 )
 
 

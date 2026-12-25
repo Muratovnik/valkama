@@ -60,7 +60,6 @@ from server.planning import (
     service,
     states,
     views,
-    watch_scripts,
 )
 from server.planning import model as planning_model
 from server.store_identity.metadata import read_store_metadata
@@ -391,9 +390,6 @@ HTTP_WRITES: dict[str, list[Args]] = {
     ],
     "/api/planning/work-item/pin": [_with(_ids(id="G"), pinned=True)],
     "/api/planning/work-item/watch/cancel": [_with(_ids(id="b"), watch_id=lambda case: case.watch)],
-    "/api/planning/work-item/watch/revoke-script": [
-        _with(_ids(id="b"), watch_id=lambda case: case.scripted)
-    ],
     "/api/planning/work-item/summary": [_with(_ids(id="K"), summary=SUMMARY)],
     "/api/planning/work-item/comment": [_with(_ids(id="S"), body="A note on the stage")],
     "/api/planning/work-item/report": [_with(_ids(id="H"), report=SUMMARY)],
@@ -582,7 +578,6 @@ class Surfaces(unittest.TestCase):
     answered: str
     step: str
     watch: str
-    scripted: str
     report: int
     revision: int
     turn_end: int
@@ -632,23 +627,6 @@ class Surfaces(unittest.TestCase):
         with calls.bind(agent, "apply_work_item_changes"):
             set_ = service.set_watch(conn, tree.refs["b"], {"on": "signal", "signal": "go"})
         cls.watch = str(set_["watch_id"])
-        # Another waits on a script the owner approved, whose approval the owner takes back.
-        text = watch_scripts.Text(("git", "status"), cls.home.name)
-        with mock.patch.object(service, "_fix_script", return_value=text):
-            script = {"on": "script", "argv": ["git", "status"], "cwd": cls.home.name}
-            with calls.bind(agent, "apply_work_item_changes"):
-                scripted = service.set_watch(conn, tree.refs["b"], script)
-            with calls.bind(calls.browser(), "/api/planning/request/answer"):
-                api.handle_post(
-                    conn,
-                    "/api/planning/request/answer",
-                    {
-                        "id": scripted["run"]["request_id"],
-                        "answers": {"answer": "approve"},
-                        "expected_revision": 0,
-                    },
-                )
-        cls.scripted = str(scripted["watch_id"])
         reported = service.report_work_item(conn, tree.refs["G"], SUMMARY)
         cls.report = int(reported["comments"][-1]["id"])
         asked = {"kind": "question", "prompt": "Go on?", "fields": FIELDS}

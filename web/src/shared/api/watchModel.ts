@@ -6,42 +6,29 @@
  */
 
 import { watchConditionSchema, watchOutcomeSchema } from '@/shared/api/composedTextModel.ts'
-import { boundedText, positiveInt, strictObject, z } from '@/shared/api/contract.ts'
+import { boundedText, strictObject, z } from '@/shared/api/contract.ts'
 import { callField, serverText } from '@/shared/api/planningText.ts'
 import { enumField, ISO, UUID } from '@/shared/api/platformApiGuards.ts'
 
-const WATCH_CONDITIONS = ['state', 'answer', 'silence', 'moment', 'signal', 'script'] as const
 const WATCH_ACTIONS = ['wake', 'to_triage', 'ask'] as const
-
 /**
- * A script a watch waits on: where the owner's word on its text stands, how it last ran, with the
- * end of its output, which a process wrote and nobody vouches for, and when the process that runs
- * the scripts last passed.
+ * The name of a condition's kind or of an action, read by its shape and not from a list: the
+ * store may hold one another build wrote, which is shown by its name (`watchActionWord`).
  */
-const watchScriptSchema = strictObject({
-  hash: z.string().regex(/^[0-9a-f]{64}$/u),
-  state: enumField(['asked', 'approved', 'refused', 'revoked'] as const),
-  request_id: boundedText(UUID, 36).nullable(),
-  every_minutes: positiveInt().max(1440),
-  ran_at: boundedText(ISO, 96).nullable(),
-  result: strictObject({
-    code: z.number().int().nullable(),
-    failure: enumField(['timeout', 'start'] as const).nullable(),
-  }).nullable(),
-  untrusted_output: serverText().nullable(),
-  errors: positiveInt(true),
-  runner_passed_at: boundedText(ISO, 96).nullable(),
-  runner_stopped: z.boolean(),
-})
+const named = () => boundedText(/^[a-z][a-z0-9_-]*$/u, 64)
+
+/** The key of an action's words: its own, or `unknown` for one another build wrote. */
+export const watchActionWord = (action: string) =>
+  WATCH_ACTIONS.find((known) => known === action) ?? 'unknown'
 
 export const watchSchema = strictObject({
   watch_id: boundedText(UUID, 36),
-  on: enumField(WATCH_CONDITIONS),
+  on: named(),
   /** The condition in words, as the server says it to an agent. */
   condition: serverText(),
   /** The same condition by its key and values, which the interface says in its own words. */
   condition_message: watchConditionSchema,
-  action: enumField(WATCH_ACTIONS),
+  action: named(),
   wakes: enumField(['all', 'setter'] as const),
   by: strictObject({ session_id: callField(), agent_id: callField() }),
   since: boundedText(ISO, 96),
@@ -52,8 +39,6 @@ export const watchSchema = strictObject({
   /** How it ended by its key and values; null for one that ended before the store kept them. */
   outcome_message: watchOutcomeSchema.nullable().optional(),
   note: serverText().optional(),
-  /** Only on a watch that waits on a script; the shell reads no key named for code. */
-  run: watchScriptSchema.optional(),
 })
 
 /**
@@ -63,7 +48,7 @@ export const watchSchema = strictObject({
  */
 export const watchEventSchema = strictObject({
   condition: watchConditionSchema,
-  action: enumField(WATCH_ACTIONS),
+  action: named(),
   outcome: watchOutcomeSchema.nullable(),
   note: serverText().nullable(),
 })

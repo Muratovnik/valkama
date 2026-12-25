@@ -21,15 +21,16 @@ import { validatePlanningWorkItemPayload } from '@/shared/api/platformPlanningPa
 import { createAppI18n } from '@/shared/i18n/index.ts'
 
 import cardWatched from '../fixtures/server/card-watched.json'
+import cardCarried from '../fixtures/server/card-watches-carried.json'
 import { getButton, workItemFixture } from '../fixtures/workItem.ts'
+import { BROKEN, UNKNOWN } from '../support/carriedWatches.ts'
+import type { Watch } from '../support/carriedWatches.ts'
 import {
   json,
   mountInspector,
   serveWrites,
   useInspectorHarness,
 } from '../support/inspectorHarness.ts'
-import { broken, scripted } from '../support/scriptWatches.ts'
-import type { Watch } from '../support/scriptWatches.ts'
 import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
 
 vi.mock('@/shared/api/planningChainApi.ts', async () => {
@@ -72,7 +73,6 @@ const SIGNAL: Watch = {
   by: { session_id: OTHER, agent_id: 'a7f3c19e0b2d4e51' },
 }
 
-const REVOKE = '/api/planning/work-item/watch/revoke-script'
 const watched = (...watches: Watch[]): WorkItem => ({
   ...workItemFixture('Watched', 4),
   watches,
@@ -184,79 +184,47 @@ describe('the watches waiting on a card', () => {
   })
 })
 
-const said = (wrapper: ReturnType<typeof mountInspector>) =>
-  wrapper.get('[data-watch-part="script"]').text()
-
-describe('a watch that waits on a script', () => {
+describe('a watch another build of Valkama wrote', () => {
   useInspectorHarness()
 
-  it.each<[string, Watch, RegExp]>([
-    ['its approval', scripted({ state: 'asked', result: null }), /^Waits for your approval/u],
-    ['its first run', scripted({ result: null, ran_at: null }), /has not run yet$/u],
-    ['its condition', scripted({}), /^Last run Dec 10, .*the condition has not come$/u],
-    ['its next run after an error', scripted({ result: { code: 2, failure: null } }), /code 2$/u],
-    ['a runner that stopped', scripted({ runner_stopped: true }), /stopped; its last pass was/u],
-    [
-      'a runner that never passed',
-      scripted({ runner_stopped: true, runner_passed_at: null }),
-      /has never passed$/u,
-    ],
-  ])('says when it waits for %s', async (_what, watch, words) => {
+  it('says how a broken script broke, and offers no act', async () => {
     serveWrites({})
-    const wrapper = mountInspector(watched(watch))
+    const wrapper = mountInspector(watched(BROKEN))
     await flushPromises()
-    expect(said(wrapper)).toMatch(words)
-    wrapper.unmount()
-  })
-
-  it('says how a broken one broke, with what it wrote as text, and offers no act', async () => {
-    serveWrites({})
-    const wrapper = mountInspector(watched(broken('<b>no</b> **such** host', SIGNAL.watch_id)))
-    await flushPromises()
-    expect(said(wrapper)).toBe('the script broke 3 times in a row: it exited 2')
-    expect(wrapper.get('.watch-written').text()).toBe('<b>no</b> **such** host')
-    const names = rows(wrapper)[0]
-      .findAll('button')
-      .map((button) => button.text())
-    expect(names).toEqual(['What the script wrote (untrusted text)'])
-    wrapper.unmount()
-  })
-
-  it('takes an approval back only after asking, and offers it for an approved one alone', async () => {
-    const writes = serveWrites({ [REVOKE]: () => json(scripted({ state: 'revoked' })) })
-    const watch = scripted({})
-    const wrapper = mountInspector(
-      watched(watch, scripted({ state: 'asked' }, { watch_id: SIGNAL.watch_id })),
+    expect(wrapper.get('[data-watch-part="ended"]').text()).toBe(
+      'the script broke 3 times in a row: it exited 2',
     )
+    expect(rows(wrapper)[0].findAll('button')).toHaveLength(0)
+    wrapper.unmount()
+  })
+
+  it('names a condition and an action this version does not know, and is cancelled as any', async () => {
+    serveWrites({})
+    const wrapper = mountInspector(watched(UNKNOWN))
     await flushPromises()
-    const revokes = wrapper
-      .findAll('button')
-      .filter((button) => button.text() === 'Take the approval back')
-    expect(revokes).toHaveLength(1)
-    await revokes[0].trigger('click')
-    expect(wrapper.get('.confirm-strip').text()).toContain('Every watch that waits on it ends')
-    expect(writes).toHaveLength(0)
-    await wrapper.get('.confirm-strip .confirm-go').trigger('click')
-    await flushPromises()
-    expect(writes).toEqual([
-      { path: REVOKE, body: { author: 'user', id: 'QA-320', watch_id: watch.watch_id } },
-    ])
+    const [row] = rows(wrapper)
+    expect(row.text()).toContain('on a condition this version of Valkama does not know: tide')
+    expect(row.text()).toContain(
+      'Does nothing: this version of Valkama does not know its action, start',
+    )
+    expect(row.find('[data-watch-part="ended"]').exists()).toBe(false)
+    expect(row.findAll('button')).toHaveLength(1)
     wrapper.unmount()
   })
 })
 
-/** The card the server answered with a watch waiting, its item read as the card reads it. */
-function serverItem() {
-  const card = validatePlanningWorkItemPayload(cardWatched)
+/** A card the server answered with, its item read as the card reads it. */
+function serverItem(answer: unknown) {
+  const card = validatePlanningWorkItemPayload(answer)
   if (card.state.status !== 'ready') throw new Error('the card read is not ready')
   return card.state.payload.work_item
 }
 
-function mountWatches(locale: 'en' | 'ru') {
+function mountWatches(locale: 'en' | 'ru', answer: unknown = cardWatched) {
   const i18n = createAppI18n(locale)
   return mount(InspectorWatches, {
     global: { plugins: [i18n] },
-    props: { item: serverItem(), writable: true },
+    props: { item: serverItem(answer), writable: true },
   })
 }
 
@@ -276,5 +244,16 @@ describe('a watch’s condition in the reader’s language', () => {
     expect(wrapper.get('[data-watch] button').attributes('aria-label')).toBe(
       `Снять наблюдатель: ${said}`,
     )
+  })
+
+  it('reads the watches an earlier and another build left on the server’s own card', () => {
+    const wrapper = mountWatches('ru', cardCarried)
+    const script = 'когда one.exe --check завершится с кодом 0, запуск раз в 15 мин'
+    expect(conditions(wrapper)).toEqual([
+      script,
+      script,
+      'по условию, которого эта версия Valkama не знает: tide',
+    ])
+    expect(wrapper.findAll('[data-watch-part="ended"]')).toHaveLength(1)
   })
 })

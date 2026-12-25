@@ -23,6 +23,10 @@ the row in the same write.
 - **The row.** `put` sets it, `clear` takes it away with the move out of the deferred
   state, `held` and `restore` keep it across a failed launch's put-back, and `repoint`
   sends the waiting of a merged item to the item it merged into.
+- **Beside it** the row may hold one condition of the registry (`When`), what is done once
+  the work comes back (`Then`) and the acceptance the item had as it was put off (`Accepted`).
+  A row without `Then` comes back as the service returned work before schema 37. This module
+  carries the three across `held` and `restore` with the rest and reads none of them.
 - **Coming back.** `waiting` names who waits on items that close or go, and `due`
   what the clock or a close the service did not see has brought; `reach` marks a
   condition that came for an item the owner is asked about instead
@@ -43,7 +47,7 @@ import json
 import re
 import sqlite3
 from collections.abc import Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from .. import utc
@@ -73,15 +77,18 @@ _COUNT = re.compile(r"^(\d{1,4}) comments?$")
 #: What joins a count and a moment, whichever comes first.
 _EITHER = " or "
 
+#: Every column of the condition but the item and `reached_at`, in the order of the values
+#: `put` gives: the wait itself, then `When` with its last check, `Then` and `Accepted`.
 _COLUMNS = (
-    "until_at, until_item_id, until_comments, comments_after, reason, call_id, since, reached_at"
+    *("until_at", "until_item_id", "until_comments", "comments_after", "reason", "call_id"),
+    *("since", "condition", "params", "condition_since", "seen", "checked_at", "next_check_at"),
+    *("check_error", "check_error_since", "check_failures", "then_action", "then_call"),
+    *("accepted_basis", "accepted_at"),
 )
 _PUT = (
-    f"INSERT INTO work_item_deferrals(work_item_id, {_COLUMNS}) VALUES(?,?,?,?,?,?,?,?,?)"
-    " ON CONFLICT(work_item_id) DO UPDATE SET until_at = excluded.until_at,"
-    " until_item_id = excluded.until_item_id, until_comments = excluded.until_comments,"
-    " comments_after = excluded.comments_after, reason = excluded.reason,"
-    " call_id = excluded.call_id, since = excluded.since, reached_at = excluded.reached_at"
+    f"INSERT INTO work_item_deferrals(work_item_id, {', '.join(_COLUMNS)})"
+    f" VALUES(?{',?' * len(_COLUMNS)}) ON CONFLICT(work_item_id) DO UPDATE SET reached_at = NULL, "
+    + ", ".join(f"{column} = excluded.{column}" for column in _COLUMNS)
 )
 #: An item's condition with what its field shows: the item it waits on by reference,
 #: and who set it, by the author of that call's first event on the item and its session.
@@ -137,6 +144,46 @@ _DUE = (
 
 
 @dataclass(frozen=True)
+class Checked:
+    """How the last checks of a condition went, as both carriers' rows keep it
+    (`store._CHECKED`): what was seen and when, when it is read next, and the reads that fail."""
+
+    seen: str | None = None
+    checked_at: str | None = None
+    next_check_at: str | None = None
+    error: str | None = None
+    error_since: str | None = None
+    failures: int = 0
+
+
+@dataclass(frozen=True)
+class When:
+    """The condition of the registry put-off work waits for beside `until`: its kind, its
+    parameters as JSON, since when, and how its checks went."""
+
+    condition: str
+    params: str
+    since: str
+    checked: Checked = field(default_factory=Checked)
+
+
+@dataclass(frozen=True)
+class Then:
+    """What is done once the work comes back, and the call that chose it."""
+
+    action: str
+    call_id: int | None
+
+
+@dataclass(frozen=True)
+class Accepted:
+    """The acceptance an item had as it was put off, which it holds none of meanwhile."""
+
+    basis: str
+    at: str | None
+
+
+@dataclass(frozen=True)
 class Held:
     """A condition as its row holds it, kept across a write that takes it away and back."""
 
@@ -147,6 +194,9 @@ class Held:
     reason: str
     call_id: int | None
     since: str
+    when: When | None = None
+    then: Then | None = None
+    accepted: Accepted | None = None
 
 
 @dataclass(frozen=True)
@@ -319,8 +369,11 @@ def put(
     since: str,
     until_comments: int | None = None,
     comments_after: int | None = None,
+    when: When | None = None,
+    then: Then | None = None,
+    accepted: Accepted | None = None,
 ) -> None:
-    """Set the item's condition, replacing one it had: not yet come.
+    """Set the item's condition, replacing the whole of one it had: not yet come.
 
     A count starts now, after the item's newest comment, unless `comments_after` names
     where it started, as a condition set back does.
@@ -344,8 +397,23 @@ def put(
             reason,
             call_id,
             since,
-            None,
+            *_when(when),
+            *((None, None) if then is None else (then.action, then.call_id)),
+            *((None, None) if accepted is None else (accepted.basis, accepted.at)),
         ),
+    )
+
+
+def _when(when: When | None) -> tuple[object, ...]:
+    checked = Checked() if when is None else when.checked
+    return (
+        *((None, None, None) if when is None else (when.condition, when.params, when.since)),
+        checked.seen,
+        checked.checked_at,
+        checked.next_check_at,
+        checked.error,
+        checked.error_since,
+        checked.failures,
     )
 
 
@@ -354,7 +422,7 @@ def held(conn: sqlite3.Connection, work_item_id: str) -> Held | None:
 
     try:
         found = conn.execute(
-            f"SELECT {_COLUMNS} FROM work_item_deferrals WHERE work_item_id = ?",  # noqa: S608 - constant columns
+            f"SELECT {', '.join(_COLUMNS)} FROM work_item_deferrals WHERE work_item_id = ?",  # noqa: S608 - constant columns
             (work_item_id,),
         ).fetchone()
     except sqlite3.OperationalError as error:
@@ -363,7 +431,8 @@ def held(conn: sqlite3.Connection, work_item_id: str) -> Held | None:
         return None
     if found is None:
         return None
-    until_at, until_item, counted, after, reason, call, since, _reached = found
+    until_at, until_item, counted, after, reason, call, since, *rest = found
+    condition, params, set_at, *checked, action, chosen, basis, at = rest
     return Held(
         until_at,
         until_item,
@@ -372,6 +441,9 @@ def held(conn: sqlite3.Connection, work_item_id: str) -> Held | None:
         str(reason),
         None if call is None else int(call),
         str(since),
+        when=None if condition is None else When(condition, params, set_at, Checked(*checked)),
+        then=None if action is None else Then(action, chosen),
+        accepted=None if basis is None else Accepted(basis, at),
     )
 
 
@@ -393,6 +465,9 @@ def restore(conn: sqlite3.Connection, work_item_id: str, kept: Held) -> None:
         since=kept.since,
         until_comments=kept.until_comments,
         comments_after=kept.comments_after,
+        when=kept.when,
+        then=kept.then,
+        accepted=kept.accepted,
     )
 
 

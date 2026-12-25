@@ -93,17 +93,6 @@
     "watch_fired": [
       "reference",
       "condition"
-    ],
-    "script_asked": [
-      "reference",
-      "every",
-      "timeout",
-      "until",
-      "shown",
-      "known",
-      "files",
-      "contents",
-      "before"
     ]
   },
   "decisions": {
@@ -165,6 +154,9 @@
     "script": [
       "command",
       "every"
+    ],
+    "unknown": [
+      "kind"
     ]
   },
   "outcomes": {
@@ -209,8 +201,6 @@
       "code",
       "errors"
     ],
-    "script_refused": [],
-    "script_revoked": [],
     "cancelled": [
       "by"
     ]

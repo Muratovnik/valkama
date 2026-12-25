@@ -54,7 +54,6 @@ from . import (
     service,
     subscriptions,
     waiting,
-    watch_scripts,
     watches,
 )
 
@@ -69,7 +68,6 @@ RETURNS = "returns"
 CONFIRMATIONS = "confirmations"
 CONSENT = "consent"
 WATCHES = "watches"
-SCRIPTS = "scripts"
 
 
 @dataclass(frozen=True)
@@ -175,14 +173,6 @@ def _watches(conn: sqlite3.Connection) -> int:
     return service.sweep_watches(conn, limit=LIMIT)
 
 
-def _scripts_pending(conn: sqlite3.Connection) -> bool:
-    return bool(watch_scripts.unasked(conn))
-
-
-def _scripts(conn: sqlite3.Connection) -> int:
-    return service.ask_scripts(conn, limit=LIMIT)
-
-
 def _confirmations(conn: sqlite3.Connection) -> int:
     return closing.sweep_confirmations(conn, limit=LIMIT)
 
@@ -197,8 +187,7 @@ def _consent(conn: sqlite3.Connection) -> int:
 #: subscriptions that make it one of those sessions still stand. Work put off until
 #: a day that came, or until an item that closed by a path that did not bring it
 #: back, comes back next (`returns`). The watches whose moment, silence or expiry the
-#: clock brought end next (`watches`), on the items as the returns left them. A script
-#: a watch waits on is asked about again when its question went with another item (`scripts`).
+#: clock brought end next (`watches`), on the items as the returns left them.
 #: The commit records no client hook took follow,
 #: decided by the holds the steps before left (`commits`). Whether anyone still works
 #: on a goal or stage awaiting confirmation is asked next (`confirmations`), once the
@@ -211,7 +200,6 @@ STEPS: tuple[Step, ...] = (
     Step(SUBSCRIPTIONS, _subscriptions_pending, _subscriptions),
     Step(RETURNS, _returns_pending, _returns),
     Step(WATCHES, watches.pending, _watches),
-    Step(SCRIPTS, _scripts_pending, _scripts),
     Step(COMMITS, commits.sweep_pending, _commits),
     Step(CONFIRMATIONS, closing.pending, _confirmations),
     Step(CONSENT, consent.sweep_pending, _consent),

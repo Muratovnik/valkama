@@ -748,7 +748,6 @@ each with its values, are defined once, in `server/planning/composed.py`:
 | `steps_asked` | `reference`, `kind`, `title`, `removed` (texts), `rewritten` (`[{from, to}]`), `reason` |
 | `group_asked` | `count`, `title` |
 | `watch_fired` | `reference`, `condition` (the watch's `condition_message`): a watch set to ask the owner fired |
-| `script_asked` | `reference`, `every` (minutes), `timeout` (seconds), `until`, `shown` (the block with the script's whole text), `known` (whether Valkama can tell which file the program runs), `files` (how many it fixes), `contents` (their blocks, `null` when there are none), `before` (`refused`, `revoked` or `null`): a watch waits on a [script](#scripts-of-watches) |
 
 | Key of an option's action | Values |
 | --- | --- |
@@ -779,10 +778,12 @@ key is the condition's own name, `on`:
 | `silence` | `reference` or `question`, the other `null` (both `null` once the item was deleted), `days` |
 | `moment` | `at` (the stored time), `quota` (`true` for a quota window's reset) |
 | `signal` | `signal` (the signal's name) |
-| `script` | `command` (its arguments in a line, shortened), `every` (minutes) |
+| `script` | `command` (its arguments in a line, shortened), `every` (minutes): only on a watch an earlier build set |
+| `unknown` | `kind`: a condition another build of Valkama knows, by its name |
 
 How a watch ended is composed when it ends and stored with it (`outcome_key` and
-`outcome_values` of `work_item_watches`, schema 33), `null` on a watch that ended before:
+`outcome_values` of `work_item_watches`, schema 33), `null` on a watch that ended before
+and on one that ended by the owner's word on its script, which schema 37 no longer keeps:
 
 | Key of a watch's outcome | Values |
 | --- | --- |
@@ -791,9 +792,8 @@ How a watch ended is composed when it ends and stored with it (`outcome_key` and
 | `silent` | `question` (`null` for an item), `days`, `did`: fired, the item or the question stood that long with nothing new |
 | `moment` | `at`, `quota`, `did`: fired, the moment came or the quota window reset |
 | `signal` | `signal`, `did`: fired, the signal came |
-| `script` | `did`: fired, the script exited 0 |
-| `script_broken` | `failure` (`exit`, `timeout` or `start`), `code` (or `null`), `errors` (in a row): expired, the script erred |
-| `script_refused`, `script_revoked` | none: expired, the owner refused the script or took the approval back |
+| `script` | `did`: fired, the script exited 0, under an earlier build |
+| `script_broken` | `failure` (`exit`, `timeout` or `start`), `code` (or `null`), `errors` (in a row): expired, the script erred, under an earlier build |
 | `ran_out` | none: expired, its time ran out before the condition came |
 | `deleted` | none: expired, the item it waited on was deleted |
 | `closed` | `reference`, `closed` (the state's key it closed in), `state`: expired, the item closed elsewhere |
@@ -4452,7 +4452,8 @@ the item's record lists the waiting ones in `watches`, each with `watch_id`, `on
 `setter`), `by` (`session_id`, `agent_id`), `since`, `expires_at` and `state`. Its history
 records `watch_set`, and `watch_fired`, `watch_expired` or `watch_cancelled` with the
 detail `<watch_id> <outcome>`, the outcome followed by `; note (untrusted text): …`
-where a signal carried a note. Each of these events, read on the item, carries `watch`,
+where a signal carried a note. A watch whose condition or action another build wrote is
+listed under the name it has, `on` or `action`, and does nothing until its time runs out. Each of these events, read on the item, carries `watch`,
 the words a person reads it in, from the row of the watch its detail names:
 `condition` (as `condition_message`), `action`, `outcome` (as `outcome_message`, `null`
 while it waits or for one that ended before schema 33) and `note` (or `null`). An event
@@ -4482,77 +4483,20 @@ answers with the watch as it ended: `state: "cancelled"`, `ended_at`, `outcome` 
 
 #### Scripts of watches
 
-A watch on `script` waits until a script exits 0. The server never runs one: the MCP server
-and the listener do not load the module that does, which an import contract in
-`pyproject.toml` holds. `valkama watch-runner`, a process of its own and one per store,
-passes every minute and runs what is due.
+No watch takes `script` in this version. Setting one is refused as `invalid_request` (400),
+and the message says what to do instead: have your own process run `valkama signal <item>
+<name>` once the condition holds, and wait for it with `{"on": "signal", "signal": "<name>"}`.
 
-The text of a script is its program's own path, with links and short names followed, the
-digest of the program's file, its arguments, its folder, and the content of every file in that
-folder and in the folder of each file an argument names, however the argument carries the path.
-Its SHA-256 is the `hash` the owner approves, and a row of `watch_scripts` keeps the text and
-the word on it:
+A build at schema 36, which no release carried, ran a script once the owner had approved its
+text. Schema 37 takes that approval away: the question `script_asked`,
+the call `POST /api/planning/work-item/watch/revoke-script`, the commands `valkama watch-runner scripts` and `revoke`, the toast about an approval, the fields
+`argv`, `cwd`, `every_minutes` and `timeout_seconds` of the `watch` group, and `run` on a
+watch of the item's record. A watch an earlier build set on a script stays in the record and
+the history with its command. One still waiting runs nothing and ends when its time runs
+out. One whose script broke stays in `watches` until its `expires_at`.
 
-- An interpreter Valkama knows is given a file of the project first. A program known to start
-  others or to read a project's settings is refused. About a program on neither list the
-  question says that Valkama cannot tell which files it runs, and about an interpreter that it
-  is known by the name of its file alone.
-- The question shows every file whole, from the stored text. A file that is no UTF-8 text, a
-  compiled one, and a text longer than a question holds are refused when the watch is set.
-  So is a file a program would read in another encoding than it is shown in: one whose first
-  two lines declare an encoding other than UTF-8, or for Ruby the line after any `#!` that
-  names it, and one with a character outside ASCII that is
-  for `tclsh` or `Rscript`, or, without a byte order mark, for Windows PowerShell. For whichever
-  program the watch names, that holds for `.tcl`, `.r`, `.bat`, `.cmd` and `.vbs`, and for
-  `.ps1`, `.psm1` and `.psd1`: the script may start the program that reads them.
-  A `__pycache__` is read as any other folder is. A run writes no compiled files there and
-  looks for them in an empty folder. `⟨...⟩` opens the rest of a line cut to the window's width.
-- An interpreter that may expand an argument against the files on the disk, as a shell or
-  Ruby built with Cygwin or MinGW does, is refused arguments with `*`, `?`, `~`, a quote or a
-  bracket. Python, Node.js and PowerShell are not.
-- An argument, a program or a folder named as a stream inside a file, `check.py:x`, is refused on
-  Windows. Streams of the files fixed are not looked for, and a script that opens one by its
-  name is not stopped: the owner reads the name in its text, and not the stream.
-
-- Setting the watch puts a question to the owner, `script_asked`, that the server writes from
-  the text. Characters that do not print or that reorder a line stand by their codes, and so
-  do the typographic quotes of a PowerShell file, which PowerShell reads as plain ones.
-- Only an answer given in the browser approves. A run needs the approval's call in
-  `execution_events` to be the browser's, so neither an agent's answer, with `force` or
-  without, nor a state written by itself approves anything.
-- Each approval raises a Windows toast that names the script and how to take the approval back,
-  whatever the alert settings and the open pages: an agent that drives the owner's browser
-  answers with the same call as the owner.
-- One text starts at most once in five minutes, however many watches wait on it.
-- The text is read from the disk again at the answer, and again before and after each run.
-  Another hash does not run, and a run it is found after does not count, whatever the script
-  exited with: the watches wait on a question about the new text. Files that cannot be read
-  after a run make it an error, with `failure` `start`.
-- So a script that writes in its own folder asks the owner after every run and never brings its
-  watch. State and output belong in a folder no argument names.
-- `POST /api/planning/work-item/watch/revoke-script` takes the browser's credential and
-  `{"id": "MAIN-20", "watch_id": "…"}`, takes back the approval of that watch's script and
-  ends every watch on it. `script_not_approved` (409) says no approval stands.
-  `valkama watch-runner revoke HASH` does it from a terminal, by the hash or its first 12 signs.
-
-The boundary holds against what an agent asks Valkama to do. It does not hold against a process
-that already runs with the owner's rights, which can write the store. Not fixed are the
-libraries a program loads from elsewhere and the programs it starts.
-
-Nor is the time between the reading before a run and the program's own. A program reads its
-script as it starts and a module when it comes to load it, which can be late in the run: the
-author of a script draws the time out with a `sleep` before an `import`. An agent that may edit
-the script's folder can change a file in that time, though it may run nothing itself, and its
-text then runs once under the approval. The reading after the run meets another hash, counts no
-run and asks about it, but what the text did is done, and a file put back before the run ended
-is not noticed. Where that matters, keep the folder out of what agents may edit.
-
-The item's record carries such a watch's `run`: `hash`, `state` (`asked`, `approved`, `refused`
-or `revoked`), `request_id`, `every_minutes`, `ran_at`, `result` (`code` and `failure`, or
-`null`), `untrusted_output`, `errors`, `runner_passed_at` and `runner_stopped`, which is `true`
-when an approved script waits and the runner has not passed for five minutes. A watch whose
-script broke stays in `watches` until its `expires_at`. `valkama doctor` reports the runner
-only while an approved script waits.
+The process that ran the scripts, `valkama watch-runner`, stays and runs none. The MCP server
+and the listener still do not load it, which an import contract in `pyproject.toml` holds.
 
 ### Subscriptions
 
@@ -5626,7 +5570,6 @@ A pass runs its steps in order, each in a transaction of its own:
 | `subscriptions` | removes every [subscription](#subscriptions) and mute whose session lapsed |
 | `returns` | brings back [work put off](#putting-work-off) whose day or time passed, or whose item closed by a path that did not bring it back, one call of `valkama` under the tool `deferral-return` per item |
 | `watches` | ends the [watches](#watches) whose moment came, whose silence lasted its days, whose condition can no longer come, or whose time ran out, one call of `valkama` under the tool `watch` per watch |
-| `scripts` | asks the owner again about a [script](#scripts-of-watches) a waiting watch waits on whose question closed without an answer, under the tool `watch-script` |
 | `commits` | takes the commit records no client hook took within an hour, each decided by its session, and deletes those that change nothing, as the [hook contract](hook-contract.md#taking-the-records) describes; a record it applied is deleted at the next pass |
 | `confirmations` | asks the owner to confirm a goal or stage that awaits confirmation with no live session working there, or unconfirmed a day after its wait began, once in a period of waiting, under the tool `confirmation-question`; and records the wait, with its event, of one a write left unrecorded (see [Completing a goal or stage](#completing-a-goal-or-stage)) |
 

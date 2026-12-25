@@ -54,10 +54,9 @@ const question = boundedText(UUID, 36)
 /**
  * The condition a watch waits for, by the condition's own name: a card coming to a state (`null`
  * once that card was deleted), a question answered, a card or a question standing days with nothing
- * new, a moment or a quota window's reset, a signal, and a script, shown shortened, run every so
- * many minutes until it exits 0.
+ * new, a moment or a quota window's reset, a signal, a script an earlier build ran, shown
+ * shortened, and `unknown`, a condition this server does not know, by its name.
  */
-const every = positiveInt().max(1440)
 export const watchConditionSchema = z.discriminatedUnion('key', [
   message('state', { reference: reference.nullable(), state: written(64) }),
   message('answer', { question }),
@@ -68,7 +67,8 @@ export const watchConditionSchema = z.discriminatedUnion('key', [
   }),
   message('moment', { at: boundedText(ISO, 96), quota: z.boolean() }),
   message('signal', { signal: z.string().regex(/^[a-z0-9-]{1,40}$/u) }),
-  message('script', { command: written(200), every }),
+  message('script', { command: written(200), every: positiveInt().max(1440) }),
+  message('unknown', { kind: written(64) }),
 ])
 
 /**
@@ -111,8 +111,6 @@ export const watchOutcomeSchema = z.discriminatedUnion('key', [
     code: z.number().int().nullable(),
     errors: positiveInt().max(3),
   }),
-  message('script_refused', {}),
-  message('script_revoked', {}),
   message('cancelled', { by: z.enum(['owner', 'session']) }),
 ])
 
@@ -160,19 +158,6 @@ export const promptMessageSchema = z.discriminatedUnion('key', [
   }),
   message('group_asked', { count: positiveInt(), title }),
   message('watch_fired', { reference, condition: watchConditionSchema }),
-  message('script_asked', {
-    reference,
-    every,
-    timeout: positiveInt().max(120),
-    until: boundedText(ISO, 96),
-    /** The whole text as the server shows it, a block of markdown: never shortened or reworded. */
-    shown: written(8000),
-    /** Whether the server can tell which file the program runs. */
-    known: z.boolean(),
-    files: positiveInt(true).max(40),
-    contents: written(8000).nullable(),
-    before: z.enum(['refused', 'revoked']).nullable(),
-  }),
 ])
 
 /** What the summary of agent decisions says was decided. */

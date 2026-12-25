@@ -124,16 +124,6 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
     'the script broke: it could not start',
     'скрипт сломан: не удалось запустить',
   ],
-  [
-    { key: 'script_refused', values: {} },
-    'the owner refused the script',
-    'владелец отклонил скрипт',
-  ],
-  [
-    { key: 'script_revoked', values: {} },
-    'the owner took back the approval of the script',
-    'владелец отозвал одобрение скрипта',
-  ],
   [{ key: 'cancelled', values: { by: 'owner' } }, 'cancelled by the owner', 'снят владельцем'],
   [
     { key: 'cancelled', values: { by: 'session' } },

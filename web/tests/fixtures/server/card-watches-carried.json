@@ -23,7 +23,7 @@
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
         "reference": "MAIN-48",
         "number": 48,
-        "title": "Scripted card",
+        "title": "Carried card",
         "kind": "task",
         "priority": "medium",
         "state": {
@@ -36,6 +36,10 @@
         "open": true,
         "container_state": null,
         "acceptance": null,
+        "triage_stack": {
+          "seen_at": null,
+          "seen_by": null
+        },
         "started_at": null,
         "waits_for": [],
         "claim_ref": "",
@@ -51,8 +55,7 @@
         "closed_at": null,
         "last_claim_ref": null,
         "withheld": [
-          "not_ready",
-          "question"
+          "not_ready"
         ],
         "workable": false,
         "lapsed_claim": null,
@@ -79,7 +82,7 @@
           },
           {
             "action": "watch_set",
-            "detail": "00000000-0000-4000-8000-000000000114 when `one.exe --check` exits 0, run every 10 min: wake",
+            "detail": "00000000-0000-4000-8000-000000000114 on the signal one: wake",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -93,7 +96,7 @@
                 "key": "script",
                 "values": {
                   "command": "one.exe --check",
-                  "every": 10
+                  "every": 15
                 }
               },
               "action": "wake",
@@ -102,20 +105,8 @@
             }
           },
           {
-            "action": "request_created",
-            "detail": "00000000-0000-4000-8000-000000000116",
-            "author": "valkama",
-            "at": "2026-01-02T03:04:05Z",
-            "identity": {
-              "state": "confirmed",
-              "source": "valkama",
-              "session_id": null,
-              "agent_id": null
-            }
-          },
-          {
             "action": "watch_set",
-            "detail": "00000000-0000-4000-8000-000000000117 when `two.exe --check` exits 0, run every 10 min: wake",
+            "detail": "00000000-0000-4000-8000-000000000116 on the signal two: wake",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -128,30 +119,25 @@
               "condition": {
                 "key": "script",
                 "values": {
-                  "command": "two.exe --check",
-                  "every": 10
+                  "command": "one.exe --check",
+                  "every": 15
                 }
               },
               "action": "wake",
-              "outcome": null,
+              "outcome": {
+                "key": "script_broken",
+                "values": {
+                  "failure": "exit",
+                  "code": 3,
+                  "errors": 3
+                }
+              },
               "note": null
             }
           },
           {
-            "action": "request_created",
-            "detail": "00000000-0000-4000-8000-000000000118",
-            "author": "valkama",
-            "at": "2026-01-02T03:04:05Z",
-            "identity": {
-              "state": "confirmed",
-              "source": "valkama",
-              "session_id": null,
-              "agent_id": null
-            }
-          },
-          {
             "action": "watch_set",
-            "detail": "00000000-0000-4000-8000-000000000119 when `three.exe --check` exits 0, run every 10 min: wake",
+            "detail": "00000000-0000-4000-8000-000000000117 on the signal three: wake",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -164,87 +150,36 @@
               "condition": {
                 "key": "script",
                 "values": {
-                  "command": "three.exe --check",
-                  "every": 10
+                  "command": "one.exe --check",
+                  "every": 15
                 }
               },
               "action": "wake",
-              "outcome": {
-                "key": "script_broken",
-                "values": {
-                  "code": 3,
-                  "errors": 3,
-                  "failure": "exit"
-                }
-              },
-              "note": "no host"
+              "outcome": null,
+              "note": null
             }
           },
           {
-            "action": "request_created",
-            "detail": "00000000-0000-4000-8000-000000000120",
-            "author": "valkama",
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000118 on the signal four: wake",
+            "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
               "state": "confirmed",
-              "source": "valkama",
-              "session_id": null,
-              "agent_id": null
-            }
-          },
-          {
-            "action": "request_answered",
-            "detail": "00000000-0000-4000-8000-000000000116",
-            "author": "user",
-            "at": "2026-01-02T03:04:05Z",
-            "identity": {
-              "state": "confirmed",
-              "source": "browser",
-              "session_id": null,
-              "agent_id": null
-            }
-          },
-          {
-            "action": "request_expired",
-            "detail": "00000000-0000-4000-8000-000000000120",
-            "author": "valkama",
-            "at": "2026-01-02T03:04:05Z",
-            "identity": {
-              "state": "confirmed",
-              "source": "valkama",
-              "session_id": null,
-              "agent_id": null
-            }
-          },
-          {
-            "action": "watch_expired",
-            "detail": "00000000-0000-4000-8000-000000000119 the script broke 3 times in a row: it exited 3; note (untrusted text): no host",
-            "author": "valkama",
-            "at": "2026-01-02T03:04:05Z",
-            "identity": {
-              "state": "confirmed",
-              "source": "valkama",
-              "session_id": null,
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000115",
               "agent_id": null
             },
             "watch": {
               "condition": {
-                "key": "script",
+                "key": "unknown",
                 "values": {
-                  "command": "three.exe --check",
-                  "every": 10
+                  "kind": "tide"
                 }
               },
               "action": "wake",
-              "outcome": {
-                "key": "script_broken",
-                "values": {
-                  "code": 3,
-                  "errors": 3,
-                  "failure": "exit"
-                }
-              },
-              "note": "no host"
+              "outcome": null,
+              "note": null
             }
           }
         ],
@@ -255,12 +190,12 @@
           {
             "watch_id": "00000000-0000-4000-8000-000000000114",
             "on": "script",
-            "condition": "when `one.exe --check` exits 0, run every 10 min",
+            "condition": "when `one.exe --check` exits 0, run every 15 min",
             "condition_message": {
               "key": "script",
               "values": {
                 "command": "one.exe --check",
-                "every": 10
+                "every": 15
               }
             },
             "action": "wake",
@@ -271,65 +206,17 @@
             },
             "since": "2026-01-02T03:04:05Z",
             "expires_at": "2026-01-02T03:04:05Z",
-            "state": "waiting",
-            "run": {
-              "hash": "9a9779184015234752129d00f8fbf25beef90583f070c0de95cd5ea6bbb1308b",
-              "state": "approved",
-              "request_id": "00000000-0000-4000-8000-000000000116",
-              "every_minutes": 10,
-              "ran_at": "2026-01-02T03:04:05Z",
-              "result": {
-                "code": 1,
-                "failure": null
-              },
-              "untrusted_output": "not yet",
-              "errors": 0,
-              "runner_passed_at": null,
-              "runner_stopped": false
-            }
+            "state": "waiting"
           },
           {
-            "watch_id": "00000000-0000-4000-8000-000000000117",
+            "watch_id": "00000000-0000-4000-8000-000000000116",
             "on": "script",
-            "condition": "when `two.exe --check` exits 0, run every 10 min",
+            "condition": "when `one.exe --check` exits 0, run every 15 min",
             "condition_message": {
               "key": "script",
               "values": {
-                "command": "two.exe --check",
-                "every": 10
-              }
-            },
-            "action": "wake",
-            "wakes": "all",
-            "by": {
-              "session_id": "00000000-0000-4000-8000-000000000115",
-              "agent_id": null
-            },
-            "since": "2026-01-02T03:04:05Z",
-            "expires_at": "2026-01-02T03:04:05Z",
-            "state": "waiting",
-            "run": {
-              "hash": "70d989a1dc1c0be6fc473ddb83b822682a9bc6f5711af1097931f77138361870",
-              "state": "asked",
-              "request_id": "00000000-0000-4000-8000-000000000118",
-              "every_minutes": 10,
-              "ran_at": null,
-              "result": null,
-              "untrusted_output": null,
-              "errors": 0,
-              "runner_passed_at": null,
-              "runner_stopped": false
-            }
-          },
-          {
-            "watch_id": "00000000-0000-4000-8000-000000000119",
-            "on": "script",
-            "condition": "when `three.exe --check` exits 0, run every 10 min",
-            "condition_message": {
-              "key": "script",
-              "values": {
-                "command": "three.exe --check",
-                "every": 10
+                "command": "one.exe --check",
+                "every": 15
               }
             },
             "action": "wake",
@@ -341,32 +228,36 @@
             "since": "2026-01-02T03:04:05Z",
             "expires_at": "2026-01-02T03:04:05Z",
             "state": "expired",
-            "run": {
-              "hash": "911dc0de87d65a64b56686abffef82219f3a1e54ede1cad13e7ff2c736c6050b",
-              "state": "asked",
-              "request_id": "00000000-0000-4000-8000-000000000120",
-              "every_minutes": 10,
-              "ran_at": "2026-01-02T03:04:05Z",
-              "result": {
-                "code": 3,
-                "failure": null
-              },
-              "untrusted_output": "no host",
-              "errors": 3,
-              "runner_passed_at": null,
-              "runner_stopped": false
-            },
             "ended_at": "2026-01-02T03:04:05Z",
             "outcome": "the script broke 3 times in a row: it exited 3",
             "outcome_message": {
               "key": "script_broken",
               "values": {
+                "failure": "exit",
                 "code": 3,
-                "errors": 3,
-                "failure": "exit"
+                "errors": 3
+              }
+            }
+          },
+          {
+            "watch_id": "00000000-0000-4000-8000-000000000118",
+            "on": "tide",
+            "condition": "a condition this version of Valkama does not know: tide",
+            "condition_message": {
+              "key": "unknown",
+              "values": {
+                "kind": "tide"
               }
             },
-            "note": "no host"
+            "action": "wake",
+            "wakes": "all",
+            "by": {
+              "session_id": "00000000-0000-4000-8000-000000000115",
+              "agent_id": null
+            },
+            "since": "2026-01-02T03:04:05Z",
+            "expires_at": "2026-01-02T03:04:05Z",
+            "state": "waiting"
           }
         ],
         "agents": [],

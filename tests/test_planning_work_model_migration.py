@@ -95,7 +95,7 @@ STEP_NAMES = [
     "named-estimates",
     "closing-indexes",
     "quota-sources",
-    "watch-scripts",
+    "conditions",
 ]
 #: Its postconditions in the order it checks them: a second run, then the fault check, last.
 POSTCONDITION_NAMES = [
@@ -883,15 +883,15 @@ class MigratedStoreTests(StoreCase):
         self.assertEqual(
             (True, {"tables": ["usage_run_call_holds"]}), (holds["needed"], holds["result"])
         )
-        self.assertEqual([(36,)], [tuple(row) for row in self.read("PRAGMA user_version")])
+        self.assertEqual([(37,)], [tuple(row) for row in self.read("PRAGMA user_version")])
         tables += [
             "usage_run_call_holds",
             "work_item_watches",
             "work_item_check_receipts",
             "work_item_description_versions",
             "watch_runner",
-            "watch_script_runs",
-            "watch_scripts",
+            "registered_checks",
+            "work_item_return_outcomes",
             "work_item_estimates",
         ]
         for table in tables:
@@ -1165,14 +1165,14 @@ class MigratedStoreTests(StoreCase):
                         "label_settings",
                         "participation_settings",
                         "pending_actions",
+                        "registered_checks",
                         "triage_marks",
                         "watch_runner",
-                        "watch_script_runs",
-                        "watch_scripts",
                         "work_item_check_receipts",
                         "work_item_deferrals",
                         "work_item_description_versions",
                         "work_item_estimates",
+                        "work_item_return_outcomes",
                         "work_item_waiting_notices",
                         "work_item_watches",
                     ]
@@ -1380,6 +1380,7 @@ class MigratedStoreTests(StoreCase):
         self.assertEqual(
             {
                 "work_item_deferrals",
+                "work_item_deferrals_next_check",
                 "work_item_deferrals_until_at",
                 "work_item_deferrals_until_item",
                 "sqlite_autoindex_work_item_deferrals_1",
@@ -1398,6 +1399,19 @@ class MigratedStoreTests(StoreCase):
                 "call_id",
                 "since",
                 "reached_at",
+                "condition",
+                "params",
+                "condition_since",
+                "seen",
+                "checked_at",
+                "next_check_at",
+                "check_error",
+                "check_error_since",
+                "check_failures",
+                "then_action",
+                "then_call",
+                "accepted_basis",
+                "accepted_at",
             ],
             [str(row[1]) for row in self.read("PRAGMA table_info(work_item_deferrals)")],
         )

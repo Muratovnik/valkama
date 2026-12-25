@@ -169,6 +169,11 @@ const WATCHES: [WatchCondition, string, string][] = [
     'при сбросе окна квоты, 2026-12-01T09:00:00Z',
   ],
   [{ key: 'signal', values: { signal: 'built' } }, 'on the signal built', 'по сигналу built'],
+  [
+    { key: 'unknown', values: { kind: 'tide' } },
+    'on a condition this version of Valkama does not know: tide',
+    'по условию, которого эта версия Valkama не знает: tide',
+  ],
 ]
 
 const card = { reference: 'MAIN-4', title: 'Old route' }

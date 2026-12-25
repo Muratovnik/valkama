@@ -43,11 +43,11 @@ export const doctorLoginMessages = {
     },
     'watch-runner-on': {
       title: 'Watch runner — On',
-      detail: 'Runs the approved scripts of watches ({scripts}).',
+      detail: 'Runs the scripts conditions wait for ({scripts}).',
     },
     'watch-runner-stopped': {
       title: 'Watch runner — Stopped',
-      detail: 'The approved scripts of watches ({scripts}) do not run.',
+      detail: 'The scripts conditions wait for ({scripts}) do not run.',
       fix: 'Start it now and at every login with the command below.',
     },
     'autostart-on': {
@@ -104,11 +104,11 @@ export const doctorLoginMessages = {
     },
     'watch-runner-on': {
       title: 'Исполнитель скриптов — Включён',
-      detail: 'Запускает одобренные скрипты наблюдателей ({scripts}).',
+      detail: 'Запускает скрипты, которых ждут условия ({scripts}).',
     },
     'watch-runner-stopped': {
       title: 'Исполнитель скриптов — Остановлен',
-      detail: 'Одобренные скрипты наблюдателей ({scripts}) не запускаются.',
+      detail: 'Скрипты, которых ждут условия ({scripts}), не запускаются.',
       fix: 'Запустите его командой ниже: он начнёт работу сейчас и будет запускаться при каждом входе.',
     },
     'autostart-on': {

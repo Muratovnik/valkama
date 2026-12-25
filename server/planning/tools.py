@@ -22,6 +22,7 @@ from . import (
     api,
     calls,
     commits,
+    conditions,
     continuation,
     deferral,
     groups,
@@ -46,7 +47,6 @@ from . import (
     states,
     triage,
     waiting,
-    watch_scripts,
     watches,
     words,
 )
@@ -191,7 +191,7 @@ _VERBOSE = {
 }
 #: A step of the item named by its id, or by the start of it a card or a summary quotes.
 #: A signal's name as the watch that waits for it and the signal that fires it take it.
-_SIGNAL_NAME = _text(watches.SIGNAL_LIMIT, pattern=watches.SIGNAL_NAME.pattern)
+_SIGNAL_NAME = _text(conditions.SIGNAL_LIMIT, pattern=conditions.SIGNAL_NAME.pattern)
 _WATCH_ID = _text(watches.TEXT_LIMIT)
 _STEP_ID = _text(
     model.UUID_LENGTH,
@@ -1560,16 +1560,16 @@ TOOLS = [
                 " completed, cancelled, started), answer (question answered),"
                 " silence (nothing new on item, or question unanswered, for"
                 " quiet_days), moment (at a day or time with its zone, or quota"
-                " five_hour or week: that window's reset), signal (a process runs"
-                " `valkama signal <item> <signal>`) or script (argv, run in cwd"
-                " every_minutes once the owner approves that exact text, exits 0). action: wake (default),"
+                " five_hour or week: that window's reset) or signal (a process runs"
+                " `valkama signal <item> <signal>`). script is refused: this version runs none,"
+                " so have your own process send a signal. action: wake (default),"
                 " to_triage (this item back to triage) or ask (a question to the"
                 " owner). It expires after expires_days (default 7, at most 30) and"
                 " you hear that too. Refused when the condition cannot come or has"
                 " come (watch_impossible), and past 10 waiting per session"
                 " (watch_session_limit) or 20 per item (watch_item_limit).",
                 "properties": {
-                    "on": {"type": "string", "enum": list(watches.CONDITIONS)},
+                    "on": {"type": "string", "enum": conditions.names(conditions.WATCH)},
                     "item": {
                         **WORK_ITEM_REFERENCE,
                         "description": "The item a state or silence waits on; silence"
@@ -1580,23 +1580,14 @@ TOOLS = [
                         **_text(watches.TEXT_LIMIT),
                         "description": "The request_id a watch waits on.",
                     },
-                    "quiet_days": {"type": "integer", "minimum": 1, "maximum": watches.MOST_DAYS},
+                    "quiet_days": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": conditions.MOST_QUIET_DAYS,
+                    },
                     "at": _text(watches.TEXT_LIMIT),
-                    "quota": {"type": "string", "enum": list(watches.QUOTA_WINDOWS)},
+                    "quota": {"type": "string", "enum": list(conditions.QUOTA_WINDOWS)},
                     "signal": _SIGNAL_NAME,
-                    "argv": {
-                        "type": "array",
-                        "items": _text(watch_scripts.ARGUMENT_LIMIT),
-                        "minItems": 1,
-                        "maxItems": watch_scripts.MOST_ARGUMENTS,
-                        "description": "An interpreter and a script file, no shell.",
-                    },
-                    "cwd": {
-                        **_text(watch_scripts.FOLDER_LIMIT),
-                        "description": "The script's own small folder, absolute, in a project.",
-                    },
-                    "every_minutes": _span(watch_scripts.EVERY),
-                    "timeout_seconds": _span(watch_scripts.TIMEOUT),
                     "action": {"type": "string", "enum": list(watches.ACTIONS)},
                     "wakes": {"type": "string", "enum": list(watches.WAKES)},
                     "expires_days": {

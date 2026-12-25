@@ -65,8 +65,10 @@ NUMBERS: Mapping[str, tuple[int, int, int]] = {
     "lease_quiet_days": (3, 1, 60),
     "recent_close_minutes": (30, 1, 1440),
 }
+#: The keys the store has a place for and nothing reads yet: no scope shows or takes one.
+_UNREAD = frozenset({"agent_scripts"})
 #: Every key, in the order the setting is read out.
-KEYS = planning_store.PARTICIPATION_KEYS
+KEYS = tuple(key for key in planning_store.PARTICIPATION_KEYS if key not in _UNREAD)
 #: The keys a set gives: the points and the switches but those kept apart.
 CHOSEN = tuple(key for key in KEYS if key not in NUMBERS and key not in APART)
 

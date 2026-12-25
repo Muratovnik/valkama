@@ -83,7 +83,7 @@ from .mcp_surface import LEGACY_PROTOCOLS, MODERN_PROTOCOL, catalogue, mcp_main
 from .ops import adapter_check, configuration, doctor, export, git_hook, setup, skills
 from .planning import api as planning_api
 from .planning import calls as planning_calls
-from .planning import item_projects_map, triage_check, triage_export, watch_scripts
+from .planning import item_projects_map, triage_check, triage_export
 from .planning import model as planning_model
 from .planning import read_model as planning_read_model
 from .planning import service as planning_service
@@ -129,27 +129,10 @@ def signal_main(reference: str, name: str, note: str | None) -> None:
 
 
 def _watch_runner_main(options: argparse.Namespace) -> None:
-    """Run the scripts of watches, list those the owner approved, or take an approval back."""
+    # Loaded by this command alone: nothing that serves an agent holds a way to run a script.
+    from . import watch_runner
 
-    if options.runner_action is None:
-        # Loaded by this command alone: nothing that serves an agent holds a way to run one.
-        from . import watch_runner
-
-        sys.exit(watch_runner.serve(at_login=options.at_login))
-    if options.runner_action == "scripts":
-        with contextlib.closing(connect()) as conn:
-            print(json.dumps(watch_scripts.listed(conn), ensure_ascii=False, indent=1))
-        return
-    with contextlib.closing(connect()) as conn:
-        try:
-            with planning_calls.bind(SIGNAL_IDENTITY, "revoke-script"):
-                ended = planning_service.revoke_script(conn, options.hash)
-        except planning_model.PlanningError as error:
-            conn.rollback()
-            print(f"valkama watch-runner revoke: {error}", file=sys.stderr)
-            raise SystemExit(1) from error
-        conn.commit()
-    print(f"the approval is taken back; {len(ended)} watch{'' if len(ended) == 1 else 'es'} ended")
+    sys.exit(watch_runner.serve(at_login=options.at_login))
 
 
 def summary_main(space: str | None) -> None:
@@ -195,7 +178,7 @@ def _shown_state(item: dict) -> str:
 
 
 #: The migrations `migrate` names: of a store Valkama 2.9 left, of one Valkama 3.0 left,
-#: and of a store at schema 30, 33, 34 or 35.
+#: and of a store at schema 30, 33, 34, 35 or 36.
 MIGRATIONS = ("work-model", "3.1", "3.2")
 
 
@@ -228,7 +211,7 @@ def migrate_main(
     """Run the one named migration and print its report as JSON.
 
     `work-model` carries a store Valkama 2.9 left, `3.1` one Valkama 3.0 left and `3.2`
-    one at schema 30, 33, 34 or 35. The
+    one at schema 30, 33, 34, 35 or 36. The
     permission is this command and nothing else: `connect()` refuses either store, and
     no environment value or setting a spawned session could inherit lets it through. A dry run copies the store with `VACUUM INTO` and
     migrates the copy, in `into` when it is named and kept there, or in a directory
@@ -1520,17 +1503,13 @@ def _maintenance_parser(commands: argparse._SubParsersAction) -> None:
     signal_cmd.add_argument("--note", default=None, help="at most 500 characters for the setter")
     runner_cmd = commands.add_parser(
         launcher.WATCH_RUNNER_COMMAND,
-        help="run the scripts watches wait on, each only as the owner approved it",
+        help="keep the process that runs the scripts watches wait on; this version runs none",
     )
     runner_cmd.add_argument(
         launcher.AT_LOGIN_FLAG,
         action="store_true",
         help="end once `launcher watch-runner disable` took the login entry away",
     )
-    runner_sub = runner_cmd.add_subparsers(dest="runner_action")
-    runner_sub.add_parser("scripts", help="the scripts the owner's approval stands on")
-    revoke_cmd = runner_sub.add_parser("revoke", help="take back the approval of a script")
-    revoke_cmd.add_argument("hash", help="its hash, as `scripts` prints it, or its first 12 signs")
     transcripts_cmd = commands.add_parser("transcripts", help="act on the transcript archive")
     transcripts_sub = transcripts_cmd.add_subparsers(dest="transcripts_command", required=True)
     purge_cmd = transcripts_sub.add_parser(

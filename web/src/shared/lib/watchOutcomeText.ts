@@ -53,8 +53,6 @@ export function watchOutcomeText(
       const { code, errors, failure } = message.values
       return say(`${O}.script_broken.${failure}`, { code, n: errors }, errors)
     }
-    case 'script_refused':
-    case 'script_revoked':
     case 'ran_out':
     case 'deleted':
     case 'not_waiting': {

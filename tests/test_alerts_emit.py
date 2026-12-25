@@ -35,7 +35,6 @@ from server.planning import (
     read_model,
     requests,
     service,
-    watch_scripts,
 )
 from server.planning import model as planning_model
 
@@ -442,60 +441,6 @@ class WhoWroteTests(EmitHarness):
             emit.after_write(self.conn)
         self.assertIn("[review_question]", str(refusal.exception))
         self.settle()
-        self.assertEqual([], self.shown)
-
-
-class ApprovedScriptTests(EmitHarness):
-    """An approval is told even to the owner who gave it: a browser an agent drives answers
-    with the same call as the owner's own."""
-
-    def answer(self, choice: str) -> dict:
-        text = watch_scripts.Text(("C:\\tools\\python.exe", "check.py"), "C:\\work")
-        with mock.patch.object(service, "_fix_script", return_value=text):
-            watch = self.agent(
-                "apply_work_item_changes",
-                id=self.ref,
-                watch={"on": "script", "argv": list(text.argv), "cwd": text.cwd},
-            )
-            assert isinstance(watch, dict)
-            run = watch["applied"]["watch"]["run"]
-            path = "/api/planning/request/answer"
-            with calls.bind(calls.browser(), path):
-                api.handle_post(
-                    self.conn,
-                    path,
-                    {
-                        "id": run["request_id"],
-                        "answers": {"answer": choice},
-                        "expected_revision": 0,
-                    },
-                )
-                self.conn.commit()
-                emit.EMITTER.flush(5)
-                self.shown.clear()
-                emit.after_write(self.conn)
-        self.settle()
-        return dict(run)
-
-    def test_an_approval_is_told_past_the_open_page_and_the_settings(self) -> None:
-        settings = alert_settings.read(self.conn)
-        alert_settings.write(
-            self.conn,
-            {**settings, "enabled": False, "events": dict.fromkeys(settings["events"], False)},
-        )
-        self.visible.add(self.work_item_id(self.ref))
-        run = self.answer("approve")
-        (toast_shown,) = self.shown
-        self.assertIn("python.exe check.py", toast_shown["xml"])
-        start = run["hash"][: watch_scripts.HASH_START]
-        self.assertIn(f"watch-runner revoke {start}", toast_shown["xml"])
-        self.assertIn(f"valkama://open/{self.ref}", toast_shown["xml"])
-        with calls.bind(calls.browser(), "test"):
-            service.revoke_script(self.conn, start)
-        self.assertIsNone(watch_scripts.approved(self.conn, run["hash"]))
-
-    def test_a_refusal_raises_nothing(self) -> None:
-        self.answer("refuse")
         self.assertEqual([], self.shown)
 
 

@@ -280,7 +280,13 @@ class ScopeTests(Harness):
         self.assertEqual(100, settings.number(self.space, "triage_count"))
 
     def test_the_store_takes_a_key_of_the_setting_and_no_other(self) -> None:
-        self.assertEqual({*DESIGNED, *NUMBERS, *APART}, set(planning_store.PARTICIPATION_KEYS))
+        # `agent_scripts` has its place in the store before anything reads it.
+        self.assertEqual({*DESIGNED, *NUMBERS, *APART}, set(participation.KEYS))
+        self.assertEqual(
+            {*participation.KEYS, "agent_scripts"}, set(planning_store.PARTICIPATION_KEYS)
+        )
+        with self.assertRaisesRegex(model.PlanningError, "not a key"):
+            participation.validate("agent_scripts", "on")
         with self.assertRaisesRegex(sqlite3.IntegrityError, "CHECK"):
             self.conn.execute(
                 "INSERT INTO participation_settings(key, value, updated_at)"

@@ -159,12 +159,6 @@ _ROWS: dict[str, dict[str, object]] = {
         "quality": "observed",
     },
     "watch_runner": {"id": 1, "process_id": 1, "started_at": "probe", "passed_at": "probe"},
-    "watch_scripts": {
-        "script_hash": "0" * 64,
-        "text_json": "{}",
-        "state": "asked",
-        "created_at": "probe",
-    },
     "work_item_baselines": {
         "work_item_id": _NEW,
         "tasks": 0,
@@ -240,7 +234,7 @@ _ROWS: dict[str, dict[str, object]] = {
         "watch_id": _NEW,
         "work_item_id": _NEW,
         "condition": "moment",
-        "at": "probe",
+        "params": "{}",
         "action": "wake",
         "wakes": "all",
         "session_id": "probe",
@@ -406,10 +400,6 @@ _WRITTEN: dict[tuple[str, str], tuple[_Values, _Values]] = {
         ({"delivered_call": 1}, {"delivered_at": "probe"}),
         ({"delivered_call": 1, "delivered_at": "probe"},),
     ),
-    ("watch_scripts", "length(script_hash) = 64"): (
-        ({"script_hash": "0" * 63},),
-        ({"script_hash": "1" * 64},),
-    ),
     ("work_item_watches", "(state = 'waiting') = (ended_at IS NULL)"): (
         ({"ended_at": "probe"}, {"state": "fired"}),
         ({"state": "fired", "ended_at": "probe"},),
@@ -419,26 +409,15 @@ _WRITTEN: dict[tuple[str, str], tuple[_Values, _Values]] = {
         ({"outcome_key": "ran_out", "outcome_values": "{}"},),
     ),
     (
-        "work_item_watches",
-        "CASE condition WHEN 'state' THEN target_item_id IS NOT NULL AND target_state IS NOT NULL"
-        " WHEN 'answer' THEN request_id IS NOT NULL WHEN 'silence' THEN quiet_days IS NOT NULL"
-        " AND (target_item_id IS NOT NULL OR request_id IS NOT NULL) WHEN 'moment' THEN at IS NOT"
-        " NULL WHEN 'script' THEN script_hash IS NOT NULL ELSE signal IS NOT NULL END",
+        "work_item_deferrals",
+        "(condition IS NULL) = (params IS NULL) AND (condition IS NULL) = (condition_since IS NULL)",
     ): (
         (
-            {"at": None},
-            {"condition": "state", "target_item_id": "probe"},
-            {"condition": "state", "target_state": "review"},
-            {"condition": "answer"},
-            {"condition": "silence", "quiet_days": 3},
-            {"condition": "silence", "target_item_id": "probe"},
-            {"condition": "signal"},
-            {"condition": "script"},
+            {"condition": "signal", "params": "{}"},
+            {"condition": "signal", "condition_since": "probe"},
+            {"params": "{}", "condition_since": "probe"},
         ),
-        (
-            {"condition": "silence", "quiet_days": 3, "request_id": "probe"},
-            {"condition": "signal", "at": None, "signal": "probe"},
-        ),
+        ({"condition": "signal", "params": "{}", "condition_since": "probe"},),
     ),
 }
 
@@ -454,14 +433,6 @@ _TAKEN_WITH: dict[tuple[str, str, object], dict[str, object]] = {
     ("quota_samples", "source", "poll"): _POLLED,
     ("quota_samples", "source", "import"): _POLLED,
     ("quota_samples", "source", "rollout"): _POLLED,
-    ("work_item_watches", "condition", "state"): {
-        "target_item_id": "probe",
-        "target_state": "review",
-    },
-    ("work_item_watches", "condition", "answer"): {"request_id": "probe"},
-    ("work_item_watches", "condition", "silence"): {"quiet_days": 3, "target_item_id": "probe"},
-    ("work_item_watches", "condition", "signal"): {"signal": "probe"},
-    ("work_item_watches", "condition", "script"): {"script_hash": "probe"},
     **{
         ("work_item_watches", "state", state): {"ended_at": "probe"}
         for state in ("fired", "expired", "cancelled")

@@ -31,6 +31,7 @@ from . import (
     calls,
     closing,
     composed,
+    conditions,
     decisions,
     deferral,
     images,
@@ -56,7 +57,6 @@ from . import (
     triage,
     volumes,
     waiting,
-    watch_scripts,
     watches,
     words,
 )
@@ -2729,6 +2729,12 @@ def defer_work_item(
         answer["warnings"] = warnings
         answer["waits_for_owner"] = _ask_about_put_off(conn, row, condition, why, author).answer()
         return answer
+    kept = deferral.held(conn, identity)
+    accepted = (
+        None
+        if row["acceptance"] is None
+        else deferral.Accepted(str(row["acceptance"]), row["accepted_at"])
+    )
     answer = _transition(
         conn,
         identity,
@@ -2746,6 +2752,8 @@ def defer_work_item(
             _put_off_what(named, condition, why),
         )
     questions.end(conn, identity, "withdrawn", author, purpose=deferral.RETURN)
+    # Only the condition this call names changes: the item's own acceptance went with its
+    # first put-off, whose row holds it since.
     deferral.put(
         conn,
         identity,
@@ -2755,6 +2763,9 @@ def defer_work_item(
         reason=why,
         call_id=calls.call_id(conn, identity),
         since=deferral.stamp(leases.utc_now()),
+        when=None if kept is None else kept.when,
+        then=None if kept is None else kept.then,
+        accepted=accepted if kept is None else kept.accepted,
     )
     forced = record_overrides(conn, identity, ["claim"] if overridden else [], author)
     answer = {
@@ -2790,6 +2801,9 @@ def defer_again(conn: sqlite3.Connection, identity: str, until: object) -> None:
         reason=kept.reason,
         call_id=calls.call_id(conn, identity),
         since=kept.since,
+        when=kept.when,
+        then=kept.then,
+        accepted=kept.accepted,
     )
 
 
@@ -2962,7 +2976,7 @@ def set_watch(
     """
 
     if not isinstance(entry, Mapping):
-        raise model.PlanningError(f"{watches.TAG} watch is an object: send {{on, ...}}")
+        raise model.PlanningError(f"{conditions.TAG} watch is an object: send {{on, ...}}")
     row = read_model.item_row(conn, reference)
     spec = watches.check(
         conn,
@@ -2970,166 +2984,10 @@ def set_watch(
         entry,
         resolve_item=lambda named: read_model.item_row(conn, named),
         resolve_request=lambda named: _request_row(conn, named),
-        fix_script=lambda argv, cwd: _fix_script(conn, str(row["work_item_id"]), argv, cwd),
     )
     if spec.action == watches.TO_TRIAGE:
         _refuse_kept(conn, row, "set a watch that moves it to triage")
-    put = watches.put(conn, row, spec, author=author)
-    if spec.script is None:
-        return put
-    watch = watches.row(conn, str(put["watch_id"]))
-    watch_scripts.ask(conn, watch)
-    return watches.record(conn, watch)
-
-
-def _fix_script(
-    conn: sqlite3.Connection, item_id: str, argv: Sequence[str], cwd: str
-) -> watch_scripts.Text:
-    """The script's text as the disk holds it now, in the projects the item changes."""
-
-    roots = [
-        str(found["root"])
-        for found in item_projects.project_roots(conn, item_id)
-        if found["status"] == "mapped"
-    ]
-    return watch_scripts.fix(argv, cwd, roots)
-
-
-def script_now(
-    conn: sqlite3.Connection, item_id: str, text: watch_scripts.Text
-) -> watch_scripts.Text:
-    """An approved or asked text read from the disk again; `PlanningError` or `OSError` when
-    it can no longer be fixed."""
-
-    return _fix_script(conn, item_id, text.argv, text.cwd)
-
-
-@_marked
-def script_changed(conn: sqlite3.Connection, watch_id: str, text: watch_scripts.Text) -> None:
-    """The files of a watch's script changed: the watch waits on the new text from here, and
-    the owner is asked about it. Nothing of it runs before that answer."""
-
-    watch = watches.row(conn, watch_id)
-    if watch["state"] != "waiting":
-        return
-    conn.execute(
-        "UPDATE work_item_watches SET script_hash = ? WHERE watch_id = ?",
-        (watch_scripts.ensure(conn, text), watch_id),
-    )
-    watch_scripts.released(conn, str(watch["script_hash"]))
-    _ask_script(conn, watch_id)
-
-
-def _ask_script(conn: sqlite3.Connection, watch_id: str) -> None:
-    """Ask about the script a waiting watch waits on; a watch nobody can be asked about,
-    its files gone or changing, ends as broken."""
-
-    try:
-        with savepoint(conn):
-            watch_scripts.ask(conn, watches.row(conn, watch_id))
-    except (model.PlanningError, OSError) as error:
-        run = watch_scripts.Run(None, "start", str(error))
-        watch_scripts.ran(conn, watch_id, run)
-        end_watches(conn, [watches.script_broken(watches.row(conn, watch_id), run, 1)])
-
-
-@_marked
-def script_ran(conn: sqlite3.Connection, watch_id: str, run: watch_scripts.Run) -> None:
-    """Keep how a run of a watch's script went, and end the watch when it exited 0 or erred
-    `watch_scripts.MOST_ERRORS` times in a row. A watch that ended meanwhile keeps its end."""
-
-    watch = watches.row(conn, watch_id)
-    if watch["state"] != "waiting":
-        return
-    errors = watch_scripts.ran(conn, watch_id, run)
-    if run.came:
-        said = watches.fired("script", "the script exited 0")
-        note = run.output[-watches.NOTE_LIMIT :] or None
-        end_watches(conn, [watches.Due(watch, "fired", said, note)])
-    elif errors >= watch_scripts.MOST_ERRORS:
-        end_watches(conn, [watches.script_broken(watch, run, errors)])
-
-
-def script_answered(
-    conn: sqlite3.Connection, script_hash: str, item_id: str, *, approve: bool
-) -> str | None:
-    """Carry out the owner's answer about a script, in the write that gives it.
-
-    An approval holds only for the files as they are now: a text the disk no longer holds
-    is not approved, its watches wait on the new one, and the answer says why. A refusal
-    ends every watch of the text. Answers that why, or None when the answer stands.
-    """
-
-    if not approve:
-        watch_scripts.decide(conn, script_hash, item_id, "refused")
-        _end_scripts(conn, script_hash, "script_refused", "the owner refused the script")
-        return None
-    text = watch_scripts.text_of(conn, script_hash)
-    try:
-        now = script_now(conn, item_id, text)
-    except (model.PlanningError, OSError) as error:
-        watch_scripts.decide(conn, script_hash, item_id, "refused")
-        for watch_id in watch_scripts.waiting_on(conn, script_hash):
-            run = watch_scripts.Run(None, "start", str(error))
-            end_watches(conn, [watches.script_broken(watches.row(conn, watch_id), run, 1)])
-        return f"the script was not approved, its watch ended: {error}"
-    if now.hash != script_hash:
-        for watch_id in watch_scripts.waiting_on(conn, script_hash):
-            script_changed(conn, watch_id, now)
-        return (
-            "the script was not approved: its files changed after the question was asked;"
-            " a new question shows them as they are now"
-        )
-    watch_scripts.decide(conn, script_hash, item_id, "approved")
-    return None
-
-
-def revoke_script(conn: sqlite3.Connection, script_hash: str) -> list[str]:
-    """Take back the approval of a script: nothing runs it again, and every watch that waits
-    on it ends, its setter told; the ids of those. The start of its hash names it too."""
-
-    script_hash = watch_scripts.approved_hash(conn, script_hash) or script_hash
-    if watch_scripts.approved(conn, script_hash) is None:
-        raise watches.WatchRefusedError(
-            "script_not_approved", 409, "no approval of that script stands"
-        )
-    with marking(conn):
-        # An approval may outlive every watch of it, so its end names no item.
-        watch_scripts.decide(conn, script_hash, None, "revoked")
-        return _end_scripts(
-            conn, script_hash, "script_revoked", "the owner took back the approval of the script"
-        )
-
-
-def revoke_watch_script(conn: sqlite3.Connection, reference: str, watch_id: object) -> dict:
-    """The card's way to `revoke_script`: by a watch on the item that waits on the script."""
-
-    row = read_model.item_row(conn, reference)
-    watch = watches.cancellable(conn, row, str(watch_id))
-    if watch["script_hash"] is None:
-        raise watches.WatchRefusedError("watch_not_found", 404, "that watch runs no script")
-    revoke_script(conn, str(watch["script_hash"]))
-    return watches.record(conn, watches.row(conn, str(watch["watch_id"])))
-
-
-def _end_scripts(conn: sqlite3.Connection, script_hash: str, key: str, said: str) -> list[str]:
-    return end_watches(
-        conn,
-        [
-            watches.Due(watches.row(conn, watch_id), "expired", composed.outcome(key, said))
-            for watch_id in watch_scripts.waiting_on(conn, script_hash)
-        ],
-    )
-
-
-def ask_scripts(conn: sqlite3.Connection, *, limit: int) -> int:
-    """The sweep's step: ask again about each script whose question went with its item while
-    another watch still waits on it; how many watches it took."""
-
-    found = watch_scripts.unasked(conn)[:limit]
-    for watch_id in found:
-        _ask_script(conn, watch_id)
-    return len(found)
+    return watches.put(conn, row, spec, author=author)
 
 
 def _request_row(conn: sqlite3.Connection, named: object) -> sqlite3.Row:
@@ -3168,10 +3026,10 @@ def send_signal(
     fire as Valkama's own call; the sender's call keeps a row of its own."""
 
     row = read_model.item_row(conn, reference)
-    named = watches.signal_name(name, "signal.name")
+    named = conditions.signal_name(name, "signal.name")
     kept = watches.note_text(note)
     expecting = watches.signalled(conn, row, named)
-    came = watches.fired("signal", f"the signal {named} came", signal=named)
+    came = composed.outcome("signal", f"the signal {named} came", signal=named, did=None)
     fired = end_watches(conn, [watches.Due(watch, "fired", came, kept) for watch in expecting])
     return {"signal": named, "fired": fired}
 
