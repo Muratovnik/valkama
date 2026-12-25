@@ -116,3 +116,15 @@ for (const [end, at] of Object.entries(ENDS))
     expect(shown.sections.equals(bare.sections), 'the sections fade toward the end').toBe(false)
     expect(shown.scrollbar.equals(bare.scrollbar), 'the scrollbar as with no fade').toBe(true)
   })
+
+test('at 390px the row starts where the lines over it do', async ({ page }) => {
+  const strip = await openCard(page, 390)
+  await expect.poll(() => fadedEnds(strip)).toMatchObject({ start: false, end: true })
+  const title = page.locator('.drawer').getByRole('heading', { level: 2 }).first()
+  const [row, heading] = await Promise.all([
+    rowParts(strip),
+    title.evaluate((node) => node.getBoundingClientRect().left),
+  ])
+  // Room for the way back was kept before the row even where there was nothing to go back to.
+  expect(row.box.left).toBeCloseTo(heading, 0)
+})

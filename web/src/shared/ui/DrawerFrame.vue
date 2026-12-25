@@ -510,8 +510,10 @@ defineExpose({ holdFocus, position, restore, scrollToContent })
      on the scroller also moved plain sections and rows pressed at the edge. */
   --size-focus-margin: var(--size-ring-room);
 
-  /* A strip of choices reaches its scroll buttons into the inset its host gives (`ChoiceStrip`). */
+  /* A strip of choices reaches its scroll buttons into the inset its host gives (`ChoiceStrip`),
+     and starts where the rows over and under it do, on a phone too. */
   --space-dialog-inset: var(--size-page-inset);
+  --space-strip-before: 0px;
 
   position: relative;
 
