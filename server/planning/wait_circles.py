@@ -3,9 +3,10 @@
 An item waits for another in four ways, and each alone is an ordinary state: it is put off
 until that item closes (`deferral`), that item blocks it (`blocks`), it stands under a goal or
 stage that waits, or whoever holds it, or let it go, watches for a state of that item: the
-task's own wait (`work_waits`), which keeps it out of the queue. A circle of them never ends by itself, and nobody is told: the
-queue gives none of its items, and none of them closes. So every write that can close one
-asks `refuse` before it is kept, and the sweep looks for one that arose otherwise (`first`).
+task's own wait (`work_waits`), which keeps it out of the queue. A circle of them never ends
+by itself, and nobody is told: the queue gives none of its items, and none of them closes. So
+every write that can close one asks `refuse` before it is kept, and the sweep looks for one
+that arose otherwise (`first`).
 
 What waits for what, over open items only, since a closed one holds nobody:
 

@@ -3044,10 +3044,10 @@ def _break_circle(conn: sqlite3.Connection, circle: wait_circles.Circle) -> None
     """End one wait of the circle, the last one set, and say why where it stood.
 
     A watch goes first: it only holds the task of the session that set it, which is woken with
-    the reason (`_end_circled`). A put-off goes before a `blocks` link, since its work comes back to an agent with the
-    reason (`deferral.CIRCLE`), and one that goes back by itself before one the owner is
-    asked about first. With links alone, the newest is taken off, and a comment on the item
-    it blocked says so."""
+    the reason (`_end_circled`). A put-off goes before a `blocks` link, since its work comes
+    back to an agent with the reason (`deferral.CIRCLE`), and one that goes back by itself
+    before one the owner is asked about first. With links alone, the newest is taken off, and a
+    comment on the item it blocked says so."""
 
     if _end_circled(conn, circle):
         return
