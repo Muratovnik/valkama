@@ -273,7 +273,8 @@ CHECK_ERRORS: Mapping[str, tuple[str, ...]] = {
 #:   (`repository` released `tag`), `published` (`registry` has `name` at `version`) and
 #:   `page` (it passed `test` on `field`, `value` being what stood there or its title, or null).
 #: - Cancelled: `cancelled`, by `owner` or by the `session` that set it; `item_closed`, the
-#:   item it stood on closed, which the session that set it is told where another closed it.
+#:   item it stood on closed, which the session that set it is told where another closed it, and
+#:   `item_deleted`, a person deleted that item, `reference`.
 #: - A blocked task went back with no watch: `owner_answered` (the owner answered the question
 #:   `question`, or, by `status`, declined it) and `block_forgotten` (it stood blocked `days`
 #:   days with nothing new, so whether the reason still holds is to be checked).
@@ -310,6 +311,7 @@ OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "unreadable": ("error", "since", "gone"),
     "cancelled": ("by",),
     "item_closed": (),
+    "item_deleted": ("reference",),
     "owner_answered": ("question", "status"),
     "block_forgotten": ("days",),
     "put_off_date": ("until",),
@@ -337,6 +339,7 @@ NOT_COME: frozenset[str] = frozenset(
         "script_changed",
         "script_gone",
         "item_closed",
+        "item_deleted",
         "block_forgotten",
         "circle",
     }

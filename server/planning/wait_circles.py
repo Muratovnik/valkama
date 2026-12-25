@@ -1,10 +1,12 @@
 """Work that waits for itself: the one rule that finds a circle of waits.
 
-An item waits for another in three ways, and each alone is an ordinary state: it is put off
-until that item closes (`deferral`), that item blocks it (`blocks`), or it stands under a
-goal or stage that waits. A circle of them never ends by itself, and nobody is told: the
-queue gives none of its items, and none of them closes. So every write that can close one
-asks `refuse` before it is kept, and the sweep looks for one that arose otherwise (`first`).
+An item waits for another in four ways, and each alone is an ordinary state: it is put off
+until that item closes (`deferral`), that item blocks it (`blocks`), it stands under a goal or
+stage that waits, or whoever holds it, or let it go, watches for a state of that item: the
+task's own wait (`work_waits`), which keeps it out of the queue. A circle of them never ends
+by itself, and nobody is told: the queue gives none of its items, and none of them closes. So
+every write that can close one asks `refuse` before it is kept, and the sweep looks for one
+that arose otherwise (`first`).
 
 What waits for what, over open items only, since a closed one holds nobody:
 
@@ -13,7 +15,10 @@ What waits for what, over open items only, since a closed one holds nobody:
 - a task **closes** once it started;
 - a goal or stage **starts**, that is, lets the work under it go, once what it is put off
   until and what blocks it closed and the one over it starts;
-- a goal or stage **closes** once those closed and nothing under it is open.
+- a goal or stage **closes** once those closed and nothing under it is open;
+- a task whose own wait is for a state of an item starts once that item **comes** there: by
+  its close, by being taken up (a task under way is), or by its return from a put-off. A
+  watch of anybody else holds nothing.
 
 A task under way (`UNDER_WAY`) stays with whoever has it while a goal over it waits, so
 that goal does not hold it: a goal may be put off until a task somebody works on. When that
@@ -21,7 +26,9 @@ task is handed back, the circle is there, and the sweep finds it. A put-off whos
 came waits for the owner's answer, not for its item.
 
 A write is asked about by what it is about to change (`Change`), read over the store as it
-stands. A read takes the items one step of the chain away at a time, a few statements for
+stands. Only the setting of a watch is refused for a circle a watch closes (`refuse_watch`):
+another write is not stopped by a wait that some session set, and the sweep ends that watch.
+A read takes the items one step of the chain away at a time, a few statements for
 each, and only what the item waits for: never the whole store.
 
 It reads and writes nothing else, and sits below the read model and the service.
@@ -34,15 +41,19 @@ import sqlite3
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from . import model
+from . import model, work_waits
 
 #: The tag of a refusal of a write that would close a circle.
 TAG = "wait_circle"
-#: The two moments of an item that others wait for.
-_START, _CLOSE = "start", "close"
+#: The moments of an item that others wait for: that its work starts, that it closes, and
+#: that it is in the queue, or a goal open, which a put-off alone keeps from coming.
+_START, _CLOSE, _READY = "start", "close", "ready"
 _Node = tuple[str, str]
 #: Why one waits for the other.
 PUT_OFF, BLOCKED, STANDS_UNDER, HOLDS = "put_off", "blocked", "stands_under", "holds"
+WATCHES = "watches"
+#: The state of a goal or stage that comes as the last work under it closes.
+_AWAITING = "awaiting_confirmation"
 #: A task in one of these is held, or waits on the owner's review: a goal that waits over it
 #: does not keep it from closing.
 UNDER_WAY = frozenset({"active", "blocked", "review"})
@@ -80,6 +91,14 @@ _WAITING = (
     " JOIN work_items w ON w.work_item_id = l.to_id"
     " JOIN workflow_states s ON s.state_id = w.state_id AND s.is_terminal = 0"
     " WHERE l.kind = 'blocks'"
+)
+#: Whether a state of the item, named by its key or its category, ends it, its category and
+#: the category the item stands in now.
+_NAMED_STATE = (
+    "SELECT s.is_terminal, s.category, n.category FROM work_items i"
+    " JOIN workflow_states n ON n.state_id = i.state_id"
+    " LEFT JOIN workflow_states s ON s.workflow_id = i.workflow_id AND ?2 IN (s.key, s.category)"
+    " WHERE i.work_item_id = ?1 ORDER BY s.key IS ?2 DESC LIMIT 1"
 )
 _REFERENCES = (
     "SELECT i.work_item_id, p.key, i.number FROM work_items i JOIN planning_spaces p"
@@ -124,9 +143,13 @@ class _Item:
 class _Waits:
     """What waits for what, read as it is asked for and kept."""
 
-    def __init__(self, conn: sqlite3.Connection, change: Change | None) -> None:
+    def __init__(
+        self, conn: sqlite3.Connection, change: Change | None, *, watches: bool = False
+    ) -> None:
         self._conn = conn
         self._change = change
+        #: What each task's own watches wait for, where they are asked about.
+        self.watched: dict[str, list[_Node]] = _watched(conn) if watches else {}
         self._items: dict[str, _Item | None] = {}
         self._under: dict[str, list[str]] = {}
 
@@ -194,6 +217,9 @@ class _Waits:
         found: list[tuple[_Node, str]] = []
         if item.until is not None:
             found.append(((item.until, _CLOSE), PUT_OFF))
+        if moment == _READY:
+            return found
+        found += [(awaited, WATCHES) for awaited in self.watched.get(identity, ())]
         found += [((blocker, _CLOSE), BLOCKED) for blocker in item.blockers]
         if moment == _CLOSE:
             found += [((under, _CLOSE), HOLDS) for under in self._under[identity]]
@@ -202,10 +228,31 @@ class _Waits:
         return found
 
     def task(self, identity: str) -> bool:
-        """Whether the item, read already, is a task: its two moments are one wait."""
+        """Whether the item, read already, is a task: its start and its close are one wait."""
 
         found = self._items[identity]
         return found is not None and not found.container
+
+
+def _watched(conn: sqlite3.Connection) -> dict[str, list[_Node]]:
+    """What the own waits of the tasks (`work_waits.for_states`) wait for, by task."""
+
+    found: dict[str, list[_Node]] = {}
+    for wait in work_waits.for_states(conn):
+        row = conn.execute(_NAMED_STATE, (wait.target, wait.state)).fetchone()
+        if row is None:
+            continue
+        ends, category, now = row
+        if wait.state == _AWAITING or ends:
+            moment = _CLOSE
+        elif category in UNDER_WAY and now not in UNDER_WAY:
+            moment = _START
+        elif category in ("ready", "triage"):
+            moment = _READY
+        else:
+            continue
+        found.setdefault(wait.item, []).append((wait.target, moment))
+    return found
 
 
 def _through(waits: _Waits, start: _Node) -> Circle | None:
@@ -218,7 +265,11 @@ def _through(waits: _Waits, start: _Node) -> Circle | None:
         ahead: list[_Node] = []
         for node in level:
             for other, why in waits.after(node):
-                if other == start or (other[0] == start[0] and waits.task(start[0])):
+                if other == start or (
+                    other[0] == start[0]
+                    and _READY not in (other[1], start[1])
+                    and waits.task(start[0])
+                ):
                     steps = [Step(node[0], other[0], why)]
                     while node != start:
                         before, reason = came[node]
@@ -250,12 +301,28 @@ def refuse(conn: sqlite3.Connection, change: Change) -> None:
         )
 
 
+def refuse_watch(conn: sqlite3.Connection, item: str) -> None:
+    """Refuse the watch just set on the item where it is the task's own and the task would
+    wait for itself through it."""
+
+    waits = _Waits(conn, None, watches=True)
+    if item in waits.watched:
+        found = _through(waits, (item, _START))
+        if found is not None:
+            raise model.PlanningError(
+                f"[{TAG}] this wait would never end: {said(conn, found)}. The queue gives nobody"
+                " a task that waits, so go on with the work itself, or watch for something the"
+                " work does not hold back"
+            )
+
+
 def first(conn: sqlite3.Connection) -> Circle | None:
     """A circle that stands in the store, or None: what the sweep asks. Everything an open
     item waits for is read once, and each wait is looked at once."""
 
-    waits = _Waits(conn, None)
-    starts: list[_Node] = [(str(item), _START) for (item,) in conn.execute(_WAITING)]
+    waits = _Waits(conn, None, watches=True)
+    waiting = dict.fromkeys(str(item) for (item,) in conn.execute(_WAITING))
+    starts: list[_Node] = [(item, _START) for item in {**waiting, **dict.fromkeys(waits.watched)}]
     level, seen = starts, set(starts)
     while level:
         waits.load(level)
@@ -300,6 +367,7 @@ _SAID = {
     BLOCKED: "{item} is blocked by {other}",
     STANDS_UNDER: "{item} stands under {other}, which holds it back while it waits",
     HOLDS: "{item} closes only once nothing under it is open, and {other} is",
+    WATCHES: "the work on {item} waits, by a watch, for a state of {other}",
 }
 
 
@@ -320,6 +388,7 @@ __all__ = [
     "MOST_SAID",
     "PUT_OFF",
     "TAG",
+    "WATCHES",
     "Change",
     "Circle",
     "Step",
@@ -327,5 +396,6 @@ __all__ = [
     "of",
     "references",
     "refuse",
+    "refuse_watch",
     "said",
 ]

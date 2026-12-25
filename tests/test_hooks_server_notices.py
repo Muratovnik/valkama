@@ -267,6 +267,33 @@ class WatchEndTests(Harness):
         self.assertEqual(notify.WAKE_STATUS, status, text)
         self.assertIn("the item it stood on closed", text)
 
+    def test_a_delete_by_a_person_wakes_the_setter_of_a_watch_on_the_task(self) -> None:
+        for parent in (self.goal, None):
+            with self.subTest(parent=parent):
+                gone = self.made("Gone", parent=parent)
+                self.agent(
+                    "apply_work_item_changes", AS_D, id=gone, watch={"on": "signal", "signal": "go"}
+                )
+                self.settle(D)
+                self.person("/api/planning/work-item/delete", id=gone)
+                status, text = self.watch(D)
+                self.assertEqual(notify.WAKE_STATUS, status, text)
+                self.assertIn(f"the item it stood on, {gone}, was deleted", text)
+                self.assertIsNone(self.hook(D), "once")
+
+    def test_a_watch_a_merge_moved_wakes_the_setter_that_never_wrote_there(self) -> None:
+        first, survivor = self.made("First"), self.made("Survivor")
+        self.agent(
+            "apply_work_item_changes", AS_D, id=first, watch={"on": "signal", "signal": "go"}
+        )
+        self.settle(D)
+        self.person("/api/planning/work-item/merge", id=survivor, items=[first])
+        self.settle(D)
+        self.agent("apply_work_item_changes", AS_B, id=first, signal="go")
+        status, text = self.watch(D)
+        self.assertEqual(notify.WAKE_STATUS, status, text)
+        self.assertIn("the signal go came", text)
+
     def test_a_watch_that_may_not_move_a_held_task_wakes_whoever_holds_it(self) -> None:
         entry = {"on": "signal", "signal": "go", "action": "to_triage"}
         self.agent("apply_work_item_changes", AS_D, id=self.t3, watch=entry)

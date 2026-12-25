@@ -178,6 +178,17 @@ _OWN = (
     f" CASE WHEN {_ENDED_UNHEARD.format(about='NOT NULL')} THEN a.session END FROM asked a"
     f" WHERE {_HELD} AND {_UNDISTURBED} ORDER BY a.since, a.nth"
 )
+#: The own waits of every task for a state of another item, the oldest first.
+_STATES_ASKED = _ASKED.format(
+    which="w.state = 'waiting' AND w.condition = 'state'"
+    " AND json_extract(w.params, '$.item') IS NOT w.work_item_id"
+)
+_FOR_STATES = (
+    f"{_STATES_ASKED} SELECT a.item, json_extract(p.params, '$.item'),"  # noqa: S608 - constant text
+    " json_extract(p.params, '$.state'), a.watch_id FROM asked a"
+    " JOIN work_item_watches p ON p.watch_id = a.watch_id"
+    f" WHERE {_HELD} AND {_UNDISTURBED} ORDER BY a.since, a.nth"
+)
 _THIS = _ASKED.format(which="w.watch_id = ?1")
 #: What one watch may still say of the item it stands on.
 _ONE = (
@@ -195,6 +206,17 @@ class Awaited:
 
     watches: tuple[str, ...]
     withholds: bool
+
+
+@dataclass(frozen=True)
+class ForState:
+    """An own wait of the task `item` for the item `target` to come to `state`, a state's key
+    or a category."""
+
+    item: str
+    target: str
+    state: str
+    watch_id: str
 
 
 @dataclass(frozen=True)
@@ -232,6 +254,12 @@ def awaited(
         before = found.get(str(item), Awaited((), False))
         found[str(item)] = Awaited((*before.watches, str(watch_id)), before.withholds or withholds)
     return found
+
+
+def for_states(conn: sqlite3.Connection) -> list[ForState]:
+    """The own waits of the tasks of the store for a state of another item, the oldest first."""
+
+    return [ForState(*map(str, row)) for row in conn.execute(_FOR_STATES).fetchall()]
 
 
 def standing_of(conn: sqlite3.Connection, watch_id: str) -> Standing:

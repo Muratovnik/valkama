@@ -533,6 +533,20 @@ def follow_ask(
     )
 
 
+def take_when(conn: sqlite3.Connection, survivor: str, when: When) -> bool:
+    """Have the put-off item `survivor` wait beside its `until` for the condition of an item
+    folded into it; whether it does. One that waits for a condition of its own keeps that
+    alone, since it holds one, and one whose wait is over takes none."""
+
+    changed = conn.execute(
+        "UPDATE work_item_deferrals SET condition = ?, params = ?, condition_since = ?, seen = ?,"
+        " checked_at = ?, next_check_at = ?, check_error = ?, check_error_since = ?,"
+        " check_failures = ? WHERE work_item_id = ? AND condition IS NULL AND reached_at IS NULL",
+        (*_when(when), survivor),
+    )
+    return changed.rowcount == 1
+
+
 def clear(conn: sqlite3.Connection, work_item_id: str) -> None:
     """Take the item's condition away: it left the deferred state."""
 

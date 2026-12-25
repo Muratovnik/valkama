@@ -852,6 +852,7 @@ and on one that ended by the owner's word on its script, which schema 37 no long
 | `unreadable` | `error` (`{key, values}`, below), `since`, `gone`: expired, it could not be read for a day, or at once where it is `gone` |
 | `cancelled` | `by` (`owner` or `session`, the one that set it) |
 | `item_closed` | none: the item it stood on closed; cancelled where the session that set the watch closed it, expired where anybody else did |
+| `item_deleted` | `reference`: expired, a person deleted the item it stood on |
 | `owner_answered` | `question` (its `request_id`), `status` (`answered` or `declined`): no watch, a blocked task went back to the queue on the owner's answer |
 | `block_forgotten` | `days`: no watch, a blocked task went back to the queue after that long with nothing new |
 
@@ -4558,9 +4559,18 @@ nobody's decision. `ask` puts no question on a closed item.
 
 A close of the item ends every watch left on it (`item_closed`) and does none of their
 actions: cancelled where the session that set the watch closed the item, and expired, which
-wakes that session, where anybody else did. `delete_work_item` would take the watches with the
-item, so it is refused while a watch of another session waits on it: close the item as
-`cancelled` instead. A [merge](#merging-items-that-are-one-change) ends none.
+wakes that session, where anybody else did. An agent's `delete_work_item` is refused while a
+watch of another live session waits on the item: close it as `cancelled` instead. A session that
+ended, or was silent past its lease, stops no delete. A person's delete always passes: each
+watch of another live session ends as expired with `item_deleted`, on the goal or stage over the
+item or, with none, on an item that session worked on, and wakes it; the others go with the item.
+
+A [merge](#merging-items-that-are-one-change) ends no watch: those on the merged item wait on
+the survivor. A task converted into a goal or stage leaves its watches on the new task its work
+went to, and those for a state of the task itself or for silence on it wait for the same of the
+new one. A wait that left an item so is still found by that item's number: a `signal` sent to it
+fires the watch, or brings back the put-off work, where that stands now, and the session that
+set the watch cancels it by it. A watch of the same name that never stood on that item is not fired.
 
 A goal or stage is waited for by `ready`, which it comes to once accepted and open,
 `awaiting_confirmation`, once all work under it is closed, `completed`, `cancelled`,
@@ -4717,7 +4727,7 @@ A watch says `state` by its own row. A return has only its event and the row bes
 (`work_item_return_outcomes`), so its state follows from the outcome's key: the keys that say
 the condition did not come are `ran_out`, `deleted`, `closed`, `cannot_come`, `unanswerable`,
 `not_waiting`, `unreadable`, `github_missed`, `script_broken`, `script_never`, `script_changed`,
-`script_gone`, `item_closed`, `block_forgotten` and `circle`
+`script_gone`, `item_closed`, `item_deleted`, `block_forgotten` and `circle`
 (`composed.NOT_COME`), and every other key says that it came. A close, a
 cancel or a delete of the item that put-off work waited for ends that wait as its condition
 does, `put_off_item`. An outcome added later that says a condition did not come is named in
@@ -5327,7 +5337,9 @@ What moves to the survivor:
   `moved.watches` counts them, absent when there are none. A watch for a state of the merged item, or for silence on it,
   waits for the same of the survivor, and comes with the merge where the survivor stands there
   already. One the survivor would hold for a state of its own ends with the merged item
-  instead, and its session hears. What the merged item's waits
+  instead, and its session hears. A condition put-off work waited for beside its `until`, such as
+  a signal, goes to a survivor that is put off as well and has none of its own; where it cannot, a
+  warning names it, since nothing waits for it any more. What the merged item's waits
   [brought unseen](#outcomes-nobody-took-up) shows on the survivor until somebody takes it.
 
 Each merged item is then linked `duplicates` to the survivor, gets a summary
@@ -5944,7 +5956,7 @@ A pass runs its steps in order, each in a transaction of its own:
 | `waiting` | leaves [words waiting](#words-that-wait-for-a-session) on a goal or stage that a session stopped working on while its claim, step or subscription still stands -- it ended, or went quiet past the lease -- once no live session works there; the words are what a person did there after that session's last call, and they wait under a call of `valkama` with the tool `waiting-recovery` |
 | `subscriptions` | removes every [subscription](#subscriptions) and mute whose session lapsed |
 | `returns` | brings back [work put off](#putting-work-off) whose day or time passed, or whose item closed by a path that did not bring it back, one call of `valkama` under the tool `deferral-return` per item |
-| `circles` | breaks each circle of [work that waits for itself](#work-that-waits-for-itself), one call of `valkama` under the tool `deferral-return` or `wait-circle` per circle |
+| `circles` | breaks each circle of [work that waits for itself](#work-that-waits-for-itself), one call of `valkama` under the tool `watch`, `deferral-return` or `wait-circle` per circle |
 | `watches` | ends the [watches](#watches) whose moment came, whose silence lasted its days, whose state or answer came by a write that did not fire them, whose condition can no longer come, or whose time ran out, and ends those left on a closed item, one call of `valkama` under the tool `watch` per watch |
 | `outcomes` | gives back a blocked or put-off task nobody holds when a watch on it ended, or the owner answered a question on it, and [nobody saw the outcome](#outcomes-nobody-took-up), one call of `valkama` under the tool `watch-outcome` or `question-outcome` per task |
 | `forgotten` | puts a blocked task nobody holds and nobody wrote on for 30 days [back in the queue](#outcomes-nobody-took-up) for its reason to be checked, at most 10 a day, one call of `valkama` under the tool `block-forgotten` per task |
@@ -6616,9 +6628,18 @@ stage waits with it, unless somebody works on it already; a goal or stage closes
 under it is open. A write that would lead these waits back to where they started is refused
 with `[wait_circle]` (400), which names the items on the way and why each waits: a put-off, an
 option of a question that puts work off or links it, a `blocks` link, a new parent, a
-conversion and a merge. A circle that arose otherwise, as when a closed item is reopened or a
-task somebody worked on is handed back, is broken by the [sweep](#the-planning-sweep). It
-brings back the work put off last, with the outcome `circle`, to `ready` or `triage` as its
+conversion and a merge.
+
+A task waits as well for the state that a [watch](#watches) of its own waits for: one of the
+session that holds it or let it go, since the queue does not give such a task. A watch that
+would close a circle is refused in the same way as it is set, such as one for the close of a
+task that this one blocks, or of the goal it stands under. A watch of any other session holds
+nothing and closes none. Other writes are not refused for a circle through a watch.
+
+A circle that arose otherwise, as when a closed item is reopened, a task somebody worked on is
+handed back, or a link or a move closed one through a watch, is broken by the
+[sweep](#the-planning-sweep). It ends the watch of the circle first, as expired with the outcome
+`circle` and none of its action, which wakes its session. In a circle with no watch it brings back the work put off last, with the outcome `circle`, to `ready` or `triage` as its
 condition would have, and to `triage` where the owner was to be asked, whom it asks nothing.
 Where only links make the circle, it takes off the newest and says so in a comment on the
 item that was blocked.

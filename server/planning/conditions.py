@@ -163,6 +163,8 @@ _MOST_WAITS = 3
 #: another name for `active`.
 _CATEGORIES = frozenset(model.PUBLIC_CATEGORIES)
 _ALIASES = {"started": "active"}
+#: The kind a process of outside brings by a signal.
+SIGNAL = "signal"
 #: What a goal or stage is waited for by: `ready` is its acceptance, after which it stands
 #: open, and `awaiting_confirmation` the close of the last work under it. Of the categories
 #: it comes to these alone: held work stands in the others.
@@ -560,6 +562,33 @@ def _parse_signal(_asked: Asked, entry: Mapping[str, object]) -> dict[str, objec
     return {"signal": signal_name(entry.get("signal"), "watch.signal")}
 
 
+#: Where a signal's parameters keep the items the wait stood on before: a process has the
+#: number it was given in its command, and sends to that one wherever the wait went since.
+_STOOD_ON = "stood_on"
+
+
+def moved_on(name: str, params: Params, left: str) -> dict[str, object]:
+    """The parameters of a condition that goes on on another item than `left`."""
+
+    if name != SIGNAL:
+        return dict(params)
+    return {**params, _STOOD_ON: sorted({*_stood_on(params), left})}
+
+
+def _stood_on(params: Params) -> list[str]:
+    kept = params.get(_STOOD_ON)
+    return [str(item) for item in kept] if isinstance(kept, list) else []
+
+
+def expects(name: str, params: Params, stands_on: str, signal: str, sent_to: str) -> bool:
+    """Whether a condition on the item `stands_on` waits for `signal`, sent to `sent_to`: that
+    item, or one the condition stood on before."""
+
+    return (
+        name == SIGNAL and params["signal"] == signal and sent_to in (stands_on, *_stood_on(params))
+    )
+
+
 def _waits(_conn: sqlite3.Connection, _wait: Wait, _now: datetime) -> Answer:
     """For a kind no read brings: the write that sends a signal ends the wait on it."""
 
@@ -722,7 +751,7 @@ KINDS: dict[str, Kind] = {
             instead="name the day or the time in until",
         ),
         Kind(
-            "signal",
+            SIGNAL,
             frozenset({"signal"}),
             _parse_signal,
             _waits,
