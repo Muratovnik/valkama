@@ -33,8 +33,8 @@
  * back to the facets, and from there ← reaches the chips and Backspace takes
  * the last one out.
  *
- * The menu is drawn in place rather than portalled, under the nearest
- * positioned ancestor: the bar in Work or on a phone, otherwise this root. It is
+ * The menu is drawn in place rather than portalled, under the field it answers, not under a
+ * button beside it, or where the page is narrow under this root or the bar in Work. It is
  * as wide as the field up to 24rem, unless the host sets
  * `--size-facet-filter-menu-width` on this root, and never past the window's
  * end. While it shows it is the page's open popup (`data-popup-surface`): the
@@ -484,29 +484,29 @@ defineExpose({ takeFocus: focusText })
           name="close"
           :size="16"
       /></VButton>
-    </div>
 
-    <OptionGroups
-      v-show="shown"
-      :id="menuId"
-      v-model:highlight="highlight"
-      class="filter-menu"
-      :data-popup-surface="popupMark"
-      :style="menuStyle"
-      :groups="groups.groups"
-      :label="menuLabel"
-      @choose="choose"
-    >
-      <template #text="{ option }">
-        <slot
-          v-if="isValue(option.key)"
-          name="value"
-          :option="option as Row"
-          >{{ option.text }}</slot
-        >
-        <template v-else>{{ option.text }}</template>
-      </template>
-    </OptionGroups>
+      <OptionGroups
+        v-show="shown"
+        :id="menuId"
+        v-model:highlight="highlight"
+        class="filter-menu"
+        :data-popup-surface="popupMark"
+        :style="menuStyle"
+        :groups="groups.groups"
+        :label="menuLabel"
+        @choose="choose"
+      >
+        <template #text="{ option }">
+          <slot
+            v-if="isValue(option.key)"
+            name="value"
+            :option="option as Row"
+            >{{ option.text }}</slot
+          >
+          <template v-else>{{ option.text }}</template>
+        </template>
+      </OptionGroups>
+    </div>
   </div>
 </template>
 
@@ -524,6 +524,7 @@ defineExpose({ takeFocus: focusText })
 
 /* The text field and its clear button, as wide as the row leaves them. */
 .filter-box {
+  position: relative;
   display: flex;
   flex: 1 1 160px;
   gap: var(--space-1);
@@ -539,9 +540,17 @@ defineExpose({ takeFocus: focusText })
 /* The menu stands under the filter, above what it filters, as the choice lists do. */
 .filter-menu {
   position: absolute;
-  top: calc(100% + var(--space-1));
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline-start: 0;
   z-index: 120;
   width: var(--size-facet-filter-menu-width);
+}
+
+/* Narrow, the menu takes the width of the button beside the field too. */
+@container (width <= 624px) {
+  .filter-box {
+    position: static;
+  }
 }
 
 /* A phone: the root steps aside so the menu spans the bar under the row. */
