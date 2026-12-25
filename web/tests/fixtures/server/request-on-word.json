@@ -5,13 +5,13 @@
       "data_scope_id": "00000000-0000-4000-8000-000000000004",
       "space_key": "MAIN"
     },
-    "reference": "MAIN-43",
+    "reference": "MAIN-44",
     "writable": true
   },
   "request": {
-    "request_id": "00000000-0000-4000-8000-000000000097",
-    "work_item_id": "00000000-0000-4000-8000-000000000096",
-    "reference": "MAIN-43",
+    "request_id": "00000000-0000-4000-8000-000000000099",
+    "work_item_id": "00000000-0000-4000-8000-000000000098",
+    "reference": "MAIN-44",
     "title": "Goal to start on the word",
     "kind": "question",
     "prompt": "Accepted, and waits for the owner's word to start. Agents take no work under it until the owner says to start.\n\nThe owner's words: Take it on, but do not start yet.",

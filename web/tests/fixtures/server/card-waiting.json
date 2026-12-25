@@ -12,17 +12,17 @@
       "data_scope_id": "00000000-0000-4000-8000-000000000004",
       "space_key": "MAIN"
     },
-    "reference": "MAIN-46"
+    "reference": "MAIN-47"
   },
   "state": {
     "interface_version": "valkama-ui-state",
     "status": "ready",
     "payload": {
       "work_item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000112",
+        "work_item_id": "00000000-0000-4000-8000-000000000114",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
-        "reference": "MAIN-46",
-        "number": 46,
+        "reference": "MAIN-47",
+        "number": 47,
         "title": "Held until its merge",
         "kind": "task",
         "priority": "medium",

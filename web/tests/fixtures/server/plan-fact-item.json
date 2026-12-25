@@ -1,7 +1,7 @@
 {
   "interface_version": "valkama-planning-api",
   "plan_fact": {
-    "reference": "MAIN-49",
+    "reference": "MAIN-50",
     "closed_at": null,
     "plan_minutes": 45,
     "spent_seconds": 0.0,
@@ -30,7 +30,7 @@
     ],
     "steps": [
       {
-        "step_id": "00000000-0000-4000-8000-000000000121",
+        "step_id": "00000000-0000-4000-8000-000000000123",
         "text": "A step of its own",
         "minutes": 5,
         "named_at": "2026-01-02T03:04:05.000Z",

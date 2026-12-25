@@ -5,13 +5,13 @@
       "data_scope_id": "00000000-0000-4000-8000-000000000004",
       "space_key": "MAIN"
     },
-    "reference": "MAIN-44",
+    "reference": "MAIN-45",
     "writable": true
   },
   "request": {
-    "request_id": "00000000-0000-4000-8000-000000000099",
-    "work_item_id": "00000000-0000-4000-8000-000000000098",
-    "reference": "MAIN-44",
+    "request_id": "00000000-0000-4000-8000-000000000101",
+    "work_item_id": "00000000-0000-4000-8000-000000000100",
+    "reference": "MAIN-45",
     "title": "Task under it",
     "kind": "question",
     "prompt": "Whether it reads well",
@@ -54,6 +54,6 @@
     "purpose": "review",
     "by_person": null,
     "history": [],
-    "waits_on": "MAIN-43"
+    "waits_on": "MAIN-44"
   }
 }

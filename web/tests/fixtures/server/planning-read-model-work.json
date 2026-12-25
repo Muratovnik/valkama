@@ -22,8 +22,8 @@
       "key": "MAIN",
       "provider_kind": "local",
       "launch_place": "item_project",
-      "work_items": 46,
-      "open": 42,
+      "work_items": 47,
+      "open": 43,
       "active": 6,
       "completed": 2,
       "updated_at": "2026-01-02T03:04:05Z",
@@ -38,7 +38,7 @@
       "default_project": "example-project"
     },
     {
-      "planning_space_id": "00000000-0000-4000-8000-000000000102",
+      "planning_space_id": "00000000-0000-4000-8000-000000000104",
       "name": "Second",
       "key": "SECOND",
       "provider_kind": "local",
@@ -666,7 +666,7 @@
       "parent": "MAIN-16"
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000103",
+      "work_item_id": "00000000-0000-4000-8000-000000000105",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-20",
       "number": 20,
@@ -993,7 +993,7 @@
       "source": "",
       "checklist": [
         {
-          "id": "00000000-0000-4000-8000-000000000104",
+          "id": "00000000-0000-4000-8000-000000000106",
           "text": "The export writes every field",
           "done": false,
           "claimed_by": "",
@@ -1023,7 +1023,7 @@
       "parent": null
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000105",
+      "work_item_id": "00000000-0000-4000-8000-000000000107",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-33",
       "number": 33,
@@ -1076,7 +1076,7 @@
       "parent": null
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000106",
+      "work_item_id": "00000000-0000-4000-8000-000000000108",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-34",
       "number": 34,
@@ -1126,7 +1126,7 @@
       "parent": null
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000107",
+      "work_item_id": "00000000-0000-4000-8000-000000000109",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-35",
       "number": 35,
@@ -1182,7 +1182,7 @@
       "parent": null
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000108",
+      "work_item_id": "00000000-0000-4000-8000-000000000110",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-37",
       "number": 37,
@@ -1332,10 +1332,10 @@
       "parent": null
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000093",
+      "work_item_id": "00000000-0000-4000-8000-000000000095",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
-      "reference": "MAIN-41",
-      "number": 41,
+      "reference": "MAIN-42",
+      "number": 42,
       "title": "Export of the old route",
       "kind": "task",
       "priority": "medium",
@@ -1363,7 +1363,7 @@
       "source": "",
       "checklist": [
         {
-          "id": "00000000-0000-4000-8000-000000000094",
+          "id": "00000000-0000-4000-8000-000000000096",
           "text": "The route answers 410",
           "done": true,
           "claimed_by": "",
@@ -1483,10 +1483,10 @@
       "parent": null
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000109",
+      "work_item_id": "00000000-0000-4000-8000-000000000111",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
-      "reference": "MAIN-47",
-      "number": 47,
+      "reference": "MAIN-48",
+      "number": 48,
       "title": "Given back unmerged",
       "kind": "task",
       "priority": "medium",
@@ -1581,7 +1581,7 @@
       "parent": "MAIN-10"
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000110",
+      "work_item_id": "00000000-0000-4000-8000-000000000112",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-32",
       "number": 32,
@@ -1605,7 +1605,7 @@
       "waits_for": [],
       "claim_ref": "",
       "claim_state": null,
-      "parent_id": "00000000-0000-4000-8000-000000000111",
+      "parent_id": "00000000-0000-4000-8000-000000000113",
       "labels": [],
       "projects": [],
       "source": "",
@@ -1628,10 +1628,89 @@
       "parent": "MAIN-31"
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000100",
+      "work_item_id": "00000000-0000-4000-8000-000000000092",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
-      "reference": "MAIN-45",
-      "number": 45,
+      "reference": "MAIN-41",
+      "number": 41,
+      "title": "Unblocked card",
+      "kind": "task",
+      "priority": "medium",
+      "state": {
+        "state_id": "00000000-0000-4000-8000-000000000029",
+        "key": "ready",
+        "name": "Ready",
+        "category": "ready",
+        "is_terminal": false
+      },
+      "open": true,
+      "container_state": null,
+      "acceptance": {
+        "basis": "assignment",
+        "at": "2026-01-02T03:04:05Z"
+      },
+      "started_at": null,
+      "waits_for": [],
+      "claim_ref": "",
+      "claim_state": null,
+      "parent_id": null,
+      "labels": [],
+      "projects": [],
+      "source": "",
+      "checklist": [],
+      "revision": 2,
+      "created_at": "2026-01-02T03:04:05Z",
+      "updated_at": "2026-01-02T03:04:05Z",
+      "closed_at": null,
+      "last_claim_ref": null,
+      "withheld": [],
+      "workable": true,
+      "lapsed_claim": null,
+      "comment_count": 0,
+      "queue_order": 4,
+      "other_space": null,
+      "timing": {
+        "state_since": "2026-01-02T03:04:05Z",
+        "last_activity_at": "2026-01-02T03:04:05Z"
+      },
+      "parent": null,
+      "watch_outcomes": [
+        {
+          "watch_id": "00000000-0000-4000-8000-000000000093",
+          "on": "signal",
+          "condition": "on the signal key-came",
+          "condition_message": {
+            "key": "signal",
+            "values": {
+              "signal": "key-came"
+            }
+          },
+          "action": "wake",
+          "wakes": "all",
+          "by": {
+            "session_id": "00000000-0000-4000-8000-000000000089",
+            "agent_id": null
+          },
+          "since": "2026-01-02T03:04:05Z",
+          "expires_at": "2026-01-02T03:04:05Z",
+          "state": "fired",
+          "ended_at": "2026-01-02T03:04:05Z",
+          "outcome": "the signal key-came came",
+          "outcome_message": {
+            "key": "signal",
+            "values": {
+              "did": null,
+              "signal": "key-came"
+            }
+          }
+        }
+      ],
+      "blocked_before": "The `licence` key is late."
+    },
+    {
+      "work_item_id": "00000000-0000-4000-8000-000000000102",
+      "planning_space_id": "00000000-0000-4000-8000-000000000002",
+      "reference": "MAIN-46",
+      "number": 46,
       "title": "Found in the card's text",
       "kind": "task",
       "priority": "medium",
@@ -1658,7 +1737,7 @@
       "source": "",
       "checklist": [
         {
-          "id": "00000000-0000-4000-8000-000000000101",
+          "id": "00000000-0000-4000-8000-000000000103",
           "text": "The passage is dealt with",
           "done": false,
           "claimed_by": "",
@@ -1675,7 +1754,7 @@
       "workable": true,
       "lapsed_claim": null,
       "comment_count": 0,
-      "queue_order": 4,
+      "queue_order": 5,
       "other_space": null,
       "timing": {
         "state_since": "2026-01-02T03:04:05Z",
@@ -1990,10 +2069,10 @@
       }
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000112",
+      "work_item_id": "00000000-0000-4000-8000-000000000114",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
-      "reference": "MAIN-46",
-      "number": 46,
+      "reference": "MAIN-47",
+      "number": 47,
       "title": "Held until its merge",
       "kind": "task",
       "priority": "medium",
@@ -2047,10 +2126,10 @@
       }
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000098",
+      "work_item_id": "00000000-0000-4000-8000-000000000100",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
-      "reference": "MAIN-44",
-      "number": 44,
+      "reference": "MAIN-45",
+      "number": 45,
       "title": "Task under it",
       "kind": "task",
       "priority": "medium",
@@ -2071,7 +2150,7 @@
       "waits_for": [],
       "claim_ref": "",
       "claim_state": null,
-      "parent_id": "00000000-0000-4000-8000-000000000096",
+      "parent_id": "00000000-0000-4000-8000-000000000098",
       "labels": [],
       "projects": [],
       "source": "",
@@ -2095,7 +2174,7 @@
         "state_since": "2026-01-02T03:04:05Z",
         "last_activity_at": "2026-01-02T03:04:05Z"
       },
-      "parent": "MAIN-43"
+      "parent": "MAIN-44"
     },
     {
       "work_item_id": "00000000-0000-4000-8000-000000000043",
@@ -2289,10 +2368,10 @@
       "parent": "MAIN-9"
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000095",
+      "work_item_id": "00000000-0000-4000-8000-000000000097",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
-      "reference": "MAIN-42",
-      "number": 42,
+      "reference": "MAIN-43",
+      "number": 43,
       "title": "Docs of the old route",
       "kind": "task",
       "priority": "medium",
@@ -2532,10 +2611,10 @@
       "parent": null
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000096",
+      "work_item_id": "00000000-0000-4000-8000-000000000098",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
-      "reference": "MAIN-43",
-      "number": 43,
+      "reference": "MAIN-44",
+      "number": 44,
       "title": "Goal to start on the word",
       "kind": "goal",
       "priority": "medium",
@@ -2572,7 +2651,7 @@
       "timing": {
         "state_since": null,
         "last_activity_at": "2026-01-02T03:04:05Z",
-        "last_activity_of": "MAIN-44"
+        "last_activity_of": "MAIN-45"
       },
       "parent": null
     },
@@ -2679,7 +2758,7 @@
       "parent": "MAIN-10"
     },
     {
-      "work_item_id": "00000000-0000-4000-8000-000000000111",
+      "work_item_id": "00000000-0000-4000-8000-000000000113",
       "planning_space_id": "00000000-0000-4000-8000-000000000002",
       "reference": "MAIN-31",
       "number": 31,
@@ -2725,8 +2804,8 @@
   ],
   "links": [
     {
-      "from": "00000000-0000-4000-8000-000000000110",
-      "to": "00000000-0000-4000-8000-000000000105",
+      "from": "00000000-0000-4000-8000-000000000112",
+      "to": "00000000-0000-4000-8000-000000000107",
       "kind": "blocks",
       "reference": "MAIN-32",
       "state_name": "Ready",
@@ -2736,10 +2815,10 @@
       "container_state": null
     },
     {
-      "from": "00000000-0000-4000-8000-000000000093",
-      "to": "00000000-0000-4000-8000-000000000095",
+      "from": "00000000-0000-4000-8000-000000000095",
+      "to": "00000000-0000-4000-8000-000000000097",
       "kind": "relates-to",
-      "reference": "MAIN-41",
+      "reference": "MAIN-42",
       "state_name": "Triage",
       "state_category": "triage",
       "is_terminal": false,
@@ -2747,10 +2826,10 @@
       "container_state": null
     },
     {
-      "from": "00000000-0000-4000-8000-000000000100",
+      "from": "00000000-0000-4000-8000-000000000102",
       "to": "00000000-0000-4000-8000-000000000005",
       "kind": "discovered-from",
-      "reference": "MAIN-45",
+      "reference": "MAIN-46",
       "state_name": "Ready",
       "state_category": "ready",
       "is_terminal": false,
@@ -2786,7 +2865,7 @@
       "long": false,
       "asks": false
     },
-    "00000000-0000-4000-8000-000000000112": {
+    "00000000-0000-4000-8000-000000000114": {
       "state": "waiting",
       "long": false,
       "asks": false

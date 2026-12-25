@@ -554,9 +554,10 @@ class _Scenario:
 
     def watched(self) -> dict[str, dict]:
         """A card with a watch waiting on it, one that fired on a signal with its note, and
-        one its setter cancelled."""
+        one its setter cancelled; and a blocked card its watch put back in the queue."""
 
         ref = str(self.tool("create_work_item", space=SPACE, title="Watched card")["reference"])
+        back = str(self.tool("create_work_item", space=SPACE, title="Unblocked card")["reference"])
         setter = calls.Identity(
             state=calls.CONFIRMED,
             source=calls.CLAUDE_HOOK,
@@ -574,12 +575,27 @@ class _Scenario:
                 service.cancel_watch(conn, ref, gone["watch_id"])
             with calls.bind(calls.Identity(state=calls.UNCONFIRMED, source=calls.CLI), "signal"):
                 service.send_signal(conn, ref, "built", "artifacts in out/")
+            with calls.bind(setter, "apply_work_item_changes"):
+                service.set_watch(conn, back, {"on": "signal", "signal": "key-came"})
+                service.transition_work_item(
+                    conn,
+                    back,
+                    "blocked",
+                    reason="The `licence` key is late.",
+                    acceptance="assignment",
+                )
+            with calls.bind(calls.Identity(state=calls.UNCONFIRMED, source=calls.CLI), "signal"):
+                service.send_signal(conn, back, "key-came")
+            service.return_unseen(conn)
             conn.commit()
         finally:
             conn.close()
         return {
             "card-watched": self.http(
                 f"/api/modules/planning/work-item?{self.scope(reference=ref)}"
+            ),
+            "card-came-back": self.http(
+                f"/api/modules/planning/work-item?{self.scope(reference=back)}"
             ),
         }
 

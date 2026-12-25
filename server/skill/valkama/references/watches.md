@@ -2,7 +2,8 @@
 
 A watch waits on a work item for a condition and, when it holds, wakes the
 session that set it, once. Set one instead of polling an item, a question or the
-clock: an idle session is woken the way a person's act wakes it.
+clock: an idle session is woken the way a person's act wakes it. A session whose
+client was closed is not woken: the outcome [stays on the item](#when-the-session-has-gone).
 
 ## Setting a watch
 
@@ -22,7 +23,7 @@ call. `on` names the condition, and each condition takes only its own fields:
 `to_triage` also returns this item to triage, and `ask` also puts a question to the
 owner on it. `wakes` is `all` (the default: the item's other holders hear it too)
 or `setter`. `expires_days` is how long it waits, 7 by default and at most 30;
-when the time runs out you are woken with "the time ran out; the condition did not
+when the time runs out you hear "the time ran out; the condition did not
 come".
 
 ```json
@@ -94,10 +95,25 @@ fires in the write that makes it; a moment, a silence and an expiry fire in the
 next pass of the sweep, which runs every ten minutes; a script fires when its run ends. What a watch's action writes fires
 no other watch.
 
-The session that set the watch is woken whatever else it hears of the item, and
+The session that set the watch is woken, while its client is open, whatever else it hears of the item, and
 outside the hourly limit of other sessions' wakes. The item's other holders are
 woken within that limit, unless `wakes` is `setter`. A Codex session is woken only
 where the owner enabled Codex wakes.
+
+## When the session has gone
+
+What a fired watch brought stays on its open item until somebody takes it: the card
+lists it in `watch_outcomes`, and the answer to the claim that takes it, or a step of it
+while nobody holds it, says it in `left_outcomes`: each outcome's `condition`, `outcome`,
+`at` and, from a signal or a script, its `untrusted_note`. After the claim it is told no
+more, so act on it or write down what it changes.
+
+A hold is not let go because a watch fired: it lapses by the rules of claims. A blocked
+task that nobody holds goes back to the ready state, accepted as it was, when nobody saw
+the outcome: since the firing neither the session that set the watch nor, unless `wakes`
+is `setter`, the one that held the task made a call, and nobody took the task or blocked
+it again. The reason it was blocked stands beside the outcome in `blocked_before`: check
+that the outcome answers it. If you were woken and leave the task blocked, it stays so.
 
 ## Cancelling and signalling
 

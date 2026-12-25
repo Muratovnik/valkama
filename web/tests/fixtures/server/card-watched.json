@@ -247,6 +247,38 @@
             "state": "waiting"
           }
         ],
+        "watch_outcomes": [
+          {
+            "watch_id": "00000000-0000-4000-8000-000000000088",
+            "on": "signal",
+            "condition": "on the signal built",
+            "condition_message": {
+              "key": "signal",
+              "values": {
+                "signal": "built"
+              }
+            },
+            "action": "wake",
+            "wakes": "all",
+            "by": {
+              "session_id": "00000000-0000-4000-8000-000000000089",
+              "agent_id": null
+            },
+            "since": "2026-01-02T03:04:05Z",
+            "expires_at": "2026-01-02T03:04:05Z",
+            "state": "fired",
+            "ended_at": "2026-01-02T03:04:05Z",
+            "outcome": "the signal built came",
+            "outcome_message": {
+              "key": "signal",
+              "values": {
+                "did": null,
+                "signal": "built"
+              }
+            },
+            "note": "artifacts in out/"
+          }
+        ],
         "agents": [],
         "last_claim_executor": {
           "session": null,

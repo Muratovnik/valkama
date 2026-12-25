@@ -2007,7 +2007,14 @@ def _forced_findings(answer: Mapping[str, object]) -> dict:
 
 
 #: What a batch's claim says beside the item.
-_CLAIM_ANSWER = ("started", "previous_claim", "warnings", "estimate", "estimate_missing")
+_CLAIM_ANSWER = (
+    "started",
+    "previous_claim",
+    "left_outcomes",
+    "warnings",
+    "estimate",
+    "estimate_missing",
+)
 
 
 def _apply_step(

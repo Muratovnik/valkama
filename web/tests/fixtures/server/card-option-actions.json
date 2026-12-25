@@ -12,17 +12,17 @@
       "data_scope_id": "00000000-0000-4000-8000-000000000004",
       "space_key": "MAIN"
     },
-    "reference": "MAIN-41"
+    "reference": "MAIN-42"
   },
   "state": {
     "interface_version": "valkama-ui-state",
     "status": "ready",
     "payload": {
       "work_item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000093",
+        "work_item_id": "00000000-0000-4000-8000-000000000095",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
-        "reference": "MAIN-41",
-        "number": 41,
+        "reference": "MAIN-42",
+        "number": 42,
         "title": "Export of the old route",
         "kind": "task",
         "priority": "medium",
@@ -50,7 +50,7 @@
         "source": "",
         "checklist": [
           {
-            "id": "00000000-0000-4000-8000-000000000094",
+            "id": "00000000-0000-4000-8000-000000000096",
             "text": "The route answers 410",
             "done": true,
             "claimed_by": "",
@@ -84,8 +84,8 @@
           {
             "kind": "relates-to",
             "direction": "outgoing",
-            "work_item_id": "00000000-0000-4000-8000-000000000095",
-            "reference": "MAIN-42",
+            "work_item_id": "00000000-0000-4000-8000-000000000097",
+            "reference": "MAIN-43",
             "title": "Docs of the old route",
             "state_name": "Cancelled",
             "state_category": "cancelled",
@@ -124,7 +124,7 @@
           },
           {
             "action": "request_created",
-            "detail": "00000000-0000-4000-8000-000000000092",
+            "detail": "00000000-0000-4000-8000-000000000094",
             "author": "asking-agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -148,7 +148,7 @@
           },
           {
             "action": "request_answered",
-            "detail": "00000000-0000-4000-8000-000000000092",
+            "detail": "00000000-0000-4000-8000-000000000094",
             "author": "user",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -160,7 +160,7 @@
           },
           {
             "action": "option_action",
-            "detail": "carried_out: Close MAIN-42 «Docs of the old route» in cancelled, with the summary: The route is gone.",
+            "detail": "carried_out: Close MAIN-43 «Docs of the old route» in cancelled, with the summary: The route is gone.",
             "author": "user",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -173,7 +173,7 @@
               "line": {
                 "key": "close",
                 "values": {
-                  "reference": "MAIN-42",
+                  "reference": "MAIN-43",
                   "state": "cancelled",
                   "summary": {
                     "done": "The route is gone.",
@@ -188,7 +188,7 @@
           },
           {
             "action": "option_action",
-            "detail": "inapplicable: Tick «The route answers 410» on MAIN-41 «Export of the old route»: the step of MAIN-41 was ticked since",
+            "detail": "inapplicable: Tick «The route answers 410» on MAIN-42 «Export of the old route»: the step of MAIN-42 was ticked since",
             "author": "user",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -201,18 +201,18 @@
               "line": {
                 "key": "tick",
                 "values": {
-                  "reference": "MAIN-41",
+                  "reference": "MAIN-42",
                   "step": "The route answers 410",
                   "title": "Export of the old route"
                 }
               },
               "outcome": "inapplicable",
-              "why": "the step of MAIN-41 was ticked since"
+              "why": "the step of MAIN-42 was ticked since"
             }
           },
           {
             "action": "linked",
-            "detail": "relates-to MAIN-42",
+            "detail": "relates-to MAIN-43",
             "author": "user",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -224,7 +224,7 @@
           },
           {
             "action": "option_action",
-            "detail": "carried_out: Link MAIN-41 «Export of the old route» relates-to MAIN-42",
+            "detail": "carried_out: Link MAIN-42 «Export of the old route» relates-to MAIN-43",
             "author": "user",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -238,8 +238,8 @@
                 "key": "link",
                 "values": {
                   "kind": "relates-to",
-                  "other": "MAIN-42",
-                  "reference": "MAIN-41",
+                  "other": "MAIN-43",
+                  "reference": "MAIN-42",
                   "title": "Export of the old route"
                 }
               },
