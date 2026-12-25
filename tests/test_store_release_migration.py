@@ -174,18 +174,7 @@ class ReleaseMigrationTests(unittest.TestCase):
         )
         self.assertEqual([(store.STORE_SCHEMA_VERSION,)], self.read("PRAGMA user_version"))
         self.assertEqual(
-            {
-                "kinds": [
-                    "context_open",
-                    "timeline_open",
-                    "waits_open",
-                    "timeline_cli",
-                    "waits_cli",
-                    "context_cli",
-                    "context_mcp",
-                ],
-                "counts": 1,
-            },
+            {"counts": 1},
             steps["analytics-kinds"]["result"],
         )
         self.assertEqual(
@@ -224,7 +213,7 @@ class ReleaseMigrationTests(unittest.TestCase):
                 for row in conn.execute("SELECT * FROM analytics_surface_uses ORDER BY kind")
             ],
         )
-        self.assertEqual([], analytics_store.kinds_refused(conn))
+        self.assertFalse(analytics_store.kinds_listed(conn))
 
     def test_the_recovery_point_restores_the_store_3_0_left(self) -> None:
         before = self.read("SELECT * FROM usage_segments")
@@ -587,6 +576,7 @@ class Release32MigrationTests(unittest.TestCase):
         self.assertEqual({"from": 33, "to": store.STORE_SCHEMA_VERSION}, report["schema"])
         self.assertEqual(
             {
+                "analytics-kinds",
                 "check-receipts",
                 "description-versions",
                 "mcp-activity",
@@ -729,6 +719,8 @@ class Release32MigrationTests(unittest.TestCase):
                   VALUES ('i1','claimed',''), ('i1','released','claude');
                 INSERT INTO participation_settings(key,value,updated_at)
                   VALUES ('finding','agent','2030-03-04T10:00:00Z');
+                INSERT INTO analytics_surface_uses(day,kind,count)
+                  VALUES ('2030-03-04','page_open',12), ('2030-03-05','context_mcp',7);
                 INSERT INTO quota_samples(id,at,source,organization,account_uuid,kind,percent)
                   VALUES (3,'2030-03-04T10:00:00.000Z','import','acc','acc','week',40),
                          (9,'2030-03-04T11:00:00.000Z','poll','org',NULL,'week',41);
@@ -746,7 +738,12 @@ class Release32MigrationTests(unittest.TestCase):
         self.assertEqual("3.2 at schema 35", store.store_generation(path))
         with self.assertRaises(store.Release32MigrationRequiredError):
             store.connect(path)
-        tables = ("work_item_events", "participation_settings", "quota_samples")
+        tables = (
+            "work_item_events",
+            "participation_settings",
+            "quota_samples",
+            "analytics_surface_uses",
+        )
         watched = "SELECT * FROM work_item_watches ORDER BY watch_id"
 
         def watches() -> list[dict[str, object]]:
@@ -761,16 +758,23 @@ class Release32MigrationTests(unittest.TestCase):
         def rows(found: str) -> list[list[tuple]]:
             with store.read_only(found) as conn:
                 return [
-                    [tuple(row) for row in conn.execute(f"SELECT * FROM {table} ORDER BY rowid")]
+                    [tuple(row) for row in conn.execute(f"SELECT * FROM {table} ORDER BY 1, 2")]
                     for table in tables
                 ]
 
         before = rows(path)
-        self.assertEqual([4, 1, 2], [len(found) for found in before])
+        self.assertEqual([4, 1, 2, 3], [len(found) for found in before])
         report = store.migrate_release_3_2(path)
         self.assertEqual({"from": 35, "to": store.STORE_SCHEMA_VERSION}, report["schema"])
         self.assertEqual(
-            ["rows-before", "named-estimates", "closing-indexes", "quota-sources", "watch-scripts"],
+            [
+                "rows-before",
+                "analytics-kinds",
+                "named-estimates",
+                "closing-indexes",
+                "quota-sources",
+                "watch-scripts",
+            ],
             [step["name"] for step in report["steps"] if step["needed"]],
         )
         self.assertEqual(before, rows(path))
@@ -789,6 +793,8 @@ class Release32MigrationTests(unittest.TestCase):
             "INSERT INTO quota_samples(at,source,organization,kind,percent)"
             " VALUES('x','rollout','acc','week',42)",
             "INSERT INTO watch_runner(id,process_id,started_at,passed_at) VALUES(1,7,'x','x')",
+            "INSERT INTO analytics_surface_uses(day,kind,count)"
+            " VALUES('2030-03-05','by_model_open',1)",
         )
         with contextlib.closing(store.connect(path)) as conn:
             for write in writes:

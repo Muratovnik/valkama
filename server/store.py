@@ -401,7 +401,9 @@ CREATE TABLE IF NOT EXISTS owner_alert_settings(
 # event and the setting that requires them, gives the read of closed items two indexes of the
 # history (`planning.store.CLOSING_INDEXES`), lets a quota sample say it was read from a
 # Codex rollout, and lets a watch wait on a script the owner approved
-# (`planning.store.WATCH_SCRIPTS`), with the runner's last pass. No earlier row changes: a sample kept as `import` stays so.
+# (`planning.store.WATCH_SCRIPTS`), with the runner's last pass. The counts of Analytics take a
+# kind by what its name looks like, no longer by a list of them (`analytics.store`). No earlier
+# row changes: a sample kept as `import` stays so.
 STORE_SCHEMA_VERSION = 36
 
 
@@ -1573,31 +1575,29 @@ USAGE_HOLDS = _usage_tables(
 )
 
 
-def _kinds_refused(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
+def _kinds_listed(conn: sqlite3.Connection, context: store_steps.Context) -> bool:
     del context
-    return bool(analytics_store.kinds_refused(conn))
+    return analytics_store.kinds_listed(conn)
 
 
-def _widen_kinds(conn: sqlite3.Connection, context: store_steps.Context) -> Mapping[str, Any]:
+def _free_kinds(conn: sqlite3.Connection, context: store_steps.Context) -> Mapping[str, Any]:
     del context
-    kinds = analytics_store.kinds_refused(conn)
-    return {"kinds": kinds, "counts": analytics_store.widen_kinds(conn)}
+    return {"counts": analytics_store.free_kinds(conn)}
 
 
-def _kinds_taken(conn: sqlite3.Connection, context: store_steps.Context) -> None:
+def _kinds_free(conn: sqlite3.Connection, context: store_steps.Context) -> None:
     del context
-    refused = analytics_store.kinds_refused(conn)
-    if refused:
-        raise store_steps.UnmetError(f"the open counts refuse {', '.join(refused)}")
+    if analytics_store.kinds_listed(conn):
+        raise store_steps.UnmetError("the open counts still list the kinds they take")
 
 
-#: The Analytics counts admitted by the current declaration, widened in schemas 27 and 30.
+#: The Analytics counts by the name of a kind rather than a list of them, since schema 36.
 ANALYTICS_KINDS = store_steps.Step(
     "analytics-kinds",
     "the kinds the open counts of Analytics take",
-    _widen_kinds,
-    _kinds_refused,
-    _kinds_taken,
+    _free_kinds,
+    _kinds_listed,
+    _kinds_free,
 )
 
 #: `migrate work-model` and `migrate 3.1` apply the steps of the 3.1 line in this order;

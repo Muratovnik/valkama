@@ -63,8 +63,7 @@ to the table of watches the empty columns of the key and values a watch's outcom
 from in the reader's language. Later schemas already have these changes.
 Stores at 30 and 33 gain two indexes for Planning writes and empty tables for check receipts,
 previous descriptions and anonymous read counts. Only a dedicated registration
-marked with `--via-tunnel` can record new reads. Earlier
-counts are preserved when a schema-30 store needs the context counters. Its postconditions are those of the 3.0 store's migration.
+marked with `--via-tunnel` can record new reads. Its postconditions are those of the 3.0 store's migration.
 No usage run is read again.
 
 Starting before schema 35, the step `discussion-history` keeps discussion
@@ -80,7 +79,10 @@ that one transaction wrote them. The event inherits the mark's full precision.
 The report counts `events`, `marks` and `decisions_filled`. After the upgrade,
 search the card's History for a decision.
 
-The last four steps bring every store to schema 36. `named-estimates` creates the
+The last four steps, and `analytics-kinds` before them, bring every store to schema 36.
+`analytics-kinds` builds the table of Analytics openings again, every count kept, so that
+it holds what the name of a counted kind looks like rather than a list of the kinds, and a
+section counted later needs no migration. `named-estimates` creates the
 empty table of the estimates agents name as they take work, and builds the
 events and the owner's participation setting again, every row kept, so that they take
 the event `estimated` and the switch `estimate_required`, which is off until the

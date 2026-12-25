@@ -2,7 +2,8 @@
 
 The table's name, its columns and the kinds are stated here rather than read from
 the code under test. A row is a day, a kind and a count, so nothing finer than the day
-and no text of any use can be stored.
+and no text of any use can be stored: the writer holds the list of kinds, and the table
+what the name of one looks like.
 """
 
 from __future__ import annotations
@@ -11,6 +12,7 @@ import contextlib
 import datetime as dt
 import io
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -23,14 +25,33 @@ from server import store, store_backups
 from server.analytics import uses
 
 TABLE = "analytics_surface_uses"
+SECTIONS = (
+    "overview_open",
+    "token_kind_open",
+    "quota_five_hour_open",
+    "quota_week_open",
+    "pauses_open",
+    "context_open",
+    "timeline_open",
+    "waits_open",
+    "mcp_activity_open",
+    "by_seat_open",
+    "by_account_open",
+    "by_project_open",
+    "by_work_item_open",
+    "by_executor_open",
+    "by_role_open",
+    "by_launch_class_open",
+    "by_model_open",
+    "by_effort_open",
+    "by_environment_open",
+)
 KINDS = (
     "page_open",
     "panel_open",
     "mini_open",
     "task_open",
-    "context_open",
-    "timeline_open",
-    "waits_open",
+    *SECTIONS,
     "timeline_cli",
     "waits_cli",
     "context_cli",
@@ -237,9 +258,29 @@ with store.read_only(sys.argv[1]) as serving:
         self.assertEqual([], self.rows())
         self.assertFalse(self.conn.in_transaction)
 
-    def test_the_table_itself_refuses_another_kind_a_finer_time_and_a_non_count(self) -> None:
+    def test_the_page_reports_the_kinds_the_server_counts_its_sections_by(self) -> None:
+        # The page drops a refused report without a word, so a kind spelled another way there
+        # would read as a section nobody opens.
+        page = Path(__file__).parents[1] / "web/src/pages/analytics/composables/useSectionUses.ts"
+        reported = re.findall(r"^  \w+: '(\w+)',$", page.read_text(encoding="utf-8"), re.MULTILINE)
+        self.assertEqual(list(SECTIONS), reported)
+        for kind in reported:
+            uses.record(self.conn, kind, 0)
+
+    def test_a_kind_added_later_needs_no_change_of_the_table(self) -> None:
+        with mock.patch.object(uses, "KINDS", (*KINDS, "by_client_open")):
+            uses.add(self.conn, "by_client_open", DAY)
+        self.assertEqual([("2030-03-04", "by_client_open", 1)], self.rows())
+
+    def test_the_table_itself_refuses_what_is_no_kind_a_finer_time_and_a_non_count(self) -> None:
         for day, kind, count in (
-            ("2030-03-04", "item_open", 1),
+            ("2030-03-04", "MAIN-12", 1),
+            ("2030-03-04", "task_12_open", 1),
+            ("2030-03-04", "Fix the export_open", 1),
+            ("2030-03-04", "экспорт_open", 1),
+            ("2030-03-04", "open", 1),
+            ("2030-03-04", "_open", 1),
+            ("2030-03-04", "a" * 36 + "_open", 1),
             ("2030-03-04T09:00", "page_open", 1),
             ("2030-03-04", "page_open", 0),
             ("2030-03-04", "page_open", "1 MAIN-12"),

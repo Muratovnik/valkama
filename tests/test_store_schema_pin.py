@@ -28,7 +28,7 @@ from server import store
 PINNED_SCHEMA_VERSION = 36
 
 #: The digest of a fresh store's declaration at that version, `declaration_digest`.
-PINNED_DECLARATION_DIGEST = "f602e47d93648e456da9b4614d8d9511e77a63eadd9a74b19cb60e502156d68b"
+PINNED_DECLARATION_DIGEST = "edd104432f8ab48db3a17fdbe5de769731b662f1a66fc94c7467691b3b12eac2"
 
 _TOKEN = re.compile(r"\w+|[^\w\s]")
 

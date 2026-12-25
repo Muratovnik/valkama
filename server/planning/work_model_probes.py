@@ -284,6 +284,13 @@ _WRITTEN: dict[tuple[str, str], tuple[_Values, _Values]] = {
         ({"count": 0}, {"count": 1.5}),
         ({"count": 1},),
     ),
+    (
+        "analytics_surface_uses",
+        "kind GLOB '[a-z]*_*[a-z]' AND kind NOT GLOB '*[^a-z_]*' AND length(kind) <= 40",
+    ): (
+        ({"kind": "open"}, {"kind": "Page_open"}, {"kind": "task_12"}, {"kind": "a_" + "b" * 39}),
+        ({"kind": "a_" + "b" * 38},),
+    ),
     ("analytics_surface_uses", "typeof(count) = 'integer' AND count > 0"): (
         ({"count": 0}, {"count": 1.5}),
         (),

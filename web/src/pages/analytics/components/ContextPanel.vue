@@ -59,7 +59,6 @@ import { useColumnSort } from '@/widgets/section-table/composables/useColumnSort
 import { useUsageWords } from '@/widgets/work-item-inspector/utils/useUsageWords.ts'
 
 import type { ContextUsage } from '@/shared/api/analyticsContextApi.ts'
-import { reportAnalyticsUse } from '@/shared/api/analyticsUses.ts'
 import { uiDegraded, uiEmpty, uiError, uiLoading, uiReady } from '@/shared/api/platformUiState.ts'
 import type { PlatformUiState } from '@/shared/api/platformUiState.ts'
 import { rankSlots } from '@/shared/lib/seriesColors.ts'
@@ -89,9 +88,6 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ retry: [] }>()
 const selectedProject = computed(() => props.projectId ?? '')
-
-// Once per opening: the page sets this panel up each time its section is shown.
-reportAnalyticsUse('context_open')
 
 const { className, name, isCode, reason, t } = useContextWords()
 const { locale, n } = useI18n()

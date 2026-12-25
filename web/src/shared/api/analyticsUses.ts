@@ -10,20 +10,28 @@
  * (`navigator.webdriver`, as under Playwright or Selenium) reports nothing.
  */
 
+import type { UsageDimension } from '@/shared/api/analyticsApi.ts'
 import { secureFetch } from '@/shared/api/secureFetch.ts'
 
 /**
  * What was opened: the page, a task's side panel on it, a miniature, a task's card from one of
- * them, or a section of the page that is counted.
+ * them, or a section of the page, `by_…` of those that split the spending by a dimension.
  */
 export type AnalyticsUseKind =
   | 'page_open'
   | 'panel_open'
   | 'mini_open'
   | 'task_open'
+  | 'overview_open'
+  | 'token_kind_open'
+  | 'quota_five_hour_open'
+  | 'quota_week_open'
+  | 'pauses_open'
   | 'context_open'
   | 'timeline_open'
   | 'waits_open'
+  | 'mcp_activity_open'
+  | `by_${UsageDimension}_open`
 
 /** A report is worth nothing late, and must not hold a connection while it waits. */
 const REPORT_DEADLINE_MS = 5000

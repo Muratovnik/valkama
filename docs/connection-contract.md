@@ -3497,7 +3497,9 @@ counts successful reads by its timeline, waits and context CLI commands and the 
 MCP tool.
 A count is kept per day and kind and holds nothing
 else: no text, no item, no session and no time finer than the day. Nothing is sent
-anywhere. The kinds are a closed list:
+anywhere. The server takes these kinds and no other. The store holds only what the name
+of one looks like, words of small letters joined by underscores, so a new kind changes no
+schema:
 
 | Kind | Counts |
 | --- | --- |
@@ -3505,9 +3507,15 @@ anywhere. The kinds are a closed list:
 | `panel_open` | a task's side panel opened on the page |
 | `mini_open` | an opening of a miniature analytics view |
 | `task_open` | a task opened from any of those |
+| `overview_open` | an opening of the Overview section, which the page opens on |
+| `token_kind_open` | an opening of the Token kinds section |
+| `quota_five_hour_open`, `quota_week_open` | an opening of the quota's five hours or week |
+| `pauses_open` | an opening of the Pauses and lost cache section |
 | `context_open` | an opening of the page's context composition section |
 | `timeline_open` | an opening of the Timeline section |
 | `waits_open` | an opening of the Waits section |
+| `mcp_activity_open` | an opening of the MCP activity section |
+| `by_seat_open`, `by_account_open`, `by_project_open`, `by_work_item_open`, `by_executor_open`, `by_role_open`, `by_launch_class_open`, `by_model_open`, `by_effort_open`, `by_environment_open` | an opening of the section of that dimension |
 | `timeline_cli` | a successful `valkama usage timeline` read |
 | `waits_cli` | a successful `valkama usage waits` read |
 | `context_cli` | a successful `valkama usage context` read |
@@ -3519,10 +3527,9 @@ say so is counted as a person's, an agent's too: one driven by an extension or o
 debugging connection, and a headless one started without automation. The `_cli` and `_mcp`
 kinds count agents' reads as well.
 
-Of the page's sections only Context composition, Timeline and Waits are counted each by
-itself. Overview, Token kinds, the quota's five hours and week, Pauses and lost cache, MCP
-activity and the sections by dimension have no kind of their own; `waits_open` is Waits,
-not Pauses and lost cache.
+A section is opened as it comes on show: the page opened on it, a press on the rail or a
+card's heading, or Back. Read again, filtered or resized it stays the same opening until
+another section was on show. On a narrow page the list of sections counts as none.
 
 To see how the interface is used, read the counts from a running Valkama, here for a week
 on the default port:
@@ -3568,13 +3575,10 @@ refused as above.
 {"interface_version": "valkama-analytics-api",
  "uses": {"from": "2030-03-01", "to": "2030-03-08",
           "total": {"page_open": 3, "panel_open": 0, "mini_open": 0, "task_open": 1,
-                    "context_open": 0, "timeline_open": 0, "waits_open": 0,
-                    "timeline_cli": 0, "waits_cli": 0, "context_cli": 0, "context_mcp": 0},
+                    "overview_open": 3, …, "context_mcp": 0},
           "days": [{"day": "2030-03-04",
                     "counts": {"page_open": 3, "panel_open": 0, "mini_open": 0,
-                               "task_open": 1, "context_open": 0, "timeline_open": 0,
-                               "waits_open": 0, "timeline_cli": 0, "waits_cli": 0,
-                               "context_cli": 0, "context_mcp": 0}}]}}
+                               "task_open": 1, "overview_open": 3, …, "context_mcp": 0}}]}}
 ```
 
 `total` names every kind, `0` for one not counted in the period; `days` lists each day
