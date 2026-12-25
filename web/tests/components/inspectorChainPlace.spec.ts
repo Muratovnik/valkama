@@ -56,7 +56,7 @@ function serve(...answers: (Response | Promise<Response>)[]) {
   return asked
 }
 
-const section = (wrapper: VueWrapper) => wrapper.get('section.chain')
+const section = (wrapper: VueWrapper) => wrapper.get('[data-section="chain"]')
 
 /** Whether the chain is offered to the graph, by the words of its button. */
 const offersGraph = (wrapper: VueWrapper) =>
@@ -128,13 +128,13 @@ describe('a card’s chain', () => {
     expect(vi.mocked(fetchWorkItem)).toHaveBeenCalled()
     // Agents stands only where the item has any.
     expect(tabNames(wrapper)).toEqual(['Overview', 'Memory', 'Relations', 'History', 'Analytics'])
-    expect(wrapper.find('section.chain').exists()).toBe(false)
+    expect(wrapper.find('[data-section="chain"]').exists()).toBe(false)
 
     await showChain(wrapper)
-    expect(wrapper.find('section.chain .chain-body').exists()).toBe(true)
+    expect(wrapper.find('[data-section="chain"] .chain-body').exists()).toBe(true)
 
     // A goal is read for the work it holds, then for what it is linked with, then the evidence.
-    const parts = ['section.chain', '.relation-section', '.evidence']
+    const parts = ['[data-section="chain"]', '[data-section="links"]', '[data-section="refs"]']
     expect(documentOrder(wrapper.get('.relations').element, parts)).toEqual(parts)
   })
 
@@ -176,7 +176,7 @@ describe('a card’s chain', () => {
     serve(json(chainResponse(grown(3) as never)))
     const wrapper = mountInspector(leaf)
     await showChain(wrapper)
-    const parts = ['.relation-section', 'section.chain', '.evidence']
+    const parts = ['[data-section="links"]', '[data-section="chain"]', '[data-section="refs"]']
     expect(documentOrder(wrapper.get('.relations').element, parts)).toEqual(parts)
     expect(wrapper.findAll('.link-row')).toHaveLength(1)
     expect(section(wrapper).get('h3').text()).toBe('Further along the chain 2')
@@ -193,7 +193,7 @@ describe('a card’s chain', () => {
     const short = mountInspector(leaf)
     await showChain(short)
     expect(short.findAll('.link-row')).toHaveLength(1)
-    expect(short.find('section.chain').exists()).toBe(false)
+    expect(short.find('[data-section="chain"]').exists()).toBe(false)
   })
 
   it('keeps Relations open when a refresh removes the last discovery', async () => {
@@ -213,16 +213,16 @@ describe('a card’s chain', () => {
     )
     const grown = mountInspector(leaf)
     await showChain(grown)
-    expect(grown.find('section.chain').exists()).toBe(true)
+    expect(grown.find('[data-section="chain"]').exists()).toBe(true)
     // The last answer stays visible until the refresh completes.
     await grown.setProps({ refreshToken: 1 })
     await flushPromises()
-    expect(grown.find('section.chain').exists()).toBe(true)
+    expect(grown.find('[data-section="chain"]').exists()).toBe(true)
     refreshed.resolve(json(chainResponse(largeGoalChain())))
     await flushPromises()
     await grown.setProps({ refreshToken: 2 })
     await flushPromises()
-    expect(grown.find('section.chain').exists()).toBe(false)
+    expect(grown.find('[data-section="chain"]').exists()).toBe(false)
     expect(grown.get('.inspector-tabs [aria-selected="true"]').text()).toBe('Relations')
   })
 
@@ -241,10 +241,11 @@ describe('a card’s chain', () => {
       const wrapper = mountInspector({ ...ROOT, kind })
       await flushPromises()
       await showChain(wrapper)
-      expect(wrapper.find('section.chain .chain-body').exists()).toBe(true)
-      expect(wrapper.find('section.chain .chain-scope').exists(), JSON.stringify(totals)).toBe(
-        offered,
-      )
+      expect(wrapper.find('[data-section="chain"] .chain-body').exists()).toBe(true)
+      expect(
+        wrapper.find('[data-section="chain"] .chain-scope').exists(),
+        JSON.stringify(totals),
+      ).toBe(offered)
       wrapper.unmount()
     }
   })

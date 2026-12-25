@@ -130,7 +130,7 @@ async function chainTab(page: Page) {
   const small = smallChain()
   await card(page, () => serveChain(page, small.chain, small.items))
   await page.getByRole('tab', { name: /^(Relations|Связи)$/u }).click()
-  await expect(page.locator('.drawer section.chain .chain-row').first()).toBeVisible()
+  await expect(page.locator('.drawer [data-section="chain"] .chain-row').first()).toBeVisible()
 }
 
 /** The card's «…» open, its entries with their signs and the pin's check. */

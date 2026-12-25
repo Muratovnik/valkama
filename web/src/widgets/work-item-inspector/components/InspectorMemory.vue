@@ -23,6 +23,7 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import AttachedRefs from '@/widgets/work-item-inspector/components/AttachedRefs.vue'
+import CardSection from '@/widgets/work-item-inspector/components/CardSection.vue'
 import {
   memorySourceGap,
   useMemorySource,
@@ -169,15 +170,14 @@ async function search() {
 
 <template>
   <section class="memory">
-    <SectionHeader
+    <CardSection
       v-if="attached.length"
+      name="memory"
       :title="t('memory.attachments')"
       :count="attached.length"
-    />
-    <AttachedRefs
-      v-if="attached.length"
-      :refs="attached"
-    />
+    >
+      <AttachedRefs :refs="attached" />
+    </CardSection>
     <DataEmptyState
       v-else
       :title="t('memory.none')"

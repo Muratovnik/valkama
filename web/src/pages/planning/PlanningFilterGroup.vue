@@ -27,18 +27,8 @@ const emit = defineEmits<{ choose: [key: string]; pick: [key: string] }>()
     <template #default="{ row }"
       ><FacetChoiceMark
         v-if="row.mark"
-        class="filter-mark"
         :mark="row.mark"
       /><template v-else>{{ row.text }}</template></template
     >
   </FilterGroup>
 </template>
-<style scoped>
-/* Every value of the panel is a chip's word, so a mark's word takes the chip's ink, at rest and
-   chosen, and its glyph alone keeps a tone. */
-.filter-mark {
-  --color-facet-word: var(--color-chip-word);
-  --color-facet-quiet: var(--color-chip-word);
-  --color-state-label: var(--color-chip-word);
-}
-</style>

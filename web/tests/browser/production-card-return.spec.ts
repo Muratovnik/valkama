@@ -135,7 +135,7 @@ async function afterPaint(drawer: Locator) {
 const watchPaint = (page: Page) =>
   page
     .locator('[data-workspace-card]')
-    .filter({ has: page.locator('section.chain') })
+    .filter({ has: page.locator('[data-section="chain"]') })
     .evaluateHandle((source) => {
       const tabId = source.closest('[data-workspace-panel]')?.getAttribute('aria-labelledby')
       if (!tabId) throw new Error('Expected the parent card to have a workspace tab')
@@ -208,7 +208,7 @@ test('a member chain that never answers cannot block closing its tab or reading 
     'aria-selected',
     'true',
   )
-  await expect(drawer.locator('section.chain')).toBeVisible()
+  await expect(drawer.locator('[data-section="chain"]')).toBeVisible()
   await expect(cardTabClose(page)).toBeEnabled()
   await expect.poll(() => placeOf(body)).toBe(place)
   await expect(page.locator('[data-workspace-card]')).toHaveCount(1)
@@ -244,7 +244,7 @@ test('Back at normal speed lands once, exactly where the card was left', async (
   const drawer = visibleCard(page)
   const body = drawer.locator('.drawer-frame-body')
   await expect(drawer).toHaveCSS('transform', 'none')
-  const first = drawer.locator('section.chain tbody tr[data-reference]').nth(20)
+  const first = drawer.locator('[data-section="chain"] tbody tr[data-reference]').nth(20)
   await first.evaluate((node) => node.scrollIntoView({ block: 'center' }))
   const reference = (await first.getAttribute('data-reference')) ?? ''
   const place = await placeOf(body)
@@ -256,7 +256,7 @@ test('Back at normal speed lands once, exactly where the card was left', async (
   await expect(first).toBeHidden()
   const paint = await watchPaint(page)
   await page.keyboard.press('Escape')
-  const row = drawer.locator(`section.chain tr[data-reference="${reference}"]`)
+  const row = drawer.locator(`[data-section="chain"] tr[data-reference="${reference}"]`)
   await expect(row).toBeFocused()
   await afterPaint(drawer)
   const frames = await paint.evaluate((running) => running.stop())

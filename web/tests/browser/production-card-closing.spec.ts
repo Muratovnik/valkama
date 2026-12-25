@@ -168,7 +168,10 @@ for (const width of [1280, 620, 390]) {
         },
       ])
     await expect(dialog).toBeHidden()
-    await expectPutOff(drawer, 'Put off until January 2, 2099 — After the release')
+    await expectPutOff(drawer, {
+      until: 'Put off until January 2, 2099',
+      reason: 'After the release',
+    })
   })
 }
 
@@ -195,10 +198,10 @@ for (const width of [1280, 620, 390]) {
     await page.screenshot(shot(info.outputPath(`dialogs-${width}-defer-comments.png`)))
     await dialog.locator('button[type="submit"]').click()
     await expect.poll(() => sent.map((body) => body.until)).toEqual(['2099-01-02 or 3 comments'])
-    await expectPutOff(
-      drawer,
-      'Put off until January 2, 2099 or until 3 new comments, whichever comes first — After the release',
-    )
+    await expectPutOff(drawer, {
+      until: 'Put off until January 2, 2099 or until 3 new comments, whichever comes first',
+      reason: 'After the release',
+    })
   })
 }
 

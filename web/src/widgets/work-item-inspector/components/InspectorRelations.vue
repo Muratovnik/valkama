@@ -10,6 +10,7 @@
 import { computed, onDeactivated, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import CardSection from '@/widgets/work-item-inspector/components/CardSection.vue'
 import InspectorEvidence from '@/widgets/work-item-inspector/components/InspectorEvidence.vue'
 import InspectorMovedConditions from '@/widgets/work-item-inspector/components/InspectorMovedConditions.vue'
 import RelatedWorkPicker from '@/widgets/work-item-inspector/components/RelatedWorkPicker.vue'
@@ -29,7 +30,6 @@ import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
 import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
-import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -184,36 +184,35 @@ async function remove(link: Link) {
   >
     <slot name="place" />
     <slot v-if="container" />
-    <section class="relation-section">
-      <SectionHeader
-        :title="t('workItem.links')"
-        :count="linkCount || ''"
+    <CardSection
+      name="links"
+      :title="t('workItem.links')"
+      :count="linkCount || ''"
+    >
+      <template
+        v-if="writable || graphed"
+        #actions="{ size }"
       >
-        <template
-          v-if="writable || graphed"
-          #actions="{ size }"
+        <VButton
+          v-if="graphed"
+          variant="text"
+          :size="size"
+          @click="emit('graph', graphed)"
+          >{{ t('workItem.chain.showOnGraph') }}</VButton
         >
-          <VButton
-            v-if="graphed"
-            variant="text"
-            :size="size"
-            @click="emit('graph', graphed)"
-            >{{ t('workItem.chain.showOnGraph') }}</VButton
-          >
-          <VButton
-            v-if="writable"
-            v-tooltip.name="t('workItem.related.add')"
-            variant="ghost"
-            :size="size"
-            :aria-label="t('workItem.related.add')"
-            :disabled="busy"
-            icon
-            @click="add"
-          >
-            <VIcon name="plus" />
-          </VButton>
-        </template>
-      </SectionHeader>
+        <VButton
+          v-if="writable"
+          v-tooltip.name="t('workItem.related.add')"
+          variant="ghost"
+          :size="size"
+          :aria-label="t('workItem.related.add')"
+          :disabled="busy"
+          icon
+          @click="add"
+        >
+          <VIcon name="plus" />
+        </VButton>
+      </template>
       <p
         v-if="error"
         class="relation-error"
@@ -308,7 +307,7 @@ async function remove(link: Link) {
         @changed="reread"
         @open="emit('open', $event)"
       />
-    </section>
+    </CardSection>
 
     <slot v-if="!container" />
 
@@ -331,11 +330,6 @@ async function remove(link: Link) {
 .relations {
   display: grid;
   gap: var(--space-section);
-}
-
-.relation-section {
-  display: grid;
-  gap: var(--space-heading-content);
 }
 
 /* One column set for every group of links, which the groups, their rows and each row's

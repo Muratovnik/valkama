@@ -64,7 +64,10 @@ const label = computed(() => {
     class="request-option-text"
     :class="{ 'is-passed': live && !chosen }"
   >
-    <span class="request-option-head">
+    <span
+      class="request-option-head"
+      :class="{ 'is-marked': chosenMark && !quietMark }"
+    >
       <span
         :id="labelId"
         class="request-option-label"
@@ -80,6 +83,7 @@ const label = computed(() => {
       <template v-if="chosenMark"
         ><VIcon
           v-if="!quietMark"
+          class="request-option-check"
           name="check"
           :size="16"
         /><span class="visually-hidden">{{ t('requests.chosen') }}</span></template
@@ -113,6 +117,19 @@ const label = computed(() => {
   gap: 0 var(--space-2);
   align-items: baseline;
   min-width: 0;
+}
+
+/* The mark stands at the end of the answer's first line, whatever the answer's length: in the
+   words' own row a long answer took the whole line and dropped the mark under itself. */
+.request-option-head.is-marked {
+  position: relative;
+  padding-inline-end: calc(16px + var(--space-2));
+}
+
+.request-option-check {
+  position: absolute;
+  inset-block-start: calc((1lh - 16px) / 2);
+  inset-inline-end: 0;
 }
 
 .request-option-label {

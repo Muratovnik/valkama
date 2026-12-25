@@ -678,6 +678,13 @@
      13px words in it keep about the same room over their capitals and under their foot as at
      their ends. */
   --size-chip-face: 20px;
+  --space-chip-ends: calc(var(--space-1) + var(--space-hair));
+  --radius-chip-face: var(--radius-status);
+
+  /* A mark's word and a label's word beside plain facts; a host whose marks are values of its
+     controls names the controls' type instead. */
+  --font-facet-word: var(--font-detail);
+  --font-label-word: var(--font-detail);
 
   /* How wide a scrollbar is. A panel that scrolls spends it from its own end
      inset, so content stays centred between its edges whether or not the bar

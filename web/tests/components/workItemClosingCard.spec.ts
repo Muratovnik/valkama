@@ -258,28 +258,40 @@ const deferred = (until: Partial<NonNullable<WorkItem['deferred']>>): WorkItem =
 })
 const hindrances = (item: WorkItem) => stateRow(item).wrapper
 
+/** The lines the «i» after the state says once pressed, and what the «i» is called. */
+async function putOff(until: Parameters<typeof deferred>[0]) {
+  const card = hindrances(deferred(until))
+  const about = card.get('.info-tip-trigger')
+  await about.trigger('click')
+  await flushPromises()
+  const panels = document.querySelectorAll('[data-hindrance="deferred"]')
+  expect(panels).toHaveLength(1)
+  const lines = [...(panels[0]?.children ?? [])].map((line) => line.textContent?.trim())
+  card.unmount()
+  return { label: about.attributes('aria-label'), lines }
+}
+
 describe('put-off work beside its state and a marked step on Overview', () => {
-  it('shows the terms beside the state without interaction', () => {
-    const day = hindrances(deferred({ until: '2026-11-20T00:00:00+00:00' }))
-    // Nothing to press between the reader and the reason, and the reason whole.
-    expect(day.get('[data-hindrance="deferred"]').text()).toBe(
-      'Put off until November 20 — After the release',
-    )
-    expect(day.find('[data-hindrance="deferred"] button').exists()).toBe(false)
-    day.unmount()
-    const card = hindrances(deferred({ until_item: 'QA-12' }))
-    expect(card.get('[data-hindrance="deferred"]').text()).toContain('Put off until QA-12 closes')
-    expect(hindrances(task()).find('[data-hindrance]').exists()).toBe(false)
+  // The state says that the work waits, and the card's facts keep to one line each: until when
+  // and why is asked about once, at the «i» after it, whose name already says until when.
+  it('keeps the terms and the reason behind the sign after the state', async () => {
+    expect(await putOff({ until: '2026-11-20T00:00:00+00:00' })).toEqual({
+      label: 'Put off until November 20',
+      lines: ['Put off until November 20', 'After the release'],
+    })
+    const card = await putOff({ until_item: 'QA-12' })
+    expect(card.lines[0]).toBe('Put off until QA-12 closes')
+    const plain = hindrances(task())
+    expect(plain.find('[data-hindrance]').exists()).toBe(false)
+    expect(plain.find('.info-tip-trigger').exists()).toBe(false)
   })
 
-  it('says until how many new comments, alone or with a day, whichever comes first', () => {
-    const counted = hindrances(deferred({ until_comments: 3 }))
-    expect(counted.get('[data-hindrance="deferred"]').text()).toContain(
-      'Put off until 3 new comments — ',
-    )
-    const either = hindrances(deferred({ until: '2026-11-20T00:00:00+00:00', until_comments: 1 }))
-    expect(either.get('[data-hindrance="deferred"]').text()).toContain(
-      'Put off until November 20 or until 1 new comment, whichever comes first — ',
+  it('says until how many new comments, alone or with a day, whichever comes first', async () => {
+    const counted = await putOff({ until_comments: 3 })
+    expect(counted.lines[0]).toBe('Put off until 3 new comments')
+    const either = await putOff({ until: '2026-11-20T00:00:00+00:00', until_comments: 1 })
+    expect(either.lines[0]).toBe(
+      'Put off until November 20 or until 1 new comment, whichever comes first',
     )
   })
 

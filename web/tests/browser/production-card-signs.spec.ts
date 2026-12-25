@@ -10,13 +10,12 @@ import { test } from './test.ts'
 
 /**
  * The parent's row: any item may hold others, so the row is «Parent» and its sign is the
- * parent's own kind, in that kind's ink — the goal's for a goal, the generic parent's for a
- * plain task — at the size a facet's glyph is drawn at, as the priority's beside it, and on the
+ * parent's own kind, in that kind's ink, at the size a facet's glyph is drawn at, as the priority's beside it, and on the
  * middle of the reference's capitals, as every sign of the facts stands. Every parent was called «Goal» under the goal's sign, a task holding others too.
  */
 const PARENT_SIGNS = {
   goal: { icon: 'lucide-layers', ink: '--color-kind-container' },
-  task: { icon: 'lucide-corner-down-right', ink: '--color-kind-task' },
+  task: { icon: 'lucide-square-check', ink: '--color-kind-task' },
 } as const
 const PARENT_ROW = { ru: 'Родитель', en: 'Parent' } as const
 

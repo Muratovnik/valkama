@@ -153,7 +153,7 @@ const surfaces: Surface[] = [
       await current?.setProps({ chain, loading: false })
     },
     region: null,
-    busy: (wrapper) => at(wrapper, 'section.chain'),
+    busy: (wrapper) => at(wrapper, '[data-section="chain"]'),
     content: (wrapper) => wrapper.find('.chain-body').exists(),
   },
   {

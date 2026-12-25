@@ -505,7 +505,9 @@ and only fades the end of a strip that scrolls on past it.
   capitals and under their foot, so padding of one number round the line left the words nearer to
   one pair of edges than to the other. The face is what is drawn; the press reaches 28px, the
   height of the «+» beside it on the card. `labelInsets.ts` measures the letters' ink against the
-  face, not the line's box.
+  face, not the line's box. Among the card's facts a label is a value between menus: it stands on
+  their ground, 28px tall with their 8px corners, in their ink, and rises under the pointer as
+  they do. On its own faint face it read as something else than the values over and under it.
 - **A menu draws a value as its button does.** A list of priorities, kinds or states
   — the card's state and priority, the new task's kind and priority, the filter's
   kinds, priorities and states — draws each value with the registry's mark
@@ -948,6 +950,15 @@ and only fades the end of a strip that scrolls on past it.
 - A text action aligned with the first letter of a paragraph uses the flush text
   button. Its hover fill stays inside the column, including in a narrow panel.
   Keep a section's actions in the section whose content they affect.
+- A section of the card that holds a list folds by its heading (`CardSection`), as the two
+  headings of the left panel do: the heading's words and its count are the press, and the arrow
+  after them shows under the pointer and to the keyboard while the section is open, and always
+  while it is folded or where no pointer hovers. Folded, the heading keeps its count, and the
+  section's actions go with what they act on. The fold belongs to the section and not to the
+  card: put away once, it stands folded on every card, kept on the device (`useKeptOpen`).
+  What leads into a folded section opens it for that visit and leaves the reader's fold as it
+  was. The description and the talk do not fold: a long description is cut to its beginning by
+  itself, and the talk ends the card, where links and answers lead.
 - A disclosure button starts at the column edge. `VDisclosure`, chain details
   and additional chain members keep the 8px inset (`--space-fill-inset`) inside
   the button for its hover fill. Long summaries may wrap. The leading chevron
@@ -4115,6 +4126,9 @@ parent was once called by the one container word under its sign, a task holding 
 an item link, the same link a number in text is: a press opens the parent through the card's
 departure, its draft guard and Back, and resting on it shows its hover card; its number is
 trimmed to its letters as every value of the facts is, so it stands on its name's baseline.
+Every value of the facts reads in one ink and one weight, the menus', the labels' and «Не назначен»
+alike, and the names before them in the quieter one; only the state's dot and the priority's glyph
+have a tone. Values in two greys and two weights read as some of them being off.
 The new-task dialog's field is «Родитель» as well, offering «Без цели» first. A ↳ and a
 bare number there led nowhere. Every item a fact names is such a link. The holder is bare words, shortened to its name and the start
 of its session with the whole value and its lease in a tooltip — on a holder that is a
@@ -4225,7 +4239,9 @@ language on a card, in its windows and after a move on the board, as every refus
 next to its state which card will close and in which state. With a condition still open it asks
 nothing: the refusal stands at once, says «Есть невыполненные условия.» and leads to them. An override is for the revision and
 the refusal shown when it was asked. «Отложить» asks when the
-work comes back and why it waits, which the server takes nothing without. It comes back on a
+work comes back and why it waits, which the server takes nothing without. The card then says both
+behind an «i» after the state, whose name says until when: a line of them under the state stood
+between the facts for as long as the work waited. It comes back on a
 day, «До даты»; after a count of new comments, «Новых комментариев», from 1 to 999, every
 comment and reply written on the card after it is put off counting; on both together, whichever
 comes first; or on the close of a card, «До закрытия карточки», found by its number or title among
@@ -4306,9 +4322,9 @@ through it: it is still read, by whoever answers a review most of all. A recorde
 проверки неизвестен», and the word opens its command, when it ran, on which revision and how it
 ended; a condition with a reason instead of a check says it, «Основание: …» («Basis: …»): called
 «no check», a reason that names a passed test contradicted itself. A tick
-with no check says nothing of it, since that is the ordinary one. How many of the ticks a run checked
-is said once, in the heading's row, «Проверено запуском 0 из 3», at none too: «3/3 done» over
-no check at all read as proof. The conditions were listed once more under themselves to say it.
+with no check says nothing of it, since that is the ordinary one. The heading says how many are
+done and nothing of the checks: «Проверено запуском 0 из 3» stood beside «3/3 готово» as a second
+count of the same three, and what stands behind a condition is asked at the condition.
 Under them stand the recent runs, where there are any, and the changed files the outcome does not name, a number, their list
 behind it, and only once an outcome is written: before that there is nothing to miss them from,
 and two hundred paths pushed the conditions out of sight. The description is held to
@@ -4915,8 +4931,8 @@ that what opens in it only grows downward. Declining is as quiet. A
 selection or a comment held is a draft the guard asks about. A send that fails keeps all of it with the reason in
 the foot, and does not look sent; while a write is out, the buttons read as busy and keep
 focus. Answered, the question folds to its prompt with the reply under it, its author and its
-time. Each field shows the chosen rows with a circled check and the word «selected» for
-screen readers. A separate button reveals the other options for reading. A forced palette
+time. Each field shows the chosen rows with a check and the word «selected» for screen readers;
+the check stands at the end of the answer's first line, however long the answer is. A separate button reveals the other options for reading. A forced palette
 keeps the mark and an outline. A group keeps its original title with the saved answer, the
 decision above the findings it covers and the remaining findings behind a separate button.
 An own option stands as a chosen row with its words, a

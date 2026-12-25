@@ -13,6 +13,7 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import CardSection from '@/widgets/work-item-inspector/components/CardSection.vue'
 import ChainRows from '@/widgets/work-item-inspector/components/ChainRows.vue'
 import { chainOrder } from '@/widgets/work-item-inspector/utils/chainOrder.ts'
 import type { ChainReading } from '@/widgets/work-item-inspector/utils/useWorkItemChain.ts'
@@ -20,7 +21,6 @@ import type { ChainReading } from '@/widgets/work-item-inspector/utils/useWorkIt
 import { waitingOn } from '@/entities/work-item/utils/waiting.ts'
 
 import type { WorkItemChain } from '@/shared/api/planningChainApi.ts'
-import SectionHeader from '@/shared/ui/SectionHeader.vue'
 import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
@@ -76,12 +76,12 @@ const retry = () => void props.beside.load()
 </script>
 
 <template>
-  <section
+  <CardSection
     v-if="parent"
-    class="place"
+    name="place"
+    :title="t('workItem.chain.place.title')"
     :aria-label="t('workItem.chain.place.title')"
   >
-    <SectionHeader :title="t('workItem.chain.place.title')" />
     <ChainRows
       :items="items"
       :label="t('workItem.chain.place.table', { reference: root.reference })"
@@ -117,16 +117,10 @@ const retry = () => void props.beside.load()
         {{ t('platform.actions.retry') }}
       </VButton>
     </p>
-  </section>
+  </CardSection>
 </template>
 
 <style scoped>
-.place {
-  display: grid;
-  gap: var(--space-heading-content);
-  min-width: 0;
-}
-
 .place-more {
   justify-self: start;
 }

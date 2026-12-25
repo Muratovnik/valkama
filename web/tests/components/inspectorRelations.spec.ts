@@ -67,7 +67,7 @@ describe('relation rows', () => {
       link('MAIN-13', {}),
       link('MAIN-12', { direction: 'outgoing' }),
     ])
-    expect(wrapper.get('.relation-section h3').text()).toContain('Items 2 · Links 4')
+    expect(wrapper.get('[data-section="links"] h3').text()).toContain('Items 2 · Links 4')
     expect(wrapper.findAll('.link-row')).toHaveLength(4)
     await wrapper.setProps({ writable: true })
     expect(

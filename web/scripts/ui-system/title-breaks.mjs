@@ -125,7 +125,7 @@ export const OTHER_TITLES = new Map([
     "a pane's hidden name, which is not drawn",
   ],
   [
-    'shared/ui/SectionHeader.vue {{ title }} in SectionHeading.section-header-title',
+    'shared/ui/SectionHeader.vue {{ title }} in component.section-header-words',
     "a section's heading",
   ],
   [

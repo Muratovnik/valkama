@@ -97,7 +97,7 @@ export async function showChain(page: Page) {
     .getByRole('tab', { name: /^(?:Relations|Связи)$/u })
     .focus()
   await page.keyboard.press('Enter')
-  await expect(page.locator('.drawer section.chain')).toBeVisible()
+  await expect(page.locator('.drawer [data-section="chain"]')).toBeVisible()
 }
 
 /** The card of the suite's item on its Relations tab, or on the graph's, and the chain section on it. */
@@ -111,7 +111,7 @@ export async function openChainCard(page: Page, view?: 'graph') {
     }),
   )
   await showChain(page)
-  const section = page.locator('.drawer section.chain')
+  const section = page.locator('.drawer [data-section="chain"]')
   await expect(section).toBeVisible()
   return section
 }
@@ -121,7 +121,7 @@ export async function openChainCard(page: Page, view?: 'graph') {
  * The choice is found by its name in either language.
  */
 export async function withDiscoveries(page: Page) {
-  const section = page.locator('.drawer section.chain')
+  const section = page.locator('.drawer [data-section="chain"]')
   const choice = section.getByRole('radio', { name: /^(?:With discoveries|С находками)$/u })
   await choice.press('Space')
   await expect(choice).toBeChecked()

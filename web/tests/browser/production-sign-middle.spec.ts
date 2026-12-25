@@ -312,7 +312,7 @@ for (const locale of ['ru', 'en'] as const) {
         .locator('.drawer')
         .getByRole('tab', { name: /^(Relations|Связи)$/u })
         .click()
-      const section = page.locator('.drawer section.chain')
+      const section = page.locator('.drawer [data-section="chain"]')
       await expect(section).toBeVisible()
       const rows = section.locator('.chain-row').filter({ has: page.locator('.chain-row-glyph') })
       await expect(rows.first()).toBeVisible()

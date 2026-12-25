@@ -52,11 +52,13 @@ import { stateMovePrompt } from '@/entities/work-item/utils/stateMovePrompt.ts'
 
 import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
+import { plainText } from '@/shared/lib/richText.ts'
 import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import type { ChoiceOption } from '@/shared/ui/choiceControls.ts'
 import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
+import InfoTip from '@/shared/ui/InfoTip.vue'
 import ReasonStrip from '@/shared/ui/ReasonStrip.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
@@ -88,7 +90,8 @@ const standing = computed(() => mark.value.value ?? '')
 const day = usePutOffDay()
 /**
  * Until when it is put off, as the owner reads a day, the count of new comments or both, or the
- * card whose close it waits on, and why.
+ * card whose close it waits on, and why. It stands behind an «i» after the state: the state says
+ * that the work is put off, and the terms are asked about once.
  */
 const deferral = computed(() => {
   const put = props.item.deferred
@@ -98,9 +101,9 @@ const deferral = computed(() => {
     t,
     day,
   )
-  const line = `${t('workItem.closeActions.deferred.label')} ${until}`
-  return put.reason ? `${line} — ${put.reason}` : line
+  return { until: `${t('workItem.closeActions.deferred.label')} ${until}`, reason: put.reason }
 })
+const deferralLabel = computed(() => plainText(deferral.value?.until ?? ''))
 
 /** Since when an accepted goal waits for the person's word to start. */
 const onWord = computed(() => {
@@ -382,25 +385,31 @@ defineExpose({ requestMove })
           :label="here"
         />
       </span>
-      <div
+      <InfoTip
         v-if="deferral"
-        data-hindrance="deferred"
-        class="deferral-detail"
+        :label="deferralLabel"
+        interactive
       >
-        <VIcon
-          class="deferral-glyph"
-          name="clock"
-          :size="14"
-        />
-        <RichText
-          :source="deferral"
-          inline
-        />
-      </div>
+        <span
+          class="deferral"
+          data-hindrance="deferred"
+        >
+          <RichText
+            class="deferral-until"
+            :source="deferral.until"
+            inline
+          />
+          <RichText
+            v-if="deferral.reason"
+            :source="deferral.reason"
+            inline
+          />
+        </span>
+      </InfoTip>
       <div
         v-if="onWord"
         data-hindrance="on-word"
-        class="deferral-detail on-word"
+        class="on-word"
       >
         <VIcon
           name="withheld"
@@ -513,29 +522,27 @@ defineExpose({ requestMove })
   font: var(--font-name);
 }
 
-.deferral-detail {
+.deferral {
   display: grid;
-  flex-basis: 100%;
-  grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-1);
-  align-items: baseline;
-  min-width: 0;
-
-  /* The type of the reasons under a blocked state (`InspectorHindrances`). */
-  font: var(--font-line);
   overflow-wrap: anywhere;
 }
 
-/* A glyph's baseline is its bottom edge; it stands where a letter's descender ends. */
-.deferral-glyph {
-  margin-bottom: calc(-2 * var(--space-hair));
+.deferral-until {
+  font: var(--font-name);
 }
 
 /* The size and the inset of the waits listed under it (`InspectorHindrances`), so both read as
    one list. */
 .on-word {
+  display: grid;
+  flex-basis: 100%;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: var(--space-2);
+  align-items: baseline;
+  min-width: 0;
   font: var(--font-line);
+  overflow-wrap: anywhere;
 }
 
 /* What a move asks stands under the state, across the card. */

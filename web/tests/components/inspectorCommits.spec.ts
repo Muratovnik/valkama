@@ -154,7 +154,7 @@ describe('the commits in «Связи»', () => {
     expect(rows[0].text()).not.toContain('attached by hand')
     expect(rows[1].get('.commit-meta').text()).toContain('attached by hand')
     // The heading counts them with the other evidence.
-    expect(mounted.get('.evidence').text()).toContain('2')
+    expect(mounted.get('[data-section="refs"]').text()).toContain('2')
   })
 
   it('says the pair that finds a commit as its name where it has no subject', () => {

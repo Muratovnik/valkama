@@ -120,7 +120,7 @@ for (const width of [1440, 390]) {
       'MAIN-264',
     )
     // It is the first thing Relations says.
-    expect(await topOf(place)).toBeLessThan(await topOf(page.locator('.relation-section')))
+    expect(await topOf(place)).toBeLessThan(await topOf(page.locator('[data-section="links"]')))
     await expectReadable(page, table, width, 'the place in the plan')
 
     // One action lists the rest, by the keyboard, and the press keeps its focus.

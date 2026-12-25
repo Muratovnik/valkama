@@ -1,7 +1,6 @@
 /** What stands behind each condition of a task (`conditionEvidence.ts`) and what its changes add. */
 export const workItemEvidenceMessages = {
   en: {
-    checked: '{n} of {total} checked by a run',
     skipped: 'Basis: {reason}',
     mark: {
       current: 'Checked by a run',
@@ -20,7 +19,6 @@ export const workItemEvidenceMessages = {
     },
   },
   ru: {
-    checked: 'Проверено запуском {n} из {total}',
     skipped: 'Основание: {reason}',
     mark: {
       current: 'Проверено запуском',

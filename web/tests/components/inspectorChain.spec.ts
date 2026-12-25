@@ -67,7 +67,7 @@ async function openChain(item = ROOT) {
 }
 
 function section(wrapper: VueWrapper) {
-  return wrapper.find('section.chain')
+  return wrapper.find('[data-section="chain"]')
 }
 
 /** What the section is headed with: its name and how much it lists. */

@@ -8,8 +8,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import CardSection from '@/widgets/work-item-inspector/components/CardSection.vue'
+
 import type { WorkItem } from '@/shared/api/planningModel.ts'
-import SectionHeader from '@/shared/ui/SectionHeader.vue'
 
 const props = defineProps<{ item: WorkItem }>()
 const emit = defineEmits<{ open: [reference: string] }>()
@@ -25,14 +26,12 @@ const moved = computed(() =>
 </script>
 
 <template>
-  <section
+  <CardSection
     v-if="moved.length"
-    class="moved-section"
+    name="moved"
+    :title="t('workItem.dividing.moved.title')"
+    :count="moved.length"
   >
-    <SectionHeader
-      :title="t('workItem.dividing.moved.title')"
-      :count="moved.length"
-    />
     <ul class="moved-list">
       <li
         v-for="entry in moved"
@@ -49,15 +48,10 @@ const moved = computed(() =>
         </button>
       </li>
     </ul>
-  </section>
+  </CardSection>
 </template>
 
 <style scoped>
-.moved-section {
-  display: grid;
-  gap: var(--space-heading-content);
-}
-
 .moved-list {
   display: grid;
   padding: 0;
