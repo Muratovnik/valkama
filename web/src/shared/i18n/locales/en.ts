@@ -592,6 +592,7 @@ export const en = {
       'The task changed. Refresh the task, review the latest version, then retry. Your draft is kept.',
     refreshDraft: 'Refresh task',
     outcome: 'Task outcome',
+    outcomeEarlier: 'Outcome recorded earlier',
     viewReport: 'View report in discussion',
     discussion: 'Discussion',
     workReport: 'Work report',

@@ -31,6 +31,7 @@ const FAILURE = () => json({ error: { code: 'unavailable', message: 'offline' } 
 const id = (number: number) => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`
 const STATES = {
   ready: { key: 'ready', name: 'Ready', category: 'ready', is_terminal: false },
+  active: { key: 'dev', name: 'In progress', category: 'active', is_terminal: false },
   deferred: { key: 'later', name: 'Later', category: 'deferred', is_terminal: false },
   done: { key: 'done', name: 'Done', category: 'completed', is_terminal: true },
 } as const
@@ -198,6 +199,17 @@ describe('what a goal answers under its title', () => {
         left: '2 of 2 tasks open',
       },
       { waiting: stage, left: '1 of 1 task open' },
+      // At work with nobody on it: the board, the list and the contents call it waiting.
+      {
+        waiting: task(4, {
+          state: STATES.active,
+          withheld: ['held'],
+          claim_ref: 'codex',
+          claim_state: 'live',
+          work: { working: false, waits: 'idle' },
+        }),
+        left: '2 of 2 tasks open',
+      },
     ]) {
       serve(answerWith([waiting, task(8)]))
       const wrapper = await open()

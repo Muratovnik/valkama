@@ -3,6 +3,11 @@
  * What the task came to: the first words of what was done, and the whole report behind the heading. On
  * the card it stands in, and over the answers of its review, wherever that is read.
  *
+ * Open work that is not under review came back with it, or is still at it: the heading says the
+ * outcome was recorded earlier, so what an earlier close said is not read as where the work stands.
+ * On work nobody did, the first words are followed by why: they say no more than that it is
+ * cancelled.
+ *
  * `linked` offers the way to the same report in the card's discussion, where one is beside it.
  */
 import { computed, ref } from 'vue'
@@ -18,17 +23,22 @@ import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 
-const props = withDefaults(
-  defineProps<{
-    item: Pick<WorkItem, 'summary' | 'summary_comment_id'>
-    heading?: 'h3' | 'h4'
-    linked?: boolean
-  }>(),
-  { heading: 'h3' },
-)
+const props = defineProps<{
+  item: Pick<WorkItem, 'open' | 'state' | 'summary' | 'summary_comment_id'>
+  linked?: boolean
+}>()
 const { t } = useI18n()
-/** The first paragraph of what was done: run into the next one, a finished sentence ended in dots. */
-const opening = computed(() => props.item.summary?.done.trim().split(/\n\s*\n/u)[0] ?? '')
+const heading = computed(() => {
+  const earlier = props.item.open && props.item.state?.category !== 'review'
+  return t(earlier ? 'workItem.outcomeEarlier' : 'workItem.outcome')
+})
+/** The first paragraph: run into the next one, a finished sentence ended in dots. */
+const firstOf = (text = '') => text.trim().split(/\n\s*\n/u)[0]
+const opening = computed(() => {
+  const { state, summary } = props.item
+  const why = state?.category === 'cancelled' ? firstOf(summary?.why) : ''
+  return [firstOf(summary?.done), why].filter(Boolean).join(' ')
+})
 /** Open, the report stands in full and its preview gives way to it. */
 const opened = ref(false)
 
@@ -49,9 +59,9 @@ function viewReport() {
     <VDisclosure
       v-model:open="opened"
       class="outcome-details"
-      :heading="heading"
+      heading="h3"
     >
-      <template #summary>{{ t('workItem.outcome') }}</template>
+      <template #summary>{{ heading }}</template>
       <div class="outcome-body">
         <WorkReport :report="item.summary" />
       </div>

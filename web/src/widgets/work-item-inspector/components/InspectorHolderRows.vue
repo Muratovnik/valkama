@@ -29,6 +29,7 @@ import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { isWebAuthor } from '@/shared/api/webAuthor.ts'
 import { actorName } from '@/shared/lib/actor.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { sessionFamilyOf } from '@/shared/lib/settings.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import RichText from '@/shared/ui/RichText.vue'
@@ -49,6 +50,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { signature } = useSessionNames()
 
 /** The action's place on the card, which the bar takes over from once it has scrolled away. */
 const actionCell = ref<HTMLElement | null>(null)
@@ -78,8 +80,8 @@ const leaseText = computed(() => {
 })
 const claimMenu = computed(() => props.writable && canClaim(props.item))
 const holder = computed(() => holderRef(props.item))
-/** What a holder nothing is known of signed with. */
-const holderWords = computed(() => actorName(holder.value ?? ''))
+/** What a holder nothing is known of signed with; the reader's own hold is theirs, «You». */
+const holderWords = computed(() => signature('', '', actorName(holder.value ?? '')))
 /** The session behind the holder: its claim's, or on finished work its last claim's. */
 const showActivity = computed(() => props.item.open && props.item.claim?.state === 'live')
 const holderExecutor = computed(() =>

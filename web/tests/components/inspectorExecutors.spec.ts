@@ -120,6 +120,15 @@ describe('the holder in the head', () => {
     expect(wrapper.get('.card-holder').text()).toContain('the owner')
   })
 
+  it('is «You» where the reader holds it', () => {
+    const wrapper = facts({
+      ...workItemFixture('Mine', 1),
+      claim_ref: 'user',
+      claim: { ...claim, holder: 'user', session_id: null, executor: nobody },
+    })
+    expect(wrapper.get('.card-holder-name').text()).toBe('You')
+  })
+
   it('on finished work is whoever last held it, said as history', async () => {
     const wrapper = facts(
       closed({

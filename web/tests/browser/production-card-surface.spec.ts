@@ -68,6 +68,8 @@ test('closing a card guards its draft, switching to a linked card keeps it', asy
     await strip.getByRole('button', { name: 'Keep editing', exact: true }).click()
     await expect(strip).toHaveCount(0)
     await expect(comment).toHaveValue('Half a thought')
+    // Whoever goes on writing is put back in the field, not on the button that asked.
+    await expect(comment).toBeFocused()
   }
   await page.keyboard.press('Escape')
   await keep()

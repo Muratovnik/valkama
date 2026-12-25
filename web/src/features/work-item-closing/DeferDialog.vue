@@ -5,7 +5,8 @@
  * reads when the work comes back, and what is done then: the work goes back by itself, which is
  * what stands chosen, or the owner is asked first. Where the server says the card would go
  * elsewhere (`if_put_off`), the choice says so: back to triage, or the owner asked either way,
- * which leaves nothing to choose.
+ * which leaves nothing to choose. A task somebody else holds names its holder at the foot, who
+ * loses it (`useOtherHolder`).
  *
  * «Put off» is not available until both are said, and not for a day already gone or a count that
  * is no whole number from 1 to 999; the reason stands under the fields, where the press would have
@@ -20,6 +21,7 @@ import { useI18n } from 'vue-i18n'
 import UntilChoice, { untilProblem } from '@/entities/work-item/components/UntilChoice.vue'
 import UntilReason from '@/entities/work-item/components/UntilReason.vue'
 import type { CardSearchScope } from '@/entities/work-item/composables/useCardSearch.ts'
+import { useOtherHolder } from '@/entities/work-item/composables/useOtherHolder.ts'
 import { useUntilDay } from '@/entities/work-item/composables/useUntilDay.ts'
 import { writeFailure } from '@/entities/work-item/utils/writeFailure.ts'
 
@@ -50,7 +52,9 @@ const then = ref<PutOffThen>('work')
 const { acknowledge, busy, run, unconfirmed } = useDialogWrite(() => props.item.work_item_id)
 const error = ref<FailureWords>('')
 const { firstDay, refreshDay } = useUntilDay()
+const { knowing, notice } = useOtherHolder(() => props.item, 'task')
 const hintId = useId()
+const noteId = useId()
 
 function resetDraft() {
   until.value = ''
@@ -99,8 +103,11 @@ const blocked = computed(() => {
 const held = computed(
   () => Boolean(blocked.value) || overLimit(reason.value.trim(), TEXT_LIMITS.reason),
 )
-/** The press names the hint that says why it is unavailable, and nothing while it is not. */
-const describedBy = computed(() => (blocked.value ? hintId : undefined))
+/** The press names what says why it is unavailable, or, once it is not, whose work it takes. */
+const describedBy = computed(() => {
+  if (blocked.value) return hintId
+  return notice.value ? noteId : undefined
+})
 /** The reason of its own it can come to say, besides the choice's. */
 const ownReasons = computed(() => [t('workItem.closeActions.defer.reasonMissing')])
 
@@ -115,6 +122,7 @@ async function submit() {
         until: until.value,
         reason: reason.value.trim(),
         then: chosenThen.value,
+        ...knowing(),
       }),
     () => {
       resetDraft()
@@ -136,6 +144,8 @@ async function submit() {
     :busy="busy"
     :writing="busy"
     :write-unconfirmed="unconfirmed"
+    :note="notice"
+    :note-id="noteId"
     @acknowledge-write="acknowledge"
     @close="emit('close')"
     @submit="submit"
@@ -147,6 +157,7 @@ async function submit() {
         :scope="scope"
         :first-day="firstDay"
         :disabled="busy"
+        focus-on-open
       />
       <VField
         as="div"

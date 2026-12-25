@@ -111,7 +111,7 @@ export const WORDS = {
     byHand: 'by hand',
     summarized: 'Has an outcome',
     summarizedWhole:
-      'The task is open, but its outcome is already written: the work may be done. Read “Task outcome” on its card first',
+      'The task is open, but an outcome is already written: it was done or cancelled before. Read the outcome on its card first',
     questionWhole: 'No agent will take it from the queue: it waits for your answer',
     byHandWhole:
       'No agent will take it from the queue: you hand out the work in this space yourself',
@@ -124,7 +124,7 @@ export const WORDS = {
     byHand: 'вручную',
     summarized: 'Есть итог',
     summarizedWhole:
-      'Задача открыта, но итог уже записан: возможно, работа сделана. Сначала прочитайте «Итог задачи» в карточке',
+      'Задача открыта, но итог уже записан: раньше её делали или отменили. Сначала прочитайте итог в карточке',
     questionWhole: 'Агент не возьмёт её из очереди: она ждёт вашего ответа',
     byHandWhole: 'Агент не возьмёт её из очереди: в этом пространстве вы раздаёте работу сами',
   },

@@ -7,6 +7,7 @@ import { openBlocks } from '@/entities/work-item/utils/waiting.ts'
 import { WORK_ITEM_TREE } from '@/entities/work-item/utils/workTree.ts'
 
 import type { ChainMember, WorkItemChain } from '@/shared/api/planningChainApi.ts'
+import { nobodyWorks } from '@/shared/api/taskWorkModel.ts'
 
 type Code = NonNullable<ChainMember['withheld']>[number]
 
@@ -82,8 +83,9 @@ export function chainWaits(chain: WorkItemChain): ChainWait[] {
 }
 
 /**
- * The open members that do not move by themselves: the tasks that wait (`chainWaits`), those put
- * off or stopped by a cause outside the store, and a goal or a stage with no open work of its
+ * The open members that do not move by themselves: the tasks that wait (`chainWaits`), those at
+ * work that nobody works on, which every surface calls waiting (`standingOf`), those put off or
+ * stopped by a cause outside the store, and a goal or a stage with no open work of its
  * own that waits for somebody, as one whose finished work is to be confirmed. A container with
  * open work is not counted beside that work.
  */
@@ -99,6 +101,7 @@ function waitingMembers(chain: WorkItemChain, waits: readonly ChainWait[]): Chai
     (item) =>
       item.state?.category === 'blocked' ||
       item.state?.category === 'deferred' ||
+      nobodyWorks(item) ||
       tasks.has(item.work_item_id) ||
       isStill(item),
   )

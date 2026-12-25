@@ -147,7 +147,7 @@ describe('splitting a part off', () => {
       const sent = serve(() => json({}))
       const item = task()
       const wrapper = splitDialog(item)
-      await wrapper.get('input').setValue('The selected part')
+      await wrapper.get<HTMLTextAreaElement>('textarea.wraps').setValue('The selected part')
       await wrapper.get('[role="checkbox"]').trigger('click')
       expect(submit(wrapper).attributes('disabled')).toBeUndefined()
       const selected = step(2, false).id
@@ -174,7 +174,7 @@ describe('splitting a part off', () => {
     const item = task()
     const wrapper = splitDialog(item)
     try {
-      await wrapper.get('input').setValue('The selected part')
+      await wrapper.get<HTMLTextAreaElement>('textarea.wraps').setValue('The selected part')
       const checkbox = wrapper.get('[role="checkbox"]')
       await checkbox.trigger('click')
       await wrapper.setProps({ item: { ...item, title: 'Another title', revision: 2 } })
@@ -206,7 +206,7 @@ describe('splitting a part off', () => {
     expect(submit(wrapper).attributes('disabled')).toBeDefined()
     expect(wrapper.text()).toContain('Name the new task.')
 
-    await wrapper.get('input').setValue('Switches: saving')
+    await wrapper.get<HTMLTextAreaElement>('textarea.wraps').setValue('Switches: saving')
     expect(wrapper.text()).toContain('Choose a condition: a part takes at least one.')
     await wrapper.get('form').trigger('submit')
     expect(sent).toEqual([])
@@ -241,7 +241,7 @@ describe('splitting a part off', () => {
       const sent = serve(() => responses.shift() ?? refused('Unexpected repeat'))
       const wrapper = splitDialog()
       const send = async (title: string) => {
-        await wrapper.get('input').setValue(title)
+        await wrapper.get<HTMLTextAreaElement>('textarea.wraps').setValue(title)
         await wrapper.get('[role="checkbox"]').trigger('click')
         await wrapper.get('form').trigger('submit')
         await flushPromises()
@@ -259,7 +259,7 @@ describe('splitting a part off', () => {
 
       expect(wrapper.emitted('done')).toBeUndefined()
       expect(wrapper.get('[role="alert"]').text()).toBe('')
-      expect(wrapper.get<HTMLInputElement>('input').element.value).toBe('Next part')
+      expect(wrapper.get<HTMLTextAreaElement>('textarea.wraps').element.value).toBe('Next part')
       expect(submit(wrapper).attributes('disabled')).toBeDefined()
       await wrapper.get('form').trigger('submit')
       await flushPromises()
@@ -274,7 +274,7 @@ describe('splitting a part off', () => {
   it('keeps the window and what was chosen when the server refuses', async () => {
     serve(() => refused('[split] QA-320 is in review, where the owner checks its steps'))
     const wrapper = splitDialog()
-    await wrapper.get('input').setValue('Switches: saving')
+    await wrapper.get<HTMLTextAreaElement>('textarea.wraps').setValue('Switches: saving')
     await wrapper.findAll('[role="checkbox"]')[0].trigger('click')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
@@ -283,7 +283,9 @@ describe('splitting a part off', () => {
       'The work is in review: answer the review first.',
     )
     expect(wrapper.findAll('[role="checkbox"]')[0].attributes('aria-checked')).toBe('true')
-    expect((wrapper.get('input').element as HTMLInputElement).value).toBe('Switches: saving')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea.wraps').element.value).toBe(
+      'Switches: saving',
+    )
   })
 })
 
@@ -326,9 +328,7 @@ describe('converting asked in place', () => {
       task({ parent_id: null, parent: null, checklist: [step(2, false, 'worker-a')] }),
     )
     expect(wrapper.text()).toContain('Turn QA-320 into a goal?')
-    expect(wrapper.text()).toContain(
-      'Its claims end, and the work they hold becomes a new task inside it.',
-    )
+    expect(wrapper.text()).toContain('What was begun becomes a new task inside it, held by nobody.')
     await go(wrapper, 'Turn into a goal')
     await flushPromises()
     expect(sent[0].body).toMatchObject({ to: 'goal' })

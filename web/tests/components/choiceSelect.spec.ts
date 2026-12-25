@@ -55,6 +55,33 @@ it('Enter in search accepts only one available match after composition ends', as
   wrapper.unmount()
 })
 
+it('has the focus back by the time the choice is told, for what the choice opens to return to', async () => {
+  const focused: (Element | null)[] = []
+  const wrapper = mount(ChoiceSelect, {
+    global,
+    attachTo: document.body,
+    props: {
+      'label': 'State',
+      'modelValue': 'ready',
+      'options': [
+        { value: 'ready', label: 'Ready' },
+        { value: 'later', label: 'Later' },
+      ],
+      'onUpdate:modelValue': () => focused.push(document.activeElement),
+    },
+  })
+  const button = wrapper.get('[role="combobox"]')
+  await button.trigger('keydown', { key: 'Enter' })
+  await flushPromises()
+  expect(document.activeElement).not.toBe(button.element)
+  const option = optionNamed('Later')
+  option.focus()
+  option.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  await flushPromises()
+  expect(focused).toEqual([button.element])
+  wrapper.unmount()
+})
+
 it('names a group of options to a screen reader and searches through it', async () => {
   const wrapper = mount(ChoiceSelect, {
     global,
