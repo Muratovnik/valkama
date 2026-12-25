@@ -62,6 +62,7 @@ const commentIdentity = {
  * on now and `quote` what they said; both are null once that item is deleted.
  */
 export const mentionRecordSchema = strictObject({
+  author_session: sessionAuthorSchema.nullish(),
   delivery: z.array(deliverySchema).optional(),
   in: enumField(['comment', 'report', 'summary', 'description'] as const),
   comment_id: positiveInt().nullable(),

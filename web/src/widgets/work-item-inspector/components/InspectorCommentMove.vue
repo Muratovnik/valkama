@@ -29,6 +29,11 @@ const history = useInspectorHistory()
 const nameState = history?.name ?? stateNamer(undefined, useStateName())
 const author = computed(() => actorName(props.move.author))
 const session = computed(() => actorSession(props.move.author))
+/** The conversation the call was proved to come from, named as every surface names one. */
+const identity = computed(() => {
+  const { session_id, agent_id } = props.move.identity
+  return session_id ? { session_id, ...(agent_id ? { agent_id } : {}) } : null
+})
 const show = () => history?.show(props.move.eventId)
 const when = computed(() => moment(props.move.at))
 const moveText = computed(() => transitionParts(props.move.detail, nameState, t, day))
@@ -44,6 +49,7 @@ const moveText = computed(() => transitionParts(props.move.detail, nameState, t,
       >
       <MetaLine
         :session="session"
+        :identity="identity"
         :when="when"
         :who="author"
       />
