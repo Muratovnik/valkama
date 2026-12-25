@@ -229,11 +229,14 @@ async function flip() {
   }
 
   &.moving {
+    /* Taken here because the stack lets the board's own widths no further in. */
+    --lane-stack-measure: calc(var(--column-width) - 2 * var(--space-2));
+
     /* Reveal the final stack a piece at a time; the tiles keep their line breaks. */
     clip-path: inset(0 round var(--radius-card));
 
     .lane-stack {
-      min-inline-size: calc(var(--column-width) - 2 * var(--space-2));
+      min-inline-size: var(--lane-stack-measure);
     }
 
     .lane-more {

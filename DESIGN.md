@@ -945,7 +945,9 @@ and only fades the end of a strip that scrolls on past it.
 - A tab left behind keeps its scroll places and costs the window nothing: its content is not
   laid out until it is shown again. What changes a width (the divider between two panes, the
   edge of the rail) therefore follows the pointer in every place alike, and nothing moves a
-  guide line and waits for the release.
+  guide line and waits for the release. What is on show takes its new width as the edge moves;
+  a board's tiles out of sight take it when the edge is let go, since they cost most of each
+  frame (`movingEdge.ts`, `production-board-edge-drag.spec.ts`).
 - What is read stops growing before the panel does, and stands in the panel's middle. A page of
   figures or lists is 1296px wide (`--size-page-column`), the settings 800
   (`--size-form-column`), a card, a conversation and a question 688 (`--size-reading-column`). The

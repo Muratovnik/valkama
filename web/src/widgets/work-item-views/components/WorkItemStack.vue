@@ -432,10 +432,13 @@ defineExpose({ focusAt, walkFrom })
    never spent after the last one. The floor is a drop target's height, so an
    empty stack can still take a tile. */
 
-/* What a folding column moves through is inherited by the grids and the heads of the board, and
-   goes no further than here: each frame of it styled every tile again. */
+/* What the board measures and what a folding column moves through is inherited by the grids and
+   the heads of the board, and goes no further than here: each frame of a fold, and each step of
+   a panel's edge under the pointer, styled every tile again. */
 .work-item-stack {
   --board-fold-width: 0px;
+  --board-visible-width: 0px;
+  --column-width: 0px;
   --lane-tracks: none;
 
   display: grid;
@@ -448,5 +451,18 @@ defineExpose({ focusAt, walkFrom })
   /* A tile carried over the others stays under a lane's own heading. */
   isolation: isolate;
   list-style: none;
+}
+
+/* Under a panel's edge being dragged (`movingEdge.ts`) every tile takes a new width in every
+   frame, and the board draws many times more of them than its window shows: laid out and
+   painted with the rest, those out of sight cost most of each frame. They keep the height they
+   had, so what is on show stays where it stands, and take their new one when the edge is let go.
+   At rest no tile is skipped: a press on one just back in view reached nothing. */
+.stack-item {
+  contain-intrinsic-block-size: auto 96px;
+
+  [data-edge-moving] & {
+    content-visibility: auto;
+  }
 }
 </style>
