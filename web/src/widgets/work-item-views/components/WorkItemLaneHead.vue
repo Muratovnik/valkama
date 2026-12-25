@@ -283,8 +283,13 @@ const rightLead = computed(() => `${t('workItem.lanes.offRight')} `)
   min-width: 0;
   margin-block-start: calc(-1 * var(--space-1));
 
-  > :not(.lane-room, .lane-break) {
+  > * {
     margin-block-start: var(--space-1);
+  }
+
+  > .lane-room,
+  > .lane-break {
+    margin-block-start: 0;
   }
 
   .lane-head:is(.away, :not(.acting)) & {

@@ -74,3 +74,8 @@ no permission and is not an escape — it is a component placing content handed 
 its own slot — but a component that uses it carries a test that the stamp
 arrives, because a `:slotted` rule whose attribute never lands also fails without
 saying so.
+
+Two nested forms lose their meaning the same silent way once Vue scopes them: a
+child told by pseudo-classes alone (`> :not(.room)`) is scoped to the
+grandchildren, and a `:slotted()` rule that holds a nested rule matches nothing
+slotted. `check:ui-system` refuses both.
