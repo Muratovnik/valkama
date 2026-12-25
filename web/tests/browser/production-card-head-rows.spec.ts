@@ -266,10 +266,10 @@ test('the session link stands on the holder’s row without a takeover beside it
   await expect(name).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   // Its id and its client are on its card, and nothing beside the name says them.
   await expect(holder.value).not.toContainText(/6f1c2a8e|claude/iu)
-  // The label is on the screen, so nothing hidden says it again.
+  // The label is on the screen, and nothing hidden says it again.
   const head = drawer.locator('.card-facts-block')
-  await expect(head.locator('.visually-hidden').getByText('Исполнитель')).toHaveCount(0)
-  expect(await head.ariaSnapshot()).not.toContain('Исполнитель')
+  const said = await head.ariaSnapshot()
+  expect(said.split('Исполнитель')).toHaveLength(2)
 })
 
 test('with no labels the row holds only the «+», and adds no room under it', async ({ page }) => {

@@ -79,9 +79,9 @@ test('the keyboard folds each section, opens the search, clears it by Escape and
   const heading = page.getByRole('button', { name: 'Conversations', exact: true })
   const toggle = page.getByRole('button', { name: SEARCH, exact: true })
   const search = page.getByRole('searchbox', { name: SEARCH })
+  // The grip that moves the section is the pointer's, and Tab passes it by.
+  await expect(page.getByRole('button', { name: 'Move Conversations', exact: true })).toHaveCount(1)
   await heading.focus()
-  await page.keyboard.press('Tab')
-  await expect(page.getByRole('button', { name: 'Move Conversations', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(toggle).toBeFocused()
   await expect(search).toBeHidden()

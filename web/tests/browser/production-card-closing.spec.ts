@@ -20,6 +20,7 @@ import { installBackend } from './backend.ts'
 import type { BackendOptions } from './backend.ts'
 import { motionsEnded } from './frames.ts'
 import { spaceRef, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
+import { expectMissedReason } from './reasonField.ts'
 import {
   CHANGED_LIST,
   CHILDREN_OPEN,
@@ -104,11 +105,11 @@ for (const width of [1280, 390]) {
     await expect(strip).toContainText('Cancel MAIN-264? It closes as «Dropped».')
     const press = strip.getByRole('button', { name: 'Cancel task' })
     await press.click()
-    await expect(strip.getByRole('alert')).toHaveText('Say why it is cancelled.')
+    await expectMissedReason(strip, 'Say why it is cancelled.')
     expect(sent).toEqual([])
 
     await strip.getByRole('textbox').fill('Duplicate of MAIN-265')
-    await expect(strip.getByRole('alert')).toBeHidden()
+    await expect(strip.locator('.field-error')).toHaveCount(0)
     await fitsWindow(page, strip)
     await drawer.screenshot(shot(info.outputPath(`confirm-${width}-cancel-task.png`)))
     await press.click()

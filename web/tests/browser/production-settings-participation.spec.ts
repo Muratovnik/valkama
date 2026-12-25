@@ -125,7 +125,7 @@ for (const width of WIDTHS) {
     await expect(checked(launch)).toHaveText('From the space')
     await launch.getByRole('radio', { name: 'From the task’s project' }).click()
     await expect(checked(launch)).toHaveText('From the task’s project')
-    await expect(launch).toContainText('the card’s one project')
+    await expect(launch).toContainText('the task’s one project')
     await expect
       .poll(() => launches)
       .toEqual([{ author: 'user', space: spaceRef, launch_place: 'item_project' }])

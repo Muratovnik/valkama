@@ -133,7 +133,7 @@ test('keeps the selected stage after a newer revision refuses the move', async (
   await ui.destination.fill(DESTINATION)
   await page.getByRole('option', { name: 'MAIN-1005 · Stage 1005' }).click()
   await ui.move.click()
-  await expect(ui.dialog).toContainText('This card changed.')
+  await expect(ui.dialog).toContainText('This task changed.')
   await expect(ui.destination).toHaveValue(/MAIN-1005/u)
   await expect(ui.move).toBeDisabled()
   await ui.destination.press('Escape')

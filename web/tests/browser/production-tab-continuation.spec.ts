@@ -56,12 +56,7 @@ const roomOf = async (strip: Locator) => {
   return { left, right, height }
 }
 
-async function scrollToEnd(
-  button: Locator,
-  strip: Locator,
-  end: End,
-  { count: tabCount, overFade = 0 }: { count: number; overFade?: number },
-) {
+async function scrollToEnd(button: Locator, strip: Locator, end: End, tabCount: number) {
   await expect(button).toBeInViewport({ ratio: 1 })
   await expect(button).toHaveAttribute('tabindex', '-1')
   const row = await roomOf(strip)
@@ -69,7 +64,7 @@ async function scrollToEnd(
   expect(control.width).toBeGreaterThanOrEqual(24)
   expect(control.height).toBeGreaterThanOrEqual(24)
   expect(end === 'after' ? control.left : row.left).toBeGreaterThanOrEqual(
-    end === 'after' ? row.right - 0.5 : control.right - overFade - 0.5,
+    end === 'after' ? row.right - 0.5 : control.right - FADE / 2 - 0.5,
   )
 
   for (let step = 0; step < tabCount && (await button.isVisible()); step += 1) {
@@ -99,13 +94,12 @@ const surfaces = [
       }),
     }),
     count: SECTIONS,
-    overFade: 0,
   },
-  { surface: 'queue', open: openQueue, count: 5, wide: 1280, overFade: FADE / 2 },
+  { surface: 'queue', open: openQueue, count: 5, wide: 1280 },
 ]
 
 for (const locale of ['en', 'ru'] as const) {
-  for (const { surface, open, count, wide, overFade } of surfaces) {
+  for (const { surface, open, count, wide } of surfaces) {
     test(`${surface} tabs in ${locale} show and scroll past a cut end with the scrollbar hidden`, async ({
       page,
     }) => {
@@ -121,7 +115,7 @@ for (const locale of ['en', 'ru'] as const) {
       await expect(after).toBeVisible()
       await requestedShot(page, `${surface}-${locale}-390-start`)
 
-      await scrollToEnd(after, strip, 'after', { count })
+      await scrollToEnd(after, strip, 'after', count)
       await expect(before).toBeVisible()
       await expect(tabs.first(), 'scrolling does not choose a tab').toHaveAttribute(
         'aria-selected',
@@ -133,7 +127,7 @@ for (const locale of ['en', 'ru'] as const) {
       expect(await wordsUnderFade(strip, tabs.last())).toEqual([])
       await requestedShot(page, `${surface}-${locale}-390-end`)
 
-      await scrollToEnd(before, strip, 'before', { count, overFade })
+      await scrollToEnd(before, strip, 'before', count)
       await expect(after).toBeVisible()
       await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
 

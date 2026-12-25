@@ -41,7 +41,7 @@ import { test } from './test.ts'
 
 const DESKTOP_LINK = 'claude://code/continue?session=local_1'
 
-test('the keyboard goes from a name through its card and on, in reading order', async ({
+test('Tab goes from a name to the next one, and Alt+Down through its card and on from there', async ({
   page,
 }) => {
   await openCard(page)
@@ -60,6 +60,9 @@ test('the keyboard goes from a name through its card and on, in reading order', 
   await page.keyboard.press('Shift+Tab')
   await expect(nameIn(parent)).toBeFocused()
   await page.keyboard.press('Tab')
+  await expect(child).toBeFocused()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Alt+ArrowDown')
   await page.keyboard.press('Tab')
   await expect(opening).toBeFocused()
   await page.keyboard.press('Shift+Tab')

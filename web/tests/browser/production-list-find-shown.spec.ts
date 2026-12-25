@@ -127,7 +127,7 @@ for (const width of [1440, 390])
 // Windows whose list stands each fit beside these rows: a fit stands where its table fits.
 for (const { fit, locale, none, width } of [
   { fit: 'full', locale: 'en', none: 'No matches', width: 1920 },
-  { fit: 'wide', locale: 'en', none: 'No matches', width: 1280 },
+  { fit: 'wide', locale: 'en', none: 'No matches', width: 1240 },
   { fit: 'medium', locale: 'en', none: 'No matches', width: 1060 },
   { fit: 'narrow', locale: 'en', none: 'No matches', width: 390 },
   { fit: 'full', locale: 'ru', none: 'Нет совпадений', width: 1920 },

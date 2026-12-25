@@ -22,7 +22,7 @@ import { test } from './test.ts'
 /** Each width, and the fit of the list it leaves. */
 const WIDTHS = [
   { width: 1600, height: 900, fit: 'full' },
-  { width: 1280, height: 900, fit: 'wide' },
+  { width: 1240, height: 900, fit: 'wide' },
   { width: 1024, height: 800, fit: 'medium' },
   { width: 390, height: 844, fit: 'narrow' },
 ] as const
