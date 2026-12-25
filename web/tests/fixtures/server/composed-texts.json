@@ -161,6 +161,20 @@
       "kind"
     ]
   },
+  "waits": {
+    "condition": [
+      "condition"
+    ],
+    "owner": [
+      "reference"
+    ],
+    "session": [
+      "reference"
+    ],
+    "reply": [
+      "reference"
+    ]
+  },
   "outcomes": {
     "came": [
       "reference",
@@ -189,6 +203,8 @@
       "finished",
       "waiting",
       "asking",
+      "expecting",
+      "expected",
       "did"
     ],
     "script": [

@@ -125,6 +125,13 @@ export const composedTextMessages = {
         sessions: {
           finished: '{n} other session finished | {n} other sessions finished',
           waiting: '{n} waits for your answer | {n} wait for your answer',
+          expecting: '{n} more ended its turn and waits | {n} more ended their turns and wait',
+          on: {
+            owner: 'your answer on {reference}',
+            session: 'another session’s answer on {reference}',
+            reply: 'a reply on {reference}',
+          },
+          andMore: '{names} and {more} more',
           named: '{said} ({names})',
           namedMore: '{said} ({names} and {more} more)',
           cloud: 'agents in a cloud are not seen',
@@ -292,6 +299,14 @@ export const composedTextMessages = {
           finished:
             'закончила {n} другая сессия | закончили {n} другие сессии | закончили {n} других сессий',
           waiting: '{n} ждёт вашего ответа | {n} ждут вашего ответа | {n} ждут вашего ответа',
+          expecting:
+            'ещё {n} закончила ход и ждёт | ещё {n} закончили ход и ждут | ещё {n} закончили ход и ждут',
+          on: {
+            owner: 'ваш ответ в {reference}',
+            session: 'ответ другой сессии в {reference}',
+            reply: 'ответ на комментарий в {reference}',
+          },
+          andMore: '{names} и ещё {more}',
           named: '{said} ({names})',
           namedMore: '{said} ({names} и ещё {more})',
           cloud: 'агентов в облаке не видно',

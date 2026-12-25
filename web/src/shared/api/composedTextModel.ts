@@ -75,6 +75,17 @@ export const watchConditionSchema = z.discriminatedUnion('key', [
 ])
 
 /**
+ * What a session that ended its turn waits for: the condition of a watch it set, the owner's or
+ * another session's answer to a question it asked on a card, or a reply to its comment there.
+ */
+export const sessionWaitSchema = z.discriminatedUnion('key', [
+  message('condition', { condition: watchConditionSchema }),
+  message('owner', { reference }),
+  message('session', { reference }),
+  message('reply', { reference }),
+])
+
+/**
  * What a fired watch's action did: the owner asked, the card back to triage, or why it stayed
  * where it stood, a refusal as the service wrote it.
  */
@@ -110,6 +121,15 @@ export const watchOutcomeSchema = z.discriminatedUnion('key', [
     finished: boundedList(session, 10),
     waiting: positiveInt(true),
     asking: boundedList(session, 10),
+    expecting: positiveInt(true),
+    expected: boundedList(
+      strictObject({
+        session,
+        on: boundedList(sessionWaitSchema, 3),
+        more: positiveInt(true),
+      }),
+      10,
+    ),
     did,
   }),
   message('script', { did }),

@@ -29,6 +29,21 @@ CASE WHEN {row}.awaits_reply AND {row}.reply_to_request IS NULL THEN (
 """
 
 
+#: Whether a comment that awaits a reply has one: a later reply in its thread by a person, or
+#: by a confirmed session other than the one whose call wrote the comment.
+ANSWERED_SQL = """
+EXISTS (SELECT 1 FROM work_item_comments r
+    LEFT JOIN execution_events rc ON rc.id = r.call_id
+    WHERE r.id > {row}.id
+      AND CASE WHEN {row}.reply_to_request IS NULL
+               THEN r.reply_to = COALESCE({row}.reply_to, {row}.id)
+               ELSE r.reply_to_request = {row}.reply_to_request END
+      AND (rc.identity_source = 'browser' OR (rc.identity_state = 'confirmed'
+           AND rc.identity_source <> 'valkama' AND rc.session_id IS NOT NULL
+           AND rc.session_id IS NOT {call}.session_id)))
+"""
+
+
 #: The characters of a step's id an event names it by: unique in a list of 100.
 STEP_ID = 8
 #: What stands between the count of a `checklist_replaced` detail and the ids of the

@@ -8,6 +8,10 @@ stored row changes its meaning and the store's schema is not raised.
 - **A kind** (`Kind`) says how its parameters are read from a call (`parse`), what it finds
   now (`read`), how a person reads it (`said`), how often it is checked (`every`) and which
   carriers take it: a watch, which wakes a session, and a put-off, which brings work back.
+- **How it may come** (`comes`) is said by every kind, with no default: from outside and
+  soon, only by the other sessions or a person, or from outside at a far or unknown time
+  (`session_waits`). A session that waits for the first is still at work, though its turn
+  is over; a kind that said nothing would let it be taken for finished and cut off.
 - **What a read finds** (`Answer`) is one of four: it came, not yet, it will never come, or
   it could not be read. The last two are never taken for "not yet".
 - **When it is read.** A kind with `brought_by` is read in the write whose event may bring
@@ -31,7 +35,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from .. import utc
-from . import calls, composed, deferral, model, other_sessions, states
+from . import calls, composed, deferral, model, other_sessions, session_waits, states
 
 #: The tag a refusal of a condition carries.
 TAG = "[watch]"
@@ -50,6 +54,8 @@ TEXT_LIMIT = 64
 QUOTA_WINDOWS = ("five_hour", "week")
 #: The most sessions of one list an outcome names; it counts them all.
 _MOST_SESSIONS = 10
+#: The most things one session waits for that an outcome names.
+_MOST_WAITS = 3
 #: The most characters of a script's command a card shows.
 _COMMAND_LIMIT = 160
 #: The categories a state condition may name instead of a state's key; `started` is
@@ -154,11 +160,21 @@ class Kind:
     parse: Callable[[Asked, Mapping[str, object]], dict[str, object]]
     read: Callable[[sqlite3.Connection, Wait, datetime], Answer]
     said: Callable[[sqlite3.Connection, Params], composed.Text]
+    #: `session_waits.SOON`, `BY_OTHERS` or `FAR`, for these parameters at this moment.
+    comes: Callable[[Params, datetime], str]
     carriers: frozenset[str] = frozenset({WATCH})
     brought_by: Brought | None = None
     swept: Callable[[sqlite3.Connection, Wait, datetime], Answer] | None = None
     #: The minutes between two checks; None for one Valkama's own rows answer.
     every: Callable[[Params], int] | None = None
+
+
+def _soon(_params: Params, _now: datetime) -> str:
+    return session_waits.SOON
+
+
+def _by_others(_params: Params, _now: datetime) -> str:
+    return session_waits.BY_OTHERS
 
 
 # -- reading a call's fields -----------------------------------------------------------------
@@ -434,6 +450,11 @@ def _read_moment(_conn: sqlite3.Connection, wait: Wait, now: datetime) -> Answer
     return came("moment", f"{said}: {deferral.said(at)}", at=at, quota=quota)
 
 
+def _moment_comes(params: Params, now: datetime) -> str:
+    near = str(params["at"]) <= deferral.stamp(now + session_waits.NEAR)
+    return session_waits.SOON if near else session_waits.FAR
+
+
 def _said_moment(_conn: sqlite3.Connection, params: Params) -> composed.Text:
     at = str(params["at"])
     quota = params.get("source") == "quota"
@@ -509,14 +530,14 @@ def _parse_sessions(asked: Asked, _entry: Mapping[str, object]) -> dict[str, obj
     finished already."""
 
     asker = calls.confirmed_session() or ""
-    others = other_sessions.read(asked.conn, asker, asked.now)
+    others = other_sessions.read(asked.conn, asker, asked.now, KINDS)
     if others.found == other_sessions.FINISHED:
         raise impossible(f"{_finished(others)}: the watch would fire at once")
     return {"besides": asker}
 
 
 def _read_sessions(conn: sqlite3.Connection, wait: Wait, now: datetime) -> Answer:
-    others = other_sessions.read(conn, str(wait.params["besides"]), now)
+    others = other_sessions.read(conn, str(wait.params["besides"]), now, KINDS)
     if others.found == other_sessions.FINISHED:
         return came(
             "sessions",
@@ -525,6 +546,15 @@ def _read_sessions(conn: sqlite3.Connection, wait: Wait, now: datetime) -> Answe
             finished=_shown(others.finished),
             waiting=len(others.asking),
             asking=_shown(others.asking),
+            expecting=len(others.expecting),
+            expected=[
+                {
+                    "session": one.session.session_id,
+                    "on": [wait.message() for wait in one.on[:_MOST_WAITS]],
+                    "more": max(len(one.on) - _MOST_WAITS, 0),
+                }
+                for one in others.expecting[:_MOST_SESSIONS]
+            ],
         )
     return UNREADABLE if others.found == other_sessions.UNREAD else WAITS
 
@@ -540,13 +570,28 @@ def _finished(others: other_sessions.Others) -> str:
     told = f"{count} other session{'' if count == 1 else 's'} finished{_by_id(others.finished)}"
     if waiting:
         told += f"; {waiting} waiting for the owner's answer{_by_id(others.asking)}"
+    if others.expecting:
+        many = len(others.expecting) != 1
+        ended = "ended their turns and wait" if many else "ended its turn and waits"
+        told += f"; {len(others.expecting)} more {ended}"
+        told += _listed([_expects(one) for one in others.expecting])
     return f"{told}; agents in a cloud are not seen"
 
 
+def _expects(one: other_sessions.Expecting) -> str:
+    more = len(one.on) - _MOST_WAITS
+    waits = ", ".join(wait.text for wait in one.on[:_MOST_WAITS])
+    return f"{one.session.session_id}: {waits}{f' and {more} more' if more > 0 else ''}"
+
+
 def _by_id(sessions: tuple[other_sessions.Session, ...]) -> str:
-    more = len(sessions) - _MOST_SESSIONS
-    named = ", ".join(_shown(sessions)) + (f" and {more} more" if more > 0 else "")
-    return f" ({named})" if named else ""
+    return _listed([one.session_id for one in sessions], ", ")
+
+
+def _listed(named: list[str], between: str = "; ") -> str:
+    more = len(named) - _MOST_SESSIONS
+    said = between.join(named[:_MOST_SESSIONS]) + (f" and {more} more" if more > 0 else "")
+    return f" ({said})" if said else ""
 
 
 def _said_sessions(_conn: sqlite3.Connection, _params: Params) -> composed.Text:
@@ -566,6 +611,7 @@ KINDS: dict[str, Kind] = {
             _parse_state,
             _read_state,
             _said_state,
+            _by_others,
             brought_by=Brought("transitioned", "work_item_id", "item"),
             swept=_sweep_state,
         ),
@@ -575,6 +621,7 @@ KINDS: dict[str, Kind] = {
             _parse_answer,
             _read_answer,
             _said_answer,
+            _by_others,
             brought_by=Brought("request_answered", "detail", "question"),
         ),
         Kind(
@@ -583,17 +630,26 @@ KINDS: dict[str, Kind] = {
             _parse_silence,
             _read_silence,
             _said_silence,
+            _by_others,
         ),
-        Kind("moment", frozenset({"at", "quota"}), _parse_moment, _read_moment, _said_moment),
+        Kind(
+            "moment",
+            frozenset({"at", "quota"}),
+            _parse_moment,
+            _read_moment,
+            _said_moment,
+            _moment_comes,
+        ),
         Kind(
             "signal",
             frozenset({"signal"}),
             _parse_signal,
             _waits,
             _said_signal,
+            _soon,
             carriers=frozenset({WATCH, DEFER}),
         ),
-        Kind("sessions", frozenset(), _parse_sessions, _read_sessions, _said_sessions),
+        Kind("sessions", frozenset(), _parse_sessions, _read_sessions, _said_sessions, _by_others),
         Kind(
             "script",
             # What a call named before this version, so that it is told what to do instead.
@@ -601,6 +657,7 @@ KINDS: dict[str, Kind] = {
             _parse_script,
             _waits,
             _said_script,
+            _soon,
             carriers=frozenset({WATCH, DEFER}),
             every=_script_every,
         ),

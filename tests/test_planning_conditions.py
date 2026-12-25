@@ -17,7 +17,7 @@ from collections.abc import Mapping
 from datetime import datetime, timedelta
 from unittest import mock
 
-from server.planning import composed, conditions, deferral, service, watches
+from server.planning import composed, conditions, deferral, service, session_waits, watches
 from tests.test_planning_closing import AS_B, NOW
 from tests.test_planning_watches import Watches
 from tests.test_store_schema_pin import declaration_digest
@@ -50,6 +50,7 @@ class Trial:
             self.parse,
             self.read,
             self.said,
+            lambda _params, _now: session_waits.SOON,
             **more,  # type: ignore[arg-type]
         )
 

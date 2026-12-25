@@ -18,8 +18,8 @@ The line under an option that says what choosing it does is composed the same wa
 the action the option carries, and stored beside it (`ACTIONS`).
 
 This module is the one definition of each key: `QUESTIONS`, `DECISIONS`, `WATCHES`,
-`OUTCOMES`, `OUTCOME_ACTS` and `ACTIONS` name every key with the values it carries, and
-`question`, `decision`, `watch`, `outcome`, `outcome_act` and `action` refuse a key not
+`WAITS`, `OUTCOMES`, `OUTCOME_ACTS` and `ACTIONS` name every key with the values it carries, and
+`question`, `decision`, `watch`, `wait`, `outcome`, `outcome_act` and `action` refuse a key not
 named there or values other than its own. The values are what the words need --
 references, counts, titles, a state's key, an agent's own reason or summary as it wrote it, lists
 of them -- never a fragment of English already put into words.
@@ -148,6 +148,20 @@ WATCHES: Mapping[str, tuple[str, ...]] = {
     "unknown": ("kind",),
 }
 
+#: What a session that ended its turn waits for, by key, each with its values.
+#:
+#: - `condition`: a watch of its own, whose condition is `condition`, the key and values of
+#:   one of `WATCHES`.
+#: - `owner`: the owner's answer to a question it asked on the item `reference`.
+#: - `session`: another session's answer to a question it asked there.
+#: - `reply`: a reply to a comment it wrote there.
+WAITS: Mapping[str, tuple[str, ...]] = {
+    "condition": ("condition",),
+    "owner": ("reference",),
+    "session": ("reference",),
+    "reply": ("reference",),
+}
+
 #: How a watch ended, by what ended it, and what put-off work came back with, each with its
 #: values (`planning.watches.end`, `planning.deferral.because_text`).
 #:
@@ -155,9 +169,11 @@ WATCHES: Mapping[str, tuple[str, ...]] = {
 #:   `answered` (the question it waited on was answered), `silent` (the item, or the
 #:   question `question` when not null, stood `days` days with nothing new), `moment` (the
 #:   moment `at` came; `quota` says it was a quota window's reset) and `signal` (the signal
-#:   `signal` came), `sessions` (`count` other sessions finished and `waiting` more wait
-#:   for a person's answer; `finished` and `asking` name the latest heard of each by id) and `script` (the script
-#:   exited 0). Each carries `did`: what the watch's action did (`OUTCOME_ACTS`), or
+#:   `signal` came), `sessions` (`count` other sessions finished, `waiting` more stand in
+#:   the middle of a turn for a person's answer and `expecting` more ended their turn and
+#:   wait for others; `finished` and `asking` name the latest heard of each by id, and
+#:   `expected` names them as `{session, on, more}`, `on` being the first things it waits
+#:   for (`WAITS`) and `more` how many it leaves out) and `script` (the script exited 0). Each carries `did`: what the watch's action did (`OUTCOME_ACTS`), or
 #:   null for a watch that only wakes.
 #: - Expired: `ran_out` (its time ran out first), `deleted` (the item it waited on was
 #:   deleted), `closed` (the item `reference` closed in the state whose key is `closed`, so
@@ -175,7 +191,7 @@ OUTCOMES: Mapping[str, tuple[str, ...]] = {
     "silent": ("question", "days", "did"),
     "moment": ("at", "quota", "did"),
     "signal": ("signal", "did"),
-    "sessions": ("count", "finished", "waiting", "asking", "did"),
+    "sessions": ("count", "finished", "waiting", "asking", "expecting", "expected", "did"),
     "script": ("did",),
     "ran_out": (),
     "deleted": (),
@@ -229,6 +245,7 @@ __all__ = [
     "OUTCOMES",
     "OUTCOME_ACTS",
     "QUESTIONS",
+    "WAITS",
     "WATCHES",
     "Text",
     "action",
@@ -237,6 +254,7 @@ __all__ = [
     "outcome_act",
     "plain",
     "question",
+    "wait",
     "watch",
 ]
 
@@ -281,6 +299,12 @@ def watch(key: str, text: str, **values: object) -> Text:
     """A watch's condition, `text` in English, said by `key`."""
 
     return _composed(WATCHES, key, text, values)
+
+
+def wait(key: str, text: str, **values: object) -> Text:
+    """What a session waits for, `text` in English, said by `key`."""
+
+    return _composed(WAITS, key, text, values)
 
 
 def outcome(key: str, text: str, **values: object) -> Text:

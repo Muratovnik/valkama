@@ -11,9 +11,15 @@ A session has finished when all of this holds at once:
   goes no further by itself, and it is named apart (`Others.asking`);
 - it has no live subagent (`live_work`), nothing in the background and no call without a
   result (`background_work`);
+- nothing it waits for wakes it soon and by itself, such as a signal it set a watch on, and
+  nothing just written is about to (`session_waits`);
 - nothing was heard of it for `QUIET`, or for `UNSEEN_QUIET` where work it goes on with may
   be out of sight: a Codex session, which may have started a command apart from its record,
   and a turn whose end no hook told, such as one a person interrupted.
+
+A session whose turn is over and that waits for the other sessions or a person, or for
+something far off, has finished, since it goes no further while the rest are still. It is
+named apart with what it waits for (`Others.expecting`), and whoever is told decides.
 
 A session that ended needs the silence alone, since its client took its work with it. One
 last heard before the machine started is of a client that is gone, and is not counted; nor
@@ -22,18 +28,20 @@ One known by its writes to Planning alone, with no hook, is held to the longer s
 attempt Valkama itself runs counts as a session at work.
 
 What is known may be behind: a session whose transcript the usage reader has not read to the
-end makes the answer `UNREAD`, never `FINISHED`. Agents in a cloud, and a client with neither
+end, or one that waits on a condition another build wrote, makes the answer `UNREAD`, never
+`FINISHED`. Agents in a cloud, and a client with neither
 hooks nor calls to Valkama, are not in the store at all, and whoever is told the answer has to be told that too.
 """
 
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from .. import processes, utc
-from . import background_work, leases, live_work, participation
+from . import background_work, composed, leases, live_work, participation, session_waits
 
 #: How long a finished session has been silent. The reader of transcripts is a minute or two
 #: behind, and a session answers a notice within seconds.
@@ -77,18 +85,34 @@ class Session:
 
 
 @dataclass(frozen=True)
+class Expecting:
+    """A session whose turn is over, and what it waits for from others, the oldest first."""
+
+    session: Session
+    on: tuple[composed.Text, ...]
+
+
+@dataclass(frozen=True)
 class Others:
     """What the other sessions are doing: `AT_WORK`, `UNREAD` or `FINISHED`, with those that
-    finished and those that wait for a person, latest heard first. The two lists are whole
-    only when all have finished."""
+    finished, those that stand in the middle of a turn for a person, and those that wait for
+    others, latest heard first. Each session is in one list, and the lists are whole only
+    when all have finished."""
 
     found: str
     finished: tuple[Session, ...] = ()
     asking: tuple[Session, ...] = ()
+    expecting: tuple[Expecting, ...] = ()
 
 
-def read(conn: sqlite3.Connection, asker: str, now: datetime) -> Others:
-    """What every session but `asker` is doing at `now`."""
+def read(
+    conn: sqlite3.Connection,
+    asker: str,
+    now: datetime,
+    kinds: Mapping[str, session_waits.Kind],
+) -> Others:
+    """What every session but `asker` is doing at `now`; `kinds` are the conditions a watch of
+    theirs may wait on (`conditions.KINDS`)."""
 
     if not live_work.holds_everything(conn):
         return Others(UNREAD)
@@ -100,22 +124,33 @@ def read(conn: sqlite3.Connection, asker: str, now: datetime) -> Others:
     rows = conn.execute(_SESSIONS, (asker, since)).fetchall()
     left = background_work.read(conn, [str(row["id"]) for row in rows], started=started)
     seen = live_work.placed(conn, (), settings=participation.load(conn)).sessions
-    unread = False
+    if any(_at_work(row, seen.get(str(row["id"])), left.get(str(row["id"])), now) for row in rows):
+        return Others(AT_WORK)
+    # The client of a session that ended is gone, and nothing wakes it.
+    open_ = [str(row["id"]) for row in rows if row["status"] == "active"]
+    waits = session_waits.read(conn, open_, now, kinds, told_within=QUIET)
+    if any(one.goes_on for one in waits.values()):
+        return Others(AT_WORK)
+    unread = any(one.unknown for one in waits.values())
     finished: list[Session] = []
     asking: list[Session] = []
+    expecting: list[Expecting] = []
     for row in rows:
         session = str(row["id"])
         run = left.get(session)
         work = seen.get(session)
-        if _at_work(row, work, run, now):
-            return Others(AT_WORK)
         if row["status"] == "active" and not (_unreadable(row) if run is None else run.current):
             unread = True
-        waits = work is not None and work.asks
-        (asking if waits else finished).append(Session(session, str(row["client"])))
+        named = Session(session, str(row["client"]))
+        if work is not None and work.asks:
+            asking.append(named)
+        elif session in waits and waits[session].on:
+            expecting.append(Expecting(named, tuple(waits[session].on)))
+        else:
+            finished.append(named)
     if unread:
         return Others(UNREAD)
-    return Others(FINISHED, tuple(finished), tuple(asking))
+    return Others(FINISHED, tuple(finished), tuple(asking), tuple(expecting))
 
 
 def _unreadable(row: sqlite3.Row) -> bool:

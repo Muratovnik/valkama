@@ -5,12 +5,14 @@
  * `composed.watch.did.*`; a refusal is the service's own text and stands as written.
  */
 import type { WatchOutcome } from '@/shared/api/composedTextModel.ts'
+import { watchConditionText } from '@/shared/lib/composedText.ts'
 import type { MomentWords, Say, StateWords } from '@/shared/lib/composedText.ts'
 
 const O = 'composed.watch.outcome'
 const D = 'composed.watch.did'
 
 type Did = Extract<WatchOutcome, { key: 'came' }>['values']['did']
+type Expected = Extract<WatchOutcome, { key: 'sessions' }>['values']['expected'][number]
 
 /** What came, followed by what the watch's action did, when it did more than wake. */
 function withDid(said: string, did: Did, say: Say): string {
@@ -19,15 +21,41 @@ function withDid(said: string, did: Did, say: Say): string {
   return say(`${O}.did`, { outcome: said, did: done })
 }
 
-/** The sessions one count is of, by the start of their ids; one the list leaves out is counted. */
-function counted(key: 'finished' | 'waiting', n: number, sessions: string[], say: Say): string {
+/** Sessions as the outcome names them: by the start of their ids. */
+const short = (ids: string[]) => ids.map((id) => id.slice(0, 8))
+
+/** The sessions one count is of, as named; one the list leaves out is counted. */
+function counted(
+  key: 'finished' | 'waiting' | 'expecting',
+  n: number,
+  named: string[],
+  say: Say,
+): string {
   const said = say(`${O}.sessions.${key}`, { n }, n)
-  if (sessions.length === 0) return said
-  const names = sessions.map((id) => id.slice(0, 8)).join(', ')
-  const more = n - sessions.length
+  if (named.length === 0) return said
+  const names = named.join(key === 'expecting' ? '; ' : ', ')
+  const more = n - named.length
   return more > 0
     ? say(`${O}.sessions.namedMore`, { said, names, more })
     : say(`${O}.sessions.named`, { said, names })
+}
+
+/** A session that ended its turn, with what it waits for. */
+function expects(
+  { session, on, more }: Expected,
+  say: Say,
+  state: StateWords,
+  moment: MomentWords,
+): string {
+  const waits = on
+    .map((wait) =>
+      wait.key === 'condition'
+        ? watchConditionText(wait.values.condition, say, state, moment)
+        : say(`${O}.sessions.on.${wait.key}`, wait.values),
+    )
+    .join(', ')
+  const names = `${session.slice(0, 8)}: ${waits}`
+  return more > 0 ? say(`${O}.sessions.andMore`, { names, more }) : names
 }
 
 export function watchOutcomeText(
@@ -58,9 +86,13 @@ export function watchOutcomeText(
       return withDid(say(`${O}.signal`, { signal }), did, say)
     }
     case 'sessions': {
-      const { count, finished, waiting, asking, did } = message.values
-      const said = [counted('finished', count, finished, say)]
-      if (waiting > 0) said.push(counted('waiting', waiting, asking, say))
+      const { count, finished, waiting, asking, expecting, expected, did } = message.values
+      const said = [counted('finished', count, short(finished), say)]
+      if (waiting > 0) said.push(counted('waiting', waiting, short(asking), say))
+      if (expecting > 0) {
+        const named = expected.map((one) => expects(one, say, state, moment))
+        said.push(counted('expecting', expecting, named, say))
+      }
       said.push(say(`${O}.sessions.cloud`))
       return withDid(said.join('; '), did, say)
     }

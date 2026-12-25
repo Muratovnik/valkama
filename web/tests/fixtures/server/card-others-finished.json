@@ -105,8 +105,35 @@
                   ],
                   "count": 2,
                   "did": null,
+                  "expected": [
+                    {
+                      "more": 0,
+                      "on": [
+                        {
+                          "key": "condition",
+                          "values": {
+                            "condition": {
+                              "key": "state",
+                              "values": {
+                                "reference": "MAIN-74",
+                                "state": "review"
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "key": "owner",
+                          "values": {
+                            "reference": "MAIN-74"
+                          }
+                        }
+                      ],
+                      "session": "00000000-0000-4000-8000-000000000130"
+                    }
+                  ],
+                  "expecting": 1,
                   "finished": [
-                    "00000000-0000-4000-8000-000000000130",
+                    "00000000-0000-4000-8000-000000000131",
                     "00000000-0000-4000-8000-000000000018"
                   ],
                   "waiting": 1
@@ -117,7 +144,7 @@
           },
           {
             "action": "watch_fired",
-            "detail": "00000000-0000-4000-8000-000000000128 2 other sessions finished (00000000-0000-4000-8000-000000000130, 00000000-0000-4000-8000-000000000018); 1 waiting for the owner's answer (00000000-0000-4000-8000-000000000019); agents in a cloud are not seen",
+            "detail": "00000000-0000-4000-8000-000000000128 2 other sessions finished (00000000-0000-4000-8000-000000000131, 00000000-0000-4000-8000-000000000018); 1 waiting for the owner's answer (00000000-0000-4000-8000-000000000019); 1 more ended its turn and waits (00000000-0000-4000-8000-000000000130: when MAIN-74 comes to review, the owner's answer on MAIN-74); agents in a cloud are not seen",
             "author": "valkama",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -140,8 +167,35 @@
                   ],
                   "count": 2,
                   "did": null,
+                  "expected": [
+                    {
+                      "more": 0,
+                      "on": [
+                        {
+                          "key": "condition",
+                          "values": {
+                            "condition": {
+                              "key": "state",
+                              "values": {
+                                "reference": "MAIN-74",
+                                "state": "review"
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "key": "owner",
+                          "values": {
+                            "reference": "MAIN-74"
+                          }
+                        }
+                      ],
+                      "session": "00000000-0000-4000-8000-000000000130"
+                    }
+                  ],
+                  "expecting": 1,
                   "finished": [
-                    "00000000-0000-4000-8000-000000000130",
+                    "00000000-0000-4000-8000-000000000131",
                     "00000000-0000-4000-8000-000000000018"
                   ],
                   "waiting": 1
@@ -173,7 +227,7 @@
             "expires_at": "2026-01-02T03:04:05Z",
             "state": "fired",
             "ended_at": "2026-01-02T03:04:05Z",
-            "outcome": "2 other sessions finished (00000000-0000-4000-8000-000000000130, 00000000-0000-4000-8000-000000000018); 1 waiting for the owner's answer (00000000-0000-4000-8000-000000000019); agents in a cloud are not seen",
+            "outcome": "2 other sessions finished (00000000-0000-4000-8000-000000000131, 00000000-0000-4000-8000-000000000018); 1 waiting for the owner's answer (00000000-0000-4000-8000-000000000019); 1 more ended its turn and waits (00000000-0000-4000-8000-000000000130: when MAIN-74 comes to review, the owner's answer on MAIN-74); agents in a cloud are not seen",
             "outcome_message": {
               "key": "sessions",
               "values": {
@@ -182,8 +236,35 @@
                 ],
                 "count": 2,
                 "did": null,
+                "expected": [
+                  {
+                    "more": 0,
+                    "on": [
+                      {
+                        "key": "condition",
+                        "values": {
+                          "condition": {
+                            "key": "state",
+                            "values": {
+                              "reference": "MAIN-74",
+                              "state": "review"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "key": "owner",
+                        "values": {
+                          "reference": "MAIN-74"
+                        }
+                      }
+                    ],
+                    "session": "00000000-0000-4000-8000-000000000130"
+                  }
+                ],
+                "expecting": 1,
                 "finished": [
-                  "00000000-0000-4000-8000-000000000130",
+                  "00000000-0000-4000-8000-000000000131",
                   "00000000-0000-4000-8000-000000000018"
                 ],
                 "waiting": 1

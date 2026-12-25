@@ -6,7 +6,11 @@
  */
 import { describe, expect, it } from 'vitest'
 
-import { outcomeActSchema, watchOutcomeSchema } from '@/shared/api/composedTextModel.ts'
+import {
+  outcomeActSchema,
+  sessionWaitSchema,
+  watchOutcomeSchema,
+} from '@/shared/api/composedTextModel.ts'
 import type { WatchOutcome } from '@/shared/api/composedTextModel.ts'
 import { validatePlanningWorkItemPayload } from '@/shared/api/platformPlanningPayload.ts'
 import { watchOutcomeText } from '@/shared/lib/watchOutcomeText.ts'
@@ -81,11 +85,35 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
         finished: ['0a000000-0000-4000-8000-00000000000a', '0b000000-0000-4000-8000-00000000000b'],
         waiting: 1,
         asking: ['0c000000-0000-4000-8000-00000000000c'],
+        expecting: 2,
+        expected: [
+          {
+            session: '0d000000-0000-4000-8000-00000000000d',
+            on: [
+              {
+                key: 'condition',
+                values: {
+                  condition: { key: 'state', values: { reference: 'MAIN-1', state: 'done' } },
+                },
+              },
+              { key: 'owner', values: { reference: 'MAIN-2' } },
+            ],
+            more: 1,
+          },
+          {
+            session: '0e000000-0000-4000-8000-00000000000e',
+            on: [
+              { key: 'session', values: { reference: 'MAIN-3' } },
+              { key: 'reply', values: { reference: 'MAIN-4' } },
+            ],
+            more: 0,
+          },
+        ],
         did: null,
       },
     },
-    '2 other sessions finished (0a000000, 0b000000); 1 waits for your answer (0c000000); agents in a cloud are not seen',
-    'закончили 2 другие сессии (0a000000, 0b000000); 1 ждёт вашего ответа (0c000000); агентов в облаке не видно',
+    '2 other sessions finished (0a000000, 0b000000); 1 waits for your answer (0c000000); 2 more ended their turns and wait (0d000000: when MAIN-1 comes to done, your answer on MAIN-2 and 1 more; 0e000000: another session’s answer on MAIN-3, a reply on MAIN-4); agents in a cloud are not seen',
+    'закончили 2 другие сессии (0a000000, 0b000000); 1 ждёт вашего ответа (0c000000); ещё 2 закончили ход и ждут (0d000000: когда MAIN-1 перейдёт в «done», ваш ответ в MAIN-2 и ещё 1; 0e000000: ответ другой сессии в MAIN-3, ответ на комментарий в MAIN-4); агентов в облаке не видно',
   ],
   [
     {
@@ -95,6 +123,8 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
         finished: ['0a000000-0000-4000-8000-00000000000a'],
         waiting: 0,
         asking: [],
+        expecting: 0,
+        expected: [],
         did: { key: 'asked', values: {} },
       },
     },
@@ -218,11 +248,12 @@ describe('a watch’s outcome', () => {
 
   it('reads the keys and values the service defines, no more and no fewer', () => {
     const defined = readServerFixture('composed-texts.json') as Record<
-      'outcomes' | 'outcome_acts',
+      'outcomes' | 'outcome_acts' | 'waits',
       Record<string, string[]>
     >
     expect(shapeOf(watchOutcomeSchema)).toEqual(sorted(defined.outcomes))
     expect(shapeOf(outcomeActSchema)).toEqual(sorted(defined.outcome_acts))
+    expect(shapeOf(sessionWaitSchema)).toEqual(sorted(defined.waits))
   })
 
   it('is refused with a key or a value the service does not define', () => {
