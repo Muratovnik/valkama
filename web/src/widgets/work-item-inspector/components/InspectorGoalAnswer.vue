@@ -212,8 +212,6 @@ const parts = computed(() => {
 .goal-answer-contents {
   color: var(--color-text);
   font-weight: inherit;
-  text-decoration: underline;
-  text-underline-offset: var(--space-half);
 }
 
 .goal-answer-quiet {

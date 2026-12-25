@@ -337,8 +337,10 @@ and only fades the end of a strip that scrolls on past it.
   pointer. A task, a file, a commit and an address are drawn alike, in the text's own face and size,
   written as code or not: a path and a commit once kept the monospace face, a size smaller, and one
   sentence held three kinds of link. A path nothing opens stays code on its ground, and one that is
-  not on the disk copies itself and says so by a dotted line. In a list, a menu and a bar a name that opens
-  something carries no line until it is pointed at (`.text-link`, `base.css`).
+  not on the disk copies itself and says so by a dotted line. In a list, a table, a menu and a bar a name that opens
+  something carries no line until it is pointed at (`.text-link`, `base.css`), and what stands on
+  a ground of its own, a tile, a chip or a button, carries none at all: the ground already says
+  that it is pressed.
 - A colour on a work item means one thing, everywhere it appears, and ordinary
   work carries none. `uiSystem.ts` assigns them and nothing else does:
 
@@ -1061,6 +1063,8 @@ which the panel beside it already shows.
 
   With more than one space, a choice narrows every list to one. Both choices are kept on this
   device; a space that is gone reads as all of them. A new choice starts from the top again.
+  A list left for another is kept as it was read and reads itself again on the return, so a turn
+  of the switch shows rows at once, and the block's head stays where it was pressed.
 
   The lists read themselves again while they stand open, and what is new comes on top. A row of
   the page under the pointer stays where it is: the page scrolls by what came above it, and a page
@@ -1071,7 +1075,10 @@ which the panel beside it already shows.
   and are cut back once the rest is out of sight.
 
 Every row of the page is one template (`HomeRow`): a name of up to two lines to open, one quiet
-line of what it is and where, two for an answer's words, and how long ago at the end. Each block reads, waits, is empty and
+line of what it is and where, two for an answer's words, and how long ago at the end. A list is
+one ground (`.home-panel`) with everything that is its own on it: a day's heading is a band
+across it, and the way to the rest of the rows is its last row (`HomeMore`). With the heading
+above the ground and the press under it, a block read as three things. Each block reads, waits, is empty and
 fails on its own (`HomeState`): a wait shows the outline of the rows or the cards the block
 holds, a failure says what was not read beside the way to read it again, and an
 absence is one quiet line. A wait takes the height the block stood at last on this device, at the same
@@ -4565,10 +4572,11 @@ answer, never to a line alone. While the question is longer than the panel, the 
 panel's lower edge, so the answers are at hand wherever the reader is. What an answer opens over
 the row, the choice of a day, the words of a return or the list of what a cancel takes, is read
 with the question, so the foot then stands at the question's end: held at the edge of a phone, the
-choice of a day covered the findings it was about. One «i» before the
-buttons says what comes of each answer, named, and a button says of itself the same in its hint;
-one that waits for a finding says only why. A line over the buttons said it before, for the main
-answer alone, and stood under every question for a reader who had read it once.
+choice of a day covered the findings it was about. What comes of an answer its
+button says in its hint, and one that waits for a finding says only why. No line over the buttons
+and no «i» before them says it again: «Close the goal» and «Leave it open» already say what they
+do, and a sign beside words that explain themselves asks to be read for nothing. A sign stands
+only where what it says is not on the screen in any words.
 While a day of the person's own is being chosen, the approved day is an ordinary button and Put
 off under the fields the main one: with both answers lit, a press meant for the new day went with
 the agent's. A question's own words leave out what its card shows in full under them, such as the
@@ -6155,25 +6163,26 @@ and goal rows. A goal's count at acceptance covers the whole goal, so under
 a filter it is not said. A choice updates the period, dates,
 kinds, labels and section in the address. Older links with one kind or label still work.
 
-One line over the numbers answers whether the work is kept up with: «214 open tasks. In 7 days
-+58, −41. The debt grows.» It is the recent pace the flow section says, from the same field of the
-same answer, so the two never differ: open tasks, not goals or stages, and the last seven days up
-to today, whatever period is chosen, under the chosen kinds and labels. The debt grows where more
-tasks came than closed, shrinks where fewer did and holds only where as many did. There is no
-margin: both counts stand beside the word, and the flow's forecast turns at the same point. With
-nothing open the line says nothing of a debt. It counts the main store, and says «Main store
-only.» while an attached store holds work the numbers count.
+Whether the work is kept up with is drawn, not told: at the end of the second line «In 7 days»
+holds two bars of one scale over each other, how many tasks came and how many closed, each with its
+figure (`VolumesPace`). The longer bar is the answer. A heading-size sentence of the same counts,
+«214 open tasks. In 7 days +58, −41. The debt grows.», stood over the tiles as a title of nothing
+and had to be read whole. The hint says what it did to the open ones, «17 more tasks open than
+before», and a press shows the flow. It is the recent pace the flow section says, from the same
+field of the same answer, so the two never differ: tasks, not goals or stages, and the last seven
+days up to today, whatever period is chosen, under the chosen kinds and labels. It counts the main
+store, and its hint says «Main store only» while an attached store holds work the numbers count.
 
-At the top, «Сейчас» («Now») groups the open categories in the order work moves through them. The
-second group names its date range, the year only where it is not this one, and shows Done and
+At the top, «Сейчас · 214 открытых задач» («Now · 214 open tasks») groups the open categories in
+the order work moves through them. The second group names its date range, the year only where it is not this one, and shows Done and
 Cancelled. What asks for an action of its own, «Needs my answer», «Commits with no task» and
 «Closed, code not merged», is no state of work and stands on a line under both, «Требует
 внимания» («Needs attention»): eleven tiles in one row left a hundred pixels to each, and a name
 of three lines made all of them tall. The figures align at the top of each row. An age below a category or question count is how long its oldest
 card or question has stood, «до 27 дн.» («up to 27 d»), as the hint says in full. The figures wrap with their group on a narrow screen. A category's
 number counts tasks, goals and stages, and one with a goal or a stage in it says under the figure
-how many of each it holds, «задач 87, целей 5», naming none it has none of: the line over the
-numbers and the flow under them count tasks alone, and the two figures differ. Triage says beside its age
+how many of each it holds, «задач 87, целей 5», naming none it has none of: the group's title and
+the flow count tasks alone, and the two figures differ. Triage says beside its age
 how many of its cards are new, and its hint what «new» means and why
 the rest are not. A task filter counts the matching tasks alone.
 The cells share a height across groups. Opening the commits list preserves the

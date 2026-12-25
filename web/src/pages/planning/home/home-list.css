@@ -1,16 +1,16 @@
-/* A list of the home page: rows on one ground, each reaching the ground's inset. */
+/* A list of the home page is one ground: what heads it, its rows and the way to the rest of them
+   lie on it together. */
+.home-panel {
+  background: var(--color-surface);
+  overflow: clip;
+  border-radius: var(--radius-card);
+}
+
+/* Each row reaches the ground's inset. */
 .home-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   padding: var(--space-1);
   margin: 0;
-  background: var(--color-surface);
-  border-radius: var(--radius-card);
   list-style: none;
-}
-
-/* The way to the rest stands under the rows it goes on from, its words under theirs. */
-.home-more {
-  justify-self: start;
-  margin-inline-start: var(--space-1);
 }

@@ -28,7 +28,7 @@ import { shot } from './boardPage.ts'
 import { spaceScope } from './planningFixtures.ts'
 import { test } from './test.ts'
 import { COMMITS, deepGoals, OUTSIDE } from './volumesLongData.ts'
-import { bandsAroundVerdict, expectGoalMeasures } from './volumesSpendPage.ts'
+import { bandOverNumbers, expectGoalMeasures } from './volumesSpendPage.ts'
 
 const WIDTHS = [1280, 1024, 760, 620, 390, 320] as const
 
@@ -208,9 +208,18 @@ for (const lang of ['en', 'ru'] as const)
         const spreads = rows.map((tops) => Math.max(...tops) - Math.min(...tops))
         for (const spread of spreads) expect.soft(spread).toBeLessThanOrEqual(0.5)
 
-        // No room held for days nobody chose over the line on the numbers, nor under it.
-        const bands = await bandsAroundVerdict(page)
-        for (const band of bands) expect.soft(band).toBeLessThanOrEqual(BAND + 0.5)
+        // No room held for days nobody chose over the numbers.
+        const band = await bandOverNumbers(page)
+        expect.soft(band).toBeLessThanOrEqual(BAND + 0.5)
+
+        // What came and what closed ends the row of what needs attention, as tall as its tiles;
+        // where the states stand one group under another, it stands under them all.
+        const pace = await page.locator('[data-region="recent"] button').boundingBox()
+        const waiting = await page.locator('[data-number="waiting"]').boundingBox()
+        const beside = Math.abs((pace?.y ?? Number.NaN) - (waiting?.y ?? 0)) <= 0.5
+        expect.soft(beside, 'the pace beside what needs attention').toBe(width >= 1280)
+        const uneven = Math.abs((pace?.height ?? Number.NaN) - (waiting?.height ?? 0))
+        expect.soft(!beside || uneven <= 0.5, `heights apart by ${uneven}`).toBe(true)
 
         // «Attach to a task» in the commits' frame before any sideways scroll.
         await page.locator('[data-number="commits"]').click()
@@ -303,7 +312,7 @@ for (const lang of ['en', 'ru'] as const)
 
         await record(info, `volumes layout ${lang} ${width}`, {
           spreads,
-          bands,
+          band,
           attachPast,
           goal,
           goalsFit,

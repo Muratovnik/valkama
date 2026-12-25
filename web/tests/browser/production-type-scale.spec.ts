@@ -196,7 +196,7 @@ for (const viewport of [
       await expectScale(page, info, 'the decisions', 5)
       await expectName(page, 'Решения агентов', true)
       await page.goto(at('volumes', spaceScope))
-      await expect(page.locator('[data-region="verdict"]')).toBeVisible()
+      await expect(page.locator('[data-region="recent"]')).toBeVisible()
       await expectScale(page, info, 'the volumes', 5)
       await expectName(page, 'Объёмы', true)
       await page.goto(at('settings'))

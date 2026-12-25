@@ -301,15 +301,8 @@ function pressAside(row: PlacedRow, event: MouseEvent) {
     cursor: pointer;
   }
 
-  /* A link reads as one by its name, underlined as a name that opens something in a table is. */
   &[href] {
     text-decoration: none;
-
-    & .ranked-label {
-      text-decoration: underline;
-      text-decoration-color: var(--row-state-underline, var(--color-rule-strong));
-      text-underline-offset: var(--space-half);
-    }
   }
 }
 

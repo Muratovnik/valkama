@@ -13,8 +13,8 @@
  * - Rest: no ground, or, `.boxed`, the step over the ground it stands on, so every entry of a
  *   list of places reads as a box before any is chosen.
  * - Hover: the hovered rung and the full ink, on a row that acts — a link, a button, or a table
- *   row holding one. A name that opens something brings its underline to the ink
- *   (`--row-state-underline`, which such a name reads).
+ *   row holding one. A name that opens something is underlined then and not
+ *   before (`--row-state-underline`, which such a name reads).
  * - Chosen (`.selected`): the pressed rung, a step over the hovered one, and the full ink. Under
  *   the pointer it stays chosen. Its words keep their weight: a line on its edge, a heavier weight
  *   and a ground said one thing three times, and the weight widened the words.

@@ -18,8 +18,8 @@ import { useI18n } from 'vue-i18n'
  * row into view, narrowing nothing. The view, its section with it, is the page's address: a reload
  * or a pasted link reads it back.
  *
- * On top one line answers whether the work is kept up with (`VolumesVerdict`), over the numbers
- * (`VolumesNumbers`); an open category's opens the board narrowed to it,
+ * On top stand the numbers (`VolumesNumbers`), with what came and what closed lately at the end of
+ * their second line (`VolumesPace`); an open category's opens the board narrowed to it,
  * Done's and Cancelled's the Work list narrowed to what closed so in the page's period,
  * «Waiting for me» the questions section narrowed to the page's space, project, kinds and labels
  * (`requests`), so it lists the questions the number counts, and «Commits on no card» opens their
@@ -46,9 +46,9 @@ import VolumesGoals from '@/pages/volumes/components/VolumesGoals.vue'
 import VolumesNumbers from '@/pages/volumes/components/VolumesNumbers.vue'
 import VolumesOutside from '@/pages/volumes/components/VolumesOutside.vue'
 import VolumesOwnStore from '@/pages/volumes/components/VolumesOwnStore.vue'
+import VolumesPace from '@/pages/volumes/components/VolumesPace.vue'
 import VolumesPlanFact from '@/pages/volumes/components/VolumesPlanFact.vue'
 import VolumesUnlanded from '@/pages/volumes/components/VolumesUnlanded.vue'
-import VolumesVerdict from '@/pages/volumes/components/VolumesVerdict.vue'
 import { useVolumesCommits } from '@/pages/volumes/composables/useVolumesCommits.ts'
 import { useVolumesFilter } from '@/pages/volumes/composables/useVolumesFilter.ts'
 import { useVolumesPlanFact } from '@/pages/volumes/composables/useVolumesPlanFact.ts'
@@ -374,10 +374,6 @@ defineExpose({
           <template #default="{ payload }">
             <div class="volumes-shown">
               <VolumesCoverage :coverage="payload.coverage" />
-              <VolumesVerdict
-                :attached="payload.attached_work"
-                :pace="payload.flow.pace"
-              />
               <VolumesNumbers
                 :commits-open="commitsOpen"
                 :commits-unread="commitsUnread"
@@ -391,7 +387,13 @@ defineExpose({
                 :unlanded-still-open="unlandedStillOpen"
                 :view="view"
                 @open="open"
-              />
+              >
+                <VolumesPace
+                  :attached="payload.attached_work"
+                  :pace="payload.flow.pace"
+                  @open="chooseSection('flow')"
+                />
+              </VolumesNumbers>
             </div>
             <div
               ref="report"

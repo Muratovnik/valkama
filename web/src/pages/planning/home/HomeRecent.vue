@@ -55,20 +55,22 @@ function open({ route, target }: (typeof rows.value)[number]) {
     :state="state"
     :empty="t('home.recentEmpty')"
   >
-    <ul class="home-list">
-      <li
-        v-for="row in rows"
-        :key="row.key"
-      >
-        <HomeRow
-          :at="row.at"
-          :facts="row.facts"
-          :route="row.route"
-          :title="row.title"
-          @open="open(row)"
-        />
-      </li>
-    </ul>
+    <div class="home-panel">
+      <ul class="home-list">
+        <li
+          v-for="row in rows"
+          :key="row.key"
+        >
+          <HomeRow
+            :at="row.at"
+            :facts="row.facts"
+            :route="row.route"
+            :title="row.title"
+            @open="open(row)"
+          />
+        </li>
+      </ul>
+    </div>
   </HomeBlock>
 </template>
 

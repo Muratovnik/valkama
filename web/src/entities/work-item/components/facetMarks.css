@@ -283,14 +283,14 @@
   border: 0;
   color: var(--color-text-muted);
   font: inherit;
-  text-decoration: underline;
-  text-underline-offset: var(--space-half);
   white-space: nowrap;
   background: none;
   cursor: pointer;
 
   &:hover {
     color: var(--color-text);
+    text-decoration: underline;
+    text-underline-offset: var(--space-half);
   }
 }
 

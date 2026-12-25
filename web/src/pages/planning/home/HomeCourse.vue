@@ -7,6 +7,7 @@
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import HomeMore from '@/pages/planning/home/HomeMore.vue'
 import { useHomeRead } from '@/pages/planning/home/homeRead.ts'
 import HomeRow from '@/pages/planning/home/HomeRow.vue'
 import HomeState from '@/pages/planning/home/HomeState.vue'
@@ -20,7 +21,6 @@ import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { spaceName, useSpaceNames } from '@/shared/lib/spaceNames.ts'
 import ResultNotice from '@/shared/ui/ResultNotice.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
-import VButton from '@/shared/ui/VButton.vue'
 
 const props = defineProps<{
   /** The key of the one space told of, or null for every one. */
@@ -106,48 +106,47 @@ defineExpose({ refresh: load })
     :failure="t('home.eventsFailed')"
     @retry="load"
   >
-    <ul
-      ref="list"
-      class="home-list"
-    >
-      <li
-        v-for="row in rows"
-        :key="row.key"
+    <div class="home-panel">
+      <ul
+        ref="list"
+        class="home-list"
       >
-        <HomeRow
-          :at="row.at"
-          :facts="row.facts"
-          :route="row.route"
-          :title="row.title"
-          @open="emit('go', row.route)"
+        <li
+          v-for="row in rows"
+          :key="row.key"
         >
-          <template
-            v-if="row.category"
-            #mark
+          <HomeRow
+            :at="row.at"
+            :facts="row.facts"
+            :route="row.route"
+            :title="row.title"
+            @open="emit('go', row.route)"
           >
-            <SemanticState
-              dimension="work-item-state"
-              :state="row.category"
-              :label="t(`workItem.category.${row.category}`)"
-              quiet
-            />
-          </template>
-        </HomeRow>
-      </li>
-    </ul>
+            <template
+              v-if="row.category"
+              #mark
+            >
+              <SemanticState
+                dimension="work-item-state"
+                :state="row.category"
+                :label="t(`workItem.category.${row.category}`)"
+                quiet
+              />
+            </template>
+          </HomeRow>
+        </li>
+      </ul>
+      <HomeMore
+        v-if="more && !failed"
+        data-part="more-events"
+        @click="showMore"
+        >{{ t('home.eventsMore') }}</HomeMore
+      >
+    </div>
     <ResultNotice
       v-if="failed"
       @retry="showMore"
       >{{ t('home.eventsFailed') }}</ResultNotice
-    >
-    <VButton
-      v-else-if="more"
-      class="home-more"
-      variant="text"
-      size="compact"
-      data-part="more-events"
-      @click="showMore"
-      >{{ t('home.eventsMore') }}</VButton
     >
   </HomeState>
 </template>

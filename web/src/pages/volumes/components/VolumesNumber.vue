@@ -79,11 +79,6 @@ const description = computed(() => props.hint || undefined)
 .volumes-number-press {
   cursor: pointer;
 
-  .volumes-number-label {
-    text-decoration: underline;
-    text-underline-offset: var(--space-half);
-  }
-
   &:hover {
     background: var(--color-surface-hover);
   }
@@ -125,6 +120,7 @@ const description = computed(() => props.hint || undefined)
   display: flex;
   flex-wrap: wrap;
   column-gap: var(--space-2);
+  align-content: center;
   align-items: baseline;
   padding-inline: var(--space-3);
 

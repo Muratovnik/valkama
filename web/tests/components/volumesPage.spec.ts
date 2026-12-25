@@ -92,7 +92,7 @@ it('reports a failed refresh to the shell while keeping the last data available'
   active = 7
   expect(await report.vm.refresh()).toBe(true)
   expect(page.text()).not.toContain('Previous snapshot')
-  expect(page.get('[data-count-window="current"] h2').text()).toBe('Now')
+  expect(page.get('[data-count-window="current"] h2').text()).toBe('Now · 7 open tasks')
   expect(page.get('[data-number="active"] [data-part="figure"]').text()).toBe('7')
 })
 

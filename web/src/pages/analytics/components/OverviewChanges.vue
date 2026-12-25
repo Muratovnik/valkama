@@ -432,18 +432,8 @@ function pressAside(by: ChangedBy, line: SaidLine, event: MouseEvent) {
   &:is([href], [type='button']) {
     cursor: pointer;
 
-    & .overview-changes-name {
-      text-decoration: underline;
-      text-decoration-color: var(--color-rule-strong);
-      text-underline-offset: var(--space-half);
-    }
-
     &:hover {
       background: var(--color-surface-hover);
-
-      & .overview-changes-name {
-        text-decoration-color: currentcolor;
-      }
     }
   }
 }

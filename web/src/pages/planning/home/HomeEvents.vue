@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * What happened in the main store, as one of three lists: what the work came to by the day, what
- * the agents answered, or how the work goes. A choice narrows each to one space.
+ * the agents answered, or how the work goes. A choice narrows each to one space. A list left for
+ * another is kept as it was read: read anew at each turn of the switch, it stood empty first.
  */
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -72,14 +73,15 @@ defineExpose({ refresh: () => list.value?.refresh() })
         />
       </div>
     </template>
-    <component
-      :is="LISTS[kind]"
-      v-if="store"
-      ref="list"
-      :space="space"
-      :store="store"
-      @go="emit('go', $event)"
-    />
+    <KeepAlive v-if="store">
+      <component
+        :is="LISTS[kind]"
+        ref="list"
+        :space="space"
+        :store="store"
+        @go="emit('go', $event)"
+      />
+    </KeepAlive>
     <HomeState
       v-else
       empty=""

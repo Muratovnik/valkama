@@ -1,8 +1,8 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
-/** The room from the period bar's lowest control to the line over the numbers, and from it to them. */
-export const bandsAroundVerdict = (page: Page) =>
+/** The room from the period bar's lowest control to the numbers. */
+export const bandOverNumbers = (page: Page) =>
   page.evaluate(() => {
     const controls = [
       ...document.querySelectorAll(
@@ -12,8 +12,7 @@ export const bandsAroundVerdict = (page: Page) =>
     // A part that is not drawn gives no number, which no bound accepts.
     const box = (one: string) =>
       document.querySelector(one)?.getBoundingClientRect() ?? new DOMRect(0, Number.NaN)
-    const line = box('[data-region="verdict"]')
-    return [line.top - Math.max(...controls), box('[data-count-window]').top - line.bottom]
+    return box('[data-count-window]').top - Math.max(...controls)
   })
 
 /** Time, tokens and cost have to read as separate measures even far below the column headings. */

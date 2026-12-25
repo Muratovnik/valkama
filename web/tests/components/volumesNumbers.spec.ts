@@ -63,10 +63,16 @@ const CATEGORY_NUMBERS = [
 
 describe('the Volumes page’s numbers', () => {
   for (const [locale, title, upTo, cards, questions] of [
-    ['en', 'Now', 'up to 2 d', 'longest in this state 2 d', 'oldest question 2 d'],
+    [
+      'en',
+      (open: number) => `Now · ${open} open tasks`,
+      'up to 2 d',
+      'longest in this state 2 d',
+      'oldest question 2 d',
+    ],
     [
       'ru',
-      'Сейчас',
+      (open: number) => `Сейчас · ${open} ${open ? 'открытые задачи' : 'открытых задач'}`,
       'до 2 дн.',
       'дольше всех в этом состоянии 2 дн.',
       'самому давнему вопросу 2 дн.',
@@ -89,8 +95,9 @@ describe('the Volumes page’s numbers', () => {
           { locale },
         )
         await flushPromises()
-        // The heading says when the numbers are of; what an age means is the number's to say.
-        expect(page.get('[data-count-window="current"] h2').text()).toBe(title)
+        // The heading says when the numbers are of and what they add up to; what an age means is
+        // the number's to say.
+        expect(page.get('[data-count-window="current"] h2').text()).toBe(title(active))
         const said = (key: string) => {
           const one = number(page, key)
           const hint = one.attributes('aria-description') ?? ''

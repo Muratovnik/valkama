@@ -9,8 +9,8 @@
  *
  * A category's number counts its tasks, goals and stages, which the board's filter by category
  * shows together; under a filter only tasks match, and the number counts them alone. One with a
- * goal or a stage in it says under the figure how many of each it holds, since the line over the
- * numbers and the flow under them count tasks alone. A number
+ * goal or a stage in it says under the figure how many of each it holds, since the title of the
+ * open ones and the flow count tasks alone. A number
  * opens the place that shows exactly what it counts (`volumesTargets`): an open category the board
  * with the page's filter, Done and Cancelled the Work list with the page's filter and the
  * condition «Closed in a period» for its period, «Needs my answer» the questions section. Every
@@ -27,7 +27,8 @@
  * read failed. Under it stands how many cards are the other way round, open with their code merged,
  * when there are any.
  *
- * Each number is a `VolumesNumber`, which says the hooks it carries.
+ * Each number is a `VolumesNumber`, which says the hooks it carries. What the page shows of the
+ * recent pace stands at the end of the second line, in the slot.
  */
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -141,8 +142,8 @@ const counted = computed<CountedNumber[]>(() => {
     const stages = row.stages ? t('volumes.numbers.stages', { n: n(row.stages) }) : ''
     const age = row.oldest ? words.age(row.oldest.since, props.now) : ''
     const closed = CLOSED.includes(row.category)
-    // The line over the numbers and the flow under them count tasks alone, so a number with goals
-    // in it says how many: five goals put off made the numbers add up to five more than the line.
+    // The title of the open ones and the flow count tasks alone, so a number with goals in it says
+    // how many: five goals put off made the numbers add up to five more than the title.
     const held =
       goals || stages
         ? [t('volumes.numbers.tasks', { n: n(row.tasks) }), goals, stages]
@@ -234,10 +235,17 @@ const numbers = computed(() =>
     expanded: lists.value[number.target.kind],
   })),
 )
+const currentLabel = computed(() => {
+  if (props.previous) return t('volumes.numbers.previous')
+  const open = props.counts.categories
+    .filter((row) => !CLOSED.includes(row.category))
+    .reduce((sum, row) => sum + row.tasks, 0)
+  return t('volumes.numbers.current', { count: n(open) }, open)
+})
 const groups = computed(() => [
   {
     key: 'current',
-    label: t(props.previous ? 'volumes.numbers.previous' : 'volumes.numbers.current'),
+    label: currentLabel.value,
     numbers: numbers.value.filter((number) => number.group === 'current'),
   },
   {
@@ -310,6 +318,7 @@ function press(number: CountedNumber) {
         </li>
       </ul>
     </section>
+    <slot />
   </div>
 </template>
 
@@ -355,12 +364,6 @@ function press(number: CountedNumber) {
 }
 
 .volumes-number-group[data-count-window='attention'] {
-  display: flex;
-  flex-wrap: wrap;
-  grid-row: auto;
-  grid-column: 1 / -1;
-  gap: var(--space-2) var(--space-4);
-  align-items: center;
   margin-block-start: var(--space-2);
 
   & .volumes-number-list {
