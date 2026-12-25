@@ -6155,8 +6155,8 @@ Bars in both tables use the same maximum for comparison. A task may carry
 several labels, so the label rows can overlap.
 Where its columns do not fit the frame even at their least, a row is a block of its own (Rows and
 tables): its name across it, then its figures above zero in columns alike in every block, each
-beside its category's name. Zeros in a nonempty row appear as dots in columns and are read aloud
-in both layouts. The project rows count each task once and the label rows can overlap. The
+beside its category's name. Zeros in a nonempty row appear as dots in columns, as the first
+table's line says, and are read aloud in both layouts. The project rows count each task once and the label rows can overlap. The
 labels begin with the twenty largest and show the rest on request. A label filter names the label it
 keeps.
 The flow names the selected date range over its totals and counts the same events day by day.

@@ -124,7 +124,7 @@ const emptyWords = computed(() => ({
     :aria-label="t('volumes.planFact.label')"
     :data-fit="fit"
   >
-    <h3 class="volumes-plan-fact-heading">{{ t('volumes.planFact.label') }}</h3>
+    <h3 class="volumes-part-heading">{{ t('volumes.planFact.label') }}</h3>
     <PlatformStatePanel
       outline="rows"
       :state="state"
@@ -237,11 +237,6 @@ const emptyWords = computed(() => ({
   grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   min-width: 0;
-}
-
-.volumes-plan-fact-heading {
-  margin: 0;
-  font: var(--font-name);
 }
 
 .volumes-plan-fact-verdict {

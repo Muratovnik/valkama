@@ -157,7 +157,7 @@ describe('the Volumes page’s goals', () => {
     expect(flow.get('[data-measure="created"] dd').text()).toBe('1')
     expect(flow.get('[data-measure="closed"] dd').text()).toBe('2')
     expect(flow.get('[data-region="pace"]').text()).toContain(
-      'Last 7\u{A0}days: +3 tasks added, −3 tasks closed',
+      'Last 7\u{A0}days: +3 added, −3 closed',
     )
     expect(page.get('[aria-label="Estimates"]').text()).toContain('across all dates')
   })

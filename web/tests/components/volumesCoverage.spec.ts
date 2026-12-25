@@ -119,7 +119,7 @@ describe('a scope with no work in the snapshot or closed in the period', () => {
     await flushPromises()
     const lines = page.get('[data-region="pace"]').findAll('p')
     expect(lines).toHaveLength(2)
-    expect(lines[0]?.text()).toContain('−2 tasks closed')
+    expect(lines[0]?.text()).toContain('−2 closed')
     expect(lines[1]?.text()).toContain('New work arrives faster')
   })
 
@@ -130,7 +130,7 @@ describe('a scope with no work in the snapshot or closed in the period', () => {
     await flushPromises()
     const pace = page.get('[data-region="pace"]')
     expect(pace.isVisible()).toBe(true)
-    expect(pace.text()).toContain('−2 tasks closed')
+    expect(pace.text()).toContain('−2 closed')
   })
 })
 

@@ -82,6 +82,7 @@ const tables = computed(() => [
     label: t('volumes.outside.byProject'),
     heading: t('volumes.outside.project'),
     description: t('volumes.outside.projectRows'),
+    legend: true,
     folded: false,
     rows: props.outside.by_project.map((row) => ({
       key: row.project.id ?? (row.project.combinations ? '*' : '-'),
@@ -97,6 +98,7 @@ const tables = computed(() => [
     description: props.selectedLabels.length
       ? t('volumes.outside.filteredLabelRows', { labels: props.selectedLabels.join(', ') })
       : t('volumes.outside.labelRows'),
+    legend: false,
     folded: folded.value,
     rows: labels.shown.value.map((row) => ({
       key: row.label,
@@ -141,7 +143,6 @@ const fit = useTableFit(root, [() => tables.value], () => ({
         t('volumes.outside.count', { count: n(outside.tasks) }, outside.tasks)
       }}</span>
     </h2>
-    <p class="volumes-outside-zero-key">{{ t('volumes.outside.zeroKey') }}</p>
     <div
       v-if="outside.by_project.length"
       class="volumes-outside-summary"
@@ -162,8 +163,15 @@ const fit = useTableFit(root, [() => tables.value], () => ({
       class="volumes-outside-part"
       :data-table="table.key"
     >
-      <h3 class="volumes-subheading">{{ table.label }}</h3>
-      <p class="volumes-outside-rule">{{ table.description }}</p>
+      <h3 class="volumes-part-heading">{{ table.label }}</h3>
+      <p class="volumes-subheading">
+        {{ table.description }}
+        <span
+          v-if="table.legend"
+          class="volumes-outside-zero-key"
+          >{{ t('volumes.outside.zeroKey') }}</span
+        >
+      </p>
       <ChartTable
         :empty="!table.rows.length"
         :label="`${t('volumes.outside.label')}: ${table.label}`"
@@ -279,15 +287,13 @@ const fit = useTableFit(root, [() => tables.value], () => ({
 .volumes-outside-part {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  gap: var(--space-4);
   min-width: 0;
 }
 
-.volumes-outside-rule,
-.volumes-outside-zero-key {
-  margin: 0;
-  color: var(--color-text-muted);
-  font: var(--font-detail);
+/* A part's name stands by its own line and table, not by the part before. */
+.volumes-outside-part {
+  gap: var(--space-2);
 }
 
 .volumes-outside:not([data-fit='stack']) .volumes-outside-figure[data-zero] {
