@@ -69,6 +69,7 @@ CONFIRMATIONS = "confirmations"
 CONSENT = "consent"
 WATCHES = "watches"
 OUTCOMES = "outcomes"
+FORGOTTEN = "forgotten"
 
 
 @dataclass(frozen=True)
@@ -182,6 +183,14 @@ def _outcomes(conn: sqlite3.Connection) -> int:
     return service.return_unseen(conn, limit=LIMIT)
 
 
+def _forgotten_pending(conn: sqlite3.Connection) -> bool:
+    return next(service.forgotten_blocks(conn), None) is not None
+
+
+def _forgotten(conn: sqlite3.Connection) -> int:
+    return service.return_forgotten(conn, limit=LIMIT)
+
+
 def _confirmations(conn: sqlite3.Connection) -> int:
     return closing.sweep_confirmations(conn, limit=LIMIT)
 
@@ -196,9 +205,10 @@ def _consent(conn: sqlite3.Connection) -> int:
 #: subscriptions that make it one of those sessions still stand. Work put off until
 #: a day that came, or until an item that closed by a path that did not bring it
 #: back, comes back next (`returns`). The watches whose moment, silence or expiry the
-#: clock brought end next (`watches`), on the items as the returns left them. A blocked task
-#: nobody holds then goes back to the queue on an outcome nobody saw (`outcomes`), whether its
-#: watch ended or its holder went first, since both are settled by now.
+#: clock brought end next (`watches`), on the items as the returns left them. Blocked or
+#: put-off work nobody holds then goes back on an outcome nobody saw (`outcomes`), whether its
+#: watch ended or its holder went first, since both are settled by now, and a blocked task
+#: nobody came back to for long goes back for its reason to be checked (`forgotten`).
 #: The commit records no client hook took follow,
 #: decided by the holds the steps before left (`commits`). Whether anyone still works
 #: on a goal or stage awaiting confirmation is asked next (`confirmations`), once the
@@ -212,6 +222,7 @@ STEPS: tuple[Step, ...] = (
     Step(RETURNS, _returns_pending, _returns),
     Step(WATCHES, watches.pending, _watches),
     Step(OUTCOMES, _outcomes_pending, _outcomes),
+    Step(FORGOTTEN, _forgotten_pending, _forgotten),
     Step(COMMITS, commits.sweep_pending, _commits),
     Step(CONFIRMATIONS, closing.pending, _confirmations),
     Step(CONSENT, consent.sweep_pending, _consent),

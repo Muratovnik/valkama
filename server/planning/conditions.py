@@ -109,6 +109,7 @@ __all__ = [
     "said",
     "set_now",
     "signal_name",
+    "stands_for",
     "text",
     "whole",
 ]
@@ -193,6 +194,19 @@ def _parse_state(asked: Asked, entry: Mapping[str, object]) -> dict[str, object]
     if _stands_in(conn, str(target["state_id"]), awaited):
         raise impossible(f"{named} is in {awaited} already: the watch would fire at once")
     return {"item": str(target["work_item_id"]), "state": awaited}
+
+
+def stands_for(conn: sqlite3.Connection, item_id: str, awaited: str) -> bool:
+    """Whether the item could come to `awaited`: a category, or a state of its workflow."""
+
+    if awaited in _CATEGORIES:
+        return True
+    found = conn.execute(
+        "SELECT 1 FROM work_items i JOIN workflow_states s ON s.workflow_id = i.workflow_id"
+        " WHERE i.work_item_id = ? AND s.key = ?",
+        (item_id, awaited),
+    ).fetchone()
+    return found is not None
 
 
 def _stands_in(conn: sqlite3.Connection, state_id: str, awaited: str) -> bool:

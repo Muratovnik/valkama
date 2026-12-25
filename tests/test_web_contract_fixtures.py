@@ -631,6 +631,51 @@ class _Scenario:
             )
         }
 
+    def left_waiting(self) -> dict[str, dict]:
+        """A ready card its holder left waiting for a signal, which the queue keeps, and a blocked
+        one the owner's answer put back in the queue, its asker gone before it came."""
+
+        left, answered = (
+            str(self.tool("create_work_item", space=SPACE, title=title)["reference"])
+            for title in ("Left waiting card", "Answered card")
+        )
+        holder = calls.Identity(
+            state=calls.CONFIRMED,
+            source=calls.CLAUDE_HOOK,
+            session_id="6f1c2a8e-0000-4000-8000-0000000000f7",
+            client="claude",
+        )
+        conn = store.connect()
+        try:
+            for ref in (left, answered):
+                service.transition_work_item(conn, ref, "ready", acceptance="assignment")
+            with calls.bind(holder, "apply_work_item_changes"):
+                service.claim_work_item(conn, left)
+                service.set_watch(conn, left, {"on": "signal", "signal": "key-came"})
+                service.claim_work_item(conn, left, release=True)
+                service.claim_work_item(conn, answered)
+                asked = requests.create(
+                    conn, answered, kind="question", prompt="Which licence?", fields=[TEXT]
+                )
+                service.transition_work_item(conn, answered, "blocked", reason="No licence.")
+                service.claim_work_item(conn, answered, release=True)
+            with calls.bind(calls.browser(), "answer"):
+                requests.resolve(
+                    conn,
+                    asked["request_id"],
+                    status="answered",
+                    expected_revision=asked["revision"],
+                    answers={TEXT["id"]: "MIT"},
+                )
+            service.return_unseen(conn)
+            conn.commit()
+        finally:
+            conn.close()
+        return {
+            name: self.http(f"/api/modules/planning/work-item?{self.scope(reference=ref)}")
+            for name, ref in (("card-left-waiting", left), ("card-answered", answered))
+        }
+
     def others_finished(self) -> dict[str, dict]:
         """A card whose watch on the other sessions fired: two finished, one waits for the owner.
         What the sessions do is given, since it is read of the machine the test runs on."""
@@ -1954,6 +1999,8 @@ class _Scenario:
             **outside_reads_of(self.http, self.tool, self.scope()),
             # A card of its own, which nothing after it reads.
             **self.others_finished(),
+            # Two cards of their own, last for the same reason.
+            **self.left_waiting(),
         }
 
     def at_work(self) -> dict[str, dict]:

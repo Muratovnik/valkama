@@ -15,8 +15,12 @@ watch does (`service.fire_watch`) and calls this module for the row and its even
 - **The world outside** is read by `condition_checks`, which keeps on the row how that went
   (`note_check`). An expiry waits for a check that was due before it, so that a condition
   that came while the machine was off is told as one that came.
-- **Its item closes**: what waits on it ends as cancelled at the end of that write
-  (`left_on_closed`), after what the close itself brought.
+- **Its item closes**: what waits on it ends at the end of that write (`left_on_closed`),
+  after what the close itself brought: as cancelled where the session that set it closed the
+  item, and as expired, which its setter hears, where somebody else did.
+- **Its item is merged into another**, or leaves its work in a new task: the waiting watches
+  go where the work went (`follow`), and those that wait for the merged item wait for the
+  one that holds its work (`repoint`).
 - **Once.** A watch ends by one UPDATE that requires it to be waiting, with its event in
   the same write (`end`): a second pass, or a second write, finds it ended.
 - **Its outcome** is stored in English, which its event's line and an agent read, with the
@@ -41,7 +45,7 @@ import contextvars
 import dataclasses
 import json
 import sqlite3
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -422,7 +426,11 @@ def _check_owed(watch: sqlite3.Row) -> bool:
 
 
 def left_on_closed(conn: sqlite3.Connection) -> list[Due]:
-    """The watches still waiting on an item that closed, to end as cancelled."""
+    """The watches still waiting on an item that closed, to end with it: as cancelled for the
+    session whose call this is, which closed it, and as expired for any other, which would
+    otherwise wait for word of a watch that is gone."""
+
+    closer = calls.confirmed_session()
 
     rows = conn.execute(
         f"SELECT {', '.join(f'w.{name.strip()}' for name in _COLUMNS.split(','))}"  # noqa: S608 - constant columns
@@ -430,7 +438,68 @@ def left_on_closed(conn: sqlite3.Connection) -> list[Due]:
         " JOIN workflow_states s ON s.state_id = i.state_id AND s.is_terminal = 1"
         " WHERE w.state = 'waiting' ORDER BY w.since, w.rowid"
     ).fetchall()
-    return [Due(watch, "cancelled", _item_closed()) for watch in rows]
+    return [
+        Due(watch, "cancelled" if watch["session_id"] == closer else "expired", _item_closed())
+        for watch in rows
+    ]
+
+
+def follow(conn: sqlite3.Connection, left: str, taken: str) -> int:
+    """Have what waits on `left` wait on `taken`, where its work went; how many watches did.
+
+    Past `MOST_PER_ITEM` too: the limit is of what is set, and a wait is not dropped by it.
+    """
+
+    return conn.execute(
+        "UPDATE work_item_watches SET work_item_id = ? WHERE work_item_id = ?"
+        " AND state = 'waiting'",
+        (taken, left),
+    ).rowcount
+
+
+def repoint(conn: sqlite3.Connection, merged: str, survivor: str) -> list[Due]:
+    """Have what waits for a state of `merged`, or for silence on it, wait for the same of
+    `survivor`, which holds its work now; the ends of those whose condition has come with that.
+
+    A watch of the survivor that waits for a state of the merged item stays as it is, since
+    it would wait for the item it stands on: the close ends it and its session hears. So does
+    one for a state the survivor's workflow lacks. Called before `follow`, while a watch of
+    the merged item still stands on it.
+    """
+
+    found: list[Due] = []
+    now = _now()
+    for watch in _waiting(conn):
+        kind = _kind(watch)
+        waits_for = params(watch)
+        if kind is None or waits_for.get("item") != merged:
+            continue
+        moved = {**waits_for, "item": survivor}
+        if "state" in waits_for and (
+            str(watch["work_item_id"]) == survivor
+            or not conditions.stands_for(conn, survivor, str(waits_for["state"]))
+        ):
+            continue
+        conn.execute(
+            "UPDATE work_item_watches SET params = ? WHERE watch_id = ?",
+            (model.dumps(moved), str(watch["watch_id"])),
+        )
+        if "state" in moved:
+            read = due(watch, kind.read(conn, conditions.Wait(moved, str(watch["since"])), now))
+            if read is not None:
+                found.append(read)
+    return found
+
+
+def of_others(conn: sqlite3.Connection, work_item_id: str) -> list[sqlite3.Row]:
+    """The watches waiting on the item that another session than the caller's set."""
+
+    session = calls.confirmed_session()
+    return [
+        watch
+        for watch in _waiting(conn)
+        if watch["work_item_id"] == work_item_id and watch["session_id"] != session
+    ]
 
 
 def checked(watch: sqlite3.Row) -> deferral.Checked:
@@ -592,6 +661,25 @@ def condition(conn: sqlite3.Connection, watch: sqlite3.Row) -> composed.Text:
     read from its row as it stands now."""
 
     return conditions.said(conn, str(watch["condition"]), params(watch))
+
+
+def awaited(conn: sqlite3.Connection, watch_ids: Iterable[str]) -> list[dict]:
+    """The watches a task waits for itself (`work_waits`), as its record names them: what each
+    waits for, in English and by its key, and until when."""
+
+    found = []
+    for watch_id in watch_ids:
+        watch = row(conn, watch_id)
+        waits_for = condition(conn, watch)
+        found.append(
+            {
+                "watch_id": watch_id,
+                "condition": waits_for.text,
+                "condition_message": waits_for.message(),
+                "expires_at": str(watch["expires_at"]),
+            }
+        )
+    return found
 
 
 def record(conn: sqlite3.Connection, watch: sqlite3.Row) -> dict:

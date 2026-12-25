@@ -157,7 +157,13 @@ export const composedTextMessages = {
           owner: 'cancelled by the owner',
           session: 'cancelled by the session that set it',
         },
-        item_closed: 'cancelled: the task it stood on closed',
+        item_closed: 'the task it stood on closed',
+        owner_answered: {
+          answered: 'the owner answered the question',
+          declined: 'the owner declined the question',
+        },
+        block_forgotten:
+          'nothing new for {n} day while blocked; check whether the reason still holds | nothing new for {n} days while blocked; check whether the reason still holds',
         put_off_date: 'the day {until} came',
         put_off_comments: '{n} new comment came | {n} new comments came',
         put_off_item: {
@@ -172,6 +178,8 @@ export const composedTextMessages = {
         to_triage: 'the task went back to triage',
         in_triage: 'the task stood in triage already',
         closed: 'the task is closed and stays so',
+        held: 'the task stays with whoever holds it',
+        overtaken: 'the task stays where it stood: it was taken or moved after the watch was set',
         no_triage: 'its workflow leads to no triage from where the task stands; it stays',
         refused: 'the task stays where it stood: {refusal}',
       },
@@ -332,7 +340,13 @@ export const composedTextMessages = {
           owner: 'снят владельцем',
           session: 'снят сессией, которая его поставила',
         },
-        item_closed: 'снят: задача, на которой он стоял, закрыта',
+        item_closed: 'задача, на которой он стоял, закрыта',
+        owner_answered: {
+          answered: 'владелец ответил на вопрос',
+          declined: 'владелец отклонил вопрос',
+        },
+        block_forgotten:
+          'задача {n} день стояла заблокированной без новостей; проверьте, действует ли причина | задача {n} дня стояла заблокированной без новостей; проверьте, действует ли причина | задача {n} дней стояла заблокированной без новостей; проверьте, действует ли причина',
         put_off_date: 'пришёл срок, {until}',
         put_off_comments:
           'появился {n} новый комментарий | появились {n} новых комментария | появилось {n} новых комментариев',
@@ -348,6 +362,9 @@ export const composedTextMessages = {
         to_triage: 'задача вернулась в разбор',
         in_triage: 'задача уже была в разборе',
         closed: 'задача закрыта и остаётся закрытой',
+        held: 'задача осталась у того, кто её держит',
+        overtaken:
+          'задача осталась на месте: её взяли или перевели уже после постановки наблюдателя',
         no_triage: 'из её состояния процесс не ведёт в разбор; задача осталась на месте',
         refused: 'задача осталась на месте: {refusal}',
       },

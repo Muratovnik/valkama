@@ -1,0 +1,199 @@
+"""Which waiting watches hold a task, and whose they are.
+
+A watch (`watches`) is a row that waits for a condition. This is the one rule of what that
+wait means for the work it stands on, and every part of the work loop reads it here: the
+take-next queue (`queue.withheld`), the task nobody works on (`task_work`), the answer to a
+claim (`service.claim_work_item`), the card and the board (`read_model`), what a watch that
+came may do (`service.end_watches`) and what goes back unseen (`wait_outcomes`).
+
+- **The task's own wait.** A waiting watch is the task's when the session that set it held
+  the task, by its claim or a step, as it set the watch, or took it since, and the task is
+  `undisturbed` since. A watch of anybody else waits for its setter alone.
+- **Undisturbed**: nobody but that session took the task, moved it to another state or
+  accepted it since the watch was set. Whoever does decides anew where the task stands, and
+  an older watch no longer speaks for it. Two moves of Valkama's decide nothing: a hold the
+  sweep let go, and a return on another watch that ended unseen, leave the task waiting for
+  what it still waits for.
+- **After a merge or a conversion** (`watches.follow`) a watch stands on another item than
+  the one it was set on. Who held the work is read where the watch was set, and whether
+  anybody disturbed it there until that item was left and on the new one since.
+- **A watch for a state of its own item** holds nothing: that state comes only when somebody
+  works on the task.
+
+What follows from an own wait:
+
+- a live session that holds the task keeps it, though it does nothing on it (`task_work`
+  says `watch`);
+- the queue does not give the task once nobody holds it, until the condition comes or the
+  watch runs out (`Awaited.withholds`), or until another watch of the same session on it
+  ended and that session has not heard of it: that outcome is for whoever comes next;
+- the hold itself is not made longer: the end of a session, its silence or a release let it
+  go as they do any other.
+
+**Who has heard** is one rule as well (`heard`): a session is told its news with its next
+call, and which of its calls bring news is said by the hooks that answer them
+(`notify.DELIVERY_EVENTS`). The end of a turn brings none to a client whose hook is not
+answered there.
+
+It reads the store and writes nothing. It sits below `item_tree`, so it imports neither
+the watches nor the read model.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from ..hooks import notify
+from . import calls, leases, standing
+
+#: The tool of Valkama's own call that gives work back on a watch that ended unseen.
+OUTCOME_TOOL = "watch-outcome"
+TAKING = "'claimed', 'taken_over'"
+TAKING_A_STEP = "'checklist_claimed', 'checklist_taken_over'"
+#: The ends of a watch that wake the session that set it: all but a cancel.
+ENDS = "'fired', 'expired'"
+#: The hook event that ends a turn, whose answer only some clients read.
+_TURN_END = "stop"
+_READ_AT_TURN_END = ", ".join(
+    f"'{client}'" for client, events in notify.DELIVERY_EVENTS.items() if _TURN_END in events
+)
+
+
+def heard(session: str, since: str) -> str:
+    """Whether the conversation of `session` was given its news after the call `since`, as SQL
+    over the two expressions. A subagent's call, the end of a session and what is done to its
+    transcript bring none."""
+
+    return (
+        f"EXISTS (SELECT 1 FROM execution_events h WHERE h.session_id = {session}"  # noqa: S608 - constant text
+        f" AND h.id > {since} AND COALESCE(h.agent_id, '') = ''"
+        f" AND h.identity_state = '{calls.CONFIRMED}'"
+        " AND (h.kind IN ('prompt', 'planning_write') OR (h.kind = 'turn_end' AND EXISTS"
+        " (SELECT 1 FROM sessions hs WHERE hs.id = h.session_id"
+        f" AND hs.client IN ({_READ_AT_TURN_END})))))"
+    )
+
+
+#: The watches `{which}` names, each with the event that set it, the item it was set on and,
+#: for one that stands on another item now, the event by which that first item was left.
+#: The call that set a watch names the item it acted on, whose history holds the event.
+_ASKED = (
+    "WITH asked AS (SELECT w.watch_id, w.work_item_id AS item, w.session_id AS session,"  # noqa: S608 - constant text
+    " w.set_call, w.since, w.rowid AS nth, s.id AS set_id, s.work_item_id AS set_on,"
+    " CASE WHEN s.work_item_id != w.work_item_id THEN (SELECT MAX(l.id) FROM work_item_events l"
+    f"  WHERE l.work_item_id = s.work_item_id AND l.action IN ({standing.ENTRIES})) END AS left_id"
+    " FROM work_item_watches w JOIN execution_events c ON c.id = w.set_call"
+    " JOIN work_item_events s ON s.work_item_id = c.work_item_id AND s.call_id = w.set_call"
+    "  AND s.action = 'watch_set' AND substr(s.detail, 1, length(w.watch_id)) = w.watch_id"
+    " WHERE {which})"
+)
+#: Whether the session of the watch `a` held the work as it set the watch, or took it since: a
+#: taking of the task or of a step that nothing ended before the watch was set. What the
+#: call that set the watch ended itself, by a release or a put-off in the same batch, counts
+#: as held.
+_HELD = (
+    "EXISTS (SELECT 1 FROM work_item_events t JOIN execution_events tc ON tc.id = t.call_id"  # noqa: S608 - constant text
+    " WHERE t.work_item_id IN (a.set_on, a.item) AND tc.session_id = a.session"
+    f" AND t.action IN ({TAKING}, {TAKING_A_STEP}) AND NOT EXISTS (SELECT 1"
+    "  FROM work_item_events x LEFT JOIN execution_events xc ON xc.id = x.call_id"
+    "  WHERE x.work_item_id = t.work_item_id AND x.id > t.id AND x.id < a.set_id"
+    "  AND x.call_id IS NOT a.set_call"
+    f"  AND CASE WHEN t.action IN ({TAKING}) THEN x.action = 'released'"
+    f"    OR (x.action IN ({TAKING}) AND xc.session_id IS NOT a.session)"
+    "   ELSE x.action IN ('checklist_released', 'checklist_completed', 'checklist_taken_over')"
+    "    AND x.detail = t.detail END))"
+)
+_UNDISTURBED = (
+    "NOT EXISTS (SELECT 1 FROM work_item_events x"  # noqa: S608 - constant text
+    " LEFT JOIN execution_events xc ON xc.id = x.call_id"
+    " WHERE ((x.work_item_id = a.set_on AND x.id > a.set_id"
+    f"   AND (a.left_id IS NULL OR x.action IN ({TAKING})))"
+    "  OR (a.left_id IS NOT NULL AND x.work_item_id = a.item AND x.id > a.left_id))"
+    f" AND x.action IN ({TAKING}, {standing.ENTRIES}, 'accepted')"
+    " AND xc.session_id IS NOT a.session"
+    f" AND NOT (xc.identity_source IS '{calls.VALKAMA}' AND xc.tool"
+    f"  IN ('{leases.EXPIRY_TOOL}', '{OUTCOME_TOOL}')))"
+)
+#: Whether another watch of the same session on the item ended with nobody to hear it since
+#: the item was last taken.
+_ENDED_UNHEARD = (
+    "EXISTS (SELECT 1 FROM work_item_watches o WHERE o.work_item_id = a.item"  # noqa: S608 - constant text
+    f" AND o.session_id = a.session AND o.state IN ({ENDS})"
+    " AND o.ended_event > COALESCE((SELECT MAX(t.id) FROM work_item_events t"
+    f"  WHERE t.work_item_id = a.item AND t.action IN ({TAKING})), 0)"
+    f" AND NOT {heard('o.session_id', 'o.ended_call')})"
+)
+_OF_THESE = _ASKED.format(
+    which="w.state = 'waiting'"
+    " AND NOT (w.condition = 'state' AND json_extract(w.params, '$.item') IS w.work_item_id)"
+    " AND w.work_item_id IN (SELECT work_item_id FROM work_items"
+    "  WHERE planning_space_id IN (SELECT value FROM json_each(?1))"
+    "  UNION SELECT value FROM json_each(?2))"
+)
+_OWN = (
+    f"{_OF_THESE} SELECT a.item, a.watch_id, NOT {_ENDED_UNHEARD} FROM asked a"  # noqa: S608 - constant text
+    f" WHERE {_HELD} AND {_UNDISTURBED} ORDER BY a.since, a.nth"
+)
+_THIS = _ASKED.format(which="w.watch_id = ?1")
+#: What one watch may still say of the item it stands on.
+_ONE = (
+    f"{_THIS} SELECT a.left_id IS NULL, {_HELD}, {_UNDISTURBED},"  # noqa: S608 - constant text
+    " (SELECT c.session_id FROM work_item_events e LEFT JOIN execution_events c ON c.id = e.call_id"
+    f"  WHERE e.work_item_id = a.item AND e.action IN ({standing.ENTRIES})"
+    "  ORDER BY e.id DESC LIMIT 1) IS a.session FROM asked a"
+)
+
+
+@dataclass(frozen=True)
+class Awaited:
+    """The watches one task waits for itself, oldest first, and whether they keep it out of
+    the queue while nobody holds it."""
+
+    watches: tuple[str, ...]
+    withholds: bool
+
+
+@dataclass(frozen=True)
+class Standing:
+    """What a watch, waiting or ended, may still say of the item it stands on."""
+
+    #: It stands on the item it was set on.
+    in_place: bool
+    #: Its session held the work as it set the watch, or took it since.
+    held: bool
+    undisturbed: bool
+    #: Its session made the item's last move, such as the one that put it off.
+    moved_last: bool
+
+
+def awaited(
+    conn: sqlite3.Connection, *, spaces: Iterable[str] = (), items: Iterable[str] = ()
+) -> dict[str, Awaited]:
+    """The own waits of the items of these spaces and of these items, by item id, in one
+    statement; a store an earlier build wrote, which kept no such watches, has none."""
+
+    try:
+        rows = conn.execute(
+            _OWN, (json.dumps(sorted(set(spaces))), json.dumps(sorted(set(items))))
+        ).fetchall()
+    except sqlite3.OperationalError as error:
+        if not str(error).startswith(("no such table", "no such column")):
+            raise
+        return {}
+    found: dict[str, Awaited] = {}
+    for item, watch_id, withholds in rows:
+        before = found.get(str(item), Awaited((), False))
+        found[str(item)] = Awaited(
+            (*before.watches, str(watch_id)), before.withholds or bool(withholds)
+        )
+    return found
+
+
+def standing_of(conn: sqlite3.Connection, watch_id: str) -> Standing:
+    """What the watch may still say of its item; nothing once the item it was set on is gone."""
+
+    row = conn.execute(_ONE, (watch_id,)).fetchone()
+    return Standing(False, False, False, False) if row is None else Standing(*map(bool, row))

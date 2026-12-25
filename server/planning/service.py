@@ -18,9 +18,10 @@ import contextlib
 import contextvars
 import dataclasses
 import functools
+import itertools
 import json
 import sqlite3
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import cast
 
 from .. import utc, utc_time
@@ -62,6 +63,7 @@ from . import (
     waiting,
     watches,
     words,
+    work_waits,
 )
 from . import participants as working
 
@@ -1969,6 +1971,9 @@ def file_leftover(
                 conn, identity, "checklist_claimed", step["text"][: model.STEP_DETAIL_LIMIT], author
             )
     item_projects.carry(conn, parent, identity)
+    if holder or any(step["claimed_by"] for step in steps):
+        # Its holder waits for the work it went on with, which stands here now.
+        watches.follow(conn, parent, identity)
     return read_model.reference(conn, read_model.item_by_id(conn, identity))
 
 
@@ -2121,6 +2126,7 @@ def delete_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     # in words, rather than met by the DELETE as a raw FOREIGN KEY failure.
     row = _row_for_write(conn, reference, None)
     _refuse_kept(conn, row, "delete it")
+    _refuse_waited_on(conn, row)
     children = conn.execute(
         "SELECT COUNT(*) FROM work_items WHERE parent_id = ?", (str(row["work_item_id"]),)
     ).fetchone()[0]
@@ -2147,6 +2153,23 @@ def delete_work_item(conn: sqlite3.Connection, reference: str) -> dict:
     if brought_back:
         answer["brought_back"] = brought_back
     return answer
+
+
+def _refuse_waited_on(conn: sqlite3.Connection, row: sqlite3.Row) -> None:
+    """Refuse to delete an item another session has a watch waiting on.
+
+    The watch, and its end with it, would go with the item's history, so that session would
+    wait for word that nothing can bring. A close ends the watch and tells it.
+    """
+
+    waiting_on = watches.of_others(conn, str(row["work_item_id"]))
+    if waiting_on:
+        named = read_model.reference(conn, row)
+        raise model.PlanningError(
+            f"another session has {len(waiting_on)} watch{'es' if len(waiting_on) > 1 else ''}"
+            f" waiting on {named}, and a delete would end them unheard: close it as cancelled"
+            " instead, which tells that session"
+        )
 
 
 def pin_work_item(conn: sqlite3.Connection, reference: str, pinned: bool) -> str:
@@ -3229,7 +3252,9 @@ def end_watches(conn: sqlite3.Connection, dues: Sequence[watches.Due]) -> list[s
     for due in dues:
         with calls.bind(calls.valkama(), watches.TOOL), watches.quiet(conn):
             act = None
-            if due.state != "cancelled":
+            # The close of its item ends a watch with none of its action: nothing is left to
+            # move, and nobody to ask about closed work.
+            if due.state != "cancelled" and due.outcome.key != "item_closed":
 
                 def act(due: watches.Due = due) -> composed.Text | None:
                     return _watch_acts(conn, due)
@@ -3249,7 +3274,12 @@ def sweep_watches(conn: sqlite3.Connection, *, limit: int) -> int:
 def _watch_acts(conn: sqlite3.Connection, due: watches.Due) -> composed.Text | None:
     """What a watch that fired or expired does beyond waking: its item back to triage, or a
     question to the owner; what that did (`composed.OUTCOME_ACTS`), or None for a wake and
-    for an action of another build, which this one does not know."""
+    for an action of another build, which this one does not know.
+
+    A closed item is neither moved nor asked about. An item goes to triage only while the
+    watch still speaks for it: nobody else holds it now, and nobody else took it, moved it
+    or accepted it since the watch was set (`work_waits.Standing`), and a merge did not bring
+    the watch there. Its holder hears the outcome all the same."""
 
     watch = due.watch
     action = str(watch["action"])
@@ -3258,6 +3288,9 @@ def _watch_acts(conn: sqlite3.Connection, due: watches.Due) -> composed.Text | N
     item_id = str(watch["work_item_id"])
     row = read_model.item_by_id(conn, item_id)
     reference = read_model.reference(conn, row)
+    state = read_model.state_by_id(conn, str(row["state_id"]))
+    if state["is_terminal"]:
+        return composed.outcome_act("closed", "it is closed and stays so")
     if action == "ask":
         questions.ask(
             conn,
@@ -3268,11 +3301,16 @@ def _watch_acts(conn: sqlite3.Connection, due: watches.Due) -> composed.Text | N
             author=watches.AUTHOR,
         )
         return composed.outcome_act("asked", "the owner was asked")
-    state = read_model.state_by_id(conn, str(row["state_id"]))
     if state["category"] == "triage":
         return composed.outcome_act("in_triage", "it stood in triage already")
-    if state["is_terminal"]:
-        return composed.outcome_act("closed", "it is closed and stays so")
+    if _held_by_others(conn, row, watch):
+        return composed.outcome_act("held", "it stays with whoever holds it")
+    stands = work_waits.standing_of(conn, str(watch["watch_id"]))
+    if not (stands.in_place and stands.undisturbed):
+        return composed.outcome_act(
+            "overtaken",
+            "it stays where it stood: somebody else took or moved it since the watch was set",
+        )
     asked = _asked_itself(conn, row)
     if asked is not None:
         # The move would end the question with no answer of the owner's.
@@ -3303,6 +3341,29 @@ def _watch_acts(conn: sqlite3.Connection, due: watches.Due) -> composed.Text | N
     return composed.outcome_act("to_triage", "back to triage")
 
 
+def _held_by_others(conn: sqlite3.Connection, row: sqlite3.Row, watch: sqlite3.Row) -> bool:
+    """Whether somebody but the watch's setter holds the item now, or an open step of it: a
+    lease not lapsed yet counts, since its session may come back, and so does a hold no
+    session proved. A subagent's watch does not speak for its session's own conversation."""
+
+    settings = participation.load(conn)
+    claim = leases.lease(conn, row, settings=settings)
+    held = [] if claim is None else [claim]
+    held += [
+        leases.of_step(conn, row, holder, settings=settings)
+        for holder in _open_step_holders(row["checklist"])
+        if not leases.left_by_stopped_agent(conn, holder)
+    ]
+    return any(
+        not leases.lapsed(one)
+        and (
+            one.session_id != watch["session_id"]
+            or (watch["agent_id"] is not None and one.agent_id != watch["agent_id"])
+        )
+        for one in held
+    )
+
+
 def _watch_question(conn: sqlite3.Connection, due: watches.Due, reference: str) -> composed.Text:
     condition = watches.condition(conn, due.watch)
     if due.state == "fired":
@@ -3325,41 +3386,87 @@ def _watch_question(conn: sqlite3.Connection, due: watches.Due, reference: str) 
 
 def unseen_outcomes(
     conn: sqlite3.Connection, *, space_id: str | None = None
-) -> Iterator[tuple[sqlite3.Row, sqlite3.Row, sqlite3.Row]]:
-    """Each blocked task nobody holds with an outcome of a watch nobody saw
-    (`wait_outcomes.unseen`), by number: its row, the ready state it goes back to and the
-    watch. A step a subagent that stopped still has holds nothing, as in `_hand_back`, and a
-    task whose workflow reaches no ready state stays. It only reads."""
+) -> Iterator[tuple[wait_outcomes.GivenBack, put_off_returns.Return]]:
+    """The work nobody holds that has what nobody saw (`wait_outcomes.unseen`), each with
+    where it goes. It only reads."""
 
-    for identity, watch in wait_outcomes.unseen(conn, space_id):
-        row = read_model.item_by_id(conn, identity)
-        target = states.queue_state(conn, row)
-        if target is None or not _left_unheld(conn, row["checklist"]):
+    return _givable(conn, wait_outcomes.unseen(conn, space_id))
+
+
+def forgotten_blocks(
+    conn: sqlite3.Connection,
+) -> Iterator[tuple[wait_outcomes.GivenBack, put_off_returns.Return]]:
+    """The blocked tasks nobody came back to (`wait_outcomes.forgotten`), each with where it
+    goes, as many as may still go back today. It only reads."""
+
+    room = wait_outcomes.forgotten_room(conn)
+    if not room:
+        return iter(())
+    return itertools.islice(_givable(conn, wait_outcomes.forgotten(conn)), room)
+
+
+def _givable(
+    conn: sqlite3.Connection, found: Iterable[wait_outcomes.GivenBack]
+) -> Iterator[tuple[wait_outcomes.GivenBack, put_off_returns.Return]]:
+    """Each of these with where it goes: a blocked task to its ready state, accepted as it
+    was, and put-off work where its return would take it (`put_off_returns.decide`).
+
+    A step a subagent that stopped still has holds nothing, as in `_hand_back`. A task whose
+    workflow reaches no ready state stays, and so does put-off work whose return is the
+    owner's to decide, or that they are asked about already."""
+
+    settings = participation.load(conn)
+    for one in found:
+        row = read_model.item_by_id(conn, one.work_item_id)
+        if not _left_unheld(conn, row["checklist"]):
             continue
-        yield row, target, watch
+        if read_model.state_by_id(conn, str(row["state_id"]))["category"] != "deferred":
+            back = put_off_returns.Return(put_off_returns.READY, states.queue_state(conn, row))
+        elif _asked_itself(conn, row) is not None or deferral.came(conn, one.work_item_id):
+            continue
+        else:
+            kept = deferral.held(conn, one.work_item_id)
+            back = put_off_returns.decide(conn, row, kept, settings)
+        if back.target is not None and not back.asks_goal:
+            yield one, back
 
 
 def return_unseen(
     conn: sqlite3.Connection, *, limit: int | None = None, space_id: str | None = None
 ) -> int:
-    """Put those tasks (`unseen_outcomes`) back in the queue, accepted as they were; how many.
+    """Give back the work of `unseen_outcomes`; how many.
 
-    A blocked task is given to nobody, so what it waited for would come, or never could, and
-    nobody would take it up. The sweep's `outcomes` step and the take-next queue call it; a read never does.
+    A blocked task is given to nobody and put-off work stands until its day, so what it
+    waited for would come, or never could, and nobody would take it up. The sweep's
+    `outcomes` step and the take-next queue call it; a read never does.
     """
 
-    returned = 0
-    for row, target, watch in list(unseen_outcomes(conn, space_id=space_id))[:limit]:
-        with calls.bind(calls.valkama(), wait_outcomes.TOOL):
+    return _give_back(conn, list(unseen_outcomes(conn, space_id=space_id))[:limit])
+
+
+def return_forgotten(conn: sqlite3.Connection, *, limit: int) -> int:
+    """Give back the blocked tasks of `forgotten_blocks`, for an agent to say whether the
+    reason still holds; how many. The sweep's `forgotten` step calls it."""
+
+    return _give_back(conn, list(forgotten_blocks(conn))[:limit])
+
+
+def _give_back(
+    conn: sqlite3.Connection,
+    found: Sequence[tuple[wait_outcomes.GivenBack, put_off_returns.Return]],
+) -> int:
+    for one, back in found:
+        assert back.target is not None  # noqa: S101 - `_givable` yields no other
+        with calls.bind(calls.valkama(), one.tool):
             _transition(
                 conn,
-                str(row["work_item_id"]),
-                str(target["state_id"]),
-                reason=wait_outcomes.reason(watch, str(watch["state"])),
+                one.work_item_id,
+                str(back.target["state_id"]),
+                reason=one.reason,
                 author=watches.AUTHOR,
+                restored=back.accepted,
             )
-        returned += 1
-    return returned
+    return len(found)
 
 
 def _put_off_ends(conn: sqlite3.Connection, identity: str, author: str | None) -> None:
@@ -4444,7 +4551,7 @@ def claim_work_item(
     carried: list[str] = []
     start: _Start | None = None
     inherited = _Inherited()
-    outcomes = None if release else _outcomes_left(conn, row)
+    left = {} if release else _left_behind(conn, row)
     if release:
         if expired:
             # The lease this release named is already gone, released above.
@@ -4501,19 +4608,37 @@ def claim_work_item(
         _say_estimate(conn, answer, missing=missing)
     if inherited.claim:
         answer["previous_claim"] = inherited.claim
-    if outcomes is not None:
-        answer["left_outcomes"] = outcomes
+    answer.update(left)
     if overridden:
         answer["overridden"] = overridden
     return answer
 
 
-def _outcomes_left(conn: sqlite3.Connection, row: sqlite3.Row) -> dict | None:
-    """What the watches of the item brought since it was last taken, for the answer to an
-    agent's claim (`wait_outcomes.left_on`); a person reads it on the card. Read before the
-    claim is written, which ends it."""
+def _left_behind(conn: sqlite3.Connection, row: sqlite3.Row) -> dict[str, object]:
+    """What waits on the item for whoever takes it, for the answer to an agent's claim; a
+    person reads it on the card. `left_outcomes` is what its waits brought since it was last
+    taken (`wait_outcomes.left_on`), and `left_waits` the watches it still waits for itself
+    (`work_waits`), so that it is not begun before they come unawares. Read before the claim
+    is written, which ends both."""
 
-    return wait_outcomes.left_on(conn, row) if calls.from_agent() else None
+    if not calls.from_agent():
+        return {}
+    identity = str(row["work_item_id"])
+    outcomes = wait_outcomes.left_on(conn, row)
+    waits = work_waits.awaited(conn, items=[identity]).get(identity)
+    return {
+        **({} if outcomes is None else {"left_outcomes": outcomes}),
+        **(
+            {}
+            if waits is None
+            else {
+                "left_waits": [
+                    {name: one[name] for name in ("watch_id", "condition", "expires_at")}
+                    for one in watches.awaited(conn, waits.watches)
+                ]
+            }
+        ),
+    }
 
 
 @dataclasses.dataclass(frozen=True)
@@ -5115,7 +5240,8 @@ def _hand_back(
     Its checklist, comments and history stay. A task with a claim or a claimed step
     left stays active, unless subagents that stopped hold every such step: they keep
     their steps and not the task, which stays where it is only for want of a ready
-    state. A blocked task stays blocked, unheld, until a watch on it fires unseen (`return_unseen`).
+    state. A blocked task stays blocked, unheld, until what it waited for comes with nobody to
+    see it (`return_unseen`) or nobody has come back to it for long (`return_forgotten`).
     """
 
     row = read_model.item_by_id(conn, identity)
@@ -5517,7 +5643,7 @@ def claim_ready_work_item(
     expire_leases(conn, space_id=scope.space_id)
     # So does work put off until a day that came: the queue reads the space as it is.
     return_due(conn, space_id=scope.space_id)
-    # And a blocked task whose watch ended with nobody to see it.
+    # And work with an outcome nobody saw: a watch that ended, or the owner's answer.
     return_unseen(conn, space_id=scope.space_id)
     lost: model.RevisionConflictError | None = None
     for _ in range(_READY_CLAIM_ATTEMPTS):
@@ -5527,7 +5653,7 @@ def claim_ready_work_item(
         row = read_model.item_by_id(conn, chosen)
         start = _starting(conn, row, settings=settings)
         inherited = _inherited(conn, row, None, settings)
-        outcomes = _outcomes_left(conn, row)
+        left = _left_behind(conn, row)
         try:
             _hold(
                 conn,
@@ -5548,8 +5674,7 @@ def claim_ready_work_item(
         _say_started(conn, answer, start, settings)
         if inherited.claim:
             answer["previous_claim"] = inherited.claim
-        if outcomes is not None:
-            answer["left_outcomes"] = outcomes
+        answer.update(left)
         if calls.from_agent():
             answer["estimate_due"] = True
         return answer
@@ -6249,7 +6374,7 @@ def claim_checklist_item(
             held, others = "", False
     theirs = _step_of_another(conn, held, author)
     inherited = _Inherited()
-    outcomes = None
+    left: dict[str, object] = {}
     if release:
         if theirs:
             if not force:
@@ -6274,7 +6399,7 @@ def claim_checklist_item(
         # so does a step its holder claims again.
         if not row["claim_ref"] and (others or not held):
             inherited = _inherited(conn, row, None, settings)
-            outcomes = _outcomes_left(conn, row)
+            left = _left_behind(conn, row)
         for each in steps:
             if each["id"] in inherited.marked:
                 each[model.PREVIOUS_HOLDER] = True
@@ -6311,8 +6436,7 @@ def claim_checklist_item(
         answer["requeued"] = requeued
     if inherited.claim:
         answer["previous_claim"] = inherited.claim
-    if outcomes is not None:
-        answer["left_outcomes"] = outcomes
+    answer.update(left)
     if overridden:
         answer["overridden"] = overridden
     return answer
@@ -6744,6 +6868,7 @@ def _fold(
                 (survivor_id, identity),
             ).rowcount,
             "commits": _move_commits(conn, identity, survivor_id),
+            "watches": _waits_follow(conn, identity, survivor_id, involved),
             "links": _repoint_links(conn, identity, survivor_id, involved, author),
             # A project both name keeps the stronger source (`item_projects.carry`).
             "projects": item_projects.carry(conn, identity, survivor_id),
@@ -6777,9 +6902,6 @@ def _fold(
         if note:
             summary["why"] = note
         set_summary(conn, identity, summary, author=author)
-        # What was put off until it waits for the survivor, which holds its work now,
-        # before its close would bring that back.
-        deferral.repoint(conn, identity, survivor_id, involved)
         closed = transition_work_item(
             conn,
             identity,
@@ -6835,6 +6957,31 @@ def _fold(
     if forced:
         answer["overridden"] = forced
     return answer
+
+
+def _waits_follow(
+    conn: sqlite3.Connection, identity: str, survivor_id: str, involved: set[str]
+) -> int:
+    """Have every wait of the merged item go on with its work; how many watches it brought.
+
+    What was put off until it and what watches a state of it or its silence wait for the
+    survivor, and the watches standing on it stand on the survivor. Called before the merged
+    item closes, which would end them all. A watch whose condition the survivor has met
+    already comes now. What its waits brought that nobody took up needs no move: the
+    survivor's record reads it from the merged item (`wait_outcomes`).
+    """
+
+    deferral.repoint(conn, identity, survivor_id, involved)
+    come = watches.repoint(conn, identity, survivor_id)
+    moved = watches.follow(conn, identity, survivor_id)
+    end_watches(
+        conn,
+        [
+            dataclasses.replace(due, watch=watches.row(conn, str(due.watch["watch_id"])))
+            for due in come
+        ],
+    )
+    return moved
 
 
 def _put_off_merges(

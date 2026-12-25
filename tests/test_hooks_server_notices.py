@@ -253,6 +253,30 @@ class WatchEndTests(Harness):
         self.assertEqual(notify.WAKE_STATUS, self.watch(A)[0])
         self.assertEqual((0, ""), self.watch(F, alive=1.0))
 
+    def test_a_close_by_anybody_else_wakes_the_setter_of_a_watch_on_the_task(self) -> None:
+        entry = {"on": "signal", "signal": "go"}
+        self.agent("apply_work_item_changes", AS_D, id=self.t3, watch=entry)
+        self.settle(D)
+        self.person(
+            "/api/planning/work-item/apply",
+            id=self.t3,
+            summary={"done": "Not needed", "next": "Nothing"},
+            transition="cancelled",
+        )
+        status, text = self.watch(D)
+        self.assertEqual(notify.WAKE_STATUS, status, text)
+        self.assertIn("the item it stood on closed", text)
+
+    def test_a_watch_that_may_not_move_a_held_task_wakes_whoever_holds_it(self) -> None:
+        entry = {"on": "signal", "signal": "go", "action": "to_triage"}
+        self.agent("apply_work_item_changes", AS_D, id=self.t3, watch=entry)
+        self.settle(A, D, F)
+        self.agent("apply_work_item_changes", AS_D, id=self.t3, signal="go")
+        for session in (A, F):
+            status, text = self.watch(session)
+            self.assertEqual(notify.WAKE_STATUS, status, text)
+            self.assertIn("the signal go came; it stays with whoever holds it", text)
+
     def test_its_expiry_wakes_its_setter_with_the_outcome(self) -> None:
         self.set_watch(on="signal", signal="build-done", expires_days=1)
         self.pass_at(self.now + timedelta(days=1, minutes=1))

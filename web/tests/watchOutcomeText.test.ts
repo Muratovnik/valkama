@@ -115,8 +115,8 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
   ],
   [
     { key: 'item_closed', values: {} },
-    'cancelled: the task it stood on closed',
-    'снят: задача, на которой он стоял, закрыта',
+    'the task it stood on closed',
+    'задача, на которой он стоял, закрыта',
   ],
   [
     { key: 'deleted', values: {} },
@@ -169,6 +169,31 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
     { key: 'cancelled', values: { by: 'session' } },
     'cancelled by the session that set it',
     'снят сессией, которая его поставила',
+  ],
+  [
+    { key: 'signal', values: { signal: 'built', did: { key: 'held', values: {} } } },
+    'the signal built came; the task stays with whoever holds it',
+    'пришёл сигнал built; задача осталась у того, кто её держит',
+  ],
+  [
+    { key: 'signal', values: { signal: 'built', did: { key: 'overtaken', values: {} } } },
+    'the signal built came; the task stays where it stood: it was taken or moved after the watch was set',
+    'пришёл сигнал built; задача осталась на месте: её взяли или перевели уже после постановки наблюдателя',
+  ],
+  [
+    { key: 'owner_answered', values: { question: QUESTION, status: 'answered' } },
+    'the owner answered the question',
+    'владелец ответил на вопрос',
+  ],
+  [
+    { key: 'owner_answered', values: { question: QUESTION, status: 'declined' } },
+    'the owner declined the question',
+    'владелец отклонил вопрос',
+  ],
+  [
+    { key: 'block_forgotten', values: { days: 30 } },
+    'nothing new for 30 days while blocked; check whether the reason still holds',
+    'задача 30 дней стояла заблокированной без новостей; проверьте, действует ли причина',
   ],
   [
     { key: 'put_off_date', values: { until: '2026-12-01' } },

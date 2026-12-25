@@ -87,7 +87,9 @@ const at = boundedText(ISO, 96)
  * out or its condition can no longer come or be read, with what its action did too, when it did
  * something; or cancelled, by the owner or the session that set it, or with its item's close.
  * Beside those, what put-off work came back with, which the service keeps in the same form: the
- * day or time, the count of new comments, or what became of the card it waited on.
+ * day or time, the count of new comments, or what became of the card it waited on; and why a
+ * blocked task is back in the queue with no watch: the owner's answer, or the days nobody came
+ * back to it.
  */
 export const watchOutcomeSchema = z.discriminatedUnion('key', [
   message('came', { reference, state: written(64), did }),
@@ -117,6 +119,8 @@ export const watchOutcomeSchema = z.discriminatedUnion('key', [
   ...OUTSIDE_OUTCOMES,
   message('cancelled', { by: z.enum(['owner', 'session']) }),
   message('item_closed', {}),
+  message('owner_answered', { question, status: z.enum(['answered', 'declined']) }),
+  message('block_forgotten', { days }),
   message('put_off_date', { until }),
   message('put_off_comments', { comments }),
   message('put_off_item', { reference, how: z.enum(['completed', 'cancelled', 'deleted']) }),

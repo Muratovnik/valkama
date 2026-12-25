@@ -2011,6 +2011,7 @@ _CLAIM_ANSWER = (
     "started",
     "previous_claim",
     "left_outcomes",
+    "left_waits",
     "warnings",
     "estimate",
     "estimate_missing",
@@ -2168,10 +2169,11 @@ def _apply_step(
     return found, moved
 
 
-#: What a move into a blocked state reminds an agent of: a blocked task stays where it is
-#: until somebody moves it, and nobody may.
+#: What a move into a blocked state reminds an agent of: with no watch or question on it, a
+#: blocked task stays where it is until somebody moves it or it is forgotten.
 _CHECKABLE = (
-    "nothing brings a blocked task back by itself. If a machine can tell when the cause is"
+    "nobody is given a blocked task: with nothing on it to wait for, it stands 30 days before"
+    " an agent is asked whether the reason still holds. If a machine can tell when the cause is"
     " over, put the task off instead, with defer: until the latest day, and when, a condition"
     f" ({', '.join(dict(conditions.forms(conditions.DEFER)))})"
     " that brings it back. To keep it with you, set a watch on it"

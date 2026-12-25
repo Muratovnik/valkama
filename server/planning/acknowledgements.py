@@ -74,8 +74,8 @@ def _moved(item: dict) -> dict:
     `started` is a claim moving unstarted work into the active state, with
     `left_with_summary` when the task had a closing summary already; `previous_claim`
     whose claim of another session this one follows and the commits it left off the main
-    branch; `left_outcomes` what the item's watches brought since it was last taken; `requeued`
-    a release putting work under way back in the queue; `released` the holder
+    branch; `left_outcomes` what the item's watches brought since it was last taken and
+    `left_waits` those it still waits for; `requeued` a release putting work under way back in the queue; `released` the holder
     whose claim a move into a terminal state ended; `warnings` what the move's
     guards had to say, or why an item that should have moved did not;
     `awaiting_confirmation` the goals and stages the write left with nothing open
@@ -94,6 +94,7 @@ def _moved(item: dict) -> dict:
             "started",
             "previous_claim",
             "left_outcomes",
+            "left_waits",
             "requeued",
             "released",
             "warnings",

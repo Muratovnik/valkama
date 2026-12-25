@@ -168,6 +168,8 @@ says what it is:
   once that came and the owner is asked, `then`, what was chosen (`work`, `ask`, or null
   on older work), `when`, the condition beside its day that brings it back sooner, with how
   its checks go, and `comes_back`, what will happen (`ready`, `triage` or `question`).
+- `awaited`, on an open task, is what its holder's watches on it wait for
+  ([what that does](watches.md#what-it-does-for-your-task)).
 - `wait_outcomes`, on open work, says what its watches and its being put off brought since it
   was last taken ([what each entry says](watches.md#when-the-session-has-gone)).
 - `triage_stack`, only on an item waiting for a triage review, is `{seen_at, seen_by}`:
@@ -951,14 +953,15 @@ The card and the rows of `list_work_items` carry `work` on a task at work. `work
 true while the session or a subagent of it works on the task, and for 30 minutes after
 the last sign of work: a write to the task other than taking it, an attached commit, the
 end of a subagent on it or of your own turn on it. Otherwise `waits` names the first that
-holds: `question` (an open question to the owner), `blocked` (an open blocker), `unmerged`
+holds: `question` (an open question to the owner), `blocked` (an open blocker), `watch` (a
+watch you set on it), `unmerged`
 (`commits` of it are off the main branch), `merged` (its code is there and it stands open),
 `not_started`, `idle` (nobody since `last_work_at`).
 
 The last three go back to the queue after a day without a sign of work, counted while the
 machine runs, released as `claim-idle`; you hear of it at your next call, and one claim
 takes the task back. So close what is merged, and where the task waits for something say
-so: a `blocks` link or a question to the owner. A pause needs no write.
+so: a `blocks` link, a question to the owner or a watch. A pause needs no write.
 
 A subagent stands on one task: the one it last wrote to, else the first its packet, then its
 label, names. One that names none is counted in `unplaced_agents`, and while it runs none of

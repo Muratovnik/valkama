@@ -170,6 +170,7 @@ class LeaseStepTests(PassTestCase):
                     sweep.RETURNS,
                     sweep.WATCHES,
                     sweep.OUTCOMES,
+                    sweep.FORGOTTEN,
                     sweep.COMMITS,
                     sweep.CONFIRMATIONS,
                     sweep.CONSENT,
