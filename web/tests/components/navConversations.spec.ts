@@ -48,7 +48,6 @@ const card = (reference: string) =>
   planningTargetRoute({ space_ref: spaceRef('MAIN'), reference, writable: true })
 
 const section = (wrapper: Rail) => wrapper.get('[data-nav-conversations]')
-const button = (wrapper: Rail, name: string) => wrapper.get(`button[aria-label="${name}"]`)
 async function openMenu(name: string) {
   const { menu } = row(name)
   menu?.focus()
