@@ -127,7 +127,7 @@ test.describe('a day of one session', () => {
     await expect(hint).toContainText('Ожидание субагента')
     await expect(hint).toContainText('10:05–10:18')
     await expect(hint).toContainText('13 мин')
-    await expect(hint).toContainText('Карточка MAIN-41')
+    await expect(hint).toContainText('Задача MAIN-41')
     const { lane: calls } = await laneOf(page, 'main:calls')
     const pytest = stretch(calls, 3)
     await expect(pytest).toHaveAccessibleName(/Держал 34\s+мин, Шёл 34\s+мин$/u)

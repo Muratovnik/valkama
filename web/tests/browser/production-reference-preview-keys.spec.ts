@@ -96,9 +96,7 @@ test('a Tab shows the card at once and describes the reference; leaving takes it
   const said = await shown.textContent()
   expect(said?.split('Keep the reader in place when a card closes')).toHaveLength(2)
 
-  // Through the card's two controls and on to the next reference, whose card it becomes.
-  await page.keyboard.press('Tab')
-  await page.keyboard.press('Tab')
+  // On to the next reference, past the card's two controls, and the card becomes that one's.
   await page.keyboard.press('Tab')
   await expect(shown).toContainText('MAIN-13')
   await expect(link).not.toHaveAttribute('aria-describedby')

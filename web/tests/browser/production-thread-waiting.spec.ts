@@ -247,7 +247,8 @@ test('as the drawer narrows and widens, the mark is placed again for its width',
   expect(errors).toEqual([])
 })
 
-// The mark takes the next line only where the first has no room for it: on the narrowest phone.
+// The mark takes the next line only where the first has no room for it: on the narrowest phone in
+// Russian, whose words are longer.
 for (const locale of ['ru', 'en'] as const)
   for (const width of [1280, 320]) {
     const at = `${locale} at ${width}`
@@ -262,7 +263,7 @@ for (const locale of ['ru', 'en'] as const)
       expect(Math.abs(drawn.timeTop - drawn.authorTop), at).toBeLessThanOrEqual(2)
       expect(drawn.marks).toHaveLength(1)
       expect(drawn.placed, at).toBe(true)
-      expect(drawn.followsTime, at).toBe(width === 1280)
+      expect(drawn.followsTime, at).toBe(width === 1280 || locale === 'en')
     })
   }
 

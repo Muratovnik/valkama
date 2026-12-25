@@ -142,14 +142,19 @@ export async function wordsUnderFade(strip: Locator, tab: Locator) {
   return under
 }
 
-/** Where a person presses a section: the middle of what of its drawn words the row shows. */
+/**
+ * Where a person presses a section: the middle of what of its drawn words the row shows, clear of
+ * the way back, which lies over the row's faded start.
+ */
 export function pressPoint(strip: Locator, index: number) {
   return strip.evaluate((node, at) => {
     const row = node.getBoundingClientRect()
     const range = document.createRange()
     range.selectNodeContents(node.querySelectorAll('button')[at])
     const words = range.getBoundingClientRect()
-    const left = Math.max(words.left, row.left + 2)
+    const back = node.parentElement?.querySelector('.scroll-choice.before')
+    const start = Math.max(row.left, back?.getBoundingClientRect().right ?? row.left)
+    const left = Math.max(words.left, start + 2)
     const right = Math.min(words.right, row.right - 2)
     return { x: (left + right) / 2, y: (words.top + words.bottom) / 2, seen: right - left }
   }, index)

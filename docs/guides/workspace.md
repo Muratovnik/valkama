@@ -28,7 +28,7 @@ work goes.
 
 To see what waits on one space's board, open **Needs my answer**, then **Question
 actions**, and select the space. The list includes questions from shared projects.
-To leave out cards of other spaces, choose **Only this space's own cards** in the
+To leave out tasks of other spaces, choose **Only this space's own tasks** in the
 same menu.
 
 Under **Spaces**, select a card to open that space's board, or to resume it with its
