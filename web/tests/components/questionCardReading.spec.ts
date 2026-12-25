@@ -170,16 +170,16 @@ describe('the words of an open question', () => {
 it('has one main button: the agent’s day, or Put off while a day of one’s own is chosen', async () => {
   const wrapper = await open(groupAsked('later', '2099-02-01'))
   const main = () => wrapper.findAll('.request-card .variant-primary').map((one) => one.text())
-  const other = () =>
+  const button = (name: string) =>
     present(
-      wrapper.findAll('button').find((one) => one.text() === 'Another date'),
-      'Another date',
+      wrapper.findAll('button').find((one) => one.text() === name),
+      name,
     )
   expect(main()).toEqual(['Approve: put off until February 1, 2099'])
-  await other().trigger('click')
+  await button('Another date').trigger('click')
   await flushPromises()
   expect(main()).toEqual(['Put off'])
-  await other().trigger('click')
+  await button('Back').trigger('click')
   await flushPromises()
   expect(main()).toEqual(['Approve: put off until February 1, 2099'])
 })

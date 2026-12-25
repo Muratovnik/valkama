@@ -189,7 +189,7 @@ const kinds: Kind[] = [
     name: 'a made-up kind with its own answers',
     entry: madeUpEntry,
     options: madeUp,
-    others: ['Do', 'Drop', 'Later'],
+    others: ['Do', 'Drop', 'Back'],
     answers: ['Do', 'Drop', 'Later'],
     waiting: { radios: 0, subject: 'About Confirm deployment', answers: ['Do', 'Drop', 'Later'] },
     fill: async (wrapper: Wrapper) => {
@@ -401,8 +401,9 @@ describe('the answers of a kind', () => {
     const later = buttonNamed(wrapper, 'Later')
     expect(later.attributes('aria-expanded')).toBe('false')
     await press(wrapper, 'Later')
-    expect(later.attributes('aria-expanded')).toBe('true')
-    expect(later.attributes('aria-controls')).toBe(wrapper.get('.request-later').attributes('id'))
+    // The same box is the way back while the choice stands open: its own press sends the answer.
+    expect(later.text()).toBe('Back')
+    expect(later.attributes('aria-expanded')).toBeUndefined()
     expect(document.activeElement).toBe(dayInput(wrapper).element)
     const putOff = () => buttonNamed(wrapper, 'Put off')
     expect(putOff().attributes('disabled')).toBeDefined()
@@ -415,8 +416,9 @@ describe('the answers of a kind', () => {
     await dayInput(wrapper).setValue(DAY)
     expect(putOff().attributes('disabled')).toBeUndefined()
     expect(wrapper.find('.until-reason').exists()).toBe(false)
-    await press(wrapper, 'Later')
+    await press(wrapper, 'Back')
     expect(wrapper.find('.request-later').exists()).toBe(false)
+    expect(later.text()).toBe('Later')
   })
 })
 
