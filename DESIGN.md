@@ -5289,6 +5289,9 @@ state, in quiet ink. A failed refresh has its own recovery action. The session h
 copy button for the full id.
 
 How long a run waited for its own background work after its turn ended is «Background» («Фон»):
+A call that asks the person is named as a question to you rather than by the client's name for the
+tool, waits for your answer, and the line of state under the conversation says so from the call
+on, before the client's own notice of it comes.
 not work, so no figure of work, total or share counts it, and it stands beside work under that
 word wherever a session's work is said whole. A session's row in the card's Analytics tab
 has it on a row of its own right under the session's, its figure in the column of the session's

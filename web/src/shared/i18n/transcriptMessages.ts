@@ -30,6 +30,7 @@ export const transcriptMessages = {
     noAgents: 'This conversation launched no agents.',
     noDetails: 'The journal keeps nothing more about this call.',
     run: {
+      ask: '{count} question to you | {count} questions to you',
       edit: '{count} edit | {count} edits',
       command: '{count} command | {count} commands',
       read: '{count} read | {count} reads',
@@ -68,6 +69,8 @@ export const transcriptMessages = {
     noResult: 'No result',
     noResultHint: 'No matching result in the loaded entries',
     waiting: 'Waiting for result',
+    asks: 'Awaiting your answer',
+    ask: 'Question to you',
     detailFailed: 'This output is unavailable.',
     clipped: 'Text shortened',
     showMessage: 'Show full message',
@@ -116,6 +119,7 @@ export const transcriptMessages = {
     noAgents: 'В этой беседе агентов не запускали.',
     noDetails: 'Больше об этом вызове в журнале ничего нет.',
     run: {
+      ask: '{count} вопрос вам | {count} вопроса вам | {count} вопросов вам',
       edit: '{count} правка | {count} правки | {count} правок',
       command: '{count} команда | {count} команды | {count} команд',
       read: '{count} чтение | {count} чтения | {count} чтений',
@@ -154,6 +158,8 @@ export const transcriptMessages = {
     noResult: 'Нет результата',
     noResultHint: 'Среди загруженных записей нет результата этого вызова',
     waiting: 'Ждёт результата',
+    asks: 'Ждёт вашего ответа',
+    ask: 'Вопрос вам',
     detailFailed: 'Вывод недоступен.',
     clipped: 'Текст сокращён',
     showMessage: 'Показать сообщение целиком',
