@@ -11,15 +11,25 @@ interface Place {
   offset: number
 }
 
+/** What the menu reads of the conversation round its entries. */
+interface Surroundings {
+  /** The row being read, and how far down the feed it stands. */
+  reading: (box: HTMLElement) => { offset: number; row: HTMLElement } | null
+  /** Opens the person's last message where it is not loaded; undefined where none is known. */
+  toLastSaid: () => (() => void) | undefined
+}
+
 /**
- * The menu of places in one conversation, and `visit` for any of its loaded entries. There is one
- * way back per conversation, even after earlier pages have shifted the rows down.
+ * The menu of places in one conversation, and `visit` for any of its loaded entries. It holds the
+ * places there are: one that is not there has no entry, rather than a dead one that would need a
+ * reason. There is one way back per conversation, even after earlier pages have shifted the rows
+ * down.
  */
 export function useTranscriptJumps(
   feed: Readonly<Ref<HTMLElement | null>>,
   entries: Readonly<Ref<TranscriptEntry[]>>,
   t: (key: string) => string,
-  reading: (box: HTMLElement) => { offset: number; row: HTMLElement } | null,
+  { reading, toLastSaid }: Surroundings,
 ) {
   const place = shallowRef<Place | null>(null)
   // A reset or a new live window can retire the saved row. Never substitute a different entry.
@@ -57,6 +67,11 @@ export function useTranscriptJumps(
     if (back) place.value = null
   }
 
+  const way = (id: string | undefined, back = false) =>
+    id === undefined ? undefined : () => visit(id, back)
+  const entry = (key: string, select: (() => void) | undefined): MenuEntry[] =>
+    select ? [{ kind: 'action', key, label: t(`transcript.${key}`), opens: true, select }] : []
+
   const menu = computed<MenuEntry[]>(() => {
     const rows = entries.value
     if (rows.length < 2) return []
@@ -68,23 +83,11 @@ export function useTranscriptJumps(
       if (row.kind === 'assistant') assistant = row.id
       if ((row.kind === 'tool' || row.kind === 'result') && row.status === 'error') error = row.id
     }
-    if (!user && !assistant && !error && !place.value) return []
-    const action = (key: string, id: string | undefined): MenuEntry => ({
-      kind: 'action',
-      key,
-      label: t(`transcript.${key}`),
-      disabled: !id,
-      opens: true,
-      select: () => {
-        if (id) visit(id, key === 'returnToReading')
-      },
-    })
     return [
-      { kind: 'note', key: 'scope', label: t('transcript.loadedOnly') },
-      action('lastUser', user),
-      action('lastAssistant', assistant),
-      action('lastError', error),
-      action('returnToReading', place.value?.id),
+      ...entry('lastUser', way(user) ?? toLastSaid()),
+      ...entry('lastAssistant', way(assistant)),
+      ...entry('lastError', way(error)),
+      ...entry('returnToReading', way(place.value?.id, true)),
     ]
   })
   return { menu, visit }

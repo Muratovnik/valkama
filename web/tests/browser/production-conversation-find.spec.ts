@@ -52,7 +52,7 @@ for (const { count, field, latest, locale, open, width } of [
     field: 'Find',
     open: 'Find in the conversation',
     count: (at: number) => `${at} of 8`,
-    latest: 'No matches',
+    latest: 'Not in the messages',
   },
   {
     locale: 'ru',
@@ -60,7 +60,7 @@ for (const { count, field, latest, locale, open, width } of [
     field: 'Найти',
     open: 'Поиск по беседе',
     count: (at: number) => `${at} из 8`,
-    latest: 'Нет совпадений',
+    latest: 'В сообщениях нет',
   },
 ] as const) {
   test(`the find goes up from the reader through the whole conversation, ${locale} at ${width}px`, async ({

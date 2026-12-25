@@ -116,10 +116,16 @@ function showLatest() {
 }
 
 // Each mounted page keeps its own reading position while a child conversation is on top.
-const { menu: jumps, visit } = useTranscriptJumps(feed, entries, t, rememberReading)
 const marks = useReplies(props.target, () => props.active && state.value === 'ready', entries, {
   feed,
   list,
+})
+const { menu: jumps, visit } = useTranscriptJumps(feed, entries, t, {
+  reading: rememberReading,
+  toLastSaid: () => {
+    const last = marks.value.at(-1)
+    return last && (() => void visitReply(last))
+  },
 })
 async function visitReply({ id, from }: ReplyMark) {
   if (!entries.value.some((entry) => entry.id === id)) await openAt(from)
@@ -188,6 +194,7 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
       :at="at"
       :enter="-1"
       :model-value="input"
+      :none="t('transcript.findNone')"
       :notice="notice"
       :placeholder="t('transcript.findHint')"
       :region="t('transcript.find')"
