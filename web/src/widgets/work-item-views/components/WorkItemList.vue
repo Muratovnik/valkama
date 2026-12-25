@@ -611,6 +611,12 @@ defineExpose({ captureVisit, restoreVisit, visitReferences })
    hover while the cell cuts it. */
 .list-goal,
 .list-project {
-  max-width: calc(10rem + 2 * var(--space-list-inset));
+  max-width: calc(var(--list-measure, 10rem) + 2 * var(--space-list-inset));
+}
+
+/* A wide window's room goes to the goal once the titles have theirs: its names were cut at the
+   measure beside a title's column standing half empty. */
+.list-goal {
+  --list-measure: clamp(10rem, 10rem + (100cqi - 102rem) * 0.4, 26rem);
 }
 </style>

@@ -441,8 +441,9 @@ defineExpose({ focusAt, walkFrom })
   --column-width: 0px;
   --lane-tracks: none;
 
+  /* As far apart as they stand from the edge of their column, or of their lane's cell. */
   display: grid;
-  gap: var(--space-2);
+  gap: var(--space-stack);
   align-content: start;
   min-height: 18px;
   padding: 0;
