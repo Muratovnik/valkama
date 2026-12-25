@@ -36,6 +36,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 import zipfile
 from pathlib import Path
@@ -1160,6 +1161,96 @@ class ReleaseCoverageMarginTests(unittest.TestCase):
 
 #: A made-up commit id of the full length Git writes.
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
+
+
+class ReleaseInputTests(unittest.TestCase):
+    """What Release Kit compares before it counts an earlier pass of `check`."""
+
+    def lines(self, variables: dict[str, str] | None = None, rules: bytes = b"rules") -> list[str]:
+        with mock.patch.object(release, "_program_version", return_value="1.0"):
+            return release.inputs(variables or {}, lambda _name: rules)
+
+    def test_the_same_inputs_print_the_same_and_a_changed_one_does_not(self) -> None:
+        first = self.lines({"VALKAMA_PORT": "1", "HEAVY_GATE_K": "2"})
+        self.assertEqual(first, self.lines({"HEAVY_GATE_K": "2", "VALKAMA_PORT": "1"}))
+        for name, changed in {
+            "a variable of the project": self.lines({"VALKAMA_PORT": "3", "HEAVY_GATE_K": "2"}),
+            "a variable no longer set": self.lines({"HEAVY_GATE_K": "2"}),
+            "a rule set": self.lines({"VALKAMA_PORT": "1", "HEAVY_GATE_K": "2"}, b"new rules"),
+        }.items():
+            with self.subTest(name):
+                self.assertNotEqual(first, changed)
+
+    def test_the_lease_of_one_run_and_a_strangers_variable_are_not_inputs(self) -> None:
+        self.assertEqual(
+            self.lines(), self.lines({"HEAVY_GATE_LEASE": "one", "CLAUDE_CODE_SESSION_ID": "two"})
+        )
+
+    def test_a_value_is_never_printed(self) -> None:
+        self.assertNotIn("private", "\n".join(self.lines({"VALKAMA_AUTHOR": "private"})))
+
+    def test_the_rule_sets_are_those_the_scan_stage_names(self) -> None:
+        self.assertEqual(["p/python", "p/security-audit"], release.rule_sets())
+
+    def test_an_input_that_cannot_be_read_is_refused_and_a_missing_program_is_named(self) -> None:
+        with (
+            mock.patch.object(release.shutil, "which", return_value="tool"),
+            mock.patch.object(release, "run", side_effect=RuntimeError("exited 1")),
+            self.assertRaisesRegex(release.InputError, "the version of git is not known"),
+        ):
+            release.inputs({}, lambda _name: b"rules")
+        with mock.patch.object(release.shutil, "which", return_value=None):
+            self.assertIn("pwsh absent", release.inputs({}, lambda _name: b"rules"))
+
+    def test_the_registry_must_answer_with_rules(self) -> None:
+        for status, body in ((404, b"no"), (200, b"")):
+            connection = mock.Mock()
+            connection.getresponse.return_value = mock.Mock(
+                status=status, read=mock.Mock(return_value=body)
+            )
+            with (
+                self.subTest(status=status),
+                mock.patch.object(release.http.client, "HTTPSConnection", return_value=connection),
+                self.assertRaisesRegex(release.InputError, f"answered {status} for p/python"),
+            ):
+                release._registry_rules("p/python")
+            connection.close.assert_called_once_with()
+
+    def test_the_action_exits_with_the_refusal(self) -> None:
+        with (
+            mock.patch.object(release, "inputs", side_effect=release.InputError("not read")),
+            mock.patch.object(release.sys, "argv", ["release.py", "inputs"]),
+            self.assertRaises(SystemExit) as stopped,
+        ):
+            release.main()
+        self.assertEqual("not read", stopped.exception.code)
+
+    def test_the_packages_are_those_of_each_environment_with_their_versions(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            own = release.OwnEnvironment(
+                Path(directory) / ".venv-other", Path("requirements.txt"), python="3.14"
+            )
+            [site] = (
+                release.site_packages(own.directory)
+                if sys.platform == "win32"
+                else [str(own.directory / "lib" / "python3.14" / "site-packages")]
+            )
+            metadata = Path(site) / "other-2.0.dist-info" / "METADATA"
+            metadata.parent.mkdir(parents=True)
+            metadata.write_bytes(b"Metadata-Version: 2.1\nName: other\nVersion: 2.0\n")
+            with mock.patch.object(release, "own_environments", return_value={own: None}):
+                lines = release.packages()
+        self.assertEqual(".venv-other other==2.0", lines[-1])
+        self.assertIn(f"running coverage=={release._installed('coverage')}", lines)
+
+    def test_release_kit_is_told_every_outside_input_of_the_check(self) -> None:
+        declared = tomllib.loads((ROOT / "relkit.toml").read_text(encoding="utf-8"))
+        reuse = declared["release"]["reuse"]
+        self.assertEqual(
+            [["{python}", "windows/release.py", name] for name in ("inputs", "scope", "prices")],
+            reuse["tools"],
+        )
+        self.assertEqual([["{python}", "windows/release.py", "packages"]], reuse["dependencies"])
 
 
 class ReleaseScopeTests(unittest.TestCase):
