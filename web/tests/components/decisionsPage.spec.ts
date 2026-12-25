@@ -1,8 +1,8 @@
 /**
  * The Agent decisions page against a double of the server's summary (`decisionsDouble`). The
  * oracle is the page's contract in DESIGN.md: the scope is the context bar's, the point and
- * the period narrow the read, a long period is read in pages of 200 and drawn whole in one table, an
- * empty period says so, a first read that fails is the shared error panel with its retry, and a
+ * the period narrow the read, a long period is read in pages of 200 and drawn in one table, the first
+ * fifty before the rest are asked for, an empty period says so, a first read that fails is the shared error panel with its retry, and a
  * row's card is a link to the card.
  */
 import { flushPromises } from '@vue/test-utils'
@@ -23,6 +23,12 @@ import type { Page } from './decisionsPageHost.ts'
 import { checkReportRefresh } from './reportRefresh.ts'
 
 const events = (page: Page) => rows(page).map((row) => row.attributes('data-event'))
+
+/** Asks for the decisions past the first fifty, by the press after them. */
+async function drawAll(page: Page) {
+  await page.get('.show-all-rows').trigger('click')
+  await flushPromises()
+}
 
 /** Chooses a point, or every point, in the bar's filter. */
 async function choosePoint(page: Page, value: string) {
@@ -156,7 +162,7 @@ describe('the Agent decisions page', () => {
     expect(events(page)).toEqual(['2'])
   })
 
-  it('reads a long period page by page of 200 and draws every decision in one table', async () => {
+  it('reads a long period page by page of 200 and draws the first fifty, then every one, in one table', async () => {
     const double = decisionsDouble(decisionsBack(450, NEWEST))
     const page = mountPage(double, undefined, { state: { period: 'weeks4' } })
     await flushPromises()
@@ -166,7 +172,13 @@ describe('the Agent decisions page', () => {
       ['200', '200'],
       ['200', '400'],
     ])
+    expect(events(page)).toEqual(Array.from({ length: 50 }, (_, index) => String(450 - index)))
+    expect(page.get('.show-all-rows').text()).toBe('Show all 450')
+
+    await drawAll(page)
     expect(rows(page)).toHaveLength(450)
+    expect(document.activeElement).toBe(rows(page)[50].element)
+    expect(page.find('.show-all-rows').exists()).toBe(false)
     expect(new Set(events(page)).size).toBe(450)
     expect(page.text()).toContain('450 decisions')
   })
@@ -179,6 +191,7 @@ describe('the Agent decisions page', () => {
       before: (offset) => (offset === '400' ? last.promise : Promise.resolve()),
     })
     await flushPromises()
+    await drawAll(page)
     expect(rows(page)).toHaveLength(200)
     expect(page.get('.decisions-table-count').text()).toContain('400')
     const first = rows(page)[0].element
@@ -201,6 +214,7 @@ describe('the Agent decisions page', () => {
     const page = mountPage(double)
     await flushPromises()
     expect(double.asked.map((query) => query.get('offset'))).toEqual(['0', '200', '0', '200'])
+    await drawAll(page)
     expect(events(page)).toEqual(Array.from({ length: 202 }, (_, index) => String(202 - index)))
   })
 
@@ -215,6 +229,7 @@ describe('the Agent decisions page', () => {
     const page = mountPage(double)
     await flushPromises()
     expect(double.asked).toHaveLength(4)
+    await drawAll(page)
     expect(events(page)).toEqual(Array.from({ length: 200 }, (_, index) => String(201 - index)))
     expect(page.text()).toContain('Could not load all decisions.')
   })
@@ -243,10 +258,11 @@ describe('the Agent decisions page', () => {
     }
     const page = mountPage(double)
     await flushPromises()
+    await drawAll(page)
     const check = () => {
       expect(rows(page)).toHaveLength(200)
       expect(page.get('.decisions-table-count').text()).toContain(
-        'The newest 200 of 240 are shown.',
+        'The newest 200 of 240 are loaded.',
       )
       expect(page.text()).toContain('Could not load all decisions.')
     }
@@ -268,6 +284,7 @@ describe('the Agent decisions page', () => {
     const read = double.read
     const page = mountPage(double)
     await flushPromises()
+    await drawAll(page)
     expect(rows(page)).toHaveLength(240)
 
     double.read = (query) => {

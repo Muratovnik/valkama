@@ -92,3 +92,39 @@ it('shows a closed goal asked for by its name, and leaves the list alone for an 
   expect(chosen(page)).toEqual(['All 4'])
   expect(document.activeElement).toBe(page.get('[data-reference="MAIN-3"]').element)
 })
+
+/** Thirty-four open goals, `MAIN-101` moved last, the thirtieth with two stages under it. */
+const MANY = Array.from({ length: 34 }, (_, index) => {
+  const reference = `MAIN-${101 + index}`
+  const at = new Date(Date.parse('2026-03-03T12:00:00Z') - index * 60_000).toISOString()
+  const stage = (number: number) =>
+    goalRow({ reference: `MAIN-${number}`, kind: 'stage', parent: reference })
+  return goalRow({
+    reference,
+    moved: { at, reference },
+    children: index === 29 ? [stage(201), stage(202)] : [],
+  })
+})
+
+it('begins with the first thirty rows, ended at a whole goal, and gives the rest on request', async () => {
+  const page = await open(MANY)
+  expect(listed(page)).toHaveLength(32)
+  expect(listed(page).slice(-3)).toEqual(['MAIN-130', 'MAIN-201', 'MAIN-202'])
+  const all = page.getComponent(VolumesGoals).get('.show-all-rows')
+  expect(all.text()).toBe('Show all 34')
+
+  await page.get('[data-reference="MAIN-101"]').trigger('keydown', { key: 'End' })
+  expect(document.activeElement).toBe(page.get('[data-reference="MAIN-202"]').element)
+
+  await all.trigger('click')
+  await flushPromises()
+  expect(listed(page)).toHaveLength(36)
+  expect(document.activeElement).toBe(page.get('[data-reference="MAIN-131"]').element)
+})
+
+it('brings a goal past the first rows in when it is asked for by its name', async () => {
+  const page = await open(MANY)
+  await page.getComponent(VolumesGoals).vm.show(String(MANY[33]?.work_item_id))
+  await flushPromises()
+  expect(document.activeElement).toBe(page.get('[data-reference="MAIN-134"]').element)
+})

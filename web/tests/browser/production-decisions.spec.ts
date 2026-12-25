@@ -145,11 +145,22 @@ for (const size of SIZES) {
         { ...EVERY, period: 'weeks4' },
       )
       const rows = page.locator('.decisions-table tbody tr[data-event]')
-      await expect(rows).toHaveCount(1000)
+      const frame = page.locator('.decisions-table .section-table-frame')
       await expect(page.locator('.decisions-table-count')).toHaveText(words.count(1000))
+      // The first fifty stand; the rest come by the press after the last of them.
+      await expect(rows).toHaveCount(50)
+      const all = frame.getByRole('button', { name: words.all })
+      await expect(all).not.toBeInViewport()
+      await frame.evaluate((element) => element.scrollTo({ top: element.scrollHeight }))
+      await expect(all).toBeInViewport({ ratio: 1 })
+      await shoot(page, info, `long-first-${tag}`)
+      await all.click()
+      await expect(rows).toHaveCount(1000)
+      await expect(all).toHaveCount(0)
+      await expect(rows.nth(50)).toBeFocused()
+      await expect(rows.nth(50)).toBeInViewport({ ratio: 1 })
       await shoot(page, info, `long-${tag}`)
 
-      const frame = page.locator('.decisions-table .section-table-frame')
       const bar = page.locator('.decisions-bar')
       const before = await bar.boundingBox()
       const sizes = await frame.evaluate((element) => ({

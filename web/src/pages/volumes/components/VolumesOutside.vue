@@ -33,7 +33,7 @@ import { STATE_CATEGORIES } from '@/shared/api/planningModel.ts'
 import type { Volumes } from '@/shared/api/volumesReadApi.ts'
 import { useFirstRows } from '@/shared/lib/useFirstRows.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
-import VButton from '@/shared/ui/VButton.vue'
+import ShowAllRows from '@/shared/ui/ShowAllRows.vue'
 
 const props = defineProps<{ outside: Volumes['outside']; selectedLabels: readonly string[] }>()
 
@@ -69,13 +69,10 @@ function bar(value: number) {
 const root = useTemplateRef<HTMLElement>('root')
 const labels = useFirstRows(
   () => props.outside.by_label,
-  FIRST,
+  () => FIRST,
   (at) => root.value?.querySelectorAll<HTMLElement>('[data-table="label"] [data-row]')[at],
 )
 const { folded, showAll } = labels
-const all = computed(() =>
-  t('platform.actions.showAll', { count: n(props.outside.by_label.length) }),
-)
 const tables = computed(() => [
   {
     key: 'project',
@@ -236,15 +233,11 @@ const fit = useTableFit(root, [() => tables.value], () => ({
           </tr>
         </tbody>
       </ChartTable>
-      <VButton
+      <ShowAllRows
         v-if="table.folded"
-        class="volumes-all"
-        variant="text"
-        size="inline"
-        @click="showAll"
-      >
-        {{ all }}
-      </VButton>
+        :count="outside.by_label.length"
+        @press="showAll"
+      />
     </div>
   </section>
 </template>

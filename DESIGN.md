@@ -1407,6 +1407,12 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   When a panel scrolls past the top of a section table, its column headings stay at the
   visible top of the frame. They leave with the last row, clear of it and of any total.
   A stacked record already names its values, so its order's choice stays at the frame's own top.
+  A long table begins with the first rows of its order, two to five screens of them, and after the
+  last one «Show all N» (`useFirstRows`, `ShowAllRows`) draws the rest and puts the keys on the
+  first that came, its words at the names' edge. N is the count the page already says of the list.
+  A tree is cut only before a row of its top level, never between a goal and its stages. A table
+  lays out every row it draws, in sight or not, at each step of a panel's edge: with two hundred
+  the edge moved at twenty frames a second.
   In Analytics the headings over figures keep two lines. The
   Model section wraps words with counts before scrolling (`wrap`). The other sections also
   bring the figures closer and wrap the words a cell says in a figure's place (`close`). If the
@@ -5968,7 +5974,8 @@ and never repeats the card's number in its place. A cancel that carries out the 
 so under its reason. The page reads decisions
 in batches of 200. For a new view the first batch appears immediately. While
 the rest arrive the refresh turns and the columns keep their
-width. The table then shows all the fetched rows together. The group counts the view, so the table
+width. The table begins with the first fifty of its order and gives the rest on request (Rows and
+tables). The group counts the view, so the table
 says no count of its own while it holds all of it. For more than 5000
 decisions it shows the newest 5000 and reports the total.
 Where its columns do not fit the frame, at any width, a decision is a block of its own: when,
@@ -6120,7 +6127,8 @@ rows, → opens a folded row, ← folds an open one or goes to its parent, and E
 the card. The heading chooses which goals the tree lists, each choice with its count: the open ones,
 which it opens on, those that came to a close in the period, or all. The rows that share a parent
 stand by when work under them last moved, the newest first, so what is under way is in sight and,
-sorted the other way, the first row is the goal nobody has touched for longest. By number, a long
+sorted the other way, the first row is the goal nobody has touched for longest. Thirty rows stand
+before the rest are asked for (Rows and tables). By number, a long
 list began with goals long done and said nothing of either. A row says where the goal stands, how
 long ago anything under it moved, the card that did in the hint, «closed N of M», under it how many
 tasks stood there at acceptance, or at the start of work, only where the count has moved since, what
@@ -6157,7 +6165,7 @@ Where its columns do not fit the frame even at their least, a row is a block of 
 tables): its name across it, then its figures above zero in columns alike in every block, each
 beside its category's name. Zeros in a nonempty row appear as dots in columns, as the first
 table's line says, and are read aloud in both layouts. The project rows count each task once and the label rows can overlap. The
-labels begin with the twenty largest and show the rest on request. A label filter names the label it
+labels begin with the twenty largest and show the rest on request (Rows and tables). A label filter names the label it
 keeps.
 The flow names the selected date range over its totals and counts the same events day by day.
 The recent pace has its own rolling window through today, independent of the selected dates.
