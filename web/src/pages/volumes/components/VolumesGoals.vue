@@ -7,7 +7,8 @@
  *
  * The tree lists the goals still open, those closed in the period or both, chosen in the heading
  * (`useGoalsShown`), and stands by when work under each last moved, the newest first: sorted the
- * other way it opens on the goal nobody has touched for longest.
+ * other way it opens on the goal nobody has touched for longest. It begins with the first thirty
+ * rows of that order, ended at a whole goal, and the rest are a press away after them.
  *
  * A row says where the goal stands, when anything under it last moved, with the item that did in
  * the hint, «closed N of M» with how many tasks stood under it at
@@ -47,6 +48,7 @@ import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { scrollBox } from '@/shared/lib/scrollBox.ts'
 import { standingOf } from '@/shared/lib/standing.ts'
 import { treeRowAttrs } from '@/shared/lib/treeRows.ts'
+import { useFirstRows } from '@/shared/lib/useFirstRows.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
 import InfoTip from '@/shared/ui/InfoTip.vue'
@@ -70,6 +72,9 @@ const moment = useMoment()
 const words = useVolumesWords()
 const standingName = useStandingName()
 const resolve = useReferenceLinks()
+
+/** How many rows stand before the rest are asked for: some three screens of goals. */
+const FIRST = 30
 
 /** The deepest level the indent reaches; a row deeper names the row over it. */
 const LEVELS = 5
@@ -146,8 +151,33 @@ function movedOf({ last_activity: last }: VolumesGoal): Figure {
     : { text: UNKNOWN, hint: '' }
 }
 
+const root = ref<HTMLElement | null>(null)
+function rowAt(index: number) {
+  return root.value?.querySelector<HTMLElement>(`tbody tr:nth-child(${index + 1})`)
+}
+
+/** Where the first rows end: at a goal of the top level, never between a goal and its stages. */
+function firstCut(): number {
+  const all = tree.rows.value
+  const next = all.findIndex((row, at) => at >= FIRST && row.depth === 0)
+  return next < 0 ? all.length : next
+}
+const {
+  folded,
+  showAll,
+  shown: drawn,
+  unfold,
+} = useFirstRows(() => tree.rows.value, firstCut, rowAt)
+/** The goals of the list, as its choice counts them: a stage is a row of its goal. */
+const more = computed(() => (folded.value ? shown.value.length : undefined))
+/** Where a row stands among those drawn; one past the first rows stands nowhere. */
+function placeOf(id: string) {
+  const at = tree.placeOf(id)
+  return at < drawn.value.length ? at : -1
+}
+
 const rows = computed(() =>
-  tree.rows.value.map((row) => {
+  drawn.value.map((row) => {
     const { goal } = row.item
     const { basis, ...remaining } = words.remaining(goal)
     return {
@@ -185,10 +215,7 @@ const holds = computed(() => [shown.value])
 
 const nameOf = (id: string, part: string) => `goal-${id}-${part}`
 
-const root = ref<HTMLElement | null>(null)
 const open = (reference: string) => resolve({ kind: 'work-item', value: reference })?.open()
-const rowAt = (index: number) =>
-  root.value?.querySelector<HTMLElement>(`tbody tr:nth-child(${index + 1})`)
 
 /** Centring a tall stage hides its reference behind the sticky sort controls. */
 function reveal(index: number) {
@@ -207,7 +234,7 @@ const keys = useListKeys(
     count: () => rows.value.length,
     heightAt: (index) => rowAt(index)?.offsetHeight ?? 0,
     idAt: (index) => rows.value[index]?.row.id,
-    placeOf: tree.placeOf,
+    placeOf,
     reveal,
   }),
   open,
@@ -221,8 +248,9 @@ async function show(id: string) {
   const over: string[] = []
   for (let at = tree.parentOf(id); at !== null; at = tree.parentOf(at)) over.unshift(at)
   for (const parent of over) if (tree.expanded(parent) === false) tree.toggle(parent)
+  if (placeOf(id) < 0) unfold()
   await nextTick()
-  const at = tree.placeOf(id)
+  const at = placeOf(id)
   const row = at < 0 ? null : rowAt(at)
   if (!row) return
   if (reveal(at)) placeFocus(row, { preventScroll: true })
@@ -244,9 +272,11 @@ defineExpose({ show })
       :holds="holds"
       :label="t('volumes.goals.label')"
       :marks="marks"
+      :more="more"
       :sort-words="sortWords"
       stack
       tree
+      @more="showAll"
       @sort="sortBy"
     >
       <template #head>

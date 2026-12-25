@@ -10,21 +10,28 @@ import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 
 export function useFirstRows<T>(
   rows: () => readonly T[],
-  first: number,
+  /** How many stand before the rest are asked for; a list that parts may say where it may be cut. */
+  first: () => number,
   /** The row standing at an index once every row is drawn; it can take focus. */
   rowAt: (index: number) => HTMLElement | null | undefined,
 ) {
   const whole = ref(false)
-  const shown = computed(() => (whole.value ? rows() : rows().slice(0, first)))
+  const shown = computed(() => (whole.value ? rows() : rows().slice(0, first())))
   /** Whether rows are left out, so the press stands. */
   const folded = computed(() => rows().length > shown.value.length)
 
-  async function showAll() {
+  /** Draws every row, for a reader brought to one of the rest by something else than the press. */
+  function unfold() {
     whole.value = true
+  }
+
+  async function showAll() {
+    const at = shown.value.length
+    unfold()
     await nextTick()
-    const row = rowAt(first)
+    const row = rowAt(at)
     if (row) placeFocus(row)
   }
 
-  return { folded, showAll, shown }
+  return { folded, showAll, shown, unfold }
 }

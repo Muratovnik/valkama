@@ -234,12 +234,12 @@ input:is([type='checkbox'], [type='radio']) {
     background-color: var(--color-find-match);
   }
 
-  ::highlight(list-find) {
+  ::highlight(find-match) {
     color: var(--color-text);
     background-color: var(--color-find-match);
   }
 
-  ::highlight(list-find-current) {
+  ::highlight(find-current) {
     color: var(--color-text-on-find);
     background-color: var(--color-find-current);
   }
@@ -251,12 +251,12 @@ input:is([type='checkbox'], [type='radio']) {
     background-color: Mark;
   }
 
-  ::highlight(list-find) {
+  ::highlight(find-match) {
     color: MarkText;
     background-color: Mark;
   }
 
-  ::highlight(list-find-current) {
+  ::highlight(find-current) {
     color: HighlightText;
     background-color: Highlight;
   }

@@ -21,6 +21,7 @@ import { textBefore } from '../support/documentOrder.ts'
 import { mountInspector, useInspectorHarness } from '../support/inspectorHarness.ts'
 import { present } from '../support/present.ts'
 import { requestUrl } from '../support/request.ts'
+import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
 import { root } from '../support/threadCard.ts'
 
 afterEach(() => {
@@ -35,6 +36,8 @@ vi.mock('@/shared/api/planningApi.ts', async (load) => ({
 function plugins(locale: AppLocale = 'en') {
   return [createAppI18n(locale)]
 }
+
+const NAMED = '5e551011-0000-4000-8000-000000000077'
 
 /** What an event carries when no call proved who wrote it. */
 const unproved = { state: 'unconfirmed', source: null, session_id: null, agent_id: null } as const
@@ -77,6 +80,14 @@ const row = (action: WorkItem['events'][number]['action'], author: string, minut
   identity: unproved,
 })
 
+/** The proved identity of a write by the named conversation or by a subagent of it. */
+const by = (agent: string | null) => ({
+  state: 'confirmed' as const,
+  source: 'mcp_meta' as const,
+  session_id: NAMED,
+  agent_id: agent,
+})
+
 describe('recorded history', () => {
   it('says who once over what they did in a row, and a name and a time once while they hold', () => {
     const item = activityItem()
@@ -110,6 +121,40 @@ describe('recorded history', () => {
       'Relationship added',
       'Relationship added',
     ])
+    page.unmount()
+  })
+
+  it('offers and finds those who made the records by the names they are signed with', async () => {
+    vi.stubGlobal('fetch', async (url: RequestInfo | URL) =>
+      requestUrl(url).includes('/api/planning/sessions')
+        ? sessionNamesAnswer([namedSession(NAMED, { title: 'Move the export' })])
+        : Response.json({}, { status: 404 }),
+    )
+    const item = activityItem()
+    item.refs = []
+    item.events = [
+      { ...row('labels_changed', 'claude', '09'), identity: by(null) },
+      { ...row('linked', 'claude', '08'), identity: by('first') },
+      { ...row('unlinked', 'claude', '07'), identity: by('second') },
+      row('released', 'valkama', '06'),
+    ]
+    const page = mount(InspectorActivity, { props: { item }, global: { plugins: plugins() } })
+    await vi.waitFor(() => expect(page.text()).toContain('Move the export'))
+    const author = page.getComponent(ChoiceSelect)
+    // Two subagents of one conversation read the same, so they are one choice.
+    const { options } = author.props() as { options: { label: string; value: string }[] }
+    expect(options.map(({ label }) => label)).toEqual([
+      'All authors',
+      'Move the export',
+      'Subagent · Move the export',
+      'Valkama',
+    ])
+    author.vm.$emit('update:modelValue', options[2]?.value)
+    await page.vm.$nextTick()
+    expect(page.findAll('.feed > li')).toHaveLength(2)
+    author.vm.$emit('update:modelValue', '')
+    await page.getComponent(VTextInput).setValue('move the export')
+    expect(page.findAll('.feed > li')).toHaveLength(3)
     page.unmount()
   })
 

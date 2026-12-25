@@ -62,6 +62,8 @@ const mainKey = computed(() => branchKey(props.target))
 /** The conversation an agent opened by itself belongs to. */
 const owner = computed(() => (props.target.agent_id ? nameOf(props.target.session_id) : ''))
 
+const find = () => main.value?.find()
+
 const agentsOpen = ref(false)
 let trigger: HTMLElement | null = null
 const branches = computed(() => main.value?.branches ?? new Map<string, TranscriptBranch>())
@@ -139,6 +141,20 @@ async function closeAgents() {
           {{ branches.size }}
         </VButton>
       </span>
+      <VButton
+        v-tooltip.name="t('transcript.find')"
+        variant="ghost"
+        size="compact"
+        :aria-label="t('transcript.find')"
+        data-conversation-find
+        icon
+        @click="find"
+      >
+        <VIcon
+          name="search"
+          :size="16"
+        />
+      </VButton>
       <SessionCopy
         size="compact"
         :session="target.session_id"

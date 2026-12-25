@@ -11,6 +11,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 import { useBarRoom } from '@/widgets/period-bar/composables/useBarRoom.ts'
 
+import { draggedEdge } from './draggedEdge.ts'
+
 /** The width the line needs with none, one and both of its parts given up. */
 const NEEDS = [500, 400, 300] as const
 
@@ -109,4 +111,19 @@ it('does not lay the line out anew for a width that changes nothing', async () =
   await line.stand(420)
   expect(line.changes).toEqual([])
   expect(line.given()).toBe('words')
+})
+
+it('gives up what a dragged edge leaves no room for, and takes it back once the edge is let go', async () => {
+  const line = mountLine(600)
+  await settle()
+  const edge = draggedEdge()
+  await edge.hold(true)
+  await line.stand(320)
+  expect(line.given()).toBe('words gaps')
+  await line.stand(520)
+  expect(line.changes).toEqual([])
+  await edge.hold(false)
+  await settle()
+  expect(line.given()).toBe('')
+  edge.remove()
 })

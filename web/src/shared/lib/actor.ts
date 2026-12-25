@@ -26,8 +26,12 @@ export function splitActor(raw: string): ActorParts {
   return name ? { name, session } : { name: value, session }
 }
 
+/** What the service signs the records of its own with. */
+const SERVICE = 'valkama'
+
 export function actorName(raw: string): string {
-  return splitActor(raw).name
+  const { name } = splitActor(raw)
+  return name === SERVICE ? 'Valkama' : name
 }
 
 export function actorSession(raw: string): string {

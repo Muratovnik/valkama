@@ -16,7 +16,7 @@ import {
   groupHistory,
   matchesRecorded,
 } from '@/widgets/work-item-inspector/utils/historyRecords.ts'
-import { historyRuns } from '@/widgets/work-item-inspector/utils/historyRuns.ts'
+import { historyRuns, makerOf } from '@/widgets/work-item-inspector/utils/historyRuns.ts'
 import type { HistoryRun } from '@/widgets/work-item-inspector/utils/historyRuns.ts'
 import { buildActivity, eventEntry } from '@/widgets/work-item-inspector/utils/inspectorActivity.ts'
 import type { ActivityEntry } from '@/widgets/work-item-inspector/utils/inspectorActivity.ts'
@@ -26,6 +26,7 @@ import type { PlanningWorkflow, WorkItem } from '@/shared/api/planningModel.ts'
 import { fetchHistoryEvent } from '@/shared/api/turnResultApi.ts'
 import { actorName } from '@/shared/lib/actor.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { usePutOffDay } from '@/shared/lib/usePutOffDay.ts'
 import { useStateName } from '@/shared/lib/useStateName.ts'
 import DataEmptyState from '@/shared/ui/DataEmptyState.vue'
@@ -69,6 +70,19 @@ const KINDS = [
 ] as const
 /** The person at this window writes as «user», which names nobody to them. */
 const authorName = (author: string) => (author === 'user' ? t('requests.you') : actorName(author))
+const { holderName, signature } = useSessionNames()
+/** Whom an entry reads as made by: the name the feed signs it with. */
+const signed = ({ agent, author, session }: ActivityEntry) =>
+  signature(session, agent, authorName(author))
+/** Those who made the entries, each once by that name, by the first entry each signed. */
+const authors = computed(() => {
+  const found = new Map<string, ActivityEntry>()
+  for (const entry of entries.value) {
+    const name = signed(entry)
+    if (name && !found.has(name)) found.set(name, entry)
+  }
+  return [...found].map(([label, entry]) => ({ value: makerOf(entry), label }))
+})
 const choices = computed(() => [
   {
     id: 'category',
@@ -83,13 +97,7 @@ const choices = computed(() => [
   {
     id: 'author',
     label: t('history.actor'),
-    options: [
-      { value: '', label: t('history.allActors') },
-      ...[...new Set(entries.value.map((entry) => entry.author).filter(Boolean))].map((value) => ({
-        value,
-        label: authorName(value),
-      })),
-    ],
+    options: [{ value: '', label: t('history.allActors') }, ...authors.value],
   },
 ])
 function title(entry: ActivityEntry) {
@@ -110,6 +118,7 @@ function detail(entry: ActivityEntry) {
         t,
         questions: props.questions,
         mentions: props.item.mentions,
+        nameHolder: holderName,
         nameState: nameState.value,
         day: putOffDay,
       })
@@ -126,13 +135,15 @@ function decisionMark(entry: ActivityEntry) {
 const numbered = computed(() => /^[#№]?\s*(\d+)$/u.exec(query.value.trim())?.[1] ?? '')
 const groups = computed(() => {
   const { category, author } = selected.value
+  const wanted = authors.value.find(({ value }) => value === author)?.label
   const text = query.value.trim()
   const id = numbered.value
   const exact = id && (text !== id || entries.value.some((entry) => String(entry.eventId) === id))
   return groupHistory(entries.value, (entry) => entry.at).flatMap((group) => {
     const date = groupLabel(group.date)
     const records = group.records.filter((entry) => {
-      if ((category && entry.kind !== category) || (author && entry.author !== author)) return false
+      if (category && entry.kind !== category) return false
+      if (author && signed(entry) !== wanted) return false
       if (exact) return String(entry.eventId) === id
       return (
         !text ||
@@ -143,6 +154,7 @@ const groups = computed(() => {
             title(entry),
             detail(entry),
             decisionMark(entry),
+            signed(entry),
             authorName(entry.author),
             entry.author,
             entry.detail,

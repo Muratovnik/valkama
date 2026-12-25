@@ -48,14 +48,16 @@
  * A table of seven hundred rows took some 40 ms to lay out again, so a failed step's width is
  * cached. A step is retried once a wider frame brings the cached overflow within reach of the
  * headings. Each step applies the table's give before checking its core. A frame's new width that
- * leaves the step as it is lays nothing out: a page's edge dragged past a long table laid it out
- * three times at each step of the pointer.
+ * leaves the step as it is lays nothing out, and while a panel's edge is dragged the table keeps
+ * its step and chooses again once the edge is let go: a page's edge dragged past a long table laid
+ * it out three times at each step of the pointer.
  */
 import { ref, watch } from 'vue'
 import type { Ref, WatchSource } from 'vue'
 
 import { useResizeObserver } from '@vueuse/core'
 
+import { atEdgeRest } from '@/shared/lib/movingEdge.ts'
 import { useFontRevision } from '@/shared/lib/useFontRevision.ts'
 import {
   CHART_TABLE_LEAST_SCROLL,
@@ -222,7 +224,7 @@ export function useTableFit(
   }
 
   watch(box, remeasure, { flush: 'post' })
-  useResizeObserver(box, resized)
+  useResizeObserver(box, atEdgeRest(resized))
   watch(useFontRevision(), remeasure, { flush: 'post' })
   watch([...holds], remeasure, { flush: 'post' })
 

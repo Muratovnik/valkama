@@ -8,6 +8,8 @@
  * That happens between two frames, so no frame shows a line that runs past its end. A width that
  * can change nothing, a wider line that gave nothing up or a narrower one that still fits, lays
  * nothing out again: under a panel's edge being dragged, each step laid the page out twice more.
+ * There the line gives up more only once it runs past its end, and is fitted anew once the edge
+ * is let go.
  *
  * The last thing given up is the one line itself: a line that runs past its end with every part
  * given up becomes two rows (`rows`), as a bar too narrow for one line always is (`narrow`), and
@@ -28,6 +30,8 @@ import type { Ref, WatchSource } from 'vue'
 import { computed, nextTick, ref, watch } from 'vue'
 
 import { useResizeObserver } from '@vueuse/core'
+
+import { atEdgeRest, edgeMoves } from '@/shared/lib/movingEdge.ts'
 
 export function useBarRoom(options: {
   /** What else changes what the line holds, read again once it has been drawn. */
@@ -120,6 +124,8 @@ export function useBarRoom(options: {
     fitted = width
   }
 
+  const fitAtRest = atEdgeRest(() => void fit())
+
   /**
    * Whether the line stands as it was fitted at a width of its own that changed alone. A wider
    * line has something to take back only where it gave something up. A narrower one needs what it
@@ -127,7 +133,12 @@ export function useBarRoom(options: {
    */
   async function stands() {
     const width = options.line.value?.clientWidth ?? 0
-    if (fitted === null || width === fitted || options.narrow() !== rows.value) return false
+    if (fitted === null) return false
+    if (edgeMoves.value) {
+      fitAtRest()
+      return !overruns()
+    }
+    if (width === fitted || options.narrow() !== rows.value) return false
     if (width > fitted) {
       if (rows.value || yielded.value.size > 0) return false
       fitted = width

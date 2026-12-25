@@ -491,6 +491,51 @@ class TranscriptTests(unittest.TestCase):
             with self.assertRaises(session_transcript.InvalidQueryError):
                 self.read(replies="1", **other)
 
+    def test_a_find_reads_every_message_of_the_journal_and_opens_it_at_one(self) -> None:
+        def called(text: str) -> dict:
+            row = message("")
+            row["message"]["content"] = [
+                {"type": "tool_result", "tool_use_id": "one", "content": text}
+            ]
+            return row
+
+        self.path.write_bytes(
+            encoded(
+                message("Почини **счётчик** в [отчёте](docs/total.md)"),
+                message("The caf\u00e9 is\n  open", role="assistant"),
+                *(called("счетчик " * (WINDOW // 32)) for _ in range(6)),
+                message("Счетчик\n\nв отчёте", role="assistant"),
+                message("Done"),
+            )
+        )
+        found = self.read(find="СЧЁТЧИК")
+        self.assertEqual(2, found["total"])
+        ids = [match["id"] for match in found["matches"]]
+        shown = [row["id"] for row in self.read()["entries"]]
+        self.assertNotIn(ids[0], shown, "the first match stands past the page a reader opens on")
+        opened = self.read(after=found["matches"][0]["from"])
+        self.assertEqual(ids[0], opened["entries"][0]["id"])
+
+        # As the page prints it: the marks of Markdown and an address are not words of the
+        # message, and a phrase runs on over a line's end and not over an empty line.
+        for words, total in {
+            "счетчик в отчёте": 1,
+            "total.md": 0,
+            "**": 0,
+            "cafe is open": 1,
+            "nothing of the kind": 0,
+            "   ": 0,
+        }.items():
+            with self.subTest(words=words):
+                self.assertEqual(total, self.read(find=words)["total"])
+
+        with self.path.open("ab") as journal:
+            journal.write(encoded(message("И снова счётчик")))
+        self.assertEqual(3, self.read(find="счётчик")["total"])
+        for other in ({"after": "1"}, {"children": "1"}, {"replies": "1"}):
+            with self.assertRaises(session_transcript.InvalidQueryError):
+                self.read(find="one", **other)
+
     def test_a_message_sent_while_a_turn_runs_is_the_persons_reply(self) -> None:
         def queued(prompt: object, kind: str, **more: object) -> dict:
             sent = {"type": "queued_command", "prompt": prompt, "origin": {"kind": kind}, **more}

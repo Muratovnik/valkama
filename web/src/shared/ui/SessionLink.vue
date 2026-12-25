@@ -39,15 +39,14 @@ const props = defineProps<{
 }>()
 const { t } = useI18n()
 const reader = useTranscriptOpening()
-const { awaited, nameOf, subagentOf } = useSessionNames()
+const { awaited, signature } = useSessionNames()
 
-const words = computed(() => {
-  if (props.name) return props.name
-  const conversation = nameOf(props.session ?? '')
-  return props.agent
-    ? subagentOf(conversation || props.fallback || '')
-    : conversation || props.fallback || t('session.plain')
-})
+const words = computed(
+  () =>
+    props.name ||
+    signature(props.session ?? '', props.agent ?? '', props.fallback ?? '') ||
+    t('session.plain'),
+)
 const naming = computed(() => !props.name && awaited(props.session ?? ''))
 const target = computed(() =>
   props.session &&

@@ -25,7 +25,6 @@
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import SpendingTableLink from '@/pages/analytics/components/SpendingTableLink.vue'
 import { useLineActions } from '@/pages/analytics/composables/useLineActions.ts'
 import { useSpendingWords } from '@/pages/analytics/composables/useSpendingWords.ts'
 
@@ -36,6 +35,7 @@ import type { WaitExample, WaitReport } from '@/shared/api/analyticsWaitsApi.ts'
 import { useFirstRows } from '@/shared/lib/useFirstRows.ts'
 import ScreenLink from '@/shared/ui/ScreenLink.vue'
 import SessionLink from '@/shared/ui/SessionLink.vue'
+import ShowAllRows from '@/shared/ui/ShowAllRows.vue'
 import { vTextRuns } from '@/shared/ui/textRuns.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 
@@ -49,7 +49,7 @@ const props = defineProps<{
   span: (seconds: number) => string
 }>()
 
-const { locale, n, t } = useI18n()
+const { locale, t } = useI18n()
 const actions = useLineActions()
 const words = useSpendingWords(() =>
   props.groups.flatMap(({ subject }) => (subject ? [{ group: subject }] : [])),
@@ -158,10 +158,9 @@ const {
   shown: rows,
 } = useFirstRows(
   () => ordered.value,
-  FIRST,
+  () => FIRST,
   (at) => root.value?.querySelectorAll<HTMLElement>('[data-part="work-wait"]')[at],
 )
-const all = computed(() => t('platform.actions.showAll', { count: n(props.groups.length) }))
 </script>
 
 <template>
@@ -263,11 +262,11 @@ const all = computed(() => t('platform.actions.showAll', { count: n(props.groups
         </tr>
       </template>
     </SectionTable>
-    <SpendingTableLink
+    <ShowAllRows
       v-if="folded"
+      :count="groups.length"
       @press="showAll"
-      >{{ all }}</SpendingTableLink
-    >
+    />
   </div>
 </template>
 

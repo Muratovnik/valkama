@@ -22,7 +22,12 @@ import VButton from '@/shared/ui/VButton.vue'
 import VDisclosure from '@/shared/ui/VDisclosure.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
-const props = defineProps<{ row: ConversationRow; target: TranscriptTarget }>()
+const props = defineProps<{
+  row: ConversationRow
+  target: TranscriptTarget
+  /** A find came to words in it, so it stands open to its end. */
+  opened?: boolean
+}>()
 const emit = defineEmits<{ child: [target: TranscriptTarget, trigger: HTMLElement]; inspect: [] }>()
 const { t, d } = useI18n()
 const moment = useMoment()
@@ -59,6 +64,13 @@ watch(expanded, async (show, _, cleanup) => {
     if (!controller.signal.aborted) messageState.value = 'failed'
   }
 })
+watch(
+  () => props.opened,
+  (asked) => {
+    if (asked && entry.value.continuation) expanded.value = true
+  },
+  { immediate: true },
+)
 const showingRest = computed(() => expanded.value && Boolean(rest.value))
 const reading = computed(() => messageState.value === 'reading')
 const messageLabel = computed(() =>
@@ -79,7 +91,7 @@ const files = computed(() =>
 const body = computed(() => files.value?.request ?? message.value)
 const original = ref(false)
 /** What the reader came for stands open: the answer that ended a turn, and a text read to its end. */
-const whole = computed(() => entry.value.final || showingRest.value)
+const whole = computed(() => entry.value.final || showingRest.value || props.opened)
 
 /** A name is a sender's own; the two who always speak here are told apart by their place. */
 const speaker = computed(() => entry.value.name || t(`transcript.${entry.value.kind}`))

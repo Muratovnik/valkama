@@ -24,6 +24,7 @@ import {
   summaryWords,
   takenOverWords,
 } from '@/widgets/work-item-inspector/utils/recordedWords.ts'
+import type { HolderNamer } from '@/widgets/work-item-inspector/utils/recordedWords.ts'
 import { watchEventWords } from '@/widgets/work-item-inspector/utils/watchEventWords.ts'
 import {
   acceptedWords,
@@ -190,6 +191,8 @@ interface EventContext {
   day?: DaySayer
   /** The records of texts naming this item that the card's read brought. */
   mentions?: readonly MentionRecord[]
+  /** Names whoever held the work; with none, by the name its claim was signed with. */
+  nameHolder?: HolderNamer
   /** Names a transition's state; with none, the line stays as recorded. */
   nameState?: StateNamer
   questions?: readonly InputRequestEntry[]
@@ -197,7 +200,7 @@ interface EventContext {
 
 export function eventWords(event: RecordedEvent, context: EventContext) {
   const { comments, t, questions = [], mentions = [], nameState = () => null } = context
-  const { day = (value: string) => value } = context
+  const { day = (value: string) => value, nameHolder } = context
   switch (event.action) {
     // Both name the state an item came to stand in by its key.
     case 'created':
@@ -237,10 +240,10 @@ export function eventWords(event: RecordedEvent, context: EventContext) {
       return linkWords(event.detail, t)
     }
     case 'released': {
-      return releasedWords(event.detail, event, t)
+      return releasedWords(event.detail, event, t, nameHolder)
     }
     case 'taken_over': {
-      return takenOverWords(event.detail, t)
+      return takenOverWords(event.detail, t, nameHolder)
     }
     case 'checklist_replaced': {
       return conditionsWords(event.detail, t)

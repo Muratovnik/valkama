@@ -36,6 +36,11 @@ const props = defineProps<{
   /** The rows are a tree's, every one of them drawn. */
   tree?: boolean
 }>()
+defineSlots<{
+  /** What follows the last row, in the frame that scrolls the table. */
+  after?: () => unknown
+  default?: () => unknown
+}>()
 
 /** Drawn whole, the browser counts the rows itself, so no count is given. */
 const tableAttrs = computed(() =>
@@ -88,6 +93,7 @@ useChartTableGive(frame, () => Boolean(props.fitInSection))
       </colgroup>
       <slot />
     </table>
+    <slot name="after" />
   </div>
 </template>
 

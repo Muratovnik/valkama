@@ -18,7 +18,7 @@ import { until } from '@vueuse/core'
 
 import { fetchSessionNames, NAMED_AT_ONCE } from '@/shared/api/sessionNamesApi.ts'
 import type { NamedSession } from '@/shared/api/sessionNamesApi.ts'
-import { splitActor } from '@/shared/lib/actor.ts'
+import { actorName, actorSession } from '@/shared/lib/actor.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 
 /** How long an answer stands before a new drawing of its name asks again. */
@@ -95,8 +95,7 @@ export async function sessionNamesInHand(ids: Iterable<string>) {
  * name the record was signed with.
  */
 export function holderTitle(raw: string): string {
-  const { name, session } = splitActor(raw)
-  return knownSession(session)?.title || name.replace(SUBAGENT, '')
+  return knownSession(actorSession(raw))?.title || actorName(raw).replace(SUBAGENT, '')
 }
 
 /**
@@ -132,14 +131,23 @@ export function useSessionNames() {
     [t('transcript.subagent'), conversation].filter(Boolean).join(' · ')
 
   /**
+   * What a record is signed with on the screen: its conversation's name, a subagent as one of it,
+   * and with nothing known of the conversation the words it was signed with (`SessionLink`).
+   */
+  function signature(session: string, agent: string, signed: string): string {
+    const conversation = nameOf(session) || signed
+    return agent ? subagentOf(conversation) : conversation
+  }
+
+  /**
    * A holder in words: the conversation that holds it, a subagent as one of its conversation, and
    * anybody else by the name the record was signed with.
    */
   function holderName(raw: string): string {
-    const { name, session } = splitActor(raw)
-    const conversation = nameOf(session) || name.replace(SUBAGENT, '')
+    const name = actorName(raw)
+    const conversation = nameOf(actorSession(raw)) || name.replace(SUBAGENT, '')
     return SUBAGENT.test(name) ? subagentOf(conversation) : conversation
   }
 
-  return { awaited, holderName, nameOf, subagentOf }
+  return { awaited, holderName, nameOf, signature, subagentOf }
 }

@@ -137,6 +137,34 @@ for (const locale of ['en', 'ru'] as const)
     expect(steps).toEqual(new Set(['one', 'least', 'stack']))
   })
 
+test('a dragged edge leaves the columns as a page opened at that width has them', async ({
+  page,
+}) => {
+  await openPage(page)
+  await page.setViewportSize({ width: 1240, height: 900 })
+  const outside = page.getByRole('region', { name: OUTSIDE_WORDS.en, exact: true })
+  await expect(outside.locator('tr[data-row]')).toHaveCount(
+    OUTSIDE.byProject.length + OUTSIDE.byLabel.length,
+  )
+  await page.evaluate(() => document.fonts.ready)
+  await expect(outside).toHaveAttribute('data-fit', 'one')
+
+  const edge = page.getByRole('separator', { name: 'Navigation width' })
+  const box = await edge.boundingBox()
+  const x = (box?.x ?? 0) + (box?.width ?? 0) / 2
+  await page.mouse.move(x, 300)
+  await page.mouse.down()
+  await page.mouse.move(x + 140, 300, { steps: 12 })
+  await page.mouse.up()
+  // The drag took the room the first step needs, so the tables chose another once it ended.
+  await expect(outside).toHaveAttribute('data-fit', 'least')
+  const released = await columnEdges(outside)
+  expect(misses(released.tables)).toEqual([])
+
+  await page.reload()
+  await expect.poll(() => columnEdges(outside)).toEqual(released)
+})
+
 test('the volumes drawer applies several kinds together on a narrow screen', async ({ page }) => {
   await openPage(page)
   await page.setViewportSize({ width: 390, height: 844 })

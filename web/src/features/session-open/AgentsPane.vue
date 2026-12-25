@@ -46,6 +46,7 @@ const shown = computed(() => trail.value.at(-1))
 const isShown = ({ key }: Step) => key === shown.value?.key
 const page = computed(() => (shown.value ? pages[shown.value.key] : undefined))
 const jumps = computed(() => page.value?.jumps ?? [])
+const find = () => page.value?.find()
 const title = computed(() => {
   if (!shown.value) return t('transcript.agents')
   const { target, key } = shown.value
@@ -133,6 +134,21 @@ defineExpose({ focusList, open })
           inline
         />
       </h3>
+      <VButton
+        v-if="shown"
+        v-tooltip.name="t('transcript.find')"
+        variant="ghost"
+        size="compact"
+        :aria-label="t('transcript.find')"
+        data-conversation-find
+        icon
+        @click="find"
+      >
+        <VIcon
+          name="search"
+          :size="16"
+        />
+      </VButton>
       <VMenu
         v-if="jumps.length"
         icon="format-list"

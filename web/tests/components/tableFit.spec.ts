@@ -15,6 +15,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useTableFit } from '@/widgets/section-table/composables/useTableFit.ts'
 import type { TableFit, TableFitRule } from '@/widgets/section-table/composables/useTableFit.ts'
 
+import { draggedEdge } from './draggedEdge.ts'
+
 /** What a frame's scrollbar takes: its whole width less what it shows. */
 const BAR = 15
 const HEADING_FLOOR = 80
@@ -219,6 +221,26 @@ describe('how a table stands in its frame', () => {
     await nextTick()
     await nextTick()
     expect(laidOut).toEqual(['one', 'two', 'least'])
+  })
+
+  it('keeps its step under a dragged edge and chooses once, when the edge is let go', async () => {
+    const { width, fit } = mountBox(FIGURES, [{ one: 900, two: 800, least: 700 }], 950)
+    await nextTick()
+    expect(fit()).toBe('one')
+    const edge = draggedEdge()
+    await edge.hold(true)
+    laidOut = []
+    for (const at of [880, 820, 760]) {
+      width.value = at
+      await nextTick()
+      for (const report of resized) report()
+    }
+    expect(laidOut).toEqual([])
+    expect(fit()).toBe('one')
+    await edge.hold(false)
+    await nextTick()
+    expect(fit()).toBe('least')
+    edge.remove()
   })
 
   it("puts the headings on two lines before the page's cells wrap, and wraps them only past that", async () => {

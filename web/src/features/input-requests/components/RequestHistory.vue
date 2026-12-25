@@ -19,8 +19,8 @@ import { versionLines } from '@/features/input-requests/utils/answerDisplay.ts'
 import { isReview } from '@/features/input-requests/utils/reviewForm.ts'
 
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
-import { actorName } from '@/shared/lib/actor.ts'
 import { plainText } from '@/shared/lib/richText.ts'
+import { useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import MetaLine from '@/shared/ui/MetaLine.vue'
 import VButton from '@/shared/ui/VButton.vue'
@@ -31,6 +31,7 @@ const props = withDefaults(defineProps<{ request: Request; opened?: boolean }>()
   opened: false,
 })
 const { t } = useI18n()
+const { holderName } = useSessionNames()
 const moment = useMoment()
 const open = ref(props.opened)
 watch(
@@ -76,7 +77,7 @@ function replacedAt(index: number) {
 /** "You" is the server's word about the call, as in the answer in force. */
 function who({ by_person: person, answered_by: by }: Request['history'][number]) {
   if (person) return t('requests.you')
-  return by ? actorName(by) : ''
+  return by ? holderName(by) : ''
 }
 </script>
 

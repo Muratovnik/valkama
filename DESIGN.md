@@ -950,7 +950,10 @@ and only fades the end of a strip that scrolls on past it.
   edge of the rail) therefore follows the pointer in every place alike, and nothing moves a
   guide line and waits for the release. What is on show takes its new width as the edge moves;
   a board's tiles out of sight take it when the edge is let go, since they cost most of each
-  frame (`movingEdge.ts`, `production-board-edge-drag.spec.ts`).
+  frame (`movingEdge.ts`, `production-board-edge-drag.spec.ts`). What measures itself to choose a
+  layout chooses when the edge is let go too (`atEdgeRest`): a section's tables keep their step and
+  take the width in it, and a period's bar gives up more only once it runs past its end. Each choice
+  laid the page out several times over, 140ms a step where a frame has 16.
 - What is read stops growing before the panel does, and stands in the panel's middle. A page of
   figures or lists is 1296px wide (`--size-page-column`), the settings 800
   (`--size-form-column`), a card, a conversation and a question 688 (`--size-reading-column`). The
@@ -1407,6 +1410,12 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   When a panel scrolls past the top of a section table, its column headings stay at the
   visible top of the frame. They leave with the last row, clear of it and of any total.
   A stacked record already names its values, so its order's choice stays at the frame's own top.
+  A long table begins with the first rows of its order, two to five screens of them, and after the
+  last one «Show all N» (`useFirstRows`, `ShowAllRows`) draws the rest and puts the keys on the
+  first that came, its words at the names' edge. N is the count the page already says of the list.
+  A tree is cut only before a row of its top level, never between a goal and its stages. A table
+  lays out every row it draws, in sight or not, at each step of a panel's edge: with two hundred
+  the edge moved at twenty frames a second.
   In Analytics the headings over figures keep two lines. The
   Model section wraps words with counts before scrolling (`wrap`). The other sections also
   bring the figures closer and wrap the words a cell says in a figure's place (`close`). If the
@@ -2320,7 +2329,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   as it does from a searchable choice list and from a panel an `InfoTip` pins open
   (`leaveByTab`). An entry that opens a dialog, «Save view…», opens it from there in the
   same moment, and the dialog gives focus back to the trigger as it closes. It holds actions, settings that show a check while on, and a choice of
-  a few values under a caption, each a row of the control height, and floats over a card or a
+  a few values under a caption, which a menu of that choice alone leaves to its button, each a row of the control height, and floats over a card or a
   dialog as a choice list does. A stray press reaches neither the trigger nor an entry. A
   menu does things to what it stands beside; picking the value a field holds is
   `ChoiceSelect`'s. A menu asked for at a place, by the right button, has no trigger: it
@@ -2500,7 +2509,8 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   One text looks the same in a card, a conversation, a question and a file. The room
   between its blocks is four tokens: 12px between blocks (`--space-text-block`), 20 before
   a heading and 8 after it (`--space-text-heading`, `--space-text-headed`), 4 between the
-  items of a list (`--space-text-item`). A conversation once kept words whole in its tables
+  items of a list (`--space-text-item`). A paragraph bold from end to end with text after it
+  is a heading written without its mark, so it has a heading's room and stays a paragraph. A conversation once kept words whole in its tables
   and a card did not, a file had headings of three sizes, and a recommendation, a closing
   report and an unsent answer stood as raw paragraphs with their asterisks showing. So a
   text is drawn by `RichText` or, held to some lines, by `CollapsibleText` over it, with no
@@ -4116,9 +4126,13 @@ signatures and ten times, three lines each. In a card too narrow for two columns
 name stands over the words. A line the service writes for itself is said in words: whose claim
 ended and why, how many conditions a list holds and which were reworded, a commit by its subject,
 the checks a write was carried past, who asked for a move; one of a shape nobody knows is shown
-as recorded, and the search reads both. The controls that narrow the history are one line with no
-captions, each saying itself: the search, then the kind of record and the author where there are
-two to tell apart. An event's number is drawn while it is what the search asks by, which is how a
+as recorded, and the search reads both. An event the service named in its own English, «released»,
+«claim idle», «lease expired», stands as a sentence of the reader's language. An agent is signed by
+its conversation's name wherever a record names it: the line, a holder in the words, a hindrance, an
+attached reference, a list's answer; what Valkama did by itself is signed «Valkama». The controls that
+narrow the history are one line with no captions, each saying itself: the search, then the kind of
+record and the author where there are two to tell apart. The authors are listed and searched by those
+same names, and two subagents of one conversation are one author. An event's number is drawn while it is what the search asks by, which is how a
 change shown in the discussion leads to its line.
 **A refusal in the reader's language.** Wherever a write or a read is refused, the place says why
 in the reader's language, by the guard, the code or the phrase the server gives (`writeFailure`).
@@ -5298,6 +5312,16 @@ conversation, loaded or not, from the second on, lit while its turn is on screen
 mark or walking to it with the arrows shows how the message begins and how the answer to it
 does, and a press goes there. A panel with less than 48px beside the column has no marks.
 
+**The find of a conversation.** The browser's find reached only the loaded part, so a word said an
+hour earlier was «0 of 0». Ctrl+F (⌘F) in a conversation, or the glass in its head, opens a bar of
+its own over the top end corner, the same bar as the list's (`FindBar`), with the same keys, count,
+marks and rules of comparing letters. The server looks through every message of the person and the
+agent, loaded or not, in the words the page prints; what tools ran and printed is left out, since a
+word of the talk drowned in it. The count is of messages. A conversation is read from its end, so the
+first match is the nearest above what is on screen and Enter goes up, Shift+Enter down, round past
+either end. A match the page does not hold opens the conversation at that message; one inside a
+folded message opens it, and it stays open. A failed search says so in the bar and a step asks again.
+
 Only a unique call and result with the same full pair id across the loaded
 pages can supply each other's information. A missing or ambiguous match leaves
 the outcome unknown. While the session is live and its end is loaded, a call made after the
@@ -5968,7 +5992,8 @@ and never repeats the card's number in its place. A cancel that carries out the 
 so under its reason. The page reads decisions
 in batches of 200. For a new view the first batch appears immediately. While
 the rest arrive the refresh turns and the columns keep their
-width. The table then shows all the fetched rows together. The group counts the view, so the table
+width. The table begins with the first thirty of its order and gives the rest on request (Rows and
+tables). The group counts the view, so the table
 says no count of its own while it holds all of it. For more than 5000
 decisions it shows the newest 5000 and reports the total.
 Where its columns do not fit the frame, at any width, a decision is a block of its own: when,
@@ -6120,7 +6145,8 @@ rows, → opens a folded row, ← folds an open one or goes to its parent, and E
 the card. The heading chooses which goals the tree lists, each choice with its count: the open ones,
 which it opens on, those that came to a close in the period, or all. The rows that share a parent
 stand by when work under them last moved, the newest first, so what is under way is in sight and,
-sorted the other way, the first row is the goal nobody has touched for longest. By number, a long
+sorted the other way, the first row is the goal nobody has touched for longest. Thirty rows stand
+before the rest are asked for (Rows and tables). By number, a long
 list began with goals long done and said nothing of either. A row says where the goal stands, how
 long ago anything under it moved, the card that did in the hint, «closed N of M», under it how many
 tasks stood there at acceptance, or at the start of work, only where the count has moved since, what
@@ -6157,7 +6183,7 @@ Where its columns do not fit the frame even at their least, a row is a block of 
 tables): its name across it, then its figures above zero in columns alike in every block, each
 beside its category's name. Zeros in a nonempty row appear as dots in columns, as the first
 table's line says, and are read aloud in both layouts. The project rows count each task once and the label rows can overlap. The
-labels begin with the twenty largest and show the rest on request. A label filter names the label it
+labels begin with the twenty largest and show the rest on request (Rows and tables). A label filter names the label it
 keeps.
 The flow names the selected date range over its totals and counts the same events day by day.
 The recent pace has its own rolling window through today, independent of the selected dates.

@@ -24,6 +24,7 @@ import { useTableFit } from '@/widgets/section-table/composables/useTableFit.ts'
 import type { Volumes } from '@/shared/api/volumesReadApi.ts'
 import { useFirstRows } from '@/shared/lib/useFirstRows.ts'
 import ChartTable from '@/shared/ui/ChartTable.vue'
+import ShowAllRows from '@/shared/ui/ShowAllRows.vue'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
 
@@ -81,10 +82,9 @@ const groups = computed(() => {
 const root = useTemplateRef<HTMLElement>('root')
 const { folded, showAll, shown } = useFirstRows(
   () => groups.value,
-  FIRST,
+  () => FIRST,
   (at) => root.value?.querySelectorAll<HTMLElement>('[data-level="project_kind"]')[at],
 )
-const all = computed(() => t('platform.actions.showAll', { count: n(groups.value.length) }))
 
 const opened = ref<ReadonlySet<string>>(new Set())
 const markOf = ({ open }: Drawn) => (open ? 'disclosure-open' : 'disclosure-closed')
@@ -233,15 +233,11 @@ const emptyWords = computed(() => ({ empty: t('volumes.estimates.empty') }))
         </tr>
       </tbody>
     </ChartTable>
-    <VButton
+    <ShowAllRows
       v-if="folded"
-      class="volumes-all"
-      variant="text"
-      size="inline"
-      @click="showAll"
-    >
-      {{ all }}
-    </VButton>
+      :count="groups.length"
+      @press="showAll"
+    />
   </section>
 </template>
 
