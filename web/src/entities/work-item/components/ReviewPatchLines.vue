@@ -278,7 +278,7 @@ const unsendable = computed(() => !entered.value.trim() || overLimit(entered.val
   padding: var(--space-2) 0;
   margin: 0;
   font: var(--font-code);
-  background: var(--color-surface-recess);
+  background: var(--color-well);
   overflow: auto;
   border-radius: var(--radius-control);
   scrollbar-gutter: stable;
@@ -306,7 +306,7 @@ const unsendable = computed(() => !entered.value.trim() || overLimit(entered.val
   }
 
   &[data-change='added'] {
-    background: color-mix(in srgb, var(--color-diff-added) 17%, var(--color-surface-recess));
+    background: color-mix(in srgb, var(--color-diff-added) 17%, var(--color-well));
 
     & .sign {
       color: var(--color-diff-added);
@@ -314,7 +314,7 @@ const unsendable = computed(() => !entered.value.trim() || overLimit(entered.val
   }
 
   &[data-change='removed'] {
-    background: color-mix(in srgb, var(--color-diff-removed) 13%, var(--color-surface-recess));
+    background: color-mix(in srgb, var(--color-diff-removed) 13%, var(--color-well));
 
     & .sign {
       color: var(--color-diff-removed);

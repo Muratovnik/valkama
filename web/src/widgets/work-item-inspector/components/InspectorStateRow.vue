@@ -104,7 +104,10 @@ const facetChoices = useFacetChoices()
 const stateChoice = (state: Pick<NonNullable<WorkItem['state']>, 'key' | 'name' | 'category'>) =>
   ({ facet: 'state', value: state.key, state }) as const
 
-/** The states this item may move to, which is the workflow's answer, not a list. */
+/**
+ * The states this item may move to, which is the workflow's answer, not a list: in its order, the
+ * ones that end the work last, so a slip past a working state does not close it.
+ */
 const moves = computed(() => {
   const workflow = props.workflow
   const from = props.item.state
@@ -117,6 +120,7 @@ const moves = computed(() => {
   return facetChoices(
     workflow.states
       .filter((state) => allowed.has(state.state_id))
+      .sort((one, other) => Number(one.is_terminal) - Number(other.is_terminal))
       .map((state) => stateChoice(state)),
   )
 })

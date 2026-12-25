@@ -146,7 +146,7 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
   'planningCommentModel.ts': {
     commentSchema: ['answered', 'author_session', 'awaits_reply', 'delivery', 'wait_ended'],
     deliverySchema: ['*'],
-    mentionRecordSchema: ['delivery'],
+    mentionRecordSchema: ['author_session', 'delivery'],
     summarySchema: ['friction', 'why'],
   },
   'planningEventActions.ts': {

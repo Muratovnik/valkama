@@ -96,6 +96,7 @@ function open(row: { route: PlatformRoute | null; session: WaitingSession | null
 
 <template>
   <HomeBlock
+    room="waiting"
     :title="t('home.waiting')"
     :state="state"
     :empty="t('home.waitingEmpty')"

@@ -149,7 +149,7 @@ const tracks = computed<TimelineTrack[]>(() => {
   if (!timeline) return []
   return timeline.tracks.map((track) => ({
     id: track.id,
-    session: track.agent_id ? undefined : track.session_id,
+    session: { id: track.session_id, agent: track.agent_id, client: track.client },
     name: track.agent_id
       ? track.agent_label || unnamedAgent(track.agent_id, t)
       : sessionName(track),

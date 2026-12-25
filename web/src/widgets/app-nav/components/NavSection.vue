@@ -158,6 +158,7 @@ defineExpose({ focusHeading: () => placeFocus(heading.value ?? field.value?.cont
 .nav-section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  align-content: start;
 }
 
 /* The name starts where the icons of the entries above do, so it heads both columns under it. */

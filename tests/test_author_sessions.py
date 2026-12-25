@@ -72,6 +72,24 @@ class BrowserAuthorTests(AnswerCase):
         mcp = self.tool("get_work_item", id=self.reference, parts=["comments"])
         self.assertNotIn("author_session", str(mcp))
 
+    def test_a_mention_is_signed_by_the_call_that_wrote_the_text_naming_the_item(self) -> None:
+        other = self.tool("create_work_item", title="Names it", space=self.reference.split("-")[0])[
+            "reference"
+        ]
+        change = "apply_work_item_changes"
+        named = [self.reference]
+        self.agent(A, change, id=other, comment={"body": "From A", "mentions": named})
+        self.agent(B, change, id=other, update={"description": "From B", "mentions": named})
+        self.tool(change, id=other, comment={"body": "From nobody", "mentions": named})
+        read = self.read("work-item", id=self.reference)["work_item"]["mentions"]
+        self.assertEqual(
+            [("comment", A), ("description", B), ("comment", None)],
+            [(record["in"], record.get("author_session")) for record in read],
+        )
+        mcp = self.tool("get_work_item", id=self.reference, parts=["mentions"])
+        self.assertEqual(3, len(mcp["mentions"]))
+        self.assertNotIn("author_session", str(mcp))
+
     def test_question_and_answer_are_distinct_and_a_person_can_take_over(self) -> None:
         question = self.question()
         identity = question["request_id"]

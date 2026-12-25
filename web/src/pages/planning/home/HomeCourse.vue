@@ -89,6 +89,7 @@ defineExpose({ refresh: load })
 <template>
   <HomeState
     form="rows"
+    room="course"
     :state="state"
     :empty="t('home.courseEmpty')"
     :failure="t('home.eventsFailed')"

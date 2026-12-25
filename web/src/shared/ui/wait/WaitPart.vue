@@ -64,6 +64,11 @@ defineProps<{ part: WaitPartSpec }>()
     display: flex;
     gap: var(--space-4);
     align-items: start;
+
+    /* A name beside its control stands at the control's middle, as in the fields to come. */
+    &:has(> [data-look='chip']) {
+      align-items: center;
+    }
   }
 
   &[data-look='stack'] {

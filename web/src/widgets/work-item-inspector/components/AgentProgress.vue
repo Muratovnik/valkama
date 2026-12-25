@@ -2,6 +2,7 @@
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { toolName } from '@/features/session-open/toolWords.ts'
 import { useAgentProgress } from '@/features/session-open/useAgentProgress.ts'
 
 import { useLoadingPresence } from '@/shared/ui/loadingPresence.ts'
@@ -46,7 +47,9 @@ const roomy = computed(
         v-for="(tool, index) in progress.tools"
         :key="index"
       >
-        <strong class="agent-tool">{{ tool.name }}</strong><template v-if="tool.description">
+        <strong class="agent-tool">{{ toolName(tool.name) }}</strong><template
+          v-if="tool.description"
+        >
           — {{ tool.description }}</template
         >
       </span>

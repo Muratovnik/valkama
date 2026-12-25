@@ -34,6 +34,8 @@ import { useElementSize } from '@vueuse/core'
 
 import type { QuestionRecord } from '@/features/input-requests/utils/questionRecord.ts'
 
+import { vWorkItemTitle } from '@/entities/work-item/components/workItemTitle.ts'
+
 import type { InputRequestEntry } from '@/shared/api/inputRequestModel.ts'
 import { planningTargetRoute } from '@/shared/api/planningTarget.ts'
 import type { PlanningTarget } from '@/shared/api/planningTarget.ts'
@@ -45,7 +47,6 @@ import LineEnd from '@/shared/ui/LineEnd.vue'
 import RichText from '@/shared/ui/RichText.vue'
 import SectionHeading from '@/shared/ui/SectionHeading.vue'
 import SessionLink from '@/shared/ui/SessionLink.vue'
-import { vSlashBreaks } from '@/shared/ui/slashBreaks.ts'
 
 const props = withDefaults(
   defineProps<{
@@ -66,8 +67,12 @@ const { height } = useElementSize(head, undefined, { box: 'border-box' })
 const { height: referenceHeight } = useElementSize(useTemplateRef('referenceLine'), undefined, {
   box: 'border-box',
 })
-/** The most of its panel a head keeps while the block scrolls under it. */
-const HEAD_SHARE = 0.4
+/**
+ * The most of its panel a head keeps while the block scrolls under it: two lines of title on a
+ * phone's height and three on a desktop's. At two fifths a title of three lines stayed on a phone,
+ * under three lines of the shell and the section, and left the question 500 of its 844px.
+ */
+const HEAD_SHARE = 1 / 6
 const panel = shallowRef<HTMLElement | null>(null)
 onMounted(() => (panel.value = scrollBox(head.value) as HTMLElement | null))
 const { height: panelHeight } = useElementSize(panel)
@@ -134,7 +139,7 @@ defineExpose({ height })
       :id="titleId"
       class="request-title"
       as="h3"
-      ><span v-slash-breaks="request.title"
+      ><span v-work-item-title="request.title"
     /></SectionHeading>
   </header>
   <div

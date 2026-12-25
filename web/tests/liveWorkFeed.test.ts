@@ -77,7 +77,7 @@ it('shows the parent’s request in standalone sessions while the item still cou
   expect(store.elsewhere[0]).toMatchObject({ ...turn, asks: true, agents: 1 })
 })
 
-it('withdraws a session’s own turn on connection loss and replaces it on the next frame', async () => {
+it('withdraws what a session does on connection loss and says it anew by the next frame', async () => {
   const page = shell()
   await nextTick()
   const [source] = sources
@@ -88,13 +88,14 @@ it('withdraws a session’s own turn on connection loss and replaces it on the n
     source.dispatchEvent(new MessageEvent('live', { data }))
   }
   send('working')
-  expect(page.feed?.turn(session)).toEqual({ state: 'working', since })
+  expect(page.feed?.doing(session)).toEqual({ state: 'working', since, agents: 2 })
   source.dispatchEvent(new Event('error'))
-  expect(page.feed?.turn(session)).toBeUndefined()
+  expect(page.feed?.doing(session)).toBeNull()
   send('waiting')
-  expect(page.feed?.turn(session)).toEqual({ state: 'waiting', since })
+  expect(page.feed?.doing(session)).toEqual({ state: 'agents', since, agents: 2 })
+  // A frame with no turns leaves the session to its record in it.
   source.dispatchEvent(new MessageEvent('live', { data: JSON.stringify(busyFrame()) }))
-  expect(page.feed?.turn(session)).toBeUndefined()
+  expect(page.feed?.doing(session)).toEqual({ state: 'working', since, agents: 2 })
   page.stop()
 })
 

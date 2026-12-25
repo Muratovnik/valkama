@@ -160,7 +160,8 @@ describe('the work bar', () => {
 
   it('offers the groupings of the current view and omits arrangement on the graph', async () => {
     const wrapper = bar({ grouping: 'goal', sort: { key: 'queue', descending: false } })
-    expect(wrapper.find('button[aria-label="Sort: Queue order"]').exists()).toBe(true)
+    const labelled = () => wrapper.findAllComponents(MenuStub).map((menu) => menu.props('label'))
+    expect(labelled()).toEqual(['View', 'Grouping', 'Sort: Queue order', 'Saved views'])
     const { grouping } = viewMenu(wrapper)
     expect(grouping).toMatchObject({ label: 'Grouping', value: 'goal' })
     expect(grouping?.options.map((option) => option.label)).toEqual(['No grouping', 'By goal'])
@@ -180,11 +181,7 @@ describe('the work bar', () => {
     const graph = viewMenu(wrapper)
     expect(graph.grouping).toBeUndefined()
     expect(graph.entries.map((entry) => entry.key)).toEqual(['mode'])
-    expect(wrapper.find('button[aria-label^="Sort:"]').exists()).toBe(false)
-    expect(wrapper.findAllComponents(MenuStub).map((menu) => menu.props('label'))).toEqual([
-      'View',
-      'Saved views',
-    ])
+    expect(labelled()).toEqual(['View', 'Saved views'])
     expect(wrapper.get('[data-workspace-view]').text()).toBe('Graph')
   })
 

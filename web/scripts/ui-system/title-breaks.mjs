@@ -68,10 +68,6 @@ export const OTHER_TITLES = new Map([
     "a review group's name",
   ],
   [
-    'features/input-requests/components/RequestHeader.vue v-slash-breaks="request.title" in SectionHeading.request-title > span',
-    "a question's title",
-  ],
-  [
     'features/session-open/ConversationAgents.vue {{ shelf.title }} in h4.agent-shelf-title',
     `a shelf's heading: ${NOT_A_WORK_ITEM}`,
   ],

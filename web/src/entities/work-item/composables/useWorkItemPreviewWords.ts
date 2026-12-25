@@ -13,6 +13,7 @@ import { useWaitWords } from '@/entities/work-item/composables/useWaitWords.ts'
 import type { PreviewRead } from '@/entities/work-item/composables/useWorkItemPreviewReads.ts'
 import { surfaceMarks } from '@/entities/work-item/utils/facets.ts'
 import type { FacetId, FacetMark } from '@/entities/work-item/utils/facets.ts'
+import { movedAt } from '@/entities/work-item/utils/movedAt.ts'
 import { blockerApart } from '@/entities/work-item/utils/taskWork.ts'
 
 import type { WorkItemBrief } from '@/shared/api/planningModel.ts'
@@ -65,11 +66,11 @@ export function useWorkItemPreviewWords() {
     )
 
   /**
-   * When the item last changed, or closed: a finished item's date is its close.
+   * When something last happened on the item, or it closed: a finished item's date is its close.
    */
   function when(item: WorkItemBrief): { closed: boolean; iso: string; text: string } {
     const closed = !item.open && Boolean(item.closed_at)
-    const iso = (closed ? item.closed_at : null) ?? item.updated_at
+    const iso = (closed ? item.closed_at : null) ?? movedAt(item)
     return { closed, iso, text: moment(iso) }
   }
 

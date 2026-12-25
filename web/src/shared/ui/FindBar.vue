@@ -42,10 +42,12 @@ const props = withDefaults(
     total: number
     /** Which way Enter goes. */
     enter?: 1 | -1
+    /** The words for no match, where they have to say what was searched. */
+    none?: string
     /** What stands in the count's place while there is none: still looking, or the find failed. */
     notice?: 'failed' | 'reading'
   }>(),
-  { enter: 1, notice: undefined },
+  { enter: 1, none: undefined, notice: undefined },
 )
 
 const emit = defineEmits<{
@@ -62,7 +64,7 @@ const field = useTemplateRef<InstanceType<typeof VTextInput>>('field')
 const count = computed(() => {
   if (!props.searching) return ''
   if (props.notice) return t(`find.${props.notice}`)
-  if (!props.total) return t('find.none')
+  if (!props.total) return props.none ?? t('find.none')
   return t('find.count', { at: n(Math.max(props.at, 0) + 1), total: n(props.total) })
 })
 const widest = computed(() =>

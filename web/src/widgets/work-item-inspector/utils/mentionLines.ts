@@ -27,6 +27,8 @@ export interface MentionLine {
   comment: number | null
   /** The item the words stand on; null once it is deleted. */
   from: string | null
+  /** The conversation the words were written from, where a confirmed call wrote them. */
+  identity: MentionRecord['author_session'] | null
   key: string
   place: MentionPlace
   /** Their first words, without their markup; empty where there are none to show. */
@@ -59,6 +61,7 @@ export function mentionLines(records: readonly MentionRecord[]): MentionLine[] {
       quote: record.quote === null ? '' : plainText(record.quote),
       author: record.author,
       byPerson: record.by_person === true,
+      identity: record.by_person ? null : record.author_session,
     }
   })
 }

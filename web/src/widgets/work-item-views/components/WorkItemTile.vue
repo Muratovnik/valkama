@@ -123,16 +123,7 @@ const context = computed<FacetContext>(() => ({
   live: props.live,
   waitingOn: blockerApart(props.item, props.waitingOn),
 }))
-const leadRun = computed(() => {
-  const marks = surfaceMarks('tile', props.item, context.value, LEAD)
-  return exceptions.value
-    ? marks
-    : marks.map((mark) =>
-        mark.facet === 'priority' && mark.value === 'low'
-          ? { ...mark, form: 'glyph-word' as const }
-          : mark,
-      )
-})
+const leadRun = computed(() => surfaceMarks('tile', props.item, context.value, LEAD))
 const exceptionRun = computed(() => surfaceMarks('tile', props.item, context.value, EXCEPTIONS))
 const factRun = computed(() => surfaceMarks('tile', props.item, context.value, FACTS))
 /** The number the head holds between its marks: read by the open target, not twice. */

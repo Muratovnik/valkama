@@ -50,6 +50,8 @@ export function conversationSign(row: Conversation, { seen, stale }: Reading): L
 
 function stateWords({ d, stateName, t }: Words, row: Conversation, reading: Reading): string {
   if (row.state === 'ended') return t('liveWork.ended')
+  if (row.state === 'past')
+    return row.since ? t('liveWork.began', { since: d(new Date(row.since), 'monthDay') }) : ''
   if (row.state === 'idle') return row.tasks[0] ? stateName(row.tasks[0]) : ''
   if (reading.stale) return t('liveWork.stale')
   switch (row.state) {
@@ -75,7 +77,7 @@ function stateWords({ d, stateName, t }: Words, row: Conversation, reading: Read
 
 /** How long: nothing under a minute, and nothing where the words are no span of time. */
 function span({ t }: Words, { since, state }: Conversation, { now, stale }: Reading): string {
-  if (stale || !since || state === 'quiet' || state === 'agents') return ''
+  if (stale || !since || ['agents', 'past', 'quiet'].includes(state)) return ''
   const elapsed = now - Date.parse(since)
   return elapsed >= MINUTE ? spanWords(elapsed, spanWordsOf(t), 1) : ''
 }

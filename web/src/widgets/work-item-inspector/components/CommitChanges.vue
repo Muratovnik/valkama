@@ -321,7 +321,7 @@ function chooseFile(file: string) {
   min-height: 0;
   max-height: 100%;
   padding: var(--space-2);
-  background: var(--color-surface-recess);
+  background: var(--color-well);
   overflow: auto;
   border-radius: var(--radius-control);
   scroll-padding: var(--space-2);

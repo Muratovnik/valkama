@@ -399,7 +399,7 @@ function drawEntry(mark: FacetMark, run: MarkRun): VNode {
     )
   }
   if (mark.facet === 'labels') return drawWordCell([mark], run)
-  if (mark.facet === 'state' && !mark.glyph)
+  if (mark.facet === 'state')
     return h(SemanticState, {
       key,
       class: 'facet-state',

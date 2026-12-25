@@ -1,6 +1,7 @@
 import { shallowRef } from 'vue'
 
 import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
+import { sessionDoing } from '@/shared/lib/sessionDoing.ts'
 import { provideTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import type { TranscriptSelection } from '@/shared/lib/sessionReading.ts'
 
@@ -12,7 +13,10 @@ export function openedTranscript(turn?: () => SessionTurn | undefined) {
       opened.value = selection
       return true
     },
-    turn,
+    doing: () => {
+      const own = turn?.()
+      return own ? sessionDoing([], own) : null
+    },
   })
   return opened
 }

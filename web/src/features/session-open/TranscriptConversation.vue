@@ -15,7 +15,11 @@ import { useI18n } from 'vue-i18n'
 
 import ReplyRail from '@/features/session-open/ReplyRail.vue'
 import SessionActivity from '@/features/session-open/SessionActivity.vue'
-import { branchKey, transcriptBranches } from '@/features/session-open/transcriptBranches.ts'
+import {
+  branchKey,
+  longSilent,
+  transcriptBranches,
+} from '@/features/session-open/transcriptBranches.ts'
 import TranscriptCall from '@/features/session-open/TranscriptCall.vue'
 import TranscriptMessage from '@/features/session-open/TranscriptMessage.vue'
 import { transcriptBlocks, transcriptRows } from '@/features/session-open/transcriptRows.ts'
@@ -56,7 +60,7 @@ const {
   prepending,
   paused,
   openAt,
-  atStart,
+  hasEarlier,
   away,
   unread,
   skipped,
@@ -71,6 +75,11 @@ const {
 
 const wait = useLoadingPresence(() => prepending.value || state.value === 'loading')
 const reading = computed(() => state.value === 'loading')
+/** The button gives its place to the sign of the read, so the keys go on in the conversation. */
+function readEarlier() {
+  feed.value?.focus({ preventScroll: true })
+  void read('earlier')
+}
 const waitSeen = computed(() => wait.shown.value)
 /** What stands instead of the entries, once they have been read. */
 const standIn = computed(() => {
@@ -83,17 +92,21 @@ const reader = useTranscriptOpening()
 const activeSession = computed(
   () => props.active && live.value && state.value === 'ready' && !failed.value,
 )
-const turn = computed(() =>
-  activeSession.value && !props.target.agent_id && !props.target.via
-    ? reader.turn(props.target.session_id)
-    : undefined,
+const agent = computed(() => Boolean(props.target.agent_id || props.target.via))
+const doing = computed(() =>
+  activeSession.value && !agent.value ? reader.doing(props.target.session_id) : null,
+)
+/** An agent has no record of a turn: that it works is known by its journal being written. */
+const agentAtWork = computed(
+  () =>
+    activeSession.value && agent.value && !hasNewer.value && !longSilent(entries.value.at(-1)?.at),
 )
 /** What is being done now, said here once its own line of the log is out of sight. */
 const currentDescription = computed(() => {
   if (!away.value) return undefined
   const call = tool.value
-  const session = turn.value
-  return session?.state === 'working' && call && call.at >= Date.parse(session.since)
+  const session = doing.value
+  return session?.state === 'working' && call && call.at >= Date.parse(session.since ?? '')
     ? call.description
     : undefined
 })
@@ -108,10 +121,16 @@ function showLatest() {
 }
 
 // Each mounted page keeps its own reading position while a child conversation is on top.
-const { menu: jumps, visit } = useTranscriptJumps(feed, entries, t, rememberReading)
 const marks = useReplies(props.target, () => props.active && state.value === 'ready', entries, {
   feed,
   list,
+})
+const { menu: jumps, visit } = useTranscriptJumps(feed, entries, t, {
+  reading: rememberReading,
+  toLastSaid: () => {
+    const last = marks.value.at(-1)
+    return last && (() => void visitReply(last))
+  },
 })
 async function visitReply({ id, from }: ReplyMark) {
   if (!entries.value.some((entry) => entry.id === id)) await openAt(from)
@@ -180,6 +199,7 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
       :at="at"
       :enter="-1"
       :model-value="input"
+      :none="t('transcript.findNone')"
       :notice="notice"
       :placeholder="t('transcript.findHint')"
       :region="t('transcript.find')"
@@ -212,15 +232,25 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
       >
         {{ t(`transcript.${standIn}`) }}
       </p>
-      <VButton
-        v-if="paused && !failed"
+      <div
+        v-if="hasEarlier"
         class="transcript-earlier"
-        size="inline"
-        variant="text"
-        :disabled="busy"
-        @click="read('earlier')"
-        >{{ t('transcript.loadEarlier') }}</VButton
       >
+        <WaitBlock
+          v-if="prepending"
+          form="value"
+          :shown="waitSeen"
+          announced
+        />
+        <VButton
+          v-else-if="paused && !failed"
+          size="inline"
+          variant="text"
+          :disabled="busy"
+          @click="readEarlier"
+          >{{ t('transcript.loadEarlier') }}</VButton
+        >
+      </div>
       <ol
         v-if="entries.length"
         ref="list"
@@ -264,13 +294,6 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
       :marks="marks"
       @visit="visitReply"
     />
-    <WaitBlock
-      v-if="prepending && atStart && waitSeen"
-      class="transcript-progress"
-      form="value"
-      shown
-      announced
-    />
     <div
       v-if="
         activeSession ||
@@ -283,20 +306,20 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
       class="transcript-status"
     >
       <SessionActivity
-        v-if="turn"
+        v-if="doing"
         role="status"
-        :turn="turn"
+        :doing="doing"
         :tool="tool"
       />
       <span
-        v-else-if="activeSession && !hasNewer"
+        v-else-if="agentAtWork"
         class="transcript-live"
         role="status"
       >
         <VIcon
           name="more"
           :size="16"
-        />{{ t('transcript.active') }}
+        />{{ t('transcript.agentAtWork') }}
       </span>
       <span
         v-if="currentDescription"
@@ -401,11 +424,20 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
   }
 }
 
+/* What is before the oldest entry loaded: its place stands as long as there is any, so neither
+   the sign of a read nor the button lies over a message or moves one. */
 .transcript-earlier {
+  display: grid;
+  place-content: center;
+  block-size: var(--size-control-inline);
   margin-block-end: var(--space-3);
 }
 
+/* A line of the time a message says under the pointer stands in the room after it, and keeps a
+   step from what comes next: with no more than its own height there it read as that entry's. */
 .transcript-list {
+  --space-entries: var(--space-6);
+
   /* A table wider than the text runs on into the margin past its end, clear of the panel's edge,
      and no further than the column a page of figures takes. */
   --transcript-table-reach: clamp(
@@ -416,7 +448,7 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
 
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-5);
+  gap: var(--space-entries);
   padding: 0;
   margin: 0;
   list-style: none;
@@ -425,14 +457,14 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
 /* Lines of the log stand closer to one another than to what was said round them, and what the
    person said stands further from both, since a turn of the conversation starts there. */
 .transcript-list > .transcript-log + .transcript-log {
-  margin-block-start: calc(var(--space-2) - var(--space-5));
+  margin-block-start: calc(var(--space-2) - var(--space-entries));
 }
 
 .transcript-list > .transcript-turn {
-  margin-block-end: calc(var(--space-8) - var(--space-5));
+  margin-block-end: calc(var(--space-8) - var(--space-entries));
 
   &:not(:first-child) {
-    margin-block-start: calc(var(--space-8) - var(--space-5));
+    margin-block-start: calc(var(--space-8) - var(--space-entries));
   }
 }
 
@@ -449,18 +481,6 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
   .transcript-rail {
     display: flex;
   }
-}
-
-.transcript-progress {
-  position: absolute;
-  inset-block-start: var(--space-1);
-  justify-self: center;
-  padding: var(--space-1) var(--space-3);
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-  background: var(--color-surface-sheet);
-  border-radius: var(--radius-control);
-  pointer-events: none;
 }
 
 .transcript-live {
@@ -507,6 +527,9 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
   grid-row: 2;
   gap: var(--space-2);
   align-items: center;
+
+  /* One line's room before the words come, so the log above does not move for them. */
+  min-block-size: calc(1lh + var(--space-2) + var(--space-3));
   padding: var(--space-2) var(--space-transcript-inset) var(--space-3);
   color: var(--color-text-muted);
   font: var(--font-detail);

@@ -51,6 +51,7 @@ import { treeRowAttrs } from '@/shared/lib/treeRows.ts'
 import { useFirstRows } from '@/shared/lib/useFirstRows.ts'
 import { useMoment } from '@/shared/lib/useMoment.ts'
 import { useStandingName } from '@/shared/lib/useStateName.ts'
+import { vHoldPlace } from '@/shared/ui/holdPlace.ts'
 import InfoTip from '@/shared/ui/InfoTip.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
 import SemanticState from '@/shared/ui/SemanticState.vue'
@@ -262,6 +263,7 @@ defineExpose({ show })
 <template>
   <div
     ref="root"
+    v-hold-place="list"
     class="volumes-goals"
   >
     <SectionTable

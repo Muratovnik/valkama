@@ -12,6 +12,7 @@
  * a fact and its sort into the title's heading, so the row still says it and
  * the list can still be ordered by it.
  */
+import { movedAt } from '@/entities/work-item/utils/movedAt.ts'
 import { goalPath } from '@/entities/work-item/utils/workTree.ts'
 
 import { PRIORITIES } from '@/shared/api/planningModel.ts'
@@ -170,14 +171,14 @@ function sortValue(
     const { done, total } = stepsOf(item)
     return total ? done / total : -1
   }
-  return item.updated_at
+  return movedAt(item)
 }
 
 /**
  * The items ordered by `key`, ties broken by number so the order is stable; a row's
  * goal and stage are read from `space`, which holds them where a filter left them out.
  * Words a row shows are compared as the interface's language (`locale`) orders them;
- * the time of the last change, which the row shows otherwise written, by its code units.
+ * the time it last moved, which the row shows otherwise written, by its code units.
  */
 export function sortedRows(
   items: readonly WorkItemBrief[],

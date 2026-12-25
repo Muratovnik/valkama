@@ -19,6 +19,7 @@ import { goalRow, goalVolumesAnswer, spentOf } from '../support/volumesDouble.ts
 import { record, shortfalls } from './analyticsPage.ts'
 import { installBackend } from './backend.ts'
 import { boardRoute } from './boardPage.ts'
+import { holdBack } from './heldWrite.ts'
 import { brief, identity, serveSpace, stateOf, stillFrames } from './longSpace.ts'
 import { spaceScope, workItemRef } from './planningFixtures.ts'
 import { READ_DOWN_GOAL } from './served/cards.ts'
@@ -36,10 +37,11 @@ const SIZES = [
 const NB = '\u{A0}'
 const WORDS = {
   en: {
-    goal: [`Spent 2${NB}h · 30K tokens`, `Including cancelled 4${NB}h · 50K tokens`],
+    goal: `Spent 2${NB}h · 30K tokens`,
     agents: 'Agent time and tokens',
     excluding: `Excluding cancelled 2${NB}h · 30K tokens`,
-    stage: [`Spent 1${NB}h · 10K tokens`],
+    including: `Including cancelled 4${NB}h · 50K tokens`,
+    stage: `Spent 1${NB}h · 10K tokens`,
     sessions: 'Sessions in this item and its contents',
     timeline: 'Timeline',
     quota: 'Weekly quota',
@@ -51,11 +53,9 @@ const WORDS = {
   ru: {
     agents: 'Время агентов и токены',
     excluding: `Без отменённых 2${NB}ч · 30${NB}тыс. токенов`,
-    goal: [
-      `Потрачено 2${NB}ч · 30${NB}тыс. токенов`,
-      `С отменёнными 4${NB}ч · 50${NB}тыс. токенов`,
-    ],
-    stage: [`Потрачено 1${NB}ч · 10${NB}тыс. токенов`],
+    goal: `Потрачено 2${NB}ч · 30${NB}тыс. токенов`,
+    including: `С отменёнными 4${NB}ч · 50${NB}тыс. токенов`,
+    stage: `Потрачено 1${NB}ч · 10${NB}тыс. токенов`,
     sessions: 'Сессии задачи и её дочерних задач',
     timeline: 'Хронология',
     quota: 'Недельная квота',
@@ -97,11 +97,12 @@ const ROWS = new Map([
 ])
 
 /** Answer `goal-volumes` for the ids asked, keeping each read's ids. */
-async function serveGoalVolumes(page: Page) {
+async function serveGoalVolumes(page: Page, held?: Promise<unknown>) {
   const asked: string[][] = []
-  await page.route('**/api/planning/goal-volumes?*', (route) => {
+  await page.route('**/api/planning/goal-volumes?*', async (route) => {
     const ids = new URL(route.request().url()).searchParams.getAll('id')
     asked.push(ids)
+    await held
     // The card's goal reads as the list's goal does, by the card's own reference.
     const card = { ...GOAL, reference: workItemRef.reference }
     const rows = ids.map((id) => ROWS.get(id) ?? card)
@@ -121,25 +122,35 @@ for (const size of SIZES) {
   test.describe(`What a goal spent, ${size.lang} at ${size.width}px`, () => {
     test.use({ locale: size.lang === 'ru' ? 'ru-RU' : 'en-US' })
 
-    test('a goal’s and a stage’s list rows give units and omit equal totals', async ({
+    test('a goal’s and a stage’s list rows say what they spent and move no row for it', async ({
       page,
     }, info) => {
       await page.setViewportSize({ width: size.width, height: size.height })
       await installBackend(page)
       await serveSpace(page, ITEMS)
-      const asked = await serveGoalVolumes(page)
+      const { held, release } = holdBack()
+      const asked = await serveGoalVolumes(page, held)
       await page.goto(boardRoute({ view: 'list', group: 'goal', sort: 'reference' }))
       const row = (reference: string) =>
         page.locator(`.work-item-list tbody tr[data-reference="${reference}"]`)
-      await expect(row('MAIN-1').locator('[data-spend]')).toHaveText([...words.goal])
-      await expect(row('MAIN-2').locator('[data-spend]')).toHaveText([...words.stage])
+      await expect(page.locator('.work-item-list [data-part="spend-wait"]')).toHaveCount(2)
+      await stillFrames(page)
+      const waited = await row('MAIN-3').boundingBox()
+      release()
+      await expect(row('MAIN-1').locator('[data-spend]')).toHaveText(words.goal)
+      await expect(row('MAIN-2').locator('[data-spend]')).toHaveText(words.stage)
       await expect(row('MAIN-3').locator('[data-spend]')).toHaveCount(0)
       await expect(row('MAIN-3')).toBeVisible()
       await stillFrames(page)
+      // The unseen line is as wide as most goals' spends. In the narrowest words this short one
+      // takes a line less, and the row then only comes up.
+      const read = await row('MAIN-3').boundingBox()
+      const moved = (read?.y ?? 0) - (waited?.y ?? 0)
+      expect(tag === 'ru 390' ? Math.max(0, moved) : moved).toBe(0)
       // One read for the goal and the stage drawn, and none for a task.
       expect(asked).toEqual([[identity(1), identity(2)]])
       const parts = await shortfalls(page, '.work-item-list [data-spend]')
-      expect(parts).toHaveLength(3)
+      expect(parts).toHaveLength(2)
       expect(parts.filter((part) => part.short > 0.5)).toEqual([])
       expect(await sideways(page)).toBeLessThanOrEqual(0)
       await page.screenshot({ path: info.outputPath(`list-${tag}.png`), animations: 'disabled' })
@@ -204,7 +215,7 @@ for (const size of SIZES) {
       await drawer.getByRole('tab', { name: /^(?:Analytics|Аналитика)$/u }).click()
       await expect(drawer.locator('[data-part="goal-spend"] [data-spend]')).toHaveText([
         words.excluding,
-        words.goal[1],
+        words.including,
       ])
       await expect(drawer.getByText(words.agents, { exact: true })).toBeVisible()
       // Spend includes both token and time amounts. Neither is repeated above it.

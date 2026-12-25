@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * The conversations of every space, in one list (`conversations`): the first ten, every one that
- * asks a person and the one on show, and the rest behind «More». A search looks through all.
+ * asks a person and the one on show, and the rest behind «More». A search looks through all, and
+ * under them stand the conversations whose client is closed (`useEarlierConversations`).
  *
  * A name is the client's own title for the conversation, which one read brings for the whole
  * list; the list is drawn once the names are known, or after half a second without them, and a
@@ -19,8 +20,13 @@ import { useDocumentVisibility } from '@vueuse/core'
 import NavConversationRow from '@/widgets/app-nav/components/NavConversationRow.vue'
 import NavMore from '@/widgets/app-nav/components/NavMore.vue'
 import NavSection from '@/widgets/app-nav/components/NavSection.vue'
+import { useEarlierConversations } from '@/widgets/app-nav/composables/useEarlierConversations.ts'
 import type { NavShown, NavTarget } from '@/widgets/app-nav/composables/useNavSpaces.ts'
-import { conversations, holdsWords } from '@/widgets/app-nav/utils/conversations.ts'
+import {
+  conversations,
+  holdsWords,
+  pastConversation,
+} from '@/widgets/app-nav/utils/conversations.ts'
 import type { Conversation } from '@/widgets/app-nav/utils/conversations.ts'
 
 import { useOpenPanel } from '@/features/session-open/openPress.ts'
@@ -98,17 +104,26 @@ const { isSeen, see } = useSeenTurns()
 const isRead = ({ session, since }: Conversation) =>
   session !== null && since !== null && isSeen(session, since)
 
-const found = computed(() =>
-  rows.value
-    .map((row) => ({
-      row,
-      name: nameRow(row),
-      naming: namingOf(row),
-      current: isCurrent(row),
-      seen: isRead(row),
-    }))
-    .filter(({ row, name }) => holdsWords(row, name, query.value)),
-)
+const drawnAs = (row: Conversation) => ({
+  row,
+  name: nameRow(row),
+  naming: namingOf(row),
+  current: isCurrent(row),
+  seen: isRead(row),
+})
+const { failed, found: earlier, settled } = useEarlierConversations(() => words.value)
+const holds = ({ row, name }: ReturnType<typeof drawnAs>) => holdsWords(row, name, query.value)
+const found = computed(() => {
+  const here = rows.value.map((row) => drawnAs(row)).filter((one) => holds(one))
+  if (!earlier.value.length) return here
+  const taken = new Set(here.map(({ row }) => row.key))
+  const past = earlier.value
+    .map((session) => pastConversation(session))
+    .filter(({ key }) => !taken.has(key))
+    // The server finds words that stand apart in a name, where the list looks for them together.
+    .map((row) => drawnAs(rows.value.find(({ key }) => key === row.key) ?? row))
+  return [...here, ...(settled.value ? past : past.filter((one) => holds(one)))]
+})
 const listed = computed(() =>
   query.value || all.value
     ? found.value
@@ -122,7 +137,8 @@ const moreShown = computed(
 )
 const caption = computed(() => {
   if (isUnread.value) return t('liveWork.unread')
-  if (!drawn.value || listed.value.length) return ''
+  if (!drawn.value || listed.value.length || !settled.value) return ''
+  if (failed.value) return t('liveWork.unread')
   return t(query.value ? 'liveWork.noMatches' : 'liveWork.empty')
 })
 

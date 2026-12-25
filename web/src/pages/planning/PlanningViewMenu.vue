@@ -5,7 +5,7 @@
  * cannot be mistaken for filtering the work.
  *
  * The graph has no grouping or sort. A list column chosen from its header stays
- * available in the sort dialog for as long as it defines the order.
+ * available in the sort menu for as long as it defines the order.
  *
  * The bar's search and filters stand in the default slot, between which view it is and how it is
  * arranged.
@@ -38,8 +38,6 @@ import SaveViewDialog from '@/features/saved-views/SaveViewDialog.vue'
 import { useSavedViews } from '@/features/saved-views/useSavedViews.ts'
 
 import type { ViewState } from '@/shared/lib/savedViews.ts'
-import ChoiceSelect from '@/shared/ui/ChoiceSelect.vue'
-import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import type { MenuEntry } from '@/shared/ui/menuEntries.ts'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
@@ -88,7 +86,6 @@ const saved = useSavedViews(
   keepsSavedView,
 )
 const naming = ref(false)
-const sorting = ref(false)
 
 const GROUPING_WORDS: Record<ViewGrouping, string> = {
   goal: 'workItem.viewMenu.groupGoal',
@@ -108,26 +105,39 @@ const sortKeys = computed(() => {
   const key = props.sort?.key
   return key && !MENU_SORTS.includes(key) ? [...MENU_SORTS, key] : MENU_SORTS
 })
-const orders = computed(() => sortKeys.value.map((key) => ({ value: key, label: sortWord(key) })))
-const directions = computed(() => {
-  const sort = props.sort
+/** The order and its direction in one menu, as the grouping beside it is a menu. */
+const sorts = computed<MenuEntry[]>(() => {
+  const { sort } = props
   if (!sort) return []
   const first = firstDirection(sort.key)
-  return [first, !first].map((descending) => ({
-    value: String(descending),
-    label: t(directionLabel(sort.key, descending)),
-  }))
+  return [
+    {
+      kind: 'choice',
+      key: 'order',
+      label: t('workItem.viewMenu.orderField'),
+      value: sort.key,
+      options: sortKeys.value.map((key) => ({ value: key, label: sortWord(key) })),
+      select: (value) => {
+        const key = sortKeys.value.find((option) => option === value)
+        if (key && key !== sort.key) emit('sort', { key, descending: firstDirection(key) })
+      },
+    },
+    {
+      kind: 'choice',
+      key: 'direction',
+      label: t('workItem.viewMenu.direction'),
+      value: String(sort.descending),
+      options: [first, !first].map((descending) => ({
+        value: String(descending),
+        label: t(directionLabel(sort.key, descending)),
+      })),
+      select: (value) => {
+        const descending = value === 'true'
+        if (descending !== sort.descending) emit('sort', { key: sort.key, descending })
+      },
+    },
+  ]
 })
-
-function chooseOrder(value: string) {
-  const sort = props.sort
-  const key = sortKeys.value.find((option) => option === value)
-  if (sort && key && key !== sort.key) emit('sort', { key, descending: firstDirection(key) })
-}
-
-function chooseDirection(value: string) {
-  if (props.sort) emit('sort', { key: props.sort.key, descending: value === 'true' })
-}
 
 function apply(name: string) {
   const state = saved.choose(name)
@@ -265,22 +275,14 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
       :label="t('workItem.viewMenu.grouping')"
       :entries="groups"
     />
-    <VButton
-      v-if="sort"
-      v-tooltip.name="sortLabel"
-      class="view-sort-trigger"
+    <VMenu
+      v-if="sorts.length"
       size="compact"
-      variant="ghost"
-      aria-haspopup="dialog"
-      :aria-label="sortLabel"
-      icon
-      @click="sorting = true"
-    >
-      <VIcon
-        name="sort"
-        :size="16"
-      />
-    </VButton>
+      align="start"
+      icon="sort"
+      :label="sortLabel"
+      :entries="sorts"
+    />
     <VMenu
       size="compact"
       align="start"
@@ -290,35 +292,6 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
       @close="saved.acknowledge"
     />
   </div>
-  <DialogFrame
-    v-if="sort"
-    :open="sorting"
-    :title="t('workItem.viewMenu.sorting')"
-    :close-label="t('workItem.viewMenu.closeOrdering')"
-    :as-form="false"
-    @close="sorting = false"
-  >
-    <div class="view-sort-fields">
-      <div class="view-sort-field">
-        <span>{{ t('workItem.viewMenu.orderField') }}</span>
-        <ChoiceSelect
-          :label="t('workItem.viewMenu.orderField')"
-          :model-value="sort.key"
-          :options="orders"
-          @update:model-value="chooseOrder"
-        />
-      </div>
-      <div class="view-sort-field">
-        <span>{{ t('workItem.viewMenu.direction') }}</span>
-        <ChoiceSelect
-          :label="t('workItem.viewMenu.direction')"
-          :model-value="String(sort.descending)"
-          :options="directions"
-          @update:model-value="chooseDirection"
-        />
-      </div>
-    </div>
-  </DialogFrame>
   <SaveViewDialog
     :open="naming"
     :taken="taken"
@@ -338,15 +311,11 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
   display: flex;
   flex: none;
   grid-area: arrange;
+  gap: var(--space-reach-clearance);
   align-items: center;
 
   /* The icons are a group of their own, a step further from the filters and the action. */
   margin-inline: var(--space-2);
-}
-
-/* Sort is the middle of the three icons. */
-.view-sort-trigger {
-  margin-inline: var(--space-reach-clearance);
 }
 
 /* Leave the full name and each icon's touch target beside the filters. */
@@ -354,19 +323,6 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
   .view-chevron {
     display: none;
   }
-}
-
-.view-sort-fields,
-.view-sort-field {
-  display: grid;
-}
-
-.view-sort-fields {
-  gap: var(--space-4);
-}
-
-.view-sort-field {
-  gap: var(--space-label-value);
 }
 </style>
 

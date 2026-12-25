@@ -14,6 +14,7 @@ import { useI18n } from 'vue-i18n'
 
 import type { OptionAction, OptionActionResult } from '@/shared/api/optionActionModel.ts'
 import { endedWords } from '@/shared/lib/optionActionText.ts'
+import { plainText } from '@/shared/lib/richText.ts'
 import { labelled } from '@/shared/lib/sentences.ts'
 import { useComposedText } from '@/shared/lib/useComposedText.ts'
 
@@ -33,14 +34,15 @@ function report(action: OptionAction): string[] {
     next && labelled(t('workItem.summaryNext'), next),
     why && labelled(t('workItem.summaryWhy'), why),
     friction && labelled(t('workItem.summaryFriction'), friction),
-  ].filter((line): line is string => Boolean(line))
+  ].flatMap((line) => (line ? [plainText(line)] : []))
 }
 /** Each action's line, with how it ended where the answer says. */
 const rows = computed(() =>
   props.actions.map((action, index) => {
     const result = props.results?.[index]
     return {
-      line: composed.action(action.line),
+      // The words of a title and a report, whose markup a line of text would print as signs.
+      line: plainText(composed.action(action.line)),
       report: report(action),
       outcome: result?.outcome,
       ended: result ? endedWords(result, t) : '',

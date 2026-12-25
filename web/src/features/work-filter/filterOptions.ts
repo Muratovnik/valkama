@@ -174,7 +174,7 @@ function facetValues(
 ): string[] {
   switch (facet) {
     case 'category': {
-      return [...new Set(categories)]
+      return STATE_CATEGORIES.filter((category) => categories.includes(category))
     }
     case 'kind': {
       return [...WORK_ITEM_KINDS]

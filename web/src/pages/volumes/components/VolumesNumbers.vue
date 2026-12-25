@@ -8,7 +8,9 @@
  * marked, and its hint what the word means, in the words of the Work bar (`useWorkBarLine`).
  *
  * A category's number counts its tasks, goals and stages, which the board's filter by category
- * shows together; under a filter only tasks match, and the number counts them alone. A number
+ * shows together; under a filter only tasks match, and the number counts them alone. Done and
+ * Cancelled say under the figure how many of each it holds, since the flow under them counts the
+ * tasks of the same days alone; the open ones say it in their hint. A number
  * opens the place that shows exactly what it counts (`volumesTargets`): an open category the board
  * with the page's filter, Done and Cancelled the Work list with the page's filter and the
  * condition «Closed in a period» for its period, «Needs my answer» the questions section. Every
@@ -144,6 +146,9 @@ const counted = computed<CountedNumber[]>(() => {
             stages: n(row.stages),
           })
     const age = row.oldest ? words.age(row.oldest.since, props.now) : ''
+    const closed = CLOSED.includes(row.category)
+    // What was closed is counted again below, by tasks alone, so the goals in it are named here.
+    const held = row.goals || row.stages ? parts : ''
     const fresh = row.unreviewed
       ? t('volumes.numbers.new', { count: n(row.unreviewed) }, row.unreviewed)
       : ''
@@ -151,9 +156,11 @@ const counted = computed<CountedNumber[]>(() => {
       key: row.category,
       label: t(`workItem.category.${row.category}`),
       figure: n(row.tasks + (row.goals ?? 0) + (row.stages ?? 0)),
-      under: [fresh, age && t('volumes.numbers.upTo', { age })].filter(Boolean).join(' · '),
+      under: closed
+        ? held
+        : [fresh, age && t('volumes.numbers.upTo', { age })].filter(Boolean).join(' · '),
       hint: [
-        parts,
+        closed && held ? '' : parts,
         fresh && t('volumes.numbers.newMeans'),
         age && t('volumes.numbers.oldestCard', { age }),
         opensWords(target),
@@ -161,7 +168,7 @@ const counted = computed<CountedNumber[]>(() => {
         .filter(Boolean)
         .join(' · '),
       target,
-      group: CLOSED.includes(row.category) ? ('period' as const) : ('current' as const),
+      group: closed ? ('period' as const) : ('current' as const),
     }
   })
   const waiting = props.counts.waiting_owner

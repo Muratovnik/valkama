@@ -200,7 +200,7 @@ const cannotRestore = (description: string) =>
   padding: var(--space-2);
   margin: 0;
   font: var(--font-reading);
-  background: var(--color-surface-recess);
+  background: var(--color-well);
   overflow: auto;
   border-radius: var(--radius-control);
 }

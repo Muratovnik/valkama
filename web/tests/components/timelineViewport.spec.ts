@@ -1,10 +1,14 @@
-import { mount } from '@vue/test-utils'
+import { defineComponent, h } from 'vue'
+
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
 
 import { i18n } from '@/shared/i18n/index.ts'
 import TimelineTracks from '@/shared/ui/TimelineTracks.vue'
 
 import { dayTracks, doneAt, scope } from '../browser/timelineFixtures.ts'
+import { namedSession, sessionNamesAnswer } from '../support/sessionNames.ts'
+import { openedTranscript } from '../support/transcriptOpening.ts'
 
 vi.mock('@vueuse/core', async (original) => ({
   ...(await original<typeof import('@vueuse/core')>()),
@@ -83,5 +87,37 @@ describe('the visible interval of a timeline', () => {
     await page.setProps({ scope: { ...scope, end: scope.end + 120_000 } })
     expect(whole()).toBe(true)
     page.unmount()
+  })
+})
+
+const drawn = () =>
+  h(TimelineTracks, { label: 'Timeline', tracks: dayTracks('en'), scope, now: doneAt })
+
+describe('the name of a track', () => {
+  const session = '5a0b91e2-0000-4000-8000-000000000003'
+
+  it('opens the conversation it stands for, and is the second Tab stop of its row', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(sessionNamesAnswer([namedSession(session)])))
+    let opened: ReturnType<typeof openedTranscript> | null = null
+    const page = mount(
+      defineComponent({
+        setup() {
+          opened = openedTranscript()
+          return drawn
+        },
+      }),
+      { global: { plugins: [i18n] } },
+    )
+    await flushPromises()
+    const row = page.get('tr[data-id="main"]')
+    const name = row.get('.session-link [role="button"]')
+    expect(name.text()).toBe(dayTracks('en').find(({ id }) => id === 'main')?.name)
+    expect(row.attributes('tabindex')).toBe('0')
+    expect(name.attributes('tabindex')).toBe('0')
+    expect(page.findAll('.session-link')).toHaveLength(1)
+    await name.trigger('click')
+    expect(opened).toMatchObject({ value: { client: 'claude', session_id: session } })
+    page.unmount()
+    vi.unstubAllGlobals()
   })
 })

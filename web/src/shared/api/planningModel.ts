@@ -61,14 +61,15 @@ export { LINK_KINDS } from '@/shared/api/planningRecordRules.ts'
 
 export const PLANNING_READ_MODEL = 'valkama-planning-read-model' as const
 
+/** In the order every list of them stands: as the board's columns, the closed ones last. */
 export const STATE_CATEGORIES = [
   'triage',
   'deferred',
   'ready',
   'active',
   'review',
-  'completed',
   'blocked',
+  'completed',
   'cancelled',
 ] as const
 /** A task kind, or a container: a goal, or a stage when it stands under a parent. */
@@ -508,6 +509,8 @@ const otherSpaceEndSchema = strictObject({
   kind: enumField(WORK_ITEM_KINDS),
   // Null for an accepted open goal or stage, and for a state the store cannot resolve.
   state: strictObject(publicStateShape).nullable(),
+  // What an accepted open goal or stage derives; left out by a server older than it.
+  container_state: enumField(CONTAINER_STATES).optional(),
   space: otherSpaceSchema,
   blocked_reason: blockedReason.optional(),
 })

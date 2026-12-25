@@ -168,6 +168,12 @@ const SPENDING: View[] = [
     section: 'executor',
   },
   {
+    name: 'launch classes',
+    address: pageAt({ by: 'launch_class' }),
+    ready: '.analytics-panel .level-about',
+    section: 'launch',
+  },
+  {
     name: 'token kinds',
     address: pageAt({ by: 'token_kind' }),
     ready: '.kinds-panel',

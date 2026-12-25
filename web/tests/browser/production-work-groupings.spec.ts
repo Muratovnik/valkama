@@ -160,12 +160,12 @@ const drawn = (page: Page) =>
 const laneNames = (page: Page) =>
   page.locator('.board-lane').evaluateAll((nodes) => nodes.map((node) => node.ariaLabel ?? ''))
 
-async function openSorting(page: Page) {
+/** The order or its direction, chosen in the one menu that holds both. */
+async function chooseSort(page: Page, part: 'direction' | 'order', option: string) {
   await page.getByRole('button', { name: /^Sort:/u }).press('Enter')
-  const dialog = page.getByRole('dialog', { name: 'Sort', exact: true })
-  await expect(dialog).toBeVisible()
+  const choices = page.locator(`[data-choice="${part}"]`)
+  await choices.getByRole('menuitemradio', { name: option, exact: true }).click()
   await expect(page.getByRole('menu')).toHaveCount(0)
-  return dialog
 }
 
 /** A value of the filter's menu: a condition at once, or a facet's value through its step. */
@@ -301,13 +301,10 @@ for (const width of [1280, 1024, 390]) {
     await expect(several).toHaveAttribute('aria-expanded', 'true')
 
     await chooseGrouping(page, 'No grouping')
-    const sorting = await openSorting(page)
-    await sorting.getByRole('combobox', { name: 'Sort by' }).click()
-    await page.getByRole('option', { name: 'Created', exact: true }).click()
-    await sorting.getByRole('combobox', { name: 'Direction' }).click()
-    await page.getByRole('option', { name: 'Newest first', exact: true }).click()
-    await page.keyboard.press('Escape')
-    await expect(sorting).toHaveCount(0)
+    // A new order begins with the end it reads first, the newest for the filing time.
+    await chooseSort(page, 'order', 'Created')
+    await chooseSort(page, 'direction', 'Oldest first')
+    await chooseSort(page, 'direction', 'Newest first')
     await expect(page.getByRole('button', { name: 'Sort: Created', exact: true })).toBeFocused()
     expect(routeState(page)).toMatchObject({ view: 'list', sort: 'created', desc: true })
     const first = page.locator('tbody .list-open').first()
@@ -343,17 +340,9 @@ test('sorting changes order within a group and filtering changes its members', a
   await chooseGrouping(page, 'By project')
   const project = page.locator('[data-lane][aria-label="Example Project"]')
   await expect.poll(() => tiles(project)).toEqual(['MAIN-110', 'MAIN-111'])
-  const sorting = await openSorting(page)
-  const order = sorting.getByRole('combobox', { name: 'Sort by' })
-  await expect(order).toContainText('Created')
-  await order.click()
-  await page.getByRole('option', { name: 'Priority', exact: true }).click()
-  const direction = sorting.getByRole('combobox', { name: 'Direction' })
-  await expect(direction).toContainText('Highest first')
+  await chooseSort(page, 'order', 'Priority')
   await expect.poll(() => tiles(project)).toEqual(['MAIN-111', 'MAIN-110'])
-  await direction.click()
-  await page.getByRole('option', { name: 'Lowest first' }).click()
-  await page.keyboard.press('Escape')
+  await chooseSort(page, 'direction', 'Lowest first')
   await expect(page.getByRole('button', { name: 'Sort: Priority', exact: true })).toBeFocused()
   await expect.poll(() => tiles(project)).toEqual(['MAIN-110', 'MAIN-111'])
   await expect(board.locator('li[data-reference]')).toHaveCount(3)

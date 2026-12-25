@@ -109,7 +109,8 @@ describe('the Volumes page’s goals', () => {
     expect(page.get('.volumes-flow').isVisible()).toBe(false)
     await choose('Flow')
     await flushPromises()
-    expect(reveal).toHaveBeenLastCalledWith({ block: 'start' })
+    // The window has room under the choice, so the page stays under the pointer.
+    expect(reveal).not.toHaveBeenCalled()
     expect(page.get('.volumes-flow').isVisible()).toBe(true)
     expect(goal.isVisible()).toBe(false)
     expect(page.get('[data-number="active"]').isVisible()).toBe(true)

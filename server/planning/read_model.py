@@ -272,8 +272,9 @@ def other_space_ends(conn: sqlite3.Connection, identities: Iterable[str]) -> lis
     Each names what a reader draws it by: its `work_item_id`, which the link's
     `from` or `to` names, `reference`, `title`, `kind`, `state` and the `space`
     it lies in as `{key, name}`. `state` is null where the item stands in no state
-    of its own, an accepted open goal or stage, or the store cannot resolve it. A blocked
-    one says why in `blocked_reason`, as an item the read holds does.
+    of its own, or the store cannot resolve it; an accepted open goal or stage then says what
+    it derives in `container_state`. A blocked one says why in `blocked_reason`, as an item the
+    read holds does.
     """
 
     wanted = sorted(set(identities))
@@ -294,10 +295,15 @@ def other_space_ends(conn: sqlite3.Connection, identities: Iterable[str]) -> lis
         str(row["work_item_id"]): str(row["key"]) for row in rows if row["category"] == "blocked"
     }
     reasons = standing.blocked_reasons(conn, blocked) if blocked else {}
+    containers = {
+        str(row["work_item_id"]) for row in rows if row["category"] == model.SERVICE_CATEGORY
+    }
+    tree = item_tree.below(conn, containers)
     ends = []
     for row in rows:
         identity = str(row["work_item_id"])
         said = reasons.get(identity)
+        derived = tree.container_state(identity)
         ends.append(
             {
                 "work_item_id": identity,
@@ -307,6 +313,7 @@ def other_space_ends(conn: sqlite3.Connection, identities: Iterable[str]) -> lis
                 "state": states.public_state(row) if row["category"] is not None else None,
                 "space": {"key": row["space_key"], "name": row["space_name"]},
                 **({} if said is None else {"blocked_reason": said}),
+                **({} if derived is None else {"container_state": derived}),
             }
         )
     return ends

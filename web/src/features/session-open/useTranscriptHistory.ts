@@ -40,7 +40,9 @@ export function useTranscriptHistory(
   const entries = shallowRef<TranscriptEntry[]>([])
   const children = shallowRef<TranscriptChild[]>([])
   const state = ref<State>('loading')
-  let before: string | null = null
+  /** Where the page before the oldest entry loaded starts, while there is one. */
+  const before = ref<string | null>(null)
+  const hasEarlier = computed(() => Boolean(before.value))
   const prepending = ref(false)
   /** The room above is still not filled after as many pages as are read unasked. */
   const paused = ref(false)
@@ -48,8 +50,6 @@ export function useTranscriptHistory(
   const detached = ref(false)
   const unread = ref(0)
   const away = ref(false)
-  /** The reader has come to the oldest entry loaded, so what is before it is waited for. */
-  const atStart = ref(true)
   const verifiedOnly = ref(false)
   const skipped = ref(0)
   /** The newest page or one after it skipped a record. A skip in an earlier page hides no result. */
@@ -145,7 +145,7 @@ export function useTranscriptHistory(
   // request settles, including a live update that was pending at the top.
   function needsHistory() {
     const box = readable()
-    if (!before || !box || box.scrollTop > PRELOAD_PX) return false
+    if (!before.value || !box || box.scrollTop > PRELOAD_PX) return false
     paused.value = inARow >= PAGES_IN_A_ROW
     return !paused.value
   }
@@ -165,7 +165,6 @@ export function useTranscriptHistory(
     heldDisclosure()
     if (opening !== null && Math.abs(box.scrollTop - opening) > 1) opening = null
     if (box.scrollTop > PRELOAD_PX) inARow = 0
-    atStart.value = box.scrollTop < EDGE_PX
     readAhead()
     away.value = detached.value || !atEnd()
     reading = away.value ? rememberReading(box) : null
@@ -209,7 +208,7 @@ export function useTranscriptHistory(
     timer = setTimeout(() => void read('newer'), hasNewer.value ? 0 : POLL_MS)
   }
   function cursorFor(direction: Read) {
-    if (direction === 'earlier' && before) return { before }
+    if (direction === 'earlier' && before.value) return { before: before.value }
     if (direction === 'newer' && after) return { after }
     if (direction === 'place') return { after: place }
     return null
@@ -234,7 +233,7 @@ export function useTranscriptHistory(
       entries.value = []
       paused.value = false
       detached.value = false
-      before = null
+      before.value = null
       reading = null
       release()
       away.value = false
@@ -248,7 +247,7 @@ export function useTranscriptHistory(
     const height = box?.scrollHeight ?? 0
     const top = box?.scrollTop ?? 0
     const anchor = box && rememberReading(box)
-    before = page.before
+    before.value = page.before
     entries.value = [...fresh, ...entries.value]
     await nextTick()
     if (!box || signal.aborted) return
@@ -263,7 +262,7 @@ export function useTranscriptHistory(
     entries.value = page.entries
     paused.value = false
     detached.value = direction === 'place' && page.has_newer
-    before = page.before
+    before.value = page.before
     after = page.after
     skipped.value = page.skipped
     tailGap.value = page.skipped > 0
@@ -282,7 +281,12 @@ export function useTranscriptHistory(
   }
 
   async function display(direction: Read, page: Page, signal: AbortSignal) {
-    if (direction === 'earlier' && page.state === 'ready' && page.before && page.before === before)
+    if (
+      direction === 'earlier' &&
+      page.state === 'ready' &&
+      page.before &&
+      page.before === before.value
+    )
       throw new Error('Transcript cursor did not advance')
     updateStatus(direction, page)
     if (page.state !== 'ready') return
@@ -430,7 +434,7 @@ export function useTranscriptHistory(
     paused,
     detached,
     openAt,
-    atStart,
+    hasEarlier,
     away,
     unread,
     skipped,

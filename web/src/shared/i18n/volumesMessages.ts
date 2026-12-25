@@ -54,7 +54,7 @@ export const volumesMessages = {
       commits: 'Commits with no task',
       oldestCard: 'longest in this state {age}',
       oldestQuestion: 'oldest question {age}',
-      parts: '{tasks} tasks, {goals} goals, {stages} stages',
+      parts: 'tasks {tasks}, goals {goals}, stages {stages}',
       openBoard: 'Open on the board',
       openList: 'Open in the list',
       openQuestions: 'Open the questions',

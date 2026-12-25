@@ -316,11 +316,11 @@ input:is([type='checkbox'], [type='radio']) {
   }
 }
 
-/* Mono is for what a person compares character by character: ids, hashes,
-   paths, code. A timestamp is read, not compared, and setting six of them in
+/* Mono is for what a person compares character by character: hashes, paths, code. A task's
+   number is a name, and in mono on the graph and in the finder it was another number than the
+   one on its card. A timestamp is read, not compared, and setting six of them in
    mono was what made the ledger look like a log file. */
 code,
-pre,
-.flow-node-id {
+pre {
   font-family: var(--font-family-mono);
 }

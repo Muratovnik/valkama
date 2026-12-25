@@ -26,11 +26,10 @@ const card = useTemplateRef<HTMLElement>('card')
 const factsOf = useSessionFacts()
 const said = computed(() => factsOf(props.target))
 const reader = useTranscriptOpening()
-const turn = computed(() => reader.turn(props.target.session_id))
-/** A subagent's turn is not its conversation's. */
-const own = computed(() => (props.target.agent_id ? undefined : turn.value))
+/** What a subagent does is not what its conversation does. */
+const own = computed(() => (props.target.agent_id ? null : reader.doing(props.target.session_id)))
 /** A turn that ended says so itself; its last sign of work adds nothing to that. */
-const signals = computed(() => own.value?.state !== 'waiting')
+const signals = computed(() => !own.value || ['waiting', 'working'].includes(own.value.state))
 const action = computed(() => (props.target.agent_id ? t('open.action.parent') : undefined))
 </script>
 
@@ -47,13 +46,13 @@ const action = computed(() => (props.target.agent_id ? t('open.action.parent') :
     <p class="session-card-line">
       <SessionActivity
         v-if="own"
-        :turn="own"
+        :doing="own"
       />
       <SessionSignal
         v-if="signals"
         :region="card"
         :target="target"
-        :turn="own"
+        :doing="own"
       />
     </p>
     <p

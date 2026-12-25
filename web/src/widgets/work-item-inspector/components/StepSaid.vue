@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * The line under a condition: who holds it or did it, and the check behind it when one is recorded.
+ * The line under a condition: who holds it, or did it where that is not who the card and the
+ * conditions above name already, and the check behind it when one is recorded.
  *
  * A tick nobody checked says nothing more: that is the ordinary one, and how many of the ticks a
  * run checked stands once in the list's heading. A recorded check is a word that opens what was
@@ -11,7 +12,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import CheckRun from '@/entities/work-item/components/CheckRun.vue'
-import { evidenceOf } from '@/entities/work-item/utils/conditionEvidence.ts'
+import { evidenceOf, namesAnother } from '@/entities/work-item/utils/conditionEvidence.ts'
 
 import type { WorkItem } from '@/shared/api/planningModel.ts'
 import { actorName } from '@/shared/lib/actor.ts'
@@ -22,7 +23,11 @@ const props = defineProps<{ item: WorkItem; step: WorkItem['checklist'][number] 
 const { t } = useI18n()
 
 /** Who the step names: its holder while it is open, whoever did it once it is done. */
-const holder = computed(() => (props.step.done ? props.step.done_by : props.step.claimed_by))
+const holder = computed(() => {
+  const { item, step } = props
+  if (!step.done) return step.claimed_by
+  return namesAnother(item, step) ? step.done_by : ''
+})
 /** Under a done condition the name alone says who did it; a reader who hears it hears the verb. */
 const holderKey = computed(() => (props.step.done ? 'workItem.stepDoneBy' : 'workItem.stepHeldBy'))
 const evidence = computed(() => evidenceOf(props.item, props.step))

@@ -50,6 +50,7 @@ function open({ route, target }: (typeof rows.value)[number]) {
 
 <template>
   <HomeBlock
+    room="recent"
     :title="t('home.recent')"
     :state="state"
     :empty="t('home.recentEmpty')"

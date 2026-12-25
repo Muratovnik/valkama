@@ -238,11 +238,9 @@ const noFindings = computed(() =>
       />
       <RequestNavigator
         v-if="way"
-        class="inbox-way"
-        :class="{ 'on-its-line': narrow }"
         :at="way.at"
         :left="way.left"
-        :stretched="narrow"
+        :short="narrow"
         :total="way.total"
         @answer="toAnswer"
         @go="go"
@@ -466,8 +464,9 @@ const noFindings = computed(() =>
   block-size: 100%;
 }
 
-/* The tabs give way and scroll inside themselves; the commands keep their place at the end, and
-   where the section is narrow the way through the questions takes a line of its own. */
+/* The tabs give way and scroll inside themselves; the commands keep their place at the end. A
+   question in the list's place has one line over it, the way back, its place and the steps: a
+   second line there left a phone little more than half its height for the question. */
 .inbox-bar {
   display: flex;
   flex-wrap: wrap;
@@ -490,11 +489,6 @@ const noFindings = computed(() =>
 .inbox-commands {
   display: flex;
   align-items: center;
-}
-
-.inbox-way.on-its-line {
-  flex: 1 0 100%;
-  order: 1;
 }
 
 .inbox-questions {

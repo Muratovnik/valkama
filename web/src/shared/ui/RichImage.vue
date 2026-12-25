@@ -79,7 +79,7 @@ const failed = ref(false)
 /* On a line of its own, as a paste writes it, at the picture's size or the text's width
    and six lines' height, whichever is less: a held comment shows eight lines
    (`CollapsibleText`), and a picture any taller left a held one only the words above it.
-   It stands on the recessed ground of a code span, a hair wider than itself, so a white
+   It stands on the ground of a block of code, a hair wider than itself, so a white
    screenshot on a white card still has an edge; the press is the picture and that rim. */
 .rich-image {
   display: block;
@@ -88,7 +88,7 @@ const failed = ref(false)
   padding: var(--space-half);
   margin-block: var(--space-1);
   border: 0;
-  background: var(--color-surface-recess);
+  background: var(--color-well);
   overflow: hidden;
   border-radius: var(--radius-status);
   cursor: zoom-in;

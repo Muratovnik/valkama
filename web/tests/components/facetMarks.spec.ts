@@ -160,6 +160,15 @@ describe('FacetMarks', () => {
     const state = wrapper.get('.semantic-state')
     expect(state.attributes('data-tone')).toBe('info')
     expect(state.text()).toBe('In progress')
+    expect(state.find('svg').exists()).toBe(false)
+  })
+
+  it('draws work that was called off with a struck ring, which no hollow dot looks like', () => {
+    const { state } = boardItem(1, 'done')
+    const item = boardItem(1, 'done', { state: state && { ...state, category: 'cancelled' } })
+    const wrapper = marks({ item, surface: 'list', facets: ['state'] })
+    expect(wrapper.get('.semantic-state').findAll('svg, .state-dot')).toHaveLength(1)
+    expect(wrapper.find('.semantic-state svg').exists()).toBe(true)
   })
 
   it('is text, not buttons, unless the host lets it filter', () => {

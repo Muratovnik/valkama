@@ -1,6 +1,9 @@
 /** How a strip lays its tabs out: which board it keeps in sight, and the room each one has. */
 import { workspaceLabelParts } from '@/app/composables/workspaceEntry.ts'
 
+import { titleRuns } from '@/shared/lib/titleRuns.ts'
+import { drawnText } from '@/shared/ui/textRuns.ts'
+
 interface StripTab {
   key: string
   kind: string
@@ -31,7 +34,9 @@ function columnOf({ kind, label }: StripTab, pinned: boolean) {
 
 /** A card's number already tells it apart, so it keeps the number and the title's beginning. */
 export function stripLabelParts(tab: StripTab, tabs: readonly StripTab[]) {
-  return tab.kind === 'card' ? [tab.label] : workspaceLabelParts(tab.label, tabs)
+  return tab.kind === 'card'
+    ? [drawnText(titleRuns(tab.label))]
+    : workspaceLabelParts(tab.label, tabs)
 }
 
 export function stripLayout<T extends StripTab>(

@@ -264,7 +264,7 @@ function openChild(event: MouseEvent) {
   font: var(--font-detail);
 }
 
-/* In the room between two entries, which is as tall as a line of this type. */
+/* In the room between two entries, which is a line of this type and a step tall. */
 .message-time-over {
   position: absolute;
   inset-block-start: 100%;
