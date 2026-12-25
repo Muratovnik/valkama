@@ -16,6 +16,7 @@ left out of the count when its beginning names a type the client keeps for itsel
 
 from __future__ import annotations
 
+import bisect
 import hmac
 import json
 import os
@@ -109,11 +110,26 @@ def _record_type(head: bytes) -> str | None:
 
 
 def _short(text: str, limit: int) -> tuple[str, bool]:
-    # A literal JSON control character can take six bytes on the wire.
+    """As much of the text from its start as takes `limit` bytes on the wire, and whether that
+    is less than all of it.
+
+    A quote or a backslash takes two bytes there and a control character six. One quote in a
+    command that filled the limit once left a sixth of it.
+    """
+
     raw = text.encode("utf-8", "replace")
-    clean = raw[:limit].decode("utf-8", "ignore")
-    if len(json.dumps(clean, ensure_ascii=False).encode()) > limit + 2:
-        clean = raw[: limit // 6].decode("utf-8", "ignore")
+
+    def upto(size: int) -> str:
+        return raw[:size].decode("utf-8", "ignore")
+
+    def fits(size: int) -> bool:
+        return len(json.dumps(upto(size), ensure_ascii=False).encode()) <= limit + 2
+
+    size = min(limit, len(raw))
+    if not fits(size):
+        # The first length that does not fit; one less is the most that does.
+        size = bisect.bisect_left(range(size), True, key=lambda tried: not fits(tried)) - 1
+    clean = upto(size)
     return clean, len(clean.encode()) < len(raw)
 
 
