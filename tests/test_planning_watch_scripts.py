@@ -801,6 +801,7 @@ class QuestionTests(Scripts):
         self.assertIn("every 15 min, for up to 90 s", prompt)
         self.assertIn("until 2026-11-24T09:30:00Z", prompt)
         self.assertIn("sys.exit(0)", prompt, "the file's own text")
+        self.assertIn("anyone who can change files on this computer", prompt)
 
     def test_no_line_of_a_file_passes_for_the_rest_of_the_line_above(self) -> None:
         # The first ends where the window does, so the second could read as its rest.

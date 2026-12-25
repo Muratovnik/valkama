@@ -819,7 +819,8 @@ def _question(
         f" Approve this exact text?{again}\n\n{block}\n\nThe approval stands until you take it"
         " back: any later watch may run this same text, with another interval, time limit and end"
         f" date, at most once in {EVERY[0]} min.\n\n{fixed} What the program loads from other"
-        " places, and the programs it starts, are not fixed. Any other text is a new"
+        " places, and the programs it starts, are not fixed. While the script runs, anyone who"
+        " can change files on this computer can change its files too. Any other text is a new"
         f" question.{knows}" + (f"\n\nThe files:\n\n{held}" if held else ""),
         reference=reference,
         every=run[0],

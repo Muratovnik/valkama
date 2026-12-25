@@ -76,7 +76,7 @@ export const composedTextMessages = {
           'The approval fixes the program’s own file, the arguments and the content of the {n} file below: all in the folder it runs in and beside each file named. | The approval fixes the program’s own file, the arguments and the content of the {n} files below: all in the folder it runs in and beside each file named.',
         noFiles:
           'The approval fixes the program’s own file and the arguments; the folder it runs in is empty.',
-        rest: 'What the program loads from other places, and the programs it starts, are not fixed. Any other text is a new question.',
+        rest: 'What the program loads from other places, and the programs it starts, are not fixed. While the script runs, anyone who can change files on this computer can change its files too. Any other text is a new question.',
         stands:
           'The approval stands until you take it back: any later watch may run this same text, with another interval, time limit and end date, at most once in 5 min.',
         known:
@@ -242,7 +242,7 @@ export const composedTextMessages = {
         fixed:
           'Одобрение закрепляет файл самой программы, аргументы и содержимое {n} файла ниже: это всё, что лежит в папке запуска и рядом с названными файлами. | Одобрение закрепляет файл самой программы, аргументы и содержимое {n} файлов ниже: это всё, что лежит в папке запуска и рядом с названными файлами. | Одобрение закрепляет файл самой программы, аргументы и содержимое {n} файлов ниже: это всё, что лежит в папке запуска и рядом с названными файлами.',
         noFiles: 'Одобрение закрепляет файл самой программы и аргументы; папка запуска пуста.',
-        rest: 'То, что программа загрузит из других мест, и программы, которые она запустит, не закреплены. О любом другом тексте вас спросят снова.',
+        rest: 'То, что программа загрузит из других мест, и программы, которые она запустит, не закреплены. Пока скрипт работает, его файлы может подменить любой, кто может менять файлы на этом компьютере. О любом другом тексте вас спросят снова.',
         stands:
           'Одобрение действует, пока вы его не отзовёте: этот же текст сможет запускать любой новый наблюдатель, с другим интервалом, пределом времени и сроком, но не чаще раза в 5 мин.',
         known:
