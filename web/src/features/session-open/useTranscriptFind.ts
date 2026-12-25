@@ -176,12 +176,10 @@ export function useTranscriptFind({ bar, entries, openAt, target, view }: Conver
     soon()
   }
 
-  /** The newest match at the anchor or over it, or the first under it. */
+  /** The newest match at the anchor or over it, or the first under it; they stand oldest first. */
   function nearest() {
-    return Math.max(
-      0,
-      matches.value.findLastIndex(({ id }) => entryPlace(id) <= anchor),
-    )
+    const over = matches.value.filter(({ id }) => entryPlace(id) <= anchor)
+    return Math.max(0, over.length - 1)
   }
 
   /** Looks for the term, and stays on the message it stands on where that is asked. */
