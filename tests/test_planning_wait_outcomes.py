@@ -704,9 +704,9 @@ class ReturnTests(Outcomes):
                     "ready" if title == "for it" else "blocked", self.category(reference)
                 )
 
-    def test_an_answer_undoes_only_a_block_it_may_concern(self) -> None:
-        """A question somebody else asked before the block says nothing of its reason. One the
-        blocking session asked does, itself or by its watch, and so does one asked since."""
+    def test_an_answer_undoes_a_block_and_a_persons_only_when_asked_since(self) -> None:
+        """Whoever asked, and when: whether the block rests on the question its reason alone
+        says. A person's block stands until they answer what was asked knowing of it."""
 
         titles = ("aside", "aside of an owner's", "by a watch", "since", "since an owner's")
         tasks = {title: self.held(title) for title in titles}
@@ -727,7 +727,7 @@ class ReturnTests(Outcomes):
         for title, reference in tasks.items():
             self.settled(reference, "answered")
             with self.subTest(title=title):
-                self.assertEqual(not title.startswith("aside"), self.returned(reference))
+                self.assertEqual(title != "aside of an owner's", self.returned(reference))
 
     def question(self, reference: str) -> None:
         self.agent(
@@ -835,6 +835,46 @@ class PutOffReturnTests(Outcomes):
         self.event("prompt", B)
         self.sweep(CAME)
         self.assertEqual("deferred", self.category(again))
+
+    def test_whoever_took_it_to_look_and_let_it_go_decided_nothing(self) -> None:
+        looked, blocked_anew = self.held("looked at"), self.held("blocked anew")
+        for reference in (looked, blocked_anew):
+            self.block(reference)
+            self.watch(reference=reference, on="signal", signal="built")
+            self.release(reference)
+            self.agent("claim_work_item", AS_D, id=reference)
+        self.agent("apply_work_item_changes", AS_D, id=blocked_anew, transition={"state": "ready"})
+        self.block(blocked_anew, AS_D)
+        for reference in (looked, blocked_anew):
+            self.release(reference, AS_D)
+            self.signalled(reference)
+        self.sweep(CAME)
+        self.assertEqual(("ready", "blocked"), (self.category(looked), self.category(blocked_anew)))
+
+    def test_an_agent_is_told_that_a_watch_will_not_give_the_work_back(self) -> None:
+        """Where somebody else blocked it, and where only somebody else's watch waits on it."""
+
+        signal = {"on": "signal", "signal": "built"}
+        owners = self.made("the owner's")
+        transition = {"state": "blocked", "reason": "not before the contract"}
+        self.person(APPLY, id=owners, transition=transition)
+        self.assertIn("put it off", self.watch(reference=owners, **signal)["gives_back"]["text"])
+        mine = self.held("mine")
+        self.assertNotIn("gives_back", self.watch(reference=mine, **signal))
+        warned = []
+        for meta, wait in ((AS_B, None), (AS_D, None), (AS_D, signal)):
+            self.agent("claim_work_item", meta, id=mine)
+            answer = self.agent(
+                "apply_work_item_changes",
+                meta,
+                id=mine,
+                transition={"state": "blocked", "reason": WHY},
+                **({"watch": {**wait, "signal": "own"}} if wait else {}),
+            )
+            warned.append("another session's watch" in str(answer.get("warnings", "")))
+            self.agent("apply_work_item_changes", meta, id=mine, transition={"state": "ready"})
+            self.release(mine, meta)
+        self.assertEqual([False, True, False], warned)
 
     def test_a_watch_a_merge_brought_does_not_bring_it_back_before_its_day(self) -> None:
         survivor, merged = self.held("until a day"), self.held("merged")

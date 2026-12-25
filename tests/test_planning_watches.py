@@ -1041,6 +1041,8 @@ class DeletedTests(Watches):
             (kept["state"], kept["outcome_key"], kept["work_item_id"]),
         )
         self.assertEqual(f"the item it stood on, {self.gamma}, was deleted", kept["outcome"])
+        # Its session hears; the goal's own card says nothing of it.
+        self.assertNotIn("wait_outcomes", service.get_work_item(self.conn, self.goal))
 
     def test_it_never_ends_on_blocked_work_which_it_would_give_back(self) -> None:
         lone = self.made("lone")

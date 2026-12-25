@@ -2730,6 +2730,16 @@ def _transition(
         start_word.end(conn, identity, author)
     elif opened and (held_again := _held_again(conn, row, author)):
         warnings.append(held_again)
+    if (
+        target["category"] == "blocked"
+        and calls.from_agent()
+        and work_waits.none_gives_back(conn, identity)
+    ):
+        warnings.append(
+            f"what waits on {read_model.reference(conn, row)} is another session's watch, which will"
+            " not give back a task you blocked: set one of your own, or put the task off with the"
+            " condition instead"
+        )
     if current["category"] == "deferred" and target["category"] != "deferred":
         awaited = _awaits_the_owner(conn, row, current)
         if awaited and calls.from_agent() and target["category"] in model.ACCEPTED_CATEGORIES:
@@ -3408,11 +3418,32 @@ def set_watch(
         agent_id=record["by"]["agent_id"],
         can_defer=spec.condition in conditions.names(conditions.DEFER),
     )
+    if spec.action == "wake" and _stands_for_another(conn, row, str(record["watch_id"])):
+        way = (
+            "with the same condition in when"
+            if spec.condition in conditions.names(conditions.DEFER)
+            else "until a day or an item's close"
+        )
+        record["gives_back"] = {
+            "will": False,
+            "text": f"{read_model.reference(conn, row)} stands where somebody else put it, so what"
+            " this watch brings will not give it back. To have the work come back by itself, put"
+            f" it off: defer, {way}",
+        }
     if spec.condition == "signal":
         record["send"] = signal_command.of(
             read_model.reference(conn, row), str(spec.params["signal"])
         )
     return record if spec.preview is None else {**record, "untrusted_preview": spec.preview}
+
+
+def _stands_for_another(conn: sqlite3.Connection, row: sqlite3.Row, watch_id: str) -> bool:
+    """Whether the item is blocked or put off, and not for this watch just set on it."""
+
+    category = read_model.state_by_id(conn, str(row["state_id"]))["category"]
+    return (
+        category in ("blocked", "deferred") and not work_waits.standing_of(conn, watch_id).decided
+    )
 
 
 def _request_row(conn: sqlite3.Connection, named: object) -> sqlite3.Row:

@@ -30,10 +30,11 @@ heard (`work_waits.heard`). Such work is:
   well. Put-off work goes where its return would take it, and stays where that is the owner's
   to say. A watch on a state of its own item never puts a task back: what it waits for is a
   move of the task, which the block it stands in followed or is, and no cause outside it;
-- a blocked task on which the owner answered or declined a question the block may rest on: one
-  the session that blocked it asked, itself or by a watch, or one asked since. An answer to a
-  question somebody else asked before says nothing of the block. The session that asked is the
-  one to hear, and a question a watch asked is nobody's to hear.
+- a blocked task on which the owner answered or declined a question since it was blocked,
+  whoever asked it and when: whether the block rests on it only its reason says, and a claim too
+  many costs less than the owner's answer left lying. A block a person made is given back only
+  on a question asked after it, which they answered knowing of it. The session that asked is
+  the one to hear, and a question a watch asked is nobody's to hear.
 
 A blocked task that nobody holds and that waits for nothing is given back as well, unless a
 person blocked it, once nobody,
@@ -102,6 +103,7 @@ _SINCE_TAKEN = (
     "  NULL AS outcome_key, NULL AS outcome_values, NULL AS note, NULL AS tool"
     "  FROM taken t CROSS JOIN work_item_watches w ON w.work_item_id = t.item"
     f"  AND w.state IN ({ENDS}) AND w.ended_event > t.event_id"
+    f"  AND w.outcome_key IS NOT '{watches.ITEM_DELETED}'"
     " UNION ALL SELECT t.item, r.id, NULL, r.created_at, r.detail,"
     "  o.outcome_key, o.outcome_values, o.note, NULL"
     "  FROM taken t CROSS JOIN work_item_events r ON r.work_item_id = t.item"
@@ -177,15 +179,10 @@ _ASKER = (
     " ON c.id = q.call_id WHERE q.work_item_id = i.work_item_id"
     " AND q.action = 'request_created' AND q.detail = r.request_id)"
 )
-#: The event that asked it, and whose question it is: a watch asks for the session that set it.
+#: The event that asked it.
 _ASKED = (
     "(SELECT MAX(q.id) FROM work_item_events q WHERE q.work_item_id = i.work_item_id"
     " AND q.action = 'request_created' AND q.detail = r.request_id)"
-)
-_ASKED_FOR = (
-    f"COALESCE({_ASKER}, (SELECT w.session_id FROM work_item_events q"  # noqa: S608 - constant text
-    " JOIN work_item_watches w ON w.work_item_id = i.work_item_id AND w.ended_call = q.call_id"
-    f" WHERE q.id = {_ASKED}))"
 )
 _ANSWERED = (
     f"{_UNHELD} SELECT i.work_item_id, r.request_id, r.status,"  # noqa: S608 - constant text
@@ -199,8 +196,8 @@ _ANSWERED = (
     " WHERE i.category = 'blocked'"
     " AND NOT EXISTS (SELECT 1 FROM work_item_events n WHERE n.work_item_id = i.work_item_id"
     f"  AND n.id > a.id AND n.action IN ({TAKING}, {TAKING_A_STEP}, {standing.ENTRIES}))"
-    f" AND ({_ASKED} > {last_decided('i.work_item_id', 'd.id')}"
-    f"  OR {_ASKED_FOR} = {last_decided('i.work_item_id', 'dc.session_id')})"
+    f" AND (NOT {by_person('i.work_item_id')}"
+    f"  OR {_ASKED} > {last_decided('i.work_item_id', 'd.id')})"
     f" AND NOT {heard(_ASKER, 'a.call_id')}"
     " ORDER BY i.number, i.work_item_id, a.id"
 )

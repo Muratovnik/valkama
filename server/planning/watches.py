@@ -636,6 +636,9 @@ def of_others(conn: sqlite3.Connection, work_item_id: str) -> list[sqlite3.Row]:
     ]
 
 
+#: How a watch ends whose own item was deleted: on another item, for its session to hear, so it
+#: says nothing to whoever takes that one (`wait_outcomes`).
+ITEM_DELETED = "item_deleted"
 #: Where a watch whose own item goes ends, so that its setter hears: the goal or stage over
 #: that item, else what the session itself holds or wrote to last, else any item. Closed work
 #: is taken before open among the last, and never a blocked or put-off task, which an
@@ -661,7 +664,7 @@ def leave_deleted(conn: sqlite3.Connection, item: sqlite3.Row) -> list[Due]:
     found = []
     gone = conditions.reference(conn, item)
     outcome = composed.outcome(
-        "item_deleted", f"the item it stood on, {gone}, was deleted", reference=gone
+        ITEM_DELETED, f"the item it stood on, {gone}, was deleted", reference=gone
     )
     for watch in of_others(conn, str(item["work_item_id"])):
         home = conn.execute(

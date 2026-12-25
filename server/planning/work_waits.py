@@ -36,8 +36,9 @@ What follows from an own wait:
 **Whose decision an outcome may undo.** The last decision on where work stands is its last
 state entry. The end of a watch gives blocked or put-off work back only where that decision is
 of the watch's own session, or was made before it held the work and set the watch, and no
-person made it (`Standing.decided`). A watch a merge or a conversion brought says nothing of
-where the item it came to was put before that.
+person made it (`Standing.decided`). Whoever only took the work and let it go decided nothing.
+A watch a merge or a conversion brought says nothing of where the item it came to was put
+before that.
 
 **Who has heard** is one rule as well (`heard`): a session is told its news with its next
 call, and which of its calls bring news is said by the hooks that answer them
@@ -187,6 +188,16 @@ _UNDISTURBED = (
     f" AND NOT (xc.identity_source IS '{calls.VALKAMA}' AND xc.tool"
     f"  IN ('{leases.EXPIRY_TOOL}', '{OUTCOME_TOOL}')))"
 )
+#: Whether nobody but the session of `a` moved the item it stands on, or accepted it, since it
+#: came there: a taking alone leaves blocked and put-off work where it stood.
+_UNDECIDED = (
+    "NOT EXISTS (SELECT 1 FROM work_item_events x"  # noqa: S608 - constant text
+    " LEFT JOIN execution_events xc ON xc.id = x.call_id"
+    " WHERE x.work_item_id = a.item AND x.id > COALESCE(a.left_id, a.set_id)"
+    f" AND x.action IN ({standing.ENTRIES}, 'accepted') AND xc.session_id IS NOT a.session"
+    f" AND NOT (xc.identity_source IS '{calls.VALKAMA}' AND xc.tool"
+    f"  IN ('{leases.EXPIRY_TOOL}', '{OUTCOME_TOOL}')))"
+)
 #: Whether another watch of the same session on the item ended with nobody to hear it since
 #: the item was last taken: `{about}` narrows it by whether that session was prompted since.
 _ENDED_UNHEARD = (
@@ -224,7 +235,7 @@ _FOR_STATES = (
 _THIS = _ASKED.format(which="w.watch_id = ?1")
 #: What one watch may still say of the item it stands on.
 _ONE = (
-    f"{_THIS} SELECT a.left_id IS NULL, {_HELD}, {_UNDISTURBED},"  # noqa: S608 - constant text
+    f"{_THIS} SELECT a.left_id IS NULL, {_HELD}, {_UNDISTURBED}, {_UNDECIDED},"  # noqa: S608 - constant text
     f" {last_decided('a.item', 'CASE WHEN d.id > COALESCE(a.left_id, 0) THEN dc.session_id END')}"
     f"  IS a.session, {by_person('a.item')} FROM asked a"
 )
@@ -259,6 +270,8 @@ class Standing:
     #: Its session held the work as it set the watch, or took it since.
     held: bool
     undisturbed: bool
+    #: Nobody else moved the item or accepted it since the watch came there.
+    undecided: bool
     #: Its session made the item's last move, such as the one that put it off, and did so on
     #: the item the watch stands on, not before a merge brought the watch there.
     moved_last: bool
@@ -271,7 +284,7 @@ class Standing:
         it there, or held it there as it set the watch, and nobody decided otherwise."""
 
         return (
-            self.undisturbed
+            self.undecided
             and not self.by_person
             and (self.moved_last or (self.in_place and self.held))
         )
@@ -331,4 +344,15 @@ def standing_of(conn: sqlite3.Connection, watch_id: str) -> Standing:
     """What the watch may still say of its item; nothing once the item it was set on is gone."""
 
     row = conn.execute(_ONE, (watch_id,)).fetchone()
-    return Standing(*(map(bool, row) if row is not None else [False] * 5))
+    return Standing(*(map(bool, row) if row is not None else [False] * 6))
+
+
+def none_gives_back(conn: sqlite3.Connection, work_item_id: str) -> bool:
+    """Whether watches wait on the item and none of them is what it stands where it does for:
+    their ends will leave it there."""
+
+    waiting = conn.execute(
+        "SELECT watch_id FROM work_item_watches WHERE work_item_id = ? AND state = 'waiting'",
+        (work_item_id,),
+    ).fetchall()
+    return bool(waiting) and not any(standing_of(conn, str(one[0])).decided for one in waiting)

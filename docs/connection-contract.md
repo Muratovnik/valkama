@@ -4565,6 +4565,7 @@ watch of another live session waits on the item: close it as `cancelled` instead
 ended, or was silent past its lease, stops no delete. A person's delete always passes: each
 watch of another live session ends as expired with `item_deleted`, on the goal or stage over the
 item or, with none, on an item that session worked on, and wakes it; the others go with the item.
+That item's history keeps the line, and its `wait_outcomes` leave it out: it says nothing of its work.
 
 A [merge](#merging-items-that-are-one-change) ends no watch: those on the merged item wait on
 the survivor. A task converted into a goal or stage leaves its watches on the new task its work
@@ -4617,7 +4618,11 @@ or `{"will": false, "reason": "…"}`. It is read from what the client hooks lea
 ([the watcher](hook-contract.md#the-watcher)) and written nowhere, so it holds as of the read. A
 client closed later wakes nobody. The answer to the batch's `watch` adds `text`, the same in words
 for the agent, which names `defer` where nobody is woken or the watch may outlast `until`, and
-says to a subagent that its session's main conversation is the one woken.
+says to a subagent that its session's main conversation is the one woken. Beside `wake` that answer
+carries `gives_back`, `{"will": false, "text": "…"}`, when the item stands blocked or put off by
+somebody else's decision, so that [what the watch brings leaves it there](#outcomes-nobody-took-up). A
+move into a blocked state says the same in `warnings` when only watches of other sessions wait on
+the task.
 
 | `reason` | When |
 |---|---|
@@ -4754,18 +4759,17 @@ A blocked task that nobody holds, by a claim or a step of a running agent, goes 
 first `ready` state its workflow reaches, its acceptance as it was, when a watch the block stands
 for has an outcome nobody saw. The block stands for a watch when the last move of the task, the
 one into the block, is of the session that set the watch, or that session held the task as it set
-the watch or took it since; and nobody else has taken, moved or accepted the task since the watch
-was set. A person's block stands for no watch, and neither does one made before a
+the watch or took it since; and nobody else has moved or accepted the task since the watch was
+set. Taking it and letting it go decides nothing. A person's block stands for no watch, and neither does one made before a
 [merge](#merging-items-that-are-one-change) brought the watch. Any other watch leaves its outcome
 on the item and moves nothing. The sweep's step `outcomes` and `claim_ready_work_item` do it, whether the watch
 ended first or the holder went first, as a call of `valkama` under the tool `watch-outcome`;
 `blocked_before` then holds the reason it was blocked with. So does it on a question of the work
 that the owner answered or declined, under the tool `question-outcome`, when the session that
-asked has not heard; a question a watch asked has no such session. The question is one the block
-may rest on: the session that blocked the task asked it, itself or by its watch, or it was asked
-after the block, a person's included, since the owner then answered knowing of it. A question
-somebody else asked before says nothing of the block, and its answer moves nothing. Somebody saw an outcome when,
-since the watch ended:
+asked has not heard; a question a watch asked has no such session. It does not matter who asked it
+or when: whether the block rests on it only its reason says, and whoever takes the task reads both.
+A block a person made goes back only on a question asked after it, since the owner then answered
+knowing of it. Somebody saw an outcome when, since the watch ended:
 
 - the session that set the watch made a call: a `planning_write` of its own conversation, or a
   `turn_end` where its client reads a hook's answer there, which Codex does not, or where a

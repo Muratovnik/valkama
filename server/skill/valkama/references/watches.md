@@ -299,9 +299,11 @@ limit or an error of the service, is none), and nobody took the task or blocked 
 of a turn of yours in Codex, with no prompt before it, is no such call: nothing is told there.
 
 Only the watch the task was blocked for gives it back: yours, where you blocked the task, or held
-it as you set the watch, and nobody else took, moved or accepted it since. The outcome of any other
-watch stays on the card and moves nothing. The owner's answer gives the task back in the same way
-when you asked before you blocked it, or anybody asked since. Put-off work follows the same rule
+it as you set the watch, and nobody else moved or accepted it since. The outcome of any other
+watch stays on the card and moves nothing: where that holds of the watch you set, the answer says so
+in `gives_back`, and `warnings` when you block a task that only somebody else's watch waits on. The
+owner's answer to any question open on it gives the task back in the same way, and gives back a
+person's block only when it was asked since. Put-off work follows the same rule
 and comes back as its day would bring it; work put off with `then: "ask"` stays until its day. A
 person's block no watch undoes. The reason it was blocked stands beside the outcome in `blocked_before`: check
 that the outcome answers it: an `expired` one says why the wait is over, not that
