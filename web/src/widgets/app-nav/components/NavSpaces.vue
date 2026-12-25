@@ -25,6 +25,7 @@ import OrderGrip from '@/shared/ui/OrderGrip.vue'
 import { vTooltip } from '@/shared/ui/tooltipAnchors.ts'
 import VButton from '@/shared/ui/VButton.vue'
 import VIcon from '@/shared/ui/VIcon.vue'
+import { vWaitRoom } from '@/shared/ui/wait/waitRoom.ts'
 
 const props = defineProps<{
   /** A conversation is on show, so no board is, whichever space it was opened from. */
@@ -72,6 +73,11 @@ const moreShown = computed(() => rows.value.length > FIRST && (all.value || hidd
 watch(announcement, (moved) => {
   if (moved && moreShown.value) all.value = true
 })
+/** Until the main store is known no space leads anywhere, and the list stands as tall as it was. */
+const room = computed(() => ({
+  name: 'nav-spaces',
+  waiting: props.target({ key: '', reference: null }) === null,
+}))
 function press(event: MouseEvent, route: PlatformRoute) {
   if (takeLinkPress(event)) emit('go', route)
 }
@@ -80,6 +86,7 @@ function press(event: MouseEvent, route: PlatformRoute) {
 <template>
   <NavSection
     v-model:expanded="expanded"
+    v-wait-room="room"
     :label="t('liveWork.spaces')"
     :order="order"
     :touch="touch"

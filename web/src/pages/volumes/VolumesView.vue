@@ -67,11 +67,13 @@ import type { QuestionScope } from '@/shared/api/inputRequestApi.ts'
 import type { OperatingScope, PlatformRoute } from '@/shared/api/platformRoute.ts'
 import type { Volumes } from '@/shared/api/volumesReadApi.ts'
 import { periodDays, PERIODS } from '@/shared/lib/periodDays.ts'
+import { scrollBox } from '@/shared/lib/scrollBox.ts'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
 import FacetDrawer from '@/shared/ui/FacetDrawer.vue'
 import FacetFilter from '@/shared/ui/FacetFilter.vue'
 import FacetFilterChips from '@/shared/ui/FacetFilterChips.vue'
 import FilterTrigger from '@/shared/ui/FilterTrigger.vue'
+import { vHoldPlace } from '@/shared/ui/holdPlace.ts'
 import PlatformStatePanel from '@/shared/ui/PlatformStatePanel.vue'
 import ReportRoom from '@/shared/ui/ReportRoom.vue'
 import SegmentedControl from '@/shared/ui/SegmentedControl.vue'
@@ -168,8 +170,17 @@ async function showSection(value: ShownSection) {
   return sectionsAsked.value === run && section.value === value
 }
 
+/** What must stay in sight under the choice of sections: a section's heading and its first rows. */
+const SEEN_PX = 280
+/**
+ * The page stays where it is, so the choice stays under the pointer that pressed it. Pressed at
+ * the foot of the window it would change nothing in sight, and only then the section comes up.
+ */
 async function chooseSection(value: ShownSection) {
-  if (await showSection(value)) report.value?.scrollIntoView?.({ block: 'start' })
+  if (!(await showSection(value)) || !report.value) return
+  const foot = scrollBox(report.value)?.getBoundingClientRect().bottom ?? window.innerHeight
+  if (foot - report.value.getBoundingClientRect().top < SEEN_PX)
+    report.value.scrollIntoView({ block: 'start' })
 }
 
 const goalsTree = useTemplateRef<{ show: (id: string) => Promise<void> }>('goalsTree')
@@ -384,6 +395,7 @@ defineExpose({
             </div>
             <div
               ref="report"
+              v-hold-place="section"
               class="volumes-shown"
             >
               <SegmentedControl

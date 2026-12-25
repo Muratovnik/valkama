@@ -787,6 +787,11 @@ and only fades the end of a strip that scrolls on past it.
   lengthened the wait by about 370 ms, in 2 of 10 cold board entries and 3 of 10 list
   entries. A switch of space on a two-megabyte board reads in about 170–200 ms, which
   the 500 ms delay also covers with room to spare. A search counts the delay from the keystroke.
+- A place that stands over others keeps, while it waits, the height it had the last time on this
+  device (`vWaitRoom`, `shared/ui/wait/waitRoom.ts`): blocks read each on its own used to move the
+  ones below with every answer. The height is a guess taken only at the width it was measured at.
+- A switch over content it changes stays where it was pressed (`vHoldPlace`): when the new content is
+  shorter, the page keeps the empty room under it until the reader scrolls back up.
 - A wait is not written on screen. Its one word, «Загрузка», "Loading", is for a screen reader:
   a view says it in a `role="status"` region that stands, empty, before the wait begins
   (`WaitStatus`), so it is heard once and only when the eye sees the wait; a section inside a
@@ -1058,7 +1063,8 @@ Every row of the page is one template (`HomeRow`): a name of up to two lines to 
 line of what it is and where, two for an answer's words, and how long ago at the end. Each block reads, waits, is empty and
 fails on its own (`HomeState`): a wait shows the outline of the rows or the cards the block
 holds, a failure says what was not read beside the way to read it again, and an
-absence is one quiet line. An address that names a space this workstation lacks stands on this
+absence is one quiet line. A wait takes the height the block stood at last on this device, at the same
+width (`vWaitRoom`), as the panel's list of spaces does, so an answer moves nothing under it. An address that names a space this workstation lacks stands on this
 page, saying which space is missing over the spaces there are.
 
 A board has no scope choice: its tab names the space, its filter narrows it to a project, and
@@ -6161,7 +6167,9 @@ number says «—» until it is read.
 An address that names no section opens on the goals when the result includes any, and
 otherwise shows all sections.
 The section selector changes which parts of the current read are visible. It keeps the
-filters, table order and open branches and brings the selected report into view.
+filters, table order and open branches, and stays under the pointer that pressed it: a page scrolled
+down to it keeps its place when the chosen section is shorter (`vHoldPlace`). Pressed within 280px of
+the window's foot it would change nothing in sight, and only then the section comes up to the top.
 A progress bar beside each count shows the share
 closed. Daily bars compare new and closed tasks on one scale.
 Decisions and commits each use their own scale.

@@ -781,7 +781,9 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
   }
 }
 
+/* Each in its own column, so neither moves when the entries before them are read. */
 .nav-help {
+  grid-column: 2;
   color: var(--color-text-on-dark-muted);
 }
 
@@ -827,6 +829,10 @@ function forwardPrefetch(module: ModuleId, trigger: 'hover' | 'focus') {
 
   .nav-tools {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .nav-help {
+    grid-column: auto;
   }
 
   .nav-width-toggle {
