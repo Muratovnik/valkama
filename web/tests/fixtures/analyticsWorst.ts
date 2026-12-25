@@ -20,30 +20,37 @@ const KINDS = {
 
 const name = (number: number, title: string) => `MAIN-${number} ${title}`
 
+/** Rows enough to scroll the table many times over; a thousand took the page twenty seconds. */
+export const LONG_TABLE = 200
+/** The widest number a row has to hold, which the last one takes. */
+const LAST_NUMBER = 1000
+
 export const WORST_NAMES = {
   long: name(1, LONG_TITLE),
   short: name(2, SHORT_TITLE),
-  last: name(1000, LAST_TITLE),
+  last: name(LAST_NUMBER, LAST_TITLE),
   lastTitle: LAST_TITLE,
   account: 'deadbeef · аккаунт не определён',
 }
 
 /** One week with distinct task rows, one unplaced account, and all token kinds in the largest row. */
-const tasks: TimedStretch[] = Array.from({ length: 1000 }, (_, index) => {
+const tasks: TimedStretch[] = Array.from({ length: LONG_TABLE }, (_, index) => {
+  const last = index === LONG_TABLE - 1
+  const minutes = last ? 1 : 1000 - index
   const title =
     [LONG_TITLE, SHORT_TITLE][index] ??
-    (index === 999 ? LAST_TITLE : `Сопоставить строки реестра, раздел ${index + 1}`)
+    (last ? LAST_TITLE : `Сопоставить строки реестра, раздел ${index + 1}`)
   return {
     at: new Date(2026, 10, 9 + (index % 3), 10),
     group: {
-      work_item: task(index + 1, title),
+      work_item: task(last ? LAST_NUMBER : index + 1, title),
       model: value('frontier-reasoning-2026-10-28'),
       account: value(ORGANIZATION),
       seat: seatValue(`${ORGANIZATION}/`),
     },
     spend: {
-      seconds: (1000 - index) * 60,
-      cost: (1000 - index) / 10,
+      seconds: minutes * 60,
+      cost: minutes / 10,
       ...(index === 0 ? { kinds: KINDS } : {}),
     },
   }
