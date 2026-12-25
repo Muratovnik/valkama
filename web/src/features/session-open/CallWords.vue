@@ -22,6 +22,8 @@ const props = defineProps<{
   outcome: ReturnType<typeof callOutcome>
   time: string
   at?: string
+  /** How a command begins that the agent gave no words of its own. */
+  command?: string
   /** The call is open, and its frame names the tool. */
   opened?: boolean
   said?: string
@@ -50,8 +52,8 @@ const told = computed(() => props.opened || kind.value !== 'other')
 /** A path, a pattern or an address is no text with marks, and reads as it was given. */
 const AS_GIVEN = new Set<ToolKind>(['edit', 'read', 'search', 'web'])
 const words = computed(() => {
-  const { name, said } = props
-  if (!said) return name
+  const { command, name, said } = props
+  if (!said) return command || name
   return AS_GIVEN.has(kind.value) ? said : plainText(said)
 })
 const outcomeHint = computed(() =>
@@ -68,6 +70,7 @@ const outcomeHint = computed(() =>
     />
     <span
       class="call-words"
+      :class="{ 'call-command one-line': !said && command }"
       data-transcript-call
       >{{ words }}</span
     >
@@ -82,7 +85,7 @@ const outcomeHint = computed(() =>
         quiet
       />
       <span
-        v-if="said"
+        v-if="said || command"
         class="call-tool"
         :class="{ 'visually-hidden': told }"
         >{{ name }}</span
@@ -110,6 +113,11 @@ const outcomeHint = computed(() =>
 
 .call-words {
   align-self: baseline;
+}
+
+/* One line of a command: the open call holds the whole of it. */
+.call-command {
+  font: var(--font-code);
 }
 
 /* The glyph belongs to the first line of the words, whose middle it stands at. */

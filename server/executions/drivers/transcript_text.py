@@ -15,6 +15,10 @@ TEXT_LIMIT = 120 * 1024
 MESSAGE_LIMIT = 256 * 1024
 _TOKEN = re.compile(r"[A-Za-z0-9_-]+")
 _NAME = re.compile(r"[\w.:-]{1,128}", re.ASCII)
+#: The folder a command goes to before it does anything, which the folder of the work says.
+_GOES_TO = re.compile(r"""^(?:cd\s+(?:"[^"\n]*"|'[^'\n]*'|[^\s;&]+)\s*(?:&&|;|\n)\s*)+""")
+#: What a client puts before a script it hands to a shell.
+_RUNS_SCRIPT = frozenset({"-c", "-lc", "-command"})
 _INLINE_MEDIA = re.compile(r"data:[^,\s]{0,150};base64,[A-Za-z0-9+/=_-]*", re.I)
 
 
@@ -120,7 +124,22 @@ def command_block(row: dict, arguments: object, *, name: object, call_id: object
     item = block("tool", row, _command_text(arguments), name=name, call_id=call_id)
     if "name" in item and (description := _description(arguments)):
         item["description"] = description
+    elif opening := _opening(arguments):
+        item["opening"] = opening
     return item
+
+
+def _opening(arguments: object) -> str:
+    """Where a command nobody described begins, past the shell that runs it and the folder it
+    goes to: the line that tells it from the next one. More lines after it are an ellipsis."""
+    command = arguments.get("cmd", arguments.get("command")) if isinstance(arguments, dict) else ""
+    if isinstance(command, list) and len(command) > 2 and str(command[-2]).lower() in _RUNS_SCRIPT:
+        command = command[-1]
+    whole = command if isinstance(command, str) else "".join(_command_text(arguments))
+    text = _GOES_TO.sub("", whole.strip()) or whole.strip()
+    first, _, rest = text.partition("\n")
+    line = short_line(first)
+    return f"{line} …" if rest.strip() and not line.endswith("…") else line
 
 
 def _command_text(arguments: object) -> Iterable[str]:
