@@ -156,6 +156,9 @@ export function watchConditionText(
     case 'signal': {
       return say(`${W}.signal`, message.values)
     }
+    case 'sessions': {
+      return say(`${W}.sessions`)
+    }
     case 'script': {
       return say(`${W}.script`, message.values)
     }

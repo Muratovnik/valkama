@@ -118,27 +118,6 @@ const deferredField = () =>
   )
 
 /**
- * Why an item in triage came back from being put off: the day, the count of new comments, what
- * became of the item, or the condition beside its day.
- */
-const RETURN_CAUSES = [
-  'date',
-  'comments',
-  'completed',
-  'cancelled',
-  'deleted',
-  'condition',
-] as const
-
-/** Why and when an item came back, only while its newest move is the return. */
-const returnedField = () =>
-  strictObject({
-    because: enumField(RETURN_CAUSES),
-    item: REFERENCE().nullable(),
-    at: boundedText(ISO, 96),
-  })
-
-/**
  * What became of steps no longer on the item as they were, only when its history says so:
  * the texts taken off or reworded, each cut to 120 characters, and the items that took
  * steps away with their work. The history keeps them all, so neither list is bounded.
@@ -183,7 +162,6 @@ const appliedField = () =>
 export const waitingShape = {
   applied: appliedField().optional(),
   deferred: deferredField().optional(),
-  returned: returnedField().optional(),
   start_on_word: startOnWordField().nullable().optional(),
   conditions_changed: conditionsChangedField().optional(),
   watches: boundedList(watchSchema, 20).optional(),

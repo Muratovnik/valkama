@@ -54,8 +54,8 @@ const question = boundedText(UUID, 36)
 /**
  * The condition a watch waits for, by the condition's own name: a card coming to a state (`null`
  * once that card was deleted), a question answered, a card or a question standing days with nothing
- * new, a moment or a quota window's reset, a signal, a script an earlier build ran, shown
- * shortened, what Valkama reads over the network (`outsideConditionModel.ts`), and `unknown`, a
+ * new, a moment or a quota window's reset, a signal, the other sessions' end, a script an
+ * earlier build ran, shown shortened, what Valkama reads over the network (`outsideConditionModel.ts`), and `unknown`, a
  * condition this server does not know, by its name.
  */
 export const watchConditionSchema = z.discriminatedUnion('key', [
@@ -68,6 +68,7 @@ export const watchConditionSchema = z.discriminatedUnion('key', [
   }),
   message('moment', { at: boundedText(ISO, 96), quota: z.boolean() }),
   message('signal', { signal: z.string().regex(/^[a-z0-9-]{1,40}$/u) }),
+  message('sessions', {}),
   message('script', { command: written(200), every: positiveInt().max(1440) }),
   ...OUTSIDE_CONDITIONS,
   message('unknown', { kind: written(64) }),
@@ -94,6 +95,13 @@ export const watchOutcomeSchema = z.discriminatedUnion('key', [
   message('silent', { question: question.nullable(), days, did }),
   message('moment', { at, quota: z.boolean(), did }),
   message('signal', { signal, did }),
+  message('sessions', {
+    count: positiveInt(true),
+    finished: boundedList(session, 10),
+    waiting: positiveInt(true),
+    asking: boundedList(session, 10),
+    did,
+  }),
   message('script', { did }),
   message('ran_out', { did: after }),
   message('deleted', { did: after }),

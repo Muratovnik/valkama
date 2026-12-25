@@ -18,7 +18,7 @@
  * sheet, and on the focus a key brings the open target (`v-tooltip.clipped`); the card says
  * it whole. Under the title of a blocked task stands why, two lines of it, from what was written
  * as it was blocked (`BlockedReason`): the column says only that it is. A task at work that nobody
- * works on says on the same line what it waits for (`useWaitWords`), and a ready one what a watch brought while nobody held it (`useOutcomeWords`). The label line offers the full set in place when any chip would
+ * works on says on the same line what it waits for (`useWaitWords`), and a ready one what a wait brought while nobody held it (`useOutcomeWords`). The label line offers the full set in place when any chip would
  * be cut. The executor is the
  * glyph of the client that holds it, then what that client's session is doing, as
  * the side panel draws it (`SessionSign`): one ring whose inside says the state, an

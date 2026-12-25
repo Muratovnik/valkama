@@ -17,6 +17,7 @@ call. `on` names the condition, and each condition takes only its own fields:
 | `silence` | `quiet_days`, and `item` or `question` | nothing new on the item (this one by default) for `quiet_days` days, or the question still unanswered after them |
 | `moment` | `at` or `quota` | `at` comes, a day `YYYY-MM-DD` or a time with its zone; or the `five_hour` or `week` quota window resets, as its newest sample says when the watch is set |
 | `signal` | `signal` | a process sends that signal to the item (`valkama signal`) |
+| `sessions` | none | every other agent session on this machine has finished |
 | `github` | `repo`, `commit` | every check of the commit finished, passed or failed |
 | `github` | `repo`, `pr`, `awaits` | the pull request is `merged` (what leaving `awaits` out means), `closed` or `answered` |
 | `github` | `repo`, `issue`, `awaits` | the issue is `closed` (what leaving `awaits` out means) or `answered` |
@@ -44,6 +45,27 @@ The answer's `applied.watch` is the watch: `watch_id`, `condition` in words,
 `action`, `wakes`, `since` and `expires_at`. The item's card lists its waiting
 watches in `watches`, and its history records each watch set, fired, expired or
 cancelled.
+
+## Waiting for the other sessions
+
+`{"on": "sessions"}` holds once every other session has finished: its last turn is over, no
+subagent, background command or open call of it is left, and nothing was heard of it for 10
+minutes. A Codex session, and a turn whose end no hook told, take 60 minutes. Your own
+session and its subagents do not count. The outcome says how many finished and names them by id.
+
+It only wakes you. Before you shut the computer down or do anything else that would cut the
+others off, check them yourself: list the sessions your client can see, the running checks and
+the releases in progress. The outcome leaves these to you:
+
+- a session in `asking` stopped in the middle of its turn for the owner's answer: decide
+  whether that answer is worth waiting for;
+- an agent in a cloud is not seen at all;
+- a command a Codex session started apart from its turn, and one a subagent left running, are
+  not seen beyond the silence above, and neither is a session that will wake at a time of its own.
+
+A command that never ends, such as a server left on, keeps its session at work, so the
+condition may never come: set `expires_days` to when you want to look yourself. While the
+transcripts are not read to their end Valkama does not know, and waits.
 
 ## Waiting for something outside Valkama
 
@@ -96,7 +118,8 @@ know". Another build set it. It never fires here, and it ends when its time runs
 - `watch_impossible` (400): a condition that cannot come or has come already: a
   closed item, an item already in the awaited state, a question no longer
   waiting, a moment less than a minute ahead or after the expiry, a silence
-  longer than the expiry, a quota window no sample has a reset for.
+  longer than the expiry, a quota window no sample has a reset for, other sessions that
+  have all finished: the refusal says which.
 - `condition_unreadable` (400): what you wait for outside Valkama could not be read now, and
   why: a name that is not there, a field the answer lacks, an address that is not public.
 - `watch_session_limit` and `watch_item_limit` (429): 10 watches already wait for
@@ -109,7 +132,7 @@ know". Another build set it. It never fires here, and it ends when its time runs
 
 A watch fires once: the write that ends it is the write that records it, and a
 second pass of the sweep or a second write finds it ended. A state or an answer
-fires in the write that makes it; a moment, a silence and an expiry fire in the
+fires in the write that makes it; a moment, a silence, the other sessions' end and an expiry fire in the
 next pass of the sweep, which runs every ten minutes; a condition outside Valkama fires as
 its check finds it. Closing the item cancels every watch left on it. What a watch's action writes fires
 no other watch.
@@ -123,8 +146,9 @@ where the owner enabled Codex wakes.
 
 What a watch brought stays on its open item until somebody takes it, whether its
 condition came or will not come: only a cancelled watch leaves nothing. The card
-lists it in `watch_outcomes`, and the answer to the claim that takes it, or a step of it
-while nobody holds it, says it in `left_outcomes`: each outcome's `condition`, `state`
+lists it in `wait_outcomes`, beside what the item came back with from being put
+off, and the answer to the claim that takes it, or a step of it
+while nobody holds it, says it in `left_outcomes`: each outcome's `source` (`watch` or `put_off`), `condition`, `state`
 (`fired`, or `expired` when the condition did not come), `outcome`, `at` and, from a signal or a script, its `untrusted_note`. After the claim it is told no
 more, so act on it or write down what it changes.
 

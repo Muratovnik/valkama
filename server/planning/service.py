@@ -58,8 +58,8 @@ from . import (
     transitions,
     triage,
     volumes,
+    wait_outcomes,
     waiting,
-    watch_outcomes,
     watches,
     words,
 )
@@ -3264,7 +3264,7 @@ def _watch_acts(conn: sqlite3.Connection, due: watches.Due) -> composed.Text | N
                 conn,
                 item_id,
                 str(target["state_id"]),
-                reason=watch_outcomes.reason(watch, due.state),
+                reason=wait_outcomes.reason(watch, due.state),
                 author=watches.AUTHOR,
             )
     except model.PlanningError as error:
@@ -3298,11 +3298,11 @@ def unseen_outcomes(
     conn: sqlite3.Connection, *, space_id: str | None = None
 ) -> Iterator[tuple[sqlite3.Row, sqlite3.Row, sqlite3.Row]]:
     """Each blocked task nobody holds with an outcome of a watch nobody saw
-    (`watch_outcomes.unseen`), by number: its row, the ready state it goes back to and the
+    (`wait_outcomes.unseen`), by number: its row, the ready state it goes back to and the
     watch. A step a subagent that stopped still has holds nothing, as in `_hand_back`, and a
     task whose workflow reaches no ready state stays. It only reads."""
 
-    for identity, watch in watch_outcomes.unseen(conn, space_id):
+    for identity, watch in wait_outcomes.unseen(conn, space_id):
         row = read_model.item_by_id(conn, identity)
         target = states.queue_state(conn, row)
         if target is None or not _left_unheld(conn, row["checklist"]):
@@ -3321,12 +3321,12 @@ def return_unseen(
 
     returned = 0
     for row, target, watch in list(unseen_outcomes(conn, space_id=space_id))[:limit]:
-        with calls.bind(calls.valkama(), watch_outcomes.TOOL):
+        with calls.bind(calls.valkama(), wait_outcomes.TOOL):
             _transition(
                 conn,
                 str(row["work_item_id"]),
                 str(target["state_id"]),
-                reason=watch_outcomes.reason(watch, str(watch["state"])),
+                reason=wait_outcomes.reason(watch, str(watch["state"])),
                 author=watches.AUTHOR,
             )
         returned += 1
@@ -4476,10 +4476,10 @@ def claim_work_item(
 
 def _outcomes_left(conn: sqlite3.Connection, row: sqlite3.Row) -> dict | None:
     """What the watches of the item brought since it was last taken, for the answer to an
-    agent's claim (`watch_outcomes.left_on`); a person reads it on the card. Read before the
+    agent's claim (`wait_outcomes.left_on`); a person reads it on the card. Read before the
     claim is written, which ends it."""
 
-    return watch_outcomes.left_on(conn, row) if calls.from_agent() else None
+    return wait_outcomes.left_on(conn, row) if calls.from_agent() else None
 
 
 @dataclasses.dataclass(frozen=True)

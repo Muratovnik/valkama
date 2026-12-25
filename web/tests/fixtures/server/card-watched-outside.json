@@ -703,29 +703,13 @@
             }
           }
         ],
-        "watch_outcomes": [
+        "wait_outcomes": [
           {
-            "watch_id": "00000000-0000-4000-8000-000000000131",
-            "on": "github",
+            "event_id": 404,
+            "source": "watch",
             "condition": "when the pull request octo/hello#7 is merged",
-            "condition_message": {
-              "key": "github_thread",
-              "values": {
-                "target": "octo/hello#7",
-                "what": "pr",
-                "awaits": "merged"
-              }
-            },
-            "action": "to_triage",
-            "wakes": "all",
-            "by": {
-              "session_id": "00000000-0000-4000-8000-000000000129",
-              "agent_id": null
-            },
-            "since": "2026-01-02T03:04:05Z",
-            "expires_at": "2026-01-02T03:04:05Z",
             "state": "expired",
-            "ended_at": "2026-01-02T03:04:05Z",
+            "at": "2026-01-02T03:04:05Z",
             "outcome": "octo/hello#7 was closed without being merged: https://github.com/octo/hello/pull/7; it stood in triage already",
             "outcome_message": {
               "key": "github_missed",
@@ -742,27 +726,11 @@
             }
           },
           {
-            "watch_id": "00000000-0000-4000-8000-000000000132",
-            "on": "github",
+            "event_id": 405,
+            "source": "watch",
             "condition": "when the issue octo/hello#8 gets an answer",
-            "condition_message": {
-              "key": "github_thread",
-              "values": {
-                "target": "octo/hello#8",
-                "what": "issue",
-                "awaits": "answered"
-              }
-            },
-            "action": "wake",
-            "wakes": "all",
-            "by": {
-              "session_id": "00000000-0000-4000-8000-000000000129",
-              "agent_id": null
-            },
-            "since": "2026-01-02T03:04:05Z",
-            "expires_at": "2026-01-02T03:04:05Z",
             "state": "fired",
-            "ended_at": "2026-01-02T03:04:05Z",
+            "at": "2026-01-02T03:04:05Z",
             "outcome": "octo/hello#8 got an answer: https://github.com/octo/hello/issues/8",
             "outcome_message": {
               "key": "github_answered",
@@ -775,26 +743,11 @@
             }
           },
           {
-            "watch_id": "00000000-0000-4000-8000-000000000133",
-            "on": "github",
+            "event_id": 406,
+            "source": "watch",
             "condition": "when octo/hello releases something newer than v1.0.0",
-            "condition_message": {
-              "key": "github_release",
-              "values": {
-                "repository": "octo/hello",
-                "tag": "v1.0.0"
-              }
-            },
-            "action": "wake",
-            "wakes": "all",
-            "by": {
-              "session_id": "00000000-0000-4000-8000-000000000129",
-              "agent_id": null
-            },
-            "since": "2026-01-02T03:04:05Z",
-            "expires_at": "2026-01-02T03:04:05Z",
             "state": "fired",
-            "ended_at": "2026-01-02T03:04:05Z",
+            "at": "2026-01-02T03:04:05Z",
             "outcome": "octo/hello released v1.1.0: https://github.com/octo/hello/releases/tag/v1.1.0",
             "outcome_message": {
               "key": "released",
@@ -807,26 +760,11 @@
             }
           },
           {
-            "watch_id": "00000000-0000-4000-8000-000000000128",
-            "on": "github",
+            "event_id": 407,
+            "source": "watch",
             "condition": "when the checks of octo/hello@0123456 finish",
-            "condition_message": {
-              "key": "github_commit",
-              "values": {
-                "repository": "octo/hello",
-                "commit": "0123456789abcdef0123456789abcdef01234567"
-              }
-            },
-            "action": "wake",
-            "wakes": "all",
-            "by": {
-              "session_id": "00000000-0000-4000-8000-000000000129",
-              "agent_id": null
-            },
-            "since": "2026-01-02T03:04:05Z",
-            "expires_at": "2026-01-02T03:04:05Z",
             "state": "fired",
-            "ended_at": "2026-01-02T03:04:05Z",
+            "at": "2026-01-02T03:04:05Z",
             "outcome": "the checks of octo/hello@0123456 finished, 1 of 2 failed: https://github.com/octo/hello/commit/0123456789abcdef0123456789abcdef01234567",
             "outcome_message": {
               "key": "checks",
@@ -846,28 +784,11 @@
             "note": "types"
           },
           {
-            "watch_id": "00000000-0000-4000-8000-000000000137",
-            "on": "http",
+            "event_id": 408,
+            "source": "watch",
             "condition": "when https://example.com/item/gone contains «In stock»",
-            "condition_message": {
-              "key": "page",
-              "values": {
-                "url": "https://example.com/item/gone",
-                "test": "contains",
-                "field": null,
-                "value": "In stock"
-              }
-            },
-            "action": "wake",
-            "wakes": "all",
-            "by": {
-              "session_id": "00000000-0000-4000-8000-000000000129",
-              "agent_id": null
-            },
-            "since": "2026-01-02T03:04:05Z",
-            "expires_at": "2026-01-02T03:04:05Z",
             "state": "expired",
-            "ended_at": "2026-01-02T03:04:05Z",
+            "at": "2026-01-02T03:04:05Z",
             "outcome": "it can no longer be read: it answered 410",
             "outcome_message": {
               "key": "unreadable",
@@ -884,28 +805,11 @@
             }
           },
           {
-            "watch_id": "00000000-0000-4000-8000-000000000134",
-            "on": "package",
+            "event_id": 409,
+            "source": "watch",
             "condition": "when npm has made-up newer than 26.18.0",
-            "condition_message": {
-              "key": "package",
-              "values": {
-                "registry": "npm",
-                "name": "made-up",
-                "version": "26.18.0",
-                "newer": true
-              }
-            },
-            "action": "wake",
-            "wakes": "all",
-            "by": {
-              "session_id": "00000000-0000-4000-8000-000000000129",
-              "agent_id": null
-            },
-            "since": "2026-01-02T03:04:05Z",
-            "expires_at": "2026-01-02T03:04:05Z",
             "state": "fired",
-            "ended_at": "2026-01-02T03:04:05Z",
+            "at": "2026-01-02T03:04:05Z",
             "outcome": "made-up 27.0.0 is on npm: https://www.npmjs.com/package/made-up/v/27.0.0",
             "outcome_message": {
               "key": "published",

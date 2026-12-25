@@ -186,6 +186,11 @@ const WATCHES: [WatchCondition, string, string][] = [
   [{ key: 'signal', values: { signal: 'built' } }, 'on the signal built', 'по сигналу built'],
   // The rest of what Valkama reads over the network is in `outsideConditionText.test.ts`.
   [
+    { key: 'sessions', values: {} },
+    'when every other session on this computer has finished',
+    'когда закончат все остальные сессии на этом компьютере',
+  ],
+  [
     { key: 'unknown', values: { kind: 'tide' } },
     'on a condition this version of Valkama does not know: tide',
     'по условию, которого эта версия Valkama не знает: tide',

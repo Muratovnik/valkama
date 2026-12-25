@@ -12,13 +12,16 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 from urllib.parse import quote
 
-from server import http_surface, processes, refs, store
+from server import commit_diff, http_surface, processes, refs, store
 from server.planning import commits, model, service
 from server.projects import project_registry
 from tests import SUITE_STORE
@@ -90,7 +93,9 @@ class ShowCommitTests(unittest.TestCase):
         handler = object.__new__(http_surface.Handler)
         handler.path = path
         handler._require_host = mock.Mock(return_value=True)
-        handler._send = lambda code, body, _content_type: captured.update(code=code, body=body)
+        handler._send = lambda code, body, _content_type, **_kw: captured.update(
+            code=code, body=body
+        )
         handler.do_GET()
         return int(captured["code"]), bytes(captured["body"])
 
@@ -237,6 +242,28 @@ class ShowCommitTests(unittest.TestCase):
             self.assertLess(len(large["patch"]), 300000)
         self.assertEqual(b"unsaved\n", (root / name).read_bytes())
 
+    def test_a_git_that_runs_past_its_time_is_answered_as_one_to_ask_again(self) -> None:
+        started = subprocess.Popen
+
+        def slow(args: list[str], **options: Any) -> subprocess.Popen[bytes]:
+            waits = "import time; time.sleep(60)"
+            return started([sys.executable, "-c", waits] if args[0] == "git" else args, **options)
+
+        with self.registry():
+            self.attach_commit(self.commit)
+            url = (
+                f"/api/commit?repository=alpha&hash={self.commit}&view=changes&item={self.owner_id}"
+            )
+            with (
+                mock.patch.object(commit_diff.subprocess, "Popen", slow),
+                mock.patch.object(commit_diff, "REF_RESOLVE_TIMEOUT", 0.2),
+            ):
+                for asked in (url, url + "&file=notes.md"):
+                    code, body = self.get(asked)
+                    self.assertEqual(503, code, body)
+                    self.assertIn("ask again", json.loads(body)["error"])
+            self.assertEqual(200, self.get(url + "&file=notes.md")[0])
+
     def test_a_commit_is_shown_from_its_projects_root_alone(self) -> None:
         # The other registered repository is never asked, though it is a repository too.
         with (
@@ -286,7 +313,9 @@ class ShowCommitTests(unittest.TestCase):
         with self.registry(), mock.patch.object(processes, "run_text") as run:
             code, body = self.get(f"/api/commit?repository=nobody&hash={self.commit}")
         self.assertEqual(400, code)
-        self.assertEqual(b"[commit] nobody is not a registered project: alpha, beta", body)
+        self.assertEqual(
+            {"error": "[commit] nobody is not a registered project: alpha, beta"}, json.loads(body)
+        )
         run.assert_not_called()
 
     def test_what_is_no_hash_is_refused_and_never_handed_to_git(self) -> None:
@@ -297,7 +326,7 @@ class ShowCommitTests(unittest.TestCase):
             for value in ("HEAD", "HEAD:notes.md", f"--output={written}", "abc12", ""):
                 code, body = self.get(f"/api/commit?repository=alpha&hash={value}")
                 self.assertEqual(400, code, value)
-                self.assertTrue(body.startswith(b"[commit] "), body)
+                self.assertTrue(json.loads(body)["error"].startswith("[commit] "), body)
             code, _ = self.get(f"/api/commit?repository={self.project}&hash={self.commit}")
             self.assertEqual(400, code)
         run.assert_not_called()

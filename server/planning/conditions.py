@@ -38,11 +38,13 @@ from datetime import UTC, datetime, timedelta
 
 from .. import utc
 from . import (
+    calls,
     composed,
     condition_state,
     deferral,
     github_condition,
     model,
+    other_sessions,
     package_condition,
     page_condition,
     states,
@@ -120,6 +122,8 @@ SIGNAL_LIMIT = 40
 SIGNAL_NAME = re.compile(rf"^[a-z0-9-]{{1,{SIGNAL_LIMIT}}}$")
 #: The quota windows whose reset a moment may be read from.
 QUOTA_WINDOWS = ("five_hour", "week")
+#: The most sessions of one list an outcome names; it counts them all.
+_MOST_SESSIONS = 10
 #: The most characters of a script's command a card shows.
 _COMMAND_LIMIT = 160
 #: The categories a state condition may name instead of a state's key; `started` is
@@ -454,6 +458,58 @@ def _script_every(params: Params) -> int:
     return int(str(params["every_minutes"]))
 
 
+# -- sessions: every other agent session on this machine finished --------------------------------
+
+
+def _parse_sessions(asked: Asked, _entry: Mapping[str, object]) -> dict[str, object]:
+    """The session that asks, which the condition leaves out; refused when the rest have
+    finished already."""
+
+    asker = calls.confirmed_session() or ""
+    others = other_sessions.read(asked.conn, asker, asked.now)
+    if others.found == other_sessions.FINISHED:
+        raise impossible(f"{_finished(others)}: the watch would fire at once")
+    return {"besides": asker}
+
+
+def _read_sessions(conn: sqlite3.Connection, wait: Wait, now: datetime) -> Answer:
+    others = other_sessions.read(conn, str(wait.params["besides"]), now)
+    if others.found == other_sessions.FINISHED:
+        return came(
+            "sessions",
+            _finished(others),
+            count=len(others.finished),
+            finished=_shown(others.finished),
+            waiting=len(others.asking),
+            asking=_shown(others.asking),
+        )
+    return UNREADABLE if others.found == other_sessions.UNREAD else WAITS
+
+
+def _shown(sessions: tuple[other_sessions.Session, ...]) -> list[str]:
+    return [one.session_id for one in sessions[:_MOST_SESSIONS]]
+
+
+def _finished(others: other_sessions.Others) -> str:
+    """What was counted, in a line that says what could not be."""
+
+    count, waiting = len(others.finished), len(others.asking)
+    told = f"{count} other session{'' if count == 1 else 's'} finished{_by_id(others.finished)}"
+    if waiting:
+        told += f"; {waiting} waiting for the owner's answer{_by_id(others.asking)}"
+    return f"{told}; agents in a cloud are not seen"
+
+
+def _by_id(sessions: tuple[other_sessions.Session, ...]) -> str:
+    more = len(sessions) - _MOST_SESSIONS
+    named = ", ".join(_shown(sessions)) + (f" and {more} more" if more > 0 else "")
+    return f" ({named})" if named else ""
+
+
+def _said_sessions(_conn: sqlite3.Connection, _params: Params) -> composed.Text:
+    return composed.watch("sessions", "when every other session on this machine has finished")
+
+
 # -- the registry ----------------------------------------------------------------------------
 
 
@@ -529,6 +585,15 @@ KINDS: dict[str, Kind] = {
             usage=(
                 Usage("`signal`", "a process sends that signal to the item (`valkama signal`)"),
             ),
+        ),
+        Kind(
+            "sessions",
+            frozenset(),
+            _parse_sessions,
+            _read_sessions,
+            _said_sessions,
+            usage=(Usage("none", "every other agent session on this machine has finished"),),
+            instead="set a watch: it wakes a session, which work that comes back does not",
         ),
         github_condition.KIND,
         package_condition.KIND,

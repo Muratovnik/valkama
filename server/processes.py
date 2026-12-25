@@ -256,6 +256,21 @@ def _windows_error(call: str) -> OSError:
     return OSError(code, f"{call} failed: {ctypes.FormatError(code).strip()}")
 
 
+def machine_started() -> float | None:
+    """When this machine last started, in seconds since the epoch, its sleep counted as time it
+    ran; None where the system is not asked, and nothing may be taken for ended by it."""
+
+    if sys.platform == "win32":
+        import ctypes
+
+        ticks = ctypes.WinDLL("kernel32").GetTickCount64
+        ticks.restype = ctypes.c_ulonglong
+        return time.time() - ticks() / 1000
+    if sys.platform == "linux":
+        return time.time() - time.clock_gettime(time.CLOCK_BOOTTIME)
+    return None
+
+
 def process_table() -> dict[int, tuple[int, str]]:
     """Every process as `{pid: (parent pid, executable name)}`, from one Toolhelp snapshot.
 

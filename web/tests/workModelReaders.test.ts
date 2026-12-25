@@ -188,11 +188,18 @@ describe('a record of the work model', () => {
       comes_back: 'triage',
       when: null,
     }
-    const back = { because: 'completed', item: 'MAIN-5', at: '2026-01-02T03:04:05Z' }
+    const back = {
+      event_id: 7,
+      source: 'put_off',
+      state: 'fired',
+      at: '2026-01-02T03:04:05Z',
+      outcome: 'completed MAIN-5',
+      outcome_message: { key: 'put_off_item', values: { reference: 'MAIN-5', how: 'completed' } },
+    }
     const record = { ...workItemFixture('Put off', 1), deferred: put }
     expect(validateWorkItemRecord(record).deferred?.until_item).toBe('MAIN-5')
-    const came = { ...workItemFixture('Came back', 2), returned: back }
-    expect(validateWorkItemRecord(came).returned).toEqual(back)
+    const came = { ...workItemFixture('Came back', 2), wait_outcomes: [back] }
+    expect(validateWorkItemRecord(came).wait_outcomes).toEqual([back])
     for (const deferred of [
       { ...put, until: '2026-12-01T00:00:00Z' },
       { ...put, until_item: null },
@@ -210,26 +217,19 @@ describe('a record of the work model', () => {
     ]) {
       expect(validateWorkItemRecord({ ...record, deferred }).deferred).toEqual(deferred)
     }
-    // A cause this build does not know, and a day that came with no item named.
+    // A cancel brings nothing; an outcome of another build comes without its key.
     expect(() =>
-      validateWorkItemRecord({ ...came, returned: { ...back, because: 'merged' } }),
+      validateWorkItemRecord({ ...came, wait_outcomes: [{ ...back, state: 'cancelled' }] }),
     ).toThrow()
-    expect(
-      validateWorkItemRecord({ ...came, returned: { ...back, because: 'date', item: null } }),
-    ).toBeTruthy()
-    expect(
-      validateWorkItemRecord({ ...came, returned: { ...back, because: 'comments', item: null } })
-        .returned?.because,
-    ).toBe('comments')
+    const [other] =
+      validateWorkItemRecord({ ...came, wait_outcomes: [{ ...back, outcome_message: null }] })
+        .wait_outcomes ?? []
+    expect(other?.outcome).toBe('completed MAIN-5')
   })
 
   it('reads what a close brought back apart from why an item came back', () => {
     const closed = { ...workItemFixture('Closed', 3), brought_back: ['MAIN-37'] }
     expect(validateMovedItem(closed).brought_back).toEqual(['MAIN-37'])
-    // `returned` is the record of an item that came back, never the list a write answers with.
-    expect(() =>
-      validateMovedItem({ ...workItemFixture('Closed', 3), returned: ['MAIN-37'] }),
-    ).toThrow()
     expect(() =>
       validateMovedItem({ ...closed, brought_back: [{ because: 'date', item: null }] }),
     ).toThrow()

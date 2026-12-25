@@ -76,6 +76,34 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
     `пришёл сигнал built; задача осталась на месте: ${REFUSAL}`,
   ],
   [
+    {
+      key: 'sessions',
+      values: {
+        count: 2,
+        finished: ['0a000000-0000-4000-8000-00000000000a', '0b000000-0000-4000-8000-00000000000b'],
+        waiting: 1,
+        asking: ['0c000000-0000-4000-8000-00000000000c'],
+        did: null,
+      },
+    },
+    '2 other sessions finished (0a000000, 0b000000); 1 waits for your answer (0c000000); agents in a cloud are not seen',
+    'закончили 2 другие сессии (0a000000, 0b000000); 1 ждёт вашего ответа (0c000000); агентов в облаке не видно',
+  ],
+  [
+    {
+      key: 'sessions',
+      values: {
+        count: 5,
+        finished: ['0a000000-0000-4000-8000-00000000000a'],
+        waiting: 0,
+        asking: [],
+        did: { key: 'asked', values: {} },
+      },
+    },
+    '5 other sessions finished (0a000000 and 4 more); agents in a cloud are not seen; the owner was asked',
+    'закончили 5 других сессий (0a000000 и ещё 4); агентов в облаке не видно; владельцу задан вопрос',
+  ],
+  [
     { key: 'ran_out', values: {} },
     'the time ran out; the condition did not come',
     'срок вышел, а условие не наступило',

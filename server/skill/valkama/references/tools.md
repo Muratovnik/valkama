@@ -167,10 +167,9 @@ says what it is:
   (the count of new comments) or both, or `until_item` alone, `reached_at`
   once that came and the owner is asked, `then`, what was chosen (`work`, `ask`, or null
   on older work), `when`, the condition beside its day that brings it back sooner, with how
-  its checks go, and `comes_back`, what will happen (`ready`, `triage` or `question`);
-  `returned`, on work in triage that came
-  back, says why (`because`: `date`, `comments`, `condition`, `completed`, `cancelled` or
-  `deleted`, with the `item`) and when.
+  its checks go, and `comes_back`, what will happen (`ready`, `triage` or `question`).
+- `wait_outcomes`, on open work, says what its watches and its being put off brought since it
+  was last taken ([what each entry says](watches.md#when-the-session-has-gone)).
 - `triage_stack`, only on an item waiting for a triage review, is `{seen_at, seen_by}`:
   when a review marked it seen and who, both null while none did. `list_work_items`
   with `triage_stack: "unseen"` lists the items no review marked, oldest first, and

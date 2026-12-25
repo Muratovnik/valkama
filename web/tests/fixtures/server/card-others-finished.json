@@ -1,0 +1,200 @@
+{
+  "interface_version": "valkama-planning-work-item",
+  "scope": {
+    "kind": "space",
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    }
+  },
+  "work_item_ref": {
+    "space_ref": {
+      "data_scope_id": "00000000-0000-4000-8000-000000000004",
+      "space_key": "MAIN"
+    },
+    "reference": "MAIN-79"
+  },
+  "state": {
+    "interface_version": "valkama-ui-state",
+    "status": "ready",
+    "payload": {
+      "work_item": {
+        "work_item_id": "00000000-0000-4000-8000-000000000144",
+        "planning_space_id": "00000000-0000-4000-8000-000000000002",
+        "reference": "MAIN-79",
+        "number": 79,
+        "title": "Last card",
+        "kind": "task",
+        "priority": "medium",
+        "state": {
+          "state_id": "00000000-0000-4000-8000-000000000003",
+          "key": "triage",
+          "name": "Triage",
+          "category": "triage",
+          "is_terminal": false
+        },
+        "open": true,
+        "container_state": null,
+        "acceptance": null,
+        "triage_stack": {
+          "seen_at": null,
+          "seen_by": null
+        },
+        "started_at": null,
+        "waits_for": [],
+        "claim_ref": "",
+        "claim_state": null,
+        "parent_id": null,
+        "labels": [],
+        "projects": [],
+        "source": "",
+        "checklist": [],
+        "revision": 0,
+        "created_at": "2026-01-02T03:04:05Z",
+        "updated_at": "2026-01-02T03:04:05Z",
+        "closed_at": null,
+        "last_claim_ref": null,
+        "withheld": [
+          "not_ready"
+        ],
+        "workable": false,
+        "lapsed_claim": null,
+        "claim": null,
+        "description": "",
+        "summary": null,
+        "summary_comment_id": null,
+        "links": [],
+        "refs": [],
+        "commits": [],
+        "comments": [],
+        "events": [
+          {
+            "action": "created",
+            "detail": "triage",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "unconfirmed",
+              "source": "mcp",
+              "session_id": null,
+              "agent_id": null
+            }
+          },
+          {
+            "action": "watch_set",
+            "detail": "00000000-0000-4000-8000-000000000145 when every other session on this machine has finished: wake",
+            "author": "agent",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "claude-hook",
+              "session_id": "00000000-0000-4000-8000-000000000129",
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "sessions",
+                "values": {}
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "sessions",
+                "values": {
+                  "asking": [
+                    "00000000-0000-4000-8000-000000000019"
+                  ],
+                  "count": 2,
+                  "did": null,
+                  "finished": [
+                    "00000000-0000-4000-8000-000000000146",
+                    "00000000-0000-4000-8000-000000000018"
+                  ],
+                  "waiting": 1
+                }
+              },
+              "note": null
+            }
+          },
+          {
+            "action": "watch_fired",
+            "detail": "00000000-0000-4000-8000-000000000145 2 other sessions finished (00000000-0000-4000-8000-000000000146, 00000000-0000-4000-8000-000000000018); 1 waiting for the owner's answer (00000000-0000-4000-8000-000000000019); agents in a cloud are not seen",
+            "author": "valkama",
+            "at": "2026-01-02T03:04:05Z",
+            "identity": {
+              "state": "confirmed",
+              "source": "valkama",
+              "session_id": null,
+              "agent_id": null
+            },
+            "watch": {
+              "condition": {
+                "key": "sessions",
+                "values": {}
+              },
+              "action": "wake",
+              "outcome": {
+                "key": "sessions",
+                "values": {
+                  "asking": [
+                    "00000000-0000-4000-8000-000000000019"
+                  ],
+                  "count": 2,
+                  "did": null,
+                  "finished": [
+                    "00000000-0000-4000-8000-000000000146",
+                    "00000000-0000-4000-8000-000000000018"
+                  ],
+                  "waiting": 1
+                }
+              },
+              "note": null
+            }
+          }
+        ],
+        "mentions": [],
+        "mentions_total": 0,
+        "subscribers": [],
+        "wait_outcomes": [
+          {
+            "event_id": 414,
+            "source": "watch",
+            "condition": "when every other session on this machine has finished",
+            "state": "fired",
+            "at": "2026-01-02T03:04:05Z",
+            "outcome": "2 other sessions finished (00000000-0000-4000-8000-000000000146, 00000000-0000-4000-8000-000000000018); 1 waiting for the owner's answer (00000000-0000-4000-8000-000000000019); agents in a cloud are not seen",
+            "outcome_message": {
+              "key": "sessions",
+              "values": {
+                "asking": [
+                  "00000000-0000-4000-8000-000000000019"
+                ],
+                "count": 2,
+                "did": null,
+                "finished": [
+                  "00000000-0000-4000-8000-000000000146",
+                  "00000000-0000-4000-8000-000000000018"
+                ],
+                "waiting": 1
+              }
+            }
+          }
+        ],
+        "agents": [],
+        "last_claim_executor": {
+          "session": null,
+          "agent": null,
+          "opened_in": "",
+          "opened_host": "",
+          "family": "",
+          "state": "none"
+        },
+        "timing": {
+          "state_since": "2026-01-02T03:04:05Z",
+          "last_activity_at": "2026-01-02T03:04:05Z"
+        },
+        "parent": null,
+        "parent_kind": null
+      }
+    }
+  }
+}

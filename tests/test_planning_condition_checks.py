@@ -246,6 +246,8 @@ class ReturnTests(Outside):
         key, values, _note = self.came_back()
         self.assertEqual(("github_missed", "closed"), (key, values["how"]))
         self.assertIn("was closed without being merged", self.events_of("returned")[0])
+        [brought] = service.get_work_item(self.conn, self.beta)["wait_outcomes"]
+        self.assertEqual("expired", brought["state"])
 
     def events_of(self, action: str) -> list[str]:
         return [
@@ -289,8 +291,10 @@ class ReturnTests(Outside):
         self.check(NOW + timedelta(hours=6))
         record = service.get_work_item(self.conn, found)
         self.assertEqual("triage", record["state"]["category"])
+        [brought] = record["wait_outcomes"]
         self.assertEqual(
-            ("condition", None), (record["returned"]["because"], record["returned"]["item"])
+            ("put_off", "fired", "published"),
+            (brought["source"], brought["state"], brought["outcome_message"]["key"]),
         )
 
 

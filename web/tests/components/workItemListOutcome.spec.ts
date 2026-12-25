@@ -10,7 +10,7 @@ import { boardItem } from '../fixtures/board.ts'
 import cameBack from '../fixtures/server/card-came-back.json'
 import { count, current, items, list, open, stubHighlights } from '../support/listFind.ts'
 
-const { watch_outcomes } = cameBack.state.payload.work_item
+const { wait_outcomes } = cameBack.state.payload.work_item
 
 beforeEach(stubHighlights)
 afterEach(() => {
@@ -19,8 +19,8 @@ afterEach(() => {
 })
 
 it('says what a watch brought on the row it came to alone, and the find finds it', async () => {
-  const outcomes = watch_outcomes as WorkItemBrief['watch_outcomes']
-  const came = boardItem(5, 'todo', { watch_outcomes: outcomes })
+  const outcomes = wait_outcomes as WorkItemBrief['wait_outcomes']
+  const came = boardItem(5, 'todo', { wait_outcomes: outcomes })
   const wrapper = await list('en', [...items, came])
   expect(wrapper.findAll('[data-part="outcome-reason"]').map((line) => line.text())).toEqual([
     'The condition came: the signal key-came came',

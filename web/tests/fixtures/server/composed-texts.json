@@ -179,6 +179,7 @@
     "signal": [
       "signal"
     ],
+    "sessions": [],
     "script": [
       "command",
       "every"
@@ -277,6 +278,13 @@
     ],
     "signal": [
       "signal",
+      "did"
+    ],
+    "sessions": [
+      "count",
+      "finished",
+      "waiting",
+      "asking",
       "did"
     ],
     "script": [
