@@ -5097,7 +5097,7 @@ nowhere, so the list answers only a same-origin fetch of the web client, as a tr
 
 After an opening through Valkama, `POST /api/planning/turn-results/opened` takes the
 exact `{session, event_id}` and returns `{event_id}`. A reader who had the conversation itself in
-sight sends `{session, until}` instead, the time it was seen up to, and the turn that had ended
+sight sends `{session, until}` instead, the time it was seen up to, to the second, and the turn that had ended
 by then is opened. Repeating it has no effect on a newer result. Opening the list, copying a command or declining a session launch leaves
 the result in the list. Pending questions and review decisions retain their own lifecycle.
 

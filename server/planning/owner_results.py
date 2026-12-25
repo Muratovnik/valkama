@@ -294,10 +294,13 @@ def _page(conn: sqlite3.Connection, parameters: Mapping[str, list[str]]) -> dict
     return page(items[-1]["event_id"] if more else max(cursor, end), items, more)
 
 
-#: The turn of a session that ended last by a moment.
+#: The turn of a session that ended last by a moment, both to the second: the live reading, which
+#: a reader's page takes the moment from, says when a turn ended without its milliseconds. Compared
+#: to the millisecond, no turn had ended by then, or only the one before, so an answer read in its
+#: conversation stayed among those not read.
 _ENDED_BY = (
     f"SELECT e.id FROM execution_events e WHERE e.session_id = ? AND {_OWN_END}"  # noqa: S608 - constant predicate
-    " AND julianday(coalesce(e.occurred_at, e.received_at)) <= julianday(?)"
+    " AND strftime('%s', coalesce(e.occurred_at, e.received_at)) <= strftime('%s', ?)"
     " ORDER BY julianday(coalesce(e.occurred_at, e.received_at)) DESC, e.id DESC LIMIT 1"
 )
 
