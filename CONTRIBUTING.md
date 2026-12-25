@@ -499,13 +499,14 @@ Activate the same virtual environment in the shell that will publish:
 
 `plan` prints the plan, binds the prepared candidate to it and prints its
 fingerprint after `Plan SHA-256:`; `run` with that fingerprint publishes that
-candidate. Before it tags, `run` runs `check` and the audits once more, since
-Release Kit carries no gate's result from one invocation to the next. It then
-pushes, publishes the files `prepare` built and verifies the publication. After
-an interruption, `release status <version>` shows what was saved and
-`release resume <version> --publish` continues. A release with no time between
-preparation and publication does both in one invocation, so that its gate runs
-once: `release run <version> --publish --prepare`.
+candidate. Before it tags, `run` goes through `check` and the audits again. A
+stage that passed counts, and does not run, while everything it read is
+unchanged. For `check` that is the commit and what `[release.reuse]` in
+`relkit.toml` declares: tool versions, installed packages, variables, semgrep's
+rule sets, the answers of `scope` and `prices`. The output says which stages
+counted, or what changed. `run` then pushes, publishes the files `prepare` built
+and verifies the publication. After an interruption, `release status <version>`
+shows what was saved and `release resume <version> --publish` continues.
 
 ## Reporting a bug
 

@@ -200,7 +200,10 @@ change, and their `later` to a question whether to do the work means `ask`.
 
 When the owner is asked, the work stays put off with the question: do it, later or drop
 it. Until they answer, you can neither claim it nor move it anywhere but cancelled
-(`acceptance_question`): wait for the answer. A claim, or any move out of
+(`acceptance_question`): wait for the answer. A claim of work put off with `ask` before that
+answers with `ask_owner_first`, the reason it waited for the owner: ask them before you do
+anything, because your claim ended the wait and nobody else asks. If they say to wait, put
+it off again with `then: "ask"`. A claim, or any move out of
 deferred, ends the wait, and so does merging it into work that is not put off; a
 comment sent in the same call as that claim, move or a new `defer` brings nothing
 back.
@@ -239,8 +242,12 @@ start it. A comment that says so is missed by the next session, so set it on the
   task with `claim: true` and a move into an active state are refused
   (`start_on_word`), `force` or not. Work already held goes on. You may still file
   tasks there and prepare their descriptions and steps.
-- Never work around the refusal: do not move the task to another goal, file a copy of
-  it elsewhere or do the work unclaimed. Tell the owner what waits for their word.
+- Never work around the refusal: do not file a copy of the task elsewhere or do the work
+  unclaimed. Moving it to another goal or out of this one is refused too, work you hold
+  included. Tell the owner what waits for their word.
+- Tidying goes on: cancel what is not to be done, merge duplicates. Merge a finding nobody
+  accepted into the task that waits, not the other way round. When a merge into accepted work
+  warns that the merged task waited for the word, leave what only that task asked for.
 - When the owner says to start, send `start: {"when": "now", "words": "<what they
   said>"}`. Your own judgement that the time has come is not their word, and neither is
   another agent's. The owner can also start it in Valkama, and you hear it as the

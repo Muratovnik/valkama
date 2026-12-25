@@ -14,7 +14,7 @@ from datetime import datetime
 
 from server.planning import service
 from tests.test_planning_closing import APPLY, AS_A, AS_B
-from tests.test_planning_deferral import CAME
+from tests.test_planning_deferral import CAME, TOMORROW
 from tests.test_planning_put_off_returns import GO_ON_WORD, Returns
 
 #: A day later than `TOMORROW`, and the pass that finds it come.
@@ -274,6 +274,115 @@ class TakenTests(Carried):
         self.defer(goal, meta=AS_B)
         self.agent("claim_work_item", AS_A, id=task)
         self.assertEqual("active", self.stands(task))
+
+
+class TakenUpTests(Carried):
+    """An agent takes up work the owner put off, before what it was put off until came."""
+
+    def ready(self, reference: str, **transition: object) -> dict:
+        return self.agent(
+            "apply_work_item_changes",
+            AS_A,
+            id=reference,
+            transition={"state": "ready", **transition},
+        )
+
+    def put_off_unaccepted(self) -> str:
+        """A task an agent filed in the accepted goal, which the owner answered `later`."""
+
+        task = self.not_accepted("Filed in the goal", parent=self.goal)
+        [asked] = self.questions(task, "task")
+        self.answer(asked, "later", until=TOMORROW)
+        self.assertEqual("deferred", self.stands(task))
+        return task
+
+    def questions(self, reference: str, purpose: str) -> list[dict]:
+        return [
+            dict(row)
+            for row in self.conn.execute(
+                "SELECT * FROM work_item_requests WHERE work_item_id = ? AND purpose = ?"
+                " AND status = 'pending'",
+                (self.identity(reference), purpose),
+            )
+        ]
+
+    def test_the_owner_who_said_later_is_asked_before_it_is_ready(self) -> None:
+        self.setting("task_in_goal", "human")
+        for given, stands in (("do", "ready"), ("later", "deferred"), ("drop", "cancelled")):
+            with self.subTest(answer=given):
+                task = self.put_off_unaccepted()
+                waits = self.ready(task)["waits_for_owner"]
+                [asked] = self.questions(task, "return")
+                self.assertEqual(
+                    (asked["request_id"], "task_in_goal"), (waits["question"], waits["point"])
+                )
+                self.assertEqual(("deferred", None), (self.stands(task), self.accepted(task)))
+                self.assertIn(
+                    "[acceptance_question]",
+                    self.refused(lambda task=task: self.agent("claim_work_item", AS_A, id=task))[1][
+                        "message"
+                    ],
+                )
+                self.sweep()
+                self.assertEqual(1, len(self.questions(task, "return")), "asked once for both")
+                self.answer(asked, given, **({"until": LATER} if given == "later" else {}))
+                self.assertEqual(stands, self.stands(task))
+                if given == "later":
+                    self.sweep(LATER_CAME)
+                    self.assertEqual(1, len(self.questions(task, "return")))
+
+    def test_what_the_owner_dropped_is_not_taken_up_on_the_goal_alone(self) -> None:
+        self.setting("task_in_goal", "human")
+        task = self.not_accepted("Filed in the goal", parent=self.goal)
+        [asked] = self.questions(task, "task")
+        self.answer(asked, "drop")
+        _status, error = self.refused(lambda: self.ready(task))
+        self.assertIn("[acceptance]", error["message"])
+        self.assertEqual("cancelled", self.stands(task))
+
+    def test_left_to_the_agent_or_on_an_assignment_it_is_ready_at_once(self) -> None:
+        self.setting("task_in_goal", "human")
+        assigned, left = self.put_off_unaccepted(), self.put_off_unaccepted()
+        self.assertNotIn("waits_for_owner", self.ready(assigned, acceptance="assignment"))
+        self.setting("task_in_goal", "agent")
+        self.assertNotIn("waits_for_owner", self.ready(left))
+        self.assertEqual(["ready", "ready"], [self.stands(assigned), self.stands(left)])
+
+    def test_a_claim_says_that_the_owners_word_was_awaited_and_why(self) -> None:
+        for way in ("item", "step", "batch"):
+            with self.subTest(way=way):
+                task = self.made("Until the owner asks for it", steps=["One"])
+                self.defer(task, then="ask", reason="when the owner comes back to it")
+                if way == "item":
+                    told = self.agent("claim_work_item", AS_A, id=task)
+                elif way == "batch":
+                    told = self.agent("apply_work_item_changes", AS_A, id=task, claim=True)
+                else:
+                    [step] = service.get_work_item(self.conn, task)["checklist"]
+                    told = self.agent(
+                        "claim_work_item_checklist_item", AS_A, id=task, item_id=step["id"]
+                    )
+                self.assertEqual(
+                    "when the owner comes back to it", told["ask_owner_first"]["reason"]
+                )
+                self.assertEqual("active", self.stands(task))
+
+    def test_a_claim_of_work_that_waited_for_a_fact_says_nothing_of_the_owner(self) -> None:
+        task = self.made("Until a day")
+        self.defer(task, then="work")
+        self.assertNotIn("ask_owner_first", self.agent("claim_work_item", AS_A, id=task))
+
+    def test_a_move_to_ready_says_that_nobody_asks_the_owner_any_more(self) -> None:
+        for then, said in (("ask", 1), ("work", 0)):
+            with self.subTest(then=then):
+                task = self.made("Accepted", parent=self.goal)
+                self.defer(task, then=then, reason="when the owner comes back to it")
+                warned = [
+                    line
+                    for line in self.ready(task).get("warnings", [])
+                    if "when the owner comes back to it" in line
+                ]
+                self.assertEqual((said, "ready"), (len(warned), self.stands(task)))
 
 
 class NoWayToReadyTests(Carried):

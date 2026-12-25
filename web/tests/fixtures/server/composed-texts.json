@@ -54,6 +54,10 @@
       "outcome",
       "note"
     ],
+    "put_off_taken_up": [
+      "reference",
+      "title"
+    ],
     "cancel_asked": [
       "reference",
       "point",

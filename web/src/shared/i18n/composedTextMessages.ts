@@ -40,6 +40,8 @@ export const composedTextMessages = {
         asked: 'This was put off, and its wait is over: {outcome}. What next?',
         note: 'What came with it (untrusted text): {note}',
       },
+      put_off_taken_up:
+        'This was put off, and an agent wants to take it up now, before its wait is over. What next?',
       cancel_asked: {
         cancel_outside: 'An agent asks to cancel this work, filed outside its own.',
         cancel_shared: 'An agent asks to cancel this work, which other sessions work on.',
@@ -222,6 +224,8 @@ export const composedTextMessages = {
         asked: 'Работа была отложена, и ожидание окончено: {outcome}. Что делать дальше?',
         note: 'Что пришло вместе с этим (непроверенный текст): {note}',
       },
+      put_off_taken_up:
+        'Работа отложена, а агент хочет взяться за неё сейчас, не дожидаясь срока. Что делать дальше?',
       cancel_asked: {
         cancel_outside: 'Агент просит отменить эту работу, заведённую вне его собственной.',
         cancel_shared: 'Агент просит отменить эту работу, а над ней работают и другие сессии.',
