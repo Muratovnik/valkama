@@ -15,7 +15,11 @@ import { useI18n } from 'vue-i18n'
 
 import ReplyRail from '@/features/session-open/ReplyRail.vue'
 import SessionActivity from '@/features/session-open/SessionActivity.vue'
-import { branchKey, transcriptBranches } from '@/features/session-open/transcriptBranches.ts'
+import {
+  branchKey,
+  longSilent,
+  transcriptBranches,
+} from '@/features/session-open/transcriptBranches.ts'
 import TranscriptCall from '@/features/session-open/TranscriptCall.vue'
 import TranscriptMessage from '@/features/session-open/TranscriptMessage.vue'
 import { transcriptBlocks, transcriptRows } from '@/features/session-open/transcriptRows.ts'
@@ -83,17 +87,21 @@ const reader = useTranscriptOpening()
 const activeSession = computed(
   () => props.active && live.value && state.value === 'ready' && !failed.value,
 )
-const turn = computed(() =>
-  activeSession.value && !props.target.agent_id && !props.target.via
-    ? reader.turn(props.target.session_id)
-    : undefined,
+const agent = computed(() => Boolean(props.target.agent_id || props.target.via))
+const doing = computed(() =>
+  activeSession.value && !agent.value ? reader.doing(props.target.session_id) : null,
+)
+/** An agent has no record of a turn: that it works is known by its journal being written. */
+const agentAtWork = computed(
+  () =>
+    activeSession.value && agent.value && !hasNewer.value && !longSilent(entries.value.at(-1)?.at),
 )
 /** What is being done now, said here once its own line of the log is out of sight. */
 const currentDescription = computed(() => {
   if (!away.value) return undefined
   const call = tool.value
-  const session = turn.value
-  return session?.state === 'working' && call && call.at >= Date.parse(session.since)
+  const session = doing.value
+  return session?.state === 'working' && call && call.at >= Date.parse(session.since ?? '')
     ? call.description
     : undefined
 })
@@ -283,20 +291,20 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
       class="transcript-status"
     >
       <SessionActivity
-        v-if="turn"
+        v-if="doing"
         role="status"
-        :turn="turn"
+        :doing="doing"
         :tool="tool"
       />
       <span
-        v-else-if="activeSession && !hasNewer"
+        v-else-if="agentAtWork"
         class="transcript-live"
         role="status"
       >
         <VIcon
           name="more"
           :size="16"
-        />{{ t('transcript.active') }}
+        />{{ t('transcript.agentAtWork') }}
       </span>
       <span
         v-if="currentDescription"
@@ -507,6 +515,9 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
   grid-row: 2;
   gap: var(--space-2);
   align-items: center;
+
+  /* One line's room before the words come, so the log above does not move for them. */
+  min-block-size: calc(1lh + var(--space-2) + var(--space-3));
   padding: var(--space-2) var(--space-transcript-inset) var(--space-3);
   color: var(--color-text-muted);
   font: var(--font-detail);

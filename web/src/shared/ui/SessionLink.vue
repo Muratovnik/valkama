@@ -16,9 +16,9 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { liveSign } from '@/shared/lib/liveSign.ts'
 import { provideReferenceLinks } from '@/shared/lib/referenceLinks.ts'
 import type { RichInline } from '@/shared/lib/richText.ts'
+import { doingSign, doingWords } from '@/shared/lib/sessionDoing.ts'
 import { knownSession, useSessionNames } from '@/shared/lib/sessionNames.ts'
 import { useTranscriptOpening } from '@/shared/lib/sessionReading.ts'
 import AwaitedName from '@/shared/ui/AwaitedName.vue'
@@ -59,18 +59,12 @@ const target = computed(() =>
       }
     : null,
 )
-const turn = computed(() =>
-  props.live && props.session && !props.agent ? reader.turn(props.session) : undefined,
+const now = computed(() =>
+  props.live && props.session && !props.agent ? reader.doing(props.session) : null,
 )
-const reason = computed(() =>
-  turn.value?.state === 'waiting' ? turn.value.wait_reason : undefined,
-)
-const sign = computed(() => liveSign(turn.value?.state, Boolean(reason.value)))
-const turnComplete = computed(() => turn.value?.state === 'waiting' && !reason.value)
-const doing = computed(() => {
-  if (reason.value) return t(`liveWork.waitReason.${reason.value}`)
-  return turn.value ? t(`liveWork.turn.${turn.value.state}`) : ''
-})
+const sign = computed(() => now.value && doingSign(now.value.state))
+const turnComplete = computed(() => now.value?.state === 'turnComplete')
+const doing = computed(() => (now.value ? doingWords(t, now.value) : ''))
 const drawn = computed((): RichInline[] => [
   {
     kind: 'reference',

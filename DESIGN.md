@@ -1223,6 +1223,14 @@ for a conversation without a task where it runs, unless the folder is its name a
 says it. A fact that does not fit is dropped whole, last first, and only the place is cut. How long
 is the largest whole unit and moves once a minute.
 
+What a session does is found by one rule (`sessionDoing`) for this row, the sign before a
+conversation's name, its card and the line under its log. The session's own turn speaks first. A turn
+that is over while its agents work says that they work, and where no turn is known, the records of the
+frame speak: a session with none of them at work has «no sign of work», never «active». An agent has
+no turn of its own, so it counts as at work while its journal is written, and for two hours after, as
+the service counts it: one that was cut off leaves no end. The button of a conversation's agents says
+how many of all of them work, «1 of 12», beside the turning sign.
+
 A press opens the conversation; the number opens the task's card. Everything else is in the row's
 «…», which lies over the end of the line and comes up under the pointer and the keyboard
 (`reveal-over`), so the name has the whole width: the client the conversation runs in, the pin, and
@@ -2788,7 +2796,10 @@ project. Both offer «No grouping». The graph uses frames for grouping.
 
 «Sort» opens a dialog with separate order and direction fields.
 The orders include «Queue order», «Time in state», «Updated»,
-«Created» and «Priority». The default follows the take-next queue. «Time in state»
+«Created» and «Priority». «Updated» counts from what last happened on the item, or on the work
+under a goal, a comment or a commit among it (`movedAt`), as its card and its tile do. The last edit
+of the fields alone put a list's date weeks behind the tile of the same task. The default follows the
+take-next queue. «Time in state»
 starts with the longest wait since a task entered its current state. Reversing the
 direction puts the shortest wait first. Tasks with no recorded entry time come last
 in both directions. «Direction» names what comes first for the selected order.
@@ -6091,7 +6102,9 @@ the same scope narrowed to the category, with the selected kinds and labels. Lab
 three kinds of a task there, so no goal carrying it comes in. Done and Cancelled count what came to
 a close in the period, so they open the Work list of the same scope, ungrouped, with the category,
 the selected kinds and labels, and the filter's condition «Closed in a period» for the page's
-period, which keeps exactly the cards they count and names the period on its chip. «Needs my answer»
+period, which keeps exactly the cards they count and names the period on its chip. Under the figure
+of either stands how many tasks, goals and stages it holds, where it holds more than tasks: the flow
+under the numbers counts the tasks of the same days alone, so the two figures differ. «Needs my answer»
 counts questions, two questions on one card being two, and the sessions waiting in their client, so
 it opens «Needs my answer», in a space and at the top alike, rather than the board, where two
 questions on one card would be one row. The section lists exactly what the number counts, read

@@ -1,7 +1,7 @@
 import { createPinia } from 'pinia'
 
 import { flushPromises, mount } from '@vue/test-utils'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 import TranscriptPanel from '@/features/session-open/TranscriptPanel.vue'
 
@@ -35,7 +35,11 @@ const PAGES: Record<string, object> = {
   helper: page([{ id: 'word', kind: 'assistant', text: 'The word is right' }], null, 'end', false),
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-02-01T10:30:00Z') })
+})
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   document.body.replaceChildren()
 })
@@ -91,7 +95,7 @@ it('opens the list from the head, puts the reader on it and gives the focus back
   try {
     const button = wrapper.get(AGENTS)
     expect(button.attributes('aria-label')).toBe('Agents: 2, running: 1')
-    expect(button.text()).toBe('2')
+    expect(button.text()).toBe('1 of 2')
     expect(button.attributes('aria-expanded')).toBe('false')
     const element = await press(AGENTS)
     expect(button.attributes('aria-expanded')).toBe('true')

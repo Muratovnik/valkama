@@ -1,14 +1,15 @@
 import { inject, provide } from 'vue'
 import type { InjectionKey } from 'vue'
 
-import type { SessionTurn } from '@/shared/api/liveFrameModel.ts'
 import type { TranscriptTarget } from '@/shared/api/sessionTranscriptApi.ts'
 import type { ReferencePreview } from '@/shared/lib/referenceLinks.ts'
+import type { SessionDoing } from '@/shared/lib/sessionDoing.ts'
 import { SESSION_SCOPE } from '@/shared/lib/sessionNames.ts'
 
 /** The opener's name for it, which never changes which conversation is read. */
 export type TranscriptSelection = TranscriptTarget & { sessionTitle?: string }
-type Turn = (session: string) => SessionTurn | undefined
+/** What the conversation does now; null where nothing is known. */
+type Doing = (session: string) => SessionDoing | null
 /** Says whether the conversation was opened. */
 type Follow = (selection: TranscriptSelection, source?: string) => boolean
 const FOLLOWED: InjectionKey<() => void> = Symbol('transcript-followed')
@@ -18,8 +19,8 @@ export const provideTranscriptSource = (key: string) => provide(SOURCE, key)
 type Preview = (target: TranscriptSelection) => ReferencePreview
 interface Opening {
   open: Follow
+  doing?: Doing
   preview?: Preview
-  turn?: Turn
 }
 const OPEN: InjectionKey<Opening> = Symbol('open-transcript')
 
@@ -41,6 +42,6 @@ export function useTranscriptOpening() {
     local,
     available: (session: string, client?: string | null) =>
       Boolean(reader && local() && session && client !== 'other'),
-    turn: (session: string) => (local() ? reader?.turn?.(session) : undefined),
+    doing: (session: string) => (local() ? (reader?.doing?.(session) ?? null) : null),
   }
 }

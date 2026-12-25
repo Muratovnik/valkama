@@ -2,6 +2,7 @@ import { computed, ref, watch } from 'vue'
 
 import { subscribeLive } from '@/shared/api/planningStream.ts'
 import type { PlanningConnectionState } from '@/shared/api/planningStream.ts'
+import { doingIn } from '@/shared/lib/sessionDoing.ts'
 import { useLiveWorkStore } from '@/shared/stores/liveWorkStore.ts'
 
 /** After a frame that did not read closed the stream, how long until it is opened again. */
@@ -83,8 +84,8 @@ export function useLiveWorkFeed(page: {
     { immediate: true, flush: 'post' },
   )
 
-  function turn(session: string) {
-    return store.stale ? undefined : store.frame?.turns?.[session]
+  function doing(session: string) {
+    return store.stale || !store.frame ? null : doingIn(store.frame, session)
   }
-  return { connection, turn }
+  return { connection, doing }
 }

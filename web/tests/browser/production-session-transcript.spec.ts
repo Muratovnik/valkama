@@ -1,6 +1,7 @@
 import { expect } from '@playwright/test'
 import type { Locator, Page } from '@playwright/test'
 
+import { liveFrame, liveSession } from '../support/liveFrame.ts'
 import { shot } from './boardPage.ts'
 import {
   conversations,
@@ -10,6 +11,8 @@ import {
   workspaceConversation,
 } from './conversationReading.ts'
 import { settledBox } from './editorPage.ts'
+import { installLiveStreams } from './liveWorkPage.ts'
+import { IN_VSCODE } from './openSessionFixtures.ts'
 import { nameIn, openCard, openedLinks } from './openSessionPage.ts'
 import { workItemRef } from './planningFixtures.ts'
 import {
@@ -35,11 +38,13 @@ async function expectReadable(entry: Locator) {
 test('a short conversation keeps the active turn by the last entry and reports gaps separately', async ({
   page,
 }) => {
+  const stream = await installLiveStreams(page)
   await openCard(page, { locale: 'en', width: 1280 })
   await shortConversation(page)
+  await stream.live(liveFrame([], [liveSession(IN_VSCODE, { state: 'working' })]))
   const panel = await openFirstConversation(page)
   const last = panel.getByRole('listitem').filter({ hasText: 'Checking the report' })
-  const active = panel.getByRole('status').filter({ hasText: 'Session active' })
+  const active = panel.getByRole('status').filter({ hasText: 'Working on the request' })
   const gap = panel.getByRole('note').filter({ hasText: '1 entry is not shown' })
   await expect(gap).toBeInViewport()
   await expect(active).toBeInViewport()

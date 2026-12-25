@@ -322,7 +322,7 @@ function readSession(target: TranscriptTarget, title: string, space: string) {
 // A space's stream carries the live-work frame, so the shell opens its own only without one,
 // and at the start until the space's stream has delivered: see the composable. Which spaces
 // there are is known once the context has been read.
-const { connection: liveConnection, turn } = useLiveWorkFeed({
+const { connection: liveConnection, doing } = useLiveWorkFeed({
   shell: () => documentPage.value === null,
   known: () =>
     modulesSettled.value && !entryRestorePending.value && contextState.value.status !== 'loading',
@@ -468,7 +468,7 @@ function followTranscript(target: TranscriptSelection, source?: string) {
   requests.follow(() => openTranscript(target, overlayTop() === null ? source : undefined))
   return true
 }
-provideTranscriptOpening({ open: followTranscript, preview: sessionPreview, turn })
+provideTranscriptOpening({ open: followTranscript, preview: sessionPreview, doing })
 provideTranscriptShell({
   context: contextReady,
   scope: operatingScope,
