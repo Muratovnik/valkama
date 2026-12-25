@@ -4516,7 +4516,8 @@ Each is a row of `work_item_watches`, waiting until it fires, expires or is canc
 the item's record lists the waiting ones in `watches`, each with `watch_id`, `on`,
 `condition` in words and its key and values in `condition_message`
 ([Texts the service composes](#texts-the-service-composes)), `action` (`wake`, `to_triage` or `ask`), `wakes` (`all` or
-`setter`), `by` (`session_id`, `agent_id`), `since`, `expires_at` and `state`. Its history
+`setter`), `by` (`session_id`, `agent_id`), `since`, `expires_at`, `state` and
+[`wake`](#whether-a-watch-wakes-its-session). Its history
 records `watch_set`, and `watch_fired`, `watch_expired` or `watch_cancelled` with the
 detail `<watch_id> <outcome>`, the outcome followed by `; note (untrusted text): …`
 where a signal carried a note. A watch whose condition or action another build wrote is
@@ -4565,10 +4566,37 @@ as it was set, `watch_session_limit` (429) past 10 waiting for one session,
 `watch_item_limit` (429) past 20 on one item, `watch_needs_session` (403) for a call
 that proved no agent session, `watch_not_found` (404), `watch_not_yours` (403) for an
 agent cancelling another session's watch, and `signal_unexpected` (409) for a signal that neither a
-waiting watch nor the put-off item expects. `valkama signal <item> <name> [--note <text>]`
+waiting watch nor the put-off item expects. An early signal is not kept, so the watch comes
+first. The answer to a watch on a signal, and to a put-off until one, gives the command
+in `send`: `command`, one line that Git Bash and PowerShell both run as it is, by the full path
+of the installed launcher, and `argv` for a program, neither of which needs `PATH`. A path with
+a character a shell reads as its own is given by its short Windows name; on a drive that keeps
+none it is quoted, which PowerShell does not run, and `argv` is what is left.
+`valkama signal <item> <name> [--note <text>]`
 sends a signal from the command line and exits 1 on a refusal. Its answer is `signal`,
 `fired` (the watches) and `returned` (whether the put-off item came back, or its owner was
 asked).
+
+#### Whether a watch wakes its session
+
+`wake` on a waiting watch says whether its session can be woken: `{"will": true, "until": "…"}`,
+or `{"will": false, "reason": "…"}`. It is read from what the client hooks leave beside the store
+([the watcher](hook-contract.md#the-watcher)) and written nowhere, so it holds as of the read. A
+client closed later wakes nobody. The answer to the batch's `watch` adds `text`, the same in words
+for the agent, which names `defer` where nobody is woken or the watch may outlast `until`, and
+says to a subagent that its session's main conversation is the one woken.
+
+| `reason` | When |
+|---|---|
+| `notices_off` | `notify` is off |
+| `codex_off` | no executable is set for [Codex wakes](guides/client-hooks.md#idle-codex-notifications) |
+| `no_hooks` | the session left no trace of the hook that waits, or its client has none |
+| `one_turn` | the client prints one turn and exits |
+| `client_closed` | the session ended; on a card only |
+| `stopped` | the waiting process ended, at its `timeout` or with its client, and no turn has started another; on a card only |
+
+For Claude Code `until` counts from the `timeout` the hook is registered with, less the hour a
+watcher may already have waited when a turn ends. A Codex wait lasts as long as the watch does.
 
 #### Conditions of the world outside
 
@@ -4666,8 +4694,12 @@ ended first or the holder went first, as a call of `valkama` under the tool `wat
 `blocked_before` then holds the reason it was blocked with. Somebody saw an outcome when,
 since the watch ended:
 
-- the session that set the watch made a call: a `prompt`, a `turn_end` or a
-  `planning_write` of its own conversation. With `wakes: all`, so did the session that held
+- the session that set the watch made a call: a `turn_end` or a
+  `planning_write` of its own conversation, or a `prompt` whose turn may still go on, as
+  [live work](#the-live-work-frame) reads it. A turn that a usage limit or an error
+  of the service ends as it begins leaves its `prompt` alone, since Claude Code runs
+  `StopFailure` and not `Stop`; once its session is silent for 15 minutes, nobody saw the
+  outcome. With `wakes: all`, so did the session that held
   the item as the watch ended. A subagent's call, `session_end` and what is recorded of a
   transcript do not count;
 - somebody took the item or a step of it;
@@ -4722,8 +4754,8 @@ watch takes this condition.
 #### Scripts of watches
 
 No watch and no put-off takes `script` in this version. Setting one is refused as `invalid_request` (400),
-and the message says what to do instead: have your own process run `valkama signal <item>
-<name>` once the condition holds, and wait for it with `{"on": "signal", "signal": "<name>"}`.
+and the message says what to do instead: wait with `{"on": "signal", "signal": "<name>"}` first, then have
+your own process run the command the answer gives in `send` once the condition holds.
 
 A build at schema 36, which no release carried, ran a script once the owner had approved its
 text. Schema 37 takes that approval away: the question `script_asked`,

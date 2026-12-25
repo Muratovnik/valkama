@@ -29,6 +29,7 @@ import sqlite3
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from datetime import UTC, datetime, timedelta
 from functools import partial
@@ -39,7 +40,7 @@ from urllib.parse import urlencode
 from server import http_surface, mcp_surface, session_open, sessions, store, utc
 from server.alerts import settings as alert_settings
 from server.analytics import quota as analytics_quota
-from server.hooks import ingest, normalize
+from server.hooks import ingest, marks, normalize, wake_state
 from server.ops import doctor, git_hook, url_schemes
 from server.planning import (
     calls,
@@ -580,6 +581,12 @@ class _Scenario:
             client="claude",
         )
         conn = store.connect()
+        # The hook that wakes the session has left what it leaves at the start of a turn.
+        state = marks.directory(str(store.db_path()))
+        Path(state).mkdir(exist_ok=True)
+        wake_state.write(
+            state, str(setter.session_id), time.time(), wake_state.DAY, wake_state.LEFT
+        )
         try:
             with calls.bind(setter, "apply_work_item_changes"):
                 service.set_watch(conn, ref, {"on": "signal", "signal": "built"})
