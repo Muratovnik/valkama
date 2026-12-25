@@ -210,11 +210,31 @@ describe('a watch another build of Valkama wrote', () => {
     serveWrites({})
     expect(await said({ will: true, until: SILENCE.expires_at })).toEqual([])
     expect(await said({ will: true, until: '2026-12-10T12:00:00Z' })).toEqual([
-      expect.stringMatching(/^The session will be woken only until Dec 10, /u),
+      expect.stringMatching(/^The session that set it will be woken only until Dec 10, /u),
     ])
     expect(await said({ will: false, reason: 'codex_off' })).toEqual([
-      'The session will not be woken: waking Codex is not enabled',
+      'The session that set it will not be woken: waking Codex is not enabled',
     ])
+  })
+
+  it('promises to wake only those it will, once the session that set it cannot be', async () => {
+    const wake = { will: false, reason: 'client_closed' } as const
+    const said = async (watch: Watch) => {
+      const wrapper = mountInspector(watched({ ...watch, wake }))
+      await flushPromises()
+      const [line] = wrapper.findAll('[data-watch-part="detail"]').map((found) => found.text())
+      wrapper.unmount()
+      return line
+    }
+    serveWrites({})
+    expect(await said(SILENCE)).toBe(
+      'Returns the task to triage and wakes those holding it, if they are open',
+    )
+    expect(await said({ ...SILENCE, wakes: 'setter' })).toBe('Returns the task to triage')
+    expect(await said({ ...SIGNAL, wakes: 'all' })).toBe(
+      'Wakes those holding the task, if they are open',
+    )
+    expect(await said(SIGNAL)).toMatch(/^Waits until /u)
   })
 
   it('names a condition and an action this version does not know, and is cancelled as any', async () => {

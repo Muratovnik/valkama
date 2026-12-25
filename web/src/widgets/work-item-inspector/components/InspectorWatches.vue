@@ -64,12 +64,16 @@ const isAsking = (watchId: string) => asking.value === watchId
 
 const when = useMoment()
 
-/** What it does when its condition comes, or that this version knows no such action. */
-function does({ action, wakes }: Watch) {
+/**
+ * What it does when its condition comes, or that this version knows no such action. The session
+ * that set it is left out where it will not be woken, which `wakes` says with the reason.
+ */
+function does({ action, wakes, wake }: Watch) {
   const word = watchActionWord(action)
-  return word === 'unknown'
-    ? t('workItem.watches.action.unknown', { action })
-    : t(`workItem.watches.action.${word}.${wakes}`)
+  if (word === 'unknown') return t('workItem.watches.action.unknown', { action })
+  if (!wake || wake.will) return t(`workItem.watches.action.${word}.${wakes}`)
+  if (wakes === 'all') return t(`workItem.watches.action.${word}.rest`)
+  return word === 'wake' ? '' : t(`workItem.watches.action.${word}.none`)
 }
 
 /** Until when its session can be woken, when the watch waits longer, or why it cannot be. */
