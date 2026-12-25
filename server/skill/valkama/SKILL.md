@@ -187,8 +187,8 @@ the same steps when `force` must carry a refusal through. A step sent with the
 text of one the item has keeps its id, claim and tick. Add steps with
 `checklist_add: {"items": ["…"], "after": "<item_id>"}` (the end without `after`),
 sending none of the item's; the acknowledgement lists each step's `item_id`. Tick a step by its `item_id` in the batch's `checklist_ticks`,
-and `done: false` reopens it. Leaving out a claimed or completed step is refused
-unless `force`, which discards its state. [Attach check receipts or a reason to skip](references/tools.md#verification-evidence) before review.
+and `done: false` reopens it. One another agent added during the work needs `evidence`; leaving a
+step out needs `checklist_reason`, a claimed or completed one `force` too. [Attach check receipts or a reason to skip](references/tools.md#verification-evidence) before review.
 
 **Shared items.** When agents split one item, each claims its step with
 `claim_work_item_checklist_item` before working on it and ticks it when done.
@@ -464,7 +464,7 @@ text) and that the item's steps, the project's rules or an earlier answer do not
 settle. Ask it as a `decision` with a recommended answer in every required
 field; it may come back answered by that recommendation, and then you act on it.
 A reversible technical choice that does not show in the result is yours: make it
-and say so in the summary. Removing or rewriting a step of a goal or stage needs
+and say so in the summary. Removing or rewriting a step of any item needs
 `checklist_reason`; a step whose wording you only clarify goes by its id with
 `clarifies: true` and is written at once. A cancel or a step change that follows
 an owner's answer names it in `following` and asks the owner nothing again.
@@ -479,9 +479,9 @@ from two places — fold them into one with [`merge_work_items`](references/tool
 Before a launch, see that the task can be taken, name it on a prompt line `Valkama: MAIN-12`
 and make its claim the worker's first call: [Handing out work](references/work-model.md#handing-out-work).
 The worker names its own estimate there. Yours, of a task you keep, counts its work too.
-A worker writes to its own item: ticks, refs, its report as the root of a thread and
-its replies there. You file and close what it reports, one item per cause. Give one agent
-several items only [as the work model allows](references/work-model.md#one-agent-several-items).
+A worker writes to its own item: ticks, refs, its report as the root of a thread and its replies there, and before
+the report, as an open step, whatever its change leaves for somebody to do; an accepted limit is a `Not covered:` line.
+You file and close what it reports, one item per cause. Give one agent several items only [as the work model allows](references/work-model.md#one-agent-several-items).
 
 A subagent without the Valkama tools writes nothing to Valkama. It returns, for
 the delegating agent to record:

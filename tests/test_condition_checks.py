@@ -437,7 +437,10 @@ class ConditionChecksTests(unittest.TestCase):
         self.assertEqual("skipped", self.check()["conditions"][self.step]["state"])
         self.apply(checklist_ticks=[{"item_id": self.step, "done": False}])
         self.assertEqual({}, self.check()["conditions"])
-        self.apply(checklist=[{"id": self.step, "text": "Writes two results"}])
+        self.apply(
+            checklist=[{"id": self.step, "text": "Writes two results"}],
+            checklist_reason="The task grew",
+        )
         with self.assertRaisesRegex(api.PlanningHttpError, "evidence"):
             self.bind(receipt=run["id"])
 

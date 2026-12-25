@@ -499,7 +499,10 @@ class PlanningAcknowledgementTests(unittest.TestCase):
         self.assertEqual("one", claimed["claim_ref"])
 
         replaced = self.call(
-            "apply_work_item_changes", id=self.ref, checklist={"items": ["x", "y"], "force": True}
+            "apply_work_item_changes",
+            id=self.ref,
+            checklist={"items": ["x", "y"], "force": True},
+            checklist_reason="The work was cut anew",
         )["applied"]["checklist"]
         stored = self.call("get_work_item", id=self.ref)["checklist"]
         self.assertEqual(

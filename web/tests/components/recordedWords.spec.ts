@@ -44,6 +44,12 @@ describe('the lines of a card’s own bookkeeping', () => {
     ['ru', 'checklist_replaced', '1', '1 условие'],
     ['ru', 'checklist_replaced', '5, clarified 1, 2', '5 условий · уточнены: 1, 2'],
     [
+      'ru',
+      'checklist_replaced',
+      '6, added 1a2b3c4d 5e6f7a8b, clarified 1: two are one',
+      '6 условий · уточнены: 1 — two are one',
+    ],
+    [
       'en',
       'checklist_replaced',
       '3, following question 7: two are one change',

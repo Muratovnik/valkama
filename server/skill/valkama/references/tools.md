@@ -268,6 +268,10 @@ Before review, repeat a stale or failed check and attach the new receipt.
 If the project's registered location changes or its worktree is removed, check the
 current checkout and attach the new receipt there. If a check cannot
 run or its client supplied no result, record the reason with `"evidence":{"skip":"…"}`.
+A step another agent, your subagent included, added during the work to a task it did not
+file is ticked only with `evidence`: its receipt, or a `skip` that names the commit, the
+item or the reason that closes it, such as `{"skip":"moved to MAIN-14"}`. A `checklist`
+with that step `done: true` is refused, as it carries no `evidence`; `force` lifts neither.
 Name changed paths in the outcome when they belong to the work. Once a summary is written,
 `verification.unmentioned_paths` lists the changed paths it does not name; before that it is
 empty. A check may report changes from somebody else in the same working tree.
@@ -333,10 +337,10 @@ answer with `answer_work_item_request`: `answers: {"answer": "agree"}`,
 `{"answer": "object", "reason": "…"}`, or `{"answer": "moved_out"}` once `move_out`
 took your task out of what the cancel closes.
 
-`checklist_reason`, up to 500 characters, says why a change of a goal's or stage's
-steps removes or rewrites one. A step sent by its `id` with `clarifies: true` and a
-new text only says the same better: it is written at once, at any setting, and the
-summary of decisions shows it. A removal or rewording that carries out an
+`checklist_reason`, up to 500 characters, says why a change of an item's steps, a
+task's too, removes or rewrites one. A step sent by its `id` with `clarifies: true` and a
+new text only says the same better: it is written at once, at any setting, and on a
+goal or stage the summary of decisions shows it. A removal or rewording that carries out an
 answer the owner already gave names that question in `checklist.following`: an
 answered question of the owner on the item, on a goal or stage over it, or one
 anywhere whose text names the item's reference. It is then written at once with
@@ -437,7 +441,8 @@ recorded done by you with the event a tick writes. A checklist holds at most
 100 steps of at most 1000 characters each. A step sent with the text of one the
 item has is that step and keeps its `item_id`, claim and tick; a new text is a
 new step. `checklist_add` adds steps at the end, or after the step `after`
-names, without the item's being sent. Leaving out a claimed or completed step needs `force`. A step sent as
+names, without the item's being sent. Leaving a step out, or rewording it, needs
+`checklist_reason`; a claimed or completed one left out needs `force` as well. A step sent as
 `{"id": "…", "text": "…"}` with its `item_id` and another text is that step
 reworded, keeping its tick and claim. Each step left out, and the former text of
 each one reworded, is recorded as a `checklist_removed` event, and entering
@@ -499,8 +504,8 @@ adds comments and replies, records its summary and moves its state.
 | `convert` | `{"to": "stage", "leftover": {"title": "…", "steps": ["…"]}, "force": false}`, not with `transition`, `defer` or `move_out` | turns a task into a goal or stage, or one with nothing under it into a task ([work model](work-model.md#goals-and-stages)) |
 | `checklist` | `["…", {"text": "…", "done": true}]`, or `{"items": [...], "force": true, "following": "<request_id>"}` to carry a refusal through or follow the owner's answer | sets the steps |
 | `checklist_add` | `{"items": ["…", {"text": "…", "done": true}], "after": "<item_id>"}`, or the list alone for the end | adds steps without sending the item's; a text a step has is refused |
-| `checklist_reason` | `"…"`, at most 500 characters, only with `checklist` | says why a goal's or stage's step is removed or rewritten ([Writes that wait for the owner](#writes-that-wait-for-the-owner)) |
-| `checklist_ticks` | `[{"item_id": "…", "done": true, "force": false}]`; a bare `"item_id"` ticks that step | completes or reopens steps |
+| `checklist_reason` | `"…"`, at most 500 characters, only with `checklist` | says why a step is removed or rewritten ([Writes that wait for the owner](#writes-that-wait-for-the-owner)) |
+| `checklist_ticks` | `[{"item_id": "…", "done": true, "force": false, "evidence": {"skip": "…"}}]`; a bare `"item_id"` ticks that step | completes or reopens steps; when `evidence` is needed: [Verification evidence](#verification-evidence) |
 | `refs` | `[{"kind": "memory", "value": "…", "label": "…"}]` | attaches pointers: a `memory` record id or a `url` |
 | `commits` | `[{"repository": "alpha", "hash": "3f2a9c1", "label": "…", "remove": false}]` | attaches commits by hand, or detaches them |
 | `links` | `[{"other": "MAIN-20", "kind": "blocks", "remove": false}]` | adds or removes links |
@@ -848,7 +853,8 @@ match is weak, and an item with no attached commit cannot show.
 | `workflow_guard` with `[item_closed]` | An answer to a question or a list on a closed item stands: reopen the item to change it, and change an answer only when the owner asks. |
 | `[participation]` | Another write of that point waits for the owner on the item: wait for the answer, or withdraw that question first. Send `transition.following` only with a cancel, naming an answered question of the owner on the item or above it, and `checklist.following` only with a removal or rewording of a goal's or stage's step, naming one on the item, above it or naming it. |
 | `close_with_waiting` | Close the item after the answer, or send the waiting change in a call of its own. |
-| `[checklist]` naming `checklist_reason` | Say why the change removes or rewrites a step of the goal or stage, or send a step that only says the same better by its `id` with `clarifies: true`. |
+| `[checklist]` naming `checklist_reason` | Say why the change removes or rewrites a step, or send a step that only says the same better by its `id` with `clarifies: true`. |
+| `[checklist]` naming who added the step | Check that the step is met, then tick it in `checklist_ticks` with the `evidence` the refusal shows; not met, leave it open. |
 | `[decision]` | Recommend an answer in every required field, or ask a `question` when there is nothing to recommend. |
 | `[consent]` | Answer `agree`, `object` with a `reason`, or `moved_out` once `move_out` took your task out of what the cancel closes. |
 | `queue_off` | The refusal says `the owner hands out work in MAIN by hand: take the item they named with claim_work_item`: do that. |

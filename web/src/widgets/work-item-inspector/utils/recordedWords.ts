@@ -52,10 +52,13 @@ export function conditionWords(detail: string) {
   return Array.from(text).length >= STEP_CUT ? `${text.trimEnd()}…` : text
 }
 
-/** `5`, `5, clarified 1, 2`, `5, following question ID` and any of them with `: why`. */
+/**
+ * `5`, `5, clarified 1, 2`, `5, following question ID` and any of them with `: why`. The ids
+ * of the conditions an agent added (`5, added 1a2b3c4d`) say nothing to a reader.
+ */
 export function conditionsWords(detail: string, t: CountedTranslate) {
   const [, count, clarified, followed, why] =
-    /^(\d+)(?:, clarified (\d+(?:, \d+)*))?(?:, following question (\S+?))?(?:: ([\s\S]+))?$/u.exec(
+    /^(\d+)(?:, added [0-9a-f]{8}(?: [0-9a-f]{8})*)?(?:, clarified (\d+(?:, \d+)*))?(?:, following question (\S+?))?(?:: ([\s\S]+))?$/u.exec(
       detail,
     ) ?? []
   if (count === undefined) return detail

@@ -1251,7 +1251,7 @@ TOOLS = [
         " question the owner answers, and the server makes it then if it still applies. A cancel"
         " of work other sessions hold may wait for them instead (waits_for_sessions). A call that"
         " closes the item while another of its writes waits is refused whole. checklist_reason"
-        " says why a step of a goal or stage is removed or rewritten; a step sent by its id with"
+        " says why a step is removed or rewritten; a step sent by its id with"
         " clarifies: true only clarifies its wording and is written at once. checklist.following and"
         " transition.following name the owner's answer such a change, or a cancel, carries"
         " out, which is then asked no more. While the owner has not answered whether an item"
@@ -1381,8 +1381,8 @@ TOOLS = [
             "checklist_reason": {
                 "type": "string",
                 "maxLength": service.STEPS_REASON_LIMIT,
-                "description": "With checklist only: why it removes a step of a goal or stage,"
-                " or rewrites one without clarifies. Required then; the owner reads it.",
+                "description": "With checklist only: why it removes a step, or rewrites one"
+                " without clarifies. Required then; the owner reads it.",
             },
             "checklist_ticks": {
                 "type": "array",
@@ -1392,7 +1392,9 @@ TOOLS = [
                 " that was the last hold on an active task, the batch's end puts"
                 " the task back in the first ready state, and with none to reach it"
                 " is refused. Ticking a step again confirms a tick its lapsed"
-                " holder made (by_previous_holder).",
+                " holder made (by_previous_holder). A step another agent, your own"
+                " subagent included, added during the work to a task it did not"
+                " file is ticked only with evidence.",
                 "items": {
                     "anyOf": [
                         {
@@ -1403,7 +1405,8 @@ TOOLS = [
                                 "force": _FORCE,
                                 "evidence": {
                                     "description": "A run ID from the card's verification.runs, or"
-                                    " why this condition has no check.",
+                                    " in skip why this condition has no check or what"
+                                    " closes it: a commit, an item or a reason.",
                                     "oneOf": [
                                         {
                                             "type": "object",

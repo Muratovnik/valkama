@@ -574,6 +574,7 @@ class ConditionsChangedTests(CardCase):
             "apply_work_item_changes",
             id=self.ref,
             checklist=[{"id": kept["id"], "text": "Y", "done": True}],
+            checklist_reason="X is another task",
             summary={"done": "Y holds", "next": "Nothing"},
             transition={"state": "done"},
         )

@@ -47,6 +47,7 @@ from . import (
     request_model,
     start_word,
     states,
+    step_authors,
     store,
     subscriptions,
     task_work,
@@ -5380,9 +5381,9 @@ def set_checklist(
     wording is said better, the meaning stays. Any other step that says it is
     refused, before anything is written.
 
-    `gated` says the write is the caller's own, as a surface takes it, which meets
-    the owner's setting: an agent's removal or rewording of a step of a goal or
-    stage that does not only clarify it needs `reason`, and is the owner's to make
+    `gated` says the write is the caller's own, as a surface takes it: an agent's
+    removal or rewording of a step that does not only clarify it needs `reason`. On a
+    goal or stage it also meets the owner's setting, and is the owner's to make
     where `condition` says `human`. Then the rest of the write is made, those steps
     stay as they stand, and the answer names what waits in `waits_for_owner`
     (`_ask_about_steps`). Left to the agent, the change is marked in the summary of
@@ -5390,7 +5391,7 @@ def set_checklist(
     answered question such a removal or rewording carries out (`_answer_followed`, which
     also takes one whose text names the item): it is then made at once, asking the
     owner nothing again, and sent with any other change it is refused. The event of the
-    new list reads `<count>`, then `, clarified <positions>`, `, following question
+    new list reads `<count>`, then `, added <ids>` (`step_authors`), `, clarified <positions>`, `, following question
     <request_id>` and `: <reason>` when they apply.
     """
 
@@ -5451,6 +5452,7 @@ def set_checklist(
                 )
             if theirs:
                 guards.append("checklist_claim")
+            step_authors.refuse_silent_tick(conn, row, match)
             same.update(done=True, claimed_by="")
             completed.append(same)
         replacement.append(same)
@@ -5463,9 +5465,10 @@ def set_checklist(
     )
     if kept_card is not None and not force:
         raise model.PlanningError(kept_card)
+    by_agent = gated and calls.from_agent()
     # An agent's own change of a goal's or stage's steps is a point of the owner's setting.
-    point = gated and calls.from_agent() and row["kind"] == model.CONTAINER_KIND
-    why = _steps_reason(reason, needed=point and bool(removed or changed))
+    point = by_agent and row["kind"] == model.CONTAINER_KIND
+    why = _steps_reason(reason, needed=by_agent and bool(removed or changed))
     followed = _steps_following(conn, row, following, gated=point and bool(removed or changed))
     held = (
         point
@@ -5501,8 +5504,15 @@ def set_checklist(
         step["done_by"] = label
         step[model.PREVIOUS_HOLDER] = False
     _keep_held(conn, row, str(row["claim_ref"]), replacement)
-    clarified = [entry for entry in reworded if entry.clarifies] if point else []
-    detail = _steps_detail(replacement, clarified, why if removed or changed else None, followed)
+    clarified = [entry for entry in reworded if entry.clarifies] if by_agent else []
+    added = [step for step in replacement if step["id"] not in by_id] if by_agent else []
+    detail = _steps_detail(
+        replacement,
+        clarified,
+        why if removed or changed else None,
+        followed,
+        added=step_authors.added_mark(conn, row, added),
+    )
     replaced = _write_checklist(conn, row, replacement, completed, author, detail=detail)
     for text in (
         *(step["text"] for step in removed),
@@ -5594,7 +5604,7 @@ class _Reworded:
 
 #: What a step says to only clarify its wording, sent beside its id and new text.
 CLARIFIES = "clarifies"
-#: The most characters the reason for removing or rewording a step of a goal or stage holds.
+#: The most characters the reason for removing or rewording a step holds.
 STEPS_REASON_LIMIT = 500
 
 
@@ -5658,13 +5668,14 @@ def _whole_ids(
 
 
 def _steps_reason(reason: object, *, needed: bool) -> str | None:
-    """Why the steps of a goal or stage are removed or reworded; refused where it is needed
-    and missing."""
+    """Why steps are removed or reworded; refused where it is needed and missing."""
 
     if reason is None or (isinstance(reason, str) and not reason.strip()):
         if needed:
             raise model.PlanningError(
-                "[checklist] removing or rewriting a step of a goal or stage needs checklist_reason"
+                "[checklist] removing or rewriting a step needs checklist_reason, such as"
+                ' "checklist_reason": "MAIN-12 covers it"; a step that only says the same'
+                ' better goes by its id with "clarifies": true'
             )
         return None
     return model.text_field(reason, "checklist_reason", limit=STEPS_REASON_LIMIT)
@@ -5675,12 +5686,14 @@ def _steps_detail(
     clarified: list[_Reworded],
     why: str | None,
     followed: str | None = None,
+    *,
+    added: str = "",
 ) -> str:
-    """The detail of `checklist_replaced`: how many steps, which positions only clarify
-    their wording, the owner's answer a removal follows and why steps were removed or
+    """The detail of `checklist_replaced`: how many steps, the mark of the ones `added`
+    (`step_authors.added_mark`), which positions only clarify their wording, the owner's answer a removal follows and why steps were removed or
     reworded. The answer stands before the reason, which a long one would cut."""
 
-    detail = str(len(replacement))
+    detail = ""
     if clarified:
         named = {entry.id for entry in clarified}
         positions = [str(index) for index, step in enumerate(replacement, 1) if step["id"] in named]
@@ -5689,7 +5702,8 @@ def _steps_detail(
         detail += f", following question {followed}"
     if why:
         detail += f": {why}"
-    return detail[:EVENT_DETAIL_LIMIT]
+    count = str(len(replacement))
+    return count + added + detail[: EVENT_DETAIL_LIMIT - len(count)]
 
 
 def _steps_what(
@@ -5846,6 +5860,7 @@ def _write_checklist(
         "checklist_replaced",
         str(len(replacement)) if detail is None else detail,
         author,
+        limit=EVENT_DETAIL_LIMIT + step_authors.MARK_LIMIT,
     )
     for step in completed:
         _log(conn, identity, "checklist_completed", step["text"][: model.STEP_DETAIL_LIMIT], author)
@@ -6021,6 +6036,8 @@ def tick_checklist_item(
         raise model.PlanningError(
             f"that step is claimed by {step['claimed_by']}; pass force to complete it anyway"
         )
+    if done and not step["done"] and evidence is None:
+        step_authors.refuse_silent_tick(conn, row, step)
     if evidence is not None:
         if not done:
             raise model.PlanningError("evidence is only recorded when completing a condition")

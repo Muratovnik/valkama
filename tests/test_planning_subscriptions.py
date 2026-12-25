@@ -253,7 +253,10 @@ class ContainerMuteTests(Harness):
         another = {"sessionId": SESSION, "threadId": OTHER}
         self.assertEqual(subscriptions.NOT_FOLLOWING, self.subscribe(False, another, self.goal))
         self.agent(
-            "apply_work_item_changes", SUBAGENT, id=self.task, checklist_ticks=[{"item_id": step}]
+            "apply_work_item_changes",
+            SUBAGENT,
+            id=self.task,
+            checklist_ticks=[{"item_id": step, "evidence": {"skip": "Done by hand"}}],
         )
         self.assertEqual(
             subscriptions.NOT_FOLLOWING,

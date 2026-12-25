@@ -2315,8 +2315,9 @@ class ConditionTests(SettingHarness):
         self.assertEqual(
             (
                 400,
-                "checklist: [checklist] removing or rewriting a step of a goal or stage needs"
-                " checklist_reason",
+                "checklist: [checklist] removing or rewriting a step needs checklist_reason,"
+                ' such as "checklist_reason": "MAIN-12 covers it"; a step that only says the'
+                ' same better goes by its id with "clarifies": true',
             ),
             (status, body["error"]["message"]),
         )
@@ -2515,11 +2516,11 @@ class ConditionTests(SettingHarness):
         )
         self.assertEqual(before, (self.counts(), self.card(goal)["revision"]))
 
-    def test_a_tasks_steps_and_a_persons_change_meet_no_gate(self) -> None:
+    def test_a_tasks_steps_and_a_persons_change_never_wait_for_the_owner(self) -> None:
         self.at(participation.MANUAL)
         task = self.filed("The owner's task", by=calls.browser())
         self.person("/api/planning/work-item/apply", id=task, checklist=["X", "Y"])
-        self.edit(task, ["Y"])
+        self.edit(task, ["Y"], checklist_reason=STEPS_REASON)
         self.assertEqual(["Y"], self.steps(task))
         goal, _ids = self.goal()
         self.person("/api/planning/work-item/apply", id=goal, checklist=["Y2"])
@@ -3128,7 +3129,7 @@ class DescriptionTests(unittest.TestCase):
         [tool] = [entry for entry in tools.TOOLS if entry["name"] == "apply_work_item_changes"]
         for sentence in (
             "A call that closes the item while another of its writes waits is refused whole.",
-            "checklist_reason says why a step of a goal or stage is removed or rewritten; a step"
+            "checklist_reason says why a step is removed or rewritten; a step"
             " sent by its id with clarifies: true only clarifies its wording and is written at"
             " once.",
         ):

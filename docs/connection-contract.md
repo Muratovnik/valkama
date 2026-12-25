@@ -619,12 +619,13 @@ work out or ended, or passes to the owner on an objection or at `until`, a day
 after it was asked. A `following` that names no such question, or comes with any
 move but a cancel, is refused with `[participation]`.
 
-A change of a goal's or stage's steps that removes or rewrites one needs
+An agent's change of an item's steps that removes or rewrites one needs
 `checklist_reason` (up to 500 characters; `[checklist]` without it), in the
 `apply_work_item_changes` call and as `reason` of
-`POST /api/planning/work-item/checklist`. A step sent by its `id` with
+`POST /api/planning/work-item/checklist`; a person's needs none. `force` does not
+carry it. A step sent by its `id` with
 `clarifies: true` and a new text only clarifies its wording: it is written at
-once at any setting and marked `condition`. A call whose `transition` closes the
+once at any setting, and on a goal or stage marked `condition`. A call whose `transition` closes the
 item while another of its writes waits is refused whole with
 `close_with_waiting` (409), before any guard of the move, and `force` does not
 carry it.
@@ -633,7 +634,7 @@ carry it.
 | --- | --- | --- |
 | `[participation]` | 400 | another write of the point waits on the item: `[participation] MAIN-12 already waits for the owner on cancel_outside: withdraw that question first`; a `following` that names no answered question of the owner |
 | `close_with_waiting` | 409 | `the checklist change in this call waits for the owner, so the item cannot close in it: close it after the answer, or send the change in another call` |
-| `[checklist]` | 400 | `removing or rewriting a step of a goal or stage needs checklist_reason`; `clarifies` on a step not named by its `id` with a new text |
+| `[checklist]` | 400 | `removing or rewriting a step needs checklist_reason`, with an example; a silent tick of [a step another agent added](#steps-added-during-the-work); `clarifies` on a step not named by its `id` with a new text |
 | `[consent]` | 400 | a consent answer that is not `agree`, `object` with a `reason` or `moved_out`, or `moved_out` while the session's work is still in the list |
 | `owner_only` | 403 | an agent's answer to a question with a purpose but `consent`, or to one a waiting write carries; an agent's write of the setting |
 | `not_asker` | 403 | a withdrawal by another session than the one that asked, or of a question Valkama asked |
@@ -4687,7 +4688,7 @@ records its summary and moves its state. It takes `id`, `author`, `expected_revi
 | `update` | `{title?, description?, labels?, labels_add?, labels_remove?, priority?, kind?, parent?, source?, mentions?}` | `/update` |
 | `convert` | `{to, leftover?: {title?, steps?}, force?}`; not with `transition`, `defer` or `move_out` | `/convert`, see [Converting a task into a goal or stage](#converting-a-task-into-a-goal-or-stage) |
 | `checklist` | the steps' list, or `{items, force?}`; each step text or `{text, done?}` | `/checklist` |
-| `checklist_ticks` | list of `{item_id, done?, force?}`, `done` true by default | `/checklist/tick` |
+| `checklist_ticks` | list of `{item_id, done?, force?, evidence?}`, `done` true by default | `/checklist/tick` |
 | `refs` | list of `{kind, value, label?}`, `kind` one of `memory`, `session`, `url`; `commit` is refused, naming the `commits` group | `/ref` |
 | `commits` | list of `{repository, hash, label?, remove?}` | only here |
 | `links` | list of `{other, kind, remove?}`, linking from this item | `/link` |
@@ -4726,7 +4727,7 @@ texts match in order. So steps
 are appended by sending the item's steps and then the new ones, and a step is
 renamed by sending `{"id": "…", "text": "…"}`, a shape the published schema
 does not advertise but every write takes. Leaving out a claimed or completed step is refused, naming it, and
-`force` discards it explicitly; a step with neither may be left out freely.
+`force` discards it explicitly; a step with neither needs only an agent's `checklist_reason`.
 A new step gets a new `item_id`, and `applied.checklist` lists every step as
 `{item_id, text, done}`, so `checklist_ticks` in the same call can name only
 steps the item already had. A step that is done when it is set is sent as
@@ -4743,6 +4744,23 @@ does not have is one carried over and keeps the state it carries. A list holds
 at most 100 entries. At least one
 group must name a change, and an entry with a field its group does not take is
 refused; both are `invalid_request` before anything is written.
+
+##### Steps added during the work
+
+A step that an agent adds to a task it did not file is often what its change leaves
+undone. Another agent ticks it only with `evidence`, `{"receipt": 12}` or
+`{"skip": "closed by commit 1a2b3c4"}`, which names a commit, an item or a reason;
+without it the tick is refused with `[checklist]`, and `force` does not carry it. A
+`checklist` that sends the step `done: true` is refused the same way, since a list
+takes no `evidence`: tick the step in `checklist_ticks` of the same call. An agent is a
+session with the subagent inside it, so a subagent and the conversation that started it
+are two.
+
+The steps a task was filed with, those its author added, those a person added and those
+with no record of who added them are ticked without it, and so is any step by the agent
+that added it or by a person. Goals and stages are not covered. The record is the
+`checklist_replaced` event, whose detail names such steps by the first eight characters
+of their `item_id` (`5, added 1a2b3c4d 5e6f7a8b`) and whose call says who added them.
 `expected_revision` is checked once, against the item as the call found it.
 It belongs to the call: `update` takes none of its own.
 

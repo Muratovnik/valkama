@@ -1090,7 +1090,9 @@ def _event_content(conn: sqlite3.Connection, row: tuple, work_item_id: str) -> d
     if action.startswith("request_"):
         return _request_entry(conn, kind, at, action, detail)
     if action == "checklist_replaced":
-        # `<count>`, then the positions only clarified and the reason, as the service writes it.
+        # `<count>`, then the steps added, the positions only clarified and the reason, as
+        # the service writes it. The ids of the steps added say nothing to a reader.
+        _ids, detail = event_detail.steps_added(detail)
         count = detail[: len(detail) - len(detail.lstrip("0123456789"))]
         return _entry(kind, at, text=f"{count} steps{detail[len(count) :]}")
     if action == "mentioned" and detail.startswith(_IN_DESCRIPTION):
