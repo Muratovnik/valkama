@@ -51,6 +51,7 @@ from server.planning import (
     requests,
     service,
     subscriptions,
+    wait_circles,
 )
 from server.projects import project_registry
 from server.quota import samples
@@ -709,6 +710,30 @@ class _Scenario:
             "card-others-finished": self.http(
                 f"/api/modules/planning/work-item?{self.scope(reference=ref)}"
             ),
+        }
+
+    def circled(self) -> dict[str, dict]:
+        """A card brought back because it and the item it was put off until, which it blocks,
+        waited for each other, as a build that refused no circle let them."""
+
+        first, second = (
+            str(self.tool("create_work_item", space=SPACE, title=title)["reference"])
+            for title in ("Circled card", "Its other card")
+        )
+        conn = store.connect()
+        try:
+            with mock.patch.object(wait_circles, "refuse"):
+                service.link_work_items(conn, first, second, "blocks")
+                service.defer_work_item(conn, first, until=second, reason="After it")
+            with service.marking(conn):
+                service.break_circles(conn, limit=1)
+            conn.commit()
+        finally:
+            conn.close()
+        return {
+            "card-circled": self.http(
+                f"/api/modules/planning/work-item?{self.scope(reference=first)}"
+            )
         }
 
     def carried_over(self) -> dict[str, dict]:
@@ -1997,8 +2022,9 @@ class _Scenario:
             **self.put_off_asked(),
             # Under what that set, and with every number above taken.
             **outside_reads_of(self.http, self.tool, self.scope()),
-            # A card of its own, which nothing after it reads.
+            # Cards of their own, which nothing after them reads.
             **self.others_finished(),
+            **self.circled(),
             # Two cards of their own, last for the same reason.
             **self.left_waiting(),
         }

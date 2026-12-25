@@ -12,17 +12,17 @@
       "data_scope_id": "00000000-0000-4000-8000-000000000004",
       "space_key": "MAIN"
     },
-    "reference": "MAIN-80"
+    "reference": "MAIN-82"
   },
   "state": {
     "interface_version": "valkama-ui-state",
     "status": "ready",
     "payload": {
       "work_item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000147",
+        "work_item_id": "00000000-0000-4000-8000-000000000149",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
-        "reference": "MAIN-80",
-        "number": 80,
+        "reference": "MAIN-82",
+        "number": 82,
         "title": "Left waiting card",
         "kind": "task",
         "priority": "medium",
@@ -55,7 +55,7 @@
         "last_claim_ref": null,
         "awaited": [
           {
-            "watch_id": "00000000-0000-4000-8000-000000000148",
+            "watch_id": "00000000-0000-4000-8000-000000000150",
             "condition": "on the signal key-came",
             "condition_message": {
               "key": "signal",
@@ -142,7 +142,7 @@
           },
           {
             "action": "watch_set",
-            "detail": "00000000-0000-4000-8000-000000000148 on the signal key-came: wake",
+            "detail": "00000000-0000-4000-8000-000000000150 on the signal key-came: wake",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -193,7 +193,7 @@
         "subscribers": [],
         "watches": [
           {
-            "watch_id": "00000000-0000-4000-8000-000000000148",
+            "watch_id": "00000000-0000-4000-8000-000000000150",
             "on": "signal",
             "condition": "on the signal key-came",
             "condition_message": {

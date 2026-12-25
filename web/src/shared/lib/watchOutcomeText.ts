@@ -85,6 +85,14 @@ export function watchOutcomeText(
       const said = say(`${O}.closed`, { reference, closed: state(closed), state: state(key) })
       return withDid(said, did, say)
     }
+    case 'cannot_come': {
+      const { did, goal, reference, state: key } = message.values
+      const said = say(`${O}.cannot_come.${goal ? 'goal' : 'task'}`, {
+        reference,
+        state: state(key),
+      })
+      return withDid(said, did, say)
+    }
     case 'unanswerable': {
       const { did, status } = message.values
       return withDid(say(`${O}.unanswerable.${status}`), did, say)
@@ -116,6 +124,10 @@ export function watchOutcomeText(
     case 'put_off_item': {
       const { how, reference } = message.values
       return say(`${O}.put_off_item.${how}`, { reference })
+    }
+    case 'circle': {
+      const { circle } = message.values
+      return say(`${O}.circle`, { circle: [...circle, ...circle.slice(0, 1)].join(' → ') })
     }
     case 'cancelled': {
       return say(`${O}.cancelled.${message.values.by}`)

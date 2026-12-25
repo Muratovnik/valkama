@@ -12,10 +12,10 @@ call. `on` names the condition, and each condition takes only its own fields:
 
 | `on` | Fields | Holds when |
 |---|---|---|
-| `state` | `item`, `state` | `item` stands in `state`: a state key of its workflow or a category (`review`, `completed`, `cancelled`, `started`, any of the eight) |
+| `state` | `item`, `state` | `item` stands in `state`: a state key of its workflow or a category (`review`, `completed`, `cancelled`, `started`, any of the eight); a goal or stage: `ready`, once accepted and open, `awaiting_confirmation`, `completed`, `cancelled`, `deferred` or `triage` |
 | `answer` | `question` | the question with that `request_id` is answered |
-| `silence` | `quiet_days`, and `item` or `question` | nothing new on the item (this one by default) for `quiet_days` days, or the question still unanswered after them |
-| `moment` | `at` or `quota` | `at` comes, a day `YYYY-MM-DD` or a time with its zone; or the `five_hour` or `week` quota window resets, as its newest sample says when the watch is set |
+| `silence` | `quiet_days`, and `item` or `question` | no person or agent did anything on the item (this one by default) for `quiet_days` days, or the question still unanswered after them |
+| `moment` | `at` or `quota` | `at` comes, a day `YYYY-MM-DD` or a time with its zone; or the `five_hour` or `week` quota window of the account your session works under resets, as its samples say when the watch is set |
 | `signal` | `signal` | a process sends that signal to the item (`valkama signal`) |
 | `sessions` | none | every other agent session on this machine has finished |
 | `github` | `repo`, `commit` | every check of the commit finished, passed or failed |
@@ -46,6 +46,9 @@ The answer's `applied.watch` is the watch: `watch_id`, `condition` in words,
 `action`, `wakes`, `since` and `expires_at`. The item's card lists its waiting
 watches in `watches`, and its history records each watch set, fired, expired or
 cancelled.
+
+`checked` on a waiting watch with the error "Valkama failed to read it" is a fault of
+Valkama's own: it tries again, and after a day ends the watch and tells you. File it once.
 
 ## What it does for your task
 
@@ -131,10 +134,12 @@ know". Another build set it. It never fires here, and it ends when its time runs
 ## What is refused
 
 - `watch_impossible` (400): a condition that cannot come or has come already: a
-  closed item, an item already in the awaited state, a question no longer
+  closed item, an item already in the awaited state, a state the item never comes to
+  (a goal is never `started`), a question no longer
   waiting, a moment less than a minute ahead or after the expiry, a silence
-  longer than the expiry, a quota window no sample has a reset for, other sessions that
-  have all finished: the refusal says which.
+  longer than the expiry, a quota window of an account Valkama
+  does not know your session works under (name the time in `at`), other sessions that
+  have all finished: the refusal says which, and what to wait for instead.
 - `condition_unreadable` (400): what you wait for outside Valkama could not be read now, and
   why: a name that is not there, a field the answer lacks, an address that is not public.
 - `watch_session_limit` and `watch_item_limit` (429): 10 watches already wait for

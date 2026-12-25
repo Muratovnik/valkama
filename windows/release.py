@@ -51,6 +51,11 @@ above or below `fail_under`, refusing only when there is no total to read.
 `coverage report` fails a total under the floor; the floor is raised by a
 deliberate commit, never by this stage. A release does not run it: it checks
 that the floor holds.
+
+`inputs` and `packages` run no check. They print what `check` reads besides the
+commit, and `[release.reuse]` in `relkit.toml` names them, so Release Kit runs
+`check` again when an answer differs from the one it passed with. `scope` and
+`prices` stand there too: each prints the outside state it read.
 """
 
 from __future__ import annotations
@@ -58,12 +63,14 @@ from __future__ import annotations
 import argparse
 import contextlib
 import hashlib
+import http.client
 import importlib.metadata
 import importlib.util
 import io
 import json
 import math
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -326,6 +333,14 @@ def running_interpreter() -> Interpreter:
     return Interpreter(Path(sys.executable), Path(sysconfig.get_path("scripts")), _installed)
 
 
+def site_packages(directory: Path) -> list[str]:
+    """Where the virtual environment at `directory` keeps what is installed in it."""
+
+    if sys.platform == "win32":
+        return [str(directory / "Lib" / "site-packages")]
+    return [str(path) for path in sorted((directory / "lib").glob("python*/site-packages"))]
+
+
 def environment_interpreter(directory: Path) -> Interpreter:
     """The virtual environment at `directory`, read from its files without starting it.
 
@@ -335,11 +350,7 @@ def environment_interpreter(directory: Path) -> Interpreter:
 
     windows = sys.platform == "win32"
     scripts = directory / ("Scripts" if windows else "bin")
-    if windows:
-        site = [directory / "Lib" / "site-packages"]
-    else:
-        site = sorted((directory / "lib").glob("python*/site-packages"))
-    paths = [str(path) for path in site]
+    paths = site_packages(directory)
 
     def version_of(distribution: str) -> str | None:
         found = next(iter(importlib.metadata.distributions(name=distribution, path=paths)), None)
@@ -1112,6 +1123,89 @@ def check_prices(
     ]
 
 
+class InputError(RuntimeError):
+    """Something `check` reads could not be read, so a run that passed earlier does not count."""
+
+
+#: The programs the stages and the tests start, besides the Python tools `packages` names.
+PROGRAMS = ("git", "node", "npm", "pwsh")
+#: Variables with these beginnings are the project's own, so the checks may read any of them.
+OWN_VARIABLES = ("VALKAMA_", "HEAVY_GATE_")
+#: Names the lease the run stands under and differs in each run.
+LEASE_VARIABLE = "HEAVY_GATE_LEASE"
+RULES_HOST = "semgrep.dev"
+
+
+def rule_sets() -> list[str]:
+    """The registry's rule sets the scan of `STAGES` names, which change without a commit."""
+
+    return sorted(
+        {name for stage in STAGES for name in re.findall(r"--config (p/\S+)", stage.command)}
+    )
+
+
+def _registry_rules(name: str) -> bytes:
+    connection = http.client.HTTPSConnection(RULES_HOST, timeout=30)
+    try:
+        connection.request("GET", f"/c/{name}", headers={"User-Agent": "valkama"})
+        answer = connection.getresponse()
+        rules = answer.read()
+    except (OSError, http.client.HTTPException) as error:
+        raise InputError(f"release inputs: {RULES_HOST} did not give {name}: {error}") from error
+    finally:
+        connection.close()
+    if answer.status != http.HTTPStatus.OK or not rules:
+        raise InputError(f"release inputs: {RULES_HOST} answered {answer.status} for {name}")
+    return rules
+
+
+def _program_version(name: str) -> str:
+    found = shutil.which(name)
+    if found is None:
+        # Its tests are skipped without it, so its absence is an input too.
+        return "absent"
+    try:
+        return run(found, "--version").decode("utf-8", errors="replace").strip()
+    except (OSError, RuntimeError) as error:
+        raise InputError(f"release inputs: the version of {name} is not known: {error}") from error
+
+
+def inputs(
+    environment: Mapping[str, str] | None = None,
+    rules: Callable[[str], bytes] = _registry_rules,
+) -> list[str]:
+    """What `check` reads besides the commit, its packages, `scope` and `prices`, a line each."""
+
+    environment = os.environ if environment is None else environment
+    own = sorted(
+        (name, value)
+        for name, value in environment.items()
+        if name.startswith(OWN_VARIABLES) and name != LEASE_VARIABLE
+    )
+    return [
+        f"python {platform.python_version()}",
+        *(f"{name} {_program_version(name)}" for name in PROGRAMS),
+        *(f"{name} {hashlib.sha256(rules(name)).hexdigest()}" for name in rule_sets()),
+        # A digest, since a value may be private.
+        f"variables {hashlib.sha256(json.dumps(own).encode()).hexdigest()}",
+    ]
+
+
+def packages() -> list[str]:
+    """Every distribution of the environments `check` takes its Python tools from."""
+
+    places = {"running": [sysconfig.get_path("purelib")]}
+    places |= {own.directory.name: site_packages(own.directory) for own in own_environments()}
+    return [
+        line
+        for name, paths in places.items()
+        for line in sorted(
+            f"{name} {found.metadata['Name']}=={found.version}"
+            for found in importlib.metadata.distributions(path=paths)
+        )
+    ]
+
+
 PYPROJECT = ROOT / "pyproject.toml"
 
 
@@ -1510,7 +1604,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=("check", "scope", "prices", "coverage-margin", "build-smoke", "build", "smoke"),
+        choices=(
+            "check",
+            "scope",
+            "prices",
+            "inputs",
+            "packages",
+            "coverage-margin",
+            "build-smoke",
+            "build",
+            "smoke",
+        ),
     )
     parser.add_argument("--assets", type=Path)
     parser.add_argument("--version")
@@ -1543,6 +1647,14 @@ def main() -> None:
         except PriceCheckError as error:
             sys.exit(str(error))
         sys.stdout.write("".join(f"{line}\n" for line in lines))
+    elif args.action == "inputs":
+        try:
+            lines = inputs()
+        except InputError as error:
+            sys.exit(str(error))
+        sys.stdout.write("".join(f"{line}\n" for line in lines))
+    elif args.action == "packages":
+        sys.stdout.write("".join(f"{line}\n" for line in packages()))
     elif args.action == "coverage-margin":
         try:
             line = coverage_margin()

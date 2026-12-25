@@ -129,6 +129,16 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
     'MAIN-12 закрыта в состоянии «cancelled»; «Review» уже не наступит',
   ],
   [
+    { key: 'cannot_come', values: { reference: 'MAIN-12', state: 'review', goal: true } },
+    'MAIN-12 is a goal now; Review will not come',
+    'MAIN-12 теперь цель; «Review» уже не наступит',
+  ],
+  [
+    { key: 'cannot_come', values: { reference: 'MAIN-12', state: 'review', goal: false } },
+    'MAIN-12 is a task now; Review will not come',
+    'MAIN-12 теперь задача; «Review» уже не наступит',
+  ],
+  [
     { key: 'unanswerable', values: { status: 'declined' } },
     'the question was declined; no answer comes',
     'вопрос отклонили; ответа не будет',
@@ -219,6 +229,11 @@ const OUTCOMES: [WatchOutcome, string, string][] = [
     { key: 'put_off_item', values: { reference: 'MAIN-12', how: 'deleted' } },
     'MAIN-12 is deleted',
     'MAIN-12 удалена',
+  ],
+  [
+    { key: 'circle', values: { circle: ['MAIN-12', 'MAIN-14'] } },
+    'the tasks waited for each other: MAIN-12 → MAIN-14 → MAIN-12',
+    'задачи ждали друг друга: MAIN-12 → MAIN-14 → MAIN-12',
   ],
 ]
 

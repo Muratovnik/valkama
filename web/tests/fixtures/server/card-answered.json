@@ -12,17 +12,17 @@
       "data_scope_id": "00000000-0000-4000-8000-000000000004",
       "space_key": "MAIN"
     },
-    "reference": "MAIN-81"
+    "reference": "MAIN-83"
   },
   "state": {
     "interface_version": "valkama-ui-state",
     "status": "ready",
     "payload": {
       "work_item": {
-        "work_item_id": "00000000-0000-4000-8000-000000000149",
+        "work_item_id": "00000000-0000-4000-8000-000000000151",
         "planning_space_id": "00000000-0000-4000-8000-000000000002",
-        "reference": "MAIN-81",
-        "number": 81,
+        "reference": "MAIN-83",
+        "number": 83,
         "title": "Answered card",
         "kind": "task",
         "priority": "medium",
@@ -127,7 +127,7 @@
           },
           {
             "action": "request_created",
-            "detail": "00000000-0000-4000-8000-000000000150",
+            "detail": "00000000-0000-4000-8000-000000000152",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -163,7 +163,7 @@
           },
           {
             "action": "request_answered",
-            "detail": "00000000-0000-4000-8000-000000000150",
+            "detail": "00000000-0000-4000-8000-000000000152",
             "author": "agent",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -175,7 +175,7 @@
           },
           {
             "action": "transitioned",
-            "detail": "ready: the owner answered the question 00000000-0000-4000-8000-000000000150",
+            "detail": "ready: the owner answered the question 00000000-0000-4000-8000-000000000152",
             "author": "valkama",
             "at": "2026-01-02T03:04:05Z",
             "identity": {
@@ -191,15 +191,15 @@
         "subscribers": [],
         "wait_outcomes": [
           {
-            "event_id": 432,
+            "event_id": 439,
             "source": "question",
             "state": "fired",
             "at": "2026-01-02T03:04:05Z",
-            "outcome": "the owner answered the question 00000000-0000-4000-8000-000000000150",
+            "outcome": "the owner answered the question 00000000-0000-4000-8000-000000000152",
             "outcome_message": {
               "key": "owner_answered",
               "values": {
-                "question": "00000000-0000-4000-8000-000000000150",
+                "question": "00000000-0000-4000-8000-000000000152",
                 "status": "answered"
               }
             }

@@ -15,6 +15,10 @@ watch does (`service.fire_watch`) and calls this module for the row and its even
 - **The world outside** is read by `condition_checks`, which keeps on the row how that went
   (`note_check`). An expiry waits for a check that was due before it, so that a condition
   that came while the machine was off is told as one that came.
+- **A fault** in reading one, or in carrying out its end, is its own: it is kept on the row as
+  a read that failed (`Unread`, `unfulfilled`), stops neither the write nor its neighbours, and
+  is tried again; what came is kept until it is carried out. After a day of the machine's
+  work the watch ends and says so.
 - **Its item closes**: what waits on it ends at the end of that write (`left_on_closed`),
   after what the close itself brought: as cancelled where the session that set it closed the
   item, and as expired, which its setter hears, where somebody else did.
@@ -30,7 +34,8 @@ watch does (`service.fire_watch`) and calls this module for the row and its even
 - **Refused when written**: a condition that cannot come or has come already, one past the
   expiry, more than `MOST_PER_SESSION` waiting for one session or `MOST_PER_ITEM` on one item.
 - **No loops.** The events a watch writes while firing are set aside (`quiet`), so its
-  action fires no other watch.
+  action fires no other watch in that write. One that waits for the state it left finds it at
+  the next pass of the sweep, which reads how things stand.
 - **Of another build.** A watch whose condition or action this build does not know is shown
   as it stands and does nothing; its time still runs out, and its setter hears that.
 
@@ -314,8 +319,20 @@ class Due:
     note: str | None = None
 
 
-def _ran_out() -> composed.Text:
-    return composed.outcome("ran_out", EXPIRED)
+@dataclass(frozen=True)
+class Unread:
+    """A watch that goes on waiting, and what its row keeps of a read that failed by a fault
+    of Valkama's own, or nothing once it reads well again."""
+
+    watch: sqlite3.Row
+    checked: deferral.Checked
+
+
+def _ran_out(watch: sqlite3.Row) -> composed.Text:
+    """That its time ran out; one that could not be read by then does not say it did not come."""
+
+    unread = condition_state.unread(checked(watch), "the time ran out, and it could not be read")
+    return unread or composed.outcome("ran_out", EXPIRED)
 
 
 def _item_closed() -> composed.Text:
@@ -353,6 +370,55 @@ def due(watch: sqlite3.Row, answer: conditions.Answer) -> Due | None:
     return Due(watch, state, answer.outcome, answer.note)
 
 
+def _read(
+    conn: sqlite3.Connection, watch: sqlite3.Row, kind: conditions.Kind, now: datetime
+) -> Due | Unread | None:
+    """What reading the condition now brings to the watch. Its fault is no other's."""
+
+    try:
+        answer = kind.read(conn, conditions.Wait(params(watch), str(watch["since"])), now)
+    except Exception as error:  # noqa: BLE001 -- kept on the row, and read again
+        answer = condition_state.fault(error)
+    if answer.found == conditions.UNREAD and answer.error is not None:
+        worked = condition_state.worked(conn, now)
+        after = condition_state.after(checked(watch), answer, now, 0, worked)
+        return Unread(watch, after) if isinstance(after, deferral.Checked) else due(watch, after)
+    ends = due(watch, answer)
+    if ends is None and watch["check_failures"]:
+        return Unread(watch, deferral.Checked())
+    return ends
+
+
+def unfulfilled(conn: sqlite3.Connection, due: Due, error: Exception) -> bool:
+    """Keep on the row what came to a watch whose end a fault undid, for the sweep to carry
+    out; whether it is to be tried again, which a day of tries ends."""
+
+    now = _now()
+    came = conditions.Answer(conditions.CAME, due.outcome, due.note)
+    kept = condition_state.unfulfilled(
+        checked(row(conn, str(due.watch["watch_id"]))),
+        condition_state.fault(error, "carry it out"),
+        now,
+        condition_state.worked(conn, now),
+        came,
+    )
+    if kept is None:
+        return False
+    note_check(conn, str(due.watch["watch_id"]), kept)
+    return True
+
+
+def _unfulfilled(watch: sqlite3.Row) -> Due | None:
+    """What came to the watch and was not carried out yet (`unfulfilled`)."""
+
+    found = condition_state.arrival(checked(watch))
+    if found is None:
+        return None
+    outcome, note = found
+    state = "expired" if outcome.key in composed.NOT_COME else "fired"
+    return Due(watch, state, outcome, note)
+
+
 def _waiting(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     return conn.execute(
         f"SELECT {_COLUMNS} FROM work_item_watches WHERE state = 'waiting'"  # noqa: S608 - constant columns
@@ -360,16 +426,16 @@ def _waiting(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     ).fetchall()
 
 
-def event_due(conn: sqlite3.Connection, write: Write) -> list[Due]:
+def event_due(conn: sqlite3.Connection, write: Write) -> list[Due | Unread]:
     """The watches a write's events brought, by the kinds an event may bring: each fires, or
     ends as one whose condition will not come."""
 
     waiting = [(watch, kind) for watch in _waiting(conn) if (kind := _kind(watch)) is not None]
-    brought = {kind.name: kind.brought_by for _watch, kind in waiting if kind.brought_by}
+    brought = {(kind.name, one) for _watch, kind in waiting for one in kind.brought_by}
     if not brought:
         return []
     happened: set[tuple[str, str]] = set()
-    actions = sorted({one.action for one in brought.values()})
+    actions = sorted({one.action for _kind_name, one in brought})
     for event in conn.execute(
         "SELECT id, work_item_id, action, detail FROM work_item_events WHERE id > ?"  # noqa: S608 - constant marks
         f" AND action IN ({','.join('?' * len(actions))}) ORDER BY id",
@@ -378,38 +444,38 @@ def event_due(conn: sqlite3.Connection, write: Write) -> list[Due]:
         if any(low < event["id"] <= high for low, high in write.quiet):
             continue
         happened |= {
-            (kind, str(event[one.column]))
-            for kind, one in brought.items()
-            if one.action == event["action"]
+            (kind, str(event[one.column])) for kind, one in brought if one.action == event["action"]
         }
     now = _now()
-    found: list[Due] = []
+    found: list[Due | Unread] = []
     for kind_name in conditions.KINDS:
         for watch, kind in waiting:
-            if kind.name != kind_name or kind.brought_by is None:
+            if kind.name != kind_name or not kind.brought_by:
                 continue
-            waits = conditions.Wait(params(watch), str(watch["since"]))
-            if (kind.name, str(waits.params[kind.brought_by.param])) not in happened:
+            waited = params(watch)
+            named = {str(waited.get(one.param)) for one in kind.brought_by}
+            if not any((kind.name, one) in happened for one in named):
                 continue
-            brings = due(watch, kind.read(conn, waits, now))
+            brings = _read(conn, watch, kind, now)
             if brings is not None:
                 found.append(brings)
     return found
 
 
-def time_due(conn: sqlite3.Connection, limit: int) -> list[Due]:
+def time_due(conn: sqlite3.Connection, limit: int) -> list[Due | Unread]:
     """What the clock brought, at most `limit`, oldest first: a condition that came or can no
     longer come, else an expiry. A kind checked by a process of its own is left to it."""
 
     now = _now()
     at = stamp(now)
-    found: list[Due] = []
+    found: list[Due | Unread] = []
     for watch in _waiting(conn):
         if len(found) >= limit:
             break
         brings = _swept(conn, watch, now)
-        if brings is None and str(watch["expires_at"]) <= at and not _check_owed(watch):
-            brings = Due(watch, "expired", _ran_out())
+        over = str(watch["expires_at"]) <= at and not _check_owed(watch)
+        if over and not isinstance(brings, Due):
+            brings = _unfulfilled(watch) or Due(watch, "expired", _ran_out(watch))
         if brings is not None:
             found.append(brings)
     return found
@@ -428,7 +494,8 @@ def _check_owed(watch: sqlite3.Row) -> bool:
 def left_on_closed(conn: sqlite3.Connection) -> list[Due]:
     """The watches still waiting on an item that closed, to end with it: as cancelled for the
     session whose call this is, which closed it, and as expired for any other, which would
-    otherwise wait for word of a watch that is gone."""
+    otherwise wait for word of a watch that is gone. One that came and was not carried out yet
+    is the sweep's (`time_due`)."""
 
     closer = calls.confirmed_session()
 
@@ -441,6 +508,7 @@ def left_on_closed(conn: sqlite3.Connection) -> list[Due]:
     return [
         Due(watch, "cancelled" if watch["session_id"] == closer else "expired", _item_closed())
         for watch in rows
+        if _unfulfilled(watch) is None
     ]
 
 
@@ -457,17 +525,17 @@ def follow(conn: sqlite3.Connection, left: str, taken: str) -> int:
     ).rowcount
 
 
-def repoint(conn: sqlite3.Connection, merged: str, survivor: str) -> list[Due]:
+def repoint(conn: sqlite3.Connection, merged: str, survivor: str) -> list[Due | Unread]:
     """Have what waits for a state of `merged`, or for silence on it, wait for the same of
-    `survivor`, which holds its work now; the ends of those whose condition has come with that.
+    `survivor`, which holds its work now; what reading each there brings.
 
     A watch of the survivor that waits for a state of the merged item stays as it is, since
     it would wait for the item it stands on: the close ends it and its session hears. So does
-    one for a state the survivor's workflow lacks. Called before `follow`, while a watch of
+    one for a state the survivor never comes to. Called before `follow`, while a watch of
     the merged item still stands on it.
     """
 
-    found: list[Due] = []
+    found: list[Due | Unread] = []
     now = _now()
     for watch in _waiting(conn):
         kind = _kind(watch)
@@ -485,9 +553,9 @@ def repoint(conn: sqlite3.Connection, merged: str, survivor: str) -> list[Due]:
             (model.dumps(moved), str(watch["watch_id"])),
         )
         if "state" in moved:
-            read = due(watch, kind.read(conn, conditions.Wait(moved, str(watch["since"])), now))
-            if read is not None:
-                found.append(read)
+            brings = _read(conn, row(conn, str(watch["watch_id"])), kind, now)
+            if brings is not None:
+                found.append(brings)
     return found
 
 
@@ -519,7 +587,11 @@ def waiting_for_outside(conn: sqlite3.Connection) -> list[sqlite3.Row]:
     """The waiting watches whose condition is of the world outside, oldest first."""
 
     found = ((watch, _kind(watch)) for watch in _waiting(conn))
-    return [watch for watch, kind in found if kind is not None and kind.outside is not None]
+    return [
+        watch
+        for watch, kind in found
+        if kind is not None and kind.outside is not None and _unfulfilled(watch) is None
+    ]
 
 
 def note_check(conn: sqlite3.Connection, watch_id: str, checked: deferral.Checked) -> None:
@@ -538,12 +610,16 @@ def pending(conn: sqlite3.Connection) -> bool:
     return bool(time_due(conn, 1) or left_on_closed(conn))
 
 
-def _swept(conn: sqlite3.Connection, watch: sqlite3.Row, now: datetime) -> Due | None:
+def _swept(conn: sqlite3.Connection, watch: sqlite3.Row, now: datetime) -> Due | Unread | None:
     kind = _kind(watch)
-    if kind is None or kind.every is not None:
+    if kind is None:
         return None
-    waits = conditions.Wait(params(watch), str(watch["since"]))
-    return due(watch, (kind.swept or kind.read)(conn, waits, now))
+    came = _unfulfilled(watch)
+    if came is None and kind.every is not None:
+        return None
+    if watch["check_failures"] and str(watch["next_check_at"]) > stamp(now):
+        return None
+    return came or _read(conn, watch, kind, now)
 
 
 def signalled(conn: sqlite3.Connection, item: sqlite3.Row, name: str) -> list[sqlite3.Row]:

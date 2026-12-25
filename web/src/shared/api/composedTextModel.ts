@@ -108,6 +108,7 @@ export const watchOutcomeSchema = z.discriminatedUnion('key', [
   message('ran_out', { did: after }),
   message('deleted', { did: after }),
   message('closed', { reference, closed: written(64), state: written(64), did: after }),
+  message('cannot_come', { reference, state: written(64), goal: z.boolean(), did: after }),
   message('unanswerable', { status: z.enum(['declined', 'expired', 'deleted']), did: after }),
   message('not_waiting', { did: after }),
   message('script_broken', {
@@ -124,6 +125,7 @@ export const watchOutcomeSchema = z.discriminatedUnion('key', [
   message('put_off_date', { until }),
   message('put_off_comments', { comments }),
   message('put_off_item', { reference, how: z.enum(['completed', 'cancelled', 'deleted']) }),
+  message('circle', { circle: boundedList(reference, 8) }),
 ])
 
 /** What an agent puts off, until when and why. */

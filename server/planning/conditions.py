@@ -14,9 +14,12 @@ stored row changes its meaning and the store's schema is not raised.
   condition is set, before the call's write begins (`ahead`): the write takes what that read
   found (`first_look`) and refuses a condition that came, never will or could not be read.
 - **When it is read.** A kind with `brought_by` is read in the write whose event may bring
-  it, and one with no `every` by the sweep as well, by `swept` where the sweep must not take
-  what a write is to bring. A kind with `every` is read outside every transaction, by a
-  process that keeps to that interval, and by nothing here.
+  it, and one with no `every` by every pass of the sweep as well: a read asks how things
+  stand now, so what came by a path that wrote no such event is found all the same. A kind
+  with `every` is read outside every transaction, by a process that keeps to that interval,
+  and by nothing here.
+- **Refused as it is set**: one that came already, and one that cannot come, with what to wait
+  for instead. None is taken that would only ever run out of time.
 - **An unknown kind**, which another build wrote, is shown by its name (`said`) and never
   read: `known` answers None for it.
 
@@ -32,9 +35,10 @@ import contextvars
 import os
 import re
 import sqlite3
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Protocol
 
 from .. import utc
 from . import (
@@ -43,6 +47,8 @@ from . import (
     condition_state,
     deferral,
     github_condition,
+    item_silence,
+    item_tree,
     model,
     other_sessions,
     package_condition,
@@ -123,6 +129,22 @@ SIGNAL_LIMIT = 40
 SIGNAL_NAME = re.compile(rf"^[a-z0-9-]{{1,{SIGNAL_LIMIT}}}$")
 #: The quota windows whose reset a moment may be read from.
 QUOTA_WINDOWS = ("five_hour", "week")
+
+
+class QuotaReset(Protocol):
+    """When a window of the account a session works under resets, and that account by name."""
+
+    @property
+    def account(self) -> str: ...
+
+    @property
+    def at(self) -> str: ...
+
+
+#: What reads it for a session and a window at a moment, or says why it is not known
+#: (`quota.resets.of_session`, which a surface puts here: Planning imports no quota). Read
+#: through this module, so that a replaced one reaches every reader.
+QUOTA_RESET: Callable[[sqlite3.Connection, str, str, datetime], QuotaReset | str] | None = None
 #: The most sessions of one list an outcome names; it counts them all.
 _MOST_SESSIONS = 10
 #: The most characters of a script's command a card shows.
@@ -131,6 +153,12 @@ _COMMAND_LIMIT = 160
 #: another name for `active`.
 _CATEGORIES = frozenset(model.PUBLIC_CATEGORIES)
 _ALIASES = {"started": "active"}
+#: What a goal or stage is waited for by: `ready` is its acceptance, after which it stands
+#: open, and `awaiting_confirmation` the close of the last work under it. Of the categories
+#: it comes to these alone: held work stands in the others.
+OPENED = "ready"
+AWAITING = "awaiting_confirmation"
+_OF_A_GOAL = frozenset({"triage", "deferred", OPENED, "completed", "cancelled"})
 
 
 def closed(conn: sqlite3.Connection, state_id: str) -> bool:
@@ -170,7 +198,7 @@ def _pending(request: sqlite3.Row) -> str:
 
 
 def _parse_state(asked: Asked, entry: Mapping[str, object]) -> dict[str, object]:
-    """An open item, not standing where the condition waits for it."""
+    """An open item, not standing where the condition waits for it, that may come there."""
 
     conn = asked.conn
     target = asked.resolve_item(text(entry, "item"))
@@ -182,54 +210,120 @@ def _parse_state(asked: Asked, entry: Mapping[str, object]) -> dict[str, object]
     def unknown() -> str:
         return (
             f"{TAG} {named} has no state named {awaited}: name a category"
-            f" ({', '.join(model.PUBLIC_CATEGORIES)}) or a state of its workflow;"
-            f" {states.listed(public)}"
+            f" ({', '.join(model.PUBLIC_CATEGORIES)}), {AWAITING} for a goal or stage, or a"
+            f" state of its workflow; {states.listed(public)}"
         )
 
     model.refuse_retired("state", awaited, unknown)
-    if awaited not in {str(state["key"]) for state in public} and awaited not in _CATEGORIES:
+    keys = {str(state["key"]) for state in public}
+    if awaited not in keys and awaited not in _CATEGORIES and awaited != AWAITING:
         raise model.PlanningError(unknown())
     if closed(conn, str(target["state_id"])):
         raise impossible(f"{named} is closed already: watch an open item")
-    if _stands_in(conn, str(target["state_id"]), awaited):
-        raise impossible(f"{named} is in {awaited} already: the watch would fire at once")
+    stands = _stands(conn, str(target["work_item_id"]))
+    assert stands is not None  # noqa: S101 - the item was read above
+    if awaited in stands.names:
+        raise impossible(
+            f"{named} is in {awaited} already, so the watch would fire at once: act on it now,"
+            " or wait for a state it has yet to come to"
+        )
+    unreachable = _unreachable(conn, stands, awaited)
+    if unreachable is not None:
+        raise impossible(f"{named} {unreachable}")
     return {"item": str(target["work_item_id"]), "state": awaited}
 
 
+@dataclass(frozen=True)
+class _Stands:
+    """Where an item stands: the names a condition may give it there, its state and whether
+    that ends it, and what it is."""
+
+    names: frozenset[str]
+    state_id: str
+    key: str
+    closed: bool
+    container: bool
+
+
+def _stands(conn: sqlite3.Connection, identity: str) -> _Stands | None:
+    found = conn.execute(
+        "SELECT s.key, s.category, s.is_terminal, i.kind, s.state_id FROM work_items i"
+        " JOIN workflow_states s ON s.state_id = i.state_id WHERE i.work_item_id = ?",
+        (identity,),
+    ).fetchone()
+    if found is None:
+        return None
+    names = {str(found[0]), str(found[1])}
+    if found[1] == model.SERVICE_CATEGORY:
+        derived = item_tree.below(conn, [identity]).container_state(identity)
+        names = {OPENED, AWAITING} if derived == AWAITING else {OPENED}
+        # Accepting it is a move to any `ready` state, whichever the workflow names so.
+        names |= {str(one["key"]) for one in _of_category(conn, str(found[4]), OPENED)}
+    container = found[3] == model.CONTAINER_KIND
+    return _Stands(frozenset(names), str(found[4]), str(found[0]), bool(found[2]), container)
+
+
+def _of_category(conn: sqlite3.Connection, state_id: str, category: str) -> list[sqlite3.Row]:
+    return conn.execute(
+        "SELECT s.key FROM workflow_states s WHERE s.category = ? AND s.workflow_id ="
+        " (SELECT workflow_id FROM workflow_states WHERE state_id = ?)",
+        (category, state_id),
+    ).fetchall()
+
+
+#: Every state the workflow lets an item come to from one, through any others.
+_REACHED = (
+    "WITH RECURSIVE reached(id) AS (SELECT to_state_id FROM workflow_transitions"
+    " WHERE from_state_id = ? UNION SELECT t.to_state_id FROM workflow_transitions t"
+    " JOIN reached r ON r.id = t.from_state_id)"
+    " SELECT s.key, s.category FROM reached r JOIN workflow_states s ON s.state_id = r.id"
+)
+
+
+def _unreachable(conn: sqlite3.Connection, stands: _Stands, awaited: str) -> str | None:
+    """Why an item standing there never comes to the state, with what to wait for instead, as
+    words that follow its reference; None where it may come."""
+
+    reached = conn.execute(_REACHED, (stands.state_id,)).fetchall()
+    may = {str(one["category"]) for one in reached if awaited in (one["key"], one["category"])}
+    if stands.container:
+        if awaited == AWAITING or may & _OF_A_GOAL:
+            return None
+        return (
+            f"is a goal or stage and never comes to {awaited}: wait for {OPENED} (accepted and"
+            f" open), {AWAITING} (all work under it is closed), completed, cancelled, deferred"
+            " or triage, or watch a task under it"
+        )
+    if awaited == AWAITING:
+        return (
+            f"is a task, and only a goal or stage comes to {AWAITING}: wait for review or completed"
+        )
+    if may:
+        return None
+    categories = {str(one["category"]) for one in reached}
+    named = ", ".join(one for one in model.PUBLIC_CATEGORIES if one in categories)
+    return f"cannot come to {awaited} by its workflow: wait for one it can come to ({named})"
+
+
 def stands_for(conn: sqlite3.Connection, item_id: str, awaited: str) -> bool:
-    """Whether the item could come to `awaited`: a category, or a state of its workflow."""
+    """Whether the item stands in `awaited`, or may come there."""
 
-    if awaited in _CATEGORIES:
-        return True
-    found = conn.execute(
-        "SELECT 1 FROM work_items i JOIN workflow_states s ON s.workflow_id = i.workflow_id"
-        " WHERE i.work_item_id = ? AND s.key = ?",
-        (item_id, awaited),
-    ).fetchone()
-    return found is not None
-
-
-def _stands_in(conn: sqlite3.Connection, state_id: str, awaited: str) -> bool:
-    found = conn.execute(
-        "SELECT key, category FROM workflow_states WHERE state_id = ?", (state_id,)
-    ).fetchone()
-    return found is not None and awaited in (str(found[0]), str(found[1]))
+    stands = _stands(conn, item_id)
+    return stands is not None and (
+        awaited in stands.names or _unreachable(conn, stands, awaited) is None
+    )
 
 
 def _read_state(conn: sqlite3.Connection, wait: Wait, _now: datetime) -> Answer:
-    stands = conn.execute(
-        "SELECT s.key, s.category, s.is_terminal FROM work_items i"
-        " JOIN workflow_states s ON s.state_id = i.state_id WHERE i.work_item_id = ?",
-        (str(wait.params["item"]),),
-    ).fetchone()
+    stands = _stands(conn, str(wait.params["item"]))
     if stands is None:
         return _deleted()
     target = deferral.reference(conn, str(wait.params["item"]))
     awaited = str(wait.params["state"])
-    if awaited in (str(stands[0]), str(stands[1])):
+    if awaited in stands.names:
         return came("came", f"{target} came to {awaited}", reference=target, state=awaited)
-    if stands[2]:
-        ended = str(stands[0])
+    if stands.closed:
+        ended = stands.key
         return never(
             "closed",
             f"{target} closed in {ended}; {awaited} will not come",
@@ -237,14 +331,17 @@ def _read_state(conn: sqlite3.Connection, wait: Wait, _now: datetime) -> Answer:
             closed=ended,
             state=awaited,
         )
+    # It may have been converted since the condition was set.
+    unreachable = _unreachable(conn, stands, awaited)
+    if unreachable is not None:
+        return never(
+            "cannot_come",
+            f"{target} {unreachable}",
+            reference=target,
+            state=awaited,
+            goal=stands.container,
+        )
     return WAITS
-
-
-def _sweep_state(conn: sqlite3.Connection, wait: Wait, _now: datetime) -> Answer:
-    """A move is read in the write that makes it, and one a watch made brings no other: the
-    sweep asks only whether the item is still there."""
-
-    return _deleted() if _reference_or_none(conn, wait.params["item"]) is None else WAITS
 
 
 def _said_state(conn: sqlite3.Connection, params: Params) -> composed.Text:
@@ -301,13 +398,6 @@ def _parse_silence(asked: Asked, entry: Mapping[str, object]) -> dict[str, objec
     return {"item": str(target["work_item_id"]), "quiet_days": quiet}
 
 
-_LAST_ON_ITEM = (
-    "SELECT MAX(at) FROM (SELECT MAX(created_at) AS at FROM work_item_events"
-    " WHERE work_item_id = ?1 UNION ALL SELECT MAX(created_at) FROM work_item_comments"
-    " WHERE work_item_id = ?1)"
-)
-
-
 def _read_silence(conn: sqlite3.Connection, wait: Wait, now: datetime) -> Answer:
     days = int(str(wait.params["quiet_days"]))
     question = wait.params.get("question")
@@ -319,8 +409,7 @@ def _read_silence(conn: sqlite3.Connection, wait: Wait, now: datetime) -> Answer
         item = str(wait.params["item"])
         if _reference_or_none(conn, item) is None:
             return _deleted()
-        last = conn.execute(_LAST_ON_ITEM, (item,)).fetchone()[0]
-        start = max(wait.since, str(last or ""))
+        start = max(wait.since, item_silence.last_act(conn, item) or "")
     if utc.parse(start[:19] + "Z") + timedelta(days=days) > now:
         return WAITS
     what = "the item" if question is None else "the question"
@@ -350,7 +439,8 @@ def _said_silence(conn: sqlite3.Connection, params: Params) -> composed.Text:
 
 
 def _parse_moment(asked: Asked, entry: Mapping[str, object]) -> dict[str, object]:
-    """A moment named, or the reset of a quota window as its newest sample says now."""
+    """A moment named, or the reset of a quota window of the account the session works under,
+    as its samples say now."""
 
     if ("at" in entry) == ("quota" in entry):
         raise model.PlanningError(f"{TAG} a moment watch names at or quota, one of them")
@@ -364,10 +454,12 @@ def _parse_moment(asked: Asked, entry: Mapping[str, object]) -> dict[str, object
             raise model.PlanningError(
                 f"{TAG} {named} is no moment: send a day YYYY-MM-DD or a time with its zone"
             )
-        found, source = utc.parse(at), {}
+        found = utc.parse(at)
+        source: dict[str, object] = {}
     else:
         window = model.enum_field(entry.get("quota"), frozenset(QUOTA_WINDOWS), "watch.quota")
-        found, source = _quota_reset(asked.conn, window), {"source": "quota"}
+        found, account = _quota_reset(asked.conn, window, asked.now)
+        source = {"source": "quota", "account": account}
     stamp = deferral.stamp(found)
     if found < asked.now + LEAD:
         raise impossible(f"{stamp} is less than a minute ahead: the watch would fire at once")
@@ -379,21 +471,24 @@ def _parse_moment(asked: Asked, entry: Mapping[str, object]) -> dict[str, object
     return {"at": stamp, **source}
 
 
-def _quota_reset(conn: sqlite3.Connection, window: str) -> datetime:
-    """When the quota window resets, as the newest sample of it with a reset says."""
+def _quota_reset(conn: sqlite3.Connection, window: str, now: datetime) -> tuple[datetime, str]:
+    """When the quota window of the calling session's account resets, and that account."""
 
-    found = conn.execute(
-        "SELECT resets_at FROM quota_samples WHERE kind = ? AND resets_at IS NOT NULL"
-        " ORDER BY at DESC, id DESC LIMIT 1",
-        (window,),
-    ).fetchone()
-    if found is None:
-        raise impossible(f"no quota sample says when the {window} window resets")
-    moment = utc.parse(str(found[0])).astimezone(UTC)
+    session = calls.confirmed_session()
+    if session is None or QUOTA_RESET is None:
+        found: QuotaReset | str = "no session its client proved asks for it"
+    else:
+        found = QUOTA_RESET(conn, session, window, now)
+    if isinstance(found, str):
+        raise impossible(
+            f"the store does not say when the {window} window resets: {found}. Name the time"
+            " in at, as your client shows it"
+        )
+    moment = utc.parse(found.at).astimezone(UTC)
     # A reset read to the millisecond comes no earlier than the second after it.
     if moment.microsecond:
         moment = moment.replace(microsecond=0) + timedelta(seconds=1)
-    return moment
+    return moment, found.account
 
 
 def _read_moment(_conn: sqlite3.Connection, wait: Wait, now: datetime) -> Answer:
@@ -408,7 +503,9 @@ def _read_moment(_conn: sqlite3.Connection, wait: Wait, now: datetime) -> Answer
 def _said_moment(_conn: sqlite3.Connection, params: Params) -> composed.Text:
     at = str(params["at"])
     quota = params.get("source") == "quota"
-    source = " (the quota window's reset)" if quota else ""
+    account = params.get("account")
+    whose = "" if account is None else f" of the account {account}"
+    source = f" (the quota window's reset{whose})" if quota else ""
     return composed.watch("moment", f"at {deferral.said(at)}{source}", at=at, quota=quota)
 
 
@@ -537,13 +634,18 @@ KINDS: dict[str, Kind] = {
             _parse_state,
             _read_state,
             _said_state,
-            brought_by=Brought("transitioned", "work_item_id", "item"),
-            swept=_sweep_state,
+            brought_by=(
+                Brought("transitioned", "work_item_id", "item"),
+                Brought("opened", "work_item_id", "item"),
+                Brought(AWAITING, "work_item_id", "item"),
+            ),
             usage=(
                 Usage(
                     "`item`, `state`",
                     "`item` stands in `state`: a state key of its workflow or a category"
-                    " (`review`, `completed`, `cancelled`, `started`, any of the eight)",
+                    " (`review`, `completed`, `cancelled`, `started`, any of the eight); a goal"
+                    " or stage: `ready`, once accepted and open, `awaiting_confirmation`,"
+                    " `completed`, `cancelled`, `deferred` or `triage`",
                 ),
             ),
             instead="name the item in until, which waits for its close",
@@ -554,7 +656,7 @@ KINDS: dict[str, Kind] = {
             _parse_answer,
             _read_answer,
             _said_answer,
-            brought_by=Brought("request_answered", "detail", "question"),
+            brought_by=(Brought("request_answered", "detail", "question"),),
             usage=(Usage("`question`", "the question with that `request_id` is answered"),),
             instead="set a watch: an answer reaches a session",
         ),
@@ -567,8 +669,8 @@ KINDS: dict[str, Kind] = {
             usage=(
                 Usage(
                     "`quiet_days`, and `item` or `question`",
-                    "nothing new on the item (this one by default) for `quiet_days` days, or"
-                    " the question still unanswered after them",
+                    "no person or agent did anything on the item (this one by default) for"
+                    " `quiet_days` days, or the question still unanswered after them",
                 ),
             ),
             instead="name the day in until",
@@ -583,8 +685,8 @@ KINDS: dict[str, Kind] = {
                 Usage(
                     "`at` or `quota`",
                     "`at` comes, a day `YYYY-MM-DD` or a time with its zone; or the"
-                    " `five_hour` or `week` quota window resets, as its newest sample says when"
-                    " the watch is set",
+                    " `five_hour` or `week` quota window of the account your session works"
+                    " under resets, as its samples say when the watch is set",
                 ),
             ),
             instead="name the day or the time in until",

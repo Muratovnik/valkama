@@ -34,7 +34,7 @@ heard (`work_waits.heard`). Such work is:
   the one to hear, and a question a watch asked is nobody's to hear.
 
 A blocked task that nobody holds and that waits for nothing is given back as well once nobody,
-a person or an agent, wrote on it for `FORGOTTEN_AFTER` (`forgotten`): an agent then says
+a person or an agent, did anything on it for `FORGOTTEN_AFTER` (`forgotten`): an agent then says
 whether the reason still holds, by blocking it anew, putting it off with a condition or doing
 it. Blocked anew, it has as long again. At most `MOST_FORGOTTEN_A_DAY` go back in a day, so a
 store with many of them does not fill its queue at once.
@@ -51,7 +51,18 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 
-from . import calls, composed, deferral, item_tree, leases, questions, standing, watches, work_waits
+from . import (
+    calls,
+    composed,
+    deferral,
+    item_silence,
+    item_tree,
+    leases,
+    questions,
+    standing,
+    watches,
+    work_waits,
+)
 from .work_waits import ENDS, TAKING, TAKING_A_STEP, heard
 
 #: The tools Valkama's own calls that give work back are recorded under: on a watch that ended,
@@ -171,22 +182,12 @@ _ANSWERED = (
     )
     + " ORDER BY i.number, i.work_item_id, a.id"
 )
-#: The blocked tasks nobody claims, with no watch waiting on them, on which nobody wrote since a
-#: moment, neither a person nor an agent: by a call on the task, an edit the history does not
-#: record included, or by one on another item that its history tells of, such as a link. The
-#: move into the block is one of them. What Valkama itself wrote is no word on it.
-_FORGOTTEN = (
+#: The blocked tasks nobody claims, with no watch waiting on them.
+_BLOCKED = (
     f"{_UNHELD} SELECT i.work_item_id FROM unheld i"  # noqa: S608 - constant text
     " WHERE i.category = 'blocked'"
     " AND NOT EXISTS (SELECT 1 FROM work_item_watches w WHERE w.work_item_id = i.work_item_id"
     "  AND w.state = 'waiting')"
-    " AND NOT EXISTS (SELECT 1 FROM work_item_events e"
-    "  LEFT JOIN execution_events c ON c.id = e.call_id"
-    "  WHERE e.work_item_id = i.work_item_id AND e.created_at > ?2"
-    f"  AND c.identity_source IS NOT '{calls.VALKAMA}')"
-    " AND NOT EXISTS (SELECT 1 FROM execution_events c WHERE c.work_item_id = i.work_item_id"
-    "  AND c.kind = 'planning_write' AND c.received_at > ?2"
-    f"  AND c.identity_source != '{calls.VALKAMA}')"
     " ORDER BY i.number, i.work_item_id"
 )
 #: How many blocked tasks went back as forgotten since a moment.
@@ -413,11 +414,15 @@ def _of_the_work(conn: sqlite3.Connection, watch_id: str) -> bool:
 
 
 def forgotten(conn: sqlite3.Connection) -> list[GivenBack]:
-    """The blocked tasks nobody holds that wait for nothing and that nobody wrote on for
-    `FORGOTTEN_AFTER`, by number. How many of them go back today is `forgotten_room`."""
+    """The blocked tasks nobody holds that wait for nothing and on which nobody did anything
+    for `FORGOTTEN_AFTER` (`item_silence`), by number. How many of them go back today is `forgotten_room`."""
 
     before = deferral.stamp(leases.utc_now() - FORGOTTEN_AFTER)
-    items = [str(row[0]) for row in conn.execute(_FORGOTTEN, (None, before)).fetchall()]
+    items = [
+        str(row[0])
+        for row in conn.execute(_BLOCKED, (None,)).fetchall()
+        if (item_silence.last_act(conn, str(row[0])) or "") <= before
+    ]
     if not items:
         return []
     waits = item_tree.blockers(conn, items)

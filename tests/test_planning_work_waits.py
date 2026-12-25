@@ -225,9 +225,14 @@ class MergeTests(WaitCase):
         quiet = str(self.watch(on="silence", item=merged, quiet_days=1)["watch_id"])
         self.merge(survivor, merged)
         self.person(APPLY, id=survivor, comment={"body": "Still on it"})
-        for table, hour in (("work_item_events", 0), ("work_item_comments", 20)):
+        self.conn.execute("DROP TRIGGER execution_events_append_only_update")
+        for table, column, hour in (
+            ("work_item_events", "created_at", 0),
+            ("execution_events", "received_at", 0),
+            ("work_item_comments", "created_at", 20),
+        ):
             self.conn.execute(
-                f"UPDATE {table} SET created_at = ? WHERE work_item_id = ?",
+                f"UPDATE {table} SET {column} = ? WHERE work_item_id = ?",
                 (stamp(at(hours=hour)), self.identity(survivor)),
             )
         self.conn.commit()

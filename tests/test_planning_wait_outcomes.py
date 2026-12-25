@@ -655,13 +655,11 @@ class PutOffReturnTests(Outcomes):
 
     def test_it_goes_where_its_day_would_take_it(self) -> None:
         works, asks = self.put_off("works", "work"), self.put_off("asks", "ask")
-        accepted = self.record(self.alpha)["acceptance"]
         for reference in (works, asks):
             self.signalled(reference)
         self.sweep(CAME)
-        self.assertEqual(
-            ("ready", accepted), (self.category(works), self.record(works)["acceptance"])
-        )
+        self.assertEqual("ready", self.category(works))
+        self.assertEqual("owner", self.record(works)["acceptance"]["basis"], "as it was")
         self.assertNotIn("deferred", self.record(works))
         self.assertEqual(1, len(self.shown(works)))
         self.assertEqual(("deferred", 0), (self.category(asks), self.questions(asks)))
