@@ -212,6 +212,19 @@ def session_live(session: sqlite3.Row | None, *, settings: participation.Setting
     )
 
 
+def gone_at(session: sqlite3.Row | None, *, settings: participation.Settings) -> datetime | None:
+    """When a session stopped, or, with no sign of life more, stops standing behind its work:
+    as it ended, else the common quiet period after it was last seen; None for one with no
+    row, which never comes back."""
+
+    if session is None:
+        return None
+    seen = moment(session["last_seen"])
+    if session["status"] in _ENDED or session["ended_at"]:
+        return moment(session["ended_at"]) or seen
+    return None if seen is None else seen + quiet_period(settings, None)
+
+
 def _in_grace(call: sqlite3.Row) -> bool:
     """Whether this ended session may still come back before Valkama releases its leases."""
 

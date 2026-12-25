@@ -4685,7 +4685,11 @@ item it stands on, which only work on the task brings. While a task waits for it
   silence releases the task;
 - once nobody holds it, the queue does not give it (`withheld`: `watch`) until the watch ends,
   or until another watch of the same session on it ended and that session has not heard: what
-  came is then for whoever takes the task next;
+  came is then for whoever takes the task next. A wait for a `signal` stops keeping it a day
+  after the session that set it ended, or, for one that never said it ended, a day after its
+  [lease](#who-holds-a-claim-or-a-step) would have lapsed: the process that was to send the
+  signal may have gone with it, and nobody would know. A condition Valkama reads itself keeps
+  the task as long as it waits;
 - a claim by its number is let through, and its answer names each condition that still waits:
 
 ```json
@@ -4735,12 +4739,20 @@ carries them once more:
 ```
 
 A blocked task that nobody holds, by a claim or a step of a running agent, goes back to the
-first `ready` state its workflow reaches, its acceptance as it was, when a watch on it has an
-outcome nobody saw. The sweep's step `outcomes` and `claim_ready_work_item` do it, whether the watch
+first `ready` state its workflow reaches, its acceptance as it was, when a watch the block stands
+for has an outcome nobody saw. The block stands for a watch when the last move of the task, the
+one into the block, is of the session that set the watch, or that session held the task as it set
+the watch or took it since; and nobody else has taken, moved or accepted the task since the watch
+was set. A person's block stands for no watch, and neither does one made before a
+[merge](#merging-items-that-are-one-change) brought the watch. Any other watch leaves its outcome
+on the item and moves nothing. The sweep's step `outcomes` and `claim_ready_work_item` do it, whether the watch
 ended first or the holder went first, as a call of `valkama` under the tool `watch-outcome`;
 `blocked_before` then holds the reason it was blocked with. So does it on a question of the work
 that the owner answered or declined, under the tool `question-outcome`, when the session that
-asked has not heard; a question a watch asked has no such session. Somebody saw an outcome when,
+asked has not heard; a question a watch asked has no such session. The question is one the block
+may rest on: the session that blocked the task asked it, itself or by its watch, or it was asked
+after the block, a person's included, since the owner then answered knowing of it. A question
+somebody else asked before says nothing of the block, and its answer moves nothing. Somebody saw an outcome when,
 since the watch ended:
 
 - the session that set the watch made a call: a `planning_write` of its own conversation, or a
@@ -4755,16 +4767,17 @@ since the watch ended:
 - somebody took the item or a step of it;
 - the item moved to another state, so it was blocked or put off knowing it.
 
-Work [put off](#putting-work-off) that nobody holds comes back on such an outcome too, when its
-watch was set by whoever held it then or put it off and nobody else decided on it since. It goes
+Work [put off](#putting-work-off) that nobody holds comes back on such an outcome too, by the same
+rule of whose watch it is: one a merge brought does not bring it back before its day. It goes
 where its day would take it, by the `then` it was put off with. Where that is the owner's to say,
 as after `ask`, it stays put off until its day, with the outcome on the card.
 
 A blocked task that nobody holds, with no open blocker, no waiting watch and no open question,
 goes back the same way once neither a person nor an agent did anything on it for 30 days, a
-commit included, as a `silence` is counted: the sweep's step `forgotten`, under the tool `block-forgotten`, at most 10 in a day. Its outcome asks whoever
-takes it whether the reason still holds. The owner is asked nothing. Blocked anew, it has 30 days
-again.
+commit included, as a `silence` is counted: the sweep's step `forgotten`, under the tool
+`block-forgotten`, at most 10 in a day. Its outcome asks whoever takes it whether the reason still
+holds. The owner is asked nothing. Blocked anew, it has 30 days again. A block a person made
+stays until somebody undoes it.
 
 A watch on a state of its own item puts nothing back. The end of a watch lets no hold go: a claim
 lapses by the [rules of leases](#who-holds-a-claim-or-a-step).
@@ -5946,8 +5959,8 @@ A pass runs its steps in order, each in a transaction of its own:
 | `returns` | brings back [work put off](#putting-work-off) whose day or time passed, or whose item closed by a path that did not bring it back, one call of `valkama` under the tool `deferral-return` per item |
 | `circles` | breaks each circle of [work that waits for itself](#work-that-waits-for-itself), one call of `valkama` under the tool `deferral-return` or `wait-circle` per circle |
 | `watches` | ends the [watches](#watches) whose moment came, whose silence lasted its days, whose state or answer came by a write that did not fire them, whose condition can no longer come, or whose time ran out, and ends those left on a closed item, one call of `valkama` under the tool `watch` per watch |
-| `outcomes` | gives back a blocked or put-off task nobody holds when a watch on it ended, or the owner answered a question on it, and [nobody saw the outcome](#outcomes-nobody-took-up), one call of `valkama` under the tool `watch-outcome` or `question-outcome` per task |
-| `forgotten` | puts a blocked task nobody holds and nobody wrote on for 30 days [back in the queue](#outcomes-nobody-took-up) for its reason to be checked, at most 10 a day, one call of `valkama` under the tool `block-forgotten` per task |
+| `outcomes` | gives back a blocked or put-off task nobody holds when the watch it waited for ended, or the owner answered the question it waited for, and [nobody saw the outcome](#outcomes-nobody-took-up), one call of `valkama` under the tool `watch-outcome` or `question-outcome` per task |
+| `forgotten` | puts a task an agent blocked, nobody holds and nobody wrote on for 30 days [back in the queue](#outcomes-nobody-took-up) for its reason to be checked, at most 10 a day, one call of `valkama` under the tool `block-forgotten` per task |
 | `commits` | takes the commit records no client hook took within an hour, each decided by its session, and deletes those that change nothing, as the [hook contract](hook-contract.md#taking-the-records) describes; a record it applied is deleted at the next pass |
 | `confirmations` | asks the owner to confirm a goal or stage that awaits confirmation with no live session working there, or unconfirmed a day after its wait began, once in a period of waiting, under the tool `confirmation-question`; and records the wait, with its event, of one a write left unrecorded (see [Completing a goal or stage](#completing-a-goal-or-stage)) |
 | `scripts` | deletes a [registered script](#scripts-as-conditions) no condition has named for 30 days, and notes once a day those one names |
