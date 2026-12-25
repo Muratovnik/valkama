@@ -16,7 +16,14 @@ export default defineConfig({
   // after loading another view invalidated the active page and its focus.
   optimizeDeps: { include: ['sortablejs', '@vueuse/integrations/useSortable'] },
   plugins: [vue()],
-  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  resolve: {
+    alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
+    // A worktree links `node_modules` to the main checkout's. Followed, the link puts the
+    // libraries outside the package, and Rolldown then names the chunks differently: the
+    // bundle a worktree committed was not the one a clean checkout builds, so the hosted
+    // comparison and the release check refused it, though the code was the same.
+    preserveSymlinks: true,
+  },
   // Vite 8 defaults `cssTarget` to `build.target`, which is chrome111, and
   // Lightning CSS, its CSS minifier, lowers any syntax the target predates.
   // Native nesting is the one this project uses, and Chrome 111 predates it:
