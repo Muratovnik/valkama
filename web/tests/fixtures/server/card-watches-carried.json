@@ -207,7 +207,11 @@
             },
             "since": "2026-01-02T03:04:05Z",
             "expires_at": "2026-01-02T03:04:05Z",
-            "state": "waiting"
+            "state": "waiting",
+            "wake": {
+              "will": false,
+              "reason": "no_hooks"
+            }
           },
           {
             "watch_id": "00000000-0000-4000-8000-000000000116",
@@ -259,7 +263,11 @@
             },
             "since": "2026-01-02T03:04:05Z",
             "expires_at": "2026-01-02T03:04:05Z",
-            "state": "waiting"
+            "state": "waiting",
+            "wake": {
+              "will": false,
+              "reason": "no_hooks"
+            }
           }
         ],
         "agents": [],

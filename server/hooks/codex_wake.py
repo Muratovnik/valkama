@@ -10,10 +10,13 @@ from contextlib import closing, suppress
 from dataclasses import dataclass, replace
 from functools import partial
 
-from . import codex_notice, notify
+from . import codex_notice, handover, notify
 
 MESSAGE = "Уведомление Valkama. Есть новые события для этого чата. Прочитайте их через Valkama."
 WATCH_SECONDS = 24 * 60 * 60
+#: How long it waits instead while a condition the session set a watch on is still to come: past
+#: the longest a watch lasts (`planning.watches.MOST_DAYS`), so the watch ends first.
+CONDITION_SECONDS = 31 * WATCH_SECONDS
 CATCH_UP_SECONDS = 60.0
 QUEUE_SECONDS = 10
 HEADER_BYTES = 1024 * 1024
@@ -98,6 +101,22 @@ def _executable(environ: Mapping[str, str]) -> str | None:
     ):
         return None
     return configured
+
+
+def enabled() -> bool:
+    """Whether the owner enabled Codex wakes, as this process reads it."""
+
+    return _executable(os.environ) is not None
+
+
+def waits(store: str, session: str) -> bool:
+    """Whether the hooks armed a wait in this chat, or one stands: neither in a chat that is no
+    interactive root one, or whose hooks do not run."""
+
+    from . import marks
+
+    base = os.path.join(marks.directory(store), session)
+    return any(os.path.exists(_marker(base, suffix)) for suffix in ("turn", "idle"))
 
 
 def _marker(base: str, suffix: str) -> str:
@@ -241,6 +260,8 @@ def lifecycle(
         return
     ready = enabled and event != "session-end" and bool(_executable(source))
     state = notify.state_directory(store, create=ready)
+    if state is None and ready:
+        state = notify.store_to_come(source, store)
     if state is None:
         return
     base = os.path.join(state, session)
@@ -271,11 +292,13 @@ def lifecycle(
     if _transition(base, turn, event, message=message):
         from .. import processes
 
+        launcher = handover.launcher_directory(source)
         entry = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "valkama.py"))
         processes.start_detached(
             [sys.executable, "-I", entry, "hook", "codex", "watch", session, turn],
             cwd=state,
-            env=source,
+            # Its own command line names no launcher, and it may need the next release.
+            env={**source, **({handover.LAUNCHER_ENVIRONMENT: launcher} if launcher else {})},
         )
 
 
@@ -380,7 +403,11 @@ def _transition(
 
 
 def watch(session: str, turn: str, environ: Mapping[str, str] | None = None) -> None:
-    """Wake from a committed change or catch up on eligible unread events."""
+    """Wake from a committed change or catch up on eligible unread events.
+
+    A store another release brought to its schema is left to that release's watcher, started
+    in this one's place; until the launcher pins it, this one waits.
+    """
 
     import _sqlite3
 
@@ -401,13 +428,19 @@ def watch(session: str, turn: str, environ: Mapping[str, str] | None = None) -> 
         idle_since = os.path.getmtime(idle)
     except OSError:
         return
-    remaining = WATCH_SECONDS - (time.time() - idle_since)
-    deadline = time.monotonic() + min(remaining, WATCH_SECONDS)
+    age = max(0.0, time.time() - idle_since)
+    began = time.monotonic() - age
+    # Whether the last read found nothing to tell and no condition still to come: only then
+    # does a day end the wait, one that began in an earlier release included.
+    over = False
     conn = None
     version = None
     refresh_at = 0.0
     try:
-        while (now := time.monotonic()) < deadline and _matches(idle, turn):
+        while _matches(idle, turn):
+            now = time.monotonic()
+            if now - began >= (WATCH_SECONDS if over else CONDITION_SECONDS):
+                return
             store_now, enabled = notify.settings(source)
             executable = _executable(source) if enabled and store_now == store else None
             if executable is None:
@@ -420,6 +453,13 @@ def watch(session: str, turn: str, environ: Mapping[str, str] | None = None) -> 
                     conn = notify.connect(store, stop_on_schema=True)
                 except notify.OtherSchemaError:
                     conn = None
+                    launcher = handover.launcher_directory(source)
+                    pin = handover.newer(launcher) if launcher else None
+                    if launcher and pin is None:
+                        time.sleep(notify.SLOW_POLL_SECONDS)
+                        continue
+                    if launcher and pin is not None:
+                        handover.start_codex(launcher, pin, session, turn, source, state)
                     return
                 version = None
                 refresh_at = now + CATCH_UP_SECONDS
@@ -449,6 +489,7 @@ def watch(session: str, turn: str, environ: Mapping[str, str] | None = None) -> 
                         )
                         notify.note_limited(store, "codex", session, news)
                         address = codex_notice.select(session, news) if news else None
+                        over = address is None and not notify.session_waits(conn, session)
                         if address and (
                             conn.execute("PRAGMA data_version").fetchone()[0] != version
                             or (

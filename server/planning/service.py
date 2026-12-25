@@ -48,6 +48,7 @@ from . import (
     queue,
     read_model,
     request_model,
+    signal_command,
     start_word,
     states,
     step_authors,
@@ -60,6 +61,7 @@ from . import (
     volumes,
     wait_outcomes,
     waiting,
+    wakes,
     watches,
     words,
 )
@@ -3145,6 +3147,16 @@ def set_watch(
     if spec.action == watches.TO_TRIAGE:
         _refuse_kept(conn, row, "set a watch that moves it to triage")
     record = watches.put(conn, row, spec, author=author)
+    record["wake"] = wakes.told(
+        conn,
+        record,
+        agent_id=record["by"]["agent_id"],
+        can_defer=spec.condition in conditions.names(conditions.DEFER),
+    )
+    if spec.condition == "signal":
+        record["send"] = signal_command.of(
+            read_model.reference(conn, row), str(spec.params["signal"])
+        )
     return record if spec.preview is None else {**record, "untrusted_preview": spec.preview}
 
 
@@ -3194,7 +3206,9 @@ def send_signal(
         raise conditions.WatchRefusedError(
             "signal_unexpected",
             409,
-            f"nothing on {read_model.reference(conn, row)} waits for the signal {named}",
+            f"nothing on {read_model.reference(conn, row)} waits for the signal {named}, and this one"
+            " is not kept: set the watch first, then start the process with the command its answer"
+            " gives",
         )
     came = composed.outcome("signal", f"the signal {named} came", signal=named, did=None)
     fired = end_watches(conn, [watches.Due(watch, "fired", came, kept) for watch in expecting])

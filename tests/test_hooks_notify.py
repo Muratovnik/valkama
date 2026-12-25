@@ -1226,7 +1226,7 @@ class BranchIsolationTests(Harness):
         self.assertIsNone(notify.connect(str(self.foreign)))
         with (
             mock.patch.object(notify, "collect") as collect,
-            mock.patch.object(notify, "_watch") as watcher,
+            mock.patch.object(notify, "_Waiter") as watcher,
         ):
             self.assertIsNone(notify.deliver("claude", "stop", payload, self.foreign_env))
             self.assertEqual(0, notify.watch(payload, self.foreign_env))

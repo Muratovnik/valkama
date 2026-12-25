@@ -51,6 +51,7 @@ from . import (
     requests,
     sections,
     service,
+    signal_command,
     space_window,
     split,
     states,
@@ -2195,6 +2196,9 @@ def _deferred(conn: sqlite3.Connection, payload: Mapping[str, object]) -> tuple[
     moved: dict[str, object] = {"state": answer["state"]["key"], "deferred": answer["deferred"]}
     if answer.get("released"):
         moved["released"] = answer["released"]
+    when = payload.get("when")
+    if isinstance(when, Mapping) and when.get("on") == "signal":
+        moved["send"] = signal_command.of(str(answer["reference"]), str(when["signal"]))
     return found, moved
 
 

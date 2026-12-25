@@ -88,7 +88,8 @@ def main(
     stdin: BinaryIO | None = None,
     stdout: BinaryIO | None = None,
 ) -> int:
-    """Run one hook and return its exit status: 0, or the watcher's 2 to wake."""
+    """Run one hook and return its exit status: 0, or the watcher's 2 to wake. A watcher
+    another one started tells that one more by its own (`handover`)."""
 
     arguments = sys.argv[2:] if argv is None else argv
     try:
@@ -101,8 +102,20 @@ def main(
     # client does not read it, and the session goes on.
     except Exception as error:  # noqa: BLE001
         note(f"{type(error).__name__}: {error}")
+        return _failed(arguments)
+    return status
+
+
+def _failed(arguments: list[str]) -> int:
+    """0, but to the watcher that started this one, which goes on itself (`handover`)."""
+
+    if arguments != ["claude", "watch"]:
         return 0
-    return 2 if status == 2 else 0
+    import os
+
+    from . import handover
+
+    return handover.FAILED if handover.carried(os.environ) else 0
 
 
 def _run(arguments: list[str], stdin: BinaryIO, stdout: BinaryIO) -> int:

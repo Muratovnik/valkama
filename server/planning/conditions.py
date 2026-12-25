@@ -432,9 +432,9 @@ def _said_signal(_conn: sqlite3.Connection, params: Params) -> composed.Text:
 
 def _parse_script(_asked: Asked, _entry: Mapping[str, object]) -> dict[str, object]:
     raise model.PlanningError(
-        f"{TAG} Valkama runs no script in this version: have your own process run"
-        " `valkama signal <item> <name>` once the condition holds, and wait for it with"
-        ' {"on": "signal", "signal": "<name>"}'
+        f"{TAG} Valkama runs no script in this version: wait for a signal first, with"
+        ' {"on": "signal", "signal": "<name>"}, then have your own process run the command its'
+        " answer gives in `send` (`valkama signal <item> <name>`) once the condition holds"
     )
 
 

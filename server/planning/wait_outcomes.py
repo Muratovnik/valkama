@@ -22,7 +22,10 @@ Somebody saw it when, since the watch ended, one of these happened:
 - the conversation of the session that set the watch made a call (`_CALLS`), since its news
   comes with the first one; for a watch that wakes everybody, so did that of the session which
   held the task as the watch ended. The end of a session and what is done to its transcript
-  are recorded under its id too, and bring no news;
+  are recorded under its id too, and bring no news. A prompt, the wake's own included, is a
+  call only while its turn may go on (`live_work`): a turn that failed at once, on a usage
+  limit or an error of the service, leaves its prompt and nothing after it, and nobody read
+  the outcome;
 - somebody took the task or a step of it;
 - the task came to be blocked: that block was decided after the outcome.
 
@@ -39,7 +42,7 @@ import json
 import sqlite3
 from collections.abc import Collection, Iterable, Mapping
 
-from . import calls, composed, deferral, standing, watches
+from . import calls, composed, deferral, live_work, participation, standing, watches
 
 #: The tool Valkama's own call that puts a blocked task back in the queue is recorded under.
 TOOL = "watch-outcome"
@@ -53,7 +56,8 @@ _ENDS = "'fired', 'expired'"
 _TAKING = "'claimed', 'taken_over'"
 _TAKING_A_STEP = "'checklist_claimed', 'checklist_taken_over'"
 #: The calls of a session that its news comes with.
-_CALLS = "'prompt', 'turn_end', 'planning_write'"
+_CALLS = "'turn_end', 'planning_write'"
+_PROMPT = "'prompt'"
 
 #: What each of a JSON array of items brought since it was last taken: a watch that ended, or a
 #: return from being put off with its key, values and note and the event's own line, by the event
@@ -88,7 +92,7 @@ _PUT_OFF = (
 _HEARD = (
     "EXISTS (SELECT 1 FROM execution_events c WHERE c.session_id = {session}"  # noqa: S608 - constant text
     " AND c.id > w.ended_call AND COALESCE(c.agent_id, '') = ''"
-    f" AND c.identity_state = '{calls.CONFIRMED}' AND c.kind IN ({_CALLS}))"
+    f" AND c.identity_state = '{calls.CONFIRMED}' AND c.kind IN ({{kinds}}))"
 )
 #: The session that held the item of `w` as it ended; null where nobody, or no session, did.
 _HOLDER = (
@@ -97,17 +101,23 @@ _HOLDER = (
     " WHERE h.work_item_id = w.work_item_id AND h.id < w.ended_event"
     f" AND h.action IN ({_TAKING}, 'released') ORDER BY h.id DESC LIMIT 1)"
 )
-#: The blocked tasks nobody claims with each outcome nobody saw, the first of a task first.
+#: The blocked tasks nobody claims with each outcome nobody saw, the first of a task first, and
+#: the sessions that had a prompt since and nothing after it: one still at work may see it yet.
 _UNSEEN = (
-    "SELECT i.work_item_id, w.watch_id FROM work_items i"  # noqa: S608 - constant text
+    "SELECT i.work_item_id, w.watch_id,"  # noqa: S608 - constant text
+    f" CASE WHEN {_HEARD.format(session='w.session_id', kinds=_PROMPT)}"
+    "  THEN w.session_id END AS setter,"
+    f" CASE WHEN w.wakes = 'all' AND {_HEARD.format(session=_HOLDER, kinds=_PROMPT)}"
+    f"  THEN {_HOLDER} END AS holder"
+    " FROM work_items i"
     " JOIN workflow_states s ON s.state_id = i.state_id AND s.category = 'blocked'"
     " JOIN work_item_watches w ON w.work_item_id = i.work_item_id"
     f" AND w.state IN ({_ENDS})"
     " WHERE i.claim_ref = '' AND (?1 IS NULL OR i.planning_space_id = ?1)"
     " AND NOT EXISTS (SELECT 1 FROM work_item_events n WHERE n.work_item_id = i.work_item_id"
     f"  AND n.id > w.ended_event AND n.action IN ({_TAKING}, {_TAKING_A_STEP}, {standing.ENTRIES}))"
-    f" AND NOT {_HEARD.format(session='w.session_id')}"
-    f" AND NOT (w.wakes = 'all' AND {_HEARD.format(session=_HOLDER)})"
+    f" AND NOT {_HEARD.format(session='w.session_id', kinds=_CALLS)}"
+    f" AND NOT (w.wakes = 'all' AND {_HEARD.format(session=_HOLDER, kinds=_CALLS)})"
     " ORDER BY i.number, i.work_item_id, w.ended_event"
 )
 
@@ -239,13 +249,25 @@ def unseen(conn: sqlite3.Connection, space_id: str | None = None) -> list[tuple[
     all: the item's id and the first such watch. Steps of it may still be held."""
 
     found: dict[str, sqlite3.Row] = {}
-    for item, watch_id in conn.execute(_UNSEEN, (space_id,)).fetchall():
-        if str(item) in found:
+    rows = conn.execute(_UNSEEN, (space_id,)).fetchall()
+    prompted = any(setter or holder for _item, _watch, setter, holder in rows)
+    at_work = _at_work(conn) if prompted else frozenset()
+    for item, watch_id, setter, holder in rows:
+        if str(item) in found or setter in at_work or holder in at_work:
             continue
         watch = watches.row(conn, str(watch_id))
         if not _on_own_state(conn, watch):
             found[str(item)] = watch
     return list(found.items())
+
+
+def _at_work(conn: sqlite3.Connection) -> frozenset[str]:
+    """The sessions in a turn, or stopped in the middle of one for a person's answer."""
+
+    placed = live_work.placed(conn, (), settings=participation.load(conn)).sessions
+    return frozenset(
+        session for session, work in placed.items() if work.state == live_work.WORKING or work.asks
+    )
 
 
 def _on_own_state(conn: sqlite3.Connection, watch: sqlite3.Row) -> bool:

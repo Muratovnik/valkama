@@ -1329,7 +1329,11 @@ Codex uses the same event and recipient filters. If
 enabled, the ordinary prompt and
 `Stop` hooks must agree on the turn and the UUID of an interactive root chat.
 Each verifies that UUID against the local Codex rollout's first record. A
-matching `Stop` launches a detached read-only watcher for up to 24 hours.
+matching `Stop` launches a detached read-only watcher for up to 24 hours, or, while a
+condition the session set a [watch](connection-contract.md#watches) on is still to come, until
+that watch ends. When an install raises the store's schema, it starts the pinned release's
+watcher in its place, which counts from the same `Stop`; until the launcher pins a release that
+reads the store, it waits.
 The detached reader checks SQLite's committed change counter at the same
 intervals as the Claude Code watcher below. It reads eligible news at start,
 after a change, and on a periodic reconnect for catch-up. A commit between
@@ -1371,6 +1375,9 @@ questions.
 - **One per session.** It holds an exclusive lock on
   `notify/<session>.watch`; a second start finds it held and exits 0 at once.
   Without that, the prompt a wake starts would start another watcher each time.
+  A holder over an hour old is asked to leave instead, by `notify/<session>.renew`, and the
+  new one takes its place: the client counts the `timeout` from the holder's start, so a
+  session busy all day would otherwise fall idle with little of it left.
 - **Read-only.** It reads the store on a read-only connection every two
   seconds, and every ten once it has watched for ten minutes.
 - **Wakes once.** When news is waiting and the session is idle, the last `Stop`
@@ -1390,7 +1397,18 @@ questions.
   named by `CLAUDE_PID` is gone (where that process cannot be opened, only the
   other ways and the `timeout` end it), when `CLAUDE_CODE_SESSION_ID` names another
   session than its input, when it was started inside a subagent, and when
-  notices are switched off.
+  notices are switched off. After a day it also leaves when the session waits for no condition
+  it set a [watch](connection-contract.md#watches) on.
+- **Goes on across an install.** An install that raises the store's schema leaves a waiting
+  watcher unable to read the store. It then runs the watcher of the release the launcher pins,
+  as its child, and exits with the child's status, so the client is woken as before. The child
+  gets when the wait began in `VALKAMA_WATCH_SINCE` and the process it answers for in
+  `VALKAMA_WATCH_PARENT`, leaves when that process is gone, and exits 75 when it cannot read the
+  store either, which sends the first one to look for a newer release: a wait is never more than
+  two processes. What the session was told is in its marks file. A hook that starts between the
+  install and the migration waits for the store to reach its schema. Where no release can go
+  on, as for a checkout run without the launcher or a release that fails, a session that waits
+  for a condition is woken to read its items itself; one that waits for none is not.
 - **Never under a one-turn client.** `claude -p` with its prompt as text waits
   for an `asyncRewake` hook before the turn starts and again before it ends,
   though Claude Code describes such a hook as one it does not wait for; a
@@ -1406,8 +1424,19 @@ questions.
   watched; one idle for longer than the `timeout` is not, until its next prompt.
   Claude Code keeps a `timeout` above an hour: with 7200 and 86400 seconds a
   watcher lived 65 minutes and woke its session, and one with 3700 was ended at
-  3700 seconds. Longer lives were not observed. Register it with a day, 86400,
-  so a session left waiting overnight still hears the morning's news.
+  3700 seconds. Longer lives were not observed. Register it with 24 days, 2073600:
+  a watch may wait up to 30 days, and a watcher with nothing to wait for leaves after one
+  day whatever its `timeout`. [Claude Code's reference](https://code.claude.com/docs/en/hooks)
+  names no highest `timeout` and says that it is enforced on an `asyncRewake` hook. The bound is the
+  timer of the JavaScript runtime, which holds 2^31 - 1 milliseconds, 24.8 days, and takes
+  [a longer one for 1 millisecond](https://nodejs.org/api/timers.html#settimeoutcallback-delay-args),
+  so never register more than 2147483. The price is one process per waiting session: about 17 MB
+  of memory on Windows, 10 MB of it its own, and twice that after an install it went on across.
+  With 86400, the earlier advice, a session is woken for a day.
+- **Says how long it will wait.** It writes `notify/<session>.wakes` as it starts, with the
+  `timeout` it finds for itself in the user's `settings.json` (a day, where it is registered
+  elsewhere), and again when it wakes the session or leaves with nothing to wait for. The
+  [answer to a watch](connection-contract.md#whether-a-watch-wakes-its-session) is read from it.
 
 `UserPromptSubmit` and `Stop` run for the orchestrator. A watcher whose input
 names an `agent_id` exits at once: started in a subagent, it would wake the
@@ -1426,6 +1455,8 @@ exists, as `spool/` is:
 | `<…>.lock` | held while one hook of that recipient reads and records, so parallel tool calls tell the news once |
 | `<session>.watch` | the watcher's lock |
 | `<session>.idle` | written by a `Stop` that told nothing, removed by `UserPromptSubmit` |
+| `<session>.wakes` | when the watcher started or left, the seconds its client gives it, and whether it waits, left or never waits (a one-turn client) |
+| `<session>.renew` | a new watcher's request for an old one's place, removed as it takes it |
 | `<session>.end` | written by `SessionEnd`; it stops that session's watcher |
 
 A file that cannot be read counts as empty, so the worst a damaged one does is
