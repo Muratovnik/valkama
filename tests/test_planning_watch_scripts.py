@@ -972,7 +972,10 @@ class RunTests(Scripts):
 
         def revoke() -> None:
             # Another process does it as a rule, so another connection to the store does here.
+            limit = time.monotonic() + 20
             while not (pid.exists() and pid.read_text("utf-8")):
+                if time.monotonic() > limit:
+                    self.fail("the script did not start in 20 s, so there is no run to stop")
                 time.sleep(0.05)
             with contextlib.redirect_stdout(io.StringIO()):
                 cli.main(["watch-runner", "revoke", script_hash])
@@ -980,8 +983,9 @@ class RunTests(Scripts):
         started = time.monotonic()
         with ThreadPoolExecutor(1) as pool:
             revoked = pool.submit(revoke)
-            self.assertEqual(0, watch_runner.one_pass(self.conn, STARTED))
+            passed = watch_runner.one_pass(self.conn, STARTED)
             revoked.result()
+        self.assertEqual(0, passed)
         self.assertLess(time.monotonic() - started, 30)
         self.assertTrue(ended(int(pid.read_text("utf-8"))))
         self.assertEqual(["watch_expired"], [action for action, _detail in self.ended()])
