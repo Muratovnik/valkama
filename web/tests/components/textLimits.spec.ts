@@ -122,6 +122,7 @@ it('renames to a title of the allowed length and holds a longer one', async () =
 it('confirms with a reason of the allowed length and holds a longer one', async () => {
   const wrapper = mount(ReasonStrip, {
     props: {
+      about: 'made-up move',
       cancelLabel: 'Keep',
       confirmLabel: 'Go on',
       label: 'Reason',

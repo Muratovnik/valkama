@@ -88,12 +88,28 @@ test('a concurrent rename keeps the draft and prevents overwriting the newer tit
   expect(ui.sent).toHaveLength(1)
 })
 
-test('Escape discards the name and returns to the pencil', async ({ page }) => {
+test('Escape over a typed name asks before it goes, and over an untouched one leaves at once', async ({
+  page,
+}) => {
   const ui = await openRename(page, 1280)
+  await expect(ui.title).toBeFocused()
   await ui.title.fill(RENAMED)
   await ui.title.press('Escape')
+  const leaving = ui.dialog.locator('[data-part="leaving"]')
+  await expect(leaving.getByRole('button', { name: 'Keep editing' })).toBeFocused()
+  await expect(ui.save).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(leaving).toHaveCount(0)
+  await expect(ui.title).toBeFocused()
+  await expect(ui.title).toHaveValue(RENAMED)
+
+  await ui.title.press('Escape')
+  await leaving.getByRole('button', { name: 'Discard' }).press('Enter')
+  await expect(ui.dialog).toHaveCount(0)
   await expect(ui.trigger).toBeFocused()
   await ui.trigger.press('Enter')
   await expect(ui.title).toHaveValue(workItem.title)
+  await ui.title.press('Escape')
+  await expect(ui.dialog).toHaveCount(0)
   expect(ui.sent).toEqual([])
 })

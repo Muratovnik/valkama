@@ -222,10 +222,18 @@ watch(
   },
   { flush: 'post' },
 )
+/** Typed and not yet in the space: a project chosen for a new one comes back at a press. */
+const unsaved = computed(() => {
+  if (!ready.value) return false
+  return origin.value === null
+    ? Boolean(draft.value.name.trim() || draft.value.key)
+    : draftChanged(draft.value, origin.value)
+})
 const backs = computed(() => making.value && step.value === 2)
-function leave() {
+/** The foot's way out: to the step before, where there is one, else out of the window. */
+function goBack(leave: () => void) {
   if (backs.value) step.value = 1
-  else close()
+  else leave()
 }
 const leaveLabel = computed(() => (backs.value ? t('spaceWindow.back') : closeLabel.value))
 const submitLabel = computed(() => {
@@ -252,6 +260,7 @@ const submitLabel = computed(() => {
     :error="error"
     :note="renameNote"
     :note-id="renameHintId"
+    :unsaved="unsaved"
     steady-scroll
     @close="!saving && close()"
     @submit="submit"
@@ -335,7 +344,7 @@ const submitLabel = computed(() => {
         />
       </template>
     </WaitPlace>
-    <template #footer>
+    <template #footer="{ leave }">
       <VButton
         v-if="ready && removable && !asking && !folderOpen && !excluding"
         class="space-remove"
@@ -348,7 +357,7 @@ const submitLabel = computed(() => {
       <span class="space-foot-pair">
         <VButton
           :disabled="saving"
-          @click="leave"
+          @click="goBack(leave)"
           >{{ leaveLabel }}</VButton
         >
         <VButton

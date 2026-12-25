@@ -210,6 +210,9 @@ const confirmLabel = computed(() => {
     : title.value
 })
 
+/** A reason given in the strip before this window stays there; one typed here goes with it. */
+const unsaved = computed(() => reason.value.trim() !== (props.given ?? '').trim())
+
 function dismiss() {
   if (!submitting.value) emit('close')
 }
@@ -238,6 +241,7 @@ function submit() {
     :error="error"
     :note="waiting"
     :note-id="noteId"
+    :unsaved="unsaved"
     steady-scroll
     @acknowledge-write="acknowledge"
     @close="dismiss"
@@ -351,10 +355,10 @@ function submit() {
         />
       </template>
     </WaitPlace>
-    <template #footer>
+    <template #footer="{ leave }">
       <VButton
         :disabled="submitting"
-        @click="dismiss"
+        @click="leave"
         >{{ keepLabel }}</VButton
       >
       <VButton

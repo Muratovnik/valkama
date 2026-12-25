@@ -326,9 +326,15 @@ const submittable = computed(
     !unconfirmed.value,
 )
 
-function cancel() {
+/** What the reader wrote; a passage the task is raised from is there again next time. */
+const written = computed(
+  () =>
+    title.value.trim() !== (props.seed?.title ?? '').trim() ||
+    description.value.trim() !== (props.seed?.description ?? '').trim() ||
+    conditions.value.trim() !== '',
+)
+function forget() {
   if (!unconfirmed.value) intent = ''
-  emit('close')
 }
 function packet() {
   return {
@@ -423,8 +429,11 @@ async function submit() {
     :close-label="t('workItem.cancel')"
     :write-action="t('workItem.intent.lookup')"
     :write-warning="checkWarning"
+    :unsaved="written"
+    keeps
     @acknowledge-write="verify"
     @close="emit('close')"
+    @drop="forget"
     @submit="submit"
   >
     <div class="composer">
@@ -557,7 +566,7 @@ async function submit() {
       />
     </div>
 
-    <template #footer>
+    <template #footer="{ leave }">
       <ToggleSwitch
         v-if="destinationTriage"
         v-model="triaged"
@@ -571,7 +580,7 @@ async function submit() {
         <VButton
           class="composer-action"
           :disabled="busy"
-          @click="cancel"
+          @click="leave"
           >{{ t('workItem.cancel') }}</VButton
         >
         <VButton

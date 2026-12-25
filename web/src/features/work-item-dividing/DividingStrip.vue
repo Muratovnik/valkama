@@ -105,6 +105,7 @@ const moveOut = (reason: string) =>
   <ReasonStrip
     v-if="action === 'move-out'"
     :data-dividing="action"
+    :about="`${item.work_item_id} ${action}`"
     :label="t('workItem.dividing.moveOut.reason')"
     :message="question"
     :missing="missing"

@@ -20,12 +20,13 @@ const original = props.item
 const draft = ref(original.title)
 const title = computed(() => draft.value.trim())
 const stale = computed(() => props.item.revision !== original.revision)
+const changed = computed(() => title.value !== original.title)
 const canSave = computed(
   () =>
     !stale.value &&
     Boolean(title.value) &&
     !overLimit(title.value, TEXT_LIMITS.title) &&
-    title.value !== original.title,
+    changed.value,
 )
 const { pending, error, submit } = useInspectorMutation(
   () => props.item.work_item_id,
@@ -58,6 +59,7 @@ async function save() {
     :close-label="t('workItem.cancel')"
     :busy="pending"
     :error="notice"
+    :unsaved="changed"
     @close="emit('close')"
     @submit="save"
   >
@@ -66,11 +68,12 @@ async function save() {
       :label="t('workItem.title')"
       :maxlength="TEXT_LIMITS.title"
       :disabled="pending"
+      focus-on-open
     />
-    <template #footer>
+    <template #footer="{ leave }">
       <VButton
         :disabled="pending"
-        @click="emit('close')"
+        @click="leave"
         >{{ t('workItem.cancel') }}</VButton
       >
       <VButton

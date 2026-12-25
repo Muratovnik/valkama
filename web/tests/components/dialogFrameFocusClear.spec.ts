@@ -197,7 +197,10 @@ function waitingDialog() {
       )
     },
   })
-  mount(Host, { attachTo: document.body })
+  mount(Host, {
+    attachTo: document.body,
+    global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+  })
   return { busy }
 }
 

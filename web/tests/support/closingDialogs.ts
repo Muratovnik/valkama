@@ -16,7 +16,7 @@ export const dialogStub = {
   props: ['closeLabel', 'error', 'note', 'open', 'title', 'writing'],
   emits: ['submit', 'close'],
   template:
-    '<form v-if="open" @submit.prevent="$emit(\'submit\')"><h2>{{ title }}</h2><slot/><p role="alert">{{ error?.text ?? error }}</p><small data-part="failure-answer">{{ error?.answer }}</small><slot name="footer"/></form>',
+    '<form v-if="open" @submit.prevent="$emit(\'submit\')"><h2>{{ title }}</h2><slot/><p role="alert">{{ error?.text ?? error }}</p><small data-part="failure-answer">{{ error?.answer }}</small><slot name="footer" :leave="() => $emit(\'close\')"/></form>',
 }
 const i18n = (locale = 'en') =>
   createI18n({ legacy: false, locale, messages, pluralRules, missingWarn: false })

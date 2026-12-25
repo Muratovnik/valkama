@@ -435,6 +435,7 @@ defineExpose({ requestMove })
       ref="reasonStrip"
       :key="prompt.key"
       class="state-move-prompt"
+      :about="`${item.work_item_id} ${prompt.key}`"
       :label="t(`workItem.stateMove.${prompt.field}.label`)"
       :message="t('workItem.stateMove.question', { state: prompt.name })"
       :missing="t(`workItem.stateMove.${prompt.field}.missing`)"

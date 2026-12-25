@@ -93,6 +93,7 @@ async function confirm(why: string) {
     v-model="reason"
     data-closing="cancel-task"
     tone="danger"
+    :about="`${item.work_item_id} cancel`"
     :label="t('workItem.closeActions.cancelTask.reason')"
     :message="question"
     :missing="t('workItem.closeActions.cancelTask.reasonMissing')"
