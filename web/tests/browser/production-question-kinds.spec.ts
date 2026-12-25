@@ -290,14 +290,14 @@ for (const locale of ['ru', 'en'] as const)
         width,
       )
       const both = await show('Put off by both')
-      const later = both.getByRole('button', { name: words.again, exact: true })
-      await later.click()
+      await both.getByRole('button', { name: words.again, exact: true }).click()
       const day = both.getByLabel(words.day)
       const count = both.getByLabel(words.count)
       const either = both.locator('[data-until="either"]')
       const putOff = both.getByRole('button', { name: words.putOff, exact: true })
-      // The fields, «Put off» and the answers under them.
-      const places = () => placesIn(both, both, words, [putOff, later])
+      // The fields, «Put off» and the answers under them, the one that opened them saying «Back».
+      const back = both.getByRole('button', { name: words.back, exact: true })
+      const places = () => placesIn(both, both, words, [putOff, back])
 
       // A count the server does not take keeps «Put off» unavailable with its reason, and
       // one it takes makes it available: the reason goes and nothing moves, the card's field
