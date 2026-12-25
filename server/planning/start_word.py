@@ -24,7 +24,8 @@ any depth.
   `when: now` and the owner's words. No other answer, decline or withdrawal ends it.
 - **Ending it** (`end`): it goes unanswered once the goal no longer stands accepted and
   open. A close ends it as it ends every request (`questions.end`). An agent that takes
-  such a goal up again finds it held as before (`resume`): no word came meanwhile. A merge
+  such a goal up again finds it held as before (`resume`): no word came meanwhile. So does
+  one Valkama brings back as its condition comes. A merge
   moves it to a survivor that can hold (`merge_refusal`, `follow`), and a held goal is not
   converted into a task (`converting_refusal`).
 
@@ -111,14 +112,26 @@ def _ask(conn: sqlite3.Connection, work_item_id: str, author: str | None, prompt
 
 
 def resume(conn: sqlite3.Connection, work_item_id: str, reference: str, author: str | None) -> str:
-    """Hold again a goal or stage an agent just took back up, when its last hold ended with
-    no word of the owner's: closed, put off or moved out, it was never started. The warning
-    the agent hears; empty when nothing is held."""
+    """Hold again a goal or stage just taken back up by an agent, or brought back by Valkama as
+    its condition came, when its last hold ended with no word of the owner's: closed, put off
+    or moved out, it was never started. One the owner opened with no hold since then stays
+    started. The warning the agent hears; empty when nothing is held.
 
-    last = conn.execute(_LAST, (work_item_id,)).fetchone()
-    if not calls.from_agent() or last is None or last["status"] != "expired":
+    Brought back by Valkama, the hold is asked as whoever asked the last one, who hears the
+    owner's word when it comes."""
+
+    if not calls.without_the_owner():
         return ""
-    _ask(conn, work_item_id, author, str(last["prompt"]))
+    last = conn.execute(_LAST, (work_item_id,)).fetchone()
+    if last is None or last["status"] != "expired":
+        return ""
+    opened = conn.execute(
+        _OPENED_SINCE, (work_item_id, str(last["request_id"]), calls.call_id(conn, work_item_id))
+    ).fetchone()
+    if opened is not None:
+        return ""
+    asker = str(last["author"]) if calls.by_valkama() else author
+    _ask(conn, work_item_id, asker, str(last["prompt"]))
     return (
         f"{reference} waits for the owner's word to start, as it did before: do not start work"
         " under it"
@@ -215,8 +228,16 @@ def follow(conn: sqlite3.Connection, merged: str, survivor: str, author: str | N
 
 #: The last hold of one item, whether it stands or ended.
 _LAST = (
-    "SELECT r.status, r.prompt FROM work_item_requests r WHERE r.work_item_id = ?"  # noqa: S608 - constant text
-    f" AND {questions.START_HOLD} ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1"
+    "SELECT r.request_id, r.status, r.prompt, r.author FROM work_item_requests r"  # noqa: S608 - constant text
+    f" WHERE r.work_item_id = ? AND {questions.START_HOLD}"
+    " ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1"
+)
+#: An opening of the item after the hold named ended, made by another call than this one.
+_OPENED_SINCE = (
+    "SELECT 1 FROM work_item_events o WHERE o.work_item_id = ? AND o.action = 'opened'"
+    " AND o.id > (SELECT MAX(e.id) FROM work_item_events e"
+    "  WHERE e.work_item_id = o.work_item_id AND e.action = 'request_expired' AND e.detail = ?)"
+    " AND o.call_id IS NOT ? LIMIT 1"
 )
 #: The items named and each one over them up to its root, with its parent and its reference.
 _CHAINS = (

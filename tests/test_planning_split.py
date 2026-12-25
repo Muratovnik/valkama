@@ -968,8 +968,7 @@ class SplittingTests(ConvertingTree):
         self.agent("apply_work_item_changes", AS_A, id=p, comment={"body": "one"})
         self.assertEqual((2, 0, None), counted(p))
         self.agent("apply_work_item_changes", AS_A, id=p, comment={"body": "two"})
-        came = self.record(p)["deferred"]
-        self.assertTrue(came is None or came["reached_at"] is not None, came)
+        self.assertEqual("ready", self.record(p)["state"]["category"])
         self.assertIsNone(counted(t)[2], "the task's own count is its own")
 
     def test_a_part_of_an_accepted_task_outside_an_accepted_chain_takes_its_basis(

@@ -7,9 +7,11 @@ clock is `leases.utc_now`, fixed at 17 November 2026, 09:30 UTC.
 The expectations come from the work model's rule for deferred work: an item stands in
 a deferred state for exactly as long as a condition says when it comes back, and only a
 write brings it back -- the sweep's `returns` step, the take-next queue, or the close,
-cancel or delete of the item it waits on -- never a read. Work under goals and stages
-all accepted does not come back by itself: the owner is asked whether to do it, put it
-off again or drop it, and an agent neither takes it nor moves it before the answer.
+cancel or delete of the item it waits on -- never a read. Accepted work comes back ready
+on the acceptance it had. Put off with `then: ask` it does not come back by itself: the
+owner is asked whether to do it, put it off again or drop it, and an agent neither takes
+it nor moves it before the answer. Where each goes, by every line of the rule, is
+`tests.test_planning_put_off_returns`.
 
 The invariant is checked against the store's own rows, by a rule written here in SQL:
 the items in a state of the deferred category are exactly the items with a condition.
@@ -49,11 +51,16 @@ class Deferral(Tree):
     # -- writes ---------------------------------------------------------------------
 
     def defer(
-        self, reference: str, until: str = TOMORROW, reason: str = WHY, meta: object = None
+        self,
+        reference: str,
+        until: str = TOMORROW,
+        reason: str = WHY,
+        meta: object = None,
+        then: str | None = None,
     ) -> dict:
         """Put the item off: the person's write, or the agent's of `meta`."""
 
-        entry = {"until": until, "reason": reason}
+        entry = {"until": until, "reason": reason, **({} if then is None else {"then": then})}
         if meta is None:
             return self.person(APPLY, id=reference, defer=entry)
         return self.agent("apply_work_item_changes", meta, id=reference, defer=entry)
@@ -142,10 +149,14 @@ class Deferral(Tree):
             ),
         )
 
-    def came_back(self, reference: str, because: str, detail: str) -> None:
-        """The item came back to triage in one call of Valkama's own, saying why."""
+    def came_back(self, reference: str, because: str, detail: str, to: str = "ready") -> None:
+        """The item came back to ready on the owner's acceptance, or to triage with none, in one
+        call of Valkama's own, saying why."""
 
-        self.assertEqual("triage", self.category(reference))
+        self.assertEqual(
+            (to, "owner" if to == "ready" else None),
+            (self.category(reference), self.basis(reference)),
+        )
         self.assertIsNone(self.condition(reference))
         [returned] = self.events(reference, "returned")
         self.assertEqual(
@@ -153,12 +164,13 @@ class Deferral(Tree):
         )
         moved = self.events(reference, "transitioned")[-1]
         self.assertEqual(
-            (f"triage: returned, {detail}", returned[2]), (moved[0], moved[2]), "one call"
+            (f"{to}: returned, {detail}", returned[2]), (moved[0], moved[2]), "one call"
         )
         record = service.get_work_item(self.conn, reference)
         [at] = [event["at"] for event in record["events"] if event["action"] == "returned"]
         item = None if because in ("date", "comments") else detail.partition(" ")[2]
-        self.assertEqual({"because": because, "item": item, "at": at}, record["returned"])
+        said = {"because": because, "item": item, "at": at}
+        self.assertEqual(said if to == "triage" else None, record.get("returned"))
         self.assertNotIn("deferred", record)
         self.holds()
 
@@ -210,6 +222,8 @@ class PuttingOffTests(Deferral):
                 "reason": WHY,
                 "since": "2026-11-17T09:30:00Z",
                 "reached_at": None,
+                "then": "work",
+                "comes_back": "ready",
             },
             {name: value for name, value in record["deferred"].items() if name != "by"},
         )
@@ -485,13 +499,17 @@ class ComingBackTests(Deferral):
         self.assertNotIn("returned", answer)
         self.came_back(t, "deleted", f"deleted {x}")
 
-    def test_the_take_next_queue_brings_back_what_came_due_in_its_space(self) -> None:
+    def test_the_take_next_queue_gives_what_came_due_in_its_space(self) -> None:
         t = self.made("t")
         self.defer(t)
+        self.assertIsNone(service.claim_ready_work_item(self.conn, space="MAIN"))
         with mock.patch.object(leases, "utc_now", lambda: CAME):
-            self.assertIsNone(service.claim_ready_work_item(self.conn, space="MAIN"))
+            taken = service.claim_ready_work_item(self.conn, space="MAIN")
         self.conn.commit()
-        self.came_back(t, "date", "date 2026-11-18")
+        assert taken is not None
+        self.assertEqual((t, "owner"), (taken["reference"], self.basis(t)))
+        self.assertEqual(["date 2026-11-18"], [row[0] for row in self.events(t, "returned")])
+        self.holds()
 
     def test_the_return_is_one_call_whose_entry_into_triage_the_blocked_item_reads(
         self,
@@ -500,9 +518,10 @@ class ComingBackTests(Deferral):
         t = self.made("t")
         y = self.made("y")
         self.person(APPLY, id=t, links=[{"other": y, "kind": "blocks"}])
+        self.person(APPLY, id=t, transition={"state": "triage"})
         self.defer(t, until=x)
         self.person(APPLY, id=x, summary=DONE, transition={"state": "done"})
-        self.came_back(t, "completed", f"completed {x}")
+        self.came_back(t, "completed", f"completed {x}", to="triage")
         [returned] = self.events(t, "returned")
         number = int(t.rpartition("-")[2])
         entries = [
@@ -542,6 +561,8 @@ class ReadTests(Deferral):
                 "until_item": None,
                 "until_comments": None,
                 "reached_at": None,
+                "then": "work",
+                "comes_back": "ready",
             },
             card["deferred"],
         )
@@ -550,12 +571,12 @@ class ReadTests(Deferral):
 
 
 class OwnerQuestionTests(Deferral):
-    """Under goals and stages all accepted, the owner decides."""
+    """Put off with `then: ask`, under goals and stages all accepted: the owner decides."""
 
     def setUp(self) -> None:
         super().setUp()
         self.t = self.made("t", parent=self.goal, steps=["Look"])
-        self.defer(self.t)
+        self.defer(self.t, then="ask")
         self.assertEqual({sweep.RETURNS: 1}, self.sweep())
         [self.asked] = self.returns(self.t)
 
@@ -746,7 +767,7 @@ class AwaitedItemTests(Deferral):
         super().setUp()
         self.x = self.made("x")
         self.t = self.made("t", parent=self.goal)
-        self.defer(self.t, until=self.x)
+        self.defer(self.t, until=self.x, then="ask")
 
     def at(self, moment: datetime, write: object) -> dict:
         with mock.patch.object(leases, "utc_now", lambda: moment):
@@ -959,7 +980,7 @@ class CommentCountTests(Deferral):
 
     def test_under_accepted_goals_it_asks_once_however_many_comments_follow(self) -> None:
         t = self.made("t", parent=self.goal)
-        self.defer(t, until="2 comments")
+        self.defer(t, until="2 comments", then="ask")
         self.say(t)
         self.say(t, meta=AS_B)
         [asked] = self.returns(t)
@@ -986,7 +1007,7 @@ class CommentCountTests(Deferral):
 
     def test_later_counts_the_new_comments_from_the_answer(self) -> None:
         t = self.made("t", parent=self.goal)
-        self.defer(t)
+        self.defer(t, then="ask")
         self.assertEqual({sweep.RETURNS: 1}, self.sweep())
         [asked] = self.returns(t)
         since = (self.condition(t) or ())[4]
@@ -1008,7 +1029,7 @@ class CommentCountTests(Deferral):
 
     def test_later_takes_a_count_or_a_day(self) -> None:
         t = self.made("t", parent=self.goal)
-        self.defer(t)
+        self.defer(t, then="ask")
         self.sweep()
         [asked] = self.returns(t)
         self.answer(asked, "later", until="2026-12-01 or 5 comments")
@@ -1056,7 +1077,7 @@ class CommentCountTests(Deferral):
         self.assertEqual(before, self.written(), "nothing of a refused put-off was kept")
         # The same refusal stands in the owner's answer `later`.
         g = self.made("g", parent=self.goal)
-        self.defer(g)
+        self.defer(g, then="ask")
         self.sweep()
         [asked] = self.returns(g)
         status, error = self.refused(lambda: self.answer(asked, "later", until="0 comments"))
@@ -1075,7 +1096,7 @@ class OneCallTests(Deferral):
 
     The call is one write, and its own move decides where the work stands: taken up,
     closed or put off anew, the condition that move ends or replaces brings nothing
-    back -- no return to triage on the way, and no question to the owner, asked and
+    back -- no return on the way, and no question to the owner, asked and
     ended in the same write or left standing to refuse the move. A comment with no
     move still brings the work back, as the write ends. Each case runs for a count the
     comment reaches (one comment, the last of three) and for a day already passed that
@@ -1121,7 +1142,7 @@ class OneCallTests(Deferral):
                                 self.category(t),
                                 self.events(t, "returned"),
                                 self.returns(t),
-                                any(move.startswith("triage") for move in moves),
+                                any("returned, " in move for move in moves),
                             ),
                             "nothing came back, and the owner was asked nothing",
                         )

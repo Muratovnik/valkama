@@ -1736,11 +1736,13 @@ DROPPED_NEXT = "Nothing: the owner dropped it when it came back."
 def _returned(
     conn: sqlite3.Connection, row: sqlite3.Row, answers: dict | None, note: str, author: str | None
 ) -> str | None:
-    """The owner's answer about put-off work whose condition came under accepted goals.
+    """The owner's answer about put-off work whose condition came and that they are asked
+    about.
 
     `do` moves it to its workflow's first ready state, accepted as a move there is, and
     holds a goal or stage it says to start on the owner's word (`start_word`);
-    `later` puts it off again until the answer's `until` (`service.defer_again`);
+    `later` puts it off again until the answer's `until`, when it asks again
+    (`service.defer_again`);
     `drop` cancels it, with the answer's `cancels` for a goal or stage with open work
     under it, writing a summary that keeps what it says was done. Valkama asked it,
     so nobody withdraws it: the write that takes the item out of deferred ends it.
@@ -1833,7 +1835,7 @@ def _goal(
     `do` accepts it, as the owner's, with the work in triage under it
     (`inherited`), and holds it when the answer says to start on the owner's word
     (`start_word`); `later` puts it off until the answer's `until`, the note its
-    reason when it fits; `drop` cancels it, with the answer's `cancels` for a goal
+    reason when it fits, and asks again then; `drop` cancels it, with the answer's `cancels` for a goal
     with open work under it.
     """
 
@@ -1850,6 +1852,7 @@ def _goal(
             reference,
             until=answers.get(request_model.RETURN_UNTIL),
             reason=note if note and len(note) <= service.PUT_OFF_REASON_LIMIT else GOAL_LATER,
+            then=deferral.ASK,
             author=author,
         )
     else:
@@ -1899,7 +1902,7 @@ def _task(
     triage to another state (an action of kind `transition`), to that state with the
     reason and what to check the agent sent; a moved one is moved there now,
     accepted from triage the same way. `later` puts it off under the goal until the
-    answer's `until`, a moved one moved there first. `out` takes a task lying there out
+    answer's `until`, when it asks again, a moved one moved there first. `out` takes a task lying there out
     of the goal to triage (`split.move_out`), linked as discovered from the goal, and
     leaves a moved one where it was. `drop` cancels it, as `owner: not needed`.
     """
@@ -1929,6 +1932,7 @@ def _task(
             reference,
             until=answers.get(request_model.RETURN_UNTIL),
             reason=note if note and len(note) <= service.PUT_OFF_REASON_LIMIT else GOAL_LATER,
+            then=deferral.ASK,
             author=author,
         )
     elif given == request_model.TASK_OUT and not moving:
@@ -2104,7 +2108,8 @@ def _put_off(
 ) -> None:
     """The owner's answer about an accepted goal or stage an agent puts off: `do` keeps it
     accepted as it is; `later` puts it off until the answer's `until`, or the agent's when
-    the answer names none, with the agent's reason; `drop` cancels it, with the answer's
+    the answer names none, with the agent's reason and what the agent chose to be done
+    then; `drop` cancels it, with the answer's
     `cancels` for one with open work under it."""
 
     given = answers.get(request_model.REVIEW_ANSWER)
@@ -2118,6 +2123,7 @@ def _put_off(
             reference,
             until=answers.get(request_model.RETURN_UNTIL) or action.params["until"],
             reason=action.params["reason"],
+            then=action.params.get("then"),
             author=author,
         )
         return

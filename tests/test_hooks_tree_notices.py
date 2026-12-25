@@ -427,7 +427,7 @@ class DeferredGoalTests(Harness):
         self.assertNotIn(self.WHY, told, "no quote: the agent's report carries it")
         self.assertIsNone(self.hook(E), "once")
         self.bring_back()
-        back = rf"\n- status at \S+ by Valkama: «triage: returned, date {self.until}»"
+        back = rf"\n- status at \S+ by Valkama: «accepted and open: returned, date {self.until}»"
         for session in (A, B, C):
             with self.subTest(returned=session):
                 self.assertRegex(self.hook(session) or "", back)
@@ -470,7 +470,7 @@ class DeferredGoalTests(Harness):
         self.assertIsNone(self.hook(D), "D works under H")
         self.assertIsNone(self.hook(E), "E's own write")
         self.bring_back()
-        back = rf"\n- status at \S+ by Valkama: «triage: returned, date {self.until}»"
+        back = rf"\n- status at \S+ by Valkama: «accepted and open: returned, date {self.until}»"
         for session in (A, B, C):
             with self.subTest(returned=session):
                 self.assertEqual((0, ""), self.watch(session, alive=1.0), "no wake")

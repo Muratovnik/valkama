@@ -29,6 +29,7 @@ export const composedTextMessages = {
         goal: 'An agent proposes putting off this accepted goal until {until}. Its reason: {reason}',
         stage:
           'An agent proposes putting off this accepted stage until {until}. Its reason: {reason}',
+        again: 'Once that comes, you are asked again.',
       },
       put_off_came: {
         until: 'Put off until {until}, and that has come. What next?',
@@ -141,6 +142,13 @@ export const composedTextMessages = {
           owner: 'cancelled by the owner',
           session: 'cancelled by the session that set it',
         },
+        put_off_date: 'the day {until} came',
+        put_off_comments: '{n} new comment came | {n} new comments came',
+        put_off_item: {
+          completed: '{reference} is done',
+          cancelled: '{reference} is cancelled',
+          deleted: '{reference} is deleted',
+        },
         did: '{outcome}; {did}',
       },
       did: {
@@ -158,6 +166,7 @@ export const composedTextMessages = {
       close: 'Close {named} as {state}, with the summary: {done}',
       tick: 'Tick «{step}» on {named}',
       defer: 'Put {named} off until {until}: {reason}',
+      defer_ask: 'Put {named} off until {until}, then ask you: {reason}',
       link: 'Link {named}: {kind} {other}',
       unlink: 'Unlink {named}: {kind} {other}',
       kinds: {
@@ -178,6 +187,7 @@ export const composedTextMessages = {
       put_off_asked: {
         goal: 'Агент предлагает отложить эту принятую цель до {until}. Причина: {reason}',
         stage: 'Агент предлагает отложить этот принятый этап до {until}. Причина: {reason}',
+        again: 'Когда это наступит, вас спросят снова.',
       },
       put_off_came: {
         until: 'Отложено до {until}, и этот срок настал. Что делать дальше?',
@@ -290,6 +300,14 @@ export const composedTextMessages = {
           owner: 'снят владельцем',
           session: 'снят сессией, которая его поставила',
         },
+        put_off_date: 'наступило {until}',
+        put_off_comments:
+          'появился {n} новый комментарий | появились {n} новых комментария | появилось {n} новых комментариев',
+        put_off_item: {
+          completed: '{reference} выполнена',
+          cancelled: '{reference} отменена',
+          deleted: '{reference} удалена',
+        },
         did: '{outcome}; {did}',
       },
       did: {
@@ -307,6 +325,7 @@ export const composedTextMessages = {
       close: 'Закрыть {named} в состоянии «{state}» с итогом: {done}',
       tick: 'Отметить «{step}» в {named}',
       defer: 'Отложить {named} до {until}: {reason}',
+      defer_ask: 'Отложить {named} до {until}, затем спросить вас: {reason}',
       link: 'Связать {named}: {kind} {other}',
       unlink: 'Убрать связь {named}: {kind} {other}',
       kinds: {

@@ -191,11 +191,12 @@ function promptText(
       return say(`${Q}.task_moved_to`, { goal, state: state(key) })
     }
     case 'put_off_asked': {
-      const { kind, reason, until, comments } = message.values
-      return say(`${Q}.put_off_asked.${kind}`, {
+      const { kind, reason, then, until, comments } = message.values
+      const said = say(`${Q}.put_off_asked.${kind}`, {
         until: putOffUntil(say, waited(until, say, moment), comments),
         reason: sentence(reason),
       })
+      return then === 'ask' ? [said, say(`${Q}.put_off_asked.again`)].join(' ') : said
     }
     case 'put_off_came': {
       const { until, item, comments } = message.values

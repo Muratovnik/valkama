@@ -89,10 +89,11 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
         until: null,
         comments: 1,
         reason: 'waits for word',
+        then: 'ask',
       },
     },
-    'An agent proposes putting off this accepted goal until 1 new comment. Its reason: waits for word.',
-    'Агент предлагает отложить эту принятую цель до 1 нового комментария. Причина: waits for word.',
+    'An agent proposes putting off this accepted goal until 1 new comment. Its reason: waits for word. Once that comes, you are asked again.',
+    'Агент предлагает отложить эту принятую цель до 1 нового комментария. Причина: waits for word. Когда это наступит, вас спросят снова.',
   ],
   [
     {
@@ -104,6 +105,7 @@ export const QUESTIONS: [PromptMessage, string, string][] = [
         until: '2026-12-01',
         comments: 3,
         reason: 'waits for word',
+        then: 'work',
       },
     },
     'An agent proposes putting off this accepted stage until 2026-12-01 or 3 new comments, whichever comes first. Its reason: waits for word.',

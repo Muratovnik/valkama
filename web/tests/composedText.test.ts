@@ -208,6 +208,14 @@ const ACTIONS: [OptionActionLine, string, string][] = [
     'Отложить MAIN-4 «Old route» до <2026-12-01>: after the release',
   ],
   [
+    {
+      key: 'defer',
+      values: { ...card, until: '2026-12-01', reason: 'after the release', then: 'ask' },
+    },
+    'Put MAIN-4 «Old route» off until <2026-12-01>, then ask you: after the release',
+    'Отложить MAIN-4 «Old route» до <2026-12-01>, затем спросить вас: after the release',
+  ],
+  [
     { key: 'link', values: { ...card, kind: 'relates-to', other: 'MAIN-5' } },
     'Link MAIN-4 «Old route»: relates to MAIN-5',
     'Связать MAIN-4 «Old route»: связано с MAIN-5',
@@ -361,7 +369,7 @@ describe('the line under an option that carries a write', () => {
     const actions = request.fields.flatMap((field) =>
       field.options.flatMap((option) => option.actions ?? []),
     )
-    expect(actions).toHaveLength(4)
+    expect(actions).toHaveLength(5)
     for (const action of actions) {
       expect(action.line.values.reference).toBe(action.item)
       for (const locale of ['en', 'ru'] as const)

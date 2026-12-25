@@ -4105,7 +4105,13 @@ or a count clears the card. With a day and a count both chosen, a line says «В
 или после этих комментариев — что наступит раньше.» It stands 8px under the day and the count it
 qualifies, before the card wherever the card is not beside them, as in this window, where each
 field stands across it; where the card is beside them, it ends the fields, so the card does not
-move as it appears. Under the card it read as a word about the card. «Отложить» is unavailable,
+move as it appears. Under the card it read as a word about the card.
+«Когда наступит» under them says what is done then, in two segments: «Вернуть
+в работу», which stands chosen, or «Спросить меня»; for a card nobody accepted, under no goal, the
+first reads «Вернуть в разбор», where such a card goes. A put-off card says the same in its state's
+line, after the terms and before the reason: «Отложено до 18 ноября · затем в работу — ждём
+поставщика», by where the server says it will go, not by what was chosen. Once it came and the
+question stands on the card, the line leaves that out. «Отложить» is unavailable,
 the reason under the fields, until both are said, for a day already gone and for a count that is
 no whole number from 1 to 999. The reason holds the room of every reason it can come to say, so
 the value that makes the press available moves nothing: given room only while it stood, it took

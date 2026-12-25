@@ -25,12 +25,14 @@ the row in the same write.
   sends the waiting of a merged item to the item it merged into.
 - **Beside it** the row may hold one condition of the registry (`When`), what is done once
   the work comes back (`Then`) and the acceptance the item had as it was put off (`Accepted`).
-  A row without `Then` comes back as the service returned work before schema 37. This module
-  carries the three across `held` and `restore` with the rest and reads none of them.
+  `put_off_returns` reads the last two and says where the work goes. This module carries
+  the three across `held` and `restore` with the rest.
 - **Coming back.** `waiting` names who waits on items that close or go, and `due`
   what the clock or a close the service did not see has brought; `reach` marks a
   condition that came for an item the owner is asked about instead
   (`questions.acceptance_asked` finds that question).
+- **What it came back with.** `returned_with` keeps, beside the `returned` event, the key and
+  the values its words are made of, as a watch's own row does (`composed.OUTCOMES`).
 - **Reading.** `record` is the item's `deferred` field, `card` its short form on the
   card, and `returned` the field of an item that came back to triage.
 
@@ -51,14 +53,17 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from .. import utc
-from . import item_tree, leases, model
+from . import calls, composed, item_tree, leases, model
 
 #: The longest `until` a caller may write: a day, a time, a count or a reference.
 UNTIL_LIMIT = 64
 #: The tag of a refusal of putting work off.
 TAG = "deferral"
-#: The purpose of the question the owner is asked when the condition of work put off
-#: under goals and stages all accepted has come.
+#: What is done once the work comes back: it goes back to work, or the owner is asked
+#: whether to do it.
+WORK, ASK = THEN = ("work", "ask")
+#: The purpose of the question the owner is asked when the condition of work put off has
+#: come and the work does not go back by itself (`put_off_returns`).
 RETURN = "return"
 #: The tool Valkama's own call that brings put-off work back is recorded under.
 RETURN_TOOL = "deferral-return"
@@ -87,13 +92,15 @@ _COLUMNS = (
 )
 _PUT = (
     f"INSERT INTO work_item_deferrals(work_item_id, {', '.join(_COLUMNS)})"
-    f" VALUES(?{',?' * len(_COLUMNS)}) ON CONFLICT(work_item_id) DO UPDATE SET reached_at = NULL, "
+    f" VALUES(?{',?' * len(_COLUMNS)}) ON CONFLICT(work_item_id) DO UPDATE SET"
+    " reached_at = CASE WHEN ? THEN reached_at END, "
     + ", ".join(f"{column} = excluded.{column}" for column in _COLUMNS)
 )
 #: An item's condition with what its field shows: the item it waits on by reference,
 #: and who set it, by the author of that call's first event on the item and its session.
 _RECORD = (
-    "SELECT d.until_at, d.until_comments, d.reason, d.since, d.reached_at, p.key, w.number,"
+    "SELECT d.until_at, d.until_comments, d.reason, d.since, d.reached_at, d.then_action,"
+    " p.key, w.number,"
     " (SELECT e.author FROM work_item_events e WHERE e.work_item_id = d.work_item_id"
     "  AND e.call_id = d.call_id ORDER BY e.id LIMIT 1), c.session_id"
     " FROM work_item_deferrals d"
@@ -372,11 +379,13 @@ def put(
     when: When | None = None,
     then: Then | None = None,
     accepted: Accepted | None = None,
+    came: bool = False,
 ) -> None:
     """Set the item's condition, replacing the whole of one it had: not yet come.
 
     A count starts now, after the item's newest comment, unless `comments_after` names
-    where it started, as a condition set back does.
+    where it started, as a condition set back does. `came` keeps the moment the one it had
+    came, for a write that leaves that one standing and the owner's question about it open.
     """
 
     if until_comments is not None and comments_after is None:
@@ -400,8 +409,21 @@ def put(
             *_when(when),
             *((None, None) if then is None else (then.action, then.call_id)),
             *((None, None) if accepted is None else (accepted.basis, accepted.at)),
+            came,
         ),
     )
+
+
+def chosen_by_owner(conn: sqlite3.Connection, then: Then | None) -> bool:
+    """Whether a person chose what is done once the work comes back: in the form, or by the
+    answer that put it off."""
+
+    if then is None or then.call_id is None:
+        return False
+    found = conn.execute(
+        "SELECT identity_source FROM execution_events WHERE id = ?", (then.call_id,)
+    ).fetchone()
+    return found is not None and found[0] == calls.BROWSER
 
 
 def _when(when: When | None) -> tuple[object, ...]:
@@ -555,6 +577,15 @@ def due(
     return found
 
 
+def came(conn: sqlite3.Connection, work_item_id: str) -> bool:
+    """Whether the item's condition came already and the owner was asked about it then."""
+
+    found = conn.execute(
+        "SELECT reached_at FROM work_item_deferrals WHERE work_item_id = ?", (work_item_id,)
+    ).fetchone()
+    return found is not None and found[0] is not None
+
+
 def reach(conn: sqlite3.Connection, work_item_id: str, at: str, *, gone: bool = False) -> bool:
     """The condition came at `at`, and the owner is asked instead of the item coming
     back; whether it came only now.
@@ -565,10 +596,7 @@ def reach(conn: sqlite3.Connection, work_item_id: str, at: str, *, gone: bool = 
     place of the item, which it can no longer name.
     """
 
-    found = conn.execute(
-        "SELECT reached_at FROM work_item_deferrals WHERE work_item_id = ?", (work_item_id,)
-    ).fetchone()
-    came = found is not None and found[0] is not None
+    before = came(conn, work_item_id)
     if gone:
         # Every right-hand side reads the row as it stood before this statement.
         conn.execute(
@@ -576,12 +604,12 @@ def reach(conn: sqlite3.Connection, work_item_id: str, at: str, *, gone: bool = 
             " until_at = COALESCE(reached_at, ?), until_item_id = NULL WHERE work_item_id = ?",
             (at, at, work_item_id),
         )
-    elif not came:
+    elif not before:
         conn.execute(
             "UPDATE work_item_deferrals SET reached_at = ? WHERE work_item_id = ?",
             (at, work_item_id),
         )
-    return not came
+    return not before
 
 
 def record(conn: sqlite3.Connection, work_item_id: str) -> dict | None:
@@ -590,7 +618,8 @@ def record(conn: sqlite3.Connection, work_item_id: str) -> dict | None:
 
     `until` is the moment and `until_comments` the count of new comments, either or both,
     or `until_item` the item's reference alone; `by`
-    the author and the session of the call that set it, as the history names them.
+    the author and the session of the call that set it, as the history names them; `then`
+    what was chosen to be done once it comes back, None on work put off before that was.
     """
 
     try:
@@ -601,7 +630,7 @@ def record(conn: sqlite3.Connection, work_item_id: str) -> dict | None:
         return None
     if found is None:
         return None
-    until_at, counted, reason, since, reached_at, key, number, author, session = found
+    until_at, counted, reason, since, reached_at, then, key, number, author, session = found
     return {
         "until": until_at,
         "until_item": None if key is None else model.human_id(str(key), int(number)),
@@ -610,12 +639,14 @@ def record(conn: sqlite3.Connection, work_item_id: str) -> dict | None:
         "since": since,
         "by": {"author": author, "session_id": session},
         "reached_at": reached_at,
+        "then": then,
     }
 
 
-#: The fields of `deferred` the card carries: when or on what it comes back, and
-#: whether that came. Why, and who put it off, are read with the events part.
-CARD_DEFERRED = ("until", "until_item", "until_comments", "reached_at")
+#: The fields of `deferred` the card carries: when or on what it comes back, whether
+#: that came, what was chosen to be done then and what will be. Why, and who put it off, are
+#: read with the events part.
+CARD_DEFERRED = ("until", "until_item", "until_comments", "reached_at", "then", "comes_back")
 
 
 def card(found: dict) -> dict:
@@ -642,15 +673,29 @@ def returned(conn: sqlite3.Connection, work_item_id: str) -> dict | None:
     }
 
 
-def because_text(due: Due, item: str | None) -> str:
-    """Why work came back as its `returned` event says it: `date 2026-12-01`, `comments 3`,
-    `completed MAIN-12`."""
+def because_text(due: Due, item: str | None) -> composed.Text:
+    """Why work came back: as its `returned` event says it, `date 2026-12-01`, `comments 3`
+    or `completed MAIN-12`, with the key and values the interface says it from."""
 
     if due.because == DATE:
-        return f"{DATE} {said(str(due.until_at))}"
+        moment = said(str(due.until_at))
+        return composed.outcome("put_off_date", f"{DATE} {moment}", until=moment)
     if due.because == COMMENTS:
-        return f"{COMMENTS} {due.until_comments}"
-    return f"{due.because} {item}"
+        count = due.until_comments
+        return composed.outcome("put_off_comments", f"{COMMENTS} {count}", comments=count)
+    return composed.outcome(
+        "put_off_item", f"{due.because} {item}", reference=item, how=due.because
+    )
+
+
+def returned_with(conn: sqlite3.Connection, event_id: int, came: composed.Text) -> None:
+    """Keep what the work came back with beside `event_id`, its `returned` event."""
+
+    conn.execute(
+        "INSERT INTO work_item_return_outcomes(event_id, outcome_key, outcome_values)"
+        " VALUES (?, ?, ?)",
+        (event_id, came.key, model.dumps(dict(came.values))),
+    )
 
 
 def reference(conn: sqlite3.Connection, identity: str) -> str:

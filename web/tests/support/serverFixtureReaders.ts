@@ -160,6 +160,7 @@ export const FIXTURE_READERS: Record<string, (value: unknown) => unknown> = {
   'request-answered.json': validateInputRequestDetail,
   'request-option-actions.json': validateInputRequestDetail,
   'request-on-word.json': validateInputRequestDetail,
+  'request-put-off-asked.json': validateInputRequestDetail,
   'request-put-off-came.json': validateInputRequestDetail,
   'request-pending.json': validateInputRequestDetail,
   'request-proposed-goal.json': validateInputRequestDetail,

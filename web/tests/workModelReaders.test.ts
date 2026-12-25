@@ -184,6 +184,8 @@ describe('a record of the work model', () => {
       since: '2026-01-02T03:04:05Z',
       by: { author: 'user', session_id: null },
       reached_at: null,
+      then: null,
+      comes_back: 'triage',
     }
     const back = { because: 'completed', item: 'MAIN-5', at: '2026-01-02T03:04:05Z' }
     const record = { ...workItemFixture('Put off', 1), deferred: put }
@@ -196,6 +198,8 @@ describe('a record of the work model', () => {
       { ...put, until_comments: 3 },
       { ...put, until_item: null, until_comments: 0 },
       { ...put, until_item: null, until_comments: 1000 },
+      { ...put, then: 'start' },
+      { ...put, comes_back: 'work' },
     ]) {
       expect(() => validateWorkItemRecord({ ...record, deferred })).toThrow()
     }

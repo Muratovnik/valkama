@@ -235,7 +235,7 @@ class PutOffTests(Watches):
             defer={"until": until, "reason": "the vendor"},
         )
 
-    def test_a_put_off_keeps_the_acceptance_it_took_and_no_act_of_its_own(self) -> None:
+    def test_a_put_off_again_keeps_the_acceptance_the_first_took(self) -> None:
         self.person("/api/planning/work-item/apply", id=self.beta, transition={"state": "ready"})
         basis, at = self.conn.execute(
             "SELECT acceptance, accepted_at FROM work_items WHERE work_item_id = ?",
@@ -244,7 +244,6 @@ class PutOffTests(Watches):
         self.assertIsNotNone(basis)
         self.put_off("2026-12-01")
         self.assertEqual(deferral.Accepted(basis, at), self.held().accepted)
-        self.assertIsNone(self.held().then)
         self.put_off("2026-12-02")
         self.assertEqual(deferral.Accepted(basis, at), self.held().accepted)
 
@@ -267,7 +266,8 @@ class PutOffTests(Watches):
         self.assertEqual((self.WHEN, then), carried())
         service.defer_again(self.conn, identity, "2026-12-03")
         self.conn.commit()
-        self.assertEqual((self.WHEN, then), carried())
+        # Put off again by the owner's answer `later`, it asks them again.
+        self.assertEqual((self.WHEN, deferral.Then("ask", None)), carried())
         self.assertEqual("2026-12-03T00:00:00Z", self.held().until_at)
         kept = self.held()
         deferral.clear(self.conn, identity)

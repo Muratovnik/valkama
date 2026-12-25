@@ -60,12 +60,12 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
       'condition',
       'goal',
       'hidden',
+      'how',
       'labels',
       'moved_out',
       'objections',
       'point',
       'quota',
-      'reason',
       'refusal',
       'removed',
       'rewritten',
@@ -140,10 +140,6 @@ export const UNREAD_KEYS: Record<string, Record<string, readonly string[]>> = {
   },
   'operatingScope.ts': {
     validateOperatingScope: ['project_ref'],
-  },
-  'optionActionModel.ts': {
-    line: ['until'],
-    optionActionSchema: ['until'],
   },
   'planningChainApi.ts': {
     edgeSchema: ['*'],

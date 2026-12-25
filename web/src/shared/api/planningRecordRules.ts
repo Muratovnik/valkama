@@ -73,13 +73,19 @@ export const lapsedClaimField = () =>
     at: boundedText(ISO, 96),
   }).nullable()
 
+/** What is done once put-off work comes back: back to work, or the owner is asked first. */
+const PUT_OFF_THEN = ['work', 'ask'] as const
+export type PutOffThen = (typeof PUT_OFF_THEN)[number]
+const COMES_BACK = ['ready', 'question', 'triage'] as const
+
 const REFERENCE = () => boundedText(/^[A-Z][A-Z0-9]{1,7}-[1-9]\d{0,8}$/u, 20)
 
 /**
  * The condition of an item put off, only while it stands in a deferred state: the moment, the
  * count of new comments or both, whichever comes first, or the item it waits on alone; why,
- * since when and who put it off; and when the condition came while the owner is asked whether to
- * take it up again.
+ * since when and who put it off; when the condition came while the owner is asked whether to
+ * take it up again; what was chosen to be done once it comes, `null` on work put off before that
+ * was asked; and where the work will go then, as the tree and the settings stand now.
  */
 const deferredField = () =>
   strictObject({
@@ -90,6 +96,8 @@ const deferredField = () =>
     since: boundedText(ISO, 96),
     by: strictObject({ author: blankable(128).nullable(), session_id: blankable(200).nullable() }),
     reached_at: boundedText(ISO, 96).nullable(),
+    then: enumField(PUT_OFF_THEN).nullable(),
+    comes_back: enumField(COMES_BACK),
   }).refine(
     (found) =>
       found.until_item === null

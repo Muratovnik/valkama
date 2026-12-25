@@ -172,15 +172,32 @@ a count of new comments from 1 to 999 (`3 comments`, `1 comment`), a count and a
 day or time joined by `or`, whichever comes first (`2026-12-01 or 3 comments`), or
 the open item whose close it waits on, and `reason` says why, which the owner reads
 when it comes back. The count takes every comment and reply written on the item
-after it was put off, a person's or an agent's, yours included. It loses its claims and its basis, and the queue gives
+after it was put off, a person's or an agent's, yours included. It loses its claims, and the queue gives
 none of it, nor of the work under a goal or stage put off; whoever holds work under
 one keeps it and hears that it was put off and that it came back. When the day
 comes, the count is reached (as the write of the comment that reaches it ends), or that
-item completes, is cancelled or deleted, the work comes back to triage by itself
-(the record's `returned` says why); an item merged away passes the
-wait to the one it merged into. Under goals and stages all accepted it stays put
-off and the owner is asked instead: do it, later or drop it. Until the owner
-answers, you can neither claim it nor move it anywhere but cancelled
+item completes, is cancelled or deleted, the work comes back by itself: accepted work
+to ready on the acceptance it had, a goal or stage open again, and work never
+accepted to triage (the record's `returned` says why there). An item merged away
+passes the wait to the one it merged into. The record's `comes_back` says beforehand
+which it will be: `ready`, `triage` or `question`.
+
+`then` decides whether the owner is asked first:
+
+- **Leave it out** (`work`) when a fact ends the wait: a day, a release, another item.
+  That holds when the owner put the work off until it, too: "come back to this when the
+  vendor answers" is their decision already, and its coming carries it out. Asking them
+  again asks for what they said.
+- **Send `then: "ask"`** only when what the work waits for is the owner's word itself:
+  "when the owner asks for it again", "when they come back to the mod". Then nothing but
+  their answer says to do it.
+
+To change it on work put off already, send `defer: {"then": "ask"}` alone: what you do
+not name, the count of comments included, stands. What the owner chose you cannot
+change, and their `later` to a question whether to do the work means `ask`.
+
+When the owner is asked, the work stays put off with the question: do it, later or drop
+it. Until they answer, you can neither claim it nor move it anywhere but cancelled
 (`acceptance_question`): wait for the answer. A claim, or any move out of
 deferred, ends the wait, and so does merging it into work that is not put off; a
 comment sent in the same call as that claim, move or a new `defer` brings nothing
@@ -210,7 +227,7 @@ start it. A comment that says so is missed by the next session, so set it on the
 
 The goal's `start_on_word` says since when it waits, `null` when it does not. The wait
 ends by itself when the goal is closed, put off or moved out to triage, and stands again
-when you take that goal back up.
+when you take that goal back up or its put-off ends.
 
 ## Sources
 
