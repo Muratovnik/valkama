@@ -1431,7 +1431,8 @@ questions.
   timer of the JavaScript runtime, which holds 2^31 - 1 milliseconds, 24.8 days, and takes
   [a longer one for 1 millisecond](https://nodejs.org/api/timers.html#settimeoutcallback-delay-args),
   so never register more than 2147483. The price is one process per waiting session: about 17 MB
-  of memory on Windows, 10 MB of it its own, and twice that after an install it went on across.
+  of memory on Windows, 10 MB of it its own, and up to 65 MB in its two processes after an
+  install it went on across.
   With 86400, the earlier advice, a session is woken for a day.
 - **Says how long it will wait.** It writes `notify/<session>.wakes` as it starts, with the
   `timeout` it finds for itself in the user's `settings.json` (a day, where it is registered
