@@ -4,7 +4,7 @@
  * description in the scope on show, and a field that adds a rule to another one.
  *
  * Only labels with a rule are listed: a space may carry any number of labels, and few of them
- * have one. A new rule is found among the labels the space's work carries, or typed whole. A
+ * have one. A new rule is found among the labels the scope's work carries, or typed whole. A
  * rule has two fields — whether its findings are ready at once, and what the label means —
  * and a scope keeps each one or takes it from above on its own, so a change of one field
  * leaves the other as the scope's record has it. In a space a label inherits the shared rule until
@@ -39,9 +39,9 @@ import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = defineProps<{
   failedLabels: readonly (LabelRule & { descriptionDraft?: string })[]
-  /** The labels the space's work carries, the most used first. */
+  /** The labels the work of the scope carries, the most used first. */
   known: readonly string[]
-  /** Until they have been read, a label the list lacks may still be the space's. */
+  /** Until they have been read, a label the list lacks may still be in use. */
   knownRead: 'failed' | 'reading' | 'read'
   rules: readonly ParticipationLabel[]
   scope: 'global' | 'space'
@@ -125,6 +125,17 @@ function ownOf(rule: ParticipationLabel): boolean | null {
 /** The shared rule's answer, which a space inherits; nothing in the shared scope. */
 function inheritedOf(rule: ParticipationLabel): boolean | undefined {
   return props.scope === 'space' ? rule.inherited.ready : undefined
+}
+
+/** Each field the way back takes from the space: named by one alone, it took the other unsaid. */
+function givesBack(rule: ParticipationLabel): string {
+  const fields: string[] = []
+  if (rule.own.ready) fields.push(readyWords(rule.inherited.ready))
+  if (rule.own.description)
+    fields.push(
+      t(`settings.participation.labels.${rule.inherited.description ? 'itsWords' : 'noWords'}`),
+    )
+  return fields.join(', ')
 }
 
 function isReady(value: boolean | null): boolean {
@@ -227,6 +238,7 @@ function retryAdd(edit: LabelRule) {
       :own="ownOf(rule)"
       :inherited="inheritedOf(rule)"
       :failure="failureOf(rule.label)"
+      :gives-back="givesBack(rule)"
       :words-of="readyWords"
       wide
       @focusin="focusedIn = rule.label"

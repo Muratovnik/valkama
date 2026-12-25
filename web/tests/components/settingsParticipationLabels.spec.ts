@@ -1,3 +1,5 @@
+import { ref } from 'vue'
+
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -267,9 +269,10 @@ describe('label rules', () => {
       { provide },
     )
     await flushPromises()
-    await wrapper
-      .get('[data-participation-label="flow"] button[aria-label^="Use shared"]')
-      .trigger('click')
+    const back = wrapper.get('[data-participation-label="flow"] button[aria-label^="Use shared"]')
+    // The press takes both fields, so both are named: the words written here go too.
+    expect(back.text()).toBe('Use shared: Ready at once, description')
+    await back.trigger('click')
     await flushPromises()
     expect(said.map(({ message }) => message)).toEqual(['flow follows the shared rule again'])
     await wrapper.setProps({ space: null })
@@ -319,6 +322,8 @@ describe('label rules', () => {
     await flushPromises()
 
     const flow = () => wrapper.get('[data-participation-label="flow"]')
+    // «Ready» is the shared one already: only the words go back.
+    expect(flow().get('button[aria-label^="Use shared"]').text()).toBe('Use shared: description')
     await flow().get('input').setValue('Ours, and more')
     await flow().get('input').trigger('keydown', { key: 'Enter' })
     await flushPromises()
@@ -332,7 +337,7 @@ describe('label rules', () => {
   })
 })
 
-const NONE = 'Такой метки пока нет: введите её целиком'
+const NONE = 'Меток пока нет: введите метку целиком'
 const WAIT = 'Загрузка'
 const list = () => document.querySelector('[role="listbox"]')?.textContent?.trim()
 
@@ -354,7 +359,9 @@ const spaceWith = (labels: string[]) => ({
   body: { ...spaceRead, labels: Object.fromEntries(labels.map((label) => [label, 1])) },
 })
 
-describe('the space’s labels a rule is added from', () => {
+const framed = (key: string) => ({ planning_space: { ...spaceRead.planning_space, key } })
+
+describe('the labels a rule is added from', () => {
   afterEach(() => {
     vi.useRealTimers()
   })
@@ -384,7 +391,7 @@ describe('the space’s labels a rule is added from', () => {
     const { wrapper, field, answer, writes } = await openWhileRead()
     answer({ status: 503, body: { error: { code: 'unavailable', message: 'busy' } } })
     await flushPromises()
-    expect(list()).toBe('Не удалось прочитать метки пространства: введите метку целиком')
+    expect(list()).toBe('Не удалось прочитать метки: введите метку целиком')
     await field.setValue('docs')
     await flushPromises()
     await field.trigger('keydown', { key: 'Enter' })
@@ -399,6 +406,37 @@ describe('the space’s labels a rule is added from', () => {
     answer(spaceWith([]))
     await flushPromises()
     expect(list()).toBe(NONE)
+    wrapper.unmount()
+  })
+
+  it('offers the labels of every space for a rule of all of them, the most used first', async () => {
+    const used: Record<string, Record<string, number>> = {
+      MAIN: { docs: 2, platform: 3 },
+      NEXT: { docs: 4, search: 1 },
+    }
+    const spaces = ref(Object.keys(used).map((key) => ({ ...SPACE, space_key: key, name: key })))
+    const { wrapper, fetchMock } = mountTab({}, null, {
+      readSpace: (key) =>
+        Promise.resolve({ status: 200, body: { ...spaceRead, ...framed(key), labels: used[key] } }),
+      spaces,
+    })
+    await flushPromises()
+    await wrapper.get('input[role="combobox"]').trigger('click')
+    await flushPromises()
+    const offered = [...document.querySelectorAll('[role="option"]')]
+    expect(offered.map((option) => option.textContent?.trim())).toEqual([
+      'docs',
+      'platform',
+      'search',
+    ])
+
+    // The list comes anew as its spaces change; what was read of them is not read again.
+    const reads = () =>
+      fetchMock.mock.calls.filter(([url]) => String(url).startsWith('/api/planning/space?')).length
+    expect(reads()).toBe(2)
+    spaces.value = [...spaces.value]
+    await flushPromises()
+    expect(reads()).toBe(2)
     wrapper.unmount()
   })
 

@@ -1,3 +1,5 @@
+import { defineComponent, h } from 'vue'
+import type { Component, Ref } from 'vue'
 import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
@@ -8,6 +10,8 @@ import SettingsParticipation from '@/pages/settings/components/SettingsParticipa
 
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { messages, pluralRules } from '@/shared/i18n/index.ts'
+import { provideSpaceNames } from '@/shared/lib/spaceNames.ts'
+import type { SpaceName } from '@/shared/lib/spaceNames.ts'
 
 import readModel from '../fixtures/server/planning-read-model.json'
 import { participationDouble } from './participationDouble.ts'
@@ -23,7 +27,7 @@ type ServeOptions = {
   hold?: boolean
   launch?: () => Answer
   /** Answers a read of the space, which holds its labels, instead of the fixture. */
-  readSpace?: () => Promise<Answer>
+  readSpace?: (key: string) => Promise<Answer>
 }
 
 export const SPACE = { data_scope_id: '00000000-0000-4000-8000-000000000001', space_key: 'MAIN' }
@@ -90,7 +94,7 @@ function serve(double: Double, options: ServeOptions) {
       )
     }
     if (url.pathname === '/api/planning/space' && options.readSpace)
-      return json(await options.readSpace())
+      return json(await options.readSpace(url.searchParams.get('space_key') ?? ''))
     if (url.pathname === '/api/planning/space')
       return json({ status: 200, body: isAttached(url) ? attachedSpace : spaceRead })
     return new Response('{}', { status: 404 })
@@ -99,10 +103,17 @@ function serve(double: Double, options: ServeOptions) {
   return { held, launches, writes, fetchMock }
 }
 
+const showTab = () => h(SettingsParticipation as Component)
+
 export function mountTab(
   state: ParticipationDoubleState,
   space: PlanningSpaceRef | null = SPACE,
-  options: ServeOptions & { locale?: 'en' | 'ru'; provide?: Record<symbol, unknown> } = {},
+  options: ServeOptions & {
+    locale?: 'en' | 'ru'
+    provide?: Record<symbol, unknown>
+    /** The spaces the app lists, whose labels a rule of all spaces is added from. */
+    spaces?: Ref<readonly SpaceName[]>
+  } = {},
 ) {
   const double = participationDouble(state)
   const served = serve(double, options)
@@ -113,7 +124,15 @@ export function mountTab(
     messages,
     pluralRules,
   })
-  const wrapper = mount(SettingsParticipation, {
+  const { spaces } = options
+  // The app provides its spaces above the page; the page's own props fall through the shell.
+  const shell = defineComponent({
+    setup() {
+      if (spaces) provideSpaceNames(spaces)
+      return showTab
+    },
+  }) as typeof SettingsParticipation
+  const wrapper = mount(shell, {
     props: { space, primaryWriteScopeId: SPACE.data_scope_id },
     global: { plugins: [i18n], provide: options.provide ?? {} },
     attachTo: document.body,

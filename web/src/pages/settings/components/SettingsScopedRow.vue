@@ -40,6 +40,8 @@ const props = withDefaults(
     comparison?: string
     /** Why the last change did not hold; it stands under the choice. */
     failure?: FailureWords
+    /** What the way back returns, where a row holds more than its choice; else the shared value. */
+    givesBack?: string
     /** One sentence on what happens at the value in force now, where the row's words leave it open. */
     hint?: string
     /** The shared value; only in a space's scope. */
@@ -56,6 +58,7 @@ const props = withDefaults(
     hint: '',
     inherited: undefined,
     failure: '',
+    givesBack: '',
     setIn: false,
     wide: false,
     wordsOf: String,
@@ -81,9 +84,11 @@ const comparisonId = useId()
 const owned = computed(() => props.scope === 'space' && props.own !== null)
 const value = computed(() => props.own ?? props.inherited ?? null)
 /** The shared value in words, on a row that has one to go back to. */
-const sharedWords = computed(() =>
-  owned.value && props.inherited !== undefined ? props.wordsOf(props.inherited) : '',
-)
+const sharedWords = computed(() => {
+  return !owned.value || props.inherited === undefined
+    ? ''
+    : props.givesBack || props.wordsOf(props.inherited)
+})
 /** Something stands under the choice, so the name keeps to the choice's own line. */
 const stacked = computed(() => props.wide || props.comparison !== '')
 const names = computed(() => ({
