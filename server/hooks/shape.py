@@ -3,7 +3,7 @@
 An input is accepted while it names its hook and its session. A field a client renamed is
 then simply absent: the event is recorded without the transcript to read, the turn or the
 agent it belongs to, and nothing fails. This names such fields, and the ones a client
-added, by the inputs of Claude Code up to 2.1.357 and of Codex up to 0.172.0.
+added, by the inputs of Claude Code up to 2.1.358 and of Codex up to 0.172.0.
 
 Pure and cheap, for it runs in a hook: it reads the names of the fields and no value.
 `input_diagnostics` keeps what it finds and `valkama doctor` shows it.
@@ -46,18 +46,23 @@ FIELDS = {
     "claude": _COMMON
     | frozenset(
         [
+            "attachments",
             "background_tasks",
+            "context_tokens",
             "context_window",
             "custom_instructions",
             "duration_ms",
             "effort",
             "error",
+            "estimated_cache_write_usd",
             "is_interrupt",
             "mcp_server",
             "message",
             "notification_type",
+            "prompt_cache_likely_expired",
             "prompt_id",
             "scratchpad_dir",
+            "seconds_since_last_response",
             "session_crons",
             "session_title",
             "title",
@@ -80,16 +85,20 @@ _NEEDED_BY_EVENT = {
 _TURNS = frozenset({"stop", "user-prompt-submit", "subagent-start", "subagent-stop", "pre-compact"})
 
 
+def needed(client: str, event: str) -> tuple[str, ...]:
+    """The fields Valkama reads of this client's input for one event."""
+
+    names = (*_NEEDED, *_NEEDED_BY_EVENT.get(event, ()))
+    return (*names, "turn_id") if client == "codex" and event in _TURNS else names
+
+
 def of_input(client: str, event: str, payload: dict) -> list[tuple[str, str]]:
     """What differs in one input: `missing` or `new`, and the field's name."""
 
     known = FIELDS.get(client)
     if known is None:
         return []
-    needed = (*_NEEDED, *_NEEDED_BY_EVENT.get(event, ()))
-    if client == "codex" and event in _TURNS:
-        needed += ("turn_id",)
-    return [(MISSING, name) for name in needed if name not in payload] + [
+    return [(MISSING, name) for name in needed(client, event) if name not in payload] + [
         (NEW, name) for name in payload if name not in known
     ]
 
