@@ -28,6 +28,10 @@
  * others have, so the fade, the chevron and a choice brought into sight all start after it.
  * `--size-strip-pinned` is that width, for what the host draws over it.
  *
+ * A tab scrolled out by its start left the end of its name in sight, which names nothing. The slot
+ * says which tab that is (`cut`) and the frame how much of it is gone (`--size-strip-cut`), so
+ * the host starts its words where the tab is in sight again, or draws none in the room of a word.
+ *
  * `data-choice-strip` marks the scrolling box with the mask and its `--size-strip-fade` width.
  * `data-choice-strip-frame` contains that box and the two scroll actions.
  */
@@ -53,6 +57,10 @@ const frame = ref<HTMLElement | null>(null)
 const strip = ref<HTMLElement | null>(null)
 const overflowing = ref(false)
 const wholeTabs = reactive({ first: 0, last: Infinity })
+/** The tab whose start is out of sight, how much of it is, and whether what is left holds a word. */
+const cut = reactive({ index: -1, by: 0, legible: true })
+/** The fade, the end of a tab with its close button and an icon with a number between them. */
+const LEGIBLE_FROM = 152
 const whole = (index: number) =>
   index === props.pinned ||
   (wholeTabs.first >= 0 && index >= wholeTabs.first && index <= wholeTabs.last)
@@ -103,10 +111,27 @@ function measure() {
           (tab) => tab !== pinned && tab.getBoundingClientRect().left >= start - SLACK,
         )
       : 0
+    cut.index = more.before && wholeTabs.first !== 0 ? cutAt(choices, pinned, start) : -1
     wholeTabs.last = more.after
       ? choices.findIndex((tab) => tab.getBoundingClientRect().right > row.right + SLACK) - 1
       : Infinity
   }
+}
+
+/** The place of the tab the row's start runs through, noting how it is cut; -1 for none. */
+function cutAt(tabs: readonly Element[], pinned: Element | undefined, start: number) {
+  const index = tabs.findIndex((tab) => tab !== pinned && tab.getBoundingClientRect().right > start)
+  const box = tabs[index]?.getBoundingClientRect()
+  if (!box || start - box.left <= SLACK) return -1
+  cut.by = start - box.left
+  cut.legible = box.right - start >= LEGIBLE_FROM
+  return index
+}
+
+/** `start` for the tab cut there, `out` for one with no room left for a word; none for another. */
+function cutAs(index: number) {
+  if (index !== cut.index) return undefined
+  return cut.legible ? 'start' : 'out'
 }
 
 function scrollChoices(direction: -1 | 1) {
@@ -225,6 +250,7 @@ function focused(event: FocusEvent) {
       '--size-strip-bar': `${bar}px`,
       '--size-strip-pinned': `${kept.width}px`,
       '--size-strip-over': `${kept.over}px`,
+      '--size-strip-cut': `${cut.by}px`,
     }"
     data-choice-strip-frame
   >
@@ -236,7 +262,10 @@ function focused(event: FocusEvent) {
       @focusin="focused"
       @scroll="measure"
     >
-      <slot :whole="whole" />
+      <slot
+        :cut="cutAs"
+        :whole="whole"
+      />
     </div>
     <template
       v-for="end in ends"
@@ -266,6 +295,7 @@ function focused(event: FocusEvent) {
 <style scoped>
 .choice-strip-frame {
   --size-strip-bar: 0px;
+  --size-strip-cut: 0px;
   --size-strip-over: 0px;
   --size-strip-pinned: 0px;
   --size-strip-button: var(--space-6);

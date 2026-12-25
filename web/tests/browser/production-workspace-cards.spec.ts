@@ -91,6 +91,39 @@ test('twelve cards leave their board in reach, and each says its number and its 
   await expect(last).toContainText('Part 12 of the import plan')
 })
 
+/** Scrolls the strip by `by` and says of the tab its start runs through how much of it is seen. */
+const cutBy = (page: Page, by: number) =>
+  page.locator('[data-workspace-tabs] [data-choice-strip]').evaluate(async (strip, step) => {
+    strip.scrollLeft += step
+    await new Promise((drawn) => requestAnimationFrame(() => requestAnimationFrame(drawn)))
+    const [board, ...tabs] = [...strip.querySelectorAll('[role="tab"]')]
+    const start = board.getBoundingClientRect().right
+    const tab = tabs.find((one) => one.getBoundingClientRect().right > start)
+    const words = tab?.querySelector('[data-workspace-tab]') ?? board
+    const drawn = words.getBoundingClientRect()
+    return {
+      seen: Math.round((tab ?? board).getBoundingClientRect().right - start),
+      shown: getComputedStyle(words).opacity === '1',
+      wordsAt: Math.round(drawn.left - start),
+      wordsWide: Math.round(drawn.width),
+    }
+  }, by)
+
+test('a tab the row’s start runs through never shows the end of a name alone', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openEveryCard(page)
+  const seen: Awaited<ReturnType<typeof cutBy>>[] = []
+  for (let step = 0; step < 8; step += 1) seen.push(await cutBy(page, -31))
+  const cut = seen.filter(({ wordsAt, seen: room }) => room < 240 && wordsAt < 60)
+  expect(cut.length).toBeGreaterThan(3)
+  const legible = seen.filter(({ shown }) => shown)
+  // Its words begin where it comes into sight, and what is left of it holds its number.
+  for (const { wordsAt } of legible) expect(wordsAt).toBeGreaterThanOrEqual(0)
+  for (const { wordsWide } of legible) expect(wordsWide).toBeGreaterThan(60)
+  expect(seen.filter(({ shown }) => !shown).every(({ seen: room }) => room < 160)).toBe(true)
+  expect(legible.length).toBeLessThan(seen.length)
+})
+
 test('on a phone the strip belongs to the card being read, and the board is a scroll away', async ({
   page,
 }) => {

@@ -2322,7 +2322,10 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   tabs of «Needs my answer» — scrolls in a `ChoiceStrip`, which
   fades the end a choice is cut at and keeps the chosen one, and the one the
   keyboard reaches, clear of that fade: the strip of its own faded nothing and
-  kept the chosen by the browser's nearest edge. While a row scrolls it keeps
+  kept the chosen by the browser's nearest edge. A row of open tabs also tells
+  each tab where the row's start cuts it (`cut`): one with room left for the start
+  of its name moves its content there, and one with less shows nothing, because the
+  end of a name alone, with its close button gone, names no tab. While a row scrolls it keeps
   room for the button back outside it, so on a phone, whose inset is 12px, a
   card's sections start 12px in from its text. A segment not
   pressed takes the hovered ground and the main ink under the pointer, a step
