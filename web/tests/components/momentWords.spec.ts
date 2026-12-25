@@ -17,11 +17,12 @@ const Moment = defineComponent({
     return () => `[${moment(props.value as string | null | undefined)}]`
   },
 })
+// Read as the file loads: the first read of the whole source in a fresh worktree takes longer than
+// a test may.
 const SRC = path.resolve(process.cwd(), 'src')
-const sourceFiles = () =>
-  readdirSync(SRC, { recursive: true, encoding: 'utf8' })
-    .filter((file) => /\.(?:ts|vue)$/u.test(file))
-    .map((file) => ({ file, text: readFileSync(path.join(SRC, file), 'utf8') }))
+const SOURCE = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
+  .filter((file) => /\.(?:ts|vue)$/u.test(file))
+  .map((file) => ({ file, text: readFileSync(path.join(SRC, file), 'utf8') }))
 const said = (value: string | null | undefined, locale: 'en' | 'ru' = 'en') =>
   mount(Moment, { props: { value }, global: { plugins: [createAppI18n(locale)] } }).text()
 
@@ -43,7 +44,7 @@ it.each([
 it('keeps one clock, of 24 hours, wherever a time is written', () => {
   // Analytics wrote «10:03» and a card «02:16 AM»: a place that shapes a time by itself took the
   // clock of the language.
-  const shaped = sourceFiles().flatMap(({ file, text }) =>
+  const shaped = SOURCE.flatMap(({ file, text }) =>
     [...text.matchAll(/\{[^{}]*\bhour: '(?:2-digit|numeric)'[^{}]*\}/gu)].map(([options]) => ({
       file,
       options,
