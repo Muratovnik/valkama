@@ -121,7 +121,7 @@ class AnswerTests(Wakes):
         self.watcher()
         child = {**AS_B, "threadId": "0b000000-0000-4000-8000-0000000000bb"}
         self.assertIn("this session", self.watch(on="signal", signal="own")["wake"]["text"])
-        said = self.watch(child, on="signal", signal="childs")["wake"]["text"]
+        said = self.watch(child, on="signal", signal="from-child")["wake"]["text"]
         self.assertIn("the main conversation of your session, not you", said)
         (self.state / (self.key + wake_state.SUFFIX)).unlink()
         said = self.watch(child, on="signal", signal="none")["wake"]["text"]
