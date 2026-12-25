@@ -296,7 +296,7 @@ for (const width of [1440, 1024, 390]) {
   })
 }
 
-test('on a phone the search and the create action stand in one row over the view controls', async ({
+test('on a phone the view, the search and the create action stand in one row over the filters', async ({
   page,
 }) => {
   await open(page, 390, 844)
@@ -305,15 +305,16 @@ test('on a phone the search and the create action stand in one row over the view
     .evaluateAll((elements) =>
       elements.map((element) => {
         const box = element.getBoundingClientRect()
-        return { top: box.top, bottom: box.bottom }
+        return { bottom: box.bottom, left: box.left, right: box.right, top: box.top }
       }),
     )
   expect(first).toHaveLength(4)
   // As they stand in the document: the view, the search, the filters and the action.
   const [view, search, filters, create] = first
   expect(create.top).toBe(search.top)
-  expect(view.top).toBeGreaterThanOrEqual(search.bottom)
-  expect(filters.top).toBe(view.top)
+  expect(view.top).toBe(search.top)
+  expect(view.right).toBeLessThan(search.left)
+  expect(filters.top).toBeGreaterThanOrEqual(search.bottom)
   await field(page).press('ArrowDown')
   await page.getByRole('option', { name: 'Label', exact: true }).click()
   await page.getByRole('option', { name: 'phase-1' }).click()
@@ -355,7 +356,7 @@ test('on a phone the field’s hint fits it, and a filter turned on moves none o
   page,
 }) => {
   await open(page, 390, 844)
-  // The field shares its row with the one action, and the view's controls stand under it.
+  // The field shares its row with the view and the one action, and the filters stand under it.
   await expect(field(page)).toHaveAttribute('placeholder', 'Search by reference or title')
   await expect(field(page)).toHaveAccessibleName('Filter work')
   const hint = await field(page).evaluate((input: HTMLInputElement) => {
@@ -384,9 +385,9 @@ test('on a phone the field’s hint fits it, and a filter turned on moves none o
       }
     })
   const resting = await line()
-  expect(resting.view.top).toBeGreaterThanOrEqual(resting.field.bottom)
-  expect(resting.filters.top).toBe(resting.view.top)
-  expect(resting.filters.left).toBeGreaterThan(resting.view.right)
+  expect(resting.view.top).toBe(resting.field.top)
+  expect(resting.field.left).toBeGreaterThan(resting.view.right)
+  expect(resting.filters.top).toBeGreaterThanOrEqual(resting.field.bottom)
   expect(resting.height).toBeLessThanOrEqual(100)
   // The way to what the text finds takes a line under both rows.
   await field(page).fill('MAIN')
@@ -396,7 +397,7 @@ test('on a phone the field’s hint fits it, and a filter turned on moves none o
   expect(filtered.view).toEqual(resting.view)
   expect(filtered.filters).toEqual(resting.filters)
   const { y } = await boxOf(first(page))
-  expect(y).toBeGreaterThanOrEqual(filtered.view.bottom)
+  expect(y).toBeGreaterThanOrEqual(filtered.filters.bottom)
   // One line of a press's height and the step over it.
   expect(filtered.height - resting.height).toBeLessThanOrEqual(8 + 44)
   await expectNoSilentClipping(page, 'Work bar at 390px with a filter')

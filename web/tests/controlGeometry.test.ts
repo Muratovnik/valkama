@@ -139,7 +139,9 @@ test('settings stands in the foot beside the connection, inside the navigation',
 })
 
 test('the space between two tiles belongs to the stack, so a column insets evenly', () => {
-  declares(stack, '.work-item-stack', 'gap:var(--space-2)')
+  declares(stack, '.work-item-stack', 'gap:var(--space-stack)')
+  // The column sets it to the inset it gives its tiles at the side.
+  declares(lane, '.work-item-column', '--space-stack:var(--space-3)')
   // One rhythm down the tile, declared once, instead of three regions setting
   // their own margins in two different sizes.
   declares(card, '.work-item-tile', 'gap:var(--space-1)')

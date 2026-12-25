@@ -215,6 +215,8 @@ async function flip() {
    lane is dragged and could land in it: at rest a row of goals drew five grey
    boxes for every lane, the loudest thing on a board of mostly empty cells. */
 .lane-cell {
+  --space-stack: var(--space-2);
+
   display: flex;
   flex-direction: column;
   gap: var(--space-1);

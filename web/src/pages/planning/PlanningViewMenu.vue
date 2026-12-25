@@ -311,11 +311,15 @@ const taken = computed(() => saved.views.value.map((view) => view.name))
   display: flex;
   flex: none;
   grid-area: arrange;
-  gap: var(--space-reach-clearance);
   align-items: center;
 
   /* The icons are a group of their own, a step further from the filters and the action. */
   margin-inline: var(--space-2);
+}
+
+/* The middle one of three needs its clearance on both sides (`reach.css`). */
+.view-controls.reach-compact-row {
+  gap: calc(var(--space-reach-gap) + var(--space-reach-clearance));
 }
 
 /* Leave the full name and each icon's touch target beside the filters. */

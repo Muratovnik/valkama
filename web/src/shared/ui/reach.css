@@ -19,7 +19,8 @@
  *   (`GraphFrameFold`).
  * - `.reach-compact-row` — the gap between compact icons accommodates both half-targets, and an
  *   icon between two others adds `--space-reach-clearance` on each side where a finger presses: at
- *   exactly 44px between centres the next icon caught the last half-pixel of a tap.
+ *   exactly 44px between centres the next icon caught the last half-pixel of a tap. A row of
+ *   three or more adds it to its gap, `--space-reach-gap`.
  *
  * A comment's press grows (`RequestNoteToggle`) or reaches, and a dense row's fold reaches as
  * the icon button it is (`RequestOption`). Those three hosts asked a coarse pointer for
@@ -31,9 +32,10 @@
 }
 
 .reach-compact-row {
+  --space-reach-gap: var(--space-1);
   --space-reach-clearance: 0px;
 
-  gap: var(--space-1);
+  gap: var(--space-reach-gap);
 }
 
 @media (pointer: coarse), (width <= 620px) {
@@ -56,8 +58,7 @@
   }
 
   .reach-compact-row {
+    --space-reach-gap: max(var(--space-1), var(--size-control-target) - var(--size-control-height));
     --space-reach-clearance: var(--space-1);
-
-    gap: max(var(--space-1), var(--size-control-target) - var(--size-control-height));
   }
 }

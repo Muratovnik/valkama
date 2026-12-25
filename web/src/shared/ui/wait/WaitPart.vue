@@ -115,6 +115,12 @@ defineProps<{ part: WaitPartSpec }>()
   grid-auto-columns: minmax(min(100%, 268px), 1fr);
   grid-auto-flow: column;
   overflow: clip;
+
+  /* A column's tiles stand as far from its edge and from each other as on the board. */
+  > .wait-part {
+    gap: var(--space-3);
+    padding: var(--space-3);
+  }
 }
 
 .wait-part[data-look='sheet'] {

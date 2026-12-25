@@ -1062,6 +1062,14 @@ which the panel beside it already shows.
   With more than one space, a choice narrows every list to one. Both choices are kept on this
   device; a space that is gone reads as all of them. A new choice starts from the top again.
 
+  The lists read themselves again while they stand open, and what is new comes on top. A row of
+  the page under the pointer stays where it is: the page scrolls by what came above it, and a page
+  with nothing left to scroll by grows for it. A press meant for one row used to open the one that
+  had just come in its place. Rows scrolled into, with the list's start out of sight, stay as well.
+  Read from its start with the pointer elsewhere, the list moves on. While the reader is among the
+  rows the last ones are not dropped for the new, so «Replies» and «Course of work» grow past seven,
+  and are cut back once the rest is out of sight.
+
 Every row of the page is one template (`HomeRow`): a name of up to two lines to open, one quiet
 line of what it is and where, two for an answer's words, and how long ago at the end. Each block reads, waits, is empty and
 fails on its own (`HomeState`): a wait shows the outline of the rows or the cards the block
@@ -2961,7 +2969,9 @@ head's one line after the total, «ещё 2 без задачи»: they are in n
 their own they moved every tile as they came and went. Over lanes each lane folds its own and the
 row of state names says «ждут 49» beside the total. No surface reads work going on from a claim or
 from the state (`taskWork.ts`): the list and a hover card say «Ждёт» in the state's place, a graph
-card says why in the holder's, and a frame counts «2 в работе» and «49 ждут». A column is never under 268px, which keeps
+card says why in the holder's, and a frame counts «2 в работе» and «49 ждут». A column's tiles
+stand 12px apart, as far as from the column's edge, and a lane's 8px, by the same rule: closer to each
+other than to the edge, they read as one block. A column is never under 268px, which keeps
 four of them beside the rail at 1440px. A tile keeps 4px from the scrollbar's thumb, and the sign
 that folds the column stands over the scrollbar, on its middle.
 A goal's progress, lane state, and active work share the same semantic palette.
@@ -3201,7 +3211,8 @@ lane by project does, and a dash for work naming none; a card of another space i
 this space's projects alone. It sorts by the project's name, work naming none first and
 work naming several last. The list by project draws no such column, since a row's group
 names it. It folds with «Goal and stage» and follows the path wherever that leads, a name
-saying nothing for work naming none. Each of the two is at most 10rem wide.
+saying nothing for work naming none. Each of the two is at most 10rem wide, and the goal's
+grows from there to 26rem with the window once the titles have their room.
 The list stands the widest of its four fits — every column; all but those two; the
 reference, the title, the conditions and the date; the reference and the title — whose table
 its own box holds. A fit's table is as wide as its columns need: each as wide as its widest

@@ -233,6 +233,8 @@ defineExpose({ drawTo })
    inside its strip, so its thumb stands 4px from the lane's edge, and the stack
    keeps the same 4px between its sheets and the thumb. */
 .work-item-column {
+  --space-stack: var(--space-3);
+
   display: flex;
   flex-direction: column;
   min-width: 0;
