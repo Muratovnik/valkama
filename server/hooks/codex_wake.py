@@ -11,6 +11,8 @@ from dataclasses import dataclass, replace
 from functools import partial
 
 from . import codex_notice, handover, notify
+from .wake_state import codex_executable as _executable
+from .wake_state import codex_marker as _marker
 
 MESSAGE = "Уведомление Valkama. Есть новые события для этого чата. Прочитайте их через Valkama."
 WATCH_SECONDS = 24 * 60 * 60
@@ -20,7 +22,6 @@ CONDITION_SECONDS = 31 * WATCH_SECONDS
 CATCH_UP_SECONDS = 60.0
 QUEUE_SECONDS = 10
 HEADER_BYTES = 1024 * 1024
-EXECUTABLE_FILE = "codex-wake-executable"
 _EVENTS = {
     "user-prompt-submit": "UserPromptSubmit",
     "post-tool-use": "PostToolUse",
@@ -76,51 +77,6 @@ def _is_root(session: str, payload: dict) -> bool:
         and meta.get("parent_thread_id") is None
         and meta.get("source") in ("vscode", "cli")
     )
-
-
-def _executable(environ: Mapping[str, str]) -> str | None:
-    configured = environ.get("VALKAMA_CODEX_WAKE_EXECUTABLE")
-    if configured is None:
-        from ..ops import configuration
-
-        # An older process can share config.json during a launcher update. Only this
-        # hook reads this optional one-line file, so an older reader can stay running.
-        path = os.path.join(os.path.dirname(configuration.config_path()), EXECUTABLE_FILE)
-        try:
-            with open(path, "rb") as handle:
-                configured = handle.read(4097).decode("utf-8-sig").strip()
-        except OSError, UnicodeError:
-            return None
-    if (
-        not configured
-        or len(configured) > 4096
-        or any(character in configured for character in ("\r", "\n", "\0"))
-        or not os.path.isabs(configured)
-        or (os.name == "nt" and not configured.lower().endswith(".exe"))
-        or not os.path.isfile(configured)
-    ):
-        return None
-    return configured
-
-
-def enabled() -> bool:
-    """Whether the owner enabled Codex wakes, as this process reads it."""
-
-    return _executable(os.environ) is not None
-
-
-def waits(store: str, session: str) -> bool:
-    """Whether the hooks armed a wait in this chat, or one stands: neither in a chat that is no
-    interactive root one, or whose hooks do not run."""
-
-    from . import marks
-
-    base = os.path.join(marks.directory(store), session)
-    return any(os.path.exists(_marker(base, suffix)) for suffix in ("turn", "idle"))
-
-
-def _marker(base: str, suffix: str) -> str:
-    return base + ".codex-" + suffix
 
 
 def _matches(path: str, turn: str) -> bool:

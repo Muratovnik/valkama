@@ -22,7 +22,7 @@ from pathlib import Path
 from unittest import mock
 
 from server import launcher
-from server.hooks import codex_wake, marks, notify, wake_state
+from server.hooks import marks, notify, wake_state
 from server.planning import signal_command, wakes
 from tests.test_planning_closing import AS_B, NOW
 from tests.test_planning_watches import Watches, stamp
@@ -89,7 +89,7 @@ class AnswerTests(Wakes):
 
         def codex() -> None:
             self.client("codex")
-            self.enterContext(mock.patch.object(codex_wake, "enabled", return_value=False))
+            self.enterContext(mock.patch.object(wake_state, "codex_executable", return_value=None))
 
         cases = {
             "no_hooks": lambda: None,
@@ -110,7 +110,7 @@ class AnswerTests(Wakes):
 
     def test_a_codex_chat_is_woken_as_long_as_the_watch_lasts_once_its_hooks_armed(self) -> None:
         self.client("codex")
-        with mock.patch.object(codex_wake, "enabled", return_value=True):
+        with mock.patch.object(wake_state, "codex_executable", return_value="codex.exe"):
             self.assertEqual("no_hooks", self.watch(**BUILT)["wake"]["reason"])
             (self.state / f"{SESSION}.codex-turn").write_text("turn", encoding="ascii")
             armed = self.watch(on="signal", signal="armed", expires_days=30)

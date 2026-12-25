@@ -15,7 +15,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 
 from .. import store_lock, utc
-from ..hooks import codex_wake, marks, notify, wake_state
+from ..hooks import marks, notify, wake_state
 from ..store_identity import metadata as store_metadata
 from . import leases
 
@@ -94,9 +94,9 @@ def _until(moment: float) -> dict[str, object]:
 def _of_codex(store: str, session_id: str, expires_at: str) -> dict[str, object]:
     """A Codex watcher waits as long as the watch does (`codex_wake.CONDITION_SECONDS`)."""
 
-    if not codex_wake.enabled():
+    if wake_state.codex_executable(os.environ) is None:
         return _no("codex_off")
-    if not codex_wake.waits(store, session_id):
+    if not wake_state.codex_waits(marks.directory(store), session_id):
         return _no("no_hooks")
     return _until(_seconds(expires_at) + timedelta(hours=1).total_seconds())
 

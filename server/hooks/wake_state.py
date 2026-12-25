@@ -1,9 +1,12 @@
-"""How long a Claude Code session can be woken: what its watcher leaves beside the store.
+"""How long a session can be woken: what its watcher leaves beside the store.
 
 Claude Code ends the watcher (`notify.watch`) at the `timeout` it is registered with, and says
 so to nobody. The watcher writes here when it started and that limit, in
 `notify/<session>.wakes`, so whoever sets a wait is told until when it can wake the session
 (`planning.wakes`). `SessionEnd` removes the file with the session's other places.
+
+A Codex chat is woken where the owner named the program for it, and its watcher (`codex_wake`)
+keeps a marker while a turn is armed and while it waits; both are read here too.
 
 The hooks import this, so it imports only `os` at module level.
 """
@@ -17,6 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 SUFFIX = ".wakes"
+EXECUTABLE_FILE = "codex-wake-executable"
 DAY = 86400
 #: The longest `timeout` a registration may name: a JavaScript timer holds 2^31 - 1
 #: milliseconds, and one set past that fires at once.
@@ -94,3 +98,42 @@ def _is_watch(hook: dict) -> bool:
     arguments = hook.get("args") or []
     line = " ".join([str(hook.get("command", "")), *(str(word) for word in arguments)])
     return line.replace('"', " ").split()[-3:] == ["hook", "claude", "watch"]
+
+
+def codex_executable(environ: Mapping[str, str]) -> str | None:
+    """The Codex program the owner named for wakes, which enables them; None where none is."""
+
+    configured = environ.get("VALKAMA_CODEX_WAKE_EXECUTABLE")
+    if configured is None:
+        from ..ops import configuration
+
+        # An older process can share config.json during a launcher update. Only this
+        # hook reads this optional one-line file, so an older reader can stay running.
+        path = os.path.join(os.path.dirname(configuration.config_path()), EXECUTABLE_FILE)
+        try:
+            with open(path, "rb") as handle:
+                configured = handle.read(4097).decode("utf-8-sig").strip()
+        except OSError, UnicodeError:
+            return None
+    if (
+        not configured
+        or len(configured) > 4096
+        or any(character in configured for character in ("\r", "\n", "\0"))
+        or not os.path.isabs(configured)
+        or (os.name == "nt" and not configured.lower().endswith(".exe"))
+        or not os.path.isfile(configured)
+    ):
+        return None
+    return configured
+
+
+def codex_marker(base: str, suffix: str) -> str:
+    return base + ".codex-" + suffix
+
+
+def codex_waits(state: str, session: str) -> bool:
+    """Whether the hooks armed a wait in this chat, or one stands: neither in a chat that is no
+    interactive root one, or whose hooks do not run."""
+
+    base = os.path.join(state, session)
+    return any(os.path.exists(codex_marker(base, suffix)) for suffix in ("turn", "idle"))

@@ -30,7 +30,7 @@ from unittest import mock, skipUnless
 
 from server import mcp_surface, pinned_release, processes, store_shape
 from server.alerts import settings as alert_settings
-from server.hooks import codex_notice, codex_wake, entry, handover, marks, notify
+from server.hooks import codex_notice, codex_wake, entry, handover, marks, notify, wake_state
 from server.ops import configuration
 from server.planning import calls, leases, model, requests, service, sweep
 from tests.test_hooks_tree_notices import (
@@ -364,7 +364,7 @@ class IdleWakeTests(CodexHarness):
     def test_a_watch_that_fires_wakes_the_idle_codex_session_that_set_it(self) -> None:
         # Codex wakes enabled by the file the owner writes, not by the variable.
         del self.wake_env["VALKAMA_CODEX_WAKE_EXECUTABLE"]
-        enabled = Path(self.wake_env["USERPROFILE"]) / ".valkama" / codex_wake.EXECUTABLE_FILE
+        enabled = Path(self.wake_env["USERPROFILE"]) / ".valkama" / wake_state.EXECUTABLE_FILE
         enabled.parent.mkdir(exist_ok=True)
         enabled.write_text(sys.executable, encoding="utf-8")
         arguments = self.arm()
