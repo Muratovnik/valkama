@@ -45,6 +45,7 @@ const field = useTemplateRef<{ control: () => HTMLInputElement | null }>('field'
 watch(field, (shown) => placeFocus(shown?.control()), { flush: 'post' })
 
 const kept = computed(() => viewName(name.value))
+const typed = computed(() => name.value.trim() !== '')
 const savable = computed(
   () => Boolean(kept.value) && !overLimit(name.value.trim(), VIEW_NAME_CHARS),
 )
@@ -64,6 +65,7 @@ function submit() {
     :title="t('workItem.saveView.title')"
     :subtitle="t('workItem.saveView.subtitle')"
     :close-label="t('workItem.saveView.cancel')"
+    :unsaved="typed"
     @close="emit('close')"
     @submit="submit"
   >
@@ -75,8 +77,8 @@ function submit() {
       :maxlength="VIEW_NAME_CHARS"
       :hint="hint"
     />
-    <template #footer>
-      <VButton @click="emit('close')">{{ t('workItem.saveView.cancel') }}</VButton>
+    <template #footer="{ leave }">
+      <VButton @click="leave">{{ t('workItem.saveView.cancel') }}</VButton>
       <VButton
         variant="primary"
         type="submit"

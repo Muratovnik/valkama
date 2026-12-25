@@ -1,8 +1,10 @@
 import { defineComponent, ref } from 'vue'
+import { createI18n } from 'vue-i18n'
 
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it } from 'vitest'
 
+import { messages } from '@/shared/i18n/index.ts'
 import {
   DOCUMENT_PANE_DEFAULT_WIDTH,
   DOCUMENT_PANE_STORAGE_KEY,
@@ -49,7 +51,10 @@ function host(under: string) {
       setup: () => ({ below, document }),
       template: `${under}${DOCUMENT}`,
     }),
-    { attachTo: globalThis.document.body },
+    {
+      attachTo: globalThis.document.body,
+      global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
+    },
   )
   mounted.push(wrapper)
   return { below, document }

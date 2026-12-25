@@ -301,13 +301,17 @@ test('the keyboard alone saves a view, cancels a save, applies a view and delete
     await expect(page.getByRole('menu')).toBeVisible()
   }
 
-  // Escape in the dialog keeps nothing, and focus comes back to the menu's button.
+  // A name typed and left asks first; given up, it keeps nothing.
   await open()
   await pickByKeys(page, 'menuitem', words.save)
   const name = page.getByRole('dialog').getByRole('textbox', { name: words.name })
   await expect(name).toBeFocused()
   await page.keyboard.type('Dropped')
   await page.keyboard.press('Escape')
+  await expect(page.getByRole('button', { name: 'Keep editing' })).toBeFocused()
+  await page.keyboard.press('Tab')
+  await expect(page.getByRole('button', { name: 'Discard' })).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(await listed(page, 'en')).toEqual([])
 

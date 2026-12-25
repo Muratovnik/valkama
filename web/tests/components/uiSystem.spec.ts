@@ -1,8 +1,10 @@
 import { nextTick } from 'vue'
+import { createI18n } from 'vue-i18n'
 
 import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
+import { messages } from '@/shared/i18n/index.ts'
 import { statePresentation } from '@/shared/lib/uiSystem.ts'
 import CountBadge from '@/shared/ui/CountBadge.vue'
 import DialogFrame from '@/shared/ui/DialogFrame.vue'
@@ -298,6 +300,7 @@ describe('shared UI contracts', () => {
   it('gives command dialogs one header, body, footer, close and focus owner', async () => {
     const wrapper = mount(DialogFrame, {
       attachTo: document.body,
+      global: { plugins: [createI18n({ legacy: false, locale: 'en', messages })] },
       props: {
         open: true,
         title: 'Analysis settings',

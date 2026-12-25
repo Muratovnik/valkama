@@ -187,6 +187,11 @@ export const ru = {
   accessibility: {
     skipToContent: 'Перейти к основному содержимому',
   },
+  unsaved: {
+    question: 'Набранное не сохранено.',
+    drop: 'Не сохранять',
+    keep: 'Вернуться к правке',
+  },
   notice: {
     dismiss: 'Закрыть уведомление',
     undo: 'Отменить',

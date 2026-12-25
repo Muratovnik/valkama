@@ -1539,6 +1539,15 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   the reader has put it somewhere since, and stays disabled meanwhile, so a
   second press starts nothing: dropped to the page, the focus of a refused save
   sent the next Tab to Cancel.
+- **What is typed is not dropped by leaving its form.** A dialog whose words would go with it asks
+  first, whichever way it is left: Escape, the cross, a press beside it or the foot's Cancel. The
+  question stands in the foot's place with the focus on «Keep editing», so a second Escape goes
+  back to the field, where the caret was; with nothing typed the same ways out close at once. The
+  new task's dialog keeps its draft for the next opening, so only its Cancel, which throws the
+  draft away, asks. A reason asked in place, for a cancel, a block or a move out, is short and
+  asks nothing: closed unsent, it stands in the field when the same move of the same work is asked
+  again, until it is sent or the window reloads. Escape over a retyped title or a paragraph of why
+  a task is blocked took it without a word.
 - **Inspectors:** persistent right-side detail uses the shared resizable
   inspector. A drawer overlays the workspace. Its width follows the window and its host's limits. The
   panel lives while any item is open and only its content changes with the item:
@@ -2683,7 +2692,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   it as discovered from it, which the dialog says beside the destination. A plan's passage is
   from the task a remark on it would go to; where nobody works on the section the dialog says
   so, and the task goes to a space of the document's project with no link and names the section
-  as its source. Each passage keeps a draft of its own until its task is made or Cancel; the
+  as its source. Each passage keeps a draft of its own until its task is made or Cancel throws it away; the
   board's New task keeps its own. The reader stays by the text, and the notice that names the
   new task opens it.
 - **A remark on a document** is a comment on a task, never a change to the file: the head's

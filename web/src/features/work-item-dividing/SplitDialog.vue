@@ -118,6 +118,7 @@ async function submit() {
         :label="t('workItem.dividing.split.name')"
         :maxlength="TEXT_LIMITS.title"
         :disabled="busy"
+        focus-on-open
       />
       <section
         class="split-part"

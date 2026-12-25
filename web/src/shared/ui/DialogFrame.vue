@@ -13,9 +13,16 @@
  * the reader has put it somewhere since. Saved from the keyboard, a refused save left the focus
  * on the page, and the next Tab went to Cancel.
  *
- * Its parts are `data-part` `dialog-body` and `said`, the box of those words.
+ * What is typed in a dialog is not dropped by leaving it. While the host says something would go
+ * (`unsaved`), every way out, Escape, the cross, a press beside it and the foot's own (`leave` of
+ * the `footer` slot), asks first, in the foot's place. A dialog whose draft stays for the next
+ * opening (`keeps`) closes at the first three and asks at the foot's, which is how it is thrown
+ * away (`drop`).
+ *
+ * Its parts are `data-part` `dialog-body`, `said`, the box of those words, and `leaving`.
  */
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 
 import { useResizeObserver } from '@vueuse/core'
 
@@ -24,6 +31,7 @@ import { failureSentence } from '@/shared/lib/failureWords.ts'
 import type { FailureWords } from '@/shared/lib/failureWords.ts'
 import { moveFocus } from '@/shared/lib/moveFocus.ts'
 import { useFocusThroughWait } from '@/shared/lib/useFocusThroughWait.ts'
+import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
 import DialogWriteNotice from '@/shared/ui/DialogWriteNotice.vue'
 import FailureAnswer from '@/shared/ui/FailureAnswer.vue'
 import OverlayHeader from '@/shared/ui/OverlayHeader.vue'
@@ -45,6 +53,8 @@ const props = withDefaults(
     error?: FailureWords
     /** The dialog is as wide as what it holds, such as a picture, where the window has the room. */
     fitted?: boolean
+    /** Closed but by the foot, it keeps what is typed for its next opening. */
+    keeps?: boolean
     /**
      * What the form says over the foot while it stands, such as what a change will mean when it
      * is saved; `noteId` is its id, for the field it describes.
@@ -62,6 +72,8 @@ const props = withDefaults(
     steadyScroll?: boolean
     subtitle?: string
     surfaceClass?: string
+    /** Something typed would be lost with the dialog. */
+    unsaved?: boolean
     variant?: 'drawer' | 'dialog'
     writeAction?: string
     /** No confirmation came back. A retry requires the user to check the outcome. */
@@ -86,6 +98,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   'acknowledge-write': []
   'close': []
+  /** What was typed is given up; `close` follows. */
+  'drop': []
   'pane-close': []
   'pane-fit': [fit: PaneFit | null]
   'submit': []
@@ -97,12 +111,34 @@ const frameTag = computed(() => (props.asForm ? 'form' : 'div'))
 const drawer = computed(() => props.variant === 'drawer')
 const frame = ref<HTMLElement | null>(null)
 
+const { t } = useI18n()
+const leaving = ref(false)
+watch([() => props.open, () => props.unsaved], () => {
+  leaving.value = false
+})
+
 function requestClose() {
-  if (!props.writing) emit('close')
+  if (props.writing) return
+  // The same way out, taken while the question stands, answers it as the strip's own Escape does.
+  if (leaving.value) leaving.value = false
+  else if (props.unsaved && !props.keeps) leaving.value = true
+  else emit('close')
+}
+
+function drop() {
+  leaving.value = false
+  emit('drop')
+  emit('close')
+}
+
+function leave() {
+  if (props.writing) return
+  if (props.unsaved) leaving.value = true
+  else drop()
 }
 
 function requestSubmit() {
-  if (!props.writing && !props.writeUnconfirmed) emit('submit')
+  if (!props.writing && !props.writeUnconfirmed && !leaving.value) emit('submit')
 }
 
 /**
@@ -311,8 +347,24 @@ function keepClear() {
           />
         </div>
       </div>
+      <div
+        v-if="leaving"
+        class="dialog-frame-leaving"
+        data-part="leaving"
+      >
+        <ConfirmStrip
+          tone="danger"
+          :message="t('unsaved.question')"
+          :confirm-label="t('unsaved.drop')"
+          :cancel-label="t('unsaved.keep')"
+          @confirm="drop"
+          @cancel="leaving = false"
+        />
+      </div>
+      <!-- Hidden, not gone: the press that asked takes focus back once the question is answered. -->
       <footer
         v-if="$slots.footer"
+        v-show="!leaving"
         class="dialog-frame-footer"
       >
         <DialogWriteNotice
@@ -327,7 +379,10 @@ function keepClear() {
           :action="writeAction"
           @acknowledge="emit('acknowledge-write')"
         />
-        <slot name="footer" />
+        <slot
+          name="footer"
+          :leave="leave"
+        />
       </footer>
     </component>
     <!-- Outside the form: a button in a form sends it unless told otherwise, and what is
@@ -470,12 +525,8 @@ function keepClear() {
   font: var(--font-detail);
 }
 
-.dialog-frame-footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  justify-content: flex-end;
-  align-items: center;
+.dialog-frame-footer,
+.dialog-frame-leaving {
   padding: var(--space-4) var(--space-dialog-inset);
   border-top: 1px solid var(--color-rule);
 
@@ -483,5 +534,13 @@ function keepClear() {
   @media (height <= 480px) {
     padding-block: var(--space-3);
   }
+}
+
+.dialog-frame-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  justify-content: flex-end;
+  align-items: center;
 }
 </style>

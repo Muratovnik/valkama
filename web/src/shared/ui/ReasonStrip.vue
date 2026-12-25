@@ -9,12 +9,14 @@
  * holds, they stood 190px below the empty field. Where what stands in the slot
  * already says why (`said`), the field may stay empty. What the host's write said when
  * it failed stands under the strip, by the press it answers (`failure`); the host keeps the
- * reason as it was.
+ * reason as it was. Words left unsent stand in the field when the same is asked again
+ * (`keptReason`).
  */
-import { computed, onMounted, ref, useTemplateRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
 
 import { failureSentence } from '@/shared/lib/failureWords.ts'
 import type { FailureWords } from '@/shared/lib/failureWords.ts'
+import { keepReason, keptReason } from '@/shared/lib/keptReason.ts'
 import { placeFocus } from '@/shared/lib/scriptedFocus.ts'
 import { overLimit, TEXT_LIMITS } from '@/shared/lib/textLimit.ts'
 import ConfirmStrip from '@/shared/ui/ConfirmStrip.vue'
@@ -23,6 +25,8 @@ import VTextInput from '@/shared/ui/VTextInput.vue'
 
 const props = withDefaults(
   defineProps<{
+    /** What the reason is asked about: the work and the move, for words left unsent. */
+    about: string
     cancelLabel: string
     confirmLabel: string
     /** The field's label. */
@@ -48,7 +52,19 @@ const lacking = computed(() => !props.said && !reason.value.trim())
 const missed = computed(() => (asked.value && lacking.value ? props.missing : ''))
 const field = useTemplateRef<{ control: () => HTMLInputElement | null }>('field')
 
-onMounted(() => takeFocus())
+/** The reason is on its way: the strip that goes now takes it along, sent. */
+let sent = false
+onMounted(() => {
+  reason.value ||= keptReason(props.about)
+  takeFocus()
+})
+onBeforeUnmount(() => keepReason(props.about, sent ? '' : reason.value))
+
+/** No is an answer to a refused write too, whose reason was not sent after all. */
+function keep() {
+  sent = false
+  emit('cancel')
+}
 
 const takeFocus = () => placeFocus(field.value?.control())
 
@@ -59,6 +75,7 @@ function confirm() {
     takeFocus()
     return
   }
+  sent = true
   emit('confirm', reason.value.trim())
 }
 
@@ -75,7 +92,7 @@ defineExpose({ takeFocus })
       :maxlength="TEXT_LIMITS.reason"
       :disabled="busy"
       :error="missed"
-      @keydown.esc.stop.prevent="emit('cancel')"
+      @keydown.esc.stop.prevent="keep"
     />
     <slot />
     <ConfirmStrip
@@ -84,7 +101,7 @@ defineExpose({ takeFocus })
       :confirm-label="confirmLabel"
       :cancel-label="cancelLabel"
       @confirm="confirm"
-      @cancel="emit('cancel')"
+      @cancel="keep"
     />
     <p
       v-if="failure && !missed"

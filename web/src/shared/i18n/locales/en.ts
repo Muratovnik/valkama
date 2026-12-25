@@ -187,6 +187,11 @@ export const en = {
   accessibility: {
     skipToContent: 'Skip to main content',
   },
+  unsaved: {
+    question: 'What you typed is not saved.',
+    drop: 'Discard',
+    keep: 'Keep editing',
+  },
   notice: {
     dismiss: 'Dismiss the notice',
     undo: 'Undo',

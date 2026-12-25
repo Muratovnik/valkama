@@ -28,7 +28,7 @@ const dialogStub = {
   props: ['closeLabel', 'error', 'open', 'title', 'writeUnconfirmed'],
   emits: ['submit', 'close'],
   template:
-    '<form v-if="open" @submit.prevent="$emit(\'submit\')"><h2>{{ title }}</h2><button class="frame-close" type="button" @click="$emit(\'close\')">{{ closeLabel }}</button><slot/><p role="alert">{{ error }}</p><slot name="footer"/></form>',
+    '<form v-if="open" @submit.prevent="$emit(\'submit\')"><h2>{{ title }}</h2><button class="frame-close" type="button" @click="$emit(\'close\')">{{ closeLabel }}</button><slot/><p role="alert">{{ error }}</p><slot name="footer" :leave="() => $emit(\'close\')"/></form>',
 }
 const mountOf = <T>(component: T, props: Record<string, unknown>) =>
   mount(component as never, {

@@ -65,6 +65,10 @@ function fill() {
   Object.assign(draft.value, ratesOf({ prices: found.prices, long: found.long }, say))
 }
 fill()
+/** The form as it opened, its own fill in it. */
+const said = () => JSON.stringify(draft.value)
+const opened = said()
+const unsaved = computed(() => said() !== opened)
 
 const others = computed(() => props.prices.own.filter((own) => own !== props.editing))
 const problems = computed<Problems>(() =>
@@ -149,6 +153,7 @@ async function submit() {
     :writing="busy"
     :note="note"
     :error="failure"
+    :unsaved="unsaved"
     open
     @close="emit('close')"
     @submit="submit"
@@ -236,7 +241,7 @@ async function submit() {
         @confirm="write(null)"
       />
     </div>
-    <template #footer>
+    <template #footer="{ leave }">
       <VButton
         v-if="editing && !asking"
         class="own-price-remove"
@@ -247,7 +252,7 @@ async function submit() {
       >
       <VButton
         :disabled="busy"
-        @click="emit('close')"
+        @click="leave"
         >{{ t('settings.prices.own.cancel') }}</VButton
       >
       <VButton
