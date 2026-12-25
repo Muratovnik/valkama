@@ -1,6 +1,9 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, expect, it, vi } from 'vitest'
 
+import { LOADING_DELAY_MS } from '@/shared/ui/loadingPresence.ts'
+
+import { deferred } from '../fixtures/workItem.ts'
 import {
   message,
   mountConversation,
@@ -9,6 +12,7 @@ import {
 } from '../support/transcriptConversation.ts'
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -78,3 +82,36 @@ it.each([200, 403, 404])(
     }
   },
 )
+
+it('says inside the scrolled conversation that an earlier page is being read', async () => {
+  vi.useFakeTimers()
+  const earlier = deferred<Response>()
+  const load = vi.fn(async (url: string) =>
+    new URL(url, 'http://localhost').searchParams.has('before')
+      ? earlier.promise
+      : Response.json(page([message('short')], 'before', 'head', false)),
+  )
+  serveTranscript(load)
+  const wrapper = mountConversation()
+  try {
+    await flushPromises()
+    const region = wrapper.get('[role="region"]')
+    const signs = () => region.findAll('[role="status"]').map((status) => status.text())
+    expect(signs()).toEqual([])
+    Object.defineProperty(region.element, 'clientHeight', { value: 100 })
+    await region.trigger('scroll')
+    await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)
+    expect(signs()).toEqual(['Loading'])
+    // Before the entries, so it lies over none of them.
+    const sign = region.get('[role="status"]').element
+    expect(sign.compareDocumentPosition(region.get('ol').element)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    earlier.resolve(Response.json(page([message('older')], null, 'old', false)))
+    await vi.advanceTimersByTimeAsync(LOADING_DELAY_MS)
+    expect(region.findAll('li')).toHaveLength(2)
+    expect(signs()).toEqual([])
+  } finally {
+    wrapper.unmount()
+  }
+})

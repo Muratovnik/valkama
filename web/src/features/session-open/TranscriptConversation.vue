@@ -60,7 +60,7 @@ const {
   prepending,
   paused,
   openAt,
-  atStart,
+  hasEarlier,
   away,
   unread,
   skipped,
@@ -75,6 +75,11 @@ const {
 
 const wait = useLoadingPresence(() => prepending.value || state.value === 'loading')
 const reading = computed(() => state.value === 'loading')
+/** The button gives its place to the sign of the read, so the keys go on in the conversation. */
+function readEarlier() {
+  feed.value?.focus({ preventScroll: true })
+  void read('earlier')
+}
 const waitSeen = computed(() => wait.shown.value)
 /** What stands instead of the entries, once they have been read. */
 const standIn = computed(() => {
@@ -227,15 +232,25 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
       >
         {{ t(`transcript.${standIn}`) }}
       </p>
-      <VButton
-        v-if="paused && !failed"
+      <div
+        v-if="hasEarlier"
         class="transcript-earlier"
-        size="inline"
-        variant="text"
-        :disabled="busy"
-        @click="read('earlier')"
-        >{{ t('transcript.loadEarlier') }}</VButton
       >
+        <WaitBlock
+          v-if="prepending"
+          form="value"
+          :shown="waitSeen"
+          announced
+        />
+        <VButton
+          v-else-if="paused && !failed"
+          size="inline"
+          variant="text"
+          :disabled="busy"
+          @click="readEarlier"
+          >{{ t('transcript.loadEarlier') }}</VButton
+        >
+      </div>
       <ol
         v-if="entries.length"
         ref="list"
@@ -278,13 +293,6 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
       class="transcript-rail"
       :marks="marks"
       @visit="visitReply"
-    />
-    <WaitBlock
-      v-if="prepending && atStart && waitSeen"
-      class="transcript-progress"
-      form="value"
-      shown
-      announced
     />
     <div
       v-if="
@@ -416,7 +424,12 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
   }
 }
 
+/* What is before the oldest entry loaded: its place stands as long as there is any, so neither
+   the sign of a read nor the button lies over a message or moves one. */
 .transcript-earlier {
+  display: grid;
+  place-content: center;
+  block-size: var(--size-control-inline);
   margin-block-end: var(--space-3);
 }
 
@@ -464,18 +477,6 @@ defineExpose({ active: activeSession, branches, find: find.show, jumps, labelFor
   .transcript-rail {
     display: flex;
   }
-}
-
-.transcript-progress {
-  position: absolute;
-  inset-block-start: var(--space-1);
-  justify-self: center;
-  padding: var(--space-1) var(--space-3);
-  color: var(--color-text-muted);
-  font: var(--font-detail);
-  background: var(--color-surface-sheet);
-  border-radius: var(--radius-control);
-  pointer-events: none;
 }
 
 .transcript-live {

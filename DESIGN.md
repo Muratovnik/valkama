@@ -5327,9 +5327,11 @@ its own copy button. A shell's command stands behind a `$` that is not copied. O
 than 16 lines or 38% of the window's height scrolls inside the frame. A call the journal keeps
 nothing more about is a line that does not open.
 
-What is before the loaded entries loads by itself while less than 700px of them stands above,
-and nothing says so unless the reader has come to the first entry and still waits. A button to
-load more appears only after a failure, or after 300 pages have filled less than that room.
+What is before the loaded entries loads by itself while less than 700px of them stands above. A
+line at the head of the column is kept for it as long as there is anything before, so neither
+the sign of a read that lasts nor the button lies over a message or moves one; who has not
+scrolled up to the first entry never sees it. The button to load more stands there only after
+300 pages have filled less than that room; a failed read offers to repeat itself at the foot.
 Down the left side of the column stands a mark for each message of the person's in the whole
 conversation, loaded or not, from the second on, lit while its turn is on screen. Pointing at a
 mark or walking to it with the arrows shows how the message begins and how the answer to it
