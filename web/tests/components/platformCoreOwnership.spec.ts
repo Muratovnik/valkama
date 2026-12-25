@@ -18,6 +18,7 @@ import {
 import type { PlanningSpaceRef } from '@/shared/api/platformPlanningRefs.ts'
 import { messages } from '@/shared/i18n/index.ts'
 
+import { noticesSaid } from '../support/noticesSaid.ts'
 import { residentView } from '../support/residentView.ts'
 
 // The card asks for its chain on every open; this spec is about something else.
@@ -152,12 +153,15 @@ beforeEach(() => {
   }
 })
 
+/** What the page mounted last said in the shell's corner. */
+let corner: ReturnType<typeof noticesSaid>
 async function render(
   primaryWriteScopeId: string | null,
   space: PlanningSpaceRef,
   state: Record<string, string> = { view: 'list' },
   shellContext: PlatformContextReady | null = context,
 ) {
+  corner = noticesSaid()
   const i18n = createI18n({ legacy: false, locale: 'en', messages })
   // In the page, as the list hears a press at the document.
   const wrapper = mount(PlanningModuleSurface, {
@@ -169,7 +173,7 @@ async function render(
       route: { module_id: 'planning' as const, scope: inSpace(space), state },
       scope: inSpace(space),
     },
-    global: { plugins: [createPinia(), i18n] },
+    global: { plugins: [createPinia(), i18n], provide: corner.provide },
   })
   await flushPromises()
   return wrapper
@@ -350,7 +354,9 @@ describe('planning write ownership', () => {
     await flushPromises()
 
     expect(fetchMock).not.toHaveBeenCalled()
-    expect(wrapper.emitted('notice')).toHaveLength(1)
+    expect(corner.said).toEqual([
+      expect.objectContaining({ kind: 'refused', message: expect.stringContaining('primary') }),
+    ])
   })
 
   // The chain endpoint reads the primary store alone, like the card's chain.
