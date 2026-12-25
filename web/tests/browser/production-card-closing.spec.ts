@@ -22,7 +22,6 @@ import { motionsEnded } from './frames.ts'
 import { spaceRef, spaceScope, workItem, workItemRef } from './planningFixtures.ts'
 import { expectMissedReason } from './reasonField.ts'
 import {
-  acceptedCard,
   CHANGED_LIST,
   CHILDREN_OPEN,
   closingSpace,
@@ -97,7 +96,7 @@ async function puttingOff(page: Page, width: number, waits: object = {}) {
   let deferred = false
   const drawer = await openCard(page, width, {
     space: closingSpace,
-    card: (read) => (deferred ? deferredCard(read, waits) : acceptedCard(read)),
+    card: (read) => (deferred ? deferredCard(read, waits) : read),
   })
   const sent = await writes(page, '/api/planning/work-item/defer', () => {
     deferred = true

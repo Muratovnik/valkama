@@ -22,14 +22,9 @@ vi.mock('@/shared/api/planningGlobalSearchApi.ts', () => ({
 
 beforeEach(() => vi.resetAllMocks())
 
-const defer = (
-  acceptance: WorkItem['acceptance'] = {
-    basis: 'owner',
-    at: '2026-01-02T03:04:05Z',
-  },
-) =>
+const defer = (would?: WorkItem['if_put_off']) =>
   mountOf(DeferDialog, {
-    item: { ...workItemFixture('Tray', 1), acceptance },
+    item: { ...workItemFixture('Tray', 1), ...(would && { if_put_off: would }) },
     scope: { own: 'QA-320', space: undefined },
   })
 
@@ -110,12 +105,22 @@ describe('putting work off', () => {
     expect(deferWorkItem).toHaveBeenLastCalledWith(expect.objectContaining({ then: 'work' }))
   })
 
-  it('says triage where a card nobody accepted goes back to', () => {
-    const wrapper = defer(null)
-    expect(wrapper.findAll('[role="radio"]').map((radio) => radio.text())).toEqual([
-      'Back to triage',
-      'Ask me',
-    ])
+  it('says what the server says will happen, and leaves no choice where the owner is asked anyway', async () => {
+    vi.mocked(deferWorkItem).mockResolvedValue()
+    for (const [would, words, then] of [
+      ['triage', ['Back to triage', 'Ask me'], 'work'],
+      ['question', ['Ask me'], 'ask'],
+    ] as const) {
+      const wrapper = defer(would)
+      const radios = wrapper.findAll('[role="radio"]')
+      expect(radios.map((radio) => radio.text())).toEqual(words)
+      expect(radios[0]?.attributes('aria-checked')).toBe('true')
+      await wrapper.get('input[type="date"]').setValue('2099-01-02')
+      await wrapper.get('.defer-reason textarea, .defer-reason input').setValue('Later')
+      await press(wrapper)
+      await flushPromises()
+      expect(deferWorkItem).toHaveBeenLastCalledWith(expect.objectContaining({ then }))
+    }
   })
 
   it('puts it off until a card closes, and keeps the window on a refusal', async () => {

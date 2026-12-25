@@ -186,6 +186,7 @@
         "mentions": [],
         "mentions_total": 0,
         "subscribers": [],
+        "if_put_off": "triage",
         "watches": [
           {
             "watch_id": "00000000-0000-4000-8000-000000000114",
