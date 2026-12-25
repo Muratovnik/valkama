@@ -153,7 +153,8 @@ hand in a new task under it: the same holder, every claimed step with its
 claim, the steps `leftover.steps` names, started as it was and with its
 projects, and each holder's top-level session follows the new goal or stage.
 A goal or stage with nothing under it becomes a task again with `to: task`.
-An agent does not convert an item while a question to the owner on it is open.
+An agent does not convert an item while a question to the owner on it is open, and nobody
+converts a goal or stage the owner has not said to start, put off or not: ask them.
 
 A task of which only a part is to go elsewhere, later or to another holder,
 splits that part off: `create_work_item` with `split_from` and the `steps` it

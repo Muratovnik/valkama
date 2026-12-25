@@ -195,6 +195,7 @@ class PlanningApiTests(unittest.TestCase):
                 "started_at", "state", "subscribers", "summary", "summary_comment_id",
                 "title", "triage_stack", "updated_at", "waits_for", "withheld", "work_item_id",
                 "workable",
+                "if_put_off",
             },
             set(record),
         )  # fmt: skip

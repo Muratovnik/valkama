@@ -295,6 +295,7 @@
             "since": "2026-01-02T03:04:05Z"
           }
         ],
+        "if_put_off": "triage",
         "agents": [
           {
             "agent_id": "c6f4e0a3b2d1c519",

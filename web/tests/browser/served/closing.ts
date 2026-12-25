@@ -44,9 +44,6 @@ export const closingSpace = (model: Read) => {
   }
 }
 
-/** The card's task as work in progress stands: accepted, so put off it goes back to work. */
-export const acceptedCard = (read: Read) => ({ ...read, acceptance: { basis: 'owner', at: now } })
-
 /** The card's task put off until a day, or what `until` gives, with why it waits. */
 export const deferredCard = (read: Read, until: object = {}) => ({
   ...read,

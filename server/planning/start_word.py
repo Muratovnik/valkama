@@ -25,9 +25,12 @@ any depth.
 - **Ending it** (`end`): it goes unanswered once the goal no longer stands accepted and
   open. A close ends it as it ends every request (`questions.end`). An agent that takes
   such a goal up again finds it held as before (`resume`): no word came meanwhile. So does
-  one Valkama brings back as its condition comes. A merge
-  moves it to a survivor that can hold (`merge_refusal`, `follow`), and a held goal is not
-  converted into a task (`converting_refusal`).
+  one Valkama brings back as its condition comes.
+- **Before that** the goal has not started, though nothing stands open on it (`_unstarted`):
+  put off or moved out to triage, it is held to what it was held to. An agent starts no work
+  under it by its number (`refusal`), and it is not converted into a task
+  (`converting_refusal`). A merge moves the hold, open or ended so, to a survivor that can
+  hold, and is refused into any other (`merge_refusal`, `follow`).
 
 The module sits above `questions` and the leases and below the item tree, the
 transitions and the service, which ask it.
@@ -122,13 +125,8 @@ def resume(conn: sqlite3.Connection, work_item_id: str, reference: str, author: 
 
     if not calls.without_the_owner():
         return ""
-    last = conn.execute(_LAST, (work_item_id,)).fetchone()
-    if last is None or last["status"] != "expired":
-        return ""
-    opened = conn.execute(
-        _OPENED_SINCE, (work_item_id, str(last["request_id"]), calls.call_id(conn, work_item_id))
-    ).fetchone()
-    if opened is not None:
+    last = _unstarted(conn, work_item_id, but=calls.call_id(conn, work_item_id))
+    if last is None:
         return ""
     asker = str(last["author"]) if calls.by_valkama() else author
     _ask(conn, work_item_id, asker, str(last["prompt"]))
@@ -136,6 +134,20 @@ def resume(conn: sqlite3.Connection, work_item_id: str, reference: str, author: 
         f"{reference} waits for the owner's word to start, as it did before: do not start work"
         " under it"
     )
+
+
+def _unstarted(
+    conn: sqlite3.Connection, work_item_id: str, *, but: int | None = None
+) -> sqlite3.Row | None:
+    """The last hold of an item that has not started: it ended with no word of the owner's, and
+    nobody opened the item since. None for any other item, one held now among them. `but` is
+    a call whose own opening of the item does not count."""
+
+    last: sqlite3.Row | None = conn.execute(_LAST, (work_item_id,)).fetchone()
+    if last is None or last["status"] != "expired":
+        return None
+    opened = conn.execute(_OPENED_SINCE, (work_item_id, str(last["request_id"]), but)).fetchone()
+    return last if opened is None else None
 
 
 def follow_answer(
@@ -169,15 +181,25 @@ def refuse_reserved(fields: list[dict]) -> None:
 def refusal(conn: sqlite3.Connection, row: sqlite3.Row, reference: str, author: str | None) -> str:
     """What stops an agent from starting the item `row`; empty when nothing does.
 
-    A hold on any goal or stage over it does, the nearest named. Work the caller holds
-    already, by its claim or a step's, goes on, and a person is not held to it.
+    A hold on any goal or stage over it does, the nearest named, and so does one of them put
+    off or moved out before the owner said to start it. Work the caller holds already, by its
+    claim or a step's, goes on, and a person is not held to it.
     """
 
     if row["parent_id"] is None or not calls.from_agent():
         return ""
-    held = waited_on(conn, [str(row["parent_id"])]).get(str(row["parent_id"]))
-    if held is None or _mine(conn, row, author):
+    parent = str(row["parent_id"])
+    held = waited_on(conn, [parent]).get(parent)
+    left = None if held is not None else _left_unstarted(conn, parent)
+    if (held is None and left is None) or _mine(conn, row, author):
         return ""
+    if held is None:
+        return (
+            f"{left} left accepted work before the owner said to start it: do not start"
+            f" {reference}. Ask the owner; once they say to start, accept {left} again and lift"
+            " its wait with start {when: now, words: what the owner said} in"
+            " apply_work_item_changes"
+        )
     return (
         f"{held} waits for the owner's word to start: do not start {reference}. Once the owner"
         f" says to start, lift it on {held} with start {{when: now, words: what the owner said}}"
@@ -185,25 +207,43 @@ def refusal(conn: sqlite3.Connection, row: sqlite3.Row, reference: str, author: 
     )
 
 
-def converting_refusal(conn: sqlite3.Connection, work_item_id: str, reference: str) -> str:
-    """What stops a held goal or stage from becoming a task, which holds nothing and could be
-    taken at once; whoever converts it."""
+def _left_unstarted(conn: sqlite3.Connection, work_item_id: str) -> str | None:
+    """The nearest of an item and those over it that is not accepted now and has not started
+    since the owner was to say when (`_unstarted`), by reference; None when none is."""
 
-    if on(conn, work_item_id) is None:
+    chain = {
+        str(row[0]): row for row in conn.execute(_CHAINS, (json.dumps([work_item_id]),)).fetchall()
+    }
+    for one in (work_item_id, *lineage.ancestors(work_item_id, lambda item: chain[item][1])):
+        _id, _parent, key, number, category = chain[one]
+        if category in model.UNACCEPTED_CATEGORIES and _unstarted(conn, one) is not None:
+            return model.human_id(str(key), int(number))
+    return None
+
+
+def converting_refusal(conn: sqlite3.Connection, work_item_id: str, reference: str) -> str:
+    """What stops a goal or stage that has not started, held now or put off or moved out as it
+    waited, from becoming a task, which holds nothing and could be taken at once; whoever
+    converts it."""
+
+    if on(conn, work_item_id) is None and _unstarted(conn, work_item_id) is None:
         return ""
     return (
-        f"{reference} waits for the owner's word to start, and a task cannot: start it or put"
-        " it off first, then convert it"
+        f"{reference} waits for the owner's word to start, and a task cannot: ask the owner,"
+        " and convert it once they started it"
     )
 
 
 def merge_refusal(
     conn: sqlite3.Connection, reference: str, accepted_open: bool, merged: list[str]
 ) -> str:
-    """What stops a merge that would lose a merged item's hold: a survivor that does not
-    stand accepted and open has nowhere to keep it. `reference` names the survivor."""
+    """What stops a merge that would lose a merged item's hold, or the wait it was put off
+    with: a survivor that does not stand accepted and open has nowhere to keep it.
+    `reference` names the survivor."""
 
-    if accepted_open or not holds(conn, items=merged):
+    if accepted_open:
+        return ""
+    if not holds(conn, items=merged) and not any(_unstarted(conn, one) for one in merged):
         return ""
     return (
         f"work merged into {reference} waits for the owner's word to start, and {reference} is"
@@ -212,14 +252,20 @@ def merge_refusal(
 
 
 def follow(conn: sqlite3.Connection, merged: str, survivor: str, author: str | None) -> bool:
-    """Ready a merged item's hold for the merge to move with its questions; whether it moves.
+    """Ready a merged item's hold for the merge to move with its questions; whether the
+    survivor waits by it from now on.
 
     A survivor that holds already keeps its own, and the merged item's ends: one item has
-    one hold.
+    one hold. A merged item that was put off as it waited has no open one to move, so the
+    survivor is held anew, asked as whoever asked the last one.
     """
 
     if on(conn, merged) is None:
-        return False
+        last = _unstarted(conn, merged)
+        if last is None or on(conn, survivor) is not None:
+            return False
+        _ask(conn, survivor, str(last["author"]), str(last["prompt"]))
+        return True
     if on(conn, survivor) is None:
         return True
     end(conn, merged, author)
@@ -239,11 +285,12 @@ _OPENED_SINCE = (
     "  WHERE e.work_item_id = o.work_item_id AND e.action = 'request_expired' AND e.detail = ?)"
     " AND o.call_id IS NOT ? LIMIT 1"
 )
-#: The items named and each one over them up to its root, with its parent and its reference.
+#: The items named and each one over them up to its root, with its parent, its reference and the category it stands in.
 _CHAINS = (
     f"WITH RECURSIVE {lineage.up('over', 'SELECT value FROM json_each(?)')}"  # noqa: S608 - fixed SQL fragments, values bound separately
-    " SELECT i.work_item_id, i.parent_id, p.key, i.number FROM over o"
+    " SELECT i.work_item_id, i.parent_id, p.key, i.number, s.category FROM over o"
     " JOIN work_items i ON i.work_item_id = o.id"
+    " JOIN workflow_states s ON s.state_id = i.state_id"
     " JOIN planning_spaces p ON p.planning_space_id = i.planning_space_id"
 )
 

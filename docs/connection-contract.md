@@ -711,10 +711,12 @@ It ends unanswered when the goal is closed, deleted, put off or moved out to
 `triage`. An agent that takes such a goal back up finds it waiting again, with the
 owner's words it was set by, and the answer's `warnings` says so. So does one that
 comes back by its condition. A person's own move
-and the owner's answer that takes it on do not. A goal that waits is not converted into
-a task. Merged into an accepted
-open goal, it makes that goal wait, which keeps one question when it waited already;
-a merge into a goal that is not accepted is refused.
+and the owner's answer that takes it on do not. Until then
+it has not started, wherever it stands: put off or moved out to `triage`, it is still not
+converted into a task, and an agent's claim by number of work under it is refused with
+`[start_on_word]`. Merged into an accepted open goal, waiting or put off as it waited, it
+makes that goal wait, which keeps one question when it waited already; a merge into a goal
+that is not accepted is refused.
 
 #### Texts the service composes
 
@@ -6209,6 +6211,10 @@ The full record and the card of an item put off carry `deferred`:
 | `then` | what was chosen: `work` or `ask`; `null` on work put off before schema 37 |
 | `comes_back` | what will happen once the condition comes, as the tree and the owner's settings stand now: `ready`, `question` (the owner is asked) or `triage` |
 
+The full record of open work that is not put off carries `if_put_off`, `question` or `triage`,
+where a put-off with `then` `work` would end anywhere but back to work; the form says so before
+the write.
+
 **Coming back.** The work comes back when its day or time passes, read by the
 sweep's `returns` step and by `claim_ready_work_item` for its space before it reads
 the queue; in the write of the comment that reaches its count, as that write ends,
@@ -6256,7 +6262,7 @@ takes `do`, `later` with the text `until`, or `drop` with the optional text
 [when to start](#a-goal-that-waits-for-the-owners-word). As with
 [review](#review-asks-the-owner), only a
 person answers it, and the answer is carried out in the same write: `do` moves the
-item to its first `ready` state (`carried_out: ready`), `later` puts it off until
+item to its first `ready` state (`carried_out: ready`), past a workflow that has no such move, recorded as `overridden`; `later` puts it off until
 the new condition (`deferred`), when it asks again (`then` `ask`, as after `later` to any
 question whether to do the work), whose count of new comments starts with the answer, `drop` cancels it with a summary saying the owner
 dropped it (`cancelled`). While the question is open an agent's claim of the item,
@@ -6264,14 +6270,21 @@ and its move anywhere but a cancelled state, is refused with
 `acceptance_question`, which `force` does not carry.
 
 A claim, or any move out of `deferred`, a cancel included, ends the condition and
-withdraws its question; moving the item under another parent keeps them. A comment
+withdraws its question; moving the item under another parent keeps them. That move is held
+to what a move of the work not put off is: an agent's move of a task under accepted goals
+asks the owner where `task_in_goal` is `human`, and accepted work does not go under a goal
+nobody accepted. A fired watch set to move the item to `triage` leaves it where it stands
+while the question is open. A comment
 that reaches the count, or finds the day passed, in the same `apply_work_item_changes`
 as a claim, a `transition` or a new `defer` brings nothing back and asks nothing: the
 write ends with the item where its own move put it, and that move ended or replaced
 the condition. A person who sends `then` `work` on work they are asked about withdraws the
 question, and the work goes back at the sweep's next pass. Merged into an item that is not put off, the item's question ends withdrawn in the merge
 and moves to the survivor closed, since its answer `do` would move the survivor
-from wherever it stands; a survivor put off takes the question still waiting. A read
+from wherever it stands. A survivor put off takes the question still waiting, one for both
+where it is asked already, and stays put off until the answer, whatever its own condition
+does. It asks first (`then` `ask`) where the merged item was to, and what the owner chose
+there stays their choice. A read
 writes nothing: a condition that came stands until a write brings the work back.
 
 **A goal or stage put off** keeps the work under it with whoever holds it, and the
@@ -6809,7 +6822,7 @@ no script or command can be attached:
 | `transition` | `state`, `reason?` | moves the item to a state that is not terminal, deferred or review, and not the one it stands in |
 | `close` | `summary` (`{done, next, why?, friction?}`), `state?` | closes the item with its summary, in `completed` unless `state` names another terminal state |
 | `tick` | `step` | ticks an open step of the item, named by its `item_id` or a prefix of it |
-| `defer` | `until`, `reason`, `then?` | puts the item off, as the defer of `apply_work_item_changes` does; `then` is the owner's choice once they choose the option |
+| `defer` | `until`, `reason`, `then?` | puts the item off, as the defer of `apply_work_item_changes` does; `then` is the owner's choice once they choose the option, and left out it keeps what was chosen on work put off already |
 | `link`, `unlink` | `other`, `kind` | adds a link the item lacks, or removes one it has |
 
 Every action may name the item it acts on in `item`, an item of the same space;

@@ -408,6 +408,12 @@ def put(
     )
 
 
+def to_work(accepted: Accepted | None) -> Held:
+    """A condition that sends work back by itself, on `accepted`, as one written now would."""
+
+    return Held(None, None, None, None, "", None, "", then=Then(WORK, None), accepted=accepted)
+
+
 def chosen_by_owner(conn: sqlite3.Connection, then: Then | None) -> bool:
     """Whether a person chose what is done once the work comes back: in the form, or by the
     answer that put it off."""
@@ -484,6 +490,34 @@ def restore(conn: sqlite3.Connection, work_item_id: str, kept: Held) -> None:
         when=kept.when,
         then=kept.then,
         accepted=kept.accepted,
+    )
+
+
+def follow_ask(
+    conn: sqlite3.Connection, merged: str, survivor: str, *, asked: bool, call_id: int | None
+) -> None:
+    """Have the put-off item `survivor` ask the owner first where `merged`, folded into it, was
+    to, or where they are `asked` about it now, chosen then by the call `call_id`.
+
+    A choice moves with the call that made it, so the owner's stays theirs
+    (`chosen_by_owner`); a survivor that asks already keeps its own choice, unless only the
+    merged item's is the owner's.
+    """
+
+    kept, standing = held(conn, merged), held(conn, survivor)
+    if kept is None or standing is None:
+        return
+    chosen = kept.then if kept.then is not None and kept.then.action == ASK else None
+    if chosen is None and asked:
+        chosen = Then(ASK, call_id)
+    if chosen is None:
+        return
+    asks = standing.then is not None and standing.then.action == ASK
+    if asks and (chosen_by_owner(conn, standing.then) or not chosen_by_owner(conn, chosen)):
+        return
+    conn.execute(
+        "UPDATE work_item_deferrals SET then_action = ?, then_call = ? WHERE work_item_id = ?",
+        (chosen.action, chosen.call_id, survivor),
     )
 
 

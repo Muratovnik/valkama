@@ -144,13 +144,16 @@ const appliedField = () =>
 
 /**
  * What a record says of the conditions the item waits on, each only while it holds: why it waits
- * while put off and why it came back, the person's word an accepted goal or stage starts on, which
+ * while put off, the person's word an accepted goal or stage starts on, which
  * is null while it waits for none, what became of steps taken off, reworded or moved to another
- * item, the ones a creation wrote with it, and the watches waiting on it.
+ * item, the ones a creation wrote with it, and the watches waiting on it. `if_put_off` is where an
+ * open item would go once a condition came, were it put off now to go back by itself, only where
+ * that is not back to work.
  */
 export const waitingShape = {
   applied: appliedField().optional(),
   deferred: deferredField().optional(),
+  if_put_off: enumField(['question', 'triage']).optional(),
   start_on_word: startOnWordField().nullable().optional(),
   conditions_changed: conditionsChangedField().optional(),
   watches: boundedList(watchSchema, 20).optional(),

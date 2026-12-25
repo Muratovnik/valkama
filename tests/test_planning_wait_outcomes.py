@@ -486,6 +486,30 @@ class ReturnTests(Outcomes):
         )
         self.assertFalse(self.returned(self.alpha))
 
+    def test_somebody_who_took_the_blocked_task_and_let_it_go_saw_it(self) -> None:
+        """Whoever took it was answered with the outcome, and left the task blocked."""
+
+        for taken in ("the task", "a step"):
+            with self.subTest(taken=taken):
+                reference = self.left(taken)
+                self.assertEqual(1, len(self.shown(reference)))
+                if taken == "the task":
+                    self.agent("claim_work_item", AS_D, id=reference)
+                    self.release(reference, AS_D)
+                else:
+                    self.person(APPLY, id=reference, checklist=["One"])
+                    step = self.record(reference)["checklist"][0]["id"]
+                    for release in ({}, {"release": True}):
+                        self.agent(
+                            "claim_work_item_checklist_item",
+                            AS_D,
+                            id=reference,
+                            item_id=step,
+                            **release,
+                        )
+                self.assertEqual("blocked", self.category(reference))
+                self.assertFalse(self.returned(reference))
+
     def test_a_watch_for_the_block_itself_does_not_undo_it(self) -> None:
         self.watch(AS_D, on="state", item=self.alpha, state="blocked", wakes="setter")
         self.block(self.alpha)

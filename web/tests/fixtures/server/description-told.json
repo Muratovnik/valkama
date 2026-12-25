@@ -86,6 +86,7 @@
   ],
   "mentions_total": 1,
   "subscribers": [],
+  "if_put_off": "triage",
   "mentions_told": [
     {
       "reference": "MAIN-1",

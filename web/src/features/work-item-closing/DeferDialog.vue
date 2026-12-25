@@ -3,8 +3,9 @@
  * «Put off»: when the work comes back, a day, a count of new comments, both, or the close of a
  * card (`UntilChoice`), why it waits, which the server takes nothing without and the owner
  * reads when the work comes back, and what is done then: the work goes back by itself, which is
- * what stands chosen, or the owner is asked first. A card nobody accepted, under no goal, goes
- * back to triage, and the choice says so.
+ * what stands chosen, or the owner is asked first. Where the server says the card would go
+ * elsewhere (`if_put_off`), the choice says so: back to triage, or the owner asked either way,
+ * which leaves nothing to choose.
  *
  * «Put off» is not available until both are said, and not for a day already gone or a count that
  * is no whole number from 1 to 999; the reason stands under the fields, where the press would have
@@ -66,19 +67,27 @@ watch(
   { immediate: true },
 )
 
-const unaccepted = computed(() => props.item.acceptance === null && props.item.parent_id === null)
-const thenChoices = computed(() => [
-  {
-    label: t(`workItem.closeActions.defer.${unaccepted.value ? 'thenTriage' : 'thenWork'}`),
+const alwaysAsks = computed(() => props.item.if_put_off === 'question')
+const chosenThen = computed({
+  get: () => (alwaysAsks.value ? 'ask' : then.value),
+  set: (value) => {
+    then.value = value
+  },
+})
+const thenChoices = computed(() => {
+  const back = props.item.if_put_off === 'triage' ? 'thenTriage' : 'thenWork'
+  const goesBack = {
+    label: t(`workItem.closeActions.defer.${back}`),
     value: 'work' as const,
     disabled: busy.value,
-  },
-  {
+  }
+  const asks = {
     label: t('workItem.closeActions.defer.thenAsk'),
     value: 'ask' as const,
     disabled: busy.value,
-  },
-])
+  }
+  return alwaysAsks.value ? [asks] : [goesBack, asks]
+})
 
 /** Why it cannot be put off yet; empty once it can. */
 const blocked = computed(() => {
@@ -105,7 +114,7 @@ async function submit() {
         id: props.item.reference,
         until: until.value,
         reason: reason.value.trim(),
-        then: then.value,
+        then: chosenThen.value,
       }),
     () => {
       resetDraft()
@@ -144,7 +153,7 @@ async function submit() {
         :label="t('workItem.closeActions.defer.then')"
       >
         <SegmentedControl
-          v-model="then"
+          v-model="chosenThen"
           :label="t('workItem.closeActions.defer.then')"
           :options="thenChoices"
         />
