@@ -2924,7 +2924,9 @@ thousands of rows long. Text always ends the
 menu with «Search for "…" in all projects», which hands it to the finder; with no
 value left that row is all the menu holds, one row tall, and Escape takes it away.
 A view whose text finds nothing offers the same press under its words, since the filter reads
-numbers and titles alone and the finder reads the texts too. A task the finder lists has its title
+numbers and titles alone and the finder reads the texts too. The finder puts first the task whose
+title holds more of the words, among equals an open one before a closed one, and what brings more of
+them stands after the last row, where a reader who has read them is. A task the finder lists has its title
 beside its number, over the whole row's width, and its state and project in a line under the title:
 beside the title they left it a third of the row, and most titles were cut. An action there, whose
 place is a word or two, stays one line.
@@ -2945,9 +2947,11 @@ each count. Distinguish matches from displayed rows and from work available to t
 If closed matches are hidden, account for them even when open items also match.
 A date filter counts matches for its chosen event, including zero. Creation
 includes tasks that have since closed. Keep matches from other spaces separate.
-Offer an action beside the filtered counts to bring the first card
-in an expanded lane into view and focus it. Keep empty lanes within reach
-and respect a manual scroll.
+A filter brings its first card into view on the board, and never takes a reader's own scroll back.
+While none of the found cards is in sight, scrolled past or under a fold, «К найденному · Готово к
+работе» («To the match · Ready») stands over the board's foot: it opens the fold, brings the first
+one in and focuses it. Offered always, it took a line under the filters for a card the board was
+already showing. Keep empty lanes within reach.
 Opening a task from current work keeps the project on the board behind it,
 even for a task outside the project. Changing spaces clears the project.
 The board's count follows its tiles in the selected grouping. Say nothing unasked of what the
@@ -3160,15 +3164,17 @@ settles immediately. Reads and filters draw their resulting widths directly.
 The Done column, and a lane's Done cell, stand newest closed first, by when the
 item last entered its finished state; nothing there is planned, so the order of work
 the other columns stand in does not apply. No tile is placed by hand in any
-column. A drop within its own column changes nothing. A drop in another
-valid column moves the tile to that state. It stands last until the board
-reads the space again, except on Done, where it closes and stands on top.
+column, so a held tile is offered no place among the others: it stays faint where it
+stands, and the whole column or cell under the pointer is outlined, a folded one too
+(`useTileDrop`). A gap that opened between two tiles promised a place the next read took
+back. A drop within its own column changes nothing. A drop in another
+valid column moves the tile to that state, where it stands over the tile it was let go on
+until the board reads the space again, except on Done, where it closes and stands on top.
 Escape, system cancellation or releasing outside a valid target leaves
 the card in its original state.
-The tile is carried down or up its column to that place, and from there to its own once the
-board has read the space (`useTileLanding`), so a long column never swallows what was just
-dropped: from no further than the edge of what the column shows, and never from another column,
-whose edge would cut it.
+Once the board has read the space the tile is carried to its own place, and the column scrolls
+no further than it takes to show it there (`useTileLanding`), so a long column never swallows
+what was just dropped. A reader who has scrolled away from it is not brought back.
 Graph nodes allocate separate rows for status, title, and relationship
 metadata so labels cannot collide.
 A list of fewer than 300 rows paints what fills its height first and draws every
@@ -4180,7 +4186,8 @@ its conversation's name wherever a record names it: the line, a holder in the wo
 attached reference, a list's answer; what Valkama did by itself is signed «Valkama». The controls that
 narrow the history are one line with no captions, each saying itself: the search, then the kind of
 record and the author where there are two to tell apart. The authors are listed and searched by those
-same names, and two subagents of one conversation are one author. An event's number is drawn while it is what the search asks by, which is how a
+same names: a subagent by what it was started for, those of one conversation that nobody named as
+one author. An event's number is drawn while it is what the search asks by, which is how a
 change shown in the discussion leads to its line.
 **A refusal in the reader's language.** Wherever a write or a read is refused, the place says why
 in the reader's language, by the guard, the code or the phrase the server gives (`writeFailure`).
@@ -4949,7 +4956,10 @@ stands in the room each fact's margin takes from the line, which the line clips.
 people, steps and agents, over a comment and a question, in the reports and in the results. It is
 its name, which opens the conversation in Valkama, and before it, where somebody is at work, the
 sign of what it does. The name is the title its client gave it; with none, its folder and when it
-began, «orchard · 23 дек., 18:40»; a subagent goes by what it was started for. The names of all a
+began, «orchard · 23 дек., 18:40»; a subagent goes by what it was started for wherever a record
+names it, a comment's author, a holder and a line of the history alike, and by «Субагент» and its
+conversation's name with no such words: signed in each by a word of its own, one agent read as
+three. The names of all a
 screen shows come in one read of the server. Until it answers, the words the record was signed with
 hold the name's place and are kept from sight, and after half a second the wait's outline is drawn
 over them (`AwaitedName`); a failed read leaves those words. Everything else is on the card a resting pointer or the keyboard's focus brings up:
@@ -6131,7 +6141,9 @@ Cancelled. What asks for an action of its own, «Needs my answer», «Commits wi
 внимания» («Needs attention»): eleven tiles in one row left a hundred pixels to each, and a name
 of three lines made all of them tall. The figures align at the top of each row. An age below a category or question count is how long its oldest
 card or question has stood, «до 27 дн.» («up to 27 d»), as the hint says in full. The figures wrap with their group on a narrow screen. A category's
-number counts tasks, goals and stages and the hint gives the breakdown. Triage says beside its age
+number counts tasks, goals and stages, and one with a goal or a stage in it says under the figure
+how many of each it holds, «задач 87, целей 5», naming none it has none of: the line over the
+numbers and the flow under them count tasks alone, and the two figures differ. Triage says beside its age
 how many of its cards are new, and its hint what «new» means and why
 the rest are not. A task filter counts the matching tasks alone.
 The cells share a height across groups. Opening the commits list preserves the
@@ -6145,9 +6157,7 @@ the same scope narrowed to the category, with the selected kinds and labels. Lab
 three kinds of a task there, so no goal carrying it comes in. Done and Cancelled count what came to
 a close in the period, so they open the Work list of the same scope, ungrouped, with the category,
 the selected kinds and labels, and the filter's condition «Closed in a period» for the page's
-period, which keeps exactly the cards they count and names the period on its chip. Under the figure
-of either stands how many tasks, goals and stages it holds, where it holds more than tasks: the flow
-under the numbers counts the tasks of the same days alone, so the two figures differ. «Needs my answer»
+period, which keeps exactly the cards they count and names the period on its chip. «Needs my answer»
 counts questions, two questions on one card being two, and the sessions waiting in their client, so
 it opens «Needs my answer», in a space and at the top alike, rather than the board, where two
 questions on one card would be one row. The section lists exactly what the number counts, read
