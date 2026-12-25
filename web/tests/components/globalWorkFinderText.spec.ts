@@ -1,7 +1,7 @@
 /**
  * The finder opened on text another search hands it: the board filter's last row,
  * «Search for "…" in all projects». The search is for that text at once, and the
- * text then stays as a typed one does.
+ * text then stays as a typed one does. And the text a match is shown in, printed as words.
  */
 import { createI18n } from 'vue-i18n'
 
@@ -15,6 +15,7 @@ import { messages } from '@/shared/i18n/index.ts'
 
 import { finderResponse } from '../support/globalFinder.ts'
 import { setupFinder } from '../support/mountFinder.ts'
+import { present } from '../support/present.ts'
 
 vi.mock('@/shared/api/planningGlobalSearchApi.ts', () => ({
   searchGlobalPlanningWorkItems: vi.fn(),
@@ -123,3 +124,19 @@ it.each(['x', '🌲'])(
     expect(vi.mocked(searchGlobalPlanningWorkItems).mock.calls[0]?.[0]).toBe(character.repeat(200))
   },
 )
+
+it('prints an excerpt as words, whichever half of its markup the cut left', async () => {
+  const response = finderResponse('needle')
+  const entry = present(response.items[0], 'search result')
+  entry.item.match = {
+    source: 'description',
+    before: '…te` and **the ',
+    hit: 'needle',
+    after: '** of [the notes](docs/notes.md), then `npm te…',
+  }
+  vi.mocked(searchGlobalPlanningWorkItems).mockResolvedValue(response)
+  const wrapper = finder()
+  await search(wrapper)
+  const context = wrapper.get('[role="option"] .finder-context').text()
+  expect(context).toContain('…te and the needle of the notes, then npm te…')
+})

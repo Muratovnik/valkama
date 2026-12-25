@@ -355,6 +355,5 @@ defineExpose({ focusInput })
 .command-reference {
   align-self: baseline;
   color: var(--color-text);
-  font-family: var(--font-family-mono);
 }
 </style>

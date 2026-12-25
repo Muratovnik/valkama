@@ -805,6 +805,8 @@ const { resumeScope } = usePlatformEntryRestore({
 /* The common workspace frame owns the outside corner, including in a split.
    The ground of a particular card or reader can differ from the board's. */
 .module-stage {
+  --color-well: var(--color-surface);
+
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;

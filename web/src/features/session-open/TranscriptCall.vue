@@ -155,7 +155,7 @@ const opens = computed(() => opened.value || props.row.waiting || parts.value.le
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   margin-inline-start: var(--space-fill-inset);
-  background: var(--color-surface-recess);
+  background: var(--color-well);
   border-radius: var(--radius-card);
 }
 

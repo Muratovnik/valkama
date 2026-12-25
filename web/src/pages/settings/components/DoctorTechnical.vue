@@ -48,7 +48,7 @@ const opened = ref(false)
   gap: var(--space-3);
   padding: var(--space-3);
   margin: 0;
-  background: var(--color-surface-recess);
+  background: var(--color-well);
   border-radius: var(--radius-control);
 }
 

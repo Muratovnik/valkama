@@ -270,7 +270,7 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
   line-height: var(--line-height-line);
   overflow-wrap: var(--rich-inline-wrap, anywhere);
   white-space-collapse: preserve;
-  background: var(--color-surface-recess);
+  background: var(--color-chip-face);
   border-radius: var(--radius-status);
   box-decoration-break: clone;
 }
@@ -288,8 +288,8 @@ const itemReference = (ref: TextReference) => (ref.kind === 'work-item' ? ref.va
 
 .rich-code.rich-path {
   box-shadow:
-    calc(-1 * var(--space-half)) 0 var(--color-surface-recess),
-    var(--space-half) 0 var(--color-surface-recess);
+    calc(-1 * var(--space-half)) 0 var(--color-chip-face),
+    var(--space-half) 0 var(--color-chip-face);
 }
 
 /* A path or an identifier breaks anywhere so that it never widens the text, unless what holds

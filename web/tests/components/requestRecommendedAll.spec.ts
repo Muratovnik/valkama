@@ -136,7 +136,8 @@ afterEach(() => {
 describe('accepting what is recommended in all the blocks', () => {
   it('lists every selected write and only the text that will go with each answer', async () => {
     const wrapper = list()
-    const { request } = validateInputRequestDetail(structuredClone(actionFixture))
+    const written = JSON.stringify(actionFixture).replaceAll('route answers', '`route` answers')
+    const { request } = validateInputRequestDetail(JSON.parse(written))
     const edit = structuredClone(first)
     edit.request.fields = [
       ...request.fields,
@@ -169,7 +170,9 @@ describe('accepting what is recommended in all the blocks', () => {
     const details = present(rows[0], 'first answer')
     expect(details.findAll('[data-option-action]')).toHaveLength(3)
     expect(details.text()).toContain('MAIN-42')
+    // A step written with code in it reads as its words.
     expect(details.text()).toContain('The route answers 410')
+    expect(details.text()).not.toContain('`')
     expect(details.text()).toContain('Nothing.')
     expect(details.text()).not.toContain('Waits for the vendor.')
     expect(details.text()).toContain('Manual: Keep')

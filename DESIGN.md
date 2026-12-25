@@ -273,6 +273,12 @@ and only fades the end of a strip that scrolls on past it.
   workspace into that red word. `designTokens.test.ts` holds the floors by
   name and keeps both ladders that blended as cases it must reject.
 
+  Inside a text, code stands on `--color-chip-face`, a percentage of white as a chip's face is,
+  so it reads the same on the panel, in a comment's sheet and in a table; on the recess it had a
+  ground in a comment and none in a description. A block of code, a picture and a call with its
+  output stand on `--color-well`: a recess in a sheet or a drawer, and on the workspace panel,
+  whose own tone that is, the ground above it (`.module-stage`).
+
   `--color-surface-sheet` and `--color-surface-recess` are roles: a container
   standing on another rung may re-point one to stay a step above itself — the
   drawer stands on `--color-surface`, the rung the default sheet already sits
@@ -681,8 +687,9 @@ and only fades the end of a strip that scrolls on past it.
   recipe belongs to no component — a new named class recorded here. It is named
   for what the thing is, never for what it declares; a per-property utility is
   the second styling system arriving under another name.
-- IDs, hashes, paths, and code use the metadata font — what a person compares
-  character by character. A timestamp is read rather than compared and stays in
+- Hashes, paths, and code use the monospace face — what a person compares
+  character by character. A task's number is a name and stays in the interface font, on the
+  graph and in the finder too. A timestamp is read rather than compared and stays in
   the interface font; six of them set in mono is what made the session ledger
   look like a log file.
 - Text has three sizes. 13px is the interface: lists, tiles, tables, controls, labels and
@@ -2497,7 +2504,7 @@ data region that genuinely needs it, such as Kanban lanes or a wide table.
   `mailto` address opens outside the app. The one image drawn as a picture is one
   this server keeps for an item, written `/api/images/<sha256>` in a card's own text
   outside a link, as a paste writes it (`RichImage`): on a line of its own, on the
-  recessed ground of a code span, no wider than the text or 32rem and no taller than
+  ground of a block of code, no wider than the text or 32rem and no taller than
   six lines, so a comment `CollapsibleText` holds at eight still shows it whole. It
   is a button named «Open the picture full size», which opens the product's dialog
   with the picture at its own pixels, the dialog no wider than the picture and its name, and
@@ -2984,9 +2991,9 @@ Short of room beside such a mark, it folds to its sign first, so what stops the 
 word. It mutes nothing and adds no line, since the queue still gives the task. The list row says
 the same words under the title, beside an open blocker. Work under way or in review with an
 outcome is the ordinary course and says nothing; the server decides which tasks these are.
-Use the kind glyph with a name hint and an accessible name, including
-when there is room for the word. Name low priority beside its downward
-arrow when space permits. The shaft distinguishes it from a menu chevron.
+Use the kind glyph and the priority's with a name hint and an accessible name, including
+when there is room for the word: a low priority alone in words beside a high one that is a
+glyph read as the louder of the two. The shaft of low's arrow distinguishes it from a menu chevron.
 The title follows, at most three lines,
 its whole words laid over them while they cut it (Hints), while the pointer rests
 on its lines rather than anywhere on the sheet, and on the focus a key brings it.

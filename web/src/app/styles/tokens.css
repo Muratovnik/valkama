@@ -521,6 +521,12 @@
   --color-surface-sheet: var(--color-surface-muted);
   --color-surface-recess: var(--color-canvas);
 
+  /* What a text sets apart in itself: a block of code, a picture, a call and its output. It is a
+     recess in the sheet or the drawer the text lies on. On the workspace panel, whose own tone
+     that is, `.module-stage` names the rung above instead: the block there was a frame nobody
+     saw, and the same text had one in a comment and none in a description. */
+  --color-well: var(--color-surface-recess);
+
   /* Lexical roles in an explicitly opened command, independent of its exit status. An option is
      the grey-blue beside the blue of work under way, which says nothing else (`--color-info`). */
   --color-command-option: var(--color-steel-300);
