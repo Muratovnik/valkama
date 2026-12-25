@@ -6536,12 +6536,14 @@ focus going to the choice. Behind an «Own value» switch on each row the page r
 fifteen times and hid every choice. A set chosen in a space gives every row a value
 of the space's own. Labels lists only those with a rule or a description — whether their
 findings are ready at once, and a description field — and «Добавить правило метке» («Add a rule
-to a label») finds one among the labels the space's work carries or takes it typed whole. A
+to a label») finds one among the labels the scope's work carries, for a rule of all spaces those
+of every one, or takes it typed whole. A
 rule's two fields inherit one by one: changing one in a space leaves the other as the space's own
 record has it, so a field the space never set keeps following the shared rule. In the shared
 scope a rule has «Убрать правило» («Remove rule»); its row leaves with the server's answer, the
 focus going to «Добавить правило метке», and a refused removal keeps the row with the reason
-under it. A space gives its rule back as any other row. Every
+under it. A space gives its rule back as any other row, the button naming each field it takes:
+«Вернуть общее: Сразу готовы, описание» («Use shared: Ready at once, description»). Every
 change is written at once and nothing is disabled while it is out; a number is written when its
 field is left or Enter is pressed. A newer change replaces only the waiting change of its own
 row, so changing a second row never drops the first. A save that does not hold puts back the

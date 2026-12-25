@@ -81,7 +81,11 @@ const chosenSpace = () => props.space
 const { participation, panelState, load, change, dropRule, failedLabels, failureOf } =
   useParticipation(chosenSpace)
 const sayUndoable = useUndoNotice()
-const spacePlace = useSpacePlace(chosenSpace)
+/** The rules are kept in the primary store, for the work of its spaces. */
+const ownSpaces = computed(() =>
+  spaces.value.filter((one) => inPrimaryStore(props.primaryWriteScopeId, one.data_scope_id)),
+)
+const spacePlace = useSpacePlace(chosenSpace, () => ownSpaces.value)
 let returning = false
 onDeactivated(() => {
   returning = true
