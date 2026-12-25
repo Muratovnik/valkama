@@ -13,6 +13,8 @@ const entry = strictObject({
   id: key,
   kind: z.enum(['user', 'assistant', 'tool', 'result', 'subagent']),
   text: z.string().optional(),
+  // Where a command nobody described begins: the line of its call has no other words.
+  command: z.string().optional(),
   name: z.string().optional(),
   pair_id: z
     .string()

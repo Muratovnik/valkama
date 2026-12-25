@@ -586,7 +586,6 @@ class TranscriptTests(unittest.TestCase):
             ("Write", {"file_path": "/srv/other/notes/plan.md", "content": "x"}, "notes/plan.md"),
             ("Grep", {"pattern": "say  this", "path": "private"}, "say this"),
             ("WebFetch", {"url": "https://example.com/a?token=private#b"}, "https://example.com/a"),
-            ("Bash", {"command": "private"}, None),
             ("mcp__tracker__find", {"query": "private"}, None),
             ("Read", {"description": "Own words", "file_path": "private"}, "Own words"),
             (
@@ -605,6 +604,32 @@ class TranscriptTests(unittest.TestCase):
         page = self.read()
         self.assertEqual([words for _, _, words in about], [e.get("text") for e in page["entries"]])
         self.assertNotIn("private", json.dumps(page))
+
+    def test_a_command_nobody_described_says_how_it_begins(self) -> None:
+        """Its line had the shell's name alone, so a log of commands was one word over and over."""
+        long = "printf " + "x" * 300
+        for command, begins in (
+            ("ls  -la", "ls -la"),
+            ('cd "C:/a b" && npm test', "npm test"),
+            ("cd /work/product; cd web && git log\ngit status", "git log …"),
+            ("cd /work/product", "cd /work/product"),
+            (["bash", "-lc", "cd /work && rg gauge"], "rg gauge"),
+            (["git", "status"], "git status"),
+            (long, long[:240] + "…"),
+        ):
+            with self.subTest(command=command):
+                row = message("", role="assistant")
+                row["message"]["content"] = [
+                    {"type": "tool_use", "name": "Bash", "input": {"command": command}}
+                ]
+                self.path.write_bytes(encoded(row))
+                [entry] = self.read()["entries"]
+                self.assertEqual(begins, entry["command"])
+                self.assertNotIn("text", entry)
+        row["message"]["content"][0]["input"] = {"command": "ls", "description": "Own words"}
+        self.path.write_bytes(encoded(row))
+        [entry] = self.read()["entries"]
+        self.assertEqual(("Own words", None), (entry["text"], entry.get("command")))
 
     def test_words_of_a_call_that_do_not_fit_end_in_an_ellipsis(self) -> None:
         """Two bytes a letter fit half as many letters, and the cut said nothing of the rest."""

@@ -2,8 +2,8 @@
 /**
  * One call of a tool: a line of the log that opens to the command and its output in one frame.
  *
- * The line says what was done in the agent's own words, or by the tool's name where there are
- * none, then what is out of the ordinary, that it failed, waits or has no result, and when it was
+ * The line says what was done in the agent's own words, else how the command begins, else by the
+ * tool's name, then what is out of the ordinary, that it failed, waits or has no result, and when it was
  * made (`CallWords`). The frame's head names the tool and says how long it took. Opening it asks
  * the server for its input and its output, and for a result that comes later.
  */
@@ -65,7 +65,7 @@ const took = computed(() => {
 })
 /** The line has said the name of a tool with no words of its own, so its frame says what it is. */
 const frameName = computed(() => {
-  if (said.value) return name.value
+  if (said.value || entry.value.command) return name.value
   return t(parts.value[0]?.input ? 'transcript.command' : 'transcript.output')
 })
 const outcome = computed(() => callOutcome(props.row))
@@ -90,6 +90,7 @@ const opens = computed(() => opened.value || props.row.waiting || parts.value.le
       <template #summary>
         <CallWords
           :said="said"
+          :command="entry.command"
           :name="name"
           :tool="entry.name"
           :at="entry.at"
@@ -131,6 +132,7 @@ const opens = computed(() => opened.value || props.row.waiting || parts.value.le
     >
       <CallWords
         :said="said"
+        :command="entry.command"
         :name="name"
         :tool="entry.name"
         :at="entry.at"

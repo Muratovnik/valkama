@@ -365,9 +365,12 @@ class Window:
                     item["child"]["via"] = ",".join(parents)
         text = block.get("text") or ""
         if kind in {"tool", "result"}:
-            if kind == "tool" and block.get("description"):
-                said, cut = _short(block["description"], 240)
-                item["text"] = said.rstrip("… ") + "…" if cut else said
+            field, words = "text", block.get("description")
+            if not words:
+                field, words = "command", block.get("opening")
+            if kind == "tool" and words:
+                said, cut = _short(words, 240)
+                item[field] = said.rstrip("… ") + "…" if cut else said
             call = block.get("call_id")
             if call:
                 item["pair_id"] = hmac.digest(self.key, b"call:" + call.encode(), "sha256").hex()[
