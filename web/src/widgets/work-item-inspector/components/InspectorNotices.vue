@@ -116,14 +116,19 @@ const discardQuestion = computed(() =>
       :cancel-label="t('workItem.discard.keep')"
       @confirm="emit('discard')"
       @cancel="emit('keep')"
-    />
-    <VButton
-      v-if="asking && recoverable"
-      size="compact"
-      @click="emit('stash')"
     >
-      {{ t('workItem.versions.keepTab') }}
-    </VButton>
+      <template
+        v-if="recoverable"
+        #other
+      >
+        <VButton
+          @click="emit('stash')"
+          @keydown.esc.stop.prevent="emit('keep')"
+        >
+          {{ t('workItem.versions.keepTab') }}
+        </VButton>
+      </template>
+    </ConfirmStrip>
     <p
       v-if="asking && storageError"
       role="alert"

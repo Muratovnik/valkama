@@ -7,7 +7,8 @@
  * not a modal: the surface around it stays usable, and the question disappears
  * with either answer. Focus lands on the way back, so a reflexive Enter keeps
  * the work instead of discarding it, and Escape answers it the same way rather
- * than closing whatever surface the strip stands in.
+ * than closing whatever surface the strip stands in. A third answer, where there is one, stands
+ * between the two (`other`): under the strip it read as a button of the page.
  *
  * It lies a step above the ground it stands on, as a block of the sheet's tone. On a sheet, whose
  * tone that already is, the block could not be told from the sheet and its inset read as a third
@@ -34,6 +35,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{ cancel: []; confirm: [] }>()
+defineSlots<{ other?: () => unknown }>()
 const id = useId()
 const strip = ref<HTMLElement | null>(null)
 const onSheet = ref(false)
@@ -75,6 +77,7 @@ onUnmounted(() => {
         @keydown.esc.stop.prevent="emit('cancel')"
         >{{ props.cancelLabel }}</VButton
       >
+      <slot name="other" />
       <VButton
         class="confirm-go"
         :variant="props.tone"

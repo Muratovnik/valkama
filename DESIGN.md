@@ -297,7 +297,8 @@ and only fades the end of a strip that scrolls on past it.
   stands on a ground; on a sheet, whose tone that already is, it draws no ground and
   no inset and its words start on the sheet's edge. The strip reads which of the two
   it stands on, since a flag every host had to set was left off a refusal, where it
-  drew a block nobody could see and a third left edge. A rung that names the
+  drew a block nobody could see and a third left edge. A third answer stands between the way back
+  and the way on, never under the strip. A rung that names the
   same palette step as another rung is a duplicate and fails
   `designTokens.test.ts`, which reads the rungs out of the palette; a role names
   the rung it stands on (`--color-surface-hover` is the resting control's rung,
@@ -2969,7 +2970,9 @@ In the panel the period is named as the facets under it are, so «All time» sta
 says what it is. Every value of every facet at once was a list a real space's labels made
 thousands of rows long. Text always ends the
 menu with «Search for "…" in all projects», which hands it to the finder; with no
-value left that row is all the menu holds, one row tall, and Escape takes it away.
+value left that row is all the menu holds, one row tall, and Escape takes it away, as Enter does
+where no row is highlighted: the text already filters the page, and the menu stood over the count of
+what it left.
 A view whose text finds nothing offers the same press under its words, since the filter reads
 numbers and titles alone and the finder reads the texts too. The finder puts first the task whose
 title holds more of the words, among equals an open one before a closed one, and what brings more of
