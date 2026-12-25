@@ -4500,7 +4500,8 @@ the word on it:
 - The question shows every file whole, from the stored text. A file that is no UTF-8 text, a
   compiled one, and a text longer than a question holds are refused when the watch is set.
   So is a file a program would read in another encoding than it is shown in: one whose first
-  two lines declare an encoding other than UTF-8, and one with a character outside ASCII that is
+  two lines declare an encoding other than UTF-8, or for Ruby the line after any `#!` that
+  names it, and one with a character outside ASCII that is
   for `tclsh` or `Rscript`, or, without a byte order mark, for Windows PowerShell. For whichever
   program the watch names, that holds for `.tcl`, `.r`, `.bat`, `.cmd` and `.vbs`, and for
   `.ps1`, `.psm1` and `.psd1`: the script may start the program that reads them.

@@ -660,6 +660,32 @@ class BypassTests(Scripts):
             with self.subTest(program=program, text=text):
                 self.assertIs(expected, refused(program, given, text, given[-1]))
 
+    def test_a_ruby_file_declares_no_encoding_below_a_line_that_names_ruby(self) -> None:
+        # `load_file_internal` of Ruby 3.4's ruby.c: a first line `#!` without the word ruby
+        # sends it to the next `#!` with it, and the line after that one declares the encoding.
+        above = "#!/bin/sh\nexit\nexit\n"
+        file = self.folder / "a.rb"
+        for text, expected in (
+            (f"{above}#!ruby\n# coding: utf-7\n", True),
+            (f"{above}#!/usr/bin/env ruby -w\n \v# coding: utf-7\n", True),
+            ("#!ruby\ra\rb\n# coding: utf-7\n", True),
+            ("#!ruby -wKs\n", True),
+            ("#!ruby -wKs ruby\n", True),
+            ("#!ruby -Ku\n# coding: utf-8\n", False),
+            (f"{above}#!ruby\n# coding: utf-8\n", False),
+            (f"{above}#!ruby\nputs 1\n# coding: utf-7\n", False),
+            (f"{above}#!perl\n# coding: utf-7\n", False),
+        ):
+            file.write_bytes(text.encode())
+            for program, name in (("ruby", "a.rb"), ("python", "check.py")):
+                with self.subTest(text=text, program=program):
+                    given = [str(self.program(program)), name], str(self.folder), [str(self.one)]
+                    if expected:
+                        with self.assertRaisesRegex(model.PlanningError, "another text than"):
+                            watch_scripts.fix(*given)
+                    else:
+                        watch_scripts.fix(*given)
+
     def test_the_question_is_written_from_what_was_read_when_the_watch_was_set(self) -> None:
         text = watch_scripts.fix([PYTHON, "check.py"], str(self.folder), [str(self.one)])
         self.script("7")

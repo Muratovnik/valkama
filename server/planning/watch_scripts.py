@@ -220,6 +220,12 @@ _POWERSHELL_FILES = (".ps1", ".psm1", ".psd1")
 _DECLARING = re.compile(r"[ \t\f\ufeff]*#")
 _DECLARED = re.compile(r"coding\s*[:=]\s*[\"']?([-\w.]+)", re.IGNORECASE)
 _READ_AS_SHOWN = re.compile(r"utf[-_]?8|utf[-_]8[-_].*|(?:us-)?ascii", re.IGNORECASE)
+#: Ruby looks for the first line `#!` that names it, however far down, and reads the encoding
+#: from the line after it, or from the switch `-K` in it; it ends a line at a line feed alone.
+_RUBIES = frozenset({"ruby", "rubyw"})
+_RUBY_FILES = (".rb", ".rbw")
+_RUBY_LINE = re.compile(r"^\ufeff?#!.*?ruby(.*)\n?(.*)", re.MULTILINE)
+_RUBY_SWITCH = re.compile(r"\s-\w*K(?![Uu])")
 #: Characters that take room and show nothing, though Unicode counts them as printable.
 _BLANK = frozenset("\u115f\u1160\u2800\u3164\uffa0")
 #: The columns a line of the question takes before it goes on in the next one, and between
@@ -593,10 +599,18 @@ def _read_otherwise(kind: str, name: str, content: str) -> bool:
         )
     ):
         return True
+    declaring = [
+        line for line in re.split(r"\r\n?|\n", content, maxsplit=2)[:2] if _DECLARING.match(line)
+    ]
+    if kind in _RUBIES or suffixed.endswith(_RUBY_FILES):
+        named = _RUBY_LINE.findall(content)
+        if any(_RUBY_SWITCH.search(switches) for switches, _next in named):
+            return True
+        declaring += content.split("\n", 2)[:2]
+        declaring += [following for _switches, following in named]
     return any(
         not _READ_AS_SHOWN.fullmatch(declared)
-        for line in re.split(r"\r\n?|\n", content, maxsplit=2)[:2]
-        if _DECLARING.match(line)
+        for line in declaring
         for declared in _DECLARED.findall(line)
     )
 
