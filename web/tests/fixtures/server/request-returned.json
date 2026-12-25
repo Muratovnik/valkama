@@ -5,13 +5,13 @@
       "data_scope_id": "00000000-0000-4000-8000-000000000004",
       "space_key": "MAIN"
     },
-    "reference": "MAIN-87",
+    "reference": "MAIN-88",
     "writable": true
   },
   "request": {
     "request_id": "00000000-0000-4000-8000-000000000165",
     "work_item_id": "00000000-0000-4000-8000-000000000166",
-    "reference": "MAIN-87",
+    "reference": "MAIN-88",
     "title": "Read the export",
     "kind": "question",
     "prompt": "Open the export and read it.",

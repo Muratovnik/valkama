@@ -298,6 +298,7 @@ class PlanningScopeHttpTests(unittest.TestCase):
             status, full = self.request(preview)
             self.assertEqual(200, status, full)
             self.assertEqual([child_ref], [row["reference"] for row in full["cancels"]])
+            self.assertNotIn("work", full["cancels"][0], "it is not at work")
             self.assertEqual(version, reader.execute("PRAGMA data_version").fetchone()[0])
 
             status, result = self.request(

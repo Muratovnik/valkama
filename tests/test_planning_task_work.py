@@ -31,6 +31,7 @@ from server.planning import (
     leases,
     model,
     participation,
+    read_model,
     requests,
     service,
     views,
@@ -897,10 +898,13 @@ class ReadTests(TaskWorkCase):
         self.assertEqual(["claim-idle"], [lapsed["reason"] for lapsed in reasons])
 
     def test_every_read_that_names_a_task_says_of_it_what_its_card_says(self) -> None:
-        """A chain's member and edge, a link's other end and what a search found: one task read
-        «at work» in the plan and «waits» on its card."""
+        """A chain's member and edge, a link's other end, what a search found and what a goal's
+        cancel would close: one task read «at work» in the plan and «waits» on its card."""
 
         root, idle, busy = self.item(), self.item(), self.item()
+        goal = service.create_work_item(self.conn, space=SPACE, title="Goal", kind="goal")
+        for task in (idle, busy):
+            service.update_work_item(self.conn, task, parent=goal["reference"])
         self.take(0, idle)
         self.take(3, busy)
         self.note(3, busy)
@@ -928,6 +932,8 @@ class ReadTests(TaskWorkCase):
                 self.assertEqual(said[link["reference"]], link["work"])
             found = service.search_work_items_page(self.conn, title, work=True)["work_items"]
             self.assertEqual(said[idle], {row["reference"]: row for row in found}[idle]["work"])
+            closing = read_model.cancel_preview(self.conn, goal["reference"])["cancels"]
+            self.assertEqual(said, {row["reference"]: row["work"] for row in closing})
         plain = chain.chain(self.conn, root)
         self.assertFalse(any("work" in one for one in [*plain["members"], *plain["edges"]]))
         self.assertNotIn("work", service.get_work_item(self.conn, root)["links"][0])

@@ -74,7 +74,7 @@ const cancelList = {
       title: 'A stage under it',
       kind: 'stage',
       state: null,
-      container_state: 'active',
+      container_state: 'in_progress',
       holder: [],
     },
   ],

@@ -1,0 +1,26 @@
+{
+  "cancels": [
+    {
+      "reference": "MAIN-88",
+      "title": "Read the export",
+      "kind": "task",
+      "state": {
+        "key": "dev",
+        "name": "Dev",
+        "category": "active"
+      },
+      "container_state": null,
+      "holder": [
+        "claude (session 00000000-0000-4000-8000-000000000164)"
+      ],
+      "work": {
+        "working": false,
+        "last_work_at": null,
+        "taken_at": "2026-01-02T03:04:05Z",
+        "waits": "not_started"
+      }
+    }
+  ],
+  "dependents": [],
+  "list_token": "0000000000000000"
+}
