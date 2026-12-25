@@ -456,11 +456,14 @@ defineExpose({
   }
 }
 
-/* Cut sideways only: a word trimmed to its capitals (`.trimmed-word`) fills its box from the
-   baseline to the capitals' tops, so a cut up and down took the tail of «д» and the breve of «й». */
+/* Cut a step outside its box. A word trimmed to its capitals (`.trimmed-word`) fills the box from
+   the baseline to the capitals' tops, so a cut at its edge took the tail of «д» and the breve of
+   «й»; and the ring of cancelled work, wider than the dot it stands in place of, reaches past the
+   box's start. A cut sideways only takes no margin: a browser reads one where both ways are cut. */
 .choice-value {
   min-width: 0;
-  overflow: clip visible;
+  overflow: clip;
+  overflow-clip-margin: var(--space-1);
 }
 
 /* What the host draws stands in a box and not on a line of text, where an inline box hangs from

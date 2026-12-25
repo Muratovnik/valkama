@@ -20,6 +20,7 @@ import { settled } from './documentBeside.ts'
 import { conversationList, conversationsButton, installLiveStreams } from './liveWorkPage.ts'
 import { spaceRef, spaceScope, workItemRef } from './planningFixtures.ts'
 import { openReported, card as previewCard, reference as previewLink, rest } from './previewPage.ts'
+import { closingSpace } from './served/closing.ts'
 import {
   expectOnTheMiddle,
   MARKED,
@@ -30,6 +31,7 @@ import {
 } from './signMeasures.ts'
 import type { Offset } from './signMeasures.ts'
 import { test } from './test.ts'
+import { openStateMenu } from './untilChoice.ts'
 
 const CARD = serializePlatformRoute({
   module_id: 'planning',
@@ -322,3 +324,32 @@ for (const locale of ['ru', 'en'] as const) {
     })
   }
 }
+
+// The ring of called-off work is twice the dot it stands in place of and reaches past the row's
+// start: the menu cut it there, and half a ring read as a letter.
+test('the sign of every state in a card’s menu is drawn whole', async ({ page }) => {
+  await prepare(page, 'en', 1280)
+  await installBackend(page, { space: closingSpace })
+  await page.goto(CARD)
+  await openStateMenu(page, page.locator('.drawer'))
+  const signs = page.locator('[role="option"] .semantic-state > :first-child')
+  await expect(page.locator('[role="option"] .state-struck')).toBeVisible()
+  const cut = await signs.evaluateAll((all) =>
+    all.map((sign) => {
+      const { left, right } = sign.getBoundingClientRect()
+      let hidden = 0
+      for (let host = sign.parentElement; host; host = host.parentElement) {
+        const { overflowX, overflowY, overflowClipMargin } = getComputedStyle(host)
+        if (overflowX === 'visible') continue
+        const box = host.getBoundingClientRect()
+        // A browser reads the margin of a cut only where both ways are cut.
+        const both = overflowX === 'clip' && overflowY === 'clip'
+        const margin = both ? Number.parseFloat(overflowClipMargin) : 0
+        hidden = Math.max(hidden, box.left - margin - left, right - box.right - margin)
+      }
+      return hidden
+    }),
+  )
+  expect(cut.length).toBeGreaterThan(3)
+  expect(Math.max(...cut)).toBeLessThanOrEqual(0)
+})
